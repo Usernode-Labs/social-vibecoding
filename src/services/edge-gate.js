@@ -797,6 +797,17 @@ async function handleAccess(pool, req, res) {
   const { slug, host } = parsed;
   const isProduction = parsed.label === slug;
 
+  if (!isProduction && /--s[0-9]+--d[0-9]+$/.test(parsed.label)) {
+    return require('../framework2-creation/creator-draft').answer(pool, req, res, {
+      host, slug, uri, method, ws: isWebSocketUpgrade(req.headers),
+    });
+  }
+  // This address has no sign-in path and accepts no ordinary preview identity.
+  if (!isProduction && /--s[0-9]+--v[0-9]+$/.test(parsed.label)) {
+    return require('../framework2-creation/probe-access').answer(pool, res, {
+      host, slug, uri, method, authorization: req.headers.authorization, ws: isWebSocketUpgrade(req.headers),
+    });
+  }
   const vis = await appAccess.getHostVisibility(pool, slug);
   if (!vis) return res.status(404).send('Not found');
   if (vis.suspended) return res.status(403).send('App suspended by moderation');
@@ -872,7 +883,11 @@ async function handleAccess(pool, req, res) {
     // A request that reaches a preview is a use of it: a preview in use
     // does not go to sleep (#6157). At most once a minute per preview, and
     // never awaited.
-    if (!isProduction) {
+    // The draft clock reads only the entry document. A normal visitor
+    // using the same query string still counts as activity.
+    const measuring = !isProduction && fw2 && method === 'GET' && uri === '/?un-observe=1&draft-clock=1'
+      && await isCaptureIdentity(pool, person);
+    if (!isProduction && !measuring) {
       const named = require('./preview-sleep').previewSessionOfHost(host);
       if (named) require('./preview-sleep').touchActivity(pool, named.sessionId, { slug: named.slug }).catch(() => {});
     }

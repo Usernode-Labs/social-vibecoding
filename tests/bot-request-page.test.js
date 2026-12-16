@@ -86,7 +86,9 @@ test('it opens at the request\'s own address, its project\'s Workshop, wherever 
   // 14 Nov 2026: Main Chat's composer carried the request; there is no Main
   // Chat, so opening a request's page attaches it to nothing.
   assert.doesNotMatch(source, /messages-object-selected|conversationId/);
-  assert.match(source, /Improve\?\.enterTopicFrom\?\.\(window\.location\.hash/);
+  // It recorded the chat as the page's origin (Improve.enterTopicFrom) until
+  // stage 7 of one thread host: Back from the link's address is the chat.
+  assert.doesNotMatch(source, /enterTopicFrom/);
   // Every page it opens is a request's now: the hub was a first version's.
   assert.doesNotMatch(source, /_landOnHub|dev`, label/, 'no first version\'s door to its project\'s hub');
   assert.match(source, /window\.location\.hash = page\.route;/);

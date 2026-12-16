@@ -152,3 +152,108 @@ test('#7044: the plan card\'s Build it wears the sun pill', () => {
     'a reader who asked for less motion keeps it still');
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /\[data-skin/, 'one look: nothing is drawn under another');
 });
+
+// #7797: the plan card's answer buttons are worded in the language the bot
+// is replying in, not the screen's. The model names that language on
+// offer_request; planLabels resolves the card's fixed words once from the
+// platform's translations, they ride in the message's planOffer, and the
+// card prefers them over the catalog. The bot's sentence above the card and
+// its other parts are untouched.
+test('#7797: the plan card words its answer buttons in the chat\'s language', async () => {
+  const mayor = require('../src/services/homeroom-bot-mayor');
+  const pushLanguage = require('../src/services/push-language');
+  const FRENCH = {
+    'messages:planOffer.build': 'Construire',
+    'messages:planOffer.change': 'Modifier quelque chose',
+    'messages:planOffer.post': 'Juste le publier',
+    'messages:planOffer.editor': 'Y travailler d\'abord dans l\'éditeur',
+    'messages:planOffer.joinBuild': 'Rejoindre et construire',
+    'messages:planOffer.joinPost': 'Rejoindre et juste publier',
+    'messages:planOffer.notNow': 'Pas maintenant',
+  };
+  const original = pushLanguage.translator;
+  try {
+    // The tool asks for the reply's own language.
+    const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request');
+    assert.match(tool.function.parameters.properties.language.description, /language tag.*reply you are writing now/);
+
+    // A tag that is not a language, or a language Homeroom does not ship: no
+    // labels, so the card keeps today's words.
+    assert.equal(await mayor.planLabels(null, '', {}), null);
+    assert.equal(await mayor.planLabels(null, '   '), null);
+    pushLanguage.translator = async () => null;
+    assert.equal(await mayor.planLabels(null, 'xx-YY'), null, 'a language with no translations leaves the card alone');
+
+    // English gets the English words, so a chat in English on a French screen
+    // says Build it.
+    assert.deepEqual(await mayor.planLabels(null, 'en'), {
+      language: 'en', build: 'Build it', change: 'Change something', post: 'Just post it',
+      editor: 'Work on it in the editor first', joinBuild: 'Join and build it',
+      joinPost: 'Join and just post it', notNow: 'Not now',
+    });
+
+    // With translations, the words and the tag they are in.
+    pushLanguage.translator = async (pool, tag) => (id) => FRENCH[id];
+    assert.deepEqual(await mayor.planLabels(null, 'fr'), {
+      language: 'fr',
+      build: 'Construire',
+      change: 'Modifier quelque chose',
+      post: 'Juste le publier',
+      editor: 'Y travailler d\'abord dans l\'éditeur',
+      joinBuild: 'Rejoindre et construire',
+      joinPost: 'Rejoindre et juste publier',
+      notNow: 'Pas maintenant',
+    });
+  } finally {
+    pushLanguage.translator = original;
+  }
+
+  // The model's sentence names the words the card shows.
+  const labels = { language: 'fr', build: 'Construire', change: 'Modifier quelque chose', post: 'Juste le publier', editor: 'Y travailler d\'abord dans l\'éditeur' };
+  const shown = mayor.planShown({ name: 'Recipe Box', steps: 2, editor: true, labels });
+  assert.match(shown, /with Construire, Modifier quelque chose and Juste le publier, and Y travailler d'abord dans l'éditeur\./);
+  assert.match(shown, /Construire posts the request and starts the work, Juste le publier posts it/);
+  assert.match(shown, /Name the buttons exactly as the card shows them\./);
+  assert.doesNotMatch(mayor.planShown({ name: 'Recipe Box', steps: 2, editor: true }), /Name the buttons exactly|Construire/,
+    'without labels, today\'s English sentence is unchanged');
+
+  // The card's own metadata carries them; what the store decides on stays English.
+  const meta = mayor.planMeta({ app: { slug: 'recipe-box' }, name: 'Recipe Box', actionId: 5, title: 'A card', steps: ['One'], editor: true, labels });
+  assert.deepEqual(meta.planOffer.labels, labels);
+  assert.deepEqual(meta.answers, ['Build it', 'Just post it']);
+  assert.deepEqual(meta.actions.map((a) => a.label), ['Build it', 'Just post it']);
+  assert.equal(mayor.planMeta({ app: { slug: 'recipe-box' }, name: 'Recipe Box', actionId: 5, title: 'A card' }).planOffer.labels, undefined);
+
+  // Drawn: each answer button prefers the plan's words, with the language
+  // tag for a screen reader; the heading and other parts do not change.
+  const { BotPlanOfferCard } = loadTsx('frontend/src/features/messages/bot-plan-offer.tsx');
+  const offer = (planOffer, status = 'open') => ({
+    id: 901, conversationId: 41, content: 'Voici le plan.', createdAt: '2026-12-14T10:00:00Z', reactions: [], attachments: [], objects: [],
+    sender: { id: 2, username: 'homeroom_bot', bot: true },
+    metadata: { homeroomBot: { kind: 'confirm', status, appSlug: 'recipe-box', appName: 'Recipe Box', actionId: 5, planOffer } },
+  });
+  const html = renderToHtml(createElement(BotPlanOfferCard, { message: offer({ title: 'Une fiche', steps: ['One'], editor: true, labels }), conversationId: 41 }));
+  assert.match(html, /<p class="bot-plan-eyebrow">Here is what I would build<\/p>/, 'the heading is unchanged');
+  // The card says which language its words are in, so a shot can find the
+  // one card worded in the chat's language.
+  assert.match(html, /class="bot-plan-offer" data-bot-plan-offer="" data-plan-state="open" data-plan-lang="fr"/);
+  assert.doesNotMatch(renderToHtml(createElement(BotPlanOfferCard, { message: offer({ title: 'Une fiche' }), conversationId: 41 })), /data-plan-lang/, 'no labels: no language stamp');
+  assert.match(html, /data-plan-offer="build" class="messages-bot-primary"><span lang="fr">Construire<\/span>/);
+  assert.match(html, /data-plan-offer="change" class="messages-bot-secondary"><span lang="fr">Modifier quelque chose<\/span>/);
+  assert.match(html, /data-plan-offer="post" class="messages-bot-secondary"><span lang="fr">Juste le publier<\/span>/);
+  assert.match(html, /data-plan-offer="editor" class="messages-bot-secondary"><span lang="fr">Y travailler d&#x27;abord dans l&#x27;éditeur<\/span>/);
+  const settled = renderToHtml(createElement(BotPlanOfferCard, {
+    message: offer({ title: 'Une fiche', labels }, 'closed'), conversationId: 41,
+  }));
+  assert.ok(settled !== '', 'a settled card still draws');
+
+  const plain = renderToHtml(createElement(BotPlanOfferCard, { message: offer({ title: 'Une fiche', editor: true }), conversationId: 41 }));
+  assert.match(plain, /data-plan-offer="build" class="messages-bot-primary"><span>Build it<\/span>/, 'no labels: today\'s words, no lang');
+  assert.doesNotMatch(plain, /lang="/);
+
+  const src = read('frontend/src/features/messages/bot-plan-offer.tsx');
+  for (const key of ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow']) {
+    assert.match(src, new RegExp(`label\\('${key}', 'messages:planOffer.${key}'\\)`), key);
+  }
+  assert.match(src, /const heading = t\('messages:planOffer.heading'\);/);
+});

@@ -559,6 +559,10 @@
     "text": "About this app",
     "description": "Row in the app menu (the sheet opened from the app's name in the header) when the app's name is not known: opens the About pane."
   },
+  "appContext.row.quit": {
+    "text": "Quit app",
+    "description": "Row in the app menu (the sheet opened from the Homeroom mark in the header), shown while an app is open and Advanced mode is on: closes the running app and returns to the page it was opened from. It does the same as the close button in the header."
+  },
   "appContext.reportApp": {
     "text": "Report app",
     "description": "Small link at the foot of the app menu, beside a flag: a verb, reports this app to Homeroom's moderators."
@@ -613,15 +617,19 @@
   },
   "sidePanel.thread.failed.title": {
     "text": "Couldn't open this thread",
-    "description": "Title of the message the column beside All workshop threads' list shows in place of a request's, a change's or a decision's page when that page could not be opened. A line under it says why, and a button leads back to the list."
+    "description": "Title of the message shown in place of a request's, a change's or a decision's page when that page could not be opened, in the column beside All workshop threads' list and in the panel beside a project's Workshop list. A line under it says why; a button tries again or leads back to the list."
   },
   "sidePanel.thread.failed.gone": {
     "text": "It may have been removed, or it's in a project you can't see.",
-    "description": "Line under \"Couldn't open this thread\" in the column beside All workshop threads' list, when the request, change or decision, or its project, was not found or is not visible to the viewer."
+    "description": "Line under \"Couldn't open this thread\" (in the column beside All workshop threads' list, or the panel beside a project's Workshop list), when the request, change or decision, or its project, was not found or is not visible to the viewer."
   },
   "sidePanel.thread.failed.offline": {
     "text": "It didn't load. Check your connection and try again.",
-    "description": "Line under \"Couldn't open this thread\" in the column beside All workshop threads' list, when the page could not be read (no connection, or the server did not answer). A \"Try again\" button follows, then the way back to the list."
+    "description": "Line under \"Couldn't open this thread\" (in the column beside All workshop threads' list, or the panel beside a project's Workshop list), when the page could not be read and the device is offline. A \"Try again\" button follows; it also tries again by itself once the device is back online."
+  },
+  "sidePanel.thread.failed.noAnswer": {
+    "text": "Homeroom didn't answer in time. It will open here when it does.",
+    "description": "Line under \"Couldn't open this thread\" (in the column beside All workshop threads' list, or the panel beside a project's Workshop list), when the page could not be read although the device is online: the server failed or was too slow. A \"Try again\" button follows, and the page keeps asking by itself and opens in this place once Homeroom answers."
   },
   "sidePanel.thread.failed.back": {
     "text": "Back to All workshop threads",

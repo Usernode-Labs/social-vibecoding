@@ -1242,19 +1242,12 @@ test('#7221: the change on a vote\'s note never breaks onto its own line', () =>
 
 
 // 10 Dec 2026 (the opened iPhone Duo, about 890px wide): a request's or a
-// change's page sat in the project page's 24px gutter with its own 12px
-// inside it, 36px of bare page each side of one column. From 768px it keeps
-// 16px each side, up to its two columns' 1132px; only the sides move, so the
-// reply box widens with the column and its foot is untouched.
-test('a request\'s or a change\'s page keeps 16px each side from 768px', () => {
+// change's own page kept 16px each side from 768px. Its rules matched that
+// page alone (`#dev-topic-thread:not(.dev-ws-side-page)`: every live host
+// carries the class) and went with it in stage 7 of one thread host; the
+// panel keeps its own sides.
+test('the full page\'s 16px sides are gone with the page (stage 7)', () => {
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'app.css'), 'utf8');
-  const at = css.indexOf('/* A REQUEST\'S OR A CHANGE\'S PAGE KEEPS 16PX EACH SIDE');
-  assert.ok(at > 0, 'the rule is in app.css');
-  const block = css.slice(at, css.indexOf('\n}\n', at) + 3);
-  assert.match(block, /@media \(min-width: 768px\) \{/);
-  assert.match(block, /#app-view\[data-app-surface="platform"\] > #app-content:has\(#dev-topic-thread:not\(\.dev-ws-side-page\) > \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\]\)\) \{ padding-inline: 0; \}/,
-    'the project page\'s gutter steps aside for the thread page');
-  assert.match(block, /#dev-topic-thread:not\(\.dev-ws-side-page\) > \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\]\) \{ padding-inline: 16px; \}/,
-    'and the page keeps 16px each side');
-  assert.doesNotMatch(block, /padding-(?:block|bottom)|margin-(?:block|bottom)|composer/, 'nothing about the reply box or its foot');
+  assert.equal(css.indexOf('KEEPS 16PX EACH SIDE'), -1);
+  assert.doesNotMatch(css, /#dev-topic-thread:not\(\.dev-ws-side-page\) > \.dev-request/);
 });

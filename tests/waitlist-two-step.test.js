@@ -287,7 +287,10 @@ test('not on the list: say so, offer to join, send nothing', () => {
   // The sentence names the two ways out, because both are on screen: fix
   // the spelling in the field that is still there, or take the address as
   // typed and join with it.
-  assert.match(arm, /text: translate\('auth:waitlist\.request\.notFound'\)/);
+  // With the waitlist switched off (Admin › Waitlist) the second way out is
+  // Sign up, and the sentence says so.
+  assert.match(arm, /text: accountsWaitRef\.current \? translate\('auth:waitlist\.request\.notFound'\) : translate\('auth:waitlist\.request\.notFoundOpen'\)/);
+  assert.match(message('auth:waitlist.request.notFoundOpen'), /or sign up with it\./);
   assert.match(message('auth:waitlist.request.notFound'), /We can\u2019t find that address on the waitlist\. Check the spelling, or join with it\./);
   assert.match(arm, /tone: 'error'/);
   assert.match(arm, /setNotFound\(true\)/, 'which is what raises the join control');

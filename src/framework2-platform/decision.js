@@ -246,8 +246,29 @@ async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = fal
     return kind === 'file' ? res.status(404).send('Not found') : sendJson(res, 404, NOT_FOUND);
   }
 
+  return serve(pool, res, { vis, slug, kind, sessionId, release, who, isProduction, cacheApp, visit });
+}
+
+// The verified view and the live login were checked on this request.
+// The creator is a community member and the project admin, as in roleFor.
+function creatorDraft(res, d, kind, visit) {
+  return serve(null, res, { vis: { appId: d.app_id }, sessionId: d.session_id, kind, visit, creator: true, isProduction: false,
+    who: { user: d.creator_id, role: 'admin', username: d.username },
+    release: { seq: d.release_seq, frontendHash: d.frontend_hash, declarationsHash: d.declarations_hash,
+      oldest: d.oldest_api_version, spa: d.spa, db: d.draft_db } });
+}
+
+// The probe has already checked its address, attempt and current reservation.
+// It can only use the preview signer and the verifier database.
+function probe(res, { appId, sessionId, release, kind, user }) {
+  if (!['file', 'tables'].includes(kind)) return res.status(404).send('Not found');
+  return serve(null, res, { vis: { appId }, sessionId, release, kind, isProduction: false,
+    who: { user, role: 'member', username: 'probe' + user } });
+}
+
+async function serve(pool, res, { vis, slug, kind, sessionId, release, who, isProduction, cacheApp, visit, creator = false }) {
   if (visit && sessionId && kind === 'tables' && who.user) {
-    const proofs = require('../framework2-creation/preview-journey').writeReceipts(visit, who.user, sessionId, release.seq);
+    const proofs = require('../framework2-creation/preview-journey').writeReceipts(visit, who.user, sessionId, release.seq, creator ? ['creator'] : []);
     if (proofs) res.set('X-Usernode-Write-Proofs', proofs);
   }
   res.set('X-Usernode-Framework', '2');
@@ -291,5 +312,6 @@ async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = fal
 module.exports = {
   POINTER_TTL_MS,
   FRONTEND_UPSTREAM, TABLES_UPSTREAM, CAPTURE_ROLES,
-  releaseOf, roleFor, answer, resetForTest,
+  creatorDraft,
+  releaseOf, roleFor, answer, probe, resetForTest,
 };

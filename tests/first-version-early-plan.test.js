@@ -144,6 +144,26 @@ test('the plan is asked of the configuration\'s triage model through the helper 
   assert.equal(calls[0].schema, fvPlan.PLAN_SCHEMA);
   assert.equal(calls[0].validate, fvPlan.usableAnswer, 'a GLM answer the parse refuses goes to Haiku');
   assert.deepEqual(spent, [[7, 0.4]]);
+  const action = { open: '', fields: [{ label: 'Question', type: 'text' }], submit: 'Save', transition: '', result: '' };
+  const generateFirstVersionPlan = async args => {
+    assert.ok(args.schema.required.includes('main_action'));
+    assert.match(args.system, /main_action/);
+    return { text: JSON.stringify({ ...REPLY, main_action: action }) };
+  };
+  const current = await fvPlan.makePlan(pool, {
+    app: { id: 3, name: 'Club Votes' }, user: { id: 7 }, brief: 'Polls', context: { version: 2 },
+    deps: { ...deps, llm: { ...deps.llm, generateFirstVersionPlan } },
+  });
+  assert.deepEqual(current.plan?.mainAction, action);
+  const row = { early_plan: current.plan, creation_contract_version: 2 };
+  assert.deepEqual(fvPlan.planOf(row).mainAction, action);
+  assert.equal(fvPlan.planOf({ ...row, creation_contract_version: null }).mainAction, undefined);
+  assert.equal(fvPlan.PLAN_SCHEMA.properties.main_action, undefined);
+  const { parse } = require('../src/framework2-creation/main-action');
+  for (const invalid of [{ fields: [] }, { fields: action.fields.concat(action.fields) },
+    { transition: 'Close' }, { result: 'Closed' }, { submit: 'x\ny' }, { open: 'x'.repeat(65) }]) {
+    assert.equal(parse({ ...action, ...invalid }), null);
+  }
   // Too slow: no plan, and the triage plans it.
   const slow = await fvPlan.makePlan(pool, {
     app: { id: 3, name: 'Club Votes' }, user: { id: 7 }, brief: 'Polls',
@@ -295,7 +315,7 @@ test('the bot builds from the plan at Make it with no triage turn, and goes ahea
   // A plan someone asked to change, a restart's read, or a request already planned is the triage's.
   assert.match(src, /if \(item\.reason === 'plan_change' \|\| item\.reason === RESTART_REASON \|\| item\.reason === READ_AGAIN_REASON\) return null;/);
   // The run: a ready verdict with the plan's lines and choices and its build note.
-  assert.match(src, /plan: \{ bullets: p\.bullets, questions: p\.questions \}, complicated: false, platform: false,/);
+  assert.match(src, /plan: \{ bullets: p\.bullets, questions: p\.questions, \.\.\.mainAction\.property\(p\.mainAction\) \}, complicated: false, platform: false,/);
   // Decided: a quiet card, and Build it done for them.
   assert.match(src, /\.\.\.\(decidedNow \? \{ quietPlan: true \} : \{\}\),/);
   assert.match(src, /return sendRunPlan\(pool, \{ runId, app, issueNumber, plan, bot, deps, quiet: parsed\?\.quietPlan === true \}\);/);
@@ -369,7 +389,7 @@ test('the questions: the heading, the line, each question with its suggested ans
 test('the made screen: the questions in place of the invite line until answered, then today\'s screen with the bot building', () => {
   const src = read(MADE);
   const ask = src.indexOf('{asked && !stalled ? (');
-  assert.ok(ask > src.indexOf('<SketchCard made='), 'under the project');
+  assert.ok(ask > src.indexOf('<SketchCard'), 'under the project');
   assert.ok(ask < src.indexOf('data-first-session-hint='), 'in place of the invite line and its buttons');
   assert.match(src, /const asked = answered \? null : askedQuestions\(fv\);/);
   assert.match(src, /const res = await fetch\(answersUrl\(made\.slug\), \{\s+method: 'POST',/);
@@ -384,7 +404,7 @@ test('the made screen: the questions in place of the invite line until answered,
   assert.doesNotMatch(html, /data-first-session-questions/, 'nothing asked before a plan is read');
   // Run five: before the first read, no invite buttons to skip the questions
   // with. Run six: one spinner over the line, and nothing else under way.
-  assert.match(html, /<div role="status" data-first-session-checking=""[^>]*><svg[^>]*animate-spin[^>]*>[\s\S]*?<\/svg><p>Checking whether Homeroom bot needs to ask you anything first\.<\/p><\/div>/);
+  assert.match(html, /<div role="status" data-first-session-checking=""[^>]*><svg[^>]*animate-spin[^>]*>[\s\S]*?<\/svg><p>Checking for questions<\/p><\/div>/);
   assert.doesNotMatch(html, />Share invite<\/button>/);
   assert.doesNotMatch(html, /Invite people later/);
 });
@@ -405,18 +425,29 @@ test('run five, 1b: no invite buttons while the plan may still ask something, fo
   assert.equal(checksForQuestions({ early: { status: 'pending' } }, { ...bot, waited: true }), false, 'still pending after a minute: the invite buttons');
   assert.equal(checksForQuestions(null, { ...bot, read: false, waited: true }), false);
   assert.equal(checksForQuestions(null, { ...bot, makesPlan: false, read: false }), false, 'an import, a ready-made app, or nothing for the bot to build');
-  // A project the bot does not build opens on its invite buttons, as before.
+  // From Create, a project the bot does not build opens on its invite buttons,
+  // as before.
   const html = renderToHtml(createElement(MadeScreen, {
     made: { slug: 'club-votes', name: 'Club Votes', emoji: null, description: null, example: null, conversationId: null },
-    me: 'evan', onContinue() {}, onOpenChat() {},
+    me: 'evan', entry: 'create', onContinue() {}, onOpenChat() {},
   }));
   assert.match(html, />Share invite<\/button>/);
   assert.doesNotMatch(html, /data-first-session-checking/);
   const imported = renderToHtml(createElement(MadeScreen, {
     made: { slug: 'club-votes', name: 'Club Votes', emoji: null, description: null, example: null, conversationId: 12, imported: true },
-    me: 'evan', onContinue() {}, onOpenChat() {},
+    me: 'evan', entry: 'create', onContinue() {}, onOpenChat() {},
   }));
   assert.match(imported, />Share invite<\/button>/);
+  // On the first session neither shows the invite: its one way on instead.
+  for (const m of [
+    { slug: 'club-votes', name: 'Club Votes', emoji: null, description: null, example: null, conversationId: null },
+    { slug: 'club-votes', name: 'Club Votes', emoji: null, description: null, example: null, conversationId: 12, imported: true },
+  ]) {
+    const first = renderToHtml(createElement(MadeScreen, { made: m, me: 'evan', onContinue() {}, onOpenChat() {} }));
+    assert.doesNotMatch(first, /Share invite|Invite people later|data-first-session-checking/);
+    assert.match(first, /data-first-session-status=/);
+    assert.match(first, /data-first-session-continue="" data-way-on="off"/);
+  }
   // Wired: questions first, then the line, then the buttons.
   const src = read(MADE);
   const questions = src.indexOf('{asked && !stalled ? (');
@@ -596,4 +627,175 @@ test('assigned plans keep creator-only controls out of the member view and defer
   }
   const pool = { query: async () => ({ rows: [{ early_plan_status: 'ready', early_plan: plan }] }) };
   assert.deepEqual(await early.runEarlyLook(pool, { appId: 3 }, { env: {}, llm: {} }), { skipped: 'await_validated_spec' });
+});
+
+test('tables specifications distinguish complete safeguards from member restrictions', () => {
+  const access = require('../src/framework2-creation/access');
+  const safe = [
+    'Non-members cannot read entries.', 'Outsiders cannot read or write rows.',
+    'All members can edit all entries. Non-members cannot read them.',
+    'No private rows. All members can edit all entries.',
+    'Entries are not private between members.', 'No owner-only editing.',
+    'The title field is read-only after submission.',
+    'The item title is read-only after return.', 'Read-only status badge.',
+    'There are no private rows.', 'Non-members cannot read, add, change, or delete entries.',
+    'The event title is read-only after submission.',
+    'All members can read and edit entries created by other members.',
+    'Non-members cannot see or edit any entries.',
+    '- **Non-members** cannot read entries.', '<p>Non&#45;members cannot <b>read</b> entries.</p>',
+  ];
+  for (const text of safe) assert.equal(access.conflicts(text), false, text);
+  const unsafe = [
+    'Owners alone may alter their own records.', 'Only owners can edit records.',
+    'Entries can be changed by owners alone.', 'Members may alter only their own records.',
+    'Members cannot read entries.', 'Ordinary members are read-only.',
+    'Private rows for each account.', 'No private rows except for administrators.',
+    'Members and non-members cannot read entries.', 'Only the author can change this.',
+    'Owners alone may alter all records.', 'Other members cannot update this entry.',
+    'Non-members cannot read entries, but members can only edit their own.',
+    'Users can only modify their own data.', 'Only the **owner** can edit.',
+    '<b>Own</b>ers alone may alter records.', 'Owner&#45;only editing.',
+    'Non-members can edit all rows.', 'Private entries are hidden from other members.',
+    'The title field is read-only for members.', 'The private field is read-only.',
+    'Only<strong>the owner</strong> can edit.', 'Members and\nnon-members cannot read entries.',
+    'Access is limited to owners.', 'Only a member can edit their own entries.',
+  ];
+  for (const text of unsafe) {
+    assert.ok(access.conflicts(text), text);
+    assert.ok(access.conflicts(safe[0] + ' ' + text), text);
+    assert.ok(access.conflicts(text, safe[0]), text);
+  }
+  const code = { stage: 'generated', source: 'html', reason: 'privacy' };
+  assert.deepEqual(access.diagnostic({ ...code, raw: 'secret' }), code);
+  for (const field of Object.keys(code)) assert.equal(access.diagnostic({ ...code, [field]: 'secret' }), null);
+  for (const stage of ['generated', 'saved', 'retry', 'revision']) {
+    const html = '<p>Owners alone may alter records. Sensitive title.</p>';
+    assert.deepEqual(access.specConflict(stage, safe[0], html),
+      { stage, source: 'html', reason: 'exclusive_role' });
+    assert.equal(access.specConflict(stage, safe[2], safe.at(-1)), null);
+  }
+});
+
+test('shared access distinguishes headings and complete denials from privacy claims', () => {
+  const access = require('../src/framework2-creation/access');
+  const { specHtmlToMarkdown } = require('../src/services/spec-html');
+  const html = '<h2>Permissions</h2><p>No <strong>custom permissions</strong>.</p>';
+  const safe = [
+    'Members cannot add an empty entry.', 'Users cannot create a blank row.',
+    'The form cannot create a record without a title.', 'The app must not create duplicate rows.',
+    '## Permissions\n' + access.POLICY, 'Owner-only editing is not supported.',
+    '<h2><strong>Permissions</strong></h2><p>All members can edit entries.</p>',
+    '<h2>No private rows</h2>', '<h3>Non-members cannot read entries</h3>',
+    '## Permissions\nAll members can read, add, change and delete entries.\n## Layout\nUse a grid.',
+    '## Permissions', '### **Roles and permissions**\nAll members can edit entries.',
+    '## Access and permissions\r\nNo private rows or custom roles.',
+    html, specHtmlToMarkdown(html), 'No custom permissions.',
+    'No private entries, custom roles, or custom permissions.',
+    'There are no per-user permissions.', 'Custom permissions are not supported.',
+    'All members have the same permissions.', 'All members have equal permissions.',
+    'No private rows.\n## Permissions\nNon-members cannot read entries.',
+  ];
+  for (const text of safe) assert.equal(access.conflicts(text), false, text);
+  const claims = [
+    ['Entries are private to their creator.', 'private_data'],
+    ['No private rows except for staff.', 'private_data'],
+    ['No private rows or custom roles for guests.', 'private_data'],
+    ['Rows are confidential.', 'confidentiality'],
+    ['Anonymous posts.', 'anonymity'],
+    ['Entries are hidden from others.', 'concealment'],
+    ['Nobody else can see these rows.', 'concealment'],
+    ['Custom roles are supported.', 'custom_role'],
+    ['## Permissions for admins', 'permission_policy'],
+    ['No permissions.', 'permission_policy'],
+    ['No custom permissions unless invited.', 'permission_policy'],
+    ['<h2>Permissions</h2><p>Set per-user permissions.</p>', 'permission_policy'],
+    ['<p>Pr<strong>iv</strong>ate rows.</p>', 'private_data'],
+  ];
+  for (const [claim, reason] of claims) {
+    for (const stage of ['generated', 'saved', 'retry', 'revision']) {
+      const code = { stage, source: 'html', reason };
+      assert.deepEqual(access.specConflict(stage, safe[0], html + '<div>' + claim + '</div>'), code, claim);
+      assert.deepEqual(access.diagnostic({ ...code, raw: claim }), code);
+      assert.equal(access.specConflict(stage, '## Permissions\nNo custom permissions. ' + claim)?.reason, reason, claim);
+    }
+  }
+  for (const claim of [
+    'Owners: read, write. Members: read.', 'Admins: full access', 'All entries are public.',
+    'Only members who created a record can edit it.', 'Anyone can read all records.',
+    'Members cannot add entries.', 'Guest access enabled.', 'Restricted to moderators.',
+  ]) {
+    assert.ok(access.conflicts('## Permissions\n' + claim), claim);
+    assert.ok(access.conflicts('<h2>Permissions</h2><p>' + claim + '</p>'), claim);
+  }
+  for (const claim of [
+    '## Permissions\n### Guests\nCan read all records.',
+    '<h2>Permissions</h2><h3>Guests</h3><p>Can read all records.</p>',
+    'No custom permissions. Except for moderators.', 'No custom permissions. All entries are public.',
+    'No custom permissions. Guests can see all records.',
+    'Members cannot add an empty entry or create entries for others.',
+    'No custom permissions? Yes.', 'No custom permissions. Except for admins.',
+    'No private rows or custom roles; except for staff.', 'Only <h3>the owner</h3> can edit.',
+    'All members have equal permissions. Only staff can edit.',
+  ]) assert.ok(access.conflicts(claim), claim);
+  assert.ok(access.conflicts('## Permissions\nOnly the owner can edit.'));
+  assert.ok(access.conflicts('No private entries. Members cannot delete rows.'));
+  assert.ok(access.conflicts('No custom permissions or private rows, but admins alone can edit.'));
+});
+
+test('assigned planning checks ownership across early, fallback and follow-up paths', () => {
+  const access = require('../src/framework2-creation/access');
+  const planning = require('../src/framework2-creation/planning');
+  const context = { audience: 'solo' };
+  const shared = [
+    'All members can edit entries created by anyone.',
+    'All members can edit entries created by other members.',
+    'Members can edit their own entries and everyone else’s entries.',
+    'All members can edit all events, including events created by other members.',
+    'Members can edit every entry regardless of who added it.',
+    'Non-members cannot read or write entries.',
+  ];
+  const restricted = [
+    'Members are limited to their own entries.', 'Only the owner can edit.',
+    'Members can edit only their own entries.', 'Entries are private to their creator.',
+    'Guests can read all records.', 'Each member gets a separate collection that other members cannot open.',
+    'All members can edit entries created by anyone, except the owner.',
+    'Members can edit their own entries and everyone else’s drafts.',
+    'Members can edit accounts added by anyone.', 'Members can edit roles created by anyone.',
+  ];
+  for (const text of shared) assert.equal(access.conflicts(text), false, text);
+  for (const text of restricted) {
+    assert.ok(access.conflicts(text), text);
+    for (const value of [text, '<p>' + text + '</p>', shared[0] + ' ' + text]) {
+      assert.ok(access.specConflict('generated', null, value), value);
+    }
+    const plan = { questions: [], bullets: ['List items.', text], assumptions: [text], buildNote: text };
+    assert.equal(planning.prepare(null, plan), plan);
+    for (const cleaned of [planning.prepare(context, plan), planning.verdict(context, { verdict: 'ready', plan,
+      assumptions: [text], buildNote: text }).plan]) {
+      assert.deepEqual(cleaned.bullets, ['List items.']);
+      assert.deepEqual(cleaned.assumptions, []);
+      assert.ok(!cleaned.buildNote.includes(text));
+      assert.equal(planning.approved(cleaned), false);
+    }
+    assert.equal(planning.followup(context, { action: 'reply', reply: text }).reply, access.POLICY);
+  }
+});
+
+test('structured access preserves the plan and follow-up, discarding model-supplied access metadata', () => {
+  const planning = require('../src/framework2-creation/planning');
+  const context = { version: 2, audience: 'solo' };
+  const question = { question: 'Which shade of blue?', answers: ['Sky', 'Navy'] };
+  const followup = { action: 'ask', reply: question.question, answers: question.answers };
+  assert.deepEqual(planning.followup(context, followup), followup);
+  const plan = { bullets: ['Returned books are hidden from the main list.'], assumptions: ['Show my books first.'],
+    buildNote: 'Keep existing tables (including entries), columns, types and permissions.',
+    questions: [{ ...question, accessId: 'fake', preset: 'private' }] };
+  const prepared = planning.prepare(context, plan);
+  assert.deepEqual(prepared.questions[1], question);
+  assert.equal(prepared.questions[0].preset, 'members');
+  assert.deepEqual({ ...prepared, questions: plan.questions }, plan);
+  const id = prepared.questions[0].accessId;
+  assert.equal(planning.accepts(prepared.questions, [id, 'Navy']), true);
+  assert.equal(planning.accepts(planning.prepare(context, plan).questions, [id]), false);
+  assert.equal(planning.accepts([{ ...prepared.questions[0], preset: 'private' }], [id]), false);
 });

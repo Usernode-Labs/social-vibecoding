@@ -150,6 +150,110 @@ test('the definition\'s schema refuses what would make a bad suite', () => {
   assert.equal(errs((d) => { for (const x of d.tasks) if (x.stage === 'dm') delete x.scripted_answer; }), '', 'leaving it out is fine');
 });
 
+// ── More than one definition: Core v2 beside the first version ──────────
+
+const [, v2] = core.loadDefinitions();
+const cloneV2 = () => JSON.parse(JSON.stringify(v2));
+const SINCE = '2026-10-28T00:00:00Z';
+
+test('there are two definitions, oldest first, and the first version reads as it did', () => {
+  assert.deepEqual(core.loadDefinitions().map((d) => `${d.key}@${d.version}`), ['core-v1@1', 'core-v2@2']);
+  assert.deepEqual(core.loadDefinitions()[0], def, 'loadDefinition() with no file is still the first version');
+  assert.equal(core.DEFINITION_FILE, core.DEFINITION_FILES[0]);
+  assert.equal(def.ranges, undefined);
+  assert.deepEqual(core.rangesOf(def), core.STAGE_RANGES, 'no ranges of its own: the defaults');
+  assert.deepEqual(core.STAGE_RANGES, { triage: [40, 50], build: [15, 25], spec: [0, 0], followups: [3, 8], dm: [3, 8] });
+  // The same name, so suites.createSuite numbers v2's suite "Core" version 2.
+  assert.equal(v2.name, def.name);
+});
+
+test('the checked-in Core v2 definition is valid: rules over the runs since the move off GitHub, with ranges of its own', () => {
+  const v = core.validateDefinition(v2);
+  assert.deepEqual(v.errors, []);
+  assert.deepEqual(v.counts, { triage: 40, build: 30, followup: 6, checks_fix: 4, dm: 5, spec: 30 });
+  assert.deepEqual(core.rangesOf(v2), { triage: [30, 50], build: [25, 35], spec: [25, 35], followups: [6, 12], dm: [3, 8] });
+  // No hand-picked ids and no private text: only the four authored tasks are written out, as in v1.
+  assert.deepEqual(v2.tasks, def.tasks.filter((t) => t.synthetic));
+  assert.equal(v2.tasks.length, 4);
+  const rules = Object.fromEntries(v2.dynamic.map((r) => [r.ref, r]));
+  assert.deepEqual(Object.keys(rules), ['build:small', 'build:platform', 'followup:bot_followups', 'checks_fix:bot_checks_fixes', 'triage:sample', 'dm:bot_dm_answers']);
+  for (const r of v2.dynamic) {
+    assert.equal(r.since, SINCE, `${r.ref}: after 26 Oct 2026`);
+    assert.equal(r.fallback, undefined, `${r.ref}: no shadow builds`);
+    assert.ok(core.RULES[r.rule].replay || r.source === 'run_snapshot', `${r.ref} replays what the run recorded`);
+  }
+  const pick = (r) => [r.rule, r.limit, r.per_app, !!r.exclude_platform, !!r.only_platform, !!r.also_spec];
+  assert.deepEqual(pick(rules['build:small']), ['merged_bot_proposals', 20, 2, true, false, true]);
+  assert.equal(rules['build:small'].min_apps, 8);
+  assert.deepEqual(pick(rules['build:platform']), ['merged_bot_proposals', 10, 10, false, true, true]);
+  assert.deepEqual(pick(rules['followup:bot_followups']), ['bot_followups', 6, 2, false, false, false]);
+  assert.deepEqual(pick(rules['checks_fix:bot_checks_fixes']), ['bot_checks_fixes', 4, 1, false, false, false]);
+  assert.deepEqual([rules['triage:sample'].rule, rules['triage:sample'].limit, rules['triage:sample'].seed], ['triage_sample', 36, 2]);
+  assert.deepEqual(pick(rules['dm:bot_dm_answers']), ['bot_dm_answers', 5, 2, false, false, false]);
+});
+
+test('a definition\'s own ranges replace the defaults stage by stage, and a spec twin is counted', () => {
+  const fewer = cloneV2();
+  fewer.dynamic[0].limit = 4;
+  const v = core.validateDefinition(fewer);
+  assert.ok(v.errors.includes('build has 14 tasks; expected 25 to 35'));
+  assert.ok(v.errors.includes('spec has 14 tasks; expected 25 to 35'), 'one spec twin a build');
+  const noTwins = cloneV2();
+  for (const r of noTwins.dynamic) delete r.also_spec;
+  assert.deepEqual(core.validateDefinition(noTwins).errors, ['spec has 0 tasks; expected 25 to 35']);
+  const narrow = clone();
+  narrow.ranges = { build: [1, 5] };
+  assert.deepEqual(core.validateDefinition(narrow).errors, ['build has 20 tasks; expected 1 to 5'], 'only the stage it names');
+  const bad = (ranges) => { const d = cloneV2(); d.ranges = ranges; return core.validateDefinition(d).errors; };
+  assert.ok(bad({ ...v2.ranges, build: [35, 25] }).includes('ranges.build must be [fewest, most]'));
+  assert.ok(bad({ ...v2.ranges, review: [1, 2] }).includes('ranges: unknown stage review'));
+  assert.ok(bad([1, 2]).includes('ranges must be an object'));
+});
+
+test('what a replaying rule may say is checked', () => {
+  const errorsWith = (change, from = cloneV2) => { const d = from(); change(d); return core.validateDefinition(d).errors.join('\n'); };
+  assert.match(errorsWith((d) => { d.dynamic[0].since = 'last month'; }), /dynamic 0 \(build:small\): since is not an ISO timestamp/);
+  assert.match(errorsWith((d) => { d.dynamic[0].per_app = 0; }), /per_app must be a positive integer/);
+  assert.match(errorsWith((d) => { d.dynamic[0].only_platform = true; }), /exclude_platform and only_platform leave nothing/);
+  assert.match(errorsWith((d) => { d.dynamic[2].also_spec = true; }), /dynamic 2 \(followup:bot_followups\): only a build rule has spec twins/);
+  assert.match(errorsWith((d) => { d.dynamic[0].source = 'elsewhere'; }), /unknown source/);
+  assert.match(errorsWith((d) => { d.dynamic[0].fallback = 'shadow_builds_closed_issue'; }), /unknown fallback/, 'a replaying rule has no fallback');
+  assert.match(errorsWith((d) => { d.dynamic[0].limit = 21; }), /limit must be 1 to 20/);
+  assert.match(errorsWith((d) => { d.dynamic[4].limit = 51; }), /dynamic 4 \(triage:sample\): limit must be 1 to 50/, 'a sample may be larger');
+  // The first version's rules read none of these: said, not ignored.
+  assert.match(errorsWith((d) => { d.dynamic[0].since = SINCE; }, clone), /need a rule that replays run snapshots/);
+  assert.deepEqual(core.validateDefinition(def).errors, [], 'and its own exclude_platform still stands');
+});
+
+test('with no definition named, the launcher takes the newest definition that is made, and the card the newest started', async () => {
+  // bench_materializations by "key@version"; the card's suite row by id.
+  const poolOf = (rows) => ({
+    async query(sql, params) {
+      if (/FROM bench_materializations/.test(sql)) return { rows: rows[`${params[0]}@${params[1]}`] ? [rows[`${params[0]}@${params[1]}`]] : [] };
+      if (/FROM bench_suites/.test(sql)) return { rows: [{ id: params[0], name: 'Core', version: params[0] === 21 ? 2 : 1, frozen_at: null, total: 0, labelled: 0 }] };
+      throw new Error(`unexpected query: ${sql}`);
+    },
+  });
+  const row = (status, suiteId) => ({ status, suite_id: suiteId, summary: {}, attempts: 1, started_at: new Date(), heartbeat_at: new Date() });
+  const none = poolOf({});
+  assert.equal(await core.coreSuiteId(none), null);
+  assert.equal((await core.coreStatus(none)).definition.key, 'core-v2', 'nothing started: the newest, to be made');
+  const onlyV1 = poolOf({ 'core-v1@1': row('done', 11) });
+  assert.equal(await core.coreSuiteId(onlyV1), 11);
+  assert.deepEqual([(await core.coreStatus(onlyV1)).definition.key, (await core.coreStatus(onlyV1)).suite.id], ['core-v1', 11]);
+  const both = poolOf({ 'core-v1@1': row('done', 11), 'core-v2@2': row('done', 21) });
+  assert.equal(await core.coreSuiteId(both), 21, 'the newest');
+  assert.equal(await core.coreSuiteId(both, def), 11, 'a definition named keeps its own suite');
+  const status = await core.coreStatus(both);
+  assert.deepEqual([status.definition.key, status.definition.name, status.definition.version, status.suite.id], ['core-v2', 'Core', 2, 21]);
+  assert.deepEqual(status.definition.expected, { triage: 40, build: 30, followup: 6, checks_fix: 4, dm: 5, spec: 30 });
+  assert.equal((await core.coreStatus(both, { definition: def })).definition.key, 'core-v1');
+  const filling = poolOf({ 'core-v1@1': row('done', 11), 'core-v2@2': row('running', 21) });
+  assert.equal(await core.coreSuiteId(filling), 11, 'not a suite still being filled');
+  assert.equal((await core.coreStatus(filling)).definition.key, 'core-v2', 'the card shows the one being made');
+  assert.equal(await core.coreSuiteId(poolOf({ 'core-v2@2': row('failed', 21) })), 21, 'the only one there is');
+});
+
 test('a dynamic rule picks distinct apps in the order given, leaving out apps already used', () => {
   const rows = [
     { run_id: 9, app_id: 1, issue_number: 4 },

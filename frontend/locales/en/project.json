@@ -336,16 +336,16 @@
     "description": "Fact on the bottom line of a category card on a project's All items page, when nobody is working on anything in the category at the moment. It follows another fact after a middle dot, so it starts in lower case. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
   },
   "allItems.theme.openOnBoard": {
-    "text": "Open on Board ›",
-    "description": "Link at the bottom of an unfolded category on a project's All items page: shows this category's items on the board laid out by stage. Open is a verb; keep the trailing arrow."
+    "text": "Open in All items ›",
+    "description": "Link at the bottom of an unfolded category on a project's All items page: opens All items, the page's list of requests and changes. Open is a verb; keep the trailing arrow."
   },
   "allItems.theme.hiddenThenOpen_one": {
-    "text": "<0>+{{count}} not shown · </0><1>Open on Board ›</1>",
-    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that shows the category's items on the board laid out by stage (Open is a verb). Keep the plus sign and the trailing arrow."
+    "text": "<0>+{{count}} not shown · </0><1>Open in All items ›</1>",
+    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that opens All items, the page's list of requests and changes (Open is a verb). Keep the plus sign and the trailing arrow."
   },
   "allItems.theme.hiddenThenOpen_other": {
-    "text": "<0>+{{count}} not shown · </0><1>Open on Board ›</1>",
-    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that shows the category's items on the board laid out by stage (Open is a verb). Keep the plus sign and the trailing arrow."
+    "text": "<0>+{{count}} not shown · </0><1>Open in All items ›</1>",
+    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that opens All items, the page's list of requests and changes (Open is a verb). Keep the plus sign and the trailing arrow."
   },
   "allItems.categories.draftedAt": {
     "text": "Categories were drafted {{when}} and are re-drafted daily, or sooner when a tenth of the board changes.",
@@ -1707,6 +1707,26 @@
     "text": "No messages yet.",
     "description": "Second line of the Discussion row in the \"For you\" card on a project's hub, when nobody has said anything in the project's channel yet. The row opens the channel."
   },
+  "hub.draft.notice": {
+    "text": "This draft hasn’t been reviewed. Anything you enter here is temporary and won’t carry over to the live app.",
+    "description": "Warning above the project creator’s temporary draft in the Hub."
+  },
+  "hub.draft.try": {
+    "text": "Try draft",
+    "description": "Button to open the first working draft in the Hub."
+  },
+  "hub.draft.close": {
+    "text": "Close draft",
+    "description": "Button to close the temporary draft in the Hub."
+  },
+  "hub.draft.failed": {
+    "text": "This draft couldn’t open. Try again or check the project’s progress.",
+    "description": "Shown if the temporary draft is unavailable or the browser blocks access."
+  },
+  "hub.draft.title": {
+    "text": "Temporary draft",
+    "description": "Accessible title of the frame containing the creator’s first draft."
+  },
   "hub.firstVersion.review": {
     "text": "Review the plan",
     "description": "Main button on the first-version card of a project's Hub, for the person who started the project: opens their chat with Homeroom bot, where the plan for the first version waits for their go-ahead."
@@ -2345,7 +2365,7 @@
   },
   "communityCard.audience.justYouSoFar": {
     "text": "Just you so far",
-    "description": "Who a project is for, shown at the top of its Hub to the one person in it while nobody else has joined, with an Invite button beside it. \"Just you\" is the name of that audience (beside Private community and Public community); \"so far\" says it can grow."
+    "description": "Who a project is for, shown at the top of its Hub to the one person in it while nobody else has joined, with Invite in the same banner (a button, or the first row under its three dots). \"Just you\" is the name of that audience (beside Private community and Public community); \"so far\" says it can grow."
   },
   "communityCard.audience.withMembers_one": {
     "text": "{{audience}} · {{count}} member",
@@ -2453,7 +2473,7 @@
   },
   "communityCard.join.button": {
     "text": "Join",
-    "description": "Button in the action row at the top of a project's Hub, for a person who is not a member: opens a small popup asking whether to join the community."
+    "description": "The main button of the banner at the top of a project's Hub, after a plus, for a person who is not a member: opens a small popup asking whether to join the community."
   },
   "communityCard.join.question": {
     "text": "Join {{project}}?",
@@ -2473,19 +2493,51 @@
   },
   "communityCard.openApp": {
     "text": "Open app",
-    "description": "Button in the action row at the top of a project's Hub, after a play icon. Open is a verb: goes to the running app."
+    "description": "Button in the banner at the top of a project's Hub, beside Join, for somebody who has not joined; and the one button shown while the Hub is still loading. Open is a verb: goes to the running app."
   },
   "communityCard.openEditor": {
     "text": "Open editor",
-    "description": "Button in the action row at the top of a project's Hub, between Open app and Invite, after an app window icon. Opens the project's Workshop with a new private chat that starts a live preview of the app."
+    "description": "Row near the top of a project's ⋯ menu on its Hub, for a member, after an app window icon. Opens the project's Workshop with a new private chat that starts a live preview of the app."
   },
   "communityCard.invite.button": {
     "text": "Invite",
-    "description": "Button in the action row at the top of a project's Hub, for a member. A verb: opens the pane that makes an invite link to the community."
+    "description": "The main button of the banner at the top of a project's Hub, for a member, on a project that has no app to open yet (and on Homeroom's own community). A verb: opens the pane that makes an invite link to the community."
   },
   "communityCard.invite.title": {
     "text": "Invite people with a link",
-    "description": "Tooltip of the Invite button in the action row at the top of a project's Hub."
+    "description": "Tooltip of the Invite button in the banner at the top of a project's Hub."
+  },
+  "communityCard.member": {
+    "text": "You’re a member",
+    "description": "A small chip with a check at the top of the banner on a project's Hub, over the project's name, for somebody who has joined the project's community."
+  },
+  "communityCard.openNamed": {
+    "text": "Open {{project}}",
+    "description": "The main button of the banner at the top of a project's Hub, for a member. Open is a verb: goes to the running app. {{project}} is the project's name."
+  },
+  "communityCard.share.copied": {
+    "text": "Link copied",
+    "description": "Short confirmation shown after Share in a project's ⋯ menu copied the address of the project's page, on a device with no share sheet."
+  },
+  "menu.invite.title": {
+    "text": "Invite people",
+    "description": "First row of a project's ⋯ menu on its Hub, for a member: opens the pane that makes an invite link to the community. Invite is a verb."
+  },
+  "menu.invite.sub": {
+    "text": "Bring someone in with a link",
+    "description": "Second line of the row Invite people in a project's ⋯ menu."
+  },
+  "menu.share.title": {
+    "text": "Share",
+    "description": "Row near the top of a project's ⋯ menu on its Hub, on a public project: shares the address of the project's page, or copies it. Share is a verb."
+  },
+  "menu.share.sub": {
+    "text": "Send this project’s page to anyone",
+    "description": "Second line of the Share row in a project's ⋯ menu. The page is the project's public page, which anybody can open."
+  },
+  "menu.editor.sub": {
+    "text": "A new chat with a live preview of the app",
+    "description": "Second line of the row Open editor in a project's ⋯ menu on its Hub: it opens the project's Workshop with a new private chat whose live preview of the app starts at once."
   },
   "topic.frame.resizeSpecPanel": {
     "text": "Resize plan panel",
@@ -4443,6 +4495,14 @@
     "text": "What would you want to change?",
     "description": "Placeholder in the vote picker's text box when No is chosen. \"Change\" is a verb: what the person would alter about the proposal."
   },
+  "card.vote.picker.sendPick": {
+    "text": "Vote",
+    "description": "Dimmed button at the bottom of the vote picker before Yes or No is chosen. \"Vote\" is a verb."
+  },
+  "card.vote.picker.sendPickApproval": {
+    "text": "Send",
+    "description": "Dimmed button at the bottom of the approval picker on a project that is just the person's, before Approve or Don't approve is chosen."
+  },
   "card.vote.picker.sendYes": {
     "text": "Vote yes",
     "description": "Button at the bottom of the vote picker when Yes is chosen: sends a Yes vote. \"Vote\" is a verb."
@@ -4531,57 +4591,9 @@
     "text": "Release {{username}}'s claim (admin)",
     "description": "Tooltip and accessible name of the × beside a member's name in a request's claim list: an admin removes that member's claim on the request. {{username}} is the member's username. \"Release\" is a verb."
   },
-  "kanban.sort.priority": {
-    "text": "Vote priority",
-    "description": "Label of the sort button over the board's \"Waiting for approval\" column while proposals are ordered by how much they need this person's vote. Names the current order."
-  },
-  "kanban.sort.newest": {
-    "text": "Newest",
-    "description": "Label of the sort button over the board's \"Waiting for approval\" column while proposals are ordered newest first. Names the current order."
-  },
-  "kanban.sort.namePriority": {
-    "text": "Sort Waiting for approval: Vote priority. Switch to Newest.",
-    "description": "Accessible name of the sort button over the board's \"Waiting for approval\" column while it is sorted by vote priority; pressing it switches to newest first. \"Waiting for approval\" is the column's name; \"Sort\" is a verb."
-  },
-  "kanban.sort.nameNewest": {
-    "text": "Sort Waiting for approval: Newest. Switch to Vote priority.",
-    "description": "Accessible name of the sort button over the board's \"Waiting for approval\" column while it is sorted newest first; pressing it switches to vote priority. \"Waiting for approval\" is the column's name; \"Sort\" is a verb."
-  },
-  "kanban.sort.titlePriority": {
-    "text": "Unvoted first, then fewest qualifying votes still needed. Within each vote group, already-qualified proposals follow those still short. Newest breaks ties. Click to switch to Newest.",
-    "description": "Tooltip of the sort button over the board's \"Waiting for approval\" column while it is sorted by vote priority: explains the order (proposals this person has not voted on first, then those closest to enough votes) and that a click switches to newest first."
-  },
-  "kanban.sort.titleNewest": {
-    "text": "Most recently submitted for review first. Click to switch to Vote priority.",
-    "description": "Tooltip of the sort button over the board's \"Waiting for approval\" column while it is sorted newest first: explains the order and that a click switches to vote priority."
-  },
   "kanban.column.loading": {
     "text": "Loading {{column}}",
     "description": "Read by a screen reader while one column of a project's board is loading. {{column}} is the column's name, for example Requests or Done."
-  },
-  "kanban.tabs.name": {
-    "text": "Board columns",
-    "description": "Accessible name of the row of steps over a project's board (Requests, Underway, Waiting for approval, Done, each with its count): the heads of the board's columns, and on a phone the tabs that switch between them. The board is a project's kanban of requests and proposals."
-  },
-  "kanban.skeleton.requests": {
-    "text": "Requests",
-    "description": "Name of the board's first column in its loading placeholder: filed requests (issues) nobody has started on. A plural noun."
-  },
-  "kanban.skeleton.underway": {
-    "text": "Underway",
-    "description": "Name of the board's second column in its loading placeholder: work somebody is building now."
-  },
-  "kanban.skeleton.waiting": {
-    "text": "Waiting for approval",
-    "description": "Name of the board's third column in its loading placeholder: proposals put up for a vote and not yet approved."
-  },
-  "kanban.skeleton.done": {
-    "text": "Done",
-    "description": "Name of the board's last column in its loading placeholder: changes that were merged. Not a button."
-  },
-  "kanban.skeleton.loadingBoard": {
-    "text": "Loading the board",
-    "description": "Read by a screen reader while a project's board (its kanban of requests and proposals) is loading."
   },
   "kanban.skeleton.loading": {
     "text": "Loading",
@@ -6803,6 +6815,10 @@
     "text": "It would close the request <0>#{{number}}</0> {{title}}.",
     "description": "Line under a vote to close a request, naming the request it would close. {{number}} is the request's number and {{title}} its title; <0></0> sets the number in bold. A request is what people file asking for work; never say issue."
   },
+  "topic.decision.card.proposedBy": {
+    "text": "Proposed by {{name}}",
+    "description": "Small line under what a vote on a project's decision page does (a rename, a secret change, a new card picture): who proposed the vote. {{name}} is their username. The time it was proposed follows it on the same line."
+  },
   "topic.decision.votes.label": {
     "text": "Votes",
     "description": "Accessible name of the card on a governance vote's page that shows the tally and offers Yes and No."
@@ -7566,18 +7582,6 @@
   "topic.rail.byBot": {
     "text": "By Homeroom bot.",
     "description": "Line under a step in the \"How it got here\" timeline: Homeroom bot made the update. Used when the update names no person."
-  },
-  "boardList.view.name": {
-    "text": "How to show All items",
-    "description": "Accessible name of the two-option switch at the top of a project's All items page, which shows its requests and changes either as the board's columns or as one list."
-  },
-  "boardList.view.board": {
-    "text": "Board",
-    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as the board's four columns (Requests, Underway, Waiting for approval, Done). The other option is List."
-  },
-  "boardList.view.list": {
-    "text": "List",
-    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as one list in groups (Needs you, Waiting on someone, In progress, Done). The other option is Board."
   },
   "boardList.switch.label": {
     "text": "{{project}}: switch to another community's list",

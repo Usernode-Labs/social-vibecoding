@@ -441,37 +441,32 @@ test('Kanban Done footer is a clickable "Show N more" when more pages exist (#44
   const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
   assert.deepEqual(JSON.parse(JSON.stringify(done.footer)),
     { kind: 'loadMerged', loading: false, n: 23 }, 'wired to the pager');
-  assert.match(html, />Show 23 more</, 'shows remaining count, in words');
-  assert.match(html, /<button type="button" class="dev-ws-reveal dev-kanban-more"/, 'the lists\u2019 own reveal, at the foot of the column\u2019s card');
-  assert.doesNotMatch(html, /more completed/, 'no dead static hint when expandable');
+  // 14 Dec 2026: the column's own footer went with the board; the list draws
+  // its own Done pager (../list/done-weeks.tsx). The view model it reads stays.
+  assert.doesNotMatch(html, /more completed/, 'no dead static hint');
 });
 
 test('Kanban Done Load more button is disabled with a Loading state while fetching', () => {
   const AppView = makeAppView();
   seedDone(AppView, { loaded: 2, total: 25, hasMore: true, loading: true });
-  const html = kanbanHtml(AppView);
   const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
   assert.equal(done.footer.kind, 'loadMerged');
   assert.equal(done.footer.loading, true);
-  assert.match(html, /Loading…/);
-  assert.match(html, /disabled/);
 });
 
 test('Kanban Done footer falls back to the static hint when the server has no more pages', () => {
   const AppView = makeAppView();
   // total exceeds loaded but hasMore=false — degenerate; keep a hint, no dead button.
   seedDone(AppView, { loaded: 1, total: 5, hasMore: false, loading: false });
-  const html = kanbanHtml(AppView);
-  assert.match(html, /\+4 more completed/);
-  assert.doesNotMatch(html, /loadMoreMerged/);
+  const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
+  assert.deepEqual(JSON.parse(JSON.stringify(done.footer)), { kind: 'moreCompleted', n: 4 });
 });
 
 test('Kanban Done footer is absent once every completed item is loaded', () => {
   const AppView = makeAppView();
   seedDone(AppView, { loaded: 3, total: 3, hasMore: false, loading: false });
-  const html = kanbanHtml(AppView);
-  assert.doesNotMatch(html, /loadMoreMerged/);
-  assert.doesNotMatch(html, /more completed/);
+  const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
+  assert.equal(done.footer, null);
 });
 
 // ── loadMoreMerged re-render is view-mode aware ────────────────────────────

@@ -493,7 +493,7 @@ async function seedInputsMatch(baseDir, headDir) {
 // built (the shots machine's checkpoint), taken as they are; `onImages`
 // hears them once built, before anything else is done with them.
 async function preparePair(config, {
-  pool = getPool(config), run, session, app, onProgress = null, images = null, onImages = null,
+  pool = getPool(config), run, session, app, onProgress = null, images = null, onImages = null, lean = false,
 }) {
   if (!run?.id) throw new ShotsEnvironmentError('invalid_shots_run', 'Shots run is required.');
   const baseSha = exactSha(run.base_sha || run.baseSha, 'base SHA');
@@ -559,6 +559,9 @@ async function preparePair(config, {
       hostedFixtureRef: null,
       hostedFixtureDeployment: null,
       hostedFixtureImageDigest: null,
+      // #7795 (services/shots-fixed-copies.js): a run of read-only fixed
+      // shots leaves out the fixtures none of its changes can use.
+      lean: lean === true,
       sides: {
         base: {
           sha: baseSha, checkout: baseCheckout.dir, env: baseEnv,
@@ -959,21 +962,26 @@ async function resetPair(config, pair, { onProgress = null, guard = null, owns =
         shotsFixtures.ensureFullAdminIdentity(fixtureInputs[side])));
       fixtureProfiles.push(shotsFixtures.FULL_ADMIN_PROFILE);
       availableFixtures.push(admins[0]);
-      await ensureHostedFixtureRuntime(config, pair, { onProgress });
-      onProgress?.({ stage: 'seed_hosted_app_fixture' });
-      const hostedApps = await allSettledValues(['base', 'head'].map((side) =>
-        shotsFixtures.ensureHostedAppFixture(fixtureInputs[side])));
-      fixtureProfiles.push(`${shotsFixtures.HOSTED_APP_PROFILE}@${pair.hostedFixtureImageDigest}`);
-      availableFixtures.push(hostedApps[0]);
+      if (!pair.lean) {
+        await ensureHostedFixtureRuntime(config, pair, { onProgress });
+        onProgress?.({ stage: 'seed_hosted_app_fixture' });
+        const hostedApps = await allSettledValues(['base', 'head'].map((side) =>
+          shotsFixtures.ensureHostedAppFixture(fixtureInputs[side])));
+        fixtureProfiles.push(`${shotsFixtures.HOSTED_APP_PROFILE}@${pair.hostedFixtureImageDigest}`);
+        availableFixtures.push(hostedApps[0]);
+      }
       // The invited-member fixtures (#4437): a private project with a
       // sketch, its two invited members and a live invite link. Left out of
       // BOTH sides when either revision cannot hold them, and never thrown
       // over: they widen what shots can show, they do not gate the run.
-      onProgress?.({ stage: 'seed_invited_fixtures' });
-      const invitedReady = await allSettledValues(['base', 'head'].map((side) =>
-        shotsFixtures.canInstallInvitedFixtures({
-          ...fixtureInputs[side], selfAppSlug: config.selfAppSlug,
-        })));
+      let invitedReady = [false];
+      if (!pair.lean) {
+        onProgress?.({ stage: 'seed_invited_fixtures' });
+        invitedReady = await allSettledValues(['base', 'head'].map((side) =>
+          shotsFixtures.canInstallInvitedFixtures({
+            ...fixtureInputs[side], selfAppSlug: config.selfAppSlug,
+          })));
+      }
       if (invitedReady.every(Boolean)) {
         try {
           const invited = await allSettledValues(['base', 'head'].map((side) =>
@@ -990,9 +998,9 @@ async function resetPair(config, pair, { onProgress = null, guard = null, owns =
       }
       // The newcomer fixtures (#4105): an account in its first run and one
       // on the waitlist. Both sides or neither, and never thrown over.
-      onProgress?.({ stage: 'seed_newcomer_fixtures' });
+      if (!pair.lean) onProgress?.({ stage: 'seed_newcomer_fixtures' });
       try {
-        const newcomerReady = await allSettledValues(['base', 'head'].map((side) =>
+        const newcomerReady = pair.lean ? [false] : await allSettledValues(['base', 'head'].map((side) =>
           shotsFixtures.canInstallNewcomerFixtures(fixtureInputs[side])));
         if (newcomerReady.every(Boolean)) {
           const newcomer = await allSettledValues(['base', 'head'].map((side) =>

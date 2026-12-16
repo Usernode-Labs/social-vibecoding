@@ -137,3 +137,52 @@ test('from 420px a steps picture sets Before beside After, each step as wide as 
   assert.match(css, /\.dev-ws-diagram-steps-row \{ display: flex; flex-direction: column; gap: 6px; \}/);
   assert.match(css, /\.dev-ws-diagram-step-pic \{ width: 88px; flex: none; text-align: center; \}/);
 });
+
+// A seen side's sentence, shown whole: one paragraph that wraps in its box,
+// whether it was sent as `text` or stored as two lines that are one sentence.
+test('the client reads a seen side\'s paragraph by the server\'s own rule', () => {
+  const { loadTsx } = require('./lib/render-tsx');
+  const lib = loadTsx('frontend/src/lib/diagram/types.ts');
+  const { CONTINUES } = require('./fixtures/seen-sentences');
+  for (const [lines, joined, why] of CONTINUES) {
+    const side = { title: 'T', lines };
+    assert.deepEqual({ ...lib.seenBody(side) }, { ...diagram.seenBody(side) }, `${why}: the same as the server`);
+    assert.equal(lib.seenBody(side).text !== null, joined, why);
+  }
+  for (const parts of [['Saved.', 'Reload'], ['Wait,', 'then go'], ['Status:', 'failed'], ['A', '', 'B']]) {
+    assert.equal(lib.sayInOrder(parts), diagram.sayInOrder(parts), parts.join(' | '));
+  }
+  const whole = 'A community cookbook with an AI cook for your time, intended effort and ingredients.';
+  const base = { version: 1, kind: 'seen', where: 'The card', look: 'notice', before: { title: 'Old', lines: ['Short.'] } };
+  assert.deepEqual(lib.readDiagram({ ...base, after: { title: 'New', text: whole } }).after, { title: 'New', text: whole });
+  assert.equal(lib.readDiagram({ ...base, after: { title: 'New', text: 'x'.repeat(281) } }), null, 'over 280 draws nothing');
+  assert.equal(lib.readDiagram({ ...base, after: { title: 'New', text: whole, lines: ['x'] } }), null, 'never both');
+  assert.match(read('frontend/src/lib/diagram/types.ts'), /export type SeenSide = \{ title: string; lines\?: string\[\]; text\?: string \};/);
+});
+
+test('a seen paragraph is drawn as one block, and said with no stop in the middle', () => {
+  const { renderComponent } = require('./lib/render-tsx');
+  const d = {
+    version: 1, kind: 'seen', where: 'The project’s card sentence', look: 'notice',
+    before: { title: 'RecipeBot', lines: ['A cookbook for your kitchen.', 'Ask the cook anything.'] },
+    after: { title: 'RecipeBot', lines: ['A community cookbook with an AI cook for your time,', 'intended effort and ingredients.'] },
+  };
+  const html = renderComponent('frontend/src/lib/diagram/diagram.tsx', 'Diagram', { d, source: 'author' });
+  const after = html.slice(html.indexOf('data-side="after"'));
+  const before = html.slice(html.indexOf('data-side="before"'), html.indexOf('data-side="after"'));
+  assert.equal((after.match(/dev-ws-diagram-seen-line/g) || []).length, 1, 'one block, not a row a line');
+  assert.match(after, /class="dev-ws-diagram-seen-line dev-ws-diagram-seen-text">A community cookbook with an AI cook for your time, intended effort and ingredients\.</);
+  // Two statements keep a row each, as before.
+  assert.equal((before.match(/class="dev-ws-diagram-seen-line"/g) || []).length, 2);
+  const label = html.match(/aria-label="([^"]*)"/)[1];
+  assert.match(label, /After: RecipeBot\. A community cookbook with an AI cook for your time, intended effort and ingredients\.$/);
+  assert.doesNotMatch(label, /,\.|\.\./);
+  // Sent whole, it is drawn the same.
+  const sent = renderComponent('frontend/src/lib/diagram/diagram.tsx', 'Diagram', {
+    d: { ...d, after: { title: 'RecipeBot', text: 'A community cookbook with an AI cook for your time, intended effort and ingredients.' } }, source: 'author',
+  });
+  assert.equal(sent, html);
+  const css = read('public/css/app.css');
+  const block = css.slice(css.indexOf('.dev-ws-diagram-seen, .dev-ws-diagram-moment'), css.indexOf('.dev-ws-diagram-moment-events'));
+  assert.match(block, /\.dev-ws-diagram-seen-text \{ text-wrap: pretty; \}/);
+});

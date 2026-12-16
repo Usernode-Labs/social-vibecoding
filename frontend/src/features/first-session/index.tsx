@@ -1719,6 +1719,19 @@ export function FirstSession() {
   if (mode.kind === 'made') {
     const { made } = mode;
     const fromCreate = mode.entry === 'create';
+    // ONE WAY ON: Home and its walk, the first session's way on (Go to Home,
+    // the logo, or a build still on its way). The tip is owed for the next
+    // open of the app, once it is live.
+    const homeAfterMade = (target: Made) => {
+      const uid = legacy().App?.user?.id;
+      const { slug, name } = target;
+      if (uid != null) oweTip(uid, { slug, name, who: 'maker', live: true });
+      setOwing((n) => n + 1);
+      enterScreen('home', slug);
+      if (uid != null && !claimWalk(uid)) { setMode({ kind: 'none' }); return; }
+      legacy().App?._noteHomeWalk?.('reached');
+      setMode({ kind: 'tour', info: { slug, name }, path: 'walk', moments: true });
+    };
     return (
       <MadeScreen
         made={made}
@@ -1729,6 +1742,13 @@ export function FirstSession() {
         // cancels nothing (Home read it in onMade), and the first session's
         // made screen keeps no ✕ (it passes none).
         onClose={fromCreate ? () => leaveDoor(false) : undefined}
+        // ONE WAY ON: the logo and Go to Home both count as the continue tap.
+        onGoHome={() => {
+          noteMoment(made.slug, 'continue_tapped');
+          markSeen(made.slug);
+          rememberCommunity(made.slug);
+          homeAfterMade(made);
+        }}
         onContinue={(skipped, firstVersion) => {
           // Run five: Invite people later, or the way on once the link is out (./made-moments.ts).
           noteMoment(made.slug, skipped ? 'invite_later_tapped' : 'continue_tapped');
@@ -1749,12 +1769,7 @@ export function FirstSession() {
           // Homeroom, so Home and its walk now, and the tip the first time
           // they open the app once it is live.
           if (firstVersion !== null) {
-            if (uid != null) oweTip(uid, { slug, name, who: 'maker', live: true });
-            setOwing((n) => n + 1);
-            enterScreen('home', slug);
-            if (uid != null && !claimWalk(uid)) { setMode({ kind: 'none' }); return; }
-            legacy().App?._noteHomeWalk?.('reached');
-            setMode({ kind: 'tour', info: { slug, name }, path: 'walk', moments: true });
+            homeAfterMade(made);
             return;
           }
           // It runs: the app itself, full screen, with the tip, and the walk

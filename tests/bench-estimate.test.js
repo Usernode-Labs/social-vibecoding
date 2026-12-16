@@ -201,3 +201,36 @@ test('a cost range rests on the closest trials there are, and says which', () =>
   assert.deepEqual(range(glm, 'capture'), { low: 0, high: 0, basis: 'none', from: null }, 'a capture runs no model');
   assert.deepEqual(catalog.COMPARABLE_STAGE, { first_version: 'build', checks_fix: 'followup', followup: 'checks_fix' });
 });
+
+// Dec 2026: a configuration as an arm of a core run (`config:<id>`): each
+// turn of its trial priced at its own model's price.
+test('a configuration arm\'s trial is priced turn by turn, at the model its recipe names for each', () => {
+  const planner = { id: 'a/planner', inputPerMillion: 4, outputPerMillion: 20, cacheReadPerMillion: 0.2, cacheWritePerMillion: null };
+  const builder = { id: 'a/builder', inputPerMillion: 0.15, outputPerMillion: 0.6, cacheReadPerMillion: 0.003, cacheWritePerMillion: null };
+  const helper = { id: 'a/helper', inputPerMillion: 0.07, outputPerMillion: 0.24, cacheReadPerMillion: 0.02, cacheWritePerMillion: null };
+  const models = [planner, builder, helper];
+  const recipe = { models: { triage: 'a/helper', spec: 'a/planner', build: 'a/builder' }, reviewer: null, pack: null };
+  assert.deepEqual(catalog.recipeStageTurns(recipe, 'triage'), [['a/helper', 'triage']]);
+  assert.deepEqual(catalog.recipeStageTurns(recipe, 'dm'), [['a/helper', 'dm']]);
+  assert.deepEqual(catalog.recipeStageTurns(recipe, 'spec'), [['a/planner', 'spec']]);
+  assert.deepEqual(catalog.recipeStageTurns(recipe, 'build'), [['a/planner', 'spec'], ['a/builder', 'build']]);
+  assert.deepEqual(catalog.recipeStageTurns(recipe, 'checks_fix'), [['a/builder', 'checks_fix']], 'no follow-up model of its own: its build model');
+  assert.deepEqual(catalog.recipeStageTurns({ ...recipe, models: { ...recipe.models, followup: 'a/helper' } }, 'followup'), [['a/helper', 'followup']]);
+  assert.deepEqual(catalog.recipeModelIds({ ...recipe, models: { ...recipe.models, followup: 'a/helper' } }), ['a/helper', 'a/planner', 'a/builder', 'a/helper']);
+
+  const build = catalog.recipeTrialCost(models, recipe, 'build');
+  const expected = catalog.budgetTrialCost(planner, 'spec') + catalog.budgetTrialCost(builder, 'build');
+  assert.ok(Math.abs(build.est - expected) < 1e-12, 'its plan at the planner\'s price and its build at the builder\'s');
+  assert.equal(build.range.basis, 'price');
+  assert.ok(build.est > catalog.budgetTrialCost(builder, 'build') * 2, 'the plan is most of it, which a builder-only estimate would miss');
+
+  // Its own history, once it has enough, as a model's.
+  const own = catalog.recipeTrialCost(models, recipe, 'build', [0.5, 0.6, 0.7, 0.8, 0.9]);
+  assert.equal(own.range.basis, 'own');
+  assert.equal(own.likely, 0.7);
+  assert.equal(own.est, 0.9);
+  // A model with no price in the catalog: the stage's fixed figure, said as one.
+  const unknown = catalog.recipeTrialCost(models, { ...recipe, models: { ...recipe.models, spec: 'x/unlisted' } }, 'spec');
+  assert.equal(unknown.range.basis, 'fixed');
+  assert.ok(unknown.est > 0);
+});

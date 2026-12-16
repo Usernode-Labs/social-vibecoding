@@ -137,7 +137,9 @@ test('closed database kind registry matches the reviewed service mapping and def
   // noteGuard).
   // 53 → 54: #6643's release_hold, the ask a full admin gets for a change
   // held for an admin's approval (app_alerts, a migration's row).
-  assert.equal(new Set(rows.map((row) => row.kind)).size, 54);
+  // 54 → 55: #7758's app_alert, what an app's own server tells its members
+  // (app_alerts, a migration's row).
+  assert.equal(new Set(rows.map((row) => row.kind)).size, 55);
   assert.match(schema, /DELETE FROM mobile_push_kind_categories[\s\S]*kind NOT IN/,
     'stale policy rows cannot silently keep a removed kind push-enabled');
 });

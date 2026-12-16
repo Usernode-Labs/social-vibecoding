@@ -2161,6 +2161,12 @@ async function runMcp(args, launcherPath) {
           body: z.union([z.record(z.unknown()), z.array(z.unknown())]),
         }).strict().optional()
           .describe('Only for a state a helper model answers (a suggested name, title, short description or summary): the exact same-origin /api/ path, GET or POST, and one JSON reply of at most 16 KB, answered by the browser on both builds. Set the FIRST steps entry exactly to "Controlled test: the declared request\'s answer is a fixed reply on both revisions." Declare either this or controlledFailurePath, not both.'),
+        shot: z.object({
+          path: z.string().min(1).max(512),
+          target: z.string().min(1).max(256),
+          actions: z.array(z.record(z.unknown())).max(5).optional(),
+        }).strict().optional()
+          .describe('A fixed shot Homeroom takes with no model: a same-origin path that opens the state, at most 5 actions ({click:{role,name}}, {click:{selector}}, {fill:{selector,text}}, {press:key}, {scroll:{selector}}), and target, a CSS selector (an id or data-* attribute) matching exactly one element.'),
         hints: z.object({
           setup: z.string().min(1).max(500).optional(),
           expectText: z.array(z.string().min(1).max(120)).min(1).max(5).optional(),

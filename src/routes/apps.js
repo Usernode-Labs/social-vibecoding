@@ -354,8 +354,7 @@ function sharedPlan(plan) {
   if (!bullets.length) return null;
   // The decision belongs to the maker. Its first answer is a way to
   // change the request, and the original solo wording may now be stale.
-  const questions = (Array.isArray(plan.questions) ? plan.questions : []).slice(0, 2)
-    .filter(q => !q?.accessId)
+  const questions = (Array.isArray(plan.questions) ? plan.questions : []).filter(q => !q?.accessId).slice(0, 2)
     .map((q) => ({
       question: q && typeof q.question === 'string' ? q.question : '',
       suggested: q && Array.isArray(q.answers) && typeof q.answers[0] === 'string' ? q.answers[0] : null,
@@ -1672,6 +1671,16 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             if (recorded && fromThread) await homeroomBotDm.recordIdeaThread(db, { app: appRow, user: req.user, thread: fromThread });
             firstRecorded = !!recorded;
           });
+          // Setup can seed the repository as soon as this transaction commits.
+          // If recording a design or thread rolled back the savepoint, preserve
+          // the brief and its starter assignment before releasing setup.
+          if (framework === 2 && !firstRecorded) {
+            await optional('first_brief', 'First brief deferred until after commit', async () => {
+              firstRecorded = !!await homeroomBotDm.recordFirstBrief(db, {
+                app: appRow, user: req.user, brief: req.body.brief,
+              });
+            });
+          }
           if (framework === 2 && firstRecorded) {
             await optional('creation_timing', 'Creation timing unavailable', () =>
               require('../framework2-creation/journey').begin(db, appRow, req.user, receivedAt, req.body.submittedAt));
@@ -2368,7 +2377,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       const app = await appAccess.getAppForUser(pool, req.params.slug, req.user, 'view', appAccess.ACCESS_COLUMNS);
       if (!app) return res.status(404).json({ error: 'App not found' });
       const raw = Array.isArray(req.body?.answers) ? req.body.answers : [];
-      const answers = raw.slice(0, 2).map((a) => (typeof a === 'string' ? a.slice(0, 200) : null));
+      const answers = require('../framework2-creation/planning').planAnswers(raw).map((a) => (typeof a === 'string' ? a.slice(0, 200) : null));
       const done = await require('../services/homeroom-bot-dm').answerFirstVersion(pool, {
         user: req.user, appId: app.id, answers,
       });
@@ -4506,7 +4515,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     try {
       const showSelfHosted = !!req.user?.isAdmin || !!config.selfAppPublicVoting;
       const { rows: appRows } = await pool.query(
-        `SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url,
+        `SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter,
                 LEFT(manifest_snapshot->>'description', 280) AS description,
                 LEFT(manifest_snapshot->>'charter', 600) AS charter,
                 (NOT self_hosted AND created_at > NOW() - INTERVAL '7 days') AS first_week,
@@ -4678,8 +4687,20 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       let firstVersion = null;
       if (!app.self_hosted) {
         try {
-          const state = await botDm.firstVersionState(pool, app.id, { viewerId: req.user?.id ?? null });
+          const state = await botDm.firstVersionState(pool, app.id, { viewerId: req.user?.id ?? null, hub: true });
           firstVersion = hubFirstVersion(state, req.user?.id ?? null, { member: !!membership?.is_member });
+          if (firstVersion?.mine && membership?.is_creator && membership.is_member && state.previewSession && !req.query.demo && !IS_STAGING) {
+            res.set('Cache-Control', 'no-store');
+            firstVersion.preview_session = state.previewSession;
+            // Only a visible testing Hub asks for a verified action. Other
+            // community reads never inspect the runtime or wake a preview.
+            if (state.line === 'testing' && req.headers?.['x-hub-preview'] === '1') {
+              const access = require('./sessions').previewAccess(pool, config);
+              const checked = await require('../framework2-creation/hub-preview')
+                .inspect(pool, req, access, app.slug, state.previewSession).catch(() => null);
+              if (checked) firstVersion.preview = checked.ref;
+            }
+          }
           // Run six: the hub card says the time left as the App tab does
           // (services/first-version-eta.js), while it is built or tested.
           if (firstVersion && (state.line === 'building' || state.line === 'testing')) {
@@ -4690,6 +4711,13 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         } catch (err) {
           log.warn('apps', 'Could not read the first version for the hub', { slug: app.slug, message: err.message });
         }
+      }
+      let creatorDraft = null;
+      if (app.framework === 2 && app.tables_starter === 'react-vite' && membership?.is_creator
+          && membership.is_member && !app.self_hosted && !req.query.demo && !IS_STAGING) {
+        creatorDraft = await require('../framework2-creation/creator-draft')
+          .discover(pool, app.id, req.user.id).catch(() => null);
+        if (creatorDraft) res.set('Cache-Control', 'no-store');
       }
       // AN INVITE LINK IS OUT (#4045, 8 Oct 2026): the viewer has a live one
       // for a project that is still just theirs, and it went out (copied,
@@ -4813,6 +4841,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         // Since when the app itself has been live, for Recently live's card
         // of the app while no change has gone live yet (the query above).
         live_since: app.self_hosted || !app.live_since ? null : new Date(app.live_since).toISOString(),
+        ...(creatorDraft ? { creator_draft: creatorDraft } : {}),
         first_version: firstVersion,
         ...membership,
         members,

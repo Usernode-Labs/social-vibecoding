@@ -95,6 +95,15 @@ external agent (`visible_changes` on the CLI's `proposal_submit_build`). The sha
 }
 ```
 
+- `intent.shot` (#7795, optional, declare it whenever you can) is a fixed
+  shot: `path`, a same-origin address that opens the state; `target`, a CSS
+  selector (a stable id or `data-*` attribute) that must match exactly one
+  element, the element shot; and at most 5 `actions`, each one of
+  `{click:{role,name}}`, `{click:{selector}}`, `{fill:{selector,text}}`,
+  `{press:"Enter"}` or `{scroll:{selector}}`. It is validated at submit
+  (`visible-changes.js`). With the first pass on, it is shot with no model
+  and no sentence read (below). Example:
+  `"shot": { "path": "/lists/demo#members", "target": "[data-invite-suggestions]", "actions": [{ "click": { "role": "button", "name": "Invite" } }] }`.
 - `impact: "none"` with a specific `rationale` means nothing visible changed.
   No run starts and the proposal says so.
 - `animation: "motion"` asks for clips as well as stills.
@@ -1458,6 +1467,50 @@ counted: `step_unread`, `no_expect_text`, `step_failed`, `expect_missing`,
 `same_both_sides`, …) and `durationMs`, also `timingsMs.replay`. The hit
 rate is the share of runs whose `trace_summary->'replay'->>'path'` is
 `replay`.
+
+### Fixed shots and remembered paths (#7795)
+
+The first pass takes a change three ways, in this order, and the trace's
+`replay.stories` gives each change's way, whether it was shot, why not and
+its time (`replay.ways` counts the shot ones):
+
+- `fixed`: the change declares `intent.shot`. No sentence is read: each
+  screen opens `shot.path`, runs `shot.actions` (each on the one visible
+  element it names) and waits for `shot.target` to be exactly one element,
+  which is brought into view and shot as the element shot. All of a
+  change's screens, both sides, open at once. `expectText`, when given, is
+  still checked on the after side. `baseState: "not_present"` shoots the
+  same path on the before side where it stands: an action whose element is
+  missing there ends that side's actions (after 1 s), and a missing target
+  is the absence. `motion`, a controlled failure or reply, a setup that
+  asks for something, or a path to `/app/@shots-app` leave it to the model
+  (`motion`, `controlled`, `setup`, `shots_app`); a target that is missing
+  or not alone on the after side is `target_missing`.
+- `learned`: the model reached the change on an earlier run of the SAME
+  proposal. Each browser's observer records what it did since it last
+  opened a page (`shots-browser-observer.js createPathRecorder`: the path,
+  then clicks and typed fields by the role and name its snapshot gave the
+  element, and keys; anything else, a hover, a drag, going back, makes the
+  path unusable) and writes it beside each screen shot. When Homeroom keeps
+  an after screen, the bridge sends that path (`POST
+  /api/internal/shots/:runId/plan`), kept on the run's row in
+  `shot_runs.replay_plan` under a hash of the change's whole declaration
+  (`services/shots-learned-plans.js`). The next run reads the newest plan
+  with the same key that covers every declared screen, carries it onto its
+  own row, and hands it to the pass as `context.learnedPlans` (the model's
+  brief leaves it out). A changed declaration is a new key.
+- `steps`: the sentence steps, read as above.
+
+Leaner copies (`shots_fixed_copies`, off until `PUT
+/api/admin/shots/fixed-copies` with `{ "enabled": true }`): when every
+change is a fixed shot with no `fill`, no setup, no controlled request and
+no opt-in persona, Homeroom's own pair leaves out the hosted-app fixture
+runtime and the invited and newcomer fixtures (`shots-fixed-copies.js`;
+trace `fixedCopies`). The request also asked to shoot such a run on the
+check preview and one shared before copy per base commit; that is not done:
+both copies must come from the run's one redacted snapshot (a preview's
+database is its own, written by its checks), and no copy outlives its run.
+The fresh pair stays.
 
 ## Where it lives
 

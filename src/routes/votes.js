@@ -1752,7 +1752,7 @@ function stagingMockCompletedCloseIssues() {
     id,
     kind: 'close_issue',
     status: 'closed',
-    title: '[Mock] Close issue #900003: "Topic cards overflow on narrow phones"',
+    title: '[Mock] Close request #900003: "Topic cards overflow on narrow phones"',
     description: '[Mock] Fixed by the responsive rework — the buttons wrap now.',
     payload: {
       issueNumber: 900003,
@@ -5710,9 +5710,9 @@ async function readProposalRow(ctx, req, gatedApp, id) {
   }
 
   // #3669: the proposal page's own read must carry the same per-row
-  // governance fields the list rows do. AppView._refreshTopicLive
-  // refetches THIS endpoint right after a vote and merges the response
-  // into the held board row key-wise, so a response without
+  // governance fields the list rows do. The page (topic-head.tsx's
+  // ChangeDetail, and AppView._readTopicRow) refetches THIS endpoint after a
+  // vote and merges the response over the row it holds, so a response without
   // qualified_* / votes_required left the pre-vote pill standing
   // ("0 of 1 approval") until a full board reload. Promoted/merging
   // rows get the identical enrichment /promoted applies; merged rows

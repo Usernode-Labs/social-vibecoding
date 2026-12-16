@@ -7,7 +7,7 @@
  * figures), the hero, the communities and apps this device pinned (#6433,
  * once it has pinned one), then Open apps, the signed-in Home's own
  * (../home/open-apps.tsx): Featured, More apps a page at a time, Build a new
- * app. Then "Like Wikipedia, but for apps.", How it works and the footer.
+ * app. Then "The app library anyone can edit.", How it works and the footer.
  * The search is the top bar's. A visitor pins an app from the bar while it
  * is open (../auth/landing.tsx), never from a row here. Pins are kept on the
  * device (./device-pins.ts) and move to the account at sign-in.
@@ -15,9 +15,11 @@
  * A card is the community card (../communities/card.tsx, approved 20 Nov
  * 2026): its picture, its own icon standing on the picture's edge, its
  * name over how many members, one sentence (the project's own description,
- * at most two lines) and this week on one line, how many were active and
- * how many changes went live. Votes and the last change stay on the
- * project's page.
+ * at most two lines), then its use ("985 plays", or how many were active
+ * this week) and, on a line under it, up to three small drawn faces and
+ * how many people built it (Featured's since 14 Dec 2026, every card's since
+ * option G, 15 Dec 2026). Votes and the last change stay on the project's
+ * page.
  *
  * THE WHOLE CARD IS ONE LINK to the project's read-only page
  * (./guest-project.tsx), whose band leads with Try it, then Join, then the
@@ -39,8 +41,10 @@
  * (the arrow only there and under keyboard focus, so a screen of cards at
  * rest carries no repeated marker); a press gives under the finger; and the
  * picture grows into the project page's band as it opens (./card-morph.ts).
- * A community with no picture of its own draws its icon as the picture, on
- * a wash of its colour (../communities/card.tsx, the card with no picture).
+ * A community with no picture of its own is the same shape (option G, 15
+ * Dec 2026; ../communities/card.tsx, ONE SHAPE, PICTURE OR NOT): a wash of
+ * its colour with its icon drawn large and faint across the band's end
+ * edge, and its icon standing on the band's corner beside the name.
  *
  * Above the grid: the kinds of app the directory has. What an account adds
  * is the hero's to say
@@ -170,15 +174,24 @@ const CARD_MOTION = 'cm-card group transition-[transform,box-shadow] duration-15
  * gaps between them all open the project's page, and nothing is a link
  * inside a link. Over the picture: "New" for a community made lately, the
  * arrow a pointer or the keyboard brings in, and a preview loop where its
- * group made one (./card-preview.tsx), only over a picture that is shown.
- * `lead` is one of Featured's first row, drawn larger.
+ * group made one (./card-preview.tsx), only over a picture that is shown:
+ * the loop starts from the picture, so a band with no picture, or one whose
+ * picture did not load, keeps its wash and mark and plays nothing. Its foot
+ * says who built it (CommunityWeek `collaborators`), and a card with no
+ * picture is the same shape as one with a picture (option G, 15 Dec 2026),
+ * on Featured and More apps, wherever the list is drawn.
+ * `lead` is one of Featured's first row, drawn larger. `bandIcon` is one of
+ * the Communities page's Featured covers (app.css ONE LOOK), which keep the
+ * card with no picture as it was: the icon in the band's middle.
  */
-export function Card({ app, eager, featured = false, lead = false }: {
+export function Card({ app, eager, featured = false, lead = false, bandIcon = false }: {
   app: GuestApp;
   eager: boolean;
   featured?: boolean;
   /** One of Featured's larger first row. */
   lead?: boolean;
+  /** With no picture, the icon in the band's middle and nothing beside the name (the Communities page's Featured covers). */
+  bandIcon?: boolean;
 }) {
   const t = useMessages('auth');
   return (
@@ -193,7 +206,8 @@ export function Card({ app, eager, featured = false, lead = false }: {
       <CommunityCardContent
         community={communityFromDirectory(app)}
         eager={eager}
-        liveDot={featured}
+        collaborators
+        mark={!bandIcon}
         pictureAttrs={{ 'data-guest-card-cover': '' }}
         aboutAttrs={{ 'data-guest-card-about': '' }}
         picture={(shown) => (

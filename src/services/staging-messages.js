@@ -694,7 +694,7 @@ async function ensureBotDmFixture(pool, user) {
     // the waiting plan only, so an older fixture keeps its newest message.
     const activity = require('./homeroom-bot-activity');
     const dm = require('./homeroom-bot-dm');
-    const built = {
+    const built = require('../framework2-creation/planning').prepare({ audience: 'invited', version: 2 }, {
       bullets: [
         'Staging demo: everyone\'s miles this week',
         'Log a run for any day',
@@ -703,8 +703,11 @@ async function ensureBotDmFixture(pool, user) {
       questions: [{
         question: 'What counts as keeping up?',
         answers: ['Each runner picks their own goal', 'One shared club goal', 'No goals, just everyone\'s miles'],
+      }, {
+        question: 'How should runs be sorted?',
+        answers: ['Newest first', 'Longest first'],
       }],
-    };
+    });
     const runClub = { appName: 'Staging demo run club', issueNumber: 1, firstVersion: true };
     await conversations.sendMessage(pool, { id: bot.id }, opened.conversationId, {
       content: dm.planCardText({ appName: runClub.appName, plan: built }),
@@ -713,7 +716,7 @@ async function ensureBotDmFixture(pool, user) {
       metadata: {
         homeroomBot: {
           kind: 'plan', ...runClub, plan: built, status: 'answered', chosen: 'build', answer: 'Build it',
-          choices: [built.questions[0].answers[0]],
+          choices: [built.questions[0].answers[1], built.questions[1].answers[0], built.questions[2].answers[1]],
         },
       },
     });
@@ -731,13 +734,16 @@ async function ensureBotDmFixture(pool, user) {
       content: activity.cardText(plants, dm, { queued: true }),
       idempotency_key: activity.DEMO_CARD_KEYS.plan, ...inFirst,
     }, { metadata: { homeroomBot: { kind: 'activity', ...plants } } });
-    const plan = require('../framework2-creation/planning').prepare({ audience: 'solo' }, {
+    const plan = require('../framework2-creation/planning').prepare({ audience: 'solo', version: 2 }, {
       bullets: [
         'Staging demo: a list of your plants with how often each needs water',
         'A Today view of the plants that need watering now',
         'Tap a plant to mark it watered; its next date moves on by itself',
       ],
-      questions: [{ question: 'How should entries be displayed?', answers: ['List', 'Grid'] }],
+      questions: [
+        { question: 'How should entries be displayed?', answers: ['List', 'Grid'] },
+        { question: 'How should plants be sorted?', answers: ['Next watering', 'Plant name'] },
+      ],
     });
     await conversations.sendMessage(pool, { id: bot.id }, opened.conversationId, {
       content: require('./homeroom-bot-dm').planCardText({ appName: 'Staging demo plants', plan }),

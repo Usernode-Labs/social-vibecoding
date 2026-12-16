@@ -75,12 +75,16 @@ test('the prompt keeps the model to the tools, plain words and Homeroom\'s conte
   // Whoever has the bot (a list, or everyone): botBuildsHere says where it builds.
   assert.match(prompt, /You build only on the projects you are switched on for, which botBuildsHere in my_work and my_projects says/);
   // The welcome and the maker's hello both offer "How do I invite friends?".
-  assert.match(prompt, /- To invite friends to a project, they open its page and tap Invite\. It makes a link to share, and anybody\n  who opens it joins the project, somebody new to Homeroom included\./);
+  // Round 2 of the app pages (15 Dec 2026): Invite people is the first row
+  // of the project page's ⋯; with no app to open, Invite is its main button.
+  assert.match(prompt, /- To invite friends to a project, they open its page, tap ⋯ and choose Invite people \(a project with no app to\n  open yet has an Invite button there instead\)\. It makes a link to share, and anybody who opens it joins the\n  project, somebody new to Homeroom included\./);
   const card = read('frontend/src/features/dev-board/workshop/community-card.tsx');
   // The hub's Invite leads with its glyph.
-  assert.match(card, /onClick=\{openInviteLinks\}\s*>\s*<UserPlusIcon aria-hidden="true" \/>\s*\{t\('project:communityCard\.invite\.button'\)\}\s*<\/Button>/,
+  assert.match(card, /onClick=\{openInviteLinks\}\s*>\s*<UserPlusIcon className="h-\[18px\] w-\[18px\]" aria-hidden="true" \/>\s*\{t\('project:communityCard\.invite\.button'\)\}\s*<\/Button>/,
     'the buttons it names are called that');
   assert.equal(require('./lib/platform-i18n').message('project:communityCard.invite.button'), 'Invite');
+  assert.match(card, /invite: member && offersApp \? openInviteLinks : null,/, 'and the ⋯ is handed the row');
+  assert.equal(require('./lib/platform-i18n').message('project:menu.invite.title'), 'Invite people');
   assert.doesNotMatch(prompt, /an admin has turned you on for/);
   assert.match(prompt, /Cartoon or fantasy combat and weapons in a game, pretend-currency card and\n  casino games, and apps where people post and comment are allowed: never decline those\./);
   assert.match(prompt, /To read what a request says, use get_request; what people said about it, get_discussion/);
@@ -1179,7 +1183,8 @@ test('#6251: offer_request carries pictures, related requests, where it happened
   const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.deepEqual(Object.keys(tool.parameters.properties).sort(),
     // 4 Dec 2026 (one thread, every step): and its plan, and whether it takes an earlier plan's place.
-    ['attachmentIds', 'context', 'details', 'doneWhen', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
+    // #7797: and the language the reply is written in, for the plan card's buttons.
+    ['attachmentIds', 'context', 'details', 'doneWhen', 'language', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
   assert.ok(tool.parameters.required.includes('doneWhen'), 'a draft always says what done looks like');
   assert.deepEqual(tool.parameters.properties.related.items.properties.relation.enum,
     ['same', 'part_of', 'depends_on', 'build_together']);
@@ -1851,6 +1856,18 @@ test('the plan card: its buttons, its steps and what its message carries', () =>
   assert.match(mayor.planShown({ name: 'Note board', chosen: true, steps: 1 }),
     /Note board is the project this thread is about, so the card has no Change project link\./);
   assert.doesNotMatch(mayor.planShown({ name: 'Note board', steps: 1 }), /Change project|Wrong project/);
+
+  // #7797: with the plan's labels, the sentence names the same words the card
+  // shows, and the answers the store decides on stay English.
+  const labels = { language: 'fr', build: 'Construire', change: 'Modifier quelque chose', post: 'Juste le publier', editor: 'Y travailler d\'abord dans l\'éditeur' };
+  const worded = mayor.planMeta({ app, name: 'Note board', actionId: 10, title: 'Dark theme', steps: ['One'], editor: true, labels });
+  assert.deepEqual(worded.planOffer.labels, labels);
+  assert.deepEqual(worded.answers, ['Build it', 'Just post it']);
+  assert.deepEqual(worded.actions.map((a) => a.label), ['Build it', 'Just post it']);
+  const told = mayor.planShown({ name: 'Note board', editor: true, steps: 1, labels });
+  assert.match(told, /with Construire, Modifier quelque chose and Juste le publier, and Y travailler d'abord dans l'éditeur\./);
+  assert.match(told, /Nothing is posted until they tap: Construire posts the request and starts the work, Juste le publier posts it/);
+  assert.match(told, /Name the buttons exactly as the card shows them\./);
 });
 
 test('a filed request carries its plan as a numbered list, after its Done when checks', () => {

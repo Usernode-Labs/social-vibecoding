@@ -184,13 +184,16 @@ function normalizeBotActions(input: unknown): HomeroomBotAction[] {
 function normalizePlanQuestions(input: unknown): HomeroomBotPlanQuestion[] {
   const out: HomeroomBotPlanQuestion[] = [];
   for (const entry of array(input)) {
-    if (out.length >= 2) break;
+    if (out.length >= (out[0]?.contractVersion === 2 ? 3 : 2)) break;
     const row = record(entry);
     const question = text(pick(row, 'question')).slice(0, 300);
     const answers = array(pick(row, 'answers')).filter((a): a is string => typeof a === 'string' && !!a.trim()).slice(0, 4);
     const accessId = text(pick(row, 'accessId'));
     if (question && answers.length >= 2) out.push({ question, answers,
-      ...(/^members:[a-f0-9-]{36}$/.test(accessId) ? { accessId, solo: pick(row, 'solo') === true } : {}),
+      ...(/^members:[a-f0-9-]{36}$/.test(accessId) ? {
+        accessId, solo: pick(row, 'solo') === true,
+        ...(pick(row, 'contractVersion') === 2 ? { contractVersion: 2 as const } : {}),
+      } : {}),
     });
   }
   return out;
@@ -281,7 +284,8 @@ export function normalizeBotMeta(input: unknown): { homeroomBot: HomeroomBotMeta
   const actionId = strictId(pick(bot, 'actionId'));
   const plan = normalizePlan(pick(bot, 'plan'));
   const questions = normalizePlanQuestions(pick(bot, 'questions'));
-  const choices = array(pick(bot, 'choices')).filter((c): c is string => typeof c === 'string').slice(0, 2);
+  const choices = array(pick(bot, 'choices')).filter((c): c is string => typeof c === 'string')
+    .slice(0, plan?.questions[0]?.contractVersion === 2 ? 3 : 2);
   const readyRow = pick(bot, 'ready');
   // What does not work yet, when its before & after shots showed a change failing.
   const broken = readyRow && typeof readyRow === 'object'
@@ -435,6 +439,21 @@ const OUTCOME_STATES: ReadonlySet<string> = new Set(['done', 'declined', 'failed
 
 const PRESSED_BUTTONS: ReadonlySet<string> = new Set(['build', 'post', 'no', 'start', 'approve', 'editor']);
 
+/** #7797: the plan card's answer words in the chat's language, as the server resolved them, or null. */
+function normalizePlanLabels(input: unknown): BotPlanOffer['labels'] | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const row = record(input);
+  const tag = text(pick(row, 'language')).trim().slice(0, 35);
+  const labels: NonNullable<BotPlanOffer['labels']> = {
+    ...(/^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$/.test(tag) ? { language: tag } : {}),
+  };
+  for (const key of ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow'] as const) {
+    const word = text(pick(row, key)).trim().slice(0, 120);
+    if (word) labels[key] = word;
+  }
+  return Object.keys(labels).length ? labels : null;
+}
+
 /** 4 Dec 2026: what a plan card would build, as the server stores it, or null. */
 export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -445,9 +464,11 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  const labels = normalizePlanLabels(pick(row, 'labels'));
   return {
     title,
     ...(steps.length ? { steps } : {}),
+    ...(labels ? { labels } : {}),
     ...(pick(row, 'join') === true ? { join: true } : {}),
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),

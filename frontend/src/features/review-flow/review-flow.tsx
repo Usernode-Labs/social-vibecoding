@@ -89,6 +89,7 @@ import {
 import { VoteSheet, panelOpen, sheetOpen, type SheetState, type Vote } from './vote-sheet';
 import { dirSign } from '../../lib/i18n/direction';
 import { isDesktopWidth } from '../../lib/layout';
+import { withVoteTitles } from '../../lib/vote-title';
 
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const OPEN_MS = 380;
@@ -344,14 +345,6 @@ function Details({ item, onHelp }: { item: ReviewItem; onHelp?: (to: SheetState)
         className="rf-help-chips"
         aria-label={t('communities:review.help.label')}
         data-rf-desc-help=""
-        // #7045: a change opened from Needs you (every community's, `#needs`) goes back here: its page's chip reads the origin noted as the link is followed.
-        onClickCapture={(event) => {
-          try {
-            if ((event.target as HTMLElement).closest('[data-rf-help="open"]') && window.location.hash === '#needs') {
-              (window as unknown as { Improve?: { enterTopicFrom?: (href: string) => void } }).Improve?.enterTopicFrom?.('#needs');
-            }
-          } catch { /* the page opens all the same */ }
-        }}
       >
         <button type="button" className="rf-help-chip" data-rf-help="try" onClick={help('try')}><PlayIcon aria-hidden="true" width={16} height={16} /><span>{t('communities:review.help.try')}</span></button>
         <button type="button" className="rf-help-chip" data-rf-help="talk" onClick={help('talk')}><ChatIcon aria-hidden="true" width={16} height={16} /><span>{t('communities:review.help.talk')}</span></button>
@@ -1220,14 +1213,6 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
               {item.author ? <p className="rf-desc-by">{t('communities:review.desc.by', { name: item.author })}</p> : null}
               <div
                 className="rf-desc-foot"
-                // #7045: a change opened from Needs you (every community's, `#needs`) goes back here: its page's chip reads the origin noted as the link is followed.
-                onClickCapture={(event) => {
-                  try {
-                    if ((event.target as HTMLElement).closest('.rf-desc-go') && window.location.hash === '#needs') {
-                      (window as unknown as { Improve?: { enterTopicFrom?: (href: string) => void } }).Improve?.enterTopicFrom?.('#needs');
-                    }
-                  } catch { /* the page opens all the same */ }
-                }}
               >
                 {item.app ? (
                   <a className="rf-desc-go" href={changeHref(item.app.slug, item.id, item.number)}>{t('communities:review.more.open')}</a>
@@ -1336,7 +1321,8 @@ export function watchProjectFeed(slug: string, sink: ProjectFeedSink): () => voi
       .then((data) => {
         if (!live || mine !== asked) return;
         landed = true;
-        const all: NeedsFeedItem[] = Array.isArray(data?.items) ? data.items : [];
+        // A vote to close or reopen a request is titled from its data (lib/vote-title.ts).
+        const all: NeedsFeedItem[] = Array.isArray(data?.items) ? withVoteTitles(data.items as NeedsFeedItem[]) : [];
         sink.items(all.filter((it) => it.app && it.app.slug === slug));
       })
       .catch(() => { if (live && mine === asked && !landed) sink.failed(); });

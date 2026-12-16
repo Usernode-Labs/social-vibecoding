@@ -87,6 +87,7 @@ const log = require('./logger');
 const stageCosts = require('./stage-costs');
 const repoRef = require('./repo-ref');
 const { num } = require('./bot-review');
+const registry = require('../agents/registry');
 
 const GLM = 'z-ai/glm-5.3-flash';
 const OPUS = 'anthropic/claude-opus-5.5';
@@ -108,6 +109,12 @@ const EFFORT_STAGES = Object.freeze(['triage', 'spec', 'build', 'followup']);
 // turn asked for it runs at 'xhigh' (agent-turn.js).
 const EFFORTS = Object.freeze(['minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const CLOCK_STAGES = Object.freeze(['triage', 'spec', 'build', 'followup']);
+// Which CLI runs a stage's turns (Dec 2026), optional like the rest: Codex,
+// Claude Code, pi or DeepSeek's harness (agents/registry.js
+// OPENROUTER_HARNESSES). A stage a recipe does not name keeps the
+// platform's choice for its model (homeroom-bot-live.js recipeHarness).
+const HARNESS_STAGES = Object.freeze(['triage', 'spec', 'build', 'followup']);
+const HARNESSES = registry.OPENROUTER_HARNESSES;
 const MAX_CLOCK_MINUTES = 180;
 const KEY_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const MAX_ROUNDS = 5;
@@ -279,7 +286,7 @@ function badScope() {
 function validateRecipe(raw) {
   const re = modelIdRe();
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return httpError(400, 'recipe must be an object');
-  const extra = Object.keys(raw).filter((k) => !['models', 'reviewer', 'pack', 'tweaks', 'effort', 'clocks'].includes(k));
+  const extra = Object.keys(raw).filter((k) => !['models', 'reviewer', 'pack', 'tweaks', 'effort', 'clocks', 'harness'].includes(k));
   if (extra.length) return httpError(400, `recipe has unknown keys: ${extra.join(', ')}`);
   const m = raw.models;
   if (!m || typeof m !== 'object' || Array.isArray(m)) return httpError(400, 'recipe.models must name a model for triage, spec and build');
@@ -320,6 +327,10 @@ function validateRecipe(raw) {
   if (!effort.ok) return effort;
   const clocks = perStage(raw.clocks, 'clocks', CLOCK_STAGES, minutesOf);
   if (!clocks.ok) return clocks;
+  const harnessNamed = (v) => (typeof v === 'string' && HARNESSES.includes(v.trim()) ? v.trim() : undefined);
+  harnessNamed.rule = `must be one of ${HARNESSES.join(', ')}`;
+  const harness = perStage(raw.harness, 'harness', HARNESS_STAGES, harnessNamed);
+  if (!harness.ok) return harness;
   let reviewer = null;
   if (raw.reviewer != null) {
     const r = raw.reviewer;
@@ -364,8 +375,27 @@ function validateRecipe(raw) {
     recipe: {
       models, reviewer, pack, ...(tweaks.length ? { tweaks } : {}),
       ...(effort.out ? { effort: effort.out } : {}), ...(clocks.out ? { clocks: clocks.out } : {}),
+      ...(harness.out ? { harness: harness.out } : {}),
     },
   };
+}
+
+/**
+ * The CLI a recipe names for `stage`'s turns, or null for the platform's
+ * choice for the stage's model. A follow-up is the build's own work carried
+ * on, so with none named for it and the build's model as its own, it runs in
+ * the CLI the build names: a recipe that says "1214 builds in pi" means its
+ * fixes too. A follow-up on another model keeps the platform's choice.
+ * Pure.
+ */
+function stageHarness(recipe, stage) {
+  const r = recipeOf(recipe);
+  if (!r || !r.harness) return null;
+  if (r.harness[stage]) return r.harness[stage];
+  if (stage === FOLLOWUP_STAGE && r.harness.build && (!r.models.followup || r.models.followup === r.models.build)) {
+    return r.harness.build;
+  }
+  return null;
 }
 
 /** The effort a recipe gives `stage`'s turns, or null for the deployment's. Pure. */
@@ -407,6 +437,10 @@ function recipeLine(recipe) {
   if (r.tweaks?.length) parts.push(`tweaks ${r.tweaks.join(', ')}`);
   if (r.effort) parts.push(`effort ${EFFORT_STAGES.filter((st) => r.effort[st]).map((st) => `${st} ${r.effort[st]}`).join(', ')}`);
   if (r.clocks) parts.push(`clocks ${CLOCK_STAGES.filter((st) => r.clocks[st]).map((st) => `${st} ${r.clocks[st]} min`).join(', ')}`);
+  if (r.harness) {
+    parts.push(`in ${HARNESS_STAGES.filter((st) => r.harness[st])
+      .map((st) => `${st} ${registry.HARNESS_LABELS[r.harness[st]] || r.harness[st]}`).join(', ')}`);
+  }
   return parts.join(' · ');
 }
 
@@ -424,7 +458,8 @@ function derivableFrom(current, side) {
   if (!c || !s || s.reviewer !== null) return false;
   return STAGES.every((st) => c.models[st] === s.models[st]) && (c.pack || null) === (s.pack || null)
     && tweaksOf(c).join(',') === tweaksOf(s).join(',')
-    && STAGES.every((st) => stageEffort(c, st) === stageEffort(s, st) && stageClockMs(c, st) === stageClockMs(s, st));
+    && STAGES.every((st) => stageEffort(c, st) === stageEffort(s, st) && stageClockMs(c, st) === stageClockMs(s, st)
+      && stageHarness(c, st) === stageHarness(s, st));
 }
 
 /**
@@ -441,7 +476,8 @@ function plansAlike(current, side) {
   if (!c || !s) return false;
   return c.models.spec === s.models.spec && (c.pack || null) === (s.pack || null)
     && tweaksOf(c).join(',') === tweaksOf(s).join(',')
-    && stageEffort(c, 'spec') === stageEffort(s, 'spec') && stageClockMs(c, 'spec') === stageClockMs(s, 'spec');
+    && stageEffort(c, 'spec') === stageEffort(s, 'spec') && stageClockMs(c, 'spec') === stageClockMs(s, 'spec')
+    && stageHarness(c, 'spec') === stageHarness(s, 'spec');
 }
 
 /**
@@ -1086,6 +1122,66 @@ async function liveSpecText(pool, { sessionId, version }) {
 }
 
 /**
+ * Where a benchmark trial stands with the plan its task's RECORDED build
+ * built from (services/bench/runner.js recordedPlanFor): the first spec
+ * version on that build's own session, which is the spec its build wrote,
+ * or its copy of the plan its requester approved or a person posted
+ * (homeroom-bot-live.js publishSpec keepVersion). The trial takes it only
+ * when its configuration plans as that build did (plansAlike), so an arm
+ * that names Opus for its plan is never measured on another model's. What
+ * planned the build is its run's configuration; a run from before runs
+ * named one says it on its build snapshot (its spec and build model), which
+ * is read as a recipe with no pack, tweaks, effort or clock of its own.
+ * Resolves { spec: { sessionId, version } }, or { why } when the trial
+ * writes or shares a plan as it would have. Throws only on a database error.
+ */
+async function recordedPlanState(pool, { botRunId, versionId }) {
+  const { rows: [r] } = await pool.query(
+    `SELECT bv.recipe AS built_recipe, av.recipe AS arm_recipe, sn.extra AS built_extra,
+            s.session_id, s.version
+       FROM homeroom_bot_runs r
+       JOIN bot_config_versions av ON av.id = $2
+       LEFT JOIN bot_config_versions bv ON bv.id = r.bot_config_version_id
+       LEFT JOIN homeroom_bot_run_snapshots sn ON sn.run_id = r.id AND sn.stage = 'build'
+       LEFT JOIN LATERAL (
+         SELECT session_id, version FROM chat_session_specs
+          WHERE session_id = r.build_session_id ORDER BY version ASC LIMIT 1
+       ) s ON TRUE
+      WHERE r.id = $1`,
+    [Number(botRunId), Number(versionId)],
+  );
+  if (!r) return { why: 'its recorded build is gone' };
+  const extra = r.built_extra && typeof r.built_extra === 'object' ? r.built_extra : {};
+  const built = recipeOf(r.built_recipe) || recipeOf({
+    models: { triage: extra.model, spec: extra.specModel || extra.model, build: extra.model },
+    reviewer: null, pack: null,
+  });
+  if (!built) return { why: 'its recorded build does not say what planned it' };
+  if (!plansAlike(built, r.arm_recipe)) return { why: 'its configuration plans differently from the recorded build' };
+  if (r.session_id == null) return { why: 'its recorded build kept no plan' };
+  return { spec: { sessionId: Number(r.session_id), version: Number(r.version) } };
+}
+
+/**
+ * What writing a recorded plan cost, read off its build session's ledger
+ * (stage-costs.js ledgerParts): { usd, model, inputTokens, outputTokens },
+ * or null when that session ran no spec turn (the plan was approved or
+ * posted before the build, and paid for elsewhere). Never throws.
+ */
+async function recordedPlanCost(pool, sessionId) {
+  try {
+    const spec = (await stageCosts.ledgerParts(pool, Number(sessionId))).parts.spec;
+    if (!spec || !Number.isFinite(Number(spec.usd))) return null;
+    return {
+      usd: Number(spec.usd), model: spec.model || null,
+      inputTokens: Number(spec.inputTokens) || 0, outputTokens: Number(spec.outputTokens) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * A side build's trial is over (services/bench/lane.js recordTrial): its
  * result, with the live run's triage added, and the pairs it completes.
  * A side that built from its live build's spec (`parsed.livePlan`) paid
@@ -1108,7 +1204,7 @@ async function finishSideTrial(pool, trialId) {
     // A trial the platform failed (infra_fail: no worker, a capture step
     // that did not run) says nothing about its configuration: skipped with
     // why, like one never run, never counted as "didn't build".
-    const ranAtAll = !['cancelled', 'skipped_cap', 'not_applicable', 'infra_fail'].includes(t.status);
+    const ranAtAll = !['cancelled', 'skipped_cap', 'not_applicable', 'infra_fail', 'base_missing'].includes(t.status);
     // One its run's cap stopped (bench/lane.js capRun) says so, and how far
     // the run had got: a capped trial has no error of its own.
     const capped = t.status === 'skipped_cap'
@@ -2283,6 +2379,9 @@ module.exports = {
   benchOfVersions,
   stageEffort,
   stageClockMs,
+  stageHarness,
+  HARNESSES,
+  HARNESS_STAGES,
   EFFORTS,
   EFFORT_STAGES,
   CLOCK_STAGES,
@@ -2295,6 +2394,8 @@ module.exports = {
   LIVE_SPEC_POLL_MS,
   liveSpecState,
   liveSpecText,
+  recordedPlanState,
+  recordedPlanCost,
   exclusionOf,
   laterExclusionOf,
   IDENTICAL_REASON,

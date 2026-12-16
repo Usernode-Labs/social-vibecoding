@@ -339,6 +339,11 @@ const FILED_MESSAGE_JOIN_SQL = `LEFT JOIN chat_bot_requests bot_request
        ON n.kind IN ('first_message', 'channel_message') AND bot_request.chat_message_id = n.chat_message_id
       AND bot_request.kind IN ('filed', 'group', 'revise') AND bot_request.issue_number IS NOT NULL`;
 
+// #7758: an app's alert carries what the app wrote beside its row
+// (services/app-alerts.js), read with the row everywhere the bell reads one.
+const APP_ALERT_COLUMNS_SQL = `alert.title AS alert_title, alert.body AS alert_body, alert.path AS alert_path`;
+const APP_ALERT_JOIN_SQL = `LEFT JOIN app_alerts alert ON alert.notification_id = n.id`;
+
 // The names `text` mentions as written, lowercased: the grammar is
 // services/mentions.js, the one definition of what `@name` names.
 const { parseMentions } = mentions;
@@ -1329,6 +1334,7 @@ const HYDRATE_SELECT_SQL = `SELECT n.id, n.kind, n.user_id,
             ${FRIEND_REQUEST_PENDING_SQL} AS friend_request_pending,
             n.detail,
             pv.reason AS vote_reason,
+            ${APP_ALERT_COLUMNS_SQL},
             ${LIVE_ROW_COLUMNS_SQL}
      FROM notifications n
      LEFT JOIN apps a ON a.id = n.app_id
@@ -1339,6 +1345,7 @@ const HYDRATE_SELECT_SQL = `SELECT n.id, n.kind, n.user_id,
        ON conversation_message.id = n.conversation_message_id
      LEFT JOIN users su ON su.id = n.source_user_id
      LEFT JOIN pr_votes pv ON pv.session_id = n.session_id AND pv.user_id = n.source_user_id
+     ${APP_ALERT_JOIN_SQL}
      ${FILED_MESSAGE_JOIN_SQL}`;
 
 // Only what the bell lists (listForUser's own rules: a parked kind, and news
@@ -1839,6 +1846,7 @@ async function listForUser(pool, userId, { limit = 100, before = null, kinds = n
             ${FRIEND_REQUEST_PENDING_SQL} AS friend_request_pending,
             n.detail,
             pv.reason AS vote_reason,
+            ${APP_ALERT_COLUMNS_SQL},
             ${LIVE_ROW_COLUMNS_SQL},
             ${savedSelect}
      FROM notifications n
@@ -1850,6 +1858,7 @@ async function listForUser(pool, userId, { limit = 100, before = null, kinds = n
        ON conversation_message.id = n.conversation_message_id
      LEFT JOIN users su ON su.id = n.source_user_id
      LEFT JOIN pr_votes pv ON pv.session_id = n.session_id AND pv.user_id = n.source_user_id
+     ${APP_ALERT_JOIN_SQL}
      ${FILED_MESSAGE_JOIN_SQL}
      ${savedJoin}
      WHERE n.user_id = $1 AND ${CONVERSATION_ACCESS_SQL} AND ${CHAT_SENDER_ACCESS_SQL} AND ${APP_ACCESS_SQL}
@@ -1901,6 +1910,7 @@ async function getForUser(pool, userId, id) {
             ${FRIEND_REQUEST_PENDING_SQL} AS friend_request_pending,
             n.detail,
             pv.reason AS vote_reason,
+            ${APP_ALERT_COLUMNS_SQL},
             ${LIVE_ROW_COLUMNS_SQL}
        FROM notifications n
        LEFT JOIN apps a ON a.id = n.app_id
@@ -1911,6 +1921,7 @@ async function getForUser(pool, userId, id) {
          ON conversation_message.id = n.conversation_message_id
        LEFT JOIN users su ON su.id = n.source_user_id
        LEFT JOIN pr_votes pv ON pv.session_id = n.session_id AND pv.user_id = n.source_user_id
+       ${APP_ALERT_JOIN_SQL}
        ${FILED_MESSAGE_JOIN_SQL}
       WHERE n.id = $1 AND n.user_id = $2 AND ${CONVERSATION_ACCESS_SQL} AND ${CHAT_SENDER_ACCESS_SQL} AND ${APP_ACCESS_SQL}
         AND ${PARKED_KINDS_SQL}`,
@@ -2460,6 +2471,16 @@ function serialize(row) {
     // edit of the line shows here without a second notification). Only the
     // vote row has a voter to read it from.
     voteReason: row.kind === 'proposal_vote' ? (row.vote_reason || null) : null,
+    // #7758: an app's alert, in the app's words, the page a tap opens in it,
+    // and the project's icon for the row's tile. Only on that kind, so every
+    // other row's shape is unchanged.
+    ...(row.kind === 'app_alert' ? {
+      alertTitle: row.alert_title || null,
+      alertBody: row.alert_body || null,
+      alertPath: row.alert_path || null,
+      appIconUrl: row.app_icon_image_id ? `/app-icons/${row.app_icon_image_id}` : null,
+      appIconEmoji: row.app_icon_emoji || null,
+    } : {}),
     // #2387: the Messages address this row opens, when it has one.
     href: isConversation ? null : notificationHref(row),
     // #2386: who to answer, and whether there is still a question. Only on

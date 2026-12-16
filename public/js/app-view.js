@@ -455,15 +455,14 @@ const AppView = {
     return seed;
   },
   // 10 Dec 2026: whether this project's list starts on Yours only, asked once
-  // per project per browser. Only for a signed-in viewer (Yours is theirs),
-  // and only where the Workshop opens as its List: the Board shows everyone's
-  // work until its viewer narrows it, whether the Board is their kept choice
-  // or this visit's link (`?view=kanban`, `?ws=all`, `#app/<slug>/board`). Never on the
-  // staging demo (`?demo=1`), a fixture of a whole project whose rows are
-  // nobody's: narrowed to yours it would open empty. The note is kept apart
+  // per project per browser. Only for a signed-in viewer (Yours is theirs).
+  // Never on the staging demo (`?demo=1`), a fixture of a whole project whose
+  // rows are nobody's: narrowed to yours it would open empty. The note is kept apart
   // from the filters (`devKanbanYoursGiven:<slug>`), because clearing every
   // filter removes their key, and a list that came back narrowed each time
   // would not be the viewer's choice.
+  // 14 Dec 2026: the board's own addresses no longer open someone else's
+  // work, so the list's first visit is the same for everyone.
   KANBAN_YOURS_GIVEN_KEY: 'devKanbanYoursGiven',
   _takeKanbanFirstYours(slug) {
     if (!slug || !AppView._viewerUsername()) return false;
@@ -472,9 +471,6 @@ const AppView = {
       if (window.localStorage.getItem(key)) return false;
       const search = String((window.location && window.location.search) || '');
       if (/[?&]demo=1(&|$)/.test(search)) return false;
-      // The same three addresses list/prefs.ts reads as "the board, this visit".
-      if (AppView._boardViewForVisit === 'board' || /[?&](?:view=kanban|ws=all|board=board)(&|$)/.test(search)) return false;
-      if (window.localStorage.getItem('devBoardView') === 'board' || AppView._storedBoardPreference()) return false;
       window.localStorage.setItem(key, '1');
       return true;
     } catch { return false; }
@@ -557,7 +553,6 @@ const AppView = {
     if (AppView._kanbanFiltersSlug !== App.currentApp) {
       AppView._kanbanFilters = AppView._loadKanbanFilters(App.currentApp);
       AppView._kanbanFiltersSlug = App.currentApp;
-      AppView._kanbanTab = AppView._loadKanbanTab(App.currentApp);
       return true;
     }
     return false;
@@ -580,60 +575,13 @@ const AppView = {
       }
     } catch {}
   },
-  // #814: mobile kanban tabs. Below 640px the board shows ONE column at a
-  // time behind a tab strip instead of scrolling sideways; which column is
-  // showing is this key. Per-app sessionStorage, unlike the filters above:
-  // the tab survives in-app navigation and a reload but resets when the
-  // browser tab closes. Purely a display preference: the markup always
-  // carries all four columns and CSS decides what's visible, so desktop
-  // never reads this beyond marking the column.
-  KANBAN_TAB_KEY: 'devKanbanTab',
-  // Column identities, in board order. Shared by the render, the tab strip,
-  // the stored value and the ?col= override. NOTE: distinct from the
+  // Column identities, in board order. NOTE: distinct from the
   // drag-order column keys ('issues' / 'review', see routes/board-order.js)
   // — same words in places, different namespace.
+  // 14 Dec 2026: the board's phone tabs and its `?col=` address went with
+  // the board; the view model still names its first column as the active one.
   KANBAN_TABS: ['issues', 'inprogress', 'inreview', 'done'],
   _kanbanTab: 'issues',
-  // `?col=<key>` — one-shot URL override for the active tab, mirroring
-  // ?view= above: it seeds the tab on mount, wins over the stored value,
-  // and is retired the moment the user taps a tab.
-  _kanbanTabUrlOverride: undefined,
-  _readKanbanTabOverride() {
-    if (AppView._kanbanTabUrlOverride !== undefined) return AppView._kanbanTabUrlOverride;
-    let v = null;
-    try {
-      const raw = new URLSearchParams(window.location.search).get('col');
-      if (AppView.KANBAN_TABS.includes(raw)) v = raw;
-    } catch { v = null; }
-    AppView._kanbanTabUrlOverride = v;
-    return v;
-  },
-  // Resolve the tab for an app slug: URL override first, then the stored
-  // per-app value, then the leftmost column. Anything unrecognized (a stale
-  // key from a future/older column set, a storage failure) degrades to
-  // 'issues' rather than leaving the board with no visible column.
-  _loadKanbanTab(slug) {
-    const override = AppView._readKanbanTabOverride();
-    if (override) return override;
-    if (!slug) return 'issues';
-    try {
-      const raw = window.sessionStorage.getItem(`${AppView.KANBAN_TAB_KEY}:${slug}`);
-      return AppView.KANBAN_TABS.includes(raw) ? raw : 'issues';
-    } catch { return 'issues'; }
-  },
-  // Persist the active tab under the app slug. The default column leaves no
-  // residue, matching _saveKanbanFilters' "clean state stores nothing" rule.
-  _saveKanbanTab(slug) {
-    if (!slug) return;
-    try {
-      const key = `${AppView.KANBAN_TAB_KEY}:${slug}`;
-      if (AppView._kanbanTab && AppView._kanbanTab !== 'issues') {
-        window.sessionStorage.setItem(key, AppView._kanbanTab);
-      } else {
-        window.sessionStorage.removeItem(key);
-      }
-    } catch {}
-  },
   // Sorting belongs to the In review column, not the board's shared
   // filters or activity feed. Remember it per app for this browser tab,
   // with an in-memory fallback when sessionStorage is unavailable.
@@ -1380,13 +1328,14 @@ const AppView = {
           }
         }, 300);
       }
-      // `?shot=board-open` taps the FIRST row on the board (#4486), so a
-      // check can watch its page open beside the board the way a tap does:
-      // through the row's own link and the Workshop's handler, with the
-      // delegated open handler above standing aside. On the checks' 1280px
-      // frame that is the side panel. A synthetic click is not `isTrusted`,
-      // so it does not end the window the way a real gesture does; same
-      // guard as the ⋯ menu link.
+      // `?shot=board-open` taps the FIRST row of All items (#4486; the board
+      // by stage went on 14 Dec 2026, so it is the list's row), so a check
+      // can watch its page open beside the list the way a tap does: through
+      // the row's own button and the Workshop's handler, with the delegated
+      // open handler above standing aside. On the checks' 1280px frame that
+      // is the side panel. A synthetic click is not `isTrusted`, so it does
+      // not end the window the way a real gesture does; same guard as the ⋯
+      // menu link.
       if (shot === 'board-open') {
         let tries = 0;
         const done = () => {
@@ -1400,7 +1349,7 @@ const AppView = {
         const tick = setInterval(() => {
           if (App.currentApp !== slug || (tries += 1) > 40) { done(); return; }
           if (document.querySelector('.dev-ws-side[data-ws-side]')) { done(); return; }
-          const row = document.querySelector('#dev-kanban .dev-ws-wrow-link');
+          const row = document.querySelector('#dev-board-list [data-ai-row] [data-ai-line]');
           if (row) row.click();
         }, 300);
       }
@@ -1899,7 +1848,9 @@ const AppView = {
   // How long the old address is kept for an app whose page did not open.
   OFFLINE_CACHE_RETRY_MS: 7 * 24 * 60 * 60 * 1000,
   // After the frame's load event, how long its bridge has to say it opened.
-  OFFLINE_CACHE_GRACE_MS: 1500,
+  // #7753: 4 s, up from 1.5 s. A wrong "did not open" moves the app to the
+  // old address for a week, so a slow page with many files must not miss it.
+  OFFLINE_CACHE_GRACE_MS: 4000,
   // Offline, the most a frame waits to say it opened before the placeholder.
   OFFLINE_CACHE_OFFLINE_CAP_MS: 4000,
 
@@ -2188,11 +2139,23 @@ const AppView = {
       // moment coming back stopped being a rebuild, and a parked app whose
       // token expired is a running app whose API calls start failing.
       const frame = AppView._appFrame();
-      if (frame.hasFrame() && AppView.appData?.url
-          && AppView.tokenForSlug(AppView.appData.slug)) {
-        const build = AppView.buildFor(AppView.appData.slug);
-        frame.setSrc(AppView.buildAppIframeSrc(), { granted: AppView._grantedNow(), build });
-      }
+      const appData = AppView.appData;
+      const slug = appData && appData.slug;
+      const token = AppView.tokenForSlug(slug);
+      if (!frame.hasFrame() || !appData?.url || !token) return;
+      const src = AppView.buildAppIframeSrc();
+      const held = frame.slug();
+      // #7753: a frame already showing this app at this address keeps its
+      // document: the token is posted to it, through the app's bridge, and
+      // nothing is reloaded. Only when the bridge does not take it (an app
+      // without the bridge, a frame loaded with no token, another page) is
+      // the frame pointed at the new address, as before.
+      if (typeof frame.handToken === 'function'
+          && await frame.handToken({ slug, src, token })) return;
+      // The viewer may have left, or the frame changed, while we waited.
+      if (AppView.appData !== appData || frame.slug() !== held || !frame.hasFrame()) return;
+      if (AppView.tokenForSlug(slug) !== token) return;
+      frame.setSrc(src, { granted: AppView._grantedNow(), build: AppView.buildFor(slug) });
     };
     AppView.tokenRefreshInterval = setInterval(tick, AppView.TOKEN_REFRESH_MS);
     if (tickNow) tick();
@@ -4690,6 +4653,15 @@ const AppView = {
     const live = !AppView.pendingInnerPath
       && !!frame.keepsLive?.({ slug: appData.slug, src: iframeSrc });
     if (adopts || resumed || frame.keeps({ slug: appData.slug, src: iframeSrc }) || live) {
+      // #7753: a frame kept with an older token than the one just minted (a
+      // reconnect, a woken app) is handed the new one through its bridge;
+      // its document stays as it is. Best-effort: an app that does not take
+      // it gets its new token at the 45-minute refresh, as before.
+      const token = AppView.tokenForSlug(appData.slug);
+      if (live && token && typeof frame.handToken === 'function'
+          && !frame.keeps({ slug: appData.slug, src: iframeSrc })) {
+        frame.handToken({ slug: appData.slug, src: iframeSrc, token }).catch(() => {});
+      }
       // The surface flag still has to be asserted (#970): beginLaunch set it,
       // but a render that keeps the frame must not depend on that, or it could
       // carry a stale flag over from the Dev surface it just left.
@@ -4971,17 +4943,12 @@ const AppView = {
     // Leaving whatever thread surface was open: drop the live render
     // target so incoming thread messages turn into badge bumps.
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
-    if (subTab !== 'topic') { AppView._devTopic = null; AppView._devTopicInPanel = false; }
-    // #4480: a topic PAGE replaces the Workshop, so whatever its side panel
-    // held is no longer the panel's. A link inside the panel (a change's
-    // "Addresses #N" chip, a plan's request) lands here with the panel still
-    // mounted, its host detached but not yet swept; the sweep comes at the
-    // page's first portal mount, inside GroupChat.mountThread, and the
-    // panel's cleanup used to unmount the thread that had just been made
-    // active. The page drew its head and composer with no replies and no
-    // plan cards until a reload.
-    else AppView._devTopicInPanel = false;
-    if (subTab === 'topic') AppView._dropPanelAddressStamp();
+    // Every Dev sub-view lets an open topic go: the panel beside the
+    // Workshop opens it again (openTopicInPanel). A topic's own page kept it
+    // here (#4480) until stage 6 of one thread host retired that page, and
+    // its branch went in stage 7.
+    AppView._devTopic = null;
+    AppView._devTopicInPanel = false;
 
     // The topic sub-view used to be an `innerHTML` template, so it had to
     // retire whatever interim root the previous surface had left on
@@ -5447,8 +5414,20 @@ const AppView = {
   // the one fetch below, so asking either costs no second read.
   _draftHomes: new Map(),
   CHANGE_HOME_WAIT_MS: 4000,
+  // 14 Dec 2026: the project a thread's home is looked up in is the thread's
+  // own (`_topicApp`, which openTopicInPanel records before it asks), and the
+  // three caches here are keyed by it. In a project's Workshop that is the
+  // project it shows, as before. In All workshop threads' column it is the
+  // row's project: these read `App.currentApp || AppView.appData.slug`,
+  // which there is no project at all (so a change built for a request opened
+  // as its own page, a close vote as a bare decision, and a live draft's old
+  // address opened nothing) or the last project visited (whose answer was
+  // for another project's row of the same number).
+  _homeSlug() {
+    return AppView._topicApp().slug || null;
+  },
   async _requestHomeOf(id) {
-    const slug = App.currentApp || AppView.appData?.slug;
+    const slug = AppView._homeSlug();
     const n = Number(id);
     if (!slug || !Number.isInteger(n) || n <= 0) return null;
     const key = `${slug}:${n}`;
@@ -5479,7 +5458,7 @@ const AppView = {
   // The thread an unproposed live draft's old change address opens, or null.
   // Shares `_requestHomeOf`'s one cached read (above).
   async _draftHomeOf(id) {
-    const slug = App.currentApp || AppView.appData?.slug;
+    const slug = AppView._homeSlug();
     const n = Number(id);
     if (!slug || !Number.isInteger(n) || n <= 0) return null;
     const key = `${slug}:${n}`;
@@ -5520,13 +5499,15 @@ const AppView = {
   // A row the lists or the on-demand cache already hold answers at once,
   // with no read: it is the same row this page would draw, and asking the
   // server for a copy of it is the needless by-id fetch the topic page
-  // already avoids (#4524).
+  // already avoids (#4524). Only lists that are the thread's own project's
+  // answer (`_findItem` with its slug, `_boardListsHold`): another
+  // project's lists are never asked about this one's decision.
   _closeVoteHomes: new Map(),
   async _closeVoteHomeOf(id) {
-    const slug = App.currentApp || AppView.appData?.slug;
+    const slug = AppView._homeSlug();
     const n = Number(id);
     if (!slug || !Number.isInteger(n) || n <= 0) return null;
-    const held = AppView._findItem('gov', n);
+    const held = AppView._findItem('gov', n, slug);
     if (held) {
       if (held.kind !== 'close_issue' && held.row_type !== 'close_issue') return null;
       const asked = Number(held.payload && held.payload.issueNumber);
@@ -5878,7 +5859,8 @@ const AppView = {
   // An item read with no answer at all (it threw, timed out, or the server
   // failed): still null to every caller, and `outcome.unanswered` says why,
   // for a caller that would otherwise read it as "no such item". The full
-  // page asked until stage 6 retired it; the panel does not ask yet.
+  // page asked until stage 6 retired it; the panel's open asks
+  // (openTopicInPanel, `_topicOpenFailed`).
   _itemUnanswered(outcome) {
     if (outcome) outcome.unanswered = true;
     return null;
@@ -6181,19 +6163,14 @@ const AppView = {
       // left can never take on the new route's pill or thread list.
       const slug = AppView._topicApp().loadedSlug;
       const route = AppView._topicRoute();
-      // Request #7164: the page's own name, for the browser tab's title
-      // (features/header/document-title.ts), which says the request and
-      // the project where it used to keep the last screen's name.
-      const title = String(item.title || item.session_title || item.pr_title || '');
       react.publishTopicHead(t.kind === 'gov'
-        ? { card: null, body: { decision: item }, item: null, slug, route, title, loading: false }
+        ? { card: null, body: { decision: item }, item: null, slug, route, loading: false }
         : {
           card,
           body,
           item: t.kind === 'session' || t.kind === 'proposal' ? item : null,
           slug,
           route,
-          title,
           loading: false,
         });
       AppView._paintedTopic = { kind: t.kind, id: t.id, slug };
@@ -7100,7 +7077,8 @@ const AppView = {
       // change's tags, and its code where it is kept: the pull request on
       // GitHub, or the code on the git host.
       const proposal = kind === 'proposal';
-      const ro = AppView.readOnly;
+      // 14 Dec 2026: the thread's own project, as _proposalMenuItems reads it.
+      const ro = AppView._topicApp().readOnly;
       const rows = [];
       if (proposal && AppView._botBuilt(item) && !ro) {
         rows.push({
@@ -7189,7 +7167,7 @@ const AppView = {
     if (body.changeId && item.status === 'merged') {
       card.actions = card.actions.filter((a) => !a.preview);
       card.actions.unshift({ key: 'open-app', cls: 'gc-vote-btn', label: PlatformI18n.t('changes:page.actions.openApp'),
-        act: { fn: 'openLiveApp', args: [AppView.appData?.slug || App.currentApp] } });
+        act: { fn: 'openLiveApp', args: [AppView._topicApp().slug] } });
     }
     return card;
   },
@@ -9227,7 +9205,10 @@ const AppView = {
   },
 
   _canEditDescription(item) {
-    return !!item && !item.preview_placeholder && !AppView.readOnly && AppView.appData?.can_collaborate !== false
+    // 14 Dec 2026: the change's own project (`_topicApp`, AppView's when no
+    // thread is open): in All workshop threads' column AppView holds none.
+    const project = AppView._topicApp();
+    return !!item && !item.preview_placeholder && !project.readOnly && project.data?.can_collaborate !== false
       && Number(item.user_id) === Number(App.user?.id) && !!App.user?.id
       && !item.is_headless && ['active', 'paused', 'promoted', 'merging'].includes(item.status);
   },
@@ -9780,11 +9761,15 @@ const AppView = {
   // access for every reader. Without the dialog (a shell from before it),
   // the card goes to Messages the way it used to.
   _shareCardToMessages(reference) {
-    const app = AppView.appData || {};
+    // 14 Dec 2026: the shared thread's own project (`_topicApp`, AppView's
+    // when no thread is open), so a card shared from All workshop threads'
+    // column names it.
+    const project = AppView._topicApp();
+    const app = project.data || {};
     const card = {
       ...reference,
       appId: app.id,
-      appSlug: app.slug || App.currentApp,
+      appSlug: project.slug,
     };
     const dialog = window.UsernodeReact?.dialogs?.shareTo;
     if (dialog) return dialog.open(card);
@@ -10330,8 +10315,36 @@ const AppView = {
   // pages it opens on its way (a change's request, a close vote's request)
   // keep it. Null: AppView's own project, as the Workshop's panel opens it.
   _hostProject: null,
+  // A THREAD THAT COULD NOT BE OPENED (14 Dec 2026). The item's own read came
+  // back with nothing: the thread host the panel was opened on (`row`) says
+  // so in the page's place (features/thread-host/read-failure.ts). No answer
+  // at all (it threw, timed out, or the server failed) is not "no such
+  // item": its block has Try again, and asks again by itself through this
+  // same open (3 s, then every 20 s) until it answers. A read that answered
+  // with nothing, in a project that is here, is gone. A project that is not
+  // here yet says nothing, as before. Until now the open stopped in silence
+  // and left the panel with an empty head.
+  _topicOpenFailed(row, outcome) {
+    if (!row) return;
+    const failure = outcome && outcome.unanswered ? 'offline'
+      : AppView._topicApp().loaded ? 'gone' : null;
+    if (!failure) return;
+    try { window.UsernodeReact?.devBoard?.publishThreadRead?.(row.kind, Number(row.id), failure); } catch (_) { /* the panel stays as it is */ }
+  },
+  // ...and it opened: the block, if one was up, gives way to the page,
+  // before the page is mounted into its host.
+  _topicOpened(row) {
+    if (!row) return;
+    try { window.UsernodeReact?.devBoard?.publishThreadRead?.(row.kind, Number(row.id), null); } catch (_) { /* nothing was shown */ }
+  },
   async openTopicInPanel(kind, id, project) {
     if (!kind || !id) return;
+    // 14 Dec 2026: the head card's ⋯, its attribute chips and "How voting
+    // works" open through document-level handlers installed once (#1324),
+    // until now only by renderDevView, which All workshop threads never runs.
+    // Same order as there; each is guarded, so a repeat costs nothing.
+    AppView._attrInit();
+    AppView._cardMenuInit();
     // A host's own open says which project (null for AppView's); an open from
     // here on the way to the page (no argument) keeps what the host said.
     if (project !== undefined) AppView._hostProject = project && project.slug ? project : null;
@@ -10417,10 +10430,13 @@ const AppView = {
     // the card takes the summary when it lands (`_requestOwnRead`).
     const ownRead = kind === 'issue' && known
       ? Promise.resolve(AppView._fetchIssueByNumber(id)).catch(() => null) : null;
+    // 14 Dec 2026: the read says when it had no answer at all, which is not
+    // "no such item" (`_topicOpenFailed`).
+    const outcome = {};
     const itemRead = known ? Promise.resolve(known) : (async () => {
-      if (kind === 'gov') return AppView._fetchGovProposalById(id);
-      if (kind === 'issue') return AppView._fetchIssueByNumber(id);
-      return AppView._fetchProposalById(id);
+      if (kind === 'gov') return AppView._fetchGovProposalById(id, outcome);
+      if (kind === 'issue') return AppView._fetchIssueByNumber(id, outcome);
+      return AppView._fetchProposalById(id, outcome);
     })();
     let threadRead = null;
     if (kind === 'issue' && slugForReads) {
@@ -10464,6 +10480,8 @@ const AppView = {
     if (kind === 'proposal' || kind === 'session') window.Notifications?.markProposalSeen?.(id);
     AppView._invalidateVoteRoster(id);
     if (kind === 'gov') AppView._invalidateGovVoteRoster(id);
+    // A decision's vote names re-read after a gap while it is open (#4177).
+    AppView._watchOpenGovRoster();
     const current = () => {
       const t = AppView._devTopic;
       return AppView._devTopicInPanel && !!document.getElementById('dev-topic-thread')
@@ -10484,13 +10502,17 @@ const AppView = {
     if (timedOut && !AppView._findTopicItem()) {
       Promise.resolve(itemRead).then(() => {
         if (!current()) return;
+        if (!AppView._findTopicItem()) { AppView._topicOpenFailed(row, outcome); return; }
+        AppView._topicOpened(row);
         if (!threadMounted) { threadMounted = true; AppView._mountTopicThread(); }
         AppView._renderTopicHead();
       });
       return;
     }
     await itemRead;
-    if (!current() || !AppView._findTopicItem()) return;
+    if (!current()) return;
+    if (!AppView._findTopicItem()) { AppView._topicOpenFailed(row, outcome); return; }
+    AppView._topicOpened(row);
     if (!threadMounted) AppView._mountTopicThread();
     AppView._renderTopicHead();
     // The change page's head host is rendered by its own portal, which may
@@ -10520,9 +10542,10 @@ const AppView = {
     const opened = !!t && !!row && row.shows === t && row.kind === kind && row.id === id;
     if (kind && id && !opened && (!t || t.kind !== kind || t.id !== id)) return;
     AppView._devTopicInPanel = false;
+    AppView._releaseGovRosterWatch();
     AppView._devTopicPanelRow = null;
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
-    if (typeof App === 'undefined' || App.currentSubTab !== 'topic') { AppView._devTopic = null; AppView._paintedTopic = null; AppView._topicProject = null; }
+    AppView._devTopic = null; AppView._paintedTopic = null; AppView._topicProject = null;
     AppView._hostProject = null;
   },
 
@@ -11025,10 +11048,7 @@ const AppView = {
       patch = { status: 'merged', live_at: live ? (kept ? row.live_at : new Date().toISOString()) : null };
       Object.assign(row, patch);
     }
-    if (patch) {
-      AppView._forwardChangePatch(id, patch);
-      AppView._repaintTopicIfShowing(id);
-    }
+    if (patch) AppView._forwardChangePatch(id, patch);
     if (!AppView._devDataReady) return false;
     if (!AppView.appData || AppView.appData.slug !== appSlug) return false;
     if (typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'forum') return false;
@@ -11037,24 +11057,12 @@ const AppView = {
     AppView._loadDevData({ fresh: true, parts: ['promoted', 'merged'] }).catch(() => {});
     return true;
   },
-  _repaintTopicIfShowing(sessionId) {
-    const t = AppView._devTopic;
-    if (!t || t.kind !== 'proposal' || Number(t.id) !== Number(sessionId)) return;
-    if (typeof App === 'undefined' || App.currentTab !== 'dev' || App.currentSubTab !== 'topic') return;
-    AppView._renderTopicHead();
-  },
   // The card pictures are picked by the page's mode (_workshopVisuals), so a
-  // mode switch repaints what shows them: the open topic (its before & after pair
-  // and change cards, through _renderTopicHead) and the Workshop's recently
-  // live list. Registered on Theme.onChange, which fires after the new
-  // theme is on <html>.
+  // mode switch repaints what shows them: the Workshop's recently live list.
+  // (A topic's own page repainted its before & after pair here too, until
+  // stage 6 of one thread host retired it.) Registered on Theme.onChange,
+  // which fires after the new theme is on <html>.
   _repaintShotsForTheme() {
-    try {
-      if (typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'topic'
-        && AppView._devTopic) {
-        AppView._renderTopicHead();
-      }
-    } catch {}
     try {
       if (document.getElementById('dev-workshop')) AppView._rerenderWorkshop();
     } catch {}
@@ -11070,7 +11078,6 @@ const AppView = {
     for (const [k, v] of Object.entries(patch)) {
       if (v !== undefined) row[k] = v;
     }
-    AppView._repaintTopicIfShowing(sessionId);
     return true;
   },
   _forwardChangePatch(sessionId, patch) {
@@ -11156,9 +11163,9 @@ const AppView = {
   //
   // `live` (from App._liveRefresh) names what the burst was about:
   //   { kinds: Set, ids: Set | null, merged: boolean }
-  // With it, a refresh reads only what those rows need (_partsForLive), and
-  // a proposal's page reads only that proposal (_refreshTopicLive). Without
-  // it (every direct caller), it reloads the board as it always did, at once.
+  // With it, a refresh reads only what those rows need (_partsForLive).
+  // Without it (every direct caller), it reloads the board as it always did,
+  // at once.
   //
   // A live burst that cannot be narrowed reloads the whole board, but no more
   // often than BOARD_FULL_MIN_GAP_MS (#6791): an idle hub used to pay eleven
@@ -11190,30 +11197,6 @@ const AppView = {
     if (App.currentSubTab === 'chat') {
       if (live && !AppView._liveTouchesVotes(live)) return Promise.resolve(true);
       return AppView.loadVoteState(AppView.appData.slug);
-    }
-    if (App.currentSubTab === 'topic') {
-      if (live) {
-        // Stage 2 of one thread host: a burst that named only other projects
-        // is not about this thread, whichever project AppView holds.
-        const own = AppView._topicApp().loadedSlug;
-        if (live.slugs && own && !live.slugs.has(own)) return Promise.resolve(true);
-        return AppView._refreshTopicLive(live);
-      }
-      // #6604: a direct caller ('vote', 'tryAgain', 'recheck') re-reads what
-      // is SHOWN — this change's row, or this issue's / decision's own row —
-      // instead of reloading the whole board behind one thread. The roster
-      // rules below are _refreshTopicLive's own for a change page.
-      const shown = AppView._devTopic;
-      if (shown && (shown.kind === 'proposal' || shown.kind === 'session')) {
-        // A vote is the one refresh that revalidates the roster; it is left
-        // on screen while it is re-read, never blanked (#1715).
-        if (kind === 'vote') AppView._invalidateVoteRoster(shown.id);
-        return AppView._refreshTopicLive({
-          kinds: new Set([kind === 'vote' ? 'vote' : 'other']),
-          ids: new Set([Number(shown.id)]),
-        });
-      }
-      return Promise.resolve(AppView._refreshTopicOwnRow()).then(() => true);
     }
     if (App.currentSubTab !== 'forum') return undefined;
     // #6826: a late-answer correction (`api-updated`) names the reads the
@@ -11338,10 +11321,9 @@ const AppView = {
     const t = AppView._devTopic;
     if (!t || (t.kind !== 'proposal' && t.kind !== 'session')) return false;
     if (t.id == null || !Number.isFinite(Number(t.id))) return false;
-    // The item is on screen as a page of its own, or in the Workshop panel.
-    // Anywhere else nothing is drawn for it and nothing is told.
-    const onPage = typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'topic';
-    if (!AppView._devTopicInPanel && !onPage) return false;
+    // The item is on screen in the Workshop panel (its own page went in
+    // stage 6). Anywhere else nothing is drawn for it and nothing is told.
+    if (!AppView._devTopicInPanel) return false;
     const id = Number(t.id);
     const row = AppView._topicRowFor(id);
     if (!row) return false;
@@ -11378,8 +11360,7 @@ const AppView = {
   _refreshOpenRequestRow() {
     const topic = AppView._devTopic;
     if (!topic || topic.kind !== 'issue') return Promise.resolve(false);
-    const onPage = typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'topic';
-    if (!AppView._devTopicInPanel && !onPage) return Promise.resolve(false);
+    if (!AppView._devTopicInPanel) return Promise.resolve(false);
     const id = Number(topic.id);
     if (!Number.isInteger(id) || id <= 0) return Promise.resolve(false);
     const project = AppView._topicApp().loadedSlug;
@@ -11429,21 +11410,6 @@ const AppView = {
     })();
     AppView._requestRowRefresh = entry;
     return entry.done;
-  },
-
-  // #6604: the one read a topic that is not a change needs when its own live
-  // burst arrives — the request's row, or the decision's — in place of the
-  // board load that used to answer for it.
-  async _refreshTopicOwnRow() {
-    const t = AppView._devTopic;
-    if (!t) return false;
-    if (t.kind === 'issue') return AppView._refreshOpenRequestRow();
-    if (t.kind === 'gov') {
-      const row = await AppView._fetchGovProposalById(t.id);
-      if (row && AppView._devTopic === t) AppView._renderTopicHead();
-      return !!row;
-    }
-    return false;
   },
 
   // 11 Nov 2026 (one model): a `work_state` push (services/work-state.js
@@ -11558,8 +11524,7 @@ const AppView = {
     if (!live) return false;
     const t = AppView._devTopic;
     if (!t) return false;
-    const onPage = typeof App !== 'undefined' && App.currentTab === 'dev' && App.currentSubTab === 'topic';
-    if (!AppView._devTopicInPanel && !onPage) return false;
+    if (!AppView._devTopicInPanel) return false;
     const slug = AppView._topicApp().loadedSlug;
     const slugs = live.slugs;
     if (!slug || !slugs || typeof slugs.has !== 'function' || !slugs.has(slug)) return false;
@@ -11570,7 +11535,7 @@ const AppView = {
     const threadRead = (path) => {
       if (!liveReads || typeof liveReads.resync !== 'function') return;
       // #6604: one burst asks for a path once, however many surfaces it
-      // reached (the topic sub-view and this flush both run).
+      // reached.
       const seen = live.resynced;
       if (seen && typeof seen.has === 'function') {
         if (seen.has(path)) return;
@@ -11607,11 +11572,10 @@ const AppView = {
   // its own row, because the live event names the app, not the change.
   refreshOpenChangeForRelease(slug) {
     if (!slug || typeof App === 'undefined') return false;
-    if (App.currentTab !== 'dev' && !AppView._devTopicInPanel) return false;
+    if (!AppView._devTopicInPanel) return false;
     if (AppView._topicApp().loadedSlug !== slug) return false;
     const t = AppView._devTopic;
     if (!t || (t.kind !== 'proposal' && t.kind !== 'session')) return false;
-    if (!AppView._devTopicInPanel && App.currentSubTab !== 'topic') return false;
     const item = AppView._findTopicItem();
     if (!item || !['merged', 'merging'].includes(item.status)) return false;
     // The page re-reads; the next board reload records where it landed then.
@@ -11685,61 +11649,6 @@ const AppView = {
     return false;
   },
 
-  // A proposal's page, for a live burst: re-read that proposal alone, and
-  // only when the burst was about it. The board behind the page is not
-  // repainted (it reloads when the reader goes back to it), so a vote on
-  // some other row costs this page nothing.
-  //
-  // The row is handed to the page's ChangeDetail (topic-head.tsx) rather
-  // than re-read by it: the change page merges its own read OVER the cached
-  // row, so it has to be the one holding the new values.
-  _liveHandedOff: null,
-  async _refreshTopicLive(live) {
-    const t = AppView._devTopic;
-    if (!t) return true;
-    const id = Number(t.id);
-    const changePage = t.kind === 'proposal' || t.kind === 'session';
-    if (live.ids && !live.ids.has(id)) return true;
-    if (!changePage) {
-      // #6604: an issue or governance page re-reads ITS OWN row, not the
-      // board. The board is nine reads and about 1 MB; a live burst that
-      // lands while somebody reads one request paid for all of it.
-      await AppView._refreshTopicOwnRow();
-      return true;
-    }
-    const open = AppView._findTopicItem();
-    // A proposal page whose row nothing holds yet (a late-answer correction
-    // or a live burst in the first moments of a cold open) cannot tell which
-    // endpoint owns it: guessing "not up for a vote" read a promoted one's
-    // /api/sessions/:id/details, a 404 and a console error. Its page knows
-    // its row's status, so the re-read is the page's.
-    if (!open && t.kind === 'proposal') {
-      AppView._tellChangePage(id);
-      return true;
-    }
-    const review = !!open && ['promoted', 'merging', 'merged'].includes(open.status);
-    const voted = !!(live.kinds && live.kinds.has('vote'));
-    if (voted && review) AppView._invalidateVoteRoster(id);
-    (AppView._liveHandedOff = AppView._liveHandedOff || new Set()).add(id);
-    const row = await AppView._readTopicRow(id, review);
-    if (voted && review && open && ['promoted', 'merging'].includes((row && row.status) || open.status)) {
-      await AppView._loadVoteRoster(id);
-    }
-    if (row) {
-      // The cached row takes the new values too, so the head and the card
-      // agree, and the Workshop's own paint is right before its reload.
-      const held = AppView._topicRowFor(id);
-      if (held && held !== row) {
-        for (const [k, v] of Object.entries(row)) if (k in held) held[k] = v;
-        AppView._overlayPendingVote(held);
-      }
-      AppView._tellChangePage({ id, row });
-    } else {
-      AppView._tellChangePage(id);
-    }
-    AppView._renderTopicHead();
-    return true;
-  },
   // The change page's own read (topic-head.tsx's readChangeDetail): a
   // proposal's public row, or an in-flight session's details. Null on any
   // failure, and the page keeps what it had.
@@ -12781,55 +12690,21 @@ const AppView = {
     }
   },
 
-  // Paint from cached data, for either layout; no-op off the board.
+  // Paint from cached data; no-op off the board.
   _repaintDevBody() {
     const body = document.getElementById('dev-body');
     if (!body) return;
     // The ⋯ menu is body-mounted and position:fixed, so this innerHTML swap
-    // never touches it — only the trigger it was anchored to. Each branch
+    // never touches it — only the trigger it was anchored to. The branch
     // below therefore ends in _reanchorCardMenu() rather than dismissing an
     // open menu outright; see that function for why that distinction is the
     // difference between the ⋯ working and appearing not to.
-    if (AppView._getViewMode() === 'kanban') {
-      // #482: two-node shell — the filter bar is built + wired once per
-      // mount and kept stable across repaints (so search-input focus and
-      // typed text survive WS-driven refreshes); only the board region
-      // re-renders. Switching list → kanban rebuilds the bar from the
-      // surviving _kanbanFilters, so filter state outlives the toggle.
-      // Keyed on the BOARD alone. #dev-kanban-filterbar used to be built into
-      // #dev-body beside it, so its absence was a fair "not mounted yet"
-      // signal; it is a permanent host in the React frame's action row now
-      // (#1367 follow-up) and is always present, so testing for it here would
-      // never rebuild the bar. The board is still the node this branch owns.
-      if (!document.getElementById('dev-kanban-board')) {
-        // Restore this app's persisted filters before building the bar, so
-        // the controls (and the board) come back exactly as the user left
-        // them across navigation / reload. Keyed per slug, so switching apps
-        // shows that app's own filters (or a clean board).
-        //
-        // #7481: not with no project open. A refresh can repaint the board
-        // while `App.currentApp` is null (a merge landed while the viewer was
-        // elsewhere); loading defaults then would replace the saved set, and a
-        // later save under the real slug would clear the stored key.
-        if (App.currentApp) {
-          AppView._kanbanFilters = AppView._loadKanbanFilters(App.currentApp);
-          AppView._kanbanFiltersSlug = App.currentApp;
-          // #814: restore this app's active mobile tab alongside its filters,
-          // so switching apps shows that app's own column (or Issues).
-          AppView._kanbanTab = AppView._loadKanbanTab(App.currentApp);
-        }
-        body.innerHTML = '<div id="dev-kanban-board"></div>';
-        AppView._renderKanbanFilterBar();
-      }
-      AppView._repaintKanbanBoard();
-      AppView._rewirePlusMenu();
-      return;
-    }
     // Workshop mode: ONE container. The retired List mode built a two-node
     // shell — #dev-feed plus a #gc-merged "Completed" block underneath it —
     // and the Activity feed that replaced it had one; the Workshop that
     // replaced the feed keeps the one node and one renderer, and the Kudos /
-    // Explore wiring is applied once by _rerenderWorkshop.
+    // Explore wiring is applied once by _rerenderWorkshop. (14 Dec 2026: the
+    // standalone Kanban branch went with the board.)
     if (!document.getElementById('dev-workshop')) {
       body.innerHTML = '<div id="dev-workshop"></div>';
     }
@@ -12855,13 +12730,6 @@ const AppView = {
     // #7481: the sync skips a null `App.currentApp`, so a repaint while no
     // project is open leaves the saved set alone instead of replacing it with
     // defaults (which a later save under the real slug would then delete).
-    // It also restores the board's active COLUMN on the same guard and for the
-    // same reason: this was the standalone Board branch's job, done once at its
-    // first mount; that branch is unreachable now that those columns are the
-    // stage pane, so without it `_kanbanTab` never leaves its 'issues' default
-    // and `?col=` reaches nothing at all. Firing only on the first paint
-    // (null -> a slug) and on an app switch keeps a column tap from being
-    // clobbered by the next repaint.
     AppView._syncKanbanFiltersSlug();
     AppView._renderKanbanFilterBar();
     AppView._rerenderWorkshop();
@@ -13685,18 +13553,11 @@ const AppView = {
     if (key === 'discussion' || key === 'posts') return 'status';
     return key === 'workshop' ? 'all' : key;
   },
-  // The list is the view it opens on, so an old
-  // link to the BOARD (#app/<slug>/board, a link to a list of requests or
-  // changes) asks for the board's columns for that visit
-  // (frontend/src/features/dev-board/list/prefs.ts reads it when it loads,
-  // and hears it while it is up). Never stored.
-  _boardViewForVisit: null,
-  _askBoardView() {
-    AppView._boardViewForVisit = 'board';
-    try {
-      window.dispatchEvent(new CustomEvent('usernode:board-view', { detail: { view: 'board' } }));
-    } catch {}
-  },
+  // 14 Dec 2026: the board by stage is gone (frontend/src/features/dev-board/
+  // workshop/workshop.tsx draws only its list), so an old board link simply
+  // opens All items, which is the list. The addresses that used to ask for
+  // the board — `#app/<slug>/board`, `?view=kanban`, `?ws=all`, `?board=` —
+  // now all land there, with nothing to tell the page which view is wanted.
   _workshopModels() {
     const src = (typeof PlatformModels !== 'undefined' && PlatformModels && PlatformModels.MODELS) || null;
     if (!src || typeof src !== 'object') return { list: [], selected: null };
@@ -13733,9 +13594,6 @@ const AppView = {
   // _setWorkshopTab.
   _overrideWorkshopTab(tab) {
     if (!AppView._isWorkshopPlace(tab)) return;
-    // `all` is what the board's old addresses ask for: the Workshop, as the
-    // board's columns.
-    if (tab === 'all') AppView._askBoardView();
     AppView._workshopTabUrlOverride = AppView._canonicalPlace(tab);
   },
   /**
@@ -14433,9 +14291,9 @@ const AppView = {
    * the page below, at the same address: one press, as before the reload.
    *
    * Anywhere else (a narrow window, a stamp from before rows were named, a
-   * stamp that does not fit) nothing changes: the item's own page, whose
-   * route takes the stamp off (renderDevView, _dropPanelAddressStamp). A
-   * link carries no state, so a shared or pasted address is never moved.
+   * stamp that does not fit) nothing changes, and a stamp that does not fit
+   * is taken off (_dropPanelAddressStamp). A link carries no state, so a
+   * shared or pasted address is never moved.
    */
   _resumePanelAddress() {
     if (typeof window === 'undefined' || !window.history || AppView._panelAddress) return false;
@@ -15247,18 +15105,14 @@ const AppView = {
     AppView._loadWorkshopThemes(slug, 0, { force: true });
   },
 
-  // "Open on Board" from a theme: narrow the board to that theme and go
-  // there. The hash is the navigation — the same route the strip's Board
-  // segment is an anchor to — so Back returns to the Workshop.
+  // "Open on Board" from a theme (14 Dec 2026: the link now reads "Open in
+  // All items"): go to the Workshop's All items page, which is the list. The
+  // hash is the navigation, so Back returns to where it was pressed; the old
+  // theme filter is not set, because the list has no Filters button to clear.
   openBoardForTheme(themeId) {
     const slug = App.currentApp;
     if (!slug) return;
-    AppView._kanbanFilters = AppView._loadKanbanFilters(slug);
-    AppView._kanbanFilters.theme = themeId || null;
-    // #7481: the set now belongs to this slug, so its save passes the guard.
-    AppView._kanbanFiltersSlug = slug;
-    AppView._saveKanbanFilters(slug);
-    location.hash = `#app/${slug}/board`;
+    location.hash = `#app/${slug}/workshop`;
   },
 
   // Nobody is on this issue: no live claim, no session working it, nobody
@@ -16249,10 +16103,6 @@ const AppView = {
     // Repaint whichever Dev body is mounted (list feed or kanban board) —
     // _repaintDevBody no-ops when #dev-body is absent (topic view).
     AppView._repaintDevBody();
-    if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-        && document.getElementById('gc-thread-head')) {
-      AppView._renderTopicHead();
-    }
   },
 
   // ── Kanban view ──────────────────────────────────────────────────────
@@ -16936,12 +16786,9 @@ const AppView = {
     // loaded for no project.
     AppView._syncKanbanFiltersSlug();
     AppView._saveKanbanFilters(App.currentApp);
-    if (AppView._getViewMode() === 'workshop') {
-      AppView._rerenderWorkshop();
-      AppView._updateKanbanFilterBarUI();
-      return;
-    }
-    AppView._repaintKanbanBoard();
+    // 14 Dec 2026: the Workshop's list is the one surface the controls feed.
+    AppView._rerenderWorkshop();
+    AppView._updateKanbanFilterBarUI();
   },
 
   // The filter bar is features/dev-board/kanban-filters.tsx's. Mounted on entry
@@ -17353,37 +17200,6 @@ const AppView = {
     AppView._publishKanbanFilters(AppView._kanbanFilterView());
   },
 
-  // Repaint only the board region (#dev-kanban-board) from cached data,
-  // leaving the filter bar node untouched. Every filter-control event and
-  // WS-driven kanban refresh routes through here.
-  //
-  // This used to take a `remount` flag, because the retired drag recognizer
-  // physically rearranged a column's nodes and React reconciling keyed
-  // children over DOM that already moved left cards where the gesture put
-  // them. Nothing moves nodes behind React any more, so every repaint is a
-  // plain publish. See card/dev-kanban.tsx.
-  _repaintKanbanBoard() {
-    const board = document.getElementById('dev-kanban-board');
-    if (!board) return;
-    // _repaintBoardSurface saves before it forks (it is the point BOTH
-    // surfaces' controls funnel through); this covers the callers that come
-    // straight here — the WS-driven kanban refreshes — and re-saves the same
-    // values, which is idempotent. #7481: sync first, so a refresh that lands
-    // while no project is open does not save (or clear) a defaults set.
-    AppView._syncKanbanFiltersSlug();
-    AppView._saveKanbanFilters(App.currentApp);
-    const react = AppView._reactDevBoard();
-    AppView._lastKanbanView = AppView._kanbanView();
-    if (react) {
-      react.mountKanban(board);
-      react.publishKanban(AppView._lastKanbanView);
-    }
-    AppView._fillKudosHosts(board);
-    AppView._refreshAiAvailability();
-    AppView._updateKanbanFilterBarUI();
-    AppView._reanchorCardMenu();
-  },
-
   // The kanban board's VIEW MODEL (card/model.ts DevKanbanView). Reuses the
   // exact per-card builders the feed uses, so every card keeps its buttons,
   // badges and data-*-row open hooks.
@@ -17668,27 +17484,6 @@ const AppView = {
   showAllDone() {
     AppView._doneShowAll = true;
     AppView._repaintCards();
-  },
-
-  // #814: the mobile tab strip is card/dev-kanban.tsx's markup now — one
-  // tab per column, hidden at ≥640px where all four columns show side by
-  // side. `_renderKanbanTabs` built it as a string and `_applyKanbanTab`
-  // moved the active marker by toggling six classes per tab in place;
-  // publishing `activeTab` does both.
-  //
-  // Switching tabs deliberately does NOT rebuild the columns: all four are
-  // already rendered, so moving the marker is enough — no scroll jump and
-  // no re-binding.
-  _onKanbanTabSelect(key) {
-    if (!AppView.KANBAN_TABS.includes(key)) return;
-    // An explicit tap retires the ?col= override, mirroring _setViewMode.
-    AppView._kanbanTabUrlOverride = null;
-    if (key === AppView._activeKanbanTab()) return;
-    AppView._kanbanTab = key;
-    AppView._saveKanbanTab(App.currentApp);
-    AppView._reactDevBoard()?.publishKanban({
-      ...AppView._lastKanbanView, activeTab: key,
-    });
   },
 
   // The last published board, so a tab tap can republish it with a new
@@ -18478,12 +18273,6 @@ const AppView = {
         PlatformUI.alert({ title: PlatformI18n.t('changes:session.unarchive.restoredTitle'), message: PlatformI18n.t('changes:session.unarchive.restoredMessage') });
       }
       await AppView._loadDevFeed();
-      // _loadDevFeed's repaint no-ops in the opened-topic view (as
-      // withdrawProposal notes): repaint the topic head there.
-      if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-          && document.getElementById('gc-thread-head')) {
-        AppView._renderTopicHead();
-      }
       const left = stack.length;
       if (left) {
         AppView._showArchiveUndoToast(PlatformI18n.t('changes:archiveUndo.restored', { title: entry.title, count: left }), true);
@@ -18542,7 +18331,8 @@ const AppView = {
   // collab/open/authorship checks. Keeping it here prevents the two pencils
   // from disagreeing after a live refresh or on a closed issue topic.
   _canEditIssueAuthor(issue) {
-    return !!(issue && issue.state !== 'closed' && !AppView.readOnly
+    // 14 Dec 2026: the request's own project (`_topicApp`).
+    return !!(issue && issue.state !== 'closed' && !AppView._topicApp().readOnly
       && issue.created_by_username
       && typeof App !== 'undefined' && App.user
       && issue.created_by_username === App.user.username);
@@ -19694,7 +19484,10 @@ const AppView = {
     const st = state || {};
     const ctx = AppView._proposalsCtx || {};
     const items = [];
-    const ro = AppView.readOnly;
+    // 14 Dec 2026: whether the viewer may only read the change's own project
+    // (`_topicApp`, AppView's when no thread is open), not whichever project
+    // AppView last held: All workshop threads' column draws any project's.
+    const ro = AppView._topicApp().readOnly;
     const isMerged = st.isMerged || pr.status === 'merged';
     const isMerging = st.isMerging || pr.status === 'merging';
 
@@ -19839,7 +19632,10 @@ const AppView = {
       icon: 'link',
       title: PlatformI18n.t('changes:proposal.menu.copyLink'),
       act: () => {
-        const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+        // 14 Dec 2026: the change's own project (`_topicApp`): in All
+        // workshop threads' column none is loaded, and this copied
+        // `/app/null/…`.
+        const slug = AppView._topicApp().slug;
         // #7407: the clean path, not `#app/…`: a link previewer never sees
         // what follows `#`, so only the path unfurls as this change's card.
         const url = `${window.location.origin}/app/${slug}/dev/proposals/${pr.id}`;
@@ -22338,14 +22134,38 @@ const AppView = {
     featured_illustration: { now: 'changes:governance.apply.illustration', slow: 'changes:governance.apply.illustrationSlow' },
   },
   _govApplyLabel(kind, targetIssueNumber, slow) {
+    // 15 Dec 2026: a request's close or reopen names GitHub, slow, only
+    // where it is carried out there (_govOnGithub), as the dialogs do.
+    const github = !!slow && AppView._govOnGithub(kind);
     if (kind === 'close_issue' && targetIssueNumber) {
-      return slow
-        ? PlatformI18n.t('changes:governance.apply.closingIssueNumberSlow', { number: targetIssueNumber })
-        : PlatformI18n.t('changes:governance.apply.closingIssueNumber', { number: targetIssueNumber });
+      if (!slow) return PlatformI18n.t('changes:governance.apply.closingIssueNumber', { number: targetIssueNumber });
+      return github
+        ? PlatformI18n.t('changes:governance.apply.closingIssueNumberSlowGithub', { number: targetIssueNumber })
+        : PlatformI18n.t('changes:governance.apply.closingIssueNumberSlow', { number: targetIssueNumber });
+    }
+    if (github) {
+      return kind === 'close_issue'
+        ? PlatformI18n.t('changes:governance.apply.closingIssueSlowGithub')
+        : PlatformI18n.t('changes:governance.apply.reopeningIssueSlowGithub');
     }
     const ids = Object.prototype.hasOwnProperty.call(AppView.GOV_APPLY_LABEL_IDS, kind) ? AppView.GOV_APPLY_LABEL_IDS[kind] : null;
     if (ids) return PlatformI18n.t(slow ? ids.slow : ids.now);
     return slow ? PlatformI18n.t('changes:governance.apply.otherSlow') : PlatformI18n.t('changes:governance.apply.other');
+  },
+
+  // 15 Dec 2026: whether carrying out this vote happens on GitHub too: a
+  // request's close or reopen, on a project whose requests are GitHub issues
+  // (_requestsOnGithub; the governance machine's `app.repo`). Its chip,
+  // tooltip and the admin's close-now dialog name GitHub only then.
+  _govOnGithub(kind) {
+    return (kind === 'close_issue' || kind === 'reopen_issue') && AppView._requestsOnGithub();
+  },
+
+  // The tooltip of the "Closing the request…" chip, for the vote's project.
+  _govCloseTitle() {
+    return AppView._requestsOnGithub()
+      ? PlatformI18n.t('changes:governance.applying.closeTitleGithub')
+      : PlatformI18n.t('changes:governance.applying.closeTitle');
   },
 
   // The local (actor-side) descriptor for one proposal, or null.
@@ -22377,13 +22197,19 @@ const AppView = {
       return {
         spinner: true, tone: 'amber', busy: true,
         label: AppView._govApplyLabel(st.kind, st.targetIssueNumber, true),
-        title: PlatformI18n.t('changes:governance.slow.title'),
+        // 15 Dec 2026: a request's close or reopen says what it waits on in
+        // its own words; every other kind keeps the tooltip it had.
+        title: st.kind === 'close_issue' || st.kind === 'reopen_issue'
+          ? (AppView._govOnGithub(st.kind)
+            ? PlatformI18n.t('changes:governance.slow.requestTitleGithub')
+            : PlatformI18n.t('changes:governance.slow.requestTitle'))
+          : PlatformI18n.t('changes:governance.slow.title'),
       };
     }
     return {
       spinner: true, tone: 'amber', busy: true, label,
       title: issue.kind === 'close_issue'
-        ? PlatformI18n.t('changes:governance.applying.closeTitle')
+        ? AppView._govCloseTitle()
         : PlatformI18n.t('changes:governance.applying.title'),
     };
   },
@@ -22463,7 +22289,7 @@ const AppView = {
     return {
       spinner: true, tone: 'amber', busy: true, label,
       title: issue.kind === 'close_issue'
-        ? PlatformI18n.t('changes:governance.applying.closeTitle')
+        ? AppView._govCloseTitle()
         : PlatformI18n.t('changes:governance.applying.title'),
     };
   },
@@ -22574,7 +22400,8 @@ const AppView = {
   _editWaitingIllustration() {
     const open = window.UsernodeReact?.illustrationEditor?.open;
     if (!open) return;
-    open(AppView.appData, () => {
+    // 14 Dec 2026: the vote's own project (`_topicApp`).
+    open(AppView._topicApp().data, () => {
       AppView._loadDevFeed();
       AppView._renderTopicHead();
     });
@@ -22582,11 +22409,14 @@ const AppView = {
 
   // #6440: the ⋯ on a governance vote's own page (topic/governance-head.tsx).
   // Everything a person can do with the vote that is not the vote itself:
-  // its link, and — for the person who proposed it, while it is open —
-  // Edit proposal (a card-picture vote only) and Withdraw.
+  // its link, then the rows its card in the list offers (_govMenuRows): for
+  // an admin, Admin merge and View campaign; for the person who proposed it,
+  // while it is open, Edit proposal (a card-picture vote only) and Withdraw.
   _govDecisionMenu(row) {
     if (!row) return [];
-    const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+    // 14 Dec 2026: the decision's own project (`_topicApp`), as Copy link on
+    // a change's and a request's ⋯ read it.
+    const slug = AppView._topicApp().slug;
     const items = [
       {
         label: PlatformI18n.t('changes:governance.menu.copyLink'),
@@ -22600,25 +22430,77 @@ const AppView = {
         },
       },
     ];
-    const mine = !!(App.user && row.created_by === App.user.id);
-    if (mine && row.status === 'open') {
-      if (row.kind === 'featured_illustration') {
-        items.push({
+    // 15 Dec 2026: then the rows the vote's card in the list offers, read
+    // for the vote's own project (`_topicApp`): Admin merge and View
+    // campaign for an admin, Edit and Withdraw for its proposer.
+    items.push(...AppView._govMenuRows(row, { readOnly: AppView._topicApp().readOnly }));
+    return items;
+  },
+
+  // The rows behind ⋯ for one governance vote, wherever it is shown: its
+  // card in the list (_govCardModel) and its own page's head
+  // (_govDecisionMenu, after Copy link), so the two offer the same rows
+  // under the same rules (15 Dec 2026; the page's own list had drifted to
+  // Edit and Withdraw alone, without the admin rows or the read-only rule).
+  // `readOnly` is the project's the vote is shown for: AppView's on its
+  // board, the thread's own (`_topicApp`) on its page. Settled votes offer
+  // none of the vote's actions; a busy apply keeps them, disabled.
+  _govMenuRows(issue, { readOnly = false, applyState } = {}) {
+    if (!issue) return [];
+    const settled = !!issue.status && issue.status !== 'open';
+    const ro = !!readOnly || settled;
+    const apply = applyState !== undefined ? applyState : (settled ? null : AppView._govApplyState(issue));
+    const busy = !!(apply && apply.busy);
+    const isCloseIssue = issue.kind === 'close_issue';
+    const isCampaign = issue.kind === 'maintenance_campaign';
+    // #2086: a featured-illustration proposal force-applies like the rest.
+    const isIllustration = issue.kind === 'featured_illustration';
+    const menu = [];
+    if (!ro && (issue.kind === 'secret_change' || isCloseIssue || isCampaign || isIllustration)
+        && App.user?.canAdminWrite) {
+      menu.push({
+        label: PlatformI18n.t('changes:governance.menu.adminMerge'),
+        icon: 'merge',
+        title: busy ? (apply.title || apply.label) : PlatformI18n.t('changes:governance.menu.adminMergeTitle'),
+        disabled: busy,
+        danger: true,
+        act: () => AppView.castIssueAdminApply(issue.id),
+      });
+    }
+    // An applied campaign proposal links to its live dashboard (fan-out
+    // progress, per-app PRs, retry, merge-all-green) on /admin. Admin-only:
+    // /admin is admin-gated.
+    if (isCampaign && issue.payload && issue.payload.campaignId && App.user?.canAdminWrite) {
+      menu.push({
+        label: PlatformI18n.t('changes:governance.menu.viewCampaign'),
+        icon: 'campaign',
+        title: PlatformI18n.t('changes:governance.menu.viewCampaignTitle'),
+        act: () => window.open(`/admin#campaign-${issue.payload.campaignId}`, '_blank', 'noopener'),
+      });
+    }
+    // mine: the viewer created this governance proposal, so they may
+    // withdraw it (creator-scoped POST /api/issues/:id/close).
+    if (!ro && !!(App.user && issue.created_by === App.user.id)) {
+      // #6601: a card-picture vote's author may replace its pictures while
+      // it waits, instead of withdrawing it and uploading everything again.
+      if (isIllustration && issue.status === 'open') {
+        menu.push({
           label: PlatformI18n.t('changes:governance.menu.edit'),
           icon: 'edit',
           title: PlatformI18n.t('changes:governance.menu.editTitle'),
           act: () => AppView._editWaitingIllustration(),
         });
       }
-      items.push({
+      menu.push({
         label: PlatformI18n.t('changes:governance.menu.withdraw'),
         icon: 'withdraw',
-        title: PlatformI18n.t('changes:governance.menu.withdrawTitle'),
+        title: busy ? (apply.title || apply.label) : PlatformI18n.t('changes:governance.menu.withdrawTitle'),
+        disabled: busy,
         danger: true,
-        act: () => AppView.withdrawGovProposal(row.id),
+        act: () => AppView.withdrawGovProposal(issue.id),
       });
     }
-    return items;
+    return menu;
   },
 
   // One governance card (env-var change, or a legacy rename row still open
@@ -22733,55 +22615,10 @@ const AppView = {
       },
     ];
 
-    // Admin merge, View campaign and Withdraw are the demoted three.
-    const isCampaign = issue.kind === 'maintenance_campaign';
-    // #2086: a featured-illustration proposal force-applies like the rest.
+    // Admin merge, View campaign, Edit and Withdraw are the demoted rows,
+    // the ones the vote's own page offers under Copy link too (15 Dec 2026).
+    const menu = AppView._govMenuRows(issue, { readOnly: AppView.readOnly, applyState });
     const isIllustration = issue.kind === 'featured_illustration';
-    const menu = [];
-    if (!ro && (issue.kind === 'secret_change' || isCloseIssue || isCampaign || isIllustration)
-        && App.user?.canAdminWrite) {
-      menu.push({
-        label: PlatformI18n.t('changes:governance.menu.adminMerge'),
-        icon: 'merge',
-        title: busy ? (applyState.title || applyState.label) : PlatformI18n.t('changes:governance.menu.adminMergeTitle'),
-        disabled: busy,
-        danger: true,
-        act: () => AppView.castIssueAdminApply(issue.id),
-      });
-    }
-    // An applied campaign proposal links to its live dashboard (fan-out
-    // progress, per-app PRs, retry, merge-all-green) on /admin. Admin-only:
-    // /admin is admin-gated.
-    if (isCampaign && issue.payload && issue.payload.campaignId && App.user?.canAdminWrite) {
-      menu.push({
-        label: PlatformI18n.t('changes:governance.menu.viewCampaign'),
-        icon: 'campaign',
-        title: PlatformI18n.t('changes:governance.menu.viewCampaignTitle'),
-        act: () => window.open(`/admin#campaign-${issue.payload.campaignId}`, '_blank', 'noopener'),
-      });
-    }
-    // mine: the viewer created this governance proposal, so they may
-    // withdraw it (creator-scoped POST /api/issues/:id/close).
-    if (!ro && !!(App.user && issue.created_by === App.user.id)) {
-      // #6601: a card-picture vote's author may replace its pictures while
-      // it waits, instead of withdrawing it and uploading everything again.
-      if (isIllustration && issue.status === 'open') {
-        menu.push({
-          label: PlatformI18n.t('changes:governance.menu.edit'),
-          icon: 'edit',
-          title: PlatformI18n.t('changes:governance.menu.editTitle'),
-          act: () => AppView._editWaitingIllustration(),
-        });
-      }
-      menu.push({
-        label: PlatformI18n.t('changes:governance.menu.withdraw'),
-        icon: 'withdraw',
-        title: busy ? (applyState.title || applyState.label) : PlatformI18n.t('changes:governance.menu.withdrawTitle'),
-        disabled: busy,
-        danger: true,
-        act: () => AppView.withdrawGovProposal(issue.id),
-      });
-    }
 
     // Chat-reference highlighting hook: twins carry github_issue_number;
     // close-issue proposals have no twin, so their TARGET number stands in.
@@ -23042,6 +22879,53 @@ const AppView = {
     else delete AppView._govVoteRoster[issueId];
   },
 
+  // ── An open decision's vote names re-read after a gap (#4177) ──────────
+  //
+  // The roster is read once when its page paints, and again only for the
+  // viewer's own vote, a reopen, or a language change, so anyone else's vote
+  // never showed on a decision left open. A change's roster re-reads after a
+  // gap with its page (topic-head.tsx ChangeDetail, lib/live-reads.ts); a
+  // decision's does now too: when the events socket reconnects or is told to
+  // resync, when the tab comes back after a while, and when the service
+  // worker corrects this roster's read. In either view (a Workshop's panel,
+  // All workshop threads' column), for the thread's own project
+  // (`_topicApp`). Registered when a decision opens and released when it
+  // closes or another thread opens in its place (until stage 6 the full page
+  // registered one watcher for ever, read on the Workshop's tab only).
+  _govRosterWatch: null,
+  _watchOpenGovRoster() {
+    AppView._releaseGovRosterWatch();
+    const shown = AppView._devTopic;
+    if (!shown || shown.kind !== 'gov') return;
+    const live = window.UsernodeReact && window.UsernodeReact.liveReads;
+    if (!live || typeof live.watch !== 'function') return;
+    const release = live.watch(() => AppView._rereadOpenGovRoster(shown), {
+      reads: (url) => url.pathname === AppView._govRosterPath(shown),
+    });
+    AppView._govRosterWatch = { shown, release };
+  },
+  _releaseGovRosterWatch() {
+    const w = AppView._govRosterWatch;
+    AppView._govRosterWatch = null;
+    if (w && typeof w.release === 'function') w.release();
+  },
+  // The roster's read for the decision `shown`, while it is the one open.
+  _govRosterPath(shown) {
+    if (!shown || AppView._devTopic !== shown || !AppView._devTopicInPanel) return null;
+    const slug = AppView._topicApp().loadedSlug;
+    return slug ? `/api/apps/${slug}/governance/${shown.id}/votes` : null;
+  },
+  _rereadOpenGovRoster(shown) {
+    // Closed, or another thread in its place (a move that did not come
+    // through openTopicInPanel or closeTopicPanel): let go.
+    if (!AppView._govRosterPath(shown)) {
+      if (AppView._govRosterWatch && AppView._govRosterWatch.shown === shown) AppView._releaseGovRosterWatch();
+      return;
+    }
+    AppView._invalidateGovVoteRoster(shown.id);
+    return AppView._loadGovVoteRoster(shown.id, { fresh: true });
+  },
+
   // `fresh` as in `_loadVoteRoster`.
   async _loadGovVoteRoster(issueId, { fresh = false } = {}) {
     if (issueId == null || !AppView._topicApp().loaded) return;
@@ -23158,13 +23042,6 @@ const AppView = {
       verb: 'withdrawn',
     });
     await AppView._loadDevFeed();
-    // _loadDevFeed's repaint no-ops in the opened-topic view (#dev-body is
-    // absent), so the withdrawn proposal card would stay stale there. Repaint
-    // the topic head from the freshly-refetched data.
-    if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-        && document.getElementById('gc-thread-head')) {
-      AppView._renderTopicHead();
-    }
   },
 
   // #3114: take the viewer's own proposal out of review and back to
@@ -23194,10 +23071,6 @@ const AppView = {
       return;
     }
     await AppView._loadDevFeed();
-    if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-        && document.getElementById('gc-thread-head')) {
-      AppView._renderTopicHead();
-    }
   },
 
   // Withdraw a governance proposal (secret_change / legacy rename) from its
@@ -23227,12 +23100,20 @@ const AppView = {
       return;
     }
     await AppView._loadDevFeed();
-    // Same as withdrawProposal: refresh the opened-topic card too, since
-    // _loadDevFeed's repaint no-ops when #dev-body isn't mounted.
-    if (typeof App !== 'undefined' && App.currentSubTab === 'topic'
-        && document.getElementById('gc-thread-head')) {
-      AppView._renderTopicHead();
-    }
+    await AppView._rereadOpenDecision(issueId);
+  },
+
+  // 15 Dec 2026: after a write to a vote (Withdraw, Admin merge), its own
+  // page, when that is what is open, reads the vote again from the vote's
+  // own project (`_topicApp`, _fetchGovProposalById) and repaints. The
+  // board's reads after those writes read AppView's project, which on All
+  // workshop threads is none at all, so the open page went on saying the
+  // vote was open after it had been withdrawn.
+  async _rereadOpenDecision(issueId) {
+    const t = AppView._devTopic;
+    if (!t || t.kind !== 'gov' || Number(t.id) !== Number(issueId)) return;
+    const row = await AppView._fetchGovProposalById(t.id);
+    if (row && AppView._devTopic === t) AppView._renderTopicHead();
   },
 
   // ── "Propose to close" an issue ──────────────────────────────────────
@@ -23249,11 +23130,10 @@ const AppView = {
   // because the issue rows in the Dev feed and the topic head both call
   // `AppView.promptCloseIssue(n)`; it forwards to the island's controller.
   promptCloseIssue(issueNumber, reason) {
-    // The request's own page has appData; the side panel's column runs this
-    // in a page that may not have recorded the project yet, so fall back to
-    // the open app's slug rather than returning silently (#6988).
-    const slug = (AppView.appData && AppView.appData.slug)
-      || (typeof App !== 'undefined' ? App.currentApp : null) || null;
+    // The request's own project (`_topicApp`, 14 Dec 2026): AppView's, or
+    // the open app's while AppView has not recorded it (#6988), or the
+    // thread's own in All workshop threads' column, where neither is.
+    const slug = AppView._topicApp().slug || null;
     const controller = dialogIsland('closeIssue');
     if (!controller) {
       // A failed bundle is the one case the dialog cannot open at all. Say
@@ -23267,14 +23147,29 @@ const AppView = {
       issueNumber,
       reason: typeof reason === 'string' ? reason : '',
       ...(slug ? { slug } : {}),
+      github: AppView._requestsOnGithub(),
     });
+  },
+
+  // 14 Dec 2026: whether the open thread's project keeps its requests as
+  // GitHub issues (its repository is on GitHub). A vote to close or reopen
+  // one is then carried out there too and its reason posted on the issue
+  // (the governance machine's `app.repo`), and the dialogs say so; elsewhere
+  // they speak of the request alone.
+  _requestsOnGithub() {
+    const data = AppView._topicApp().data;
+    const repo = data && data.repo_url;
+    return !!repo && AppView._linkKind(repo) === 'github';
   },
 
   // #6000: "Propose reopening", the mirror of promptCloseIssue. Forwards to
   // the reopen-issue dialog's island controller.
   promptReopenIssue(issueNumber) {
-    if (!AppView.appData) return;
-    dialogIsland('reopenIssue')?.open(issueNumber);
+    // 14 Dec 2026: the request's own project, which the dialog files the
+    // vote on: in All workshop threads' column AppView holds none.
+    const slug = AppView._topicApp().slug;
+    if (!slug) return;
+    dialogIsland('reopenIssue')?.open({ issueNumber, slug, github: AppView._requestsOnGithub() });
   },
 
   // The "💬 N" thread badge is card/dev-card.tsx's (`Badge`, the `chat`
@@ -23570,7 +23465,8 @@ const AppView = {
   // Returns [] for a read-only viewer or when a caller explicitly freezes
   // that surface. Completed proposal tasks intentionally stay editable.
   _attrMenuItems(targetType, targetRef, item, opts) {
-    if (AppView.readOnly || (opts && opts.readonly)) return [];
+    // 14 Dec 2026: the thread's own project, as _proposalMenuItems reads it.
+    if (AppView._topicApp().readOnly || (opts && opts.readonly)) return [];
     const it = item || {};
     // Message ids: the row when the field is unset, when it is set, and its
     // tooltip.
@@ -23736,7 +23632,12 @@ const AppView = {
     const field = chip.dataset.attrField;
     const targetType = chip.dataset.attrTargetType;
     const targetRef = parseInt(chip.dataset.attrTargetRef, 10);
-    const slug = AppView.appData && AppView.appData.slug;
+    // 14 Dec 2026: the project the chip's thread belongs to (`_topicApp`, the
+    // open thread's own, else AppView's): in All workshop threads' column no
+    // project is loaded, and reading AppView's left the ⋯ menu's priority,
+    // category and assignee rows opening nothing there. The votes it casts
+    // take this slug from `_attrPopover`.
+    const slug = AppView._topicApp().loadedSlug;
     if (!slug || !field || !targetType || !targetRef) return;
 
     // Toggle: clicking the chip that owns the open popover closes it.
@@ -24228,8 +24129,11 @@ const AppView = {
           : isIllustration
             ? PlatformI18n.t('changes:governance.adminApply.illustrationTitle')
             : PlatformI18n.t('changes:governance.adminApply.envVarTitle'),
+      // 15 Dec 2026: "here and on GitHub" only where it is closed there too.
       message: isCloseIssue
-        ? PlatformI18n.t('changes:governance.adminApply.closeMessage')
+        ? (AppView._requestsOnGithub()
+          ? PlatformI18n.t('changes:governance.adminApply.closeMessageGithub')
+          : PlatformI18n.t('changes:governance.adminApply.closeMessage'))
         : isCampaign
           ? PlatformI18n.t('changes:governance.adminApply.campaignMessage')
           : isIllustration
@@ -24251,6 +24155,7 @@ const AppView = {
         PlatformUI.toast(PlatformI18n.errorText(data) || PlatformI18n.t('changes:governance.adminApply.failedHttp', { status: resp.status }));
       }
       AppView.refreshDevData('vote');
+      void AppView._rereadOpenDecision(issueId);
     } catch (err) {
       PlatformUI.toast(PlatformI18n.t('changes:governance.adminApply.failedWith', { error: _plainErrorText(err) }));
     } finally {
@@ -24683,11 +24588,15 @@ const AppView = {
    */
   askBotForChanges(sessionId, title, number) {
     const messages = window.UsernodeReact && window.UsernodeReact.messages;
-    const app = AppView.appData || {};
+    // 14 Dec 2026: the change's own project (`_topicApp`, AppView's when no
+    // thread is open). In All workshop threads' column none is loaded, and
+    // the bot opened with no project and no change to talk about.
+    const project = AppView._topicApp();
+    const app = project.data || {};
     const reference = {
       type: 'proposal', sessionId: Number(sessionId), title: title || null,
       appId: Number(app.id) > 0 ? Number(app.id) : undefined,
-      appSlug: app.slug || App.currentApp || undefined,
+      appSlug: project.slug || undefined,
       number: Number(number) > 0 ? Number(number) : undefined,
     };
     if (messages && typeof messages.openBot === 'function') messages.openBot(reference);
@@ -24952,10 +24861,12 @@ const AppView = {
     const n = issue.number;
     const meta = AppView._ghIssuesMeta || {};
     const items = [];
+    // 14 Dec 2026: the request's own project, as _proposalMenuItems reads it.
+    const ro = AppView._topicApp().readOnly;
 
     // (#2365) Nothing on a closed issue is actionable work; sharing it and
     // opening it on GitHub still are.
-    if (!AppView.readOnly && issue.state !== 'closed') {
+    if (!ro && issue.state !== 'closed') {
       // "Pledge kudos" disables once the viewer has an open bounty here or
       // has spent their shared weekly allowance.
       // Not while kudos is parked (#5249, see _bountiesOffered).
@@ -25036,7 +24947,7 @@ const AppView = {
     }
     // #6000: a closed request offers the way to ask the group to reopen it.
     // The disabled row says why it cannot be started a second time.
-    if (!AppView.readOnly && issue.state === 'closed') {
+    if (!ro && issue.state === 'closed') {
       const reopenProposal = (AppView._govProposals || []).find((g) =>
         g.kind === 'reopen_issue' && g.status === 'open'
         && Number(g.payload && g.payload.issueNumber) === n);
@@ -25062,13 +24973,14 @@ const AppView = {
     // rows it has always had (tests/card-action-layout.test.js pins that list,
     // and the side panel's own Copy link is there for that page); this row is
     // the only thing this change adds to the menu.
-    if (!AppView.readOnly) items.push({
+    if (!ro) items.push({
       label: PlatformI18n.t('changes:issue.menu.copyLink'),
       icon: 'link',
       title: PlatformI18n.t('changes:issue.menu.copyLink'),
       copyLink: true,
       act: () => {
-        const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+        // 14 Dec 2026: the request's own project (`_topicApp`), as a change's.
+        const slug = AppView._topicApp().slug;
         const url = `${window.location.origin}/#app/${slug}/dev/issues/${n}`;
         Promise.resolve(PlatformUI.copyText(url)).then((ok) => {
           if (ok && PlatformUI.toast) PlatformUI.toast(PlatformI18n.t('changes:issue.menu.copyLinkDone'));
@@ -25116,7 +25028,10 @@ const AppView = {
   // _renderTopicHead rebuilds `#gc-thread-head` wholesale, which discards
   // the editor and any typed text along with it.
   beginIssueTitleEdit(n) {
-    const issue = (AppView._ghIssues || []).find((i) => i.number === n);
+    // 14 Dec 2026: the request wherever it is held (`_findItem`: the board's
+    // list, or the open thread's own row); All workshop threads' column has
+    // no board list.
+    const issue = AppView._findItem('issue', n);
     if (!issue) return;
     AppView._editingIssueTitle = n;
     AppView._editingSessionTitle = null;
@@ -25135,8 +25050,9 @@ const AppView = {
   async saveIssueTitle(n) {
     const input = document.getElementById('dev-issue-title-input');
     const errEl = document.getElementById('dev-issue-title-error');
-    const issue = (AppView._ghIssues || []).find((i) => i.number === n);
-    if (!input || input.disabled || !issue || !AppView.appData) return;
+    const issue = AppView._findItem('issue', n);
+    const slug = AppView._topicApp().slug;
+    if (!input || input.disabled || !issue || !slug) return;
     const newTitle = input.value.trim();
     // Empty or unchanged → treat as cancel (the server would no-op too).
     if (!newTitle || newTitle === issue.title) {
@@ -25150,7 +25066,7 @@ const AppView = {
       if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
     };
     try {
-      const res = await fetch(`/api/apps/${AppView.appData.slug}/github-issues/${n}/title`, {
+      const res = await fetch(`/api/apps/${slug}/github-issues/${n}/title`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: newTitle }),
@@ -25528,7 +25444,8 @@ const AppView = {
   async giveIssueBounty(issueNumber) {
     // Every door to this is gated by _bountiesOffered; a stale one is a no-op.
     if (!AppView._bountiesOffered()) return;
-    const slug = AppView.appData && AppView.appData.slug;
+    // 14 Dec 2026: the request's own project, as markIssueInProgress.
+    const slug = AppView._topicApp().slug;
     if (!slug) return;
     const key = `bounty:${issueNumber}`;
     if (AppView._bountyInFlight.has(key)) return;
@@ -25569,7 +25486,9 @@ const AppView = {
   // broadcast reconciles everyone (including this client) with authoritative
   // data moments later.
   async markIssueInProgress(issueNumber) {
-    const slug = AppView.appData && AppView.appData.slug;
+    // 14 Dec 2026: the request's own project (`_topicApp`), as Copy link
+    // reads it: in All workshop threads' column none is loaded.
+    const slug = AppView._topicApp().slug;
     if (!slug) return;
     try {
       const resp = await fetch(`/api/apps/${slug}/github-issues/${issueNumber}/claim`, {
@@ -25616,7 +25535,8 @@ const AppView = {
   // left alone when live sessions remain (it covers those too) and the
   // WS-driven refetch reconciles shortly.
   async clearIssueClaim(issueNumber, userId) {
-    const slug = AppView.appData && AppView.appData.slug;
+    // 14 Dec 2026: the request's own project, as markIssueInProgress.
+    const slug = AppView._topicApp().slug;
     if (!slug) return;
     try {
       const hasTarget = userId != null;
@@ -27381,7 +27301,8 @@ const AppView = {
 
   async rerunShots(sessionId, button) {
     const id = Number(sessionId);
-    const slug = AppView.appData && AppView.appData.slug;
+    // 14 Dec 2026: the change's own project (`_topicApp`).
+    const slug = AppView._topicApp().slug;
     if (!Number.isInteger(id) || id <= 0 || !slug) return;
     if (button) button.disabled = true;
     try {
@@ -29969,11 +29890,20 @@ const AppView = {
       // demo flag to forward, and must still open the preview it asked for.
       let demo = '';
       try { demo = AppView._demoQS(); } catch { demo = ''; }
-      const endpoint = readOnly
+      const hub = opts?.hubPreview;
+      const endpoint = hub
+        ? `/api/sessions/${sessionId}/hub-preview?slug=${encodeURIComponent(slug)}&sha=${encodeURIComponent(hub.sha)}&release=${encodeURIComponent(hub.release)}`
+        : readOnly
         ? `/api/sessions/${sessionId}/preview-status${demo}`
         : `/api/sessions/${sessionId}/ensure-staging${demo}`;
-      const res = await fetch(endpoint, readOnly ? undefined : { method: 'POST' });
+      const res = await fetch(endpoint, hub ? { cache: 'no-store' } : readOnly ? undefined : { method: 'POST' });
       data = await res.json().catch(() => ({}));
+      if (hub && res.ok) {
+        if (!data.verified || data.status !== 'ready' || data.sessionId !== sessionId
+            || data.sha !== hub.sha || data.release !== hub.release) throw new Error('Preview changed');
+        if (data.observation) data.observation.surface = 'hub';
+      }
+      if (data.observation && opts?.workshopPreview) data.observation.surface = 'workshop';
       // Reopened from its address, by somebody the page could not yet say
       // builds on the project: refused the rebuilding POST, they get the
       // look-only read every reviewer gets.
@@ -30760,12 +30690,12 @@ const AppView = {
   // DOM attributes.
   // `change` ({ title, number }, optional): the change the press was drawn
   // from, so the preview's header names it at once.
-  swapToStagingForSession(sessionId, stagingUrl, change) {
+  swapToStagingForSession(sessionId, stagingUrl, change, workshopPreview = false) {
     // #439: route through ensure-then-open so a vote-panel preview that was
     // torn down (idle GC, lost container) rebuilds on click instead of
     // opening a dead page.
     AppView.ensureStaging(sessionId, stagingUrl, (AppView._sessionTesting || {})[sessionId] || null,
-      change && typeof change === 'object' ? { change } : {});
+      workshopPreview ? { workshopPreview } : change && typeof change === 'object' ? { change } : {});
   },
 
   // #439: pending on-demand-rebuild marker ({ sessionId, testing,
@@ -32560,6 +32490,44 @@ const AppView = {
     }
   },
 
+  // ── Reporting a post made inside an app (#7788) ────────────────────
+  //
+  // The bridge's usernode.reportContent() posts a `__usernode_report`
+  // message. The form is Homeroom's own (features/dialogs/report.tsx): the
+  // app only says which post it is and what it says, and the project is
+  // read off the frame, never off the message. The answer says the form
+  // opened and nothing more, so an app never learns who reported what.
+
+  handleReportBridgeMessage(e) {
+    const data = e.data;
+    if (!data || !data.id || data.__usernode_report !== 'open') return;
+    const frameId = AppView.ownedFrameFor(e.source);
+    if (frameId !== 'app-iframe' && frameId !== 'staging-iframe') return;
+    const bridge = AppView._bridgeRequest(e, frameId);
+    if (!bridge || !bridge.slug) return;
+    const reply = (code) => bridge.post({
+      __usernode_report: 'response', id: data.id,
+      error: code ? PlatformI18n.t('changes:bridge.reportUnavailable') : null, code: code || null,
+    });
+    const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+    const postId = text(data.postId, 201);
+    if (!postId || postId.length > 200) { reply('invalid_content'); return; }
+    // A preview's posts are sample data: no moderator should read them.
+    if (frameId === 'staging-iframe') { reply('unavailable_here'); return; }
+    if (typeof App === 'undefined' || !App.user?.id) { reply('sign_in_required'); return; }
+    const dialog = window.UsernodeReact?.dialogs?.report;
+    const root = document.getElementById('report-modal');
+    if (!dialog || !root) { reply('unavailable_here'); return; }
+    if (dialog.isOpen?.()) { reply('busy'); return; }
+    const words = text(data.text, 4000);
+    dialog.open({
+      targetType: 'app_post',
+      target: { app: bridge.slug, postId, text: words, author: text(data.author, 100) },
+      label: words.length > 200 ? `${words.slice(0, 199).trimEnd()}…` : words,
+    });
+    reply(null);
+  },
+
   // ── App file storage relay (#752) ───────────────────────────────────
   //
   // The bridge's usernode.uploadFile()/deleteFile()/getStorageUsage()
@@ -33102,6 +33070,8 @@ if (typeof window !== 'undefined') {
     try { AppView.handleOfflineCacheMessage(e); } catch {}
     // #752: file-storage relay (uploadFile/deleteFile/getStorageUsage).
     try { AppView.handleStorageBridgeMessage(e); } catch {}
+    // #7788: usernode.reportContent(), a post made inside an app.
+    try { AppView.handleReportBridgeMessage(e); } catch {}
     // #1195: user-directory relay (lookupUser/searchUsers).
     try { AppView.handleDirectoryBridgeMessage(e); } catch {}
     // #757: usernode.getUserLocale() reads from the app iframe.

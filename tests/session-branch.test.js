@@ -467,3 +467,248 @@ test('the host reads a branch mismatch off the turn, and pushes the session bran
   assert.match(host, /workerGitPush\.push\(/);
   assert.doesNotMatch(host, /'git rev-parse HEAD';/, 'the push never reports HEAD as the pushed commit');
 });
+
+test('a measured React turn forwards only bounded Vite records after redirected tests', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vite-turn-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const script = path.join(ROOT, 'worker/start-react-preview.sh');
+  const marker = '__HR_VITE__ 5d67ec38-8125-4f0e-82a3-b5ccc6fc6c5f passed 25 -';
+  // Exit the fake preview immediately. Even a failed preview may be
+  // followed by app test, and the turn's own exit code must survive.
+  fs.writeFileSync(path.join(dir, 'social-vibecoding'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  for (const measured of [true, false]) {
+    const result = spawnSync('sh', ['-c', `
+      . "$1"
+      if [ -n "$HOMEROOM_VITE_OBSERVER" ]; then
+        printf '%s\\n' 'private output' '__HR_VITE__ invalid' "$2" >>"$HOMEROOM_VITE_OBSERVER"
+      fi
+      exit 7
+    `, 'turn', script, marker], {
+      cwd: dir, encoding: 'utf8', env: { PATH: dir + ':' + process.env.PATH, HOMEROOM_VITE_OBSERVER: measured ? 'turn' : '' },
+    });
+    assert.equal(result.status, 7, result.stderr);
+    assert.deepEqual(result.stdout.split('\n').filter(l => l.startsWith('__HR_VITE__')), measured ? [marker] : []);
+    assert.doesNotMatch(result.stdout, /private output/);
+  }
+});
+
+test('first action nominates only the staged, passing tree once and preserves final new files', t => {
+  const { dir, ws, mine } = fixture(t);
+  const receipt = path.join(dir, 'candidate');
+  const helper = path.join(ROOT, 'worker/first-action.cjs');
+  const run = validation => spawnSync(process.execPath, ['-e', `
+    const { nominate } = require(${JSON.stringify(helper)});
+    nominate({ branch: 'dev/me', receipt: ${JSON.stringify(receipt)} }, async dir => {
+      require('node:assert/strict').equal(require('node:fs').readFileSync(dir + '/task.js', 'utf8'), 'tested');
+      ${validation}
+    }).catch(err => { console.error(err.message); process.exitCode = 1; });
+  `], { cwd: ws, env: GIT_ENV, encoding: 'utf8' });
+  fs.writeFileSync(path.join(ws, 'task.js'), 'tested');
+  git(ws, 'add', 'task.js');
+  fs.writeFileSync(path.join(ws, 'task.js'), 'polished');
+  assert.match(run("throw new Error('failed probe')").stderr, /failed probe/);
+  assert.match(run("require('node:child_process').execFileSync('git', ['add', 'task.js'])").stderr, /Staged files changed/);
+  assert.equal(git(ws, 'rev-parse', 'HEAD'), mine);
+  assert.equal(fs.existsSync(receipt), false);
+  fs.writeFileSync(path.join(ws, 'task.js'), 'tested');
+  git(ws, 'add', 'task.js');
+  fs.writeFileSync(receipt + '.seen', '');
+  const result = run('');
+  assert.equal(result.status, 0, result.stderr);
+  const sha = fs.readFileSync(receipt, 'utf8');
+  assert.equal(sha, git(ws, 'rev-parse', 'HEAD'));
+  assert.equal(git(ws, 'show', sha + ':task.js'), 'tested');
+  fs.writeFileSync(path.join(ws, 'more.js'), 'later');
+  assert.equal(run("throw new Error('duplicate')").status, 0);
+  assert.equal(sh(ws, `usernode_commit_leftovers '${mine}' 'Complete build'`).code, 0);
+  assert.equal(git(ws, 'show', 'HEAD:more.js'), 'later');
+  assert.equal(git(ws, 'rev-parse', 'HEAD^'), sha);
+});
+
+test('a checkpoint export refuses to move the active branch even on a descendant', t => {
+  const { ws, mine } = fixture(t);
+  git(ws, 'checkout', '-qb', 'other');
+  commitFile(ws, 'new.js', 'change', 'other change');
+  const script = gitPush.buildExportScript({ workspace: ws, branchName: 'dev/me', checkpoint: true });
+  assert.notEqual(spawnSync('sh', ['-c', script], { env: GIT_ENV }).status, 0);
+  assert.equal(git(ws, 'rev-parse', 'dev/me'), mine);
+});
+
+test('main action requires a successful table write and a persisted row and status across separate contexts', async () => {
+  const { exercise } = require('../worker/first-action.cjs');
+  const url = 'http://127.0.0.1:4400';
+  const action = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
+  const run = async failure => {
+    let saved, contexts = 0, closed = 0;
+    const browser = { async newContext() {
+      const visit = ++contexts;
+      const page = {
+        setDefaultTimeout() {}, goto: async () => ({ ok: () => true }),
+        getByLabel(name, opts) {
+          assert.deepEqual([name, opts], ['Task', { exact: true }]);
+          return { fill: async text => { saved = text; } };
+        },
+        getByRole(role, options) {
+          if (role !== 'button') return page;
+          assert.deepEqual(options, { exact: true, name: visit === 1 ? 'Add' : 'Finish' });
+          return { click: async () => {} };
+        },
+        or: () => page,
+        filter({ hasText }) { assert.ok(saved && hasText === saved); return page; },
+        waitFor: async () => { if (failure === 'row') throw new Error('row missing'); },
+        getByText(text, options) {
+          if (text === 'Members notice') {
+            assert.equal(options.exact, true);
+            return { waitFor: async ({ state }) => {
+              assert.equal(state, 'visible');
+              if (failure === 'notice') throw new Error('missing');
+            } };
+          }
+          assert.equal(text, 'Done');
+          return { isVisible: async () => false, waitFor: async () => {
+            if (failure === 'status') throw new Error('status missing');
+          } };
+        },
+        async waitForResponse(matches) {
+          assert.ok(matches({ url: () => url + '/_homeroom/v1/t/entries',
+            request: () => ({ method: () => visit === 1 ? 'POST' : 'PATCH', postData: () => saved }) }));
+          return { ok: () => failure !== 'write' };
+        },
+      };
+      return { newPage: async () => page, close: async () => { closed++; } };
+    } };
+    try { await exercise(browser, url, action, failure ? 'Members notice' : undefined); } finally { assert.equal(closed, contexts); }
+    assert.equal(contexts, 3);
+  };
+  await run();
+  await assert.rejects(run('notice'), /sharing notice visible exactly once/);
+  await assert.rejects(run('write'), /write failed/);
+  await assert.rejects(run('row'), /row missing/);
+  await assert.rejects(run('status'), /status missing/);
+});
+
+test('the independent browser requires a shared persisted change on the same row', async t => {
+  let chromium;
+  try { ({ chromium } = require('playwright')); } catch {
+    try { ({ chromium } = require('playwright-core')); } catch { return t.skip('Playwright unavailable'); }
+  }
+  if (!fs.existsSync(chromium.executablePath())) return t.skip('Chromium unavailable');
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const { exercise } = require('../worker/verify-first-build.cjs');
+  const action = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
+  const html = `<script src="/usernode-bridge/v1/bridge.js"></script>
+    <label>Task<input></label><button>Add</button><article></article>
+    <script>
+    const path = '/_homeroom/v1/t/entries';
+    const row = document.querySelector('article');
+    document.querySelector('button').onclick = () => fetch(path, { method: 'POST',
+      body: JSON.stringify({ text: document.querySelector('input').value }) });
+    fetch(path).then(r => r.json()).then(({rows}) => {
+      if (!rows.length) return;
+      row.textContent = rows[0].text;
+      if (rows[0].done) row.insertAdjacentHTML('beforeend', '<span>Done</span>');
+      else {
+        const finish = document.createElement('button');
+        finish.textContent = 'Finish';
+        finish.onclick = () => fetch(path + '/1', { method: 'PATCH', body: '{"done":true}' });
+        row.append(finish);
+      }
+    });
+    </script>`;
+  let record, fake = false;
+  const assets = [];
+  const server = require('node:http').createServer(async (req, res) => {
+    if (req.url === '/usernode-bridge/v1/bridge.js') {
+      assets.push(req.headers.authorization);
+      res.setHeader('Content-Type', 'text/javascript');
+      return res.end('');
+    }
+    const reader = req.headers.authorization === 'DraftProbe second';
+    if (!reader && req.headers.authorization !== 'DraftProbe first') { res.writeHead(403); return res.end(); }
+    if (req.url === '/') {
+      res.setHeader('Content-Type', 'text/html');
+      return res.end(reader && fake ? html.replace('if (rows[0].done)', 'if (true)') : html);
+    }
+    res.setHeader('Content-Type', 'application/json');
+    if (req.method === 'GET') return res.end(JSON.stringify({ rows: record ? [{ ...record, done: fake && reader ? false : record.done }] : [] }));
+    let input = '';
+    for await (const chunk of req) input += chunk;
+    record = { id: 1, done: false, ...record, ...JSON.parse(input) };
+    res.end(JSON.stringify(record));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const spec = { url: 'http://127.0.0.1:' + server.address().port + '/', action, writer: 'first', reader: 'second' };
+  await exercise(browser, { ...spec, action: { ...action, transition: '', result: '' } });
+  record = null;
+  const stages = [];
+  await exercise(browser, spec, stage => stages.push(stage));
+  assert.deepEqual(stages, ['navigation', 'form', 'create', 'navigation', 'reload', 'transition',
+    'navigation', 'result', 'navigation', 'sharing']);
+  assert.equal(assets.length, 7);
+  assert.ok(assets.every(value => value === undefined));
+  record = null;
+  fake = true;
+  await assert.rejects(exercise(browser, spec), /Missing shared read/);
+});
+
+// test:changed: when src/framework2-creation/recovery (the generated hook and example)
+test('the recovery starter shares a stream on retry, clears failed reads and stops on unmount', () => {
+  const starter = require('../src/framework2/starter');
+  const files = starter.starterFiles();
+  const content = path => files.find(f => f.path === path).content;
+  const original = content('src/tables.ts');
+  require('../src/framework2-creation/starter').addRecovery(files);
+  const notice = require('../src/framework2-creation/access').POLICY;
+  assert.equal(content('src/routes/__root.tsx').split(notice).length, 2);
+  assert.match(content('src/routes/example.tsx'), /role="status">No entries/);
+  assert.match(content('src/routes/example.tsx'), /retry\(\);\s+input.current\?\.focus\(\)/);
+  assert.match(content('CLAUDE.md'), /single visible member access notice/);
+  assert.equal(starter.starterFiles().find(f => f.path === 'src/tables.ts').content, original);
+
+  // Execute the generated TypeScript with a controlled effect lifetime. The
+  // bridge ignores replies to stopped listeners and closes on the last stop.
+  const ts = require('typescript');
+  const js = ts.transpileModule(content('src/tables.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  let state = null, cleanup, openings = 0;
+  const listeners = new Set();
+  const bridge = { live(query, receive, fail) {
+    if (!listeners.size) openings++;
+    const listener = { receive, fail };
+    listeners.add(listener);
+    return () => assert.ok(listeners.delete(listener));
+  } };
+  const react = {
+    useState: () => [state, value => { state = value; }],
+    useEffect: start => { if (!cleanup) cleanup = start(); },
+  };
+  const exports = {};
+  require('node:vm').runInNewContext(js, {
+    exports, require(name) { assert.equal(name, 'react'); return react; },
+    window: { homeroom: { table: () => bridge } },
+  });
+  const read = () => exports.useLiveRows('entries');
+  assert.equal(read().loading, true);
+  const [first] = listeners;
+  first.receive([{ id: 1 }]);
+  assert.equal(read().rows[0].id, 1);
+  first.fail(new Error('offline'));
+  assert.equal(read().rows.length, 0);
+  assert.equal(read().error.message, 'offline');
+  const retry = read().retry;
+  retry();
+  assert.equal(read().loading, true);
+  assert.equal(listeners.has(first), false);
+  assert.equal(listeners.size, 1);
+  assert.equal(openings, 1);
+  const [second] = listeners;
+  second.receive([{ id: 2 }]);
+  assert.equal(read().rows[0].id, 2);
+  assert.equal(read().error, null);
+  cleanup();
+  retry();
+  assert.equal(listeners.size, 0);
+});

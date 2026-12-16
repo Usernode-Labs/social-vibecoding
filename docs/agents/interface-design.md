@@ -127,6 +127,16 @@ carry most of them.
   A finished progress bar may be green (`--state-ok`, with a green check and
   figure, as a change page's Votes and Testing cards are): there the end is
   the good news, while a bar still moving is drawn in `--lit-ink`.
+- **A phone's running app has no bar: the bell and the H float, in
+  Experimental mode.** Under 768px, while Settings › Experimental ›
+  Advanced mode is on (`html[data-interface-mode="advanced"]`), over a
+  project's running app the bar leaves the flow and only the bell and the
+  Homeroom mark remain, in one tinted pill at the top-trailing corner, over
+  the app, with the ✕ gone (app.css, "ON A PHONE, A RUNNING APP'S BAR IS
+  THE BELL AND THE H"). The way out is the H menu's **Quit app** row, the
+  same close the ✕ performed. On Basic the bar keeps its ✕ and the menu has
+  no Quit row. From 768px, and on every phone page that is not a running
+  app, the bar and its ✕ are unchanged in both modes.
 - **In the dark, light ink stops near APCA Lc 90 and a large light fill
   under Lc 85** (THE DARK INK CEILING, `public/css/app.css`, Dec 2026). On
   a near-black page a light thing is a light source: `#fff`, `#f5f5f7`, the
@@ -164,12 +174,12 @@ carry most of them.
   (Browse: four kinds and More; Most active this week: three; How it works
   and Private communities; and at its foot the sign-in corner, the month's
   figures over Sign in and Sign up, which give way on a shorter window as
-  `app.css` says), the hero "Apps you build together" on the soft sky
+  `app.css` says), the hero "Apps the internet builds together" on the soft sky
   with a turning wheel of the apps' cards beside its words from 860px
   (under them where the hero wraps; still under reduced motion), Open apps
   (`features/home/open-apps.tsx`, the kind choice shared with the menu; on
   a phone "Show more apps" in place of the pager, and the people box under
-  it), "Like Wikipedia, but for apps", How it works as a demo
+  it), "The app library anyone can edit", How it works as a demo
   (`guest-demo.tsx`: a drawn window of the app, its caption and four parts;
   four cards on a phone), and the footer (`home-footer.tsx`) with Come build
   with us and the Changelog link. Each moving piece (the wheel, the demo,
@@ -209,12 +219,37 @@ carry most of them.
   (`guest-project.tsx`) carries `data-guest-h-project` and the project's
   colour as `--ghp-color`, and one block of `public/css/app.css` ("THE
   SIGNED-OUT PROJECT PAGE, VERSION H") draws it from `--ghp-*` tokens in
-  light and dark: the project card white on the cream with the colour only
-  behind its picture, its name in the serif, Open and the sign-up buttons
-  the sun pill, Join and Share the white one, every section a white card
-  under a serif heading. "See what visitors see" (`visitor-view.tsx`) draws
-  the same page, on the same ground, under its own bar.
-  `tests/guest-project-h.test.js` holds it.
+  light and dark: under the banner (next rule) a "How this app works" strip
+  of three points, the second and third the project's own (`guest-data.ts`
+  `howPoints`: who can change it follows who may take part, and what makes
+  a change live follows its approval rule, named by the directory's
+  `approval_rule`; a new rule or setting gets its pair there), every
+  section a white card under a serif heading, the
+  join card's button the sun pill, a tally in words ("11 voted yes", and
+  "2 voted no" only when somebody did), then "Want one for your own
+  group?" in a dashed box and "More open apps on Homeroom". "See what
+  visitors see" (`visitor-view.tsx`) draws the same page, on the same
+  ground, under its own bar. `tests/guest-project-h.test.js` holds it.
+
+- **One banner heads a project's page, whoever is looking (Round 2, 15 Dec
+  2026).** `features/guest/project-card.tsx` draws it for the signed-out
+  project page and for the hub (`workshop/community-card.tsx`), and one
+  block of `public/css/app.css` ("THE APP PAGE'S BANNER", `.apb`, `--apb-*`
+  tokens in light and dark) styles both: the brand's sky, the project's
+  picture with "Open full screen" on it, then the tile and the name in the
+  serif, one line about who is around, and one row of buttons that ends in
+  a round ⋯. The row holds ONE sun pill, the thing this viewer most likely
+  wants (Join for somebody not in it, "Open <name>" for a member, Invite
+  where there is no app to open), at most one white pill beside it, and
+  everything else is a row of the ⋯: Share and Use as template signed out;
+  Invite people, Share and Open editor on the hub, ahead of the menu's own
+  rows (`HubMenuActs`, `actions-row.tsx`). A member reads "You're a member"
+  over the name; joining changes the row and nothing else. With no app to
+  open (Homeroom's own community, a first version still being built) the
+  banner has no picture (`data-app-banner-bare`). Do not add a third pill to
+  the row or a second header for one kind of viewer: add a row to the ⋯.
+  `tests/community-hub-details.test.js` and `tests/guest-discover.test.js`
+  hold it.
 
 - **Settings and Profile wear the brand's editorial voice (#7072, 24 Nov
   2026).** A sky band at the head of the page, headings
@@ -244,15 +279,27 @@ carry most of them.
   sort on its own head and page numbers under it, and on the signed-out Home
   from 1024px Most active this week and the month's figures beside it (the
   directory's own `month`), then the footer (`home-footer.tsx`). A card's
-  week is words at its foot ("3 changes live this week"). These cards keep
+  foot says its use in words ("985 plays", "6 active this week") and, on a
+  line under it, who built it, up to three small drawn faces and "39
+  collaborators", in place of what went live (Featured 14 Dec 2026, More
+  apps 15 Dec 2026; `CommunityWeek` in `features/communities/card.tsx`). A
+  card with no picture is the same shape as one with a picture (option G,
+  15 Dec 2026): the icon on the band's corner beside the name, and the
+  band's wash with the icon drawn again large and faint across its end
+  edge (`CommunityCardContent` `mark`, `.cm-band-mark`). These cards keep
   Home's soft edge on Featured and More apps alike, signed in and signed
   out (one hairline and a short lift, radius 20, `--one-card-edge`; an ink
   outline with a 2px foot from #7528 until 9 Dec 2026). Do not bring the
   sideways row back, or draw a featured app with a card of its own. One
   block of `public/css/app.css` ("THE
   SIGNED-IN HOME, VERSION H") draws it from `--home-h-*` tokens, in light
-  and dark. The Communities page keeps Communities to join until
-  its own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width
+  and dark. More apps is one list wherever a page draws it
+  (`features/home/more-list.tsx` `MoreList`, 15 Dec 2026): the Communities
+  page's More communities is the same component, and the list carries the
+  tokens it reads and its sort pill on its own scope (`[data-more-list]`),
+  never a page's id, so change its head, sorts, paging, states or cards'
+  look there, once. The Communities page keeps the rest of Communities to
+  join (its heading, kinds and Featured) until their own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width
   sky band (`--wip-nav-bg: #3090e1`) on every signed-in screen: the logotype,
   then the bell and the menu, and no search or New project (8 Dec 2026):
   search stays on Home and on the Communities page. Home's search row is

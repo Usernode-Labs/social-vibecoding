@@ -65,7 +65,7 @@ function installedOnce(copies) {
 test('proposals, challenges, remix and project room read back', { timeout: 180000 }, async (t) => {
   const copies = await pairOfCopies(t, { reset: false });
   if (!copies) return;
-  const { pool, ids, member } = await installedOnce(copies);
+  const { result, pool, ids, member } = await installedOnce(copies);
 
   // A proposal whose only vote is the member's, on an earlier version.
   const { rows: [votes] } = await pool.query(
@@ -189,6 +189,14 @@ test('proposals, challenges, remix and project room read back', { timeout: 18000
   const { rows: [proposalRule] } = await pool.query(
     `SELECT measure, enabled FROM challenge_scoring_rules WHERE challenge_id = $1`, [demoStates.IDS.proposalChallenge]);
   assert.deepEqual(proposalRule, { measure: 'PROPOSAL_SENT', enabled: true });
+
+  // Its own page is reachable while point challenges are paused only through
+  // the screenshot address (#7806), so both copies can still capture it.
+  const proposalState = result.installed.find((state) => state.id === 'shots-demo-proposal-challenge-v1');
+  const proposalPage = proposalState.shows
+    .find((show) => show.path.includes('#leaderboard/challenges/'));
+  assert.ok(proposalPage.path.startsWith('/?shot=challenge-detail#leaderboard/challenges/'),
+    proposalPage.path);
 
   // A remix of the member's: its ⋯ offers them "Suggest this back", read
   // through the app payload's lineage and the dialog's own condition, and
@@ -787,7 +795,7 @@ test('Your work and change progress read back', { timeout: 180000 }, async (t) =
   const { rows: closeLines } = await pool.query(
     `SELECT thread_type, thread_ref, msg_type, content FROM chat_messages
       WHERE (thread_type = 'governance' AND thread_ref = $1)
-         OR (thread_type = 'issue' AND thread_ref = $2 AND content LIKE 'staging-demo-general-lin proposed closing issue%')
+         OR (thread_type = 'issue' AND thread_ref = $2 AND content LIKE 'staging-demo-general-lin proposed closing request%')
       ORDER BY thread_type`,
     [demoStates.IDS.closeVote, 900001]
   );
@@ -796,7 +804,7 @@ test('Your work and change progress read back', { timeout: 180000 }, async (t) =
     ['issue', 900001, 'system'],
   ]);
   assert.ok(closeLines.every((row) => row.content
-    === 'staging-demo-general-lin proposed closing issue #900001: "[Mock] Dark mode toggle resets after refresh"'));
+    === 'staging-demo-general-lin proposed closing request #900001: "[Mock] Dark mode toggle resets after refresh"'));
 
   // 2 Dec 2026 (#7380): a request Homeroom bot filed and handed back to a
   // person to decide, on a project of somebody else's the member is in. Its

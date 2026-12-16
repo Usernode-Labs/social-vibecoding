@@ -365,10 +365,13 @@ test('Communities to join draws its placeholders while the directory loads', () 
   assert.match(html, /class="wip-filterbar animate-pulse" data-loading=""/, 'the filter line holds the chips\' place');
   assert.match(html, /<div data-home-join-featured="" data-loading="" class="[^"]*animate-pulse"/,
     'Featured holds its covers\' place');
-  // The four plain card placeholders, in the grid that will hold the list.
-  // (The Featured covers are `cm-card-skel` too, marked `data-cm-size="lead"`;
-  // the empty probe grid comes before them and has no cards.)
-  const grid = /<div class="cm-grid px-1" data-cm-grid="join" aria-label="[^"]*">([\s\S]*?)<\/div>/.exec(html);
+  // The four plain card placeholders, in the grid that will hold the list:
+  // the list's own (Home's More apps list, more-list.tsx, 15 Dec 2026), under
+  // its head. (The Featured covers are `cm-card-skel` too, marked
+  // `data-cm-size="lead"`; the empty probe grid comes before them and has no cards.)
+  const list = html.slice(html.indexOf('data-more-list=""'));
+  assert.match(list, /data-home-join-rest="">More communities<\/h3>/, 'the list\'s head is drawn while it loads');
+  const grid = /<div class="animate-pulse" aria-label="[^"]*"><ul class="cm-grid home-h-grid" data-cm-grid="join">([\s\S]*?)<\/ul>/.exec(list);
   assert.ok(grid, 'the loading grid is drawn');
   assert.equal((grid[1].match(/class="cm-card cm-card-skel"/g) || []).length, 4, 'four card placeholders');
   assert.doesNotMatch(grid[1], /data-cm-size/, 'the plain ones, not the larger Featured covers');

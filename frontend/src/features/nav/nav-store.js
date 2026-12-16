@@ -49,7 +49,7 @@
 import { createStore } from '../../lib/plain-store.js';
 
 /**
- * @typedef {'home'|'workshop'|'ai'|'messages'|'me'} TabKey
+ * @typedef {'home'|'workshop'|'messages'|'me'} TabKey
  */
 
 /**

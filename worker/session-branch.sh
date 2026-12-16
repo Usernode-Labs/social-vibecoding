@@ -263,7 +263,11 @@ usernode_settle_session_branch() {
 # it, has its whole working tree committed as before.
 usernode_commit_leftovers() {
   [ -n "$(git status --porcelain)" ] || return 0
-  if [ -n "${1:-}" ] && [ "$(git rev-parse HEAD 2>/dev/null)" != "$1" ]; then
+  # A single harness checkpoint on the starting commit leaves the same
+  # final collection policy as a turn with no agent-authored commits.
+  if [ -n "${1:-}" ] && [ "$(git rev-parse HEAD 2>/dev/null)" != "$1" ] &&
+      ! { [ "$(git rev-parse --verify refs/usernode/first-action 2>/dev/null)" = "$(git rev-parse HEAD)" ] &&
+          [ "$(git rev-parse HEAD^ 2>/dev/null)" = "$1" ]; }; then
     git add --update
     left=$(git ls-files --others --exclude-standard | head -n 20 | tr '\n' ' ')
     if [ -n "$left" ]; then

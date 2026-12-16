@@ -378,14 +378,17 @@ test('#6595: a change open in the panel tells its page and re-reads its thread',
   ]);
 });
 
-test('#6595: the topic sub-view leaves the row to the dev refresh it already made', async () => {
+// #6595 was the topic sub-view's; that sub-view went in stage 7 of one thread
+// host, and the same rule holds for the panel: a burst the dev refresh
+// already read (`devRead`) leaves the row alone.
+test('#6595: a burst the dev refresh already read leaves the row to it', async () => {
   const { AppView, sandbox, fetches, resyncs } = makeAppView();
   AppView.appData = { slug: 'other', can_collaborate: true };
   sandbox.App.currentApp = 'other';
   sandbox.App.currentTab = 'dev';
-  sandbox.App.currentSubTab = 'topic';
+  sandbox.App.currentSubTab = 'forum';
   AppView._devTopic = { kind: 'issue', id: 6580 };
-  AppView._devTopicInPanel = false;
+  AppView._devTopicInPanel = true;
 
   AppView.refreshShownTopic({
     slugs: new Set(['other']), kinds: new Set(['issue']),

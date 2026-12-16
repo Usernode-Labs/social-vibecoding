@@ -95,7 +95,8 @@ test('transient GitHub reads do not reject a valid issue-card identity', async (
     });
     assert.deepEqual(hydrated, {
       type: 'issue', available: true, appId: 7, appSlug: 'demo', subtitle: 'Demo',
-      issueNumber: 1956, title: 'Issue #1956', state: null, author: null,
+      // 15 Dec 2026: the card says "Request", as the page does.
+      issueNumber: 1956, title: 'Request #1956', state: null, author: null,
       href: '#app/demo/dev/issues/1956',
     });
   }

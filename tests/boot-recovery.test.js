@@ -150,6 +150,13 @@ test('a blank shell is remembered, recorded and replaced once with a fresh copy'
   assert.equal(f.timers[0].ms, 4000, 'a few seconds after load');
 
   f.timers[0].fn();
+  // 14 Dec 2026: blank at one instant is looked at again before anything is
+  // replaced (a screen being opened is shown empty for a moment).
+  assert.equal(f.replaced.length, 0, 'not at the first look');
+  assert.equal(f.storage.values[KEY], undefined, 'nothing is remembered yet');
+  assert.equal(f.timers.length, 2, 'a second look is scheduled');
+  assert.equal(f.timers[1].ms, 1500, 'a moment later');
+  f.timers[1].fn();
 
   const marker = JSON.parse(f.storage.values[KEY]);
   assert.equal(marker.reason, 'no-screen');
@@ -190,6 +197,7 @@ test('a page that cannot remember the attempt does not replace, and still record
   refuses.storage.setItem = () => { throw new Error('quota'); };
   installBootRecovery(refuses.window);
   refuses.timers[0].fn();
+  refuses.timers[1].fn();
   assert.equal(refuses.replaced.length, 0);
   assert.match(refuses.window.__unBoot.errors[0].message,
     /could not remember the attempt, so not reloading/);
@@ -231,11 +239,29 @@ test('offline, hidden, framed or in the side panel: no check leaves a trace', ()
   assert.equal(panel.replaced.length, 0);
 });
 
+test('a screen shown empty for a moment (one being opened) is looked at again and left alone', () => {
+  // 14 Dec 2026: a link from All workshop threads to another project's
+  // thread shows the app view empty while that project loads. A check that
+  // landed there replaced the page at that address, and the thread was lost.
+  const { installBootRecovery } = bootModule();
+  let shown = [screen({ id: 'app-view' })];
+  const f = fixture({ doc: { querySelectorAll: () => shown } });
+  installBootRecovery(f.window);
+  f.timers[0].fn();
+  assert.equal(f.timers.length, 2, 'blank at the first look: a second one is scheduled');
+  shown = [screen({ id: 'app-view', text: 'Workshop' })];
+  f.timers[1].fn();
+  assert.equal(f.replaced.length, 0, 'up at the second look: left alone');
+  assert.equal(f.window.__unBoot.errors.length, 0, 'nothing recorded');
+  assert.equal(f.storage.values[KEY], undefined, 'nothing remembered, so a real blank later still gets its fresh copy');
+});
+
 test('a healthy shell is checked and left alone', () => {
   const { installBootRecovery } = bootModule();
   const f = fixture();
   installBootRecovery(f.window);
   f.timers[0].fn();
+  assert.equal(f.timers.length, 1, 'no second look');
   assert.equal(f.replaced.length, 0);
   assert.equal(f.window.__unBoot.errors.length, 0);
   assert.equal(f.storage.values[KEY], undefined, 'nothing is written');
@@ -281,6 +307,7 @@ test('several returns in a row collapse into one check', () => {
   assert.equal(f.timers.length, 1, 'the pending timer absorbs the burst');
 
   timer.fn();
+  f.timers[f.timers.length - 1].fn();
   assert.equal(f.replaced.length, 1);
 });
 

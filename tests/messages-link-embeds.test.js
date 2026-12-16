@@ -167,7 +167,8 @@ test('the two transcripts draw link cards under a person’s words', () => {
   const transcript = read('frontend/src/features/group-chat/transcript.tsx');
   assert.match(transcript, /import \{ LinkEmbeds \} from '\.\.\/messages\/link-cards';/);
   const messageRow = transcript.slice(transcript.indexOf('export const MessageRow = memo('));
-  assert.match(messageRow, /<Attachments items=\{msg\.attachments\} \/>[\s\S]*?\{msg\.text \? <LinkEmbeds text=\{msg\.text\} inboxOnly outside \/> : null\}/,
+  // (`inboxOnly` went with the topic origin it gated, stage 7 of one thread host.)
+  assert.match(messageRow, /<Attachments items=\{msg\.attachments\} \/>[\s\S]*?\{msg\.text \? <LinkEmbeds text=\{msg\.text\} outside \/> : null\}/,
     'an app’s discussion: every person’s message, after its files');
   const css = read('public/css/app.css');
   assert.match(css, /\.gc-msg \.messages-link-embeds \.messages-object-card \{\s*background-color: var\(--dc-sheet-fill\);/,

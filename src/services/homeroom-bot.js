@@ -47,8 +47,11 @@
 // never costs a person a slot.
 
 const creation = require('../framework2-creation/eligibility');
+const guide = require('../framework2-creation/guidance');
 const planning = require('../framework2-creation/planning');
+const mainAction = require('../framework2-creation/main-action');
 const access = require('../framework2-creation/access');
+const specContract = require('../framework2-creation/spec-contract');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -925,8 +928,9 @@ async function laterRecipe(pool) {
 
 /**
  * What a recipe gives one stage's turn: its model (else `fallback`), its
- * reasoning effort (null: the deployment's) and its clock in ms (null:
- * `fallbackMs`). Pure.
+ * reasoning effort (null: the deployment's), its clock in ms (null:
+ * `fallbackMs`) and the CLI it names for the stage (null: the platform's
+ * choice for the model). Pure.
  */
 function recipeStage(recipe, stage, { fallback = null, fallbackMs = null } = {}) {
   const r = recipe ? botConfigs().recipeOf(recipe) : null;
@@ -934,6 +938,7 @@ function recipeStage(recipe, stage, { fallback = null, fallbackMs = null } = {})
     model: (r && r.models[stage]) || fallback,
     effort: r ? botConfigs().stageEffort(r, stage) : null,
     clockMs: (r && botConfigs().stageClockMs(r, stage)) || fallbackMs,
+    harness: r ? botConfigs().stageHarness(r, stage) : null,
   };
 }
 
@@ -1720,6 +1725,7 @@ function plainVerdict(v, { overlapCandidates = [], issueNumber = null } = {}) {
     questionDefault: plain(v.questionDefault),
     questionAnswers: Array.isArray(v.questionAnswers) ? v.questionAnswers.map(plain) : v.questionAnswers,
     plan: v.plan ? {
+      ...mainAction.property(v.plan.mainAction),
       bullets: v.plan.bullets.map(plain),
       questions: v.plan.questions.map((q) => ({ question: plain(q.question), answers: q.answers.map(plain) })),
     } : v.plan,
@@ -1734,7 +1740,7 @@ function plainVerdict(v, { overlapCandidates = [], issueNumber = null } = {}) {
 }
 
 function parseVerdict(text, opts = {}) {
-  return plainVerdict(readVerdict(text), opts);
+  return plainVerdict(readVerdict(text, opts.mainAction === true), opts);
 }
 
 // How much of a reply whose verdict could not be read is kept on its run:
@@ -1849,7 +1855,7 @@ function jsonObjectSpans(raw) {
   return spans.map(({ start, end }) => raw.slice(start, end));
 }
 
-function readVerdict(text) {
+function readVerdict(text, actions = false) {
   const candidates = jsonObjectSpans(String(text || ''));
   for (const candidate of candidates) {
     let obj;
@@ -1883,7 +1889,7 @@ function readVerdict(text) {
     let plan = null;
     if (verdict === 'ready') {
       const bullets = planBullets(obj.plan);
-      if (bullets.length) plan = { bullets, questions: planQuestions(obj.choices) };
+      if (bullets.length) plan = { bullets, questions: planQuestions(obj.choices), ...(actions ? mainAction.property(obj.main_action) : {}) };
     } else if (verdict === 'question') {
       const first = planQuestion({ question: clip(obj.question, PLAN_QUESTION_MAX), answers: questionAnswers });
       const second = planQuestion(obj.second_question);
@@ -3099,14 +3105,16 @@ function triagePromptFor({
     sameReports ? require('./homeroom-bot-same-report').sameReportNote(sameReports) : null,
     require('./homeroom-bot-overlap').overlapNote(overlapCandidates) || null,
     firstVersion ? firstVersionNote(starter) : null,
+    creationContext?.reactGuide ? guide.plan : null,
     firstVersion ? membersNote(members) : null,
     firstVersion ? planChangeNote(planChange) : null,
-    creationContext ? planning.guidance('plan') : null,
+    creationContext ? planning.guidance('plan', creationContext.version === creation.VERSION) : null,
+    creationContext?.version === creation.VERSION ? mainAction.guidance : null,
     deciderNote(decider),
     goAheadNote(goAhead),
     replanNote(replan),
     live.guidanceLines(guidance).join('\n').trim() || null,
-    triageReference({ readsImages }), triageClosing(issueNumber),
+    creationContext?.reactGuide ? guide.design : triageReference({ readsImages }), triageClosing(issueNumber),
   ].filter(Boolean).join('\n\n');
 }
 
@@ -4562,7 +4570,7 @@ async function planFromEarly(pool, config, {
     }
     if (!row || Number(row.issue_number) !== issueNumber || fvPlan.planStatus(row) !== 'ready') return null;
     const p = fvPlan.planOf(row);
-    if (!p || (row.creation_variant === creation.VARIANT && !p.questions[0]?.accessId)) return null;
+    if (!p || (creation.version(row) && !p.questions[0]?.accessId)) return null;
     const personAt = await personActivityAt(pool, app.id, issueNumber).catch(() => null);
     const fingerprint = readFingerprintOf({
       issue, comments, threadMessages: thread?.messages || [], botLogins: [botLogin, bot.username],
@@ -4570,7 +4578,7 @@ async function planFromEarly(pool, config, {
     const decidedNow = fvPlan.decided(row);
     const v = {
       verdict: 'ready', determined: true, missingFact: null, buildNote: p.buildNote, reason: null,
-      plan: { bullets: p.bullets, questions: p.questions }, complicated: false, platform: false,
+      plan: { bullets: p.bullets, questions: p.questions, ...mainAction.property(p.mainAction) }, complicated: false, platform: false,
       // Decided already: the chat's plan card is news, not a question.
       ...(decidedNow ? { quietPlan: true } : {}),
       // Its timeline has the plan from Make it already (first-version-timeline.js).
@@ -4874,13 +4882,14 @@ async function runTriage(pool, config, {
       // (#3264), while it is still up for a vote.
       if (open.status === 'promoted') {
         followUpTurn = true;
-        // The later changes' configuration's follow-ups: model, effort, clock.
+        // The later changes' configuration's follow-ups: model, effort,
+        // clock, and the CLI when it names one.
         const f = recipeStage(await laterRecipe(pool), 'followup', {
           fallback: stageModel(settings, config, 'followup'), fallbackMs: turnBudgetMs,
         });
         return runFollowUp(pool, config, {
           bot, app, repo, item, issue, proposal: open, runMode,
-          model: f.model, reasoningEffort: f.effort,
+          model: f.model, reasoningEffort: f.effort, harness: f.harness,
           turnBudgetMs: followUpBudgetMs(app, config, f.clockMs), startedMs,
           recordFailure,
           deps: {
@@ -5105,7 +5114,7 @@ async function runTriage(pool, config, {
       model = t.model;
       triageEffort = t.effort;
       triageBudgetMs = t.clockMs;
-      triageHarness = live.recipeHarness(model, config);
+      triageHarness = live.harnessOfRecipe(version.recipe)(model, config, 'triage');
       triageGuidance = (await botConfigs().recipeGuidance(pool, version.recipe))?.triage || null;
     }
   } else {
@@ -5115,7 +5124,7 @@ async function runTriage(pool, config, {
       model = t.model;
       triageEffort = t.effort;
       triageBudgetMs = t.clockMs;
-      triageHarness = live.recipeHarness(model, config);
+      triageHarness = live.harnessOfRecipe(recipe)(model, config, 'triage');
     }
   }
   // A project made from a game starter: its plan is the creator's game
@@ -5550,7 +5559,7 @@ async function runTriage(pool, config, {
     return recordFailure(code, { sessionId: session.id }, { infra: INFRA_ERRORS.has(code) || code.startsWith('dispatch:'), turn: result });
   }
   const text = String(result.lastResultText || '');
-  let parsed = parseVerdict(text, { overlapCandidates, issueNumber });
+  let parsed = parseVerdict(text, { overlapCandidates, issueNumber, mainAction: creationContext?.version === creation.VERSION });
   if (!parsed) {
     const body = clip(text.slice(-300), 300);
     if (!body) {
@@ -5618,7 +5627,7 @@ async function runTriage(pool, config, {
       usage.inputTokens = addKnown(usage.inputTokens, spent.inputTokens);
       usage.outputTokens = addKnown(usage.outputTokens, spent.outputTokens);
       repairText = repair.routed?.result?.lastResultText || null;
-      parsed = repair.stopped || repair.routed?.error ? null : parseVerdict(repairText, { overlapCandidates, issueNumber });
+      parsed = repair.stopped || repair.routed?.error ? null : parseVerdict(repairText, { overlapCandidates, issueNumber, mainAction: creationContext?.version === creation.VERSION });
       log.info('homeroom-bot', parsed ? 'Triage verdict recovered by asking for its JSON block' : 'Asking for the JSON block did not recover a verdict', {
         app: app.slug, issueNumber, verdict: parsed?.verdict || null, costUsd: spent.costUsd,
         stopped: repair.stopped || null, error: repair.routed?.error || null,
@@ -6273,8 +6282,9 @@ async function runFollowUp(pool, config, {
   bot, app, repo, item, issue, proposal, runMode, model, turnBudgetMs, startedMs,
   recordFailure, deps,
   // The effort the later changes' configuration gives follow-ups, or null
-  // for the deployment's (runTriage, recipeStage).
-  reasoningEffort = null,
+  // for the deployment's (runTriage, recipeStage); and the CLI it names for
+  // them, or null for the platform's choice.
+  reasoningEffort = null, harness = null,
 }) {
   const { github, threadContext, sessions, limits, managedOpenRouter, agentTurn } = deps;
   const issueNumber = Number(item.issue_number);
@@ -6583,7 +6593,7 @@ async function runFollowUp(pool, config, {
     return runChecksFix(pool, config, {
       bot, app, repo, item: left.length ? { ...item, thread_seen_at: since.sinceAt || null } : item,
       issue, session, checks, canRevise, basis, mode, runMode, model, turnBudgetMs, startedMs,
-      recordFailure, lastRun, seedReadAt, comments, issueThread, proposalThread, botLogin, deps, reasoningEffort,
+      recordFailure, lastRun, seedReadAt, comments, issueThread, proposalThread, botLogin, deps, reasoningEffort, harness,
     });
   }
   // A fix still due after this turn (it answered, or its change did not
@@ -6603,8 +6613,9 @@ async function runFollowUp(pool, config, {
   const spec = basis.spec;
   // #3767: a revision gets the design guidance and the browser check its
   // build had (#3748), read for what the turn's model can see.
+  const revisionContext = await creation.resolve(pool, app, issueNumber);
   const design = canRevise
-    ? live.revisionDesignText({ readsImages: await live.buildSeesImages({ pool, config, userId: bot.id, model }) })
+    ? live.revisionDesignText({ reactGuide: revisionContext?.reactGuide, readsImages: await live.buildSeesImages({ pool, config, userId: bot.id, model }) })
     : '';
   // #4572: a person writing on a change whose checks fail is shown them
   // too, so the reply can fix them (followup.failingNowLines). Whether or
@@ -6616,9 +6627,8 @@ async function runFollowUp(pool, config, {
   const requester = await (deps.dm || require('./homeroom-bot-dm'))
     .requesterOf(pool, app.id, issueNumber).catch(() => null);
   const locale = requester?.locale || null;
-  const revisionContext = await creation.resolve(pool, app, issueNumber);
   const prompt = followup.followUpPrompt({
-    seed: revisionContext ? access.guidance('followup') + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
+    seed: revisionContext ? access.guidance('followup', revisionContext.version === creation.VERSION) + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
     // #4612: how an updated plan is written, when the revision changes
     // what the change does for people.
     planFormat: canRevise ? live.followUpPlanFormat({ config, app, locale }) : undefined,
@@ -6647,7 +6657,7 @@ async function runFollowUp(pool, config, {
 
   turn = await followup.runFollowUpTurn({
     pool, config, bot, repo, session, prompt, mode, issueNumber, turnBudgetMs, model, deps: { github, ...deps },
-    reasoningEffort,
+    reasoningEffort, harness,
     steps: look.steps, owner: look.owner, key: 'reply',
     // #4610: once the turn is really going ahead, the person hears so. An
     // ask was told so by the voice when it was queued.
@@ -6833,8 +6843,12 @@ async function runFollowUp(pool, config, {
   let planVersion = null;
   let planRead = null;
   if (moved && parsed?.planChanged) {
-    planRead = live.readSpec(followup.planOutOf(result.lastResultText));
-    if (revisionContext && access.conflicts(planRead.specMd, planRead.specHtml)) planRead = { ok: false, error: access.BLOCKED };
+    planRead = live.readSpec(followup.planOutOf(result.lastResultText), { accessStage: revisionContext ? 'revision' : null });
+    if (revisionContext) planRead = revisionContext.version === creation.VERSION
+      ? specContract.sharedSpec('revision', planRead)
+      : specContract.compose('revision', planRead, live.readSpec);
+    if (planRead.advisory) log.info('homeroom-bot', 'Shared access review advisory', { sessionId: session.id, advisory: planRead.advisory });
+    const conflict = planRead.conflict;
     if (planRead.ok) {
       planVersion = await look.once('spec', () => live.publishSpec({
         pool, sessions, session, specMd: planRead.specMd, specHtml: planRead.specHtml, model, revised: true,
@@ -6842,6 +6856,7 @@ async function runFollowUp(pool, config, {
     } else {
       log.warn('homeroom-bot', 'The revised plan could not be read; keeping the previous one', {
         app: app.slug, issueNumber, sessionId: session.id, error: planRead.error,
+        ...(conflict ? { accessConflict: conflict } : {}),
       });
     }
   }
@@ -6860,7 +6875,8 @@ async function runFollowUp(pool, config, {
         const edit = require('./proposal-description-edit');
         const editable = await edit.readEditable(pool, session.id, bot.id);
         if (editable) {
-          let text = raw ? withoutEmDashes(raw) : null;
+          const structured = revisionContext?.version === creation.VERSION;
+          let text = structured ? specContract.votingDescription(true) : raw ? withoutEmDashes(raw) : null;
           if (!text) {
             try {
               const generated = await (deps.llm || require('./llm')).generateRevisedDescription({
@@ -6877,7 +6893,7 @@ async function runFollowUp(pool, config, {
               });
             }
           }
-          if (revisionContext && (planRead?.ok === false || access.conflicts(text))) text = null;
+          if (revisionContext && !structured && (planRead?.ok === false || access.conflicts(text))) text = null;
           if (text) {
             const askedBy = await live.askerOf(pool, session.id);
             const credited = live.creditedDescription(String(text).trim(), askedBy);
@@ -7244,6 +7260,7 @@ async function queueChecksFix(pool, { sessionId, head = null, again = null } = {
 async function runChecksFix(pool, config, {
   bot, app, repo, item, issue, session, checks, canRevise, basis = null, mode, runMode, model, turnBudgetMs, startedMs,
   recordFailure, lastRun, seedReadAt, comments, issueThread, proposalThread, botLogin, deps, reasoningEffort = null,
+  harness = null,
 }) {
   const { github, threadContext, sessions, limits, managedOpenRouter, agentTurn } = deps;
   const issueNumber = Number(item.issue_number);
@@ -7588,7 +7605,8 @@ async function runChecksFix(pool, config, {
     .catch(() => ({ mainChanges: [], openOverlaps: [], firstTry: false }));
   const fixContext = await creation.resolve(pool, app, issueNumber);
   const prompt = followup.checksFixPrompt({
-    seed: fixContext ? access.guidance('build') + '\n' + seed : seed, proposalBlock, prNumber, failing, total, broken, skipped, noPicture, locale: requester?.locale || null,
+    seed: fixContext ? access.guidance('build') + '\n' + seed : seed,
+    reactGuide: fixContext?.reactGuide, proposalBlock, prNumber, failing, total, broken, skipped, noPicture, locale: requester?.locale || null,
     mainChanges: overlap.mainChanges, openOverlaps: overlap.openOverlaps, firstTry: overlap.firstTry,
   });
   snapshot = {
@@ -7610,7 +7628,7 @@ async function runChecksFix(pool, config, {
   turn = await followup.runFollowUpTurn({
     // `mode` is runFollowUp's: a build turn, since revisions remain.
     pool, config, bot, repo, session, prompt, mode, issueNumber, turnBudgetMs, model, deps: { github, ...deps },
-    reasoningEffort,
+    reasoningEffort, harness,
     onStart,
     steps: look.steps, owner: look.owner, key: 'checks',
     // A fix round's own message, which the reconcile reads back to know
@@ -8045,6 +8063,7 @@ function autoRetryable(built) {
   // Its project's setup failed (15 Oct 2026): another try would stop the same way.
   if (built.setupFailed) return false;
   if (built.partial) return false;
+  if (built.retrySpec && built.error === specContract.SHAPE_ERROR) return true;
   return typeof built.specMd === 'string' && built.specMd.trim().length > 0;
 }
 
@@ -8055,13 +8074,15 @@ function autoRetryable(built) {
  * presetSpec). Only once per first version: no run of the request has been
  * retried before. Resolves whether it was claimed; never throws.
  */
-async function claimAutoRetry(pool, { runId, appId, issueNumber, built }) {
+async function claimAutoRetry(pool, { runId, appId, issueNumber, built, memberAccess = false }) {
   try {
     const { rows } = await pool.query(
       `UPDATE homeroom_bot_runs r
           SET build_retry = jsonb_build_object('at', NOW(), 'error', $4::text, 'session_id', $3::int),
               build_session_id = NULL, live_build_waiting_at = NOW(),
-              build_spec_md = COALESCE(r.build_spec_md, $5)
+              build_spec_md = COALESCE(r.build_spec_md, $5),
+              build_spec_html = CASE WHEN $7::text IS NOT NULL AND (r.build_spec_md IS NULL OR r.build_spec_md = $5)
+                                     THEN $7 ELSE r.build_spec_html END
         WHERE r.id = $1 AND r.build_retry IS NULL AND r.build_ok IS NULL AND r.proposal_session_id IS NULL
           AND r.build_session_id IS NOT DISTINCT FROM $3::int
           AND NOT EXISTS (
@@ -8070,7 +8091,7 @@ async function claimAutoRetry(pool, { runId, appId, issueNumber, built }) {
           )
           AND r.issue_number = $6
         RETURNING r.id`,
-      [runId, appId, built.sessionId || null, clip(built.error || 'unknown', MAX_ERROR_CHARS), built.specMd, issueNumber],
+      [runId, appId, built.sessionId || null, clip(built.error || 'unknown', MAX_ERROR_CHARS), built.specMd, issueNumber, memberAccess ? built.specHtml || null : null],
     );
     return rows.length > 0;
   } catch (err) {
@@ -8513,8 +8534,8 @@ async function finishableRun(pool, runId) {
                             WHERE cr.app_id = r.app_id AND cr.issue_number = r.issue_number AND cr.closed_at IS NOT NULL)) AS request_closed,
             EXISTS (SELECT 1 FROM homeroom_bot_queue q
                      WHERE q.app_id = r.app_id AND q.issue_number = r.issue_number) AS queued,
-            f.user_id AS maker_id,
-            a.slug, a.name, a.repo_url
+            f.user_id AS maker_id, f.creation_contract_version,
+            a.slug, a.name, a.repo_url, a.framework, a.tables_starter
        FROM homeroom_bot_runs r
        JOIN apps a ON a.id = r.app_id
        LEFT JOIN chat_sessions bs ON bs.id = r.build_session_id
@@ -8651,6 +8672,21 @@ async function finishBuiltFirstVersion(pool, config, { runId, user, bot, deps = 
   return proposeFinished(pool, config, { run, app, user, bot, deps, onProposed });
 }
 
+// A temporary upload failure can leave the build before its description
+// is written. A recovered proposal needs the same disclosure as a fresh one.
+async function prepareRecovered(pool, run, bot, sessionId) {
+  if (creation.version(run) === creation.VERSION && creation.assignment(run)) {
+    await live.prepareProposal({ pool, bot, sessionId, spec: run.build_spec_md, structuredAccess: true });
+  }
+}
+
+async function promoteRecovered(pool, config, { bot, sessionId, settings, deps }) {
+  return live.promoteOwnBuild({
+    pool, steps: durableSteps.none(), ...(Array.isArray(deps.proposeRetryMs) ? { waits: deps.proposeRetryMs } : {}),
+    config, bot, sessionId, router: deps.votesRouter || null, ceiling: botProposalCeiling(settings),
+  });
+}
+
 /**
  * finishBuiltFirstVersion once its claim is taken: propose, then record and
  * say it as the build would have. A refusal gives the claim its outcome and
@@ -8667,10 +8703,11 @@ async function proposeFinished(pool, config, { run, app, user, bot, deps, onProp
   let promoted;
   try {
     const settings = await readSettings(pool);
-    promoted = await live.proposedAlready(pool, sessionId) || await live.promoteOwnBuild({
-      pool, steps: durableSteps.none(), ...(Array.isArray(deps.proposeRetryMs) ? { waits: deps.proposeRetryMs } : {}),
-      config, bot, sessionId, router: deps.votesRouter || null, ceiling: botProposalCeiling(settings),
-    });
+    promoted = await live.proposedAlready(pool, sessionId);
+    if (!promoted) {
+      await prepareRecovered(pool, run, bot, sessionId);
+      promoted = await promoteRecovered(pool, config, { bot, sessionId, settings, deps });
+    }
   } catch (err) {
     promoted = { status: 500, body: { error: err.message } };
   }
@@ -8746,8 +8783,8 @@ async function waitingPushRun(pool, runId) {
     `SELECT r.id, r.app_id, r.issue_number, r.build_ok, r.build_session_id, r.build_branch, r.build_sha,
             r.build_commits, r.build_spec_md, r.build_error, r.build_stop, r.build_finish,
             bs.status AS session_status, bs.branch_name AS session_branch, bs.user_id AS session_user_id,
-            sw.unpushed_sha, sw.unpushed_branch_name,
-            a.slug, a.name, a.repo_url,
+            sw.unpushed_sha, sw.unpushed_branch_name, f.creation_contract_version,
+            a.slug, a.name, a.repo_url, a.framework, a.tables_starter,
             (SELECT n.id FROM homeroom_bot_runs n
               WHERE n.app_id = r.app_id AND n.issue_number = r.issue_number
               ORDER BY n.id DESC LIMIT 1) AS newest_run_id
@@ -8755,6 +8792,8 @@ async function waitingPushRun(pool, runId) {
        JOIN apps a ON a.id = r.app_id
        LEFT JOIN chat_sessions bs ON bs.id = r.build_session_id
        LEFT JOIN session_workers sw ON sw.session_id = r.build_session_id
+       LEFT JOIN homeroom_bot_first_versions f
+         ON f.app_id = r.app_id AND f.issue_number = r.issue_number AND f.bot_builds
       WHERE r.id = $1`,
     [Number(runId)],
   );
@@ -8806,6 +8845,9 @@ async function finishWaitingPush(pool, config, { runId, deps = {} } = {}) {
     );
     if (!claimed.length) return { ok: true, already: true, app };
 
+    // A successful rescue clears the saved commit. Finish the disclosure
+    // first so a transient write failure leaves the upload retryable.
+    await prepareRecovered(pool, run, bot, sessionId);
     const code = waitingPushCode(run.build_error);
     let pushed;
     try {
@@ -8844,10 +8886,8 @@ async function finishWaitingPush(pool, config, { runId, deps = {} } = {}) {
     const settings = await readSettings(pool);
     let promoted;
     try {
-      promoted = await live.proposedAlready(pool, sessionId) || await live.promoteOwnBuild({
-        pool, steps: durableSteps.none(), ...(Array.isArray(deps.proposeRetryMs) ? { waits: deps.proposeRetryMs } : {}),
-        config, bot, sessionId, router: deps.votesRouter || null, ceiling: botProposalCeiling(settings),
-      });
+      promoted = await live.proposedAlready(pool, sessionId)
+        || await promoteRecovered(pool, config, { bot, sessionId, settings, deps });
     } catch (err) {
       promoted = { status: 500, body: { error: err.message } };
     }
@@ -9535,7 +9575,7 @@ const PLAN_WAIT_DAYS = 7;
 /** Pure (B6): the plan a first version is shown: the read's, else its assumptions as bullets. */
 function planFor(parsed) {
   if (parsed?.plan?.bullets?.length) {
-    return { bullets: parsed.plan.bullets, questions: Array.isArray(parsed.plan.questions) ? parsed.plan.questions : [] };
+    return { ...mainAction.property(parsed.plan.mainAction), bullets: parsed.plan.bullets, questions: Array.isArray(parsed.plan.questions) ? parsed.plan.questions : [] };
   }
   const bullets = planBullets(parsed?.assumptions || []);
   return { bullets: bullets.length ? bullets : ['A first version of what you described, kept to its core'], questions: [] };
@@ -10034,7 +10074,7 @@ async function planBeforeBuilding({
       skipCheck: () => whyNotBuild(pool, { runId, botId: bot.id, appId: app.id, issueNumber, github, repo }),
       origin: { lane: 'live', runId },
       ...(harnessed ? {
-        harnessOf: live.recipeHarness, specGuidance: guidance?.spec || null,
+        harnessOf: live.harnessOfRecipe(recipe), specGuidance: guidance?.spec || null,
         efforts: { spec: botConfigs().stageEffort(recipe, 'spec'), build: null },
       } : {}),
     }));
@@ -10270,9 +10310,19 @@ async function goAhead(pool, { runId, answers = [], planShown = true }) {
   if (!run) return { ok: false, why: 'gone' };
   const questions = run.plan?.questions;
   const decision = questions?.[0]?.accessId;
-  if (decision && (!planning.accepts(questions, answers)
-      || !await creation.currentRun(pool, runId, questions[0]))) {
+  const version = decision && planning.accepts(questions, answers)
+    ? await creation.currentRun(pool, runId, questions[0]) : null;
+  if (decision && !version) {
     return { ok: false, why: 'confirm_member_access' };
+  }
+  // Upgrade only after this exact card was accepted. Save its original
+  // token and choices together with the structured decision in one write.
+  const consent = decision ? { accessDecision: decision } : {};
+  if (version === creation.VERSION) {
+    consent.access = { version, preset: 'members' };
+    if (creation.priorCard(questions[0])) {
+      consent.questions = [{ ...questions[0], contractVersion: version, preset: 'members' }, ...questions.slice(1)];
+    }
   }
   const chosen = choicesFrom(questions, decision ? [questions[0].answers[1], ...answers.slice(1)] : answers);
   const requester = run.plan?.complicated === true;
@@ -10290,7 +10340,7 @@ async function goAhead(pool, { runId, answers = [], planShown = true }) {
       WHERE id = $1 AND awaiting_go_at IS NOT NULL AND build_ok IS NULL AND build_session_id IS NULL
         AND (plan->'questions'->0->>'accessId') IS NOT DISTINCT FROM ($4::jsonb->>'accessDecision')
       RETURNING app_id, issue_number`,
-    [runId, note, JSON.stringify(chosen), JSON.stringify({ ...(!shown ? { planShown: false } : {}), ...(decision ? { accessDecision: decision } : {}) })],
+    [runId, note, JSON.stringify(chosen), JSON.stringify({ ...(!shown ? { planShown: false } : {}), ...consent })],
   );
   if (!went) return { ok: false, why: 'gone' };
   void timeline.record(pool, { runId, stage: 'go_ahead', detail: { answers: chosen.length } });
@@ -10655,6 +10705,9 @@ async function buildLive({
     const buildArgs = {
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
       ...(context ? { memberAccess: true } : {}),
+      ...(firstVersion && context?.version === creation.VERSION ? {
+        structuredAccess: true, ...(context.reactGuide ? { reactGuide: true } : {}), ...mainAction.property(plan?.mainAction),
+      } : {}),
       ...(measure ? { measure } : {}),
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,
       platformRepo: isPlatformRepo(app, config), presetSpec,
@@ -10779,7 +10832,7 @@ async function buildLive({
         };
       })() : {}),
       ...(version ? {
-        harnessOf: live.recipeHarness,
+        harnessOf: live.harnessOfRecipe(recipe),
         // The effort its configuration gives the spec and the build (and
         // the review's fixes, which are build turns), where it names one.
         efforts: { spec: botConfigs().stageEffort(recipe, 'spec'), build: botConfigs().stageEffort(recipe, 'build') },
@@ -10806,17 +10859,22 @@ async function buildLive({
       // Each try is a step of its own, its own steps scoped under it, so a
       // restart in the second try does not run the first again.
       const tryKey = first ? 'retry' : 'try';
-      const tryArgs = first ? {
+      const tryArgs = first && !first.retrySpec ? {
         ...buildArgs, presetSpec: first.specMd, onSpec: null,
+        ...(context && first.specHtml ? { presetSpecHtml: first.specHtml } : {}),
         // The same plan as the first try's, under its number.
         presetVersion: Number(first.specVersion) > 0 ? Number(first.specVersion) : (buildArgs.presetVersion ?? null),
         // Its first look was drawn by the first try.
         onFirstLook: null, onScreen: null,
       } : buildArgs;
-      if ((context || plan?.questions?.[0]?.accessId) && (!context || !firstVersion
-          || !planning.approved(plan) || access.conflicts(tryArgs.presetSpec, tryArgs.presetSpecHtml))) {
-        built = { ok: false, blocked: access.BLOCKED, error: access.BLOCKED };
-        break;
+      if (context || plan?.questions?.[0]?.accessId) {
+        const approved = context && firstVersion && planning.approved(plan, context);
+        const conflict = approved && !buildArgs.structuredAccess && specContract.checkSaved(first ? 'retry' : 'saved', tryArgs.presetSpec, tryArgs.presetSpecHtml, live.readSpec);
+        if (!approved || conflict) {
+          if (conflict) log.info('homeroom-bot', 'Stored specification conflicts with shared access', { runId, accessConflict: conflict });
+          built = { ok: false, blocked: access.BLOCKED, error: access.BLOCKED };
+          break;
+        }
       }
       built = await steps.once(tryKey, () => live.buildAndPropose({
         ...tryArgs, deps: { ...tryArgs.deps, durable: steps.scope(tryKey) },
@@ -10827,7 +10885,7 @@ async function buildLive({
         break;
       }
       if (!firstVersion || !autoRetryable(built)
-          || !await steps.once('retry_claim', () => claimAutoRetry(pool, { runId, appId: app.id, issueNumber, built }))) break;
+          || !await steps.once('retry_claim', () => claimAutoRetry(pool, { runId, appId: app.id, issueNumber, built, memberAccess: !!context }))) break;
       first = built;
       log.warn('homeroom-bot', 'A first version did not finish; trying once more from its plan', {
         app: app.slug, issueNumber, runId, sessionId: first.sessionId || null, error: first.error,

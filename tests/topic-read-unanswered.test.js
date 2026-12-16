@@ -11,7 +11,9 @@
 //
 // The full page's wait went with that page in stage 6 of one thread host
 // (13 Dec 2026), with its words; the reads below still tell no answer apart
-// from a miss, for a caller that asks (the panel does not yet).
+// from a miss, for a caller that asks. Since 14 Dec 2026 the panel's open
+// asks, and its thread host says it could not open the thread and asks
+// again by itself (tests/thread-open-failed.test.js).
 //
 // Same vm harness as closed-issue-topic.test.js.
 

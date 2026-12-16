@@ -149,7 +149,7 @@ test('no invite surface says the maker sees a join; the made screen promises no 
   assert.equal(buildNote(true), 'Homeroom is making your app. It will message you when the first version is ready to try, or if it has any questions.');
   assert.equal(buildNote(false), 'You or anyone you invite can build it from there.');
   const made = read('frontend/src/features/first-session/made.tsx');
-  assert.match(made, /useEffect\(\(\) => \{ if \(botBuilds\) askForPingWhileBotBuilds\(\); \}, \[botBuilds\]\);/);
+  assert.match(made, /useEffect\(\(\) => \{ if \(fromCreate && botBuilds\) askForPingWhileBotBuilds\(\); \}, \[fromCreate, botBuilds\]\);/);
   assert.doesNotMatch(read('src/routes/apps.js'), /typicalMinutes: await botDm\.typicalMinutesCached\(pool\)/);
 });
 
@@ -162,9 +162,9 @@ test('the browser an open came from: a random HttpOnly cookie, kept only as its 
   // Over HTTPS only this host can set it (tests/protected-cookie-names.test.js).
   assert.equal(set[0].name, '__Host-hr_iv');
   assert.match(set[0].value, /^[A-Za-z0-9_-]{32}$/, 'random, and nothing about the browser or where it is');
-  const { maxAge, ...rest } = set[0].opts;
-  assert.deepEqual(rest, { httpOnly: true, sameSite: 'lax', secure: true, path: '/' });
-  assert.ok(maxAge >= 30 * 24 * 60 * 60 * 1000, 'kept for as long as a link is likely to be opened again');
+  // #6048 item 5: a session cookie. Either of maxAge or expires would keep it
+  // after the browser is closed, so the options are compared whole.
+  assert.deepEqual(set[0].opts, { httpOnly: true, sameSite: 'lax', secure: true, path: '/' });
   assert.match(key, /^[0-9a-f]{64}$/);
   assert.ok(!key.includes(set[0].value), 'the database keeps a hash, never the cookie');
   // The same browser next time: the same person, and no new cookie.

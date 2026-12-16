@@ -118,6 +118,13 @@
  * one spinner over the checking line; while it asks, the project and the
  * questions; at the invite ask, the project and one card, the first look,
  * that carries how far it has got (FirstLookCard, below).
+ *
+ * ONE WAY ON (11 Dec 2026): on the first session the screen is about the
+ * build, with one status line, one main button that changes with the state
+ * (madeWayOn) and the logo going Home. The community heading, seats, Invite
+ * | App switch, first look card and invite buttons are Create's only. The
+ * picture is larger and opens full screen on a tap; NotifyLine is the one
+ * line about hearing when it is ready. From Create the screen is as it was.
  */
 
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -136,6 +143,7 @@ import { t as translate } from '../../lib/i18n/runtime';
 import { usePageLock } from '../../lib/page-lock';
 import { useSheet } from '../../lib/sheet';
 import { askForPingWhileBotBuilds } from '../dialogs/ping-ask';
+import { ImageViewer } from '../image-viewer/image-viewer';
 import { PlanChoices } from '../messages/bot-plan-view';
 import type { HomeroomBotPlanQuestion } from '../messages/types';
 
@@ -152,6 +160,7 @@ import type { FirstVersionStage } from './tour-steps';
 import { type Person, PeopleRow } from './people-row';
 import { SketchCard, showsCard, useSketch } from './sketch-card';
 import { NotifyAsk } from '../notify-ask/notify-ask';
+import { NotifyLine } from '../notify-ask/notify-line';
 
 /** B6: the plan Homeroom bot waits on before it builds anything. */
 export type WaitingPlan = {
@@ -258,7 +267,7 @@ export function askedQuestions(fv: FirstVersion): HomeroomBotPlanQuestion[] | nu
   const early = fv && !fv.ready ? fv.early : null;
   if (!early || early.status !== 'ready' || early.answered || !Array.isArray(early.questions)) return null;
   const questions = early.questions.filter((q) => q && typeof q.question === 'string' && Array.isArray(q.answers) && q.answers.length >= 2);
-  return questions.length ? questions.slice(0, 2) : null;
+  return questions.length ? questions.slice(0, questions[0]?.contractVersion === 2 ? 3 : 2) : null;
 }
 
 /**
@@ -333,7 +342,7 @@ export function QuickQuestions({ name, questions, onChange, busy = false, error 
   return (
     <section data-first-session-questions={questions.length} aria-labelledby={`${uid}-title`} className="flex flex-col">
       <p data-first-session-questions-label="" className="px-1 pb-1.5 text-center text-[12px] font-bold uppercase tracking-[0.06em] text-zinc-500 dark:text-zinc-400">{t(PLAN_LABEL)}</p>
-      <h2 id={`${uid}-title`} className="text-center text-[17px] font-semibold leading-snug text-violet-600 dark:text-violet-400">{questionsTitle(questions.length)}</h2>
+      <h2 id={`${uid}-title`} className="text-center text-[17px] font-semibold leading-snug text-violet-600 dark:text-violet-400">{questions[0]?.contractVersion === 2 ? t('onboarding:firstSession.made.questions.review') : questionsTitle(questions.length)}</h2>
       <p className="mt-1 text-center text-[15px] leading-5 text-zinc-500 dark:text-zinc-400">{questions[0]?.accessId ? t('onboarding:firstSession.made.questions.access') : t('onboarding:firstSession.made.questions.line', { project: name })}</p>
       <div className="mt-3 rounded-[20px] bg-white px-4 pb-1.5 text-start shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:bg-zinc-900">
         <PlanChoices questions={questions} picked={picked} onPick={pick} idBase={uid} top="plain" />
@@ -988,6 +997,150 @@ export function continueLabel(entry: MakeEntry, sent: boolean, name: string, bui
   return building ? translate('onboarding:firstSession.made.continue') : translate('onboarding:firstSession.made.goToApp');
 }
 
+/** ONE WAY ON: the words and controls the first session's build screen shows (madeWayOn). */
+export const WAY_ON_CHECKING = 'onboarding:firstSession.made.way.checking';
+export const WAY_ON_KEEPS_BUILDING = 'onboarding:firstSession.made.way.keepsBuilding';
+export const WAY_ON_GO_HOME = 'onboarding:firstSession.made.way.goHome';
+export const WAY_ON_OPEN_PICTURE = 'onboarding:firstSession.made.way.openPicture';
+
+export type WayOnKind =
+  | 'setup-failed' | 'needs-secrets' | 'questions' | 'checking' | 'ready-made'
+  | 'setting-up' | 'asks' | 'plan' | 'stopped' | 'live' | 'ready' | 'building';
+export type WayOnButton = 'none' | 'submit' | 'off' | 'home' | 'app' | 'chat';
+export type MadeWayOn = {
+  kind: WayOnKind;
+  status: string | null;
+  second: string | null;
+  button: WayOnButton;
+  logo: boolean;
+};
+
+/**
+ * ONE WAY ON: the first session's made screen, from the state the screen has
+ * already read: one status line, an optional second line, one main button and
+ * whether the logo goes Home. Pure. The order is the table in #7827: a stopped
+ * setup, the questions, the check for them, a ready-made app, setup still
+ * running (the hold), then the build line's waiting states, live, ready, and
+ * the build itself.
+ */
+export function madeWayOn({
+  checking, asked, stalled, holds, settingUp = holds, readyMade, botBuilds, appStatus, imported = false,
+  line, named, plan, making, fvReady, fv = null, left = null,
+}: {
+  checking: boolean;
+  asked: unknown;
+  stalled: Stalled;
+  holds: boolean;
+  /** Still being set up (settingUp), whether or not the two-minute hold has run out. */
+  settingUp?: boolean;
+  readyMade: boolean;
+  botBuilds: boolean;
+  appStatus: string | null;
+  imported?: boolean;
+  line: BuildLineState | null;
+  named: { words: string | null; note: string | null };
+  plan: WaitingPlan | null;
+  making: boolean;
+  fvReady: boolean;
+  fv?: FirstVersion;
+  left?: string | null;
+}): MadeWayOn {
+  if (stalled === 'failed') {
+    return { kind: 'setup-failed', status: translate('onboarding:firstSession.made.line.failed'), second: translate('core:common.tryAgain'), button: 'home', logo: true };
+  }
+  if (stalled === 'needs-secrets') {
+    return { kind: 'needs-secrets', status: translate('onboarding:firstSession.made.line.needsSecrets'), second: null, button: 'home', logo: true };
+  }
+  if (asked) {
+    return { kind: 'questions', status: null, second: null, button: 'submit', logo: false };
+  }
+  if (checking) {
+    return { kind: 'checking', status: translate(WAY_ON_CHECKING), second: null, button: 'none', logo: false };
+  }
+  if (readyMade) {
+    return {
+      kind: 'ready-made',
+      status: translate(appStatus === 'running' ? 'onboarding:firstSession.made.line.readyToUse' : 'onboarding:firstSession.made.line.settingUp'),
+      second: null,
+      button: holds ? 'off' : 'app',
+      logo: true,
+    };
+  }
+  if (settingUp) {
+    return { kind: 'setting-up', status: translate('onboarding:buildLine.phase.starting'), second: null, button: holds ? 'off' : 'home', logo: true };
+  }
+  if (line === 'question') {
+    return { kind: 'asks', status: translate(BUILD_LINE_WORDS.question), second: null, button: 'chat', logo: true };
+  }
+  if (line === 'plan' || plan) {
+    return { kind: 'plan', status: translate(BUILD_LINE_WORDS.plan), second: null, button: 'chat', logo: true };
+  }
+  if (line === 'stopped') {
+    return { kind: 'stopped', status: translate(BUILD_LINE_WORDS.stopped), second: null, button: 'chat', logo: true };
+  }
+  if (!botBuilds) {
+    return {
+      kind: making ? 'building' : 'live',
+      status: buildLine(fv, appStatus, botBuilds, imported, readyMade),
+      second: null,
+      button: making ? 'home' : 'app',
+      logo: true,
+    };
+  }
+  if (line === 'live' || !making) {
+    return { kind: 'live', status: translate(BUILD_LINE_WORDS.live), second: null, button: 'app', logo: true };
+  }
+  if (line === 'ready' || fvReady) {
+    return { kind: 'ready', status: translate(BUILD_LINE_WORDS.ready), second: null, button: 'home', logo: true };
+  }
+  const status = named.words
+    ? (named.note ? translate('onboarding:buildLine.withNote', { line: named.words, note: named.note }) : named.words)
+    : (() => {
+      const words = translate(line && line !== 'working' ? BUILD_LINE_WORDS[line] : BUILD_LINE_WORDS.planning);
+      return left ? translate('onboarding:buildLine.withNote', { line: words, note: left }) : words;
+    })();
+  return { kind: 'building', status, second: translate(WAY_ON_KEEPS_BUILDING), button: 'home', logo: true };
+}
+
+/**
+ * ONE WAY ON: the three lines under the project on the first session's build
+ * screen: the status, a second line (or Try again on a setup that failed),
+ * and in the building states NotifyLine. Centred; a moving dot while busy.
+ */
+export function MadeStatus({ kind, status, second, busy, retrying = false, onRetry }: {
+  kind: WayOnKind;
+  status: string;
+  second: string | null;
+  busy: boolean;
+  retrying?: boolean;
+  onRetry?: () => void;
+}) {
+  return (
+    <div role="status" data-first-session-status={kind} className="text-center">
+      <p className="flex items-center justify-center gap-2 text-[15px] font-[650] leading-5">
+        {busy ? <span className="status-dot creating" aria-hidden="true" /> : null}
+        <span>{status}</span>
+      </p>
+      {second ? (
+        kind === 'setup-failed' ? (
+          <button
+            type="button"
+            data-first-session-retry=""
+            disabled={retrying}
+            onClick={onRetry}
+            className="mt-1 text-[13px] font-semibold leading-[18px] text-violet-700 disabled:opacity-60 dark:text-violet-300"
+          >
+            {second}
+          </button>
+        ) : (
+          <p className="mt-1 text-[13px] leading-[18px] text-zinc-500 dark:text-zinc-400">{second}</p>
+        )
+      ) : null}
+      {kind === 'building' ? <NotifyLine /> : null}
+    </div>
+  );
+}
+
 /*
  * IT RUNS BEFORE THE WAY ON GOES. Evan, 10 Oct 2026, iPhone: Home showed the
  * new project as a grey letter, "Spinning up...", that the tour's first card
@@ -1292,7 +1445,7 @@ const LOOK_FADES = 'transition-opacity duration-300 ease-out motion-reduce:trans
  * (useLookSwap), cut in rather than faded over the outline, since it is the
  * same screen.
  */
-function FirstLookPhone({ src: next, name, onBroken }: { src: string | null; name: string; onBroken: (src: string) => void }) {
+function FirstLookPhone({ src: next, name, onBroken, large = false }: { src: string | null; name: string; onBroken: (src: string) => void; large?: boolean }) {
   const t = useMessages('onboarding');
   const src = useLookSwap(next, ownSrc);
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -1301,7 +1454,7 @@ function FirstLookPhone({ src: next, name, onBroken }: { src: string | null; nam
   const shown = !!src && (loaded === src || cut);
   const alt = t('onboarding:firstSession.made.firstLook.alt', { app: name });
   return (
-    <div data-made-first-look-phone={shown ? 'ready' : 'drawing'} className={FIRST_LOOK_PHONE}>
+    <div data-made-first-look-phone={shown ? 'ready' : 'drawing'} className={large ? APP_PHONE_LARGE : FIRST_LOOK_PHONE}>
       {shown ? null : (
         <div aria-hidden="true" className="absolute inset-0">
           <div className="absolute left-1/2 top-[5px] h-[3px] w-3 -translate-x-1/2 rounded-full bg-zinc-300 dark:bg-zinc-600" />
@@ -1315,7 +1468,7 @@ function FirstLookPhone({ src: next, name, onBroken }: { src: string | null; nam
           key={src}
           src={src}
           label={alt}
-          width={50}
+          width={large ? APP_PHONE_LARGE_WIDTH : 50}
           onLoad={() => setLoaded(src)}
           className={`${LOOK_FADES} ${shown ? 'opacity-100' : 'opacity-0'}`}
         />
@@ -1436,12 +1589,12 @@ export function FirstLookCard({ src, name, progress, onBroken = () => {}, phone 
  * questions (checksForQuestions): one spinner over the checking line, the
  * one thing the screen says is going on (ONE THING AT A TIME).
  */
-export function CheckingLine() {
+export function CheckingLine({ line = CHECKING_LINE }: { line?: string } = {}) {
   const t = useMessages('onboarding');
   return (
     <div role="status" data-first-session-checking="" className="flex flex-col items-center gap-2.5 text-center text-[15px] leading-5 text-zinc-500 dark:text-zinc-400">
       <SpinnerRingIcon className="h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-      <p>{t(CHECKING_LINE)}</p>
+      <p>{t(line)}</p>
     </div>
   );
 }
@@ -1556,6 +1709,10 @@ export function CardViewSwitch({ value, onChange }: { value: CardView; onChange:
 export const APP_BAND = 'h-[264px]';
 export const APP_PHONE = 'relative h-[204px] w-[94px] shrink-0 overflow-hidden rounded-[18px] bg-white shadow-[0_10px_28px_rgba(0,0,0,0.22),0_0_0_4px_rgba(17,17,20,0.9)]';
 const APP_PHONE_WIDTH = 94;
+/** ONE WAY ON: the first session's larger App side (390 x 844 ratio). */
+export const APP_BAND_LARGE = 'h-[400px]';
+export const APP_PHONE_LARGE = 'relative h-[360px] w-[166px] shrink-0 overflow-hidden rounded-[26px] bg-white shadow-[0_10px_28px_rgba(0,0,0,0.22),0_0_0_5px_rgba(17,17,20,0.9)]';
+export const APP_PHONE_LARGE_WIDTH = 166;
 /** The "Example" tag: the App tab's pill over its band (first-version-screens.tsx). */
 const EXAMPLE_TAG = 'pointer-events-none absolute start-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[12px] font-semibold leading-4 text-white';
 
@@ -1565,6 +1722,63 @@ const EXAMPLE_TAG = 'pointer-events-none absolute start-3 top-3 rounded-full bg-
  * band's top-left corner for a ready-made app's example. A picture that will
  * not load is given back (`onBroken`), and the card goes back to its icon.
  */
+/**
+ * ONE WAY ON: the first session's App side, larger. A saved picture's band is
+ * a button that opens it full screen (the aria-label is openPicture); a
+ * drawn one, or no picture yet (the phone outline and its sweep), is not
+ * tappable. "Example" stays on a ready-made app's picture.
+ */
+export function LargeAppBand({ picture, name, onBroken = () => {}, onOpen }: {
+  picture: AppPicture | null;
+  name: string;
+  onBroken?: (src: string) => void;
+  onOpen?: (src: string, alt: string) => void;
+}) {
+  const t = useMessages('onboarding');
+  const alt = picture?.example
+    ? t('onboarding:firstSession.made.cardView.exampleAlt', { app: name })
+    : t('onboarding:firstSession.made.firstLook.alt', { app: name });
+  const content = (
+    <>
+      <div className="absolute inset-0 flex items-end justify-center pb-3.5">
+        {picture ? (
+          <div className={APP_PHONE_LARGE}>
+            {isDrawnLook(picture.src) ? (
+              <DrawnLook key={picture.src} src={picture.src} label={alt} width={APP_PHONE_LARGE_WIDTH} />
+            ) : (
+              <img
+                key={picture.src}
+                src={picture.src}
+                alt={alt}
+                draggable={false}
+                onError={() => onBroken(picture.src)}
+                className="h-full w-full object-cover object-top"
+              />
+            )}
+          </div>
+        ) : (
+          <FirstLookPhone src={null} name={name} onBroken={onBroken} large />
+        )}
+      </div>
+      {picture?.example ? <span data-first-session-example-tag="" className={EXAMPLE_TAG}>{t('onboarding:firstSession.made.cardView.example')}</span> : null}
+    </>
+  );
+  if (picture && !isDrawnLook(picture.src) && onOpen) {
+    return (
+      <button
+        type="button"
+        data-first-session-picture-open=""
+        aria-label={t(WAY_ON_OPEN_PICTURE)}
+        onClick={() => onOpen(picture.src, alt)}
+        className="absolute inset-0 block w-full text-start"
+      >
+        {content}
+      </button>
+    );
+  }
+  return <div className="absolute inset-0 block">{content}</div>;
+}
+
 export function AppScreen({ picture, name, onBroken = () => {} }: { picture: AppPicture; name: string; onBroken?: (src: string) => void }) {
   const t = useMessages('onboarding');
   const alt = picture.example
@@ -1592,15 +1806,15 @@ export function AppScreen({ picture, name, onBroken = () => {} }: { picture: App
 }
 
 /** The plain card's App side: the band on the project's colour, with the App side and the switch over it. */
-function PlainAppBand({ emoji, colorKey, children, corner }: { emoji: string | null; colorKey: string; children: ReactNode; corner: ReactNode }) {
+function PlainAppBand({ emoji, colorKey, children, corner, bandClassName = APP_BAND }: { emoji: string | null; colorKey: string; children: ReactNode; corner: ReactNode; bandClassName?: string }) {
   const color = useResolvedCommunityColor({ iconEmoji: emoji, key: colorKey });
   return (
     <div
-      className={`relative -mx-6 self-stretch overflow-hidden bg-zinc-200 dark:bg-zinc-800 ${APP_BAND}`}
+      className={`relative -mx-6 self-stretch overflow-hidden bg-zinc-200 dark:bg-zinc-800 ${bandClassName}`}
       style={color ? { backgroundColor: color } : undefined}
     >
       {children}
-      <div className={CARD_CORNER}>{corner}</div>
+      {corner ? <div className={CARD_CORNER}>{corner}</div> : null}
     </div>
   );
 }
@@ -1631,7 +1845,7 @@ export const PLAIN_INVITE_TOP = `relative -mx-6 flex flex-col items-center justi
  * in their place. `children` close it on either side: the build row and the
  * note under them.
  */
-export function PlainCard({ made, tile, emoji, band = null, corner = null, children }: {
+export function PlainCard({ made, tile, emoji, band = null, corner = null, bandClassName = APP_BAND, bandName = false, children }: {
   made: Pick<Made, 'slug' | 'name' | 'description'>;
   /** What the tile shows: the icon, else the name's first letter. */
   tile: string;
@@ -1641,6 +1855,9 @@ export function PlainCard({ made, tile, emoji, band = null, corner = null, child
   band?: ReactNode;
   /** The switch (CardViewSwitch), once there is a picture. */
   corner?: ReactNode;
+  bandClassName?: string;
+  /** ONE WAY ON: the name under the band, as the sketch card has it. */
+  bandName?: boolean;
   children?: ReactNode;
 }) {
   const face = (
@@ -1651,9 +1868,16 @@ export function PlainCard({ made, tile, emoji, band = null, corner = null, child
     </>
   );
   return (
-    <div data-first-session-card={corner ? (band ? 'app' : 'invite') : undefined} className={band || corner ? PLAIN_CARD_APP : PLAIN_CARD}>
+    <div data-first-session-card={corner ? (band ? 'app' : 'invite') : band ? 'app' : undefined} className={band || corner ? PLAIN_CARD_APP : PLAIN_CARD}>
       {band ? (
-        <PlainAppBand emoji={emoji} colorKey={made.slug} corner={corner}>{band}</PlainAppBand>
+        <>
+          <PlainAppBand emoji={emoji} colorKey={made.slug} corner={corner} bandClassName={bandClassName}>{band}</PlainAppBand>
+          {bandName ? (
+            <div className="-mx-6 self-stretch px-4 py-3 text-start">
+              <p className="text-[17px] font-[650] leading-snug">{made.name}</p>
+            </div>
+          ) : null}
+        </>
       ) : corner ? (
         <div data-first-session-card-top="" className={PLAIN_INVITE_TOP}>
           <div className={CARD_CORNER}>{corner}</div>
@@ -1676,6 +1900,7 @@ const COMMUNITY_POLL_MS = 10000;
 function useCommunity(slug: string, polling: boolean): Community {
   const [community, setCommunity] = useState<Community>(null);
   useEffect(() => {
+    if (!slug) return undefined;
     let live = true;
     const read = () => fetch(`/api/apps/${encodeURIComponent(slug)}/community`, { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null))
@@ -1701,7 +1926,7 @@ const SECONDARY = 'flex h-11 w-full items-center justify-center rounded-full bg-
 export const MADE_ROOT = 'fixed inset-0 z-[9000] flex flex-col overflow-y-auto text-zinc-900 dark:text-zinc-100';
 export const MADE_ROOT_UNDER_HEADER = 'platform-under-header fixed inset-x-0 bottom-0 z-[9000] flex flex-col overflow-y-auto text-zinc-900 dark:text-zinc-100';
 
-export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-session', onSetSecrets, onClose, underHeader = false }: {
+export function MadeScreen({ made, me, onContinue, onOpenChat, onGoHome, entry = 'first-session', onSetSecrets, onClose, underHeader = false }: {
   made: Made;
   me: string;
   /**
@@ -1713,6 +1938,8 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
   onContinue: (skipped: boolean, firstVersion: FirstVersionStage) => void;
   /** Go to chat, on the plan's card (from Create only): the chat with Homeroom bot, where the plan is answered. */
   onOpenChat: (conversationId: number | null) => void;
+  /** ONE WAY ON: the first session's logo and Go to Home. */
+  onGoHome?: () => void;
   entry?: MakeEntry;
   /** Set secrets, on a setup that waits on them: the project's secrets dialog. */
   onSetSecrets?: () => void;
@@ -1729,6 +1956,8 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
   const [fv, setFv] = useState<FirstVersion>(null);
   const [appStatus, setAppStatus] = useState<string | null>('creating');
   const [inviting, setInviting] = useState(false);
+  // ONE WAY ON: the picture opened full screen from the first session's band.
+  const [viewer, setViewer] = useState<{ src: string; alt: string } | null>(null);
   // From Create, Escape leaves the screen as ✕ does (CLOSED FROM CREATE); the
   // invite sheet's own Escape closes only the sheet, and it is up while this
   // is true, read in a ref so the listener does not bind again each time.
@@ -1885,7 +2114,7 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
     setRetrying(false);
   }, [made.slug, retrying]);
 
-  const community = useCommunity(made.slug, sent);
+  const community = useCommunity(fromCreate ? made.slug : '', fromCreate && sent);
   const plan = waitingPlan(fv);
   // A setup that failed or waits on secrets (stalledOf).
   const stalled = stalledOf(appStatus);
@@ -1898,8 +2127,9 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
 
   // WP-E: "Get a ping when it's ready?" in the Homeroom app, now that there
   // is something to be pinged about (features/dialogs/ping-ask.ts: it shows
-  // nothing on the web, or once the phone's answer is decided).
-  useEffect(() => { if (botBuilds) askForPingWhileBotBuilds(); }, [botBuilds]);
+  // nothing on the web, or once the phone's answer is decided). ONE WAY ON:
+  // from Create only; the first session shows NotifyLine in MadeStatus.
+  useEffect(() => { if (fromCreate && botBuilds) askForPingWhileBotBuilds(); }, [fromCreate, botBuilds]);
   const sketch = useSketch(made.slug);
   // An import or a ready-made app is never sketched: its plain card, not the
   // sketch's frame while the (absent) sketch is read.
@@ -1960,9 +2190,13 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
   const picture = appPictureOf({ imported, readyMade, botBuilds, exampleScreen: brokenExample ? null : made.exampleScreen, look: lookShown });
   const [pickedView, setPickedView] = useState<CardView | null>(null);
   const view = cardViewOf(picture, pickedView);
-  const viewSwitch = picture ? <CardViewSwitch value={view} onChange={setPickedView} /> : null;
-  const appScreen = picture && view === 'app'
+  // ONE WAY ON: the switch and the invite ask are Create's only.
+  const viewSwitch = fromCreate && picture ? <CardViewSwitch value={view} onChange={setPickedView} /> : null;
+  const appScreen = fromCreate && picture && view === 'app'
     ? <AppScreen picture={picture} name={made.name} onBroken={(src) => { if (picture.example) setBrokenExample(true); else setBrokenLook(src); }} />
+    : null;
+  const largeBand = !fromCreate && !imported && (picture || botBuilds)
+    ? <LargeAppBand picture={picture} name={made.name} onBroken={(src) => { if (picture?.example) setBrokenExample(true); else setBrokenLook(src); }} onOpen={(src, alt) => setViewer({ src, alt })} />
     : null;
   // ONE PICTURE AT A TIME: the first look card leaves its phone out while
   // the card above shows the same picture.
@@ -1986,6 +2220,25 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
       asks: !!line && buildLineAsks(line),
       finished,
     };
+  // ONE WAY ON: one status line, one main button and the logo, from the state above.
+  const wayOn: MadeWayOn | null = fromCreate ? null : madeWayOn({
+    checking,
+    asked,
+    stalled,
+    holds,
+    settingUp,
+    readyMade,
+    botBuilds,
+    appStatus,
+    imported,
+    line,
+    named,
+    plan: answered ? null : plan,
+    making,
+    fvReady: !!(fv && fv.ready),
+    fv,
+    left,
+  });
 
   // Newcomer run five (13 Oct 2026): when this screen first showed each
   // thing, for the run report (./made-moments.ts). Each once per project on
@@ -2008,19 +2261,19 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
   // the questions that took their place are answered.
   const inviteShown = !questionsShown;
   useEffect(() => {
-    if (inviteShown) noteMoment(made.slug, 'invite_shown', askedHere ? { how: 'after_questions' } : {}, { once: true });
-  }, [made.slug, inviteShown, askedHere]);
+    if (fromCreate && inviteShown) noteMoment(made.slug, 'invite_shown', askedHere ? { how: 'after_questions' } : {}, { once: true });
+  }, [made.slug, inviteShown, askedHere, fromCreate]);
   // Share invite (Share again once the link is out) opened the sheet, and
   // the link went out from it. Invite people later and the way on are told
   // where they are handled (./index.tsx), Submit in submitAnswers.
   const sentRef = useRef(sent);
   sentRef.current = sent;
   useEffect(() => {
-    if (inviting) noteMoment(made.slug, 'share_invite_tapped', sentRef.current ? { how: 'again' } : {});
-  }, [made.slug, inviting]);
+    if (fromCreate && inviting) noteMoment(made.slug, 'share_invite_tapped', sentRef.current ? { how: 'again' } : {});
+  }, [made.slug, inviting, fromCreate]);
   useEffect(() => {
-    if (sentHow) noteMoment(made.slug, 'invite_sent', { how: sentHow });
-  }, [made.slug, sentHow]);
+    if (fromCreate && sentHow) noteMoment(made.slug, 'invite_sent', { how: sentHow });
+  }, [made.slug, sentHow, fromCreate]);
   // From Create: the make screen's ✕, word for word (./make.tsx), in the top
   // bar's leading corner. It closes at once: there is no leaving fade here.
   const closeButton = onClose ? (
@@ -2034,6 +2287,18 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
       <XIcon className="h-4 w-4" aria-hidden="true" />
     </button>
   ) : null;
+  // ONE WAY ON: the first session's one main button, and whether the logo goes Home.
+  const mainButton = wayOn && wayOn.button !== 'none' && wayOn.button !== 'submit' ? wayOn.button : null;
+  const mainLabel = mainButton === 'off' ? t(GETTING_READY)
+    : mainButton === 'home' ? t(WAY_ON_GO_HOME)
+      : mainButton === 'app' ? t('onboarding:firstSession.made.goToApp')
+        : mainButton === 'chat' ? t('onboarding:firstSession.made.goToChat')
+          : '';
+  const mainPress = mainButton === 'home' ? () => onGoHome?.()
+    : mainButton === 'app' ? () => onContinue(false, stage)
+      : mainButton === 'chat' ? () => onOpenChat(plan?.conversationId ?? made.conversationId)
+        : undefined;
+  const logoHome = !fromCreate && !!wayOn?.logo;
   return (
     <div
       ref={rootRef}
@@ -2059,7 +2324,19 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
         // leading edge closes the screen.
         <div data-first-session-made-top="" className="relative flex h-[max(52px,calc(env(safe-area-inset-top)+32px))] shrink-0 items-center justify-center pt-[env(safe-area-inset-top)]">
           {closeButton}
-          <Wordmark className="h-6 w-auto text-zinc-950 dark:text-white" />
+          {logoHome ? (
+            <button
+              type="button"
+              data-first-session-made-home=""
+              aria-label={t(WAY_ON_GO_HOME)}
+              onClick={() => onGoHome?.()}
+              className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            >
+              <Wordmark className="h-6 w-auto text-zinc-950 dark:text-white" />
+            </button>
+          ) : (
+            <Wordmark className="h-6 w-auto text-zinc-950 dark:text-white" />
+          )}
         </div>
       )}
       <div className="mx-auto flex w-full max-w-sm grow flex-col px-6 pb-[max(36px,env(safe-area-inset-bottom))]">
@@ -2067,30 +2344,53 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
             and the line over the buttons (canvas C3-started, C5-shared);
             at the top while it checks or asks (IN ONE PLACE). */}
         <div data-first-session-made-body="" className={madeBodyClass(screen)}>
-          <div className="flex flex-col items-center gap-2.5 text-center">
-            <PeopleRow people={peopleOf(community, me)} />
-            <h1 id="first-session-made-title" className="text-[15px] font-normal leading-5 text-zinc-600 dark:text-zinc-400">{t(COMMUNITY_LABEL)}</h1>
-          </div>
-          {card ? (
-            <SketchCard made={made} sketch={sketch} line={ownLine ? line : null} note={note} lineWords={named.words} lineNote={named.note} band={appScreen} bandClassName={APP_BAND} bandCorner={viewSwitch} />
+          {fromCreate ? (
+            <div className="flex flex-col items-center gap-2.5 text-center">
+              <PeopleRow people={peopleOf(community, me)} />
+              <h1 id="first-session-made-title" className="text-[15px] font-normal leading-5 text-zinc-600 dark:text-zinc-400">{t(COMMUNITY_LABEL)}</h1>
+            </div>
           ) : (
-            <PlainCard made={made} tile={tile} emoji={sketch.card?.emoji || made.emoji || null} band={appScreen} corner={viewSwitch}>
+            <h1 id="first-session-made-title" className="sr-only">{made.name}</h1>
+          )}
+          {card ? (
+            <SketchCard
+              made={made}
+              sketch={sketch}
+              line={fromCreate && ownLine ? line : null}
+              note={fromCreate ? note : null}
+              lineWords={named.words}
+              lineNote={named.note}
+              band={fromCreate ? appScreen : largeBand}
+              bandClassName={fromCreate ? APP_BAND : APP_BAND_LARGE}
+              bandCorner={viewSwitch}
+              bandOnly={fromCreate}
+            />
+          ) : (
+            <PlainCard
+              made={made}
+              tile={tile}
+              emoji={sketch.card?.emoji || made.emoji || null}
+              band={fromCreate ? appScreen : largeBand}
+              corner={viewSwitch}
+              bandClassName={fromCreate ? APP_BAND : APP_BAND_LARGE}
+              bandName={!fromCreate && !!largeBand}
+            >
               {/* While its setup's card or the first look card is up, that
                   card says where it is; while it checks or asks, nothing does. */}
-              {rowHidden ? null : (
+              {fromCreate && !rowHidden ? (
                 <div data-first-session-build-row="" className="mt-4 flex h-5 max-w-full items-center gap-2 text-[14px] leading-5 text-zinc-600 dark:text-zinc-300">
                   {busy ? <span className="status-dot creating" aria-hidden="true" /> : null}
                   <span data-first-session-build="" className="min-w-0 truncate">{plainLine}</span>
                 </div>
-              )}
-              {note ? <p className={rowHidden ? 'mt-3 text-[13px] text-zinc-500 dark:text-zinc-400' : 'mt-1 text-[13px] text-zinc-500 dark:text-zinc-400'}>{note}</p> : null}
+              ) : null}
+              {fromCreate && note ? <p className={rowHidden ? 'mt-3 text-[13px] text-zinc-500 dark:text-zinc-400' : 'mt-1 text-[13px] text-zinc-500 dark:text-zinc-400'}>{note}</p> : null}
             </PlainCard>
           )}
           {/* Under the project, never above it: the thumbnail stays where it is. */}
-          {settingUp && setupCard ? <SetupProgress step={setupStep} slow={slow} waitedOut={waitedOut} /> : null}
-          {ranInPlace && setupCard ? <SetupProgress step={setupStep} slow={slow} waitedOut={waitedOut} done={{ line: card ? t(SETUP_SET_UP) : plainLine, busy, finished }} /> : null}
-          {firstLook ? <FirstLookCard src={lookShown} name={made.name} progress={lookProgress} onBroken={setBrokenLook} phone={!lookInCard} onOpen={() => onOpenChat(made.conversationId)} /> : null}
-          {stalled ? (
+          {fromCreate && settingUp && setupCard ? <SetupProgress step={setupStep} slow={slow} waitedOut={waitedOut} /> : null}
+          {fromCreate && ranInPlace && setupCard ? <SetupProgress step={setupStep} slow={slow} waitedOut={waitedOut} done={{ line: card ? t(SETUP_SET_UP) : plainLine, busy, finished }} /> : null}
+          {fromCreate && firstLook ? <FirstLookCard src={lookShown} name={made.name} progress={lookProgress} onBroken={setBrokenLook} phone={!lookInCard} onOpen={() => onOpenChat(made.conversationId)} /> : null}
+          {stalled && (fromCreate || stalled === 'needs-secrets') ? (
             <SetupStoppedCard stalled={stalled} busy={retrying} onRetry={() => { void retry(); }} onSetSecrets={() => onSetSecrets?.()} />
           ) : null}
           {/* The first session asks for no answer here. From Create, its
@@ -2099,8 +2399,9 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
           {/* In a browser, while Homeroom bot builds it: get the app to hear
               when it is ready (the notification ask). In the Homeroom app
               the same moment is askForPingWhileBotBuilds's modal, and this
-              draws nothing. */}
-          {botBuilds && busy && !stalled && !asked && !checking ? <NotifyAsk moment="app_building" className="mt-4 w-full text-start" /> : null}
+              draws nothing. From Create only: the first session's ask is
+              NotifyLine in MadeStatus. */}
+          {fromCreate && botBuilds && busy && !stalled && !asked && !checking ? <NotifyAsk moment="app_building" className="mt-4 w-full text-start" /> : null}
         </div>
         {/* QUICK QUESTIONS: in place of the invite line and its buttons
             until they are answered, right under the project while the body
@@ -2110,8 +2411,8 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
         ) : checking ? (
           // Run five: in place of the invite line and its buttons while the
           // plan may still have questions, so a tap cannot skip them.
-          <CheckingLine />
-        ) : (
+          <CheckingLine line={fromCreate ? CHECKING_LINE : WAY_ON_CHECKING} />
+        ) : fromCreate ? (
         <>
         <p role="status" data-first-session-hint={sentHow || ''} className="text-center text-[15px] leading-5 text-zinc-500 dark:text-zinc-400">
           {sentHow ? sharedLine(sentHow) : t(INVITE_HINT)}
@@ -2141,8 +2442,38 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, entry = 'first-se
           )}
         </div>
         </>
-        )}
+        ) : wayOn ? (
+        <>
+          {wayOn.status ? (
+            <MadeStatus
+              kind={wayOn.kind}
+              status={wayOn.status}
+              second={wayOn.second}
+              busy={busy}
+              retrying={retrying}
+              onRetry={() => { void retry(); }}
+            />
+          ) : null}
+          {mainButton ? (
+            <Button
+              type="button"
+              data-first-session-continue=""
+              data-way-on={mainButton}
+              onClick={mainPress}
+              disabled={mainButton === 'off'}
+              layout="full"
+              variant="pillAccent"
+              size="pillLg"
+              ink="solidLate"
+              className="mt-[18px] flex items-center justify-center disabled:opacity-60"
+            >
+              {mainLabel}
+            </Button>
+          ) : null}
+        </>
+        ) : null}
       </div>
+      {viewer ? <ImageViewer src={viewer.src} alt={viewer.alt} onClose={() => setViewer(null)} /> : null}
       {/* On <body>, out of this screen's scroller (as Who says yes? and the
           make screen's More sheet are): inside it, on an iPhone, the sheet
           rode the scroller Safari keeps scrollable under its toolbar

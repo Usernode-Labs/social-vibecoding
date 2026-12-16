@@ -122,7 +122,7 @@ const HOP_BY_HOP = new Set([
 ]);
 // Headers only the platform may set on what the app receives. A client that
 // sends one has it discarded before anything else happens.
-const GATE_HEADERS = ['x-usernode-write-proofs', 'x-usernode-identity', 'x-usernode-upstream', 'x-usernode-gate', 'x-usernode-applink', 'x-usernode-cache', 'x-usernode-runtime-sleep', 'x-usernode-asset-version',
+const GATE_HEADERS = ['x-usernode-draft', 'x-usernode-draft-start', 'x-usernode-write-proofs', 'x-usernode-identity', 'x-usernode-upstream', 'x-usernode-gate', 'x-usernode-applink', 'x-usernode-cache', 'x-usernode-runtime-sleep', 'x-usernode-asset-version',
   // A Wasm twin's pass, its runtime and each write's operation ID
   // (runtime/wasm/README.md): only the platform and this gate set them.
   'x-usernode-pass', 'x-usernode-runtime', 'x-usernode-op', 'x-usernode-resend'];
@@ -284,6 +284,15 @@ function sendVersionedPage(upRes, res, status, headers, version) {
 // caches visibility for 10s itself, so this adds no staleness it does not
 // already have. Anything else is always asked.
 const ANON_CACHE_MS = 5000;
+function creatorHost(req) {
+  return /^[a-z0-9-]+--s[0-9]+--d[0-9]+\./i.test(String(req.headers.host || ''));
+}
+
+function verificationHost(req) {
+  return /^DraftProbe /.test(String(req.headers.authorization || ''))
+    && /^[a-z0-9-]+--s[0-9]+--v[0-9]+\./i.test(String(req.headers.host || ''));
+}
+
 function anonymousRead(req) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   if (hasGateCookie(req.headers.cookie)) return false;
@@ -463,7 +472,7 @@ function createGate({
       'x-forwarded-uri': req.url,
       'x-forwarded-proto': String(req.headers['x-forwarded-proto'] || 'https'),
       'x-forwarded-for': forwardedFor(req),
-      'x-usernode-gate': 'kubernetes',
+      'x-usernode-gate': creatorHost(req) ? 'draft-v1' : 'kubernetes',
     });
     return new Promise((resolve, reject) => {
       const ask = transport.request({
@@ -499,6 +508,15 @@ function createGate({
   // the platform whatever is kept (a new-framework app's release may have
   // moved since: see serveFile).
   async function decide(req, { fresh = false } = {}) {
+    if (creatorHost(req)) {
+      const decision = await askFresh(req);
+      // A mixed deployment must never fall through to ordinary staging.
+      if (decision.headers['x-usernode-draft'] !== '1') {
+        return { decision: { status: 404, headers: { 'cache-control': 'no-store' }, body: '' }, cached: false };
+      }
+      return { decision, cached: false };
+    }
+    if (verificationHost(req)) return { decision: await askFresh(req), cached: false };
     const cacheable = anonymousRead(req);
     const host = String(req.headers.host || '').toLowerCase();
     const kind = framework2.kindOf(req.url);
@@ -677,6 +695,9 @@ function createGate({
       return relayRefusal(res, decision);
     }
     if (req.aborted || res.destroyed) return;
+    if (creatorHost(req) && decision.headers['x-usernode-draft-start'] === '1') {
+      return relayRefusal(res, decision);
+    }
     if (isNewFramework(decision)) return routeNewApp(req, res, decided);
 
     const upstream = String(decision.headers['x-usernode-upstream'] || '');
@@ -885,6 +906,12 @@ function createGate({
   // What a robot is told about an answer: an app host's rule for a file, and
   // never a page for an API answer.
   function withRobots(req, headers, api) {
+    if (creatorHost(req)) {
+      headers['cache-control'] = 'private, no-store';
+      headers['referrer-policy'] = 'no-referrer';
+      headers['content-security-policy'] = [headers['content-security-policy'], "worker-src 'none'"].filter(Boolean).join(', ');
+    }
+    if (verificationHost(req)) headers['cache-control'] = 'no-store';
     const rule = searchRobots.appHostRobots({ host: req.headers.host, url: req.url }) || (api ? 'noindex' : null);
     if (rule) headers['x-robots-tag'] = searchRobots.withRobots(headers['x-robots-tag'], rule);
     return headers;
@@ -1137,6 +1164,37 @@ function createGate({
   // connection of its own (`agent: false`), never from the shared pool,
   // whose sockets every other request waits on. Not sent twice: the SDK
   // opens it again, and reads its lists again when it does.
+  // Reauthorize before forwarding each batch, including the first. An idle
+  // stream also has to close after logout even if there are no more events.
+  async function streamDraft(req, res, source, initial) {
+    const allowed = async () => {
+      const next = await askOnce(req);
+      return next.status === 200 && next.headers['x-usernode-draft'] === '1'
+        && next.headers['x-usernode-kind'] === 'live'
+        && next.headers['x-usernode-release'] === initial.headers['x-usernode-release'];
+    };
+    let checking = false;
+    const timer = setInterval(async () => {
+      if (checking) return;
+      checking = true;
+      try { if (!await allowed()) res.destroy(); } catch { res.destroy(); }
+      finally { checking = false; }
+    }, 5000);
+    res.once('close', () => { clearInterval(timer); source.destroy(); });
+    try {
+      for await (const chunk of source) {
+        if (!await allowed() || res.destroyed) return res.destroy();
+        if (!res.write(chunk)) await new Promise(resolve => {
+          const done = () => { res.off('drain', done); res.off('close', done); resolve(); };
+          res.once('drain', done);
+          res.once('close', done);
+        });
+      }
+      res.end();
+    } catch { res.destroy(); }
+    finally { clearInterval(timer); }
+  }
+
   function proxyLive(req, res, decision, upstream) {
     if (req.method !== 'GET') return sendText(res, 405, 'Method Not Allowed', { allow: 'GET' });
     const target = upstreamTarget(upstream);
@@ -1147,7 +1205,9 @@ function createGate({
       clearTimeout(connectTimer);
       clearTimeout(answerTimer);
       res.writeHead(upRes.statusCode || 502, withRobots(req, cleanHeaders(upRes.headers), true));
-      upRes.pipe(res);
+      if (creatorHost(req)) {
+        void streamDraft(req, res, upRes, decision);
+      } else upRes.pipe(res);
     });
     let connected = false;
     proxied.on('socket', (socket) => {

@@ -4140,20 +4140,28 @@
     "description": "Toast shown after \"Re-run checks\" is pressed while a run of the same commit's checks has not finished yet."
   },
   "governance.apply.closingIssue": {
-    "text": "Closing issue…",
-    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request (issue) is being closed. Keep the ellipsis."
+    "text": "Closing the request…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request is being closed. Keep the ellipsis."
   },
   "governance.apply.closingIssueSlow": {
-    "text": "Closing issue, still working, GitHub may be slow…",
-    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request (issue) is being closed. Shown once it has taken more than a few seconds. \"GitHub\" is the service's name. Keep the ellipsis."
+    "text": "Closing the request, still working…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request is being closed. Shown once it has taken more than a few seconds, on a project whose requests are not kept on GitHub. Keep the ellipsis."
+  },
+  "governance.apply.closingIssueSlowGithub": {
+    "text": "Closing the request, still working, GitHub may be slow…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request is being closed, here and on GitHub. Shown once it has taken more than a few seconds, on a project whose requests are GitHub issues. \"GitHub\" is the service's name. Keep the ellipsis."
   },
   "governance.apply.reopeningIssue": {
-    "text": "Reopening the issue…",
-    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on reopening a request, not on code) once the vote has passed and the decision is being carried out: the request (issue) is being reopened. Keep the ellipsis."
+    "text": "Reopening the request…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on reopening a request, not on code) once the vote has passed and the decision is being carried out: the request is being reopened. Keep the ellipsis."
   },
   "governance.apply.reopeningIssueSlow": {
-    "text": "Reopening the issue, still working, GitHub may be slow…",
-    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on reopening a request, not on code) once the vote has passed and the decision is being carried out: the request (issue) is being reopened. Shown once it has taken more than a few seconds. \"GitHub\" is the service's name. Keep the ellipsis."
+    "text": "Reopening the request, still working…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on reopening a request, not on code) once the vote has passed and the decision is being carried out: the request is being reopened. Shown once it has taken more than a few seconds, on a project whose requests are not kept on GitHub. Keep the ellipsis."
+  },
+  "governance.apply.reopeningIssueSlowGithub": {
+    "text": "Reopening the request, still working, GitHub may be slow…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on reopening a request, not on code) once the vote has passed and the decision is being carried out: the request is being reopened, here and on GitHub. Shown once it has taken more than a few seconds, on a project whose requests are GitHub issues. \"GitHub\" is the service's name. Keep the ellipsis."
   },
   "governance.apply.envVar": {
     "text": "Applying env-var change…",
@@ -4196,12 +4204,16 @@
     "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the decision is being applied; used when the kind of proposal is not known. Shown once it has taken more than a few seconds. \"GitHub\" is the service's name. Keep the ellipsis."
   },
   "governance.apply.closingIssueNumber": {
-    "text": "Closing issue #{{number}}…",
-    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request (issue) with number {{number}} is being closed. Keep the ellipsis."
+    "text": "Closing request #{{number}}…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request with number {{number}} is being closed. Keep the ellipsis."
   },
   "governance.apply.closingIssueNumberSlow": {
-    "text": "Closing issue #{{number}}, still working, GitHub may be slow…",
-    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request (issue) with number {{number}} is being closed. Shown once it has taken more than a few seconds. \"GitHub\" is the service's name. Keep the ellipsis."
+    "text": "Closing request #{{number}}, still working…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request with number {{number}} is being closed. Shown once it has taken more than a few seconds, on a project whose requests are not kept on GitHub. Keep the ellipsis."
+  },
+  "governance.apply.closingIssueNumberSlowGithub": {
+    "text": "Closing request #{{number}}, still working, GitHub may be slow…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the request with number {{number}} is being closed, here and on GitHub. Shown once it has taken more than a few seconds, on a project whose requests are GitHub issues. \"GitHub\" is the service's name. Keep the ellipsis."
   },
   "governance.failed.closeLabel": {
     "text": "Close didn't complete. Try voting again",
@@ -4235,9 +4247,21 @@
     "text": "Still working. GitHub can be slow to accept the close; nothing is lost while this runs.",
     "description": "Tooltip of the status chip on a governance proposal's card (a vote on a setting or on closing a request) once carrying out the decision has taken more than a few seconds. \"the close\" is a noun: closing the request. \"GitHub\" is the service's name."
   },
+  "governance.slow.requestTitle": {
+    "text": "Still working. Nothing is lost while this runs.",
+    "description": "Tooltip of the status chip on a vote to close or reopen a request, once carrying out the decision has taken more than a few seconds, on a project whose requests are not kept on GitHub."
+  },
+  "governance.slow.requestTitleGithub": {
+    "text": "Still working. GitHub can be slow to take the change; nothing is lost while this runs.",
+    "description": "Tooltip of the status chip on a vote to close or reopen a request, once carrying out the decision has taken more than a few seconds, on a project whose requests are GitHub issues. \"GitHub\" is the service's name; \"the change\" is closing or reopening the request."
+  },
   "governance.applying.closeTitle": {
-    "text": "The vote passed. The issue is being closed here and on GitHub.",
-    "description": "Tooltip of the \"Closing issue…\" chip on a governance proposal's card (a vote on a setting or on closing a request). \"here\" is Homeroom; \"GitHub\" is the service's name."
+    "text": "The vote passed. The request is being closed.",
+    "description": "Tooltip of the \"Closing the request…\" chip on a governance proposal's card (a vote on closing a request), on a project whose requests are not kept on GitHub."
+  },
+  "governance.applying.closeTitleGithub": {
+    "text": "The vote passed. The request is being closed here and on GitHub.",
+    "description": "Tooltip of the \"Closing the request…\" chip on a governance proposal's card (a vote on closing a request), on a project whose requests are GitHub issues. \"here\" is Homeroom; \"GitHub\" is the service's name."
   },
   "governance.applying.title": {
     "text": "The vote passed. This change is being applied.",
@@ -4260,11 +4284,11 @@
     "description": "Title of a governance proposal's card that asks the group to rename the app. {{name}} is the proposed new name."
   },
   "governance.title.closeIssue": {
-    "text": "Close issue #{{number}}: \"{{title}}\"",
+    "text": "Close request #{{number}}: \"{{title}}\"",
     "description": "Title of a governance proposal's card that asks the group to close a request. \"Close\" is a verb. {{number}} is the request's number (or \"?\" when unknown) and {{title}} its title."
   },
   "governance.title.reopenIssue": {
-    "text": "Reopen issue #{{number}}: \"{{title}}\"",
+    "text": "Reopen request #{{number}}: \"{{title}}\"",
     "description": "Title of a governance proposal's card that asks the group to reopen a closed request. \"Reopen\" is a verb. {{number}} is the request's number (or \"?\" when unknown) and {{title}} its title."
   },
   "governance.meta.kind": {
@@ -4664,11 +4688,11 @@
     "description": "Toast shown when undoing a merged change failed. \"Undo\" is a noun here. {{error}} is the error's own message."
   },
   "governance.adminApply.closeTitleNumber": {
-    "text": "Close issue #{{number}} now?",
+    "text": "Close request #{{number}} now?",
     "description": "Title of the dialog an admin sees before carrying out a governance proposal at once, without waiting for the vote; the proposal is to close a request. \"Close\" is a verb. {{number}} is the request's number."
   },
   "governance.adminApply.closeTitle": {
-    "text": "Close issue now?",
+    "text": "Close request now?",
     "description": "Title of the dialog an admin sees before carrying out a governance proposal at once, without waiting for the vote; the proposal is to close a request whose number is not known. \"Close\" is a verb."
   },
   "governance.adminApply.campaignTitle": {
@@ -4684,8 +4708,12 @@
     "description": "Title of the dialog an admin sees before carrying out a governance proposal at once, without waiting for the vote; the proposal changes one of the app's environment variables (\"env-var\")."
   },
   "governance.adminApply.closeMessage": {
-    "text": "This bypasses the active-user vote majority and closes the issue right now, here and on GitHub.\n\nUse only when you're confident the change should ship. The override is announced in group chat with your username.",
-    "description": "Body of the dialog an admin sees before carrying out a governance proposal at once, without waiting for the vote, two paragraphs (keep the blank line); the proposal is to close a request. \"here\" is Homeroom; \"GitHub\" is the service's name; \"should ship\" means should take effect."
+    "text": "This bypasses the active-user vote majority and closes the request right now.\n\nUse only when you're confident the change should ship. The override is announced in group chat with your username.",
+    "description": "Body of the dialog an admin sees before carrying out a governance proposal at once, without waiting for the vote, two paragraphs (keep the blank line); the proposal is to close a request, on a project whose requests are not kept on GitHub. \"should ship\" means should take effect."
+  },
+  "governance.adminApply.closeMessageGithub": {
+    "text": "This bypasses the active-user vote majority and closes the request right now, here and on GitHub.\n\nUse only when you're confident the change should ship. The override is announced in group chat with your username.",
+    "description": "Body of the dialog an admin sees before carrying out a governance proposal at once, without waiting for the vote, two paragraphs (keep the blank line); the proposal is to close a request, on a project whose requests are GitHub issues. \"here\" is Homeroom; \"GitHub\" is the service's name; \"should ship\" means should take effect."
   },
   "governance.adminApply.campaignMessage": {
     "text": "This bypasses the platform vote and starts the campaign right now: an AI will open one maintenance PR per app across the fleet.\n\nUse only when you're confident the change should ship. The override is announced in group chat with your username.",
@@ -5012,11 +5040,11 @@
     "description": "Tooltip of the card of a merged change in the Workshop's completed list; pressing the card opens the change's page. \"Open\" is a verb."
   },
   "governance.done.title": {
-    "text": "Close issue #{{number}}: \"{{title}}\"",
+    "text": "Close request #{{number}}: \"{{title}}\"",
     "description": "Title of the card, in the Workshop's completed list, of a governance proposal that closed a request. \"Close\" is a verb. {{number}} is the request's number and {{title}} its title."
   },
   "governance.done.fallbackTitle": {
-    "text": "Close issue",
+    "text": "Close request",
     "description": "Title of the card, in the Workshop's completed list, of a governance proposal that closed a request when neither the request's number nor a title is known. \"Close\" is a verb."
   },
   "governance.done.closedByAdmin": {
@@ -5036,8 +5064,8 @@
     "description": "Item on the small line of the card, in the Workshop's completed list, of a governance proposal that closed a request: the group's vote closed the request. {{when}} is a relative time such as \"3d ago\". Lower case, it follows other items."
   },
   "governance.done.kind": {
-    "text": "Issue close",
-    "description": "First item on the small line of the card, in the Workshop's completed list, of a governance proposal that closed a request: says what kind of thing the card is, the closing of a request. \"close\" is a noun."
+    "text": "Vote to close",
+    "description": "First item on the small line of the card, in the Workshop's completed list, of a governance proposal that closed a request: says what kind of thing the card is, the vote that closed a request."
   },
   "governance.done.openTitle": {
     "text": "Open this proposal's discussion",
@@ -7648,8 +7676,8 @@
     "description": "Brief notice when the viewer pressed Undo after voting on a proposal and the request could not reach the server; their vote still stands."
   },
   "vote.toast.issueClosed": {
-    "text": "Issue #{{number}} closed by group vote.",
-    "description": "Brief notice after the viewer's vote decided a proposal to close a request: the request (issue) is now closed. {{number}} is its number, or \"?\" when unknown."
+    "text": "Request #{{number}} closed by group vote.",
+    "description": "Brief notice after the viewer's vote decided a proposal to close a request: the request is now closed. {{number}} is its number, or \"?\" when unknown."
   },
   "vote.toast.illustrationChanged": {
     "text": "Featured illustration changed by group vote.",
@@ -7660,7 +7688,7 @@
     "description": "Brief notice after the viewer's vote decided a proposal to remove the project's featured illustration."
   },
   "vote.toast.issueAlreadyClosed": {
-    "text": "Issue #{{number}} was already closed. The proposal was resolved automatically.",
+    "text": "Request #{{number}} was already closed. The proposal was resolved automatically.",
     "description": "Brief notice after voting on a proposal to close a request that turned out to be closed already. {{number}} is the request's number, or \"?\" when unknown."
   },
   "vote.toast.awaitingAdmin": {
@@ -7930,6 +7958,10 @@
   "bridge.network": {
     "text": "Network error talking to the platform.",
     "description": "Error handed back to an embedded app, which may show it to its user, when a request for the app's stored files or for the member directory could not reach Homeroom's server. \"The platform\" is Homeroom."
+  },
+  "bridge.reportUnavailable": {
+    "text": "This post cannot be reported here right now.",
+    "description": "Error handed back to an embedded app, which may show it to its user, when the person pressed Report on a post inside the app and Homeroom could not open its report form: they are signed out, a form is already open, or the app is a preview."
   },
   "bridge.directoryLookupFailed": {
     "text": "Directory lookup failed. Try again in a moment.",

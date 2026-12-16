@@ -40,6 +40,12 @@ const CONTROLLED_REPLY_LABEL = "Controlled test: the declared request's answer i
 const CONTROLLED_REPLY_METHODS = Object.freeze(['GET', 'POST']);
 const MAX_REPLY_BYTES = 16 * 1024;
 const LOCATOR_KINDS = Object.freeze(['testId', 'role', 'label', 'placeholder', 'text', 'css']);
+// A fixed shot (#7795): the address that opens the state, at most this many
+// structured actions, and one element to shoot. Read by the shots' first pass
+// (worker/shots-replay.js), which shoots it with no model.
+const MAX_SHOT_ACTIONS = 5;
+const SHOT_ACTION_KINDS = Object.freeze(['click', 'fill', 'press', 'scroll']);
+const SHOT_KEY_RE = /^(?:(?:Control|Shift|Alt|Meta)\+){0,3}[A-Za-z0-9]{1,16}$/;
 
 const ID_RE = /^[a-z0-9](?:[a-z0-9_-]{0,94}[a-z0-9])?$/;
 const VIEWPORT_RE = /^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])?$/;
@@ -193,6 +199,85 @@ const locatorSchema = z.union([
     .refine(({ value }) => !/^\s*(?:html|body|\*)\s*$/i.test(value), 'Unbounded root selectors are not allowed'),
 ]);
 
+// A CSS selector the author wrote: an id, a [data-*] attribute or any other
+// selector that matches one element. Whether it matches exactly one is
+// checked on the page; here only its shape is.
+const selectorSchema = textField(MAX_LOCATOR_VALUE)
+  .refine((value) => !/^\s*(?:html|body|\*|:root)\s*$/i.test(value), 'Unbounded root selectors are not allowed');
+
+function plainRecord(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function stringIssue(value, max, label) {
+  if (typeof value !== 'string' || !value.length) return `${label} must be a non-empty string`;
+  if (value.length > max) return `${label} must be at most ${max} characters`;
+  if (!singleLine(value)) return `${label} must be a trimmed single line without control characters`;
+  return null;
+}
+
+// One action of a fixed shot, as a fixed shape: { click: { role, name } },
+// { click: { selector } }, { fill: { selector, text } }, { press: key } or
+// { scroll: { selector } }. Returns its normal form or an error message.
+function shotAction(raw) {
+  if (!plainRecord(raw)) return { error: `Each action is an object with one of: ${SHOT_ACTION_KINDS.join(', ')}` };
+  const keys = Object.keys(raw);
+  if (keys.length !== 1 || !SHOT_ACTION_KINDS.includes(keys[0])) {
+    return { error: `Each action has exactly one of: ${SHOT_ACTION_KINDS.join(', ')}` };
+  }
+  const kind = keys[0];
+  const value = raw[kind];
+  const selector = (v, label) => {
+    const issue = stringIssue(v, MAX_LOCATOR_VALUE, label);
+    if (issue) return issue;
+    return /^\s*(?:html|body|\*|:root)\s*$/i.test(v) ? 'Unbounded root selectors are not allowed' : null;
+  };
+  if (kind === 'press') {
+    if (typeof value !== 'string' || !SHOT_KEY_RE.test(value)) return { error: 'press names one key, e.g. "Enter", "Escape" or "Control+K"' };
+    return { value: { press: value } };
+  }
+  if (!plainRecord(value)) return { error: `${kind} takes an object` };
+  const fields = Object.keys(value).sort().join(',');
+  if (kind === 'click') {
+    if (fields === 'name,role') {
+      const issue = stringIssue(value.role, 64, 'click.role') || stringIssue(value.name, MAX_LOCATOR_VALUE, 'click.name');
+      return issue ? { error: issue } : { value: { click: { role: value.role, name: value.name } } };
+    }
+    if (fields === 'selector') {
+      const issue = selector(value.selector, 'click.selector');
+      return issue ? { error: issue } : { value: { click: { selector: value.selector } } };
+    }
+    return { error: 'click takes { role, name } or { selector }' };
+  }
+  if (kind === 'fill') {
+    if (fields !== 'selector,text') return { error: 'fill takes { selector, text }' };
+    const issue = selector(value.selector, 'fill.selector') || stringIssue(value.text, 500, 'fill.text');
+    if (issue) return { error: issue };
+    if (credentialLike(value.text)) return { error: 'fill.text must not contain credentials, tokens, or non-fixture email addresses' };
+    return { value: { fill: { selector: value.selector, text: value.text } } };
+  }
+  if (fields !== 'selector') return { error: 'scroll takes { selector }' };
+  const issue = selector(value.selector, 'scroll.selector');
+  return issue ? { error: issue } : { value: { scroll: { selector: value.selector } } };
+}
+
+const shotActionSchema = z.unknown().transform((raw, ctx) => {
+  const action = shotAction(raw);
+  if (action.error) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: action.error });
+    return z.NEVER;
+  }
+  return action.value;
+});
+
+// Where a change is shot with no model: the path that opens it (same
+// origin, like startPath), the actions after it, and the one element shot.
+const shotSchema = z.object({
+  path: relativePathSchema,
+  target: selectorSchema,
+  actions: boundedArray(shotActionSchema, MAX_SHOT_ACTIONS).optional(),
+}).strict();
+
 const viewportSchema = z.object({
   name: z.string().min(1).max(32).regex(VIEWPORT_RE),
   width: z.number().int().min(320).max(1920),
@@ -215,6 +300,10 @@ const intentSchema = z.object({
   // answers it with this fixed reply on both builds, so the state it brings
   // can be shot without either copy holding a model key.
   controlledReply: controlledReplySchema.optional(),
+  // #7795: a fixed address, structured actions and one target element. A
+  // change that carries it is shot by the first pass with no model; the
+  // steps above stay, for people and for the model when that pass cannot.
+  shot: shotSchema.optional(),
   // Optional shot-list hints from the author, who already reached this
   // state while building it. They steer the hosted capture agent straight to
   // the screen instead of rediscovering it from the diff; nothing here is
@@ -281,6 +370,15 @@ const semanticIntentSchema = z.object({
     }
   });
 });
+
+// Whether a declared change can be shot without changing anything on either
+// copy: it has a fixed shot with no fill, and no setup or controlled request.
+function readOnlyShot(story) {
+  const intent = story?.intent || {};
+  if (!intent.shot || intent.controlledFailurePath || intent.controlledReply || intent.hints?.setup) return false;
+  if (intent.animation === 'motion') return false;
+  return !(intent.shot.actions || []).some((action) => action && action.fill);
+}
 
 function normalizeZodIssues(error) {
   // Zod includes submitted field names in some messages; diagnostics keep
@@ -392,6 +490,10 @@ module.exports = {
   MAX_REPLY_BYTES,
   replyBodyText,
   LOCATOR_KINDS,
+  MAX_SHOT_ACTIONS,
+  SHOT_ACTION_KINDS,
+  shotAction,
+  readOnlyShot,
   VisibleChangesValidationError,
   validRelativePath,
   validControlledFailurePath,

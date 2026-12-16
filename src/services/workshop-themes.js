@@ -76,6 +76,8 @@ const limits = require('./limits');
 const llm = require('./llm');
 const log = require('./logger');
 const repoRef = require('./repo-ref');
+const voteTitles = require('./vote-title');
+const { voteTitleText } = voteTitles;
 
 // Caps keep the prompt bounded on a huge app. The issue cap is
 // github.fetchPublicIssues' own ceiling: the snapshot is the board, not a
@@ -290,7 +292,7 @@ async function buildThemeInput(pool, app) {
       state: 'review',
       title: clip(
         r.kind === 'rename' && r.payload && r.payload.newName
-          ? `Rename to ${r.payload.newName}` : r.title,
+          ? `Rename to ${r.payload.newName}` : voteTitleText(r.kind, r.payload, r.title),
         TITLE_MAX
       ),
       by: r.created_by_username || null,
@@ -1356,7 +1358,9 @@ async function fetchDigestHistory(pool, appId, { now = Date.now(), createdAt = n
         WHERE cs.app_id = $1 AND cs.status = 'merged'
           AND COALESCE(cs.merged_at, cs.created_at) < $2::timestamptz
        UNION ALL
-       SELECT i.created_at AS t, i.title, NULL::int AS pr
+       -- 15 Dec 2026: a vote to close a request is named from its data, in
+       -- English, whatever words its stored title was filed in.
+       SELECT i.created_at AS t, ${voteTitles.VOTE_TITLE_TEXT_SQL} AS title, NULL::int AS pr
          FROM issues i
         WHERE i.app_id = $1 AND i.kind = 'close_issue' AND i.status = 'closed'
           AND i.payload ? 'appliedAt'

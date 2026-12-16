@@ -84,6 +84,8 @@ function writeTableTypes(root) {
 }
 
 async function frontend(root, { server = null, appName = null } = {}) {
+  const observer = process.env.HOMEROOM_VITE_OBSERVER;
+  if (observer) delete process.env.HOMEROOM_VITE_OBSERVER;
   await prepare(root);
   writeTableTypes(root);
   const requireFrom = createRequire(path.join(root, 'package.json'));
@@ -136,7 +138,7 @@ async function frontend(root, { server = null, appName = null } = {}) {
     build: { outDir: path.join(root, '.homeroom/dist'), emptyOutDir: true },
   };
   if (!server) {
-    await vite.build(config);
+    await require('./vite-evidence').build(root, appName, () => vite.build(config), observer);
     return;
   }
   config.server = {

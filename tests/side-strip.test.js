@@ -827,7 +827,7 @@ test('the strip controls are rendered from the header\'s own back slot', () => {
   assert.match(strip, /<DrawerBack \/>/);
   const header = read('frontend/src/features/header/platform-header.tsx');
   assert.match(header, /export function useBackSlot\(fromDocument = true\)/);
-  assert.match(header, /const \{ mode, href: resolvedBackHref, paneBack, bootLabel \} = useBackSlot\(\);/);
+  assert.match(header, /const \{ mode, href: resolvedBackHref, bootLabel \} = useBackSlot\(\);/);
   assert.match(read('frontend/src/Shell.tsx'), /<Island name="StripBack"><StripBack \/><\/Island>/);
 });
 

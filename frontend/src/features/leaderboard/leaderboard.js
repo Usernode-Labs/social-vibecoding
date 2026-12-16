@@ -105,6 +105,12 @@ const Leaderboard = {
   _topoMounted: false,
   _challengesMounted: false,
   _eventBarMounted: false,
+  // #7803: how often an open screen re-checks the standings when the live
+  // connection is unavailable. The live `standings_update` is the fast
+  // path; this only covers a dropped socket.
+  STANDINGS_RECHECK_MS: 20000,
+  _standingsTimer: null,
+  _standingsApplying: false,
   sub: 'prs',           // 'prs' | 'users' | 'history'
   window: 'all',         // 'all' | 'week'
   // (#60) Profile drill-in from the Top-users tab. Non-null = the
@@ -129,6 +135,7 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    Leaderboard._startStandingsRecheck();
     if (Leaderboard.section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -142,6 +149,7 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopStandingsRecheck();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -274,6 +282,50 @@ const Leaderboard = {
         console.error('[leaderboard] section listener failed', err);
       }
     }
+  },
+
+  // A standings rebuild finished (#7803): re-read the pane on screen in
+  // place. The message carries no numbers, so every open screen asks its own
+  // reads again. A second message while one is running is dropped; the read
+  // already in flight will show the rebuild it landed after.
+  applyStandingsUpdate() {
+    if (!Leaderboard._open || Leaderboard._standingsApplying) return;
+    if (Leaderboard.section === 'topochain') {
+      if (!window.TopochainLeaderboard?.loadLeaderboard) return;
+      Leaderboard._standingsApplying = true;
+      Promise.resolve(window.TopochainLeaderboard.loadLeaderboard({ quiet: true }))
+        .catch(() => {})
+        .finally(() => { Leaderboard._standingsApplying = false; });
+      return;
+    }
+    if (Leaderboard.section !== 'challenges' && Leaderboard.section !== 'challenge-history') return;
+    const reads = [];
+    if (window.MyStanding?.load) reads.push(window.MyStanding.load({ quiet: true }));
+    if (window.TopochainChallenges?.loadChallenges) {
+      reads.push(window.TopochainChallenges.loadChallenges({ fresh: true }));
+    }
+    if (!reads.length) return;
+    Leaderboard._standingsApplying = true;
+    Promise.allSettled(reads).finally(() => { Leaderboard._standingsApplying = false; });
+  },
+
+  // The live message is the fast path. While the socket is down, an open
+  // screen asks again on a slow beat so the numbers still catch up, and
+  // never while the browser tab is hidden.
+  _startStandingsRecheck() {
+    Leaderboard._stopStandingsRecheck();
+    if (typeof setInterval !== 'function') return;
+    Leaderboard._standingsTimer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      if (window.App?.eventsWs?.readyState === 1) return;
+      Leaderboard.applyStandingsUpdate();
+    }, Leaderboard.STANDINGS_RECHECK_MS);
+  },
+
+  _stopStandingsRecheck() {
+    if (Leaderboard._standingsTimer == null) return;
+    if (typeof clearInterval === 'function') clearInterval(Leaderboard._standingsTimer);
+    Leaderboard._standingsTimer = null;
   },
 
   // Re-fetch every cached pane (or just the active one) and re-render.
@@ -807,7 +859,10 @@ const Leaderboard = {
         metaBits.push({ kind: 'italic', text: PlatformI18n.t('leaderboard:kudos.history.currentVote') });
       } else if (it.type === 'proposal_vote') {
         marker = { kind: 'proposal_vote', up: it.vote === 'up' };
-        title = it.issue?.title || PlatformI18n.t('leaderboard:kudos.history.request', { number: it.issue?.number ?? '?' });
+        // A vote to close or reopen a request is named from its data, as
+        // lib/vote-title.ts names it (this file takes no import).
+        title = Leaderboard._voteTitle(it.issue)
+          || PlatformI18n.t('leaderboard:kudos.history.request', { number: it.issue?.number ?? '?' });
         if (it.issue?.kind && it.issue.kind !== 'general') {
           metaBits.push({ kind: 'badge', tone: 'sky', text: Leaderboard._kindLabel(it.issue.kind) });
         }
@@ -838,6 +893,22 @@ const Leaderboard = {
     featured_illustration: 'leaderboard:kudos.history.kind.featuredIllustration',
     thread_move: 'leaderboard:kudos.history.kind.threadMove',
   }),
+
+  // 15 Dec 2026: a vote to close or reopen a request, by the request's number
+  // and title from the vote's data (the server's services/vote-title.js
+  // `voteTitle` facts); any other row, or one without them, by its title.
+  _voteTitle(issue) {
+    if (!issue || !issue.title) return null;
+    const f = issue.voteTitle && typeof issue.voteTitle === 'object' ? issue.voteTitle : null;
+    const number = f ? Number(f.number) : 0;
+    const title = f && typeof f.title === 'string' ? f.title.trim() : '';
+    if (!f || (f.kind !== 'close' && f.kind !== 'reopen') || !Number.isInteger(number) || number <= 0 || !title) {
+      return issue.title;
+    }
+    return f.kind === 'close'
+      ? PlatformI18n.t('changes:governance.title.closeIssue', { number, title })
+      : PlatformI18n.t('changes:governance.title.reopenIssue', { number, title });
+  },
 
   _kindLabel(kind) {
     const key = String(kind || '');

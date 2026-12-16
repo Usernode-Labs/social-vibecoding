@@ -2663,6 +2663,71 @@ async function applyTwinIngress(config, { app, sessionId, name, hostname }) {
     appIngressManifest({ name, namespace, hostname, resourceLabels, cfg, assetBackend: true, gateBackend: APP_GATE_NAME }));
 }
 
+// One object per immutable checkpoint. Neither the staging inventory nor a
+// gate-mode reconciliation may adopt it as a regular preview.
+const DRAFT_MANAGER = 'social-vibecoding-first-build-draft';
+
+function draftIngressIdentity(appId, sessionId, release) {
+  if (![appId, sessionId, release].every(n => Number.isSafeInteger(n) && n > 0)) throw new Error('Invalid draft route');
+  return {
+    name: `sv-checkpoint-${appId}-s${sessionId}-r${release}`,
+    labels: { ...labels({ appId, sessionId, environment: 'draft' }),
+      'app.kubernetes.io/managed-by': DRAFT_MANAGER, 'social.usernode.io/release': String(release) },
+  };
+}
+
+function ownsDraft(metadata, identity) {
+  return metadata?.name === identity.name && Object.entries(identity.labels).every(([k, v]) => metadata.labels?.[k] === v);
+}
+
+async function ensureDraftIngress(config, { appId, sessionId, release }, hosts) {
+  if (appGateMode(config) !== 'on') throw new Error('Draft requires app gate');
+  const cfg = config.kubernetes;
+  const namespace = cfg.appNamespace;
+  const identity = draftIngressIdentity(appId, sessionId, release);
+  const { name } = identity;
+  const { networking } = getClients();
+  const body = appIngressManifest({ name, namespace, hostname: hosts[0], resourceLabels: identity.labels,
+    cfg, assetBackend: true, gateBackend: APP_GATE_NAME });
+  body.spec.rules.push({ ...body.spec.rules[0], host: hosts[1] });
+  body.spec.tls[0].hosts = hosts;
+  let existing;
+  try { existing = await networking.readNamespacedIngress({ name, namespace }); }
+  catch (err) { if (!isNotFound(err)) throw err; }
+  if (!existing) return networking.createNamespacedIngress({ namespace, body });
+  if (!ownsDraft(existing.metadata, identity) || existing.metadata.deletionTimestamp) throw new Error('Draft route conflict');
+  body.metadata.resourceVersion = existing.metadata.resourceVersion;
+  return networking.replaceNamespacedIngress({ namespace, name, body });
+}
+
+// Inventory before consulting the database. Even if the process dies after
+// creation or a write lands after retirement, the next pass can reclaim it.
+async function sweepDraftIngresses(config, active) {
+  const namespace = config.kubernetes.appNamespace;
+  const { networking } = getClients();
+  let failed = false;
+  let next;
+  do {
+    const page = await networking.listNamespacedIngress({ namespace, limit: 100, _continue: next,
+      labelSelector: 'app.kubernetes.io/managed-by=' + DRAFT_MANAGER });
+    for (const { metadata } of page.items) {
+      const { name, uid, resourceVersion } = metadata;
+      const match = /^sv-checkpoint-([1-9]\d*)-s([1-9]\d*)-r([1-9]\d*)$/.exec(name);
+      if (!match || !uid || !resourceVersion) continue;
+      const [app, session, release] = match.slice(1).map(Number);
+      if (![app, session, release].every(n => n <= 2147483647)
+          || !ownsDraft(metadata, draftIngressIdentity(app, session, release))) continue;
+      if (await active(app, session, release)) continue;
+      try {
+        await deleteIfPresent(networking, 'deleteNamespacedIngress', name, namespace,
+          { body: { preconditions: { uid, resourceVersion } } });
+      } catch { failed = true; } // Re-inventory next pass, without blocking other retirements.
+    }
+    next = page.metadata?.continue;
+  } while (next);
+  if (failed) throw new Error('Draft ingress cleanup incomplete');
+}
+
 async function applyFramework2ProductionIngress(config, app) {
   if (appGateMode(config) !== 'on') throw new Error('A framework 2 app requires APP_GATE=on');
   const cfg = config.kubernetes;
@@ -5370,6 +5435,7 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 module.exports = {
   ensureAppModules, appModulesSecret, appModulesVolume, APP_MODULES_NAME, APP_MODULES_MOUNT,
   ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyFramework2ProductionIngress, applyTwinIngress, deleteTwinIngress,
+  ensureDraftIngress, sweepDraftIngresses,
   wasmProductionRunnerImage, applyWasmProductionRunner, startWasmCheckRunner, deleteWasmCheckRunners, WASM_CHECK_NAME,
   _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmTablesManifest, wasmServiceManifests, wasmIdentityKeys, wasmCheckRunnerManifest },
   _resetWasmBackendsForTest: () => { wasmBackends = null; wasmBackendsRetryAfter = 0; wasmProductionPool = null; wasmProductionRetryAfter = 0; },

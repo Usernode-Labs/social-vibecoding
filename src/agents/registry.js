@@ -56,12 +56,36 @@ const BACKENDS = {
 // do measurably better in one than the other, so the platform picks it per
 // model from config.openrouterModelHarnesses; a model nobody listed keeps
 // Codex, which is what every OpenRouter turn ran before this existed.
-const OPENROUTER_HARNESSES = Object.freeze(['codex', 'claude']);
+//
+// Two more run only where a bot configuration's recipe names them for a
+// stage (bot-configs.js recipe.harness), so the benchmark can compare CLIs
+// on one model: `pi` (the pi coding agent) and `dsh` (DeepSeek's own
+// harness). Neither is anybody's default and the per-model map below cannot
+// name one. Both run under the Codex runner's contract: the same script
+// (run-codex-agent.sh, AGENT_HARNESS), the same journal events, written by
+// worker/harness-openrouter-request.js, and the same narrow credentials.
+const OPENROUTER_HARNESSES = Object.freeze(['codex', 'claude', 'pi', 'dsh']);
+const RECIPE_ONLY_HARNESSES = Object.freeze(['pi', 'dsh']);
+const HARNESS_LABELS = Object.freeze({
+  codex: 'Codex', claude: 'Claude Code', pi: 'pi', dsh: 'DeepSeek Harness',
+});
 const DEFAULT_OPENROUTER_HARNESS = 'codex';
 const OPENROUTER_CLAUDE_RUNNER = '/usr/local/bin/run-cc.sh';
 
 function isOpenRouterHarness(h) {
   return typeof h === 'string' && OPENROUTER_HARNESSES.includes(h);
+}
+
+/** Whether `h` is one the per-model map may name: every harness a recipe alone cannot. Pure. */
+function isMappableHarness(h) {
+  return isOpenRouterHarness(h) && !RECIPE_ONLY_HARNESSES.includes(h);
+}
+
+// What a harness's reported usage totals cover (agent-turn.js
+// completeCodexAttempt): Codex reports a thread's running total, every
+// other harness the run's own.
+function usageScopeForHarness(h) {
+  return resolveOpenRouterHarness(h) === 'codex' ? 'thread' : 'run';
 }
 
 // Parse OPENROUTER_MODEL_HARNESSES: comma-separated `model=harness` pairs.
@@ -76,7 +100,7 @@ function parseOpenRouterHarnessMap(raw) {
     if (at <= 0) continue;
     const model = entry.slice(0, at).trim();
     const harness = entry.slice(at + 1).trim().toLowerCase();
-    if (model && isOpenRouterHarness(harness)) map[model] = harness;
+    if (model && isMappableHarness(harness)) map[model] = harness;
   }
   return Object.freeze(map);
 }
@@ -86,7 +110,7 @@ function openRouterHarnessForModel(modelId, config = {}) {
   const harness = Object.prototype.hasOwnProperty.call(map, String(modelId || ''))
     ? map[String(modelId)]
     : null;
-  return isOpenRouterHarness(harness) ? harness : DEFAULT_OPENROUTER_HARNESS;
+  return isMappableHarness(harness) ? harness : DEFAULT_OPENROUTER_HARNESS;
 }
 
 // A persisted or caller-supplied harness value, failing SAFE to Codex: an
@@ -143,6 +167,8 @@ module.exports = {
   DEFAULT_BACKEND,
   BACKENDS,
   OPENROUTER_HARNESSES,
+  RECIPE_ONLY_HARNESSES,
+  HARNESS_LABELS,
   DEFAULT_OPENROUTER_HARNESS,
   isBackend,
   resolveBackend,
@@ -151,6 +177,8 @@ module.exports = {
   providerFor,
   runnerFor,
   isOpenRouterHarness,
+  isMappableHarness,
+  usageScopeForHarness,
   parseOpenRouterHarnessMap,
   openRouterHarnessForModel,
   resolveOpenRouterHarness,

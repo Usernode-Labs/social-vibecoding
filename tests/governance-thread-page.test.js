@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { loadTsx, renderComponent } = require('./lib/render-tsx');
+const { message } = require('./lib/platform-i18n');
 
 const MODEL = 'frontend/src/features/dev-board/topic/governance-model.ts';
 const HEAD = 'frontend/src/features/dev-board/topic/governance-head.tsx';
@@ -74,15 +75,26 @@ test('each kind says what it does in its own words, with its number in the bar',
     'project:topic.decision.bar.illustration', 'illustration', /data-illustration-side="current"[\s\S]*data-illustration-side="proposed"/],
   ];
   for (const [kind, r, kickerId, content, contentMatch] of cases) {
-    const v = view(r);
+    const v = view(r, { atText: 'Nov 6' });
     assert.equal(v.kicker.id, kickerId, `${kind}: the bar names the kind`);
     assert.deepEqual(v.kicker.values, { number: r.id }, `${kind}: with its number, the one in its address`);
     assert.equal(v.content.kind, content, `${kind}: the root post's content`);
     const bar = renderComponent(HEAD, 'GovernanceBar', { g: v });
     assert.match(bar, /data-gov-kicker=""/, `${kind}: the bar's kicker`);
     assert.match(bar, /data-gov-status="vote"/, `${kind}: its status beside the kicker`);
+    // 15 Dec 2026: the head card a request's and a change's page lead with
+    // (thread-head.tsx ThreadHeadCard): the kicker and its pill, the title,
+    // then ⋯ and ×, and no five steps under it.
+    assert.match(bar, /<header class="messages-thread-header">/, `${kind}: the head card's header`);
+    assert.match(bar, /class="min-w-0 flex-1 dev-thread-bar-text"><div class="flex min-w-0 items-center gap-2"><div class="messages-thread-kicker min-w-0" data-gov-kicker="">/, `${kind}: the small line first`);
+    assert.match(bar, new RegExp(`<div class="messages-thread-name line-clamp-2 dev-request-bar-title" data-gov-bar-title="${r.id}">`), `${kind}: then the title`);
+    assert.match(bar, /data-thread-exit="close"/, `${kind}: its ×`);
+    assert.doesNotMatch(bar, /dev-thread-head-steps/, `${kind}: no five steps`);
     const head = renderComponent(HEAD, 'GovernanceHead', { row: r, view: v });
-    assert.match(head, new RegExp(`<article class="messages-message dev-request-root" data-gov-root="${r.id}">`), `${kind}: the vote is the root post`);
+    // 15 Dec 2026: the card a request's and a change's page show under the
+    // head, with who proposed it and when under its words.
+    assert.match(head, new RegExp(`<article class="messages-message dev-request-root dev-thread-card" data-gov-root="${r.id}" data-thread-card="decision">`), `${kind}: the vote is the root post, the page's card`);
+    assert.ok(head.toLowerCase().includes(`<p class="dev-thread-by" data-thread-by="proposer"><span>${message('project:topic.decision.card.proposedBy', { name: 'mira' })}</span><time datetime="2026-11-06t09:00:00z">nov 6</time></p>`.toLowerCase()), `${kind}: who proposed it, and when`);
     assert.match(head, contentMatch, `${kind}: the root post says what it does`);
     assert.match(head, new RegExp(`data-gov-vote="${r.id}"`), `${kind}: its Votes card`);
     assert.match(head, /data-done="false"/, `${kind}: an open vote offers one`);
@@ -181,31 +193,12 @@ test('#6990: a decision\'s Votes card shows the vote it just saved, then re-read
 });
 
 
-// #7052: on the standard look's widened page a decision's Discussion card kept
-// the base rule's 900px cap and its centring, so it floated in the middle
-// under a post that filled the width. It now takes the post's own edges.
-test('a decision’s Discussion card lines up with the post above it', () => {
+// #7052 lined a decision's Discussion card up with the post above it on the
+// standard look's widened full page. That rule matched the full page alone
+// (`#dev-topic-thread:not(.dev-ws-side-page)`: every live host carries that
+// class), and went with it in stage 7 of one thread host; a decision opens
+// in the panel, at the panel's own width.
+test('the full page\'s decision-card rule is gone with the page (#7052, stage 7)', () => {
   const CSS = fs.readFileSync(path.join(__dirname, '..', 'public/css/app.css'), 'utf8');
-  const SELECTOR = 'html:root:not(.in-side-panel) body .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request.dev-decision #gc-thread-messages {';
-  const start = CSS.indexOf(`\n  ${SELECTOR}`);
-  assert.ok(start >= 0, 'a rule of its own places the decision page’s Discussion card');
-  const body = CSS.slice(start, CSS.indexOf('\n  }', start));
-  assert.match(body, /max-width: none;/, 'the 900px cap is lifted');
-  assert.match(body, /margin-inline: calc\(16px \+ 36px \+ 12px\) 16px;/, 'it starts at the post’s text and ends at its pictures');
-
-  // Inside `@media (min-width: 768px)`: a phone keeps today’s card.
-  let depth = 0;
-  let enclosing = '';
-  for (let i = start; i >= 0; i -= 1) {
-    if (CSS[i] === '}') depth += 1;
-    else if (CSS[i] === '{') {
-      if (depth === 0) {
-        const lineStart = CSS.lastIndexOf('\n', i) + 1;
-        enclosing = CSS.slice(lineStart, i + 1).trim();
-        break;
-      }
-      depth -= 1;
-    }
-  }
-  assert.equal(enclosing, '@media (min-width: 768px) {', 'a phone keeps the 900px card');
+  assert.doesNotMatch(CSS, /#dev-topic-thread:not\(\.dev-ws-side-page\) \.dev-request\.dev-decision #gc-thread-messages/);
 });

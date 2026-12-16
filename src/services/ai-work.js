@@ -68,6 +68,8 @@ const { updateComingSql, updateAskSql, updateFailedSql } = require('./homeroom-b
 const { UNBUILT_SQL } = require('./proposal-update');
 const { planRecordSql } = require('./request-specs');
 const { draftSessionSql } = require('./live-drafts');
+const voteTitles = require('./vote-title');
+const { threadVoteTitleField, voteTitleTextOf } = voteTitles;
 
 // The most thread rows one read lists of each kind: going live or live this
 // week, and apart, the rest (THREADS_SQL). 24 Nov 2026 (mobile 04): 80 cut
@@ -160,7 +162,9 @@ function threadsInSql(viewer, { named = false } = {}) {
 const THREADS_SQL = `
 WITH mine AS (${threadsInSql('$1', { named: true })})
 SELECT * FROM (
-SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread_title, t.state, t.created_at, t.closed_at,
+SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread_title,
+       -- 15 Dec 2026: a vote to reopen a request names its thread from its data.
+       ${voteTitles.THREAD_VOTE_TITLE_SQL} AS vote_title, t.state, t.created_at, t.closed_at,
        -- #6421: a merged thread holds several requests; its row says how many.
        (SELECT COUNT(*) FROM requests r WHERE r.thread_id = t.id)::int AS request_count,
        a.slug, a.name, a.icon_emoji, a.icon_image_id, a.repo_url,
@@ -759,6 +763,7 @@ function shapeThread(row, viewerId, now, botId, states, viewers) {
     // a request joins the request's thread and keeps its number.
     kind: row.change_id && row.request_id == null ? 'change' : row.kind,
     title,
+    ...threadVoteTitleField(row),
     app: appOf(row),
     change: row.change_id ? { id: Number(row.change_id), number: row.pr_number == null ? null : Number(row.pr_number) } : null,
     href: hrefOf(row),
@@ -1347,21 +1352,23 @@ function listsOf(needs, work, { botUsername = null } = {}) {
   // already has a row of its own: that row stays the one row.
   const closed = (work?.private || []).filter((p) => p.state === 'done'
     && !(p.app && Number(p.resultRef) > 0 && listed.has(`${p.app.slug}#${Number(p.resultRef)}`)));
+  // 15 Dec 2026: a vote to close or reopen a request is named from its data
+  // (services/vote-title.js), in the words its row on the page shows.
   const lists = {
     needsYou: [
-      ...items.map((item) => row(item.app, shownNumber(item), (item.kind === 'ballot' && item.ballot?.title) || item.title,
+      ...items.map((item) => row(item.app, shownNumber(item), (item.kind === 'ballot' && item.ballot?.title) || voteTitleTextOf(item.voteTitle, item.title),
         NEED_SAYS[item.kind] || 'waits for them')),
-      ...(work?.needs || []).filter((t) => !isOwed(t)).map((t) => row(t.app, t.number, t.title, threadSays(t))),
-      ...named.map((n) => row(n.app, n.number, n.title, namedSays(n))),
+      ...(work?.needs || []).filter((t) => !isOwed(t)).map((t) => row(t.app, t.number, voteTitleTextOf(t.voteTitle, t.title), threadSays(t))),
+      ...named.map((n) => row(n.app, n.number, voteTitleTextOf(n.voteTitle, n.title), namedSays(n))),
       ...privates.map((p) => row(p.app, null, p.title, privateSays(p))),
     ],
     inProgress: [
-      ...(work?.next || []).filter(moving).map((t) => row(t.app, t.number, t.title, threadSays(t))),
+      ...(work?.next || []).filter(moving).map((t) => row(t.app, t.number, voteTitleTextOf(t.voteTitle, t.title), threadSays(t))),
       ...privatesMoving.map((p) => row(p.app, null, p.title, privateSays(p))),
     ],
-    waiting: (work?.waiting || []).filter(moving).map((t) => row(t.app, t.number, t.title, threadSays(t, slotVotes(t)))),
+    waiting: (work?.waiting || []).filter(moving).map((t) => row(t.app, t.number, voteTitleTextOf(t.voteTitle, t.title), threadSays(t, slotVotes(t)))),
     liveThisWeek: [
-      ...(work?.live || []).map((t) => row(t.app, t.number, t.title, 'Live')),
+      ...(work?.live || []).map((t) => row(t.app, t.number, voteTitleTextOf(t.voteTitle, t.title), 'Live')),
       ...closed.map((p) => row(p.app, null, p.title, 'closed: their private thread, marked done')),
     ],
   };

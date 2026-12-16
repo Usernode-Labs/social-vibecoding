@@ -57,7 +57,6 @@ function harness({ currentApp = 'demo', currentTab = 'dev', homeVisible = false,
     Promise,
     CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } },
     AppView: {
-      _liveHandedOff: null,
       refreshDevData: (kind, live) => { refreshes.push({ kind, live }); return Promise.resolve(true); },
       // #6595: what is shown beside the Workshop (the bot tab's column, the
       // side panel, an item's own page) re-reads from the same burst.
@@ -136,13 +135,16 @@ test('an event that names no row makes the whole-board refresh', () => {
   assert.equal(h.refreshes[0].live.ids, null, 'no row list: the board decides it is everything');
 });
 
-test('the topic page takes its own row; the burst does not ask it to re-read twice', () => {
+test('every row the burst names is told to re-read: no topic page takes its own any more (stage 7)', () => {
+  // The topic page's refresh took its own row (AppView._liveHandedOff), so the
+  // burst skipped telling it. That page went in stage 7 of one thread host;
+  // every mounted page for a row (the panel's, the owner's session, Messages)
+  // re-reads.
   const h = harness();
-  h.sandbox.AppView.refreshDevData = () => { h.sandbox.AppView._liveHandedOff = new Set([7]); return Promise.resolve(true); };
   h.App._liveRefresh('vote', [7, 8], { appSlug: 'demo' });
   h.flush();
-  assert.deepEqual(h.told, [8], 'row 7 was handed to its page; only row 8 is re-read');
-  assert.equal(h.sandbox.AppView._liveHandedOff, null);
+  assert.deepEqual(h.told, [7, 8]);
+  assert.doesNotMatch(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public/js/app.js'), 'utf8'), /_liveHandedOff/);
 });
 
 test('Home re-reads its grid at most once every few seconds, keeping the last', () => {

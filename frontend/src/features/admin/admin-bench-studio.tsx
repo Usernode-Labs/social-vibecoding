@@ -119,6 +119,9 @@ export function buildState(b: Pick<StudioBuild, 'status' | 'step' | 'final' | 'b
 }
 
 const usd = (v: number | null | undefined) => (v == null ? '' : `$${(Math.round(v * 100) / 100).toFixed(2)}`);
+// A build's dollars are an estimate at its model's catalog price, never what
+// the host billed (services/bench/report.js COST_BASIS), and say so.
+const estimated = (v: number | null | undefined) => (v == null ? '' : `${usd(v)} estimated`);
 
 function Badge({ tone, children }: { tone: 'success' | 'destructive' | 'warn' | 'secondary' | 'default'; children: ReactNode }) {
   const cls = tone === 'success' ? AdminUI.badge.success
@@ -153,7 +156,7 @@ export function BuildCard({ b, canWrite, act }: { b: StudioBuild; canWrite: bool
         </div>
       ) : null}
       <p className={AdminUI.muted}>
-        {[b.criteria ? `${b.criteria.held} of ${b.criteria.of} criteria held` : '', usd(b.costUsd), elapsedWords(b.elapsedMs)].filter(Boolean).join(' · ')}
+        {[b.criteria ? `${b.criteria.held} of ${b.criteria.of} criteria held` : '', estimated(b.costUsd), elapsedWords(b.elapsedMs)].filter(Boolean).join(' · ')}
       </p>
       {b.critique ? <p className="text-sm text-zinc-700 dark:text-zinc-300 line-clamp-4">{b.critique}</p> : null}
       {b.error ? <p className="text-sm text-red-600 dark:text-red-400">{b.error}</p> : null}
@@ -215,7 +218,7 @@ function RunsCard({ runs, watching, onWatch }: { runs: StudioRun[]; watching: nu
               <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
                 Run {r.id} · {r.models.join(', ')}{r.contextPackIds.some((p) => p) ? ` · packs ${r.contextPackIds.filter(Boolean).join(', ')}` : ''}
               </p>
-              <p className={AdminUI.muted}>{w.label} · {w.line} · {usd(r.spentUsd)} of {usd(r.capUsd)}{r.note ? ` · ${r.note}` : ''}</p>
+              <p className={AdminUI.muted}>{w.label} · {w.line} · {usd(r.spentUsd)} estimated, of {usd(r.capUsd)}{r.note ? ` · ${r.note}` : ''}</p>
             </div>
             <button type="button" className={AdminUI.btn.outlineSm} onClick={() => onWatch(watching === r.id ? null : r.id)}>
               {watching === r.id ? 'Stop watching' : 'Watch'}
@@ -244,7 +247,7 @@ function WatchTable({ watch, canWrite, act }: { watch: Watch | null; canWrite: b
                 <td className={AdminUI.td}>{b.armLabel}</td>
                 <td className={AdminUI.td}>
                   <Badge tone={state.tone}>{state.text}</Badge>
-                  <span className={AdminUI.muted}> {[elapsedWords(b.elapsedMs), usd(b.costUsd)].filter(Boolean).join(' · ')}</span>
+                  <span className={AdminUI.muted}> {[elapsedWords(b.elapsedMs), estimated(b.costUsd)].filter(Boolean).join(' · ')}</span>
                 </td>
                 <td className={`${AdminUI.td} max-w-xs`}>
                   <p className="truncate text-sm text-zinc-700 dark:text-zinc-300">{b.activity[b.activity.length - 1] || ''}</p>

@@ -3,9 +3,14 @@
 //
 // The server counts the join before it answers (POST /api/apps/:slug/
 // membership awaits challengeScorer.scoreOnJoin). The Challenges tab reads
-// afresh each time it opens, so it showed the tick; Home's Challenges block
-// kept its copy of GET /api/home-panels for a minute (HomePanels.TTL_MS) and
-// still said Not started. Now:
+// afresh each time it opens, so it showed the tick; Home kept its copy of
+// GET /api/home-panels for a minute (HomePanels.TTL_MS) and still said Not
+// started. Now:
+//
+// (The tick was a First challenge's card in Home's Challenges block. Home's
+// introduction is Get started now, whose "Join a community" step is read
+// from the same answer, so the step is what this watches; the season's
+// First challenge still rides the payload, for the Challenges tab.)
 //
 //   * Home.setMembership, the one in-app join and leave, says so on
 //     `document` once the write lands (`sv:membership-changed`, the
@@ -39,14 +44,22 @@ const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const JOIN_ID = 41;
 
-// GET /api/home-panels with the First challenges' "Join a community" in it,
-// done or not, and "Try an app" still to do, so the block keeps showing its
-// First challenges (the Semi design) and the joined card stays in place.
+// GET /api/home-panels with Get started's "Join a community" step done or
+// not, beside the season's own First challenges for the same act.
 function panelsPayload(joined) {
   return {
-    registry: [{ key: 'challenges', title: 'Challenges', removable: false }],
+    registry: [
+      { key: 'started', title: 'Get started', removable: false },
+      { key: 'challenges', title: 'Challenges', removable: false },
+    ],
     hidden: [],
     panels: [{
+      key: 'started',
+      title: 'Get started',
+      done: joined ? ['join'] : [],
+      hidden: false,
+      app: null,
+    }, {
       key: 'challenges',
       title: 'Challenges',
       season: { id: 2, name: 'Season 2' },
@@ -169,9 +182,14 @@ function makeHome({ joinOk = true, holdPanels = false } = {}) {
   HP._fetchedAt = Date.now();
   HP.render();
 
+  // Get started's Explore & contribute card, and its "Join a community" step.
+  const exploreCard = () => {
+    const view = sandbox.panelsStore.get().started;
+    return view && view.groups.find((g) => g.key === 'explore');
+  };
   const joinCard = () => {
-    const view = sandbox.panelsStore.get().challenges;
-    return view && view.rows.find((r) => r.id === String(JOIN_ID));
+    const card = exploreCard();
+    return card && card.steps.find((step) => step.id === 'join');
   };
   // Wait for every read the block has started or queued.
   const settle = async () => {
@@ -181,7 +199,7 @@ function makeHome({ joinOk = true, holdPanels = false } = {}) {
       await new Promise((r) => setImmediate(r));
     }
   };
-  return { Home, HP, sandbox, bus, log, server, held, events, counts, joinCard, settle };
+  return { Home, HP, sandbox, bus, log, server, held, events, counts, exploreCard, joinCard, settle };
 }
 
 const panelReads = (log) => log.filter((l) => l.startsWith('GET /api/home-panels'));
@@ -189,7 +207,8 @@ const panelReads = (log) => log.filter((l) => l.startsWith('GET /api/home-panels
 test('a join ticks "Join a community" on Home at once, inside the block\'s minute', async () => {
   const h = makeHome();
   assert.equal(h.joinCard().done, false);
-  assert.equal(h.joinCard().stateLabel, 'Not started');
+  assert.equal(h.exploreCard().state, 'new');
+  assert.equal(h.exploreCard().stateLabel, 'First: Try an app');
 
   assert.equal(await h.Home.setMembership('garden', true, undefined, { name: 'City garden' }), true);
   await h.settle();
@@ -200,8 +219,11 @@ test('a join ticks "Join a community" on Home at once, inside the block\'s minut
     'GET /api/home-panels',
   ], 'the block reads again after the join answered, and tells the worker first');
   assert.equal(h.joinCard().done, true);
-  assert.equal(h.joinCard().state, 'done');
-  assert.equal(h.joinCard().earned, '500 pts');
+  assert.equal(h.exploreCard().state, 'progress');
+  assert.equal(h.exploreCard().count, '1 of 4');
+  // The season's own "Join a community" is finished too, so Home's block
+  // no longer lists it: only what is left to do.
+  assert.deepEqual([...h.sandbox.panelsStore.get().challenges.rows].map((r) => r.goal), ['Try an app']);
 });
 
 test('the join says so on document once it lands: sv:membership-changed, with the slug', async () => {

@@ -1184,15 +1184,29 @@ async function trialRows(pool, runId) {
     'SELECT tr.id, tk.stage, tk.issue_number FROM bench_trials tr JOIN bench_tasks tk ON tk.id = tr.task_id WHERE tr.run_id = $1',
     [Number(runId)],
   )).rows.map((r) => [Number(r.id), r]));
+  // A trial that could not start (its task's commit is not in the app's
+  // repository: runner.baseMissingOf) keeps its reason whole, the app's name
+  // and the commit in it; the run says how many tasks that left out.
+  const missing = out.filter((t) => t.status === 'base_missing');
+  const missingTasks = new Set(missing.map((t) => t.taskId));
   return {
     ok: true,
-    run: { id: Number(run.id), kind: run.kind, status: run.status, suite: run.suite_name },
+    run: {
+      id: Number(run.id), kind: run.kind, status: run.status, suite: run.suite_name,
+      couldNotStart: {
+        trials: missing.length,
+        tasks: missingTasks.size,
+        note: missingTasks.size
+          ? `${missingTasks.size} of this run's tasks could not start (status base_missing): the commit each is pinned to is not in its app's repository. They are kept out of every score and cost per attempt.`
+          : null,
+      },
+    },
     trials: out.map((t) => ({
       trialId: t.trialId, taskId: t.taskId, stage: stageOf.get(t.trialId)?.stage || null,
       issueNumber: stageOf.get(t.trialId)?.issue_number ?? null, ref: t.ref, appName: t.appName,
       arm: t.armLabel, attempt: t.attempt, status: t.status, final: t.final, criteria: t.criteria,
       costUsd: t.costUsd, elapsedMs: t.elapsedMs, built: t.built, booted: t.booted, skills: t.skills, sight: t.sight,
-      error: t.error ? require('./report').reasonText(t.error) : null,
+      error: t.error ? (t.status === 'base_missing' ? t.error : require('./report').reasonText(t.error)) : null,
     })),
   };
 }

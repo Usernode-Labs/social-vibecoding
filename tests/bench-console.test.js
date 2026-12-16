@@ -33,10 +33,13 @@ test('a run counts what ran apart from what the cap skipped or a cancel stopped'
   const { runCounts } = loadBench();
   // Production's run 5: 81 ok, 1 model fail, 50 skipped at a $3 cap. It used to read "132 of 132 trials".
   assert.deepEqual(runCounts({ counts: { ok: 81, model_fail: 1, skipped_cap: 50 } }),
-    { ran: 82, planned: 132, running: 0, skipped: 50, cancelled: 0, notApplicable: 0 });
+    { ran: 82, planned: 132, running: 0, skipped: 50, cancelled: 0, notApplicable: 0, couldNotStart: 0 });
   assert.deepEqual(runCounts({ counts: { ok: 2, pending: 5, running: 1, not_applicable: 9, cancelled: 3, infra_fail: 1, timeout: 1 } }),
-    { ran: 4, planned: 13, running: 1, skipped: 0, cancelled: 3, notApplicable: 9 }, 'not applicable is never planned work');
-  assert.deepEqual(runCounts({ counts: {} }), { ran: 0, planned: 0, running: 0, skipped: 0, cancelled: 0, notApplicable: 0 });
+    { ran: 4, planned: 13, running: 1, skipped: 0, cancelled: 3, notApplicable: 9, couldNotStart: 0 }, 'not applicable is never planned work');
+  assert.deepEqual(runCounts({ counts: {} }), { ran: 0, planned: 0, running: 0, skipped: 0, cancelled: 0, notApplicable: 0, couldNotStart: 0 });
+  // Run 346's builds: eight of ten tasks could not start on either model. They are not planned work either.
+  assert.deepEqual(runCounts({ counts: { ok: 4, base_missing: 16 } }),
+    { ran: 4, planned: 4, running: 0, skipped: 0, cancelled: 0, notApplicable: 0, couldNotStart: 16 });
 });
 
 test('about how long reads in minutes, then hours', () => {
@@ -188,6 +191,14 @@ test('each place has an address of its own below the tab\'s, and anything else i
   assert.deepEqual(benchRouteFromHash(''), { view: 'overview' });
 });
 
+test('an interval says what it resampled, and too few says so instead of a number', () => {
+  const { intervalWords } = loadBench();
+  assert.equal(intervalWords({ n: 30, low: -0.127, high: 0.103, method: 'apps' }), '-13 to 10, by app');
+  assert.equal(intervalWords({ n: 10, low: 0, high: 0.4, method: 'tasks' }), '0 to 40, by task');
+  assert.equal(intervalWords({ n: 2, low: null, high: null, method: 'none' }), 'too few to tell');
+  assert.equal(intervalWords({ n: 3, low: 0.1, high: 0.2 }), '10 to 20, by app', 'a report from before the method was said');
+});
+
 test('a run says its state in plain words, what ran of it, and a cap that left most of it unrun', () => {
   const { runState, trialWords, cappedShort, cappedWarning } = loadBench();
   assert.equal(runState('capped').label, 'Stopped at cap');
@@ -198,6 +209,7 @@ test('a run says its state in plain words, what ran of it, and a cap that left m
   assert.equal(trialWords({ counts: { ok: 6, infra_fail: 1, skipped_cap: 47 } }), '7 of 54 · 47 skipped at the cap · 1 platform fault');
   assert.equal(trialWords({ counts: { cancelled: 396 } }), '0 of 396 · all cancelled');
   assert.equal(trialWords({ counts: { pending: 6, running: 2 } }), '0 of 8 · 2 running');
+  assert.equal(trialWords({ counts: { ok: 4, base_missing: 16 } }), '4 of 4 · 16 could not start');
   const run = (id, status, counts) => ({ id, status, counts, suite_name: 'Core', suite_version: 1 });
   // Production's runs 4 and 5: a $8 cap after 7 of 54 builds, a $3 cap after 82 of 132 triage trials.
   const list = cappedShort([run(5, 'capped', { ok: 81, model_fail: 1, skipped_cap: 50 }), run(4, 'capped', { ok: 6, infra_fail: 1, skipped_cap: 47 }), run(3, 'done', { ok: 21 })]);

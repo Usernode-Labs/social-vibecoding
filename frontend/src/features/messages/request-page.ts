@@ -94,11 +94,5 @@ export function requestPageOf(message: ConversationMessage | null | undefined): 
  */
 export function openRequestPage(page: RequestPage): void {
   if (typeof window === 'undefined') return;
-  const w = window as any;
-  try {
-    w.Improve?.enterTopicFrom?.(window.location.hash || '#workshop');
-  } catch {
-    /* the page opens all the same */
-  }
   window.location.hash = page.route;
 }

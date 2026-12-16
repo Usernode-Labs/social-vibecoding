@@ -1147,9 +1147,11 @@ export function PlatformTabs() {
   const [boot] = useState(() => ({ tab: drawnLitTab(), settings: drawnSettingsLit(), folded: drawnRailFolded() }));
   // #6019: the Homeroom bot's chat is on the Messages screen, and is not a
   // row of Messages. 1 Dec 2026: the bot's page (All workshop threads) is a
-  // page under Communities, so Communities is lit there, on a topic opened
-  // from it (App._isBotTopic publishes `ai`) and on the bot's chat.
-  const routedLit = (routedTab === 'messages' && bot) || routedTab === 'ai' ? 'workshop' : routedTab;
+  // page under Communities, so Communities is lit there (its screen maps to
+  // it, nav-store.js) and on the bot's chat. A topic opened from that page
+  // published `ai` for the same until stage 7 of one thread host retired the
+  // topic page's last state.
+  const routedLit = routedTab === 'messages' && bot ? 'workshop' : routedTab;
   // The boot step's answers stand only until a screen is in the store.
   const fromBoot = !routed && !screen;
   const tab = fromBoot && boot.tab ? boot.tab : routedLit;

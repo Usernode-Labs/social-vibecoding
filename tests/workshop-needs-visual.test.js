@@ -247,13 +247,13 @@ test('a dark after still carries no light-look close-up, and a light one keeps i
   assert.deepEqual(fallback.screens[0].closeups.map((c) => c.url), [url('c')]);
 });
 
-test('a mode switch repaints the open page and the Workshop, and re-shapes the review run', () => {
+test('a mode switch repaints the Workshop, and re-shapes the review run', () => {
   // The theme module's change (which fires after the new theme is on <html>)
-  // repaints what draws a card picture.
+  // repaints what draws a card picture. (A topic's own page repainted here
+  // too, until stage 7 of one thread host retired the topic sub-view.)
   assert.match(APP_VIEW, /window\.Theme\.onChange\(\(\) => AppView\._repaintShotsForTheme\(\)\);/);
   const repaint = body(APP_VIEW, '_repaintShotsForTheme() {', '\n  },\n');
-  assert.match(repaint, /App\.currentTab === 'dev' && App\.currentSubTab === 'topic'/);
-  assert.match(repaint, /AppView\._renderTopicHead\(\);/);
+  assert.doesNotMatch(repaint, /currentSubTab === 'topic'/);
   assert.match(repaint, /document\.getElementById\('dev-workshop'\)\) AppView\._rerenderWorkshop\(\);/);
   // React re-shapes the run it already holds in the new mode.
   const reviewFlow = read('frontend/src/features/review-flow/review-flow.tsx');

@@ -117,7 +117,7 @@ test('while the plan waits, the build\'s note says so instead of promising a mes
   // calling it the real app is gone.
   // N4 (13 Oct 2026): with the stage's own words and how long it has run.
   // (Run six: the line only while nothing else on the screen says where it is.)
-  assert.match(src, /<SketchCard made=\{made\} sketch=\{sketch\} line=\{ownLine \? line : null\} note=\{note\} lineWords=\{named\.words\} lineNote=\{named\.note\} band=\{appScreen\} bandClassName=\{APP_BAND\} bandCorner=\{viewSwitch\} \/>/);
+  assert.match(src, /<SketchCard\s+made=\{made\}\s+sketch=\{sketch\}\s+line=\{fromCreate && ownLine \? line : null\}/);
   // (A little lower while the setup's card, or the first look card, stands
   // in for its status line, #4900, or while nothing does, run six.)
   assert.match(src, /const rowHidden = settingUp \|\| ranInPlace \|\| !ownLine;/);
@@ -181,13 +181,19 @@ test('the made screen has two ways on and nothing under them: no "look around Ho
   // it builds checks for questions first, tests/first-version-early-plan.test.js).
   const html = renderToHtml(createElement(made.MadeScreen, {
     made: { slug: 'plant-pal', name: 'Plant Pal', emoji: '🪴', description: null, example: null, conversationId: null },
-    me: 'Maya', onContinue() {}, onOpenChat() {},
+    me: 'Maya', entry: 'create', onContinue() {}, onOpenChat() {},
   }));
   assert.match(html, />Share invite<\/button>/);
   assert.match(html, /<button type="button" data-first-session-continue=""[^>]*>Invite people later<\/button>/);
   assert.doesNotMatch(html, /look around|While you wait/i);
   // The one line over them (#4041), and nothing about being built.
   assert.match(html, />Invite people to use it and help improve it together\.<\/p>/);
+  // On the first session it is the build's one way on instead (ONE WAY ON).
+  const first = renderToHtml(createElement(made.MadeScreen, {
+    made: { slug: 'plant-pal', name: 'Plant Pal', emoji: '🪴', description: null, example: null, conversationId: null },
+    me: 'Maya', onContinue() {}, onOpenChat() {},
+  }));
+  assert.doesNotMatch(first, /Share invite|Invite people later|look around|While you wait/i);
   assert.doesNotMatch(src, /while it's built|They can follow along/);
 });
 
@@ -197,7 +203,7 @@ test('who joined is the people row, not a line: the community is read once, then
   assert.deepEqual(peopleOf(null, 'maya'), [{ username: 'maya' }], 'just you, before the community is read');
   assert.deepEqual(peopleOf({ members: [maker, { username: 'sam' }] }, 'maya'), [maker, { username: 'sam' }]);
   const src = read(`${DIR}/made.tsx`);
-  assert.match(src, /const community = useCommunity\(made\.slug, sent\);/);
+  assert.match(src, /const community = useCommunity\(fromCreate \? made\.slug : '', fromCreate && sent\);/);
   assert.match(src, /<PeopleRow people=\{peopleOf\(community, me\)\} \/>/);
   assert.match(src, /fetch\(`\/api\/apps\/\$\{encodeURIComponent\(slug\)\}\/community`, \{ credentials: 'same-origin' \}\)/);
   assert.match(src, /const t = polling \? window\.setInterval\(read, COMMUNITY_POLL_MS\) : 0;/);
@@ -224,7 +230,8 @@ test('the made screen renders with nothing read yet: no plan, and one thing goin
   assert.doesNotMatch(html, /data-build-line=|Homeroom bot is planning it/);
   assert.doesNotMatch(html, /Homeroom is making your app/, 'nothing under the thumbnail');
   // Run five: no way past the questions before they could be read.
-  assert.match(html, /Checking whether Homeroom bot needs to ask you anything first\./);
+  assert.match(html, /Checking for questions/);
+  assert.doesNotMatch(html, /Checking whether Homeroom bot needs to ask you anything first\./);
   assert.doesNotMatch(html, /Invite people later/);
 });
 

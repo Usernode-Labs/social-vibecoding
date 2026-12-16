@@ -92,7 +92,9 @@ import { openAddAppsSheet } from './add-apps-sheet';
 import { chromeStore } from './chrome-store';
 import { useHomeSearchPlaceholder } from './search-hint';
 import { CreateCompact } from './create-tile';
+import { StartedSection } from './panels/get-started';
 import { ChallengesSection } from './panels/sections';
+import { CHALLENGES_PAUSED } from '../leaderboard/challenges-paused';
 import { HomeJoin, HomeMonth } from './home-join';
 import { HomeFooter } from './home-footer';
 import { HomeCommunityMatches } from './pinned-communities';
@@ -263,8 +265,9 @@ export function HomeScreen() {
             block in this column, so nothing takes its place here: Home opens
             on the widget strip and the grid. The Getting started card that
             sat here for a while (communities, stage 5) is gone too (#4635):
-            every new account gets a tour, and the season's First challenges
-            are ordinary cards in the Challenges area below.
+            every new account gets a tour, and its first steps are Get
+            started's, a section of its own further down this column
+            (./panels/get-started.tsx).
         */}
         {/*
             iOS in-app only: the "Homeroom widget" editing strip, mirroring
@@ -422,11 +425,16 @@ export function HomeScreen() {
             want to make?" with the words typed in. Null in the prerender.
         */}
         <HomeSearchMake />
-        {/* Home is one column, and under Pinned projects Challenges follows
-            (app.css, "STANDARD (WIP)"), at every width. The row stays so its
+        {/* Home is one column, and under Pinned projects comes Get started
+            (hidden and empty once it is closed, and in the prerender), at
+            every width. Challenges followed it here; while point challenges
+            are paused (../leaderboard/challenges-paused.ts) Home draws no
+            Challenges section at all, not even its loading placeholder, and
+            /api/home-panels sends no panel for one. The row stays so its
             `display: contents` and ordering rules keep their markup. */}
         <div id="home-row" className="home-row">
-          <ChallengesSection />
+          <StartedSection />
+          {CHALLENGES_PAUSED ? null : <ChallengesSection />}
         </div>
         {/*
             ── AREAS 2-4: DISCOVER, WAITLIST, VERIFY, CHALLENGES ──────

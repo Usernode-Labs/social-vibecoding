@@ -771,7 +771,7 @@ function buildHarness({ result = { pushOk: true, ahead: 1, sha: 'a'.repeat(40) }
       async ensureWorker(id, opts) { calls.ensured.push({ id, opts }); return 'usernode-worker-5001'; },
       async execInWorker(id, opts) {
         calls.modes.push(opts.mode);
-        if (opts.mode === 'scout') return { lastResultText: spec };
+        if (opts.mode === 'scout') { calls.writer = opts.prompt; return { lastResultText: spec }; }
         calls.exec = { id, opts };
         activeTurn = { turnId: 'turn-build', journal: '/home/node/.claude/turn-build.log', mode: 'build' };
         if (hang && opts.onProgress) {
@@ -948,7 +948,7 @@ test('WP1: a build whose request was answered or closed while it ran is not prop
   // The check is the step right before the proposal is prepared and put up.
   const fn = LIVE_SRC.slice(LIVE_SRC.indexOf('async function buildAndPropose('));
   const check = fn.indexOf("const skipped = await skipNow('built');");
-  const turn = fn.indexOf("let { routed, stopped } = await runBuildTurn({ prompt, budgetMs: turnBudgetMs, commitMsg, progress, key: 'build' });");
+  const turn = fn.indexOf("let { routed, stopped } = await runBuildTurn({ prompt, budgetMs: turnBudgetMs, commitMsg, progress, key: 'build' })");
   assert.ok(turn > -1 && check > turn, 'after the build turn');
   const prepared = fn.indexOf('await prepareProposal({');
   const promoted = fn.indexOf("const promoted = await steps.once('promoted', async () => {");
@@ -1544,20 +1544,45 @@ test('an assigned tables build retains the contract without a spec and stops bef
     earlyLook: () => assert.fail('unvalidated early preview was used'),
     app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
   const bad = buildHarness({ spec: SPEC + '\nOnly the owner can read these rows. Use mine: true.' });
+  const facts = [];
   const blocked = await live.buildAndPropose({ pool: bad.pool, deps: bad.deps, ...args,
+    measure: async (...fact) => facts.push(fact),
     onScreen: () => assert.fail('unchecked first screen was shown'),
     onFirstLook: () => assert.fail('rejected preview was shown'),
     onSpec: () => assert.fail('conflicting specification was shown') });
   assert.ok(watched);
   assert.match(blocked.blocked, /shared member access/);
+  assert.deepEqual(facts.find(f => f[1] === 'failed')[4],
+    { stage: 'generated', source: 'markdown', reason: 'exclusive_role' });
+  assert.doesNotMatch(JSON.stringify(facts), /owner|mine: true/);
   assert.deepEqual(bad.calls.modes, ['scout']);
   assert.deepEqual(bad.calls.promoted, []);
-  const good = buildHarness({ spec: SPEC.replace('\nx\n', '\nTrack loans\n'),
+  const good = buildHarness({ spec: SPEC.replace('\nx\n', '\nTrack loans.\n## Permissions\nNon-members cannot read or write entries. No private rows or custom permissions.\n## Layout\nShow a list.\n'),
     result: { pushOk: true, ahead: 1, sha: 'a'.repeat(40), lastResultText: 'Only the owner can see loans.' } });
+  const contract = require('../src/framework2-creation/spec-contract');
+  let publication;
+  good.deps.sessions.persistScoutPublication = async data => { publication = data; return { specVersion: 1 }; };
   await live.buildAndPropose({ pool: good.pool, deps: good.deps, ...args });
+  assert.match(good.calls.writer, /Homeroom supplies the accepted access paragraph/);
+  assert.doesNotMatch(good.calls.writer, /quote the shared member policy/);
+  assert.ok(publication.content.includes(contract.paragraph));
+  assert.ok(good.calls.exec.opts.prompt.includes(contract.paragraph));
   const summary = good.calls.queries.find(q => q.params?.[1] === 'Homeroom bot finished building');
   assert.match(summary.params[2], /Track loans/);
   assert.doesNotMatch(summary.params[2], /Only the owner/);
+  const html = '<article data-spec><h1>Log</h1><section data-spec-tab="user"><p>List items.</p></section>'
+    + '<section data-spec-tab="tech"><p>Store entries.</p></section></article>';
+  const interrupted = buildHarness({ spec: html, result: { pushOk: false, ahead: 1, sha: 'b'.repeat(40),
+    pushFailed: 'non_fast_forward', pushFailure: { ok: false, code: 'non_fast_forward', permanent: true } } });
+  const failed = await live.buildAndPropose({ pool: interrupted.pool, deps: interrupted.deps, ...args });
+  assert.equal(failed.ok, false);
+  assert.ok(failed.specHtml.includes(contract.paragraph));
+  assert.equal(contract.checkSaved('retry', failed.specMd, failed.specHtml, live.readSpec), null);
+  const old = buildHarness({ spec: html });
+  const unassigned = await live.buildAndPropose({ ...args, memberAccess: false, earlyLook: null, pool: old.pool, deps: old.deps });
+  assert.ok(unassigned.ok);
+  assert.doesNotMatch(old.calls.writer, /Homeroom supplies the accepted access paragraph/);
+  assert.ok(!unassigned.specMd.includes(contract.paragraph));
   const fallback = buildHarness();
   await live.buildAndPropose({ pool: fallback.pool, deps: fallback.deps, ...args });
   assert.match(fallback.calls.exec.opts.prompt, /All current and future community members/);
@@ -1577,4 +1602,231 @@ test('a measured tables build binds worker readiness and proposal evidence to th
   assert.equal(h.calls.exec.opts.reactPreview, true);
   assert.equal(typeof h.calls.exec.opts.observeCreation, 'function');
   assert.deepEqual(seen, [[5001, 'worker_ready'], [5001, 'revision_pushed', out.sha], [5001, 'proposed', out.sha]]);
+});
+
+test('assigned specifications compose the accepted policy once without changing the card or screens', () => {
+  const contract = require('../src/framework2-creation/spec-contract');
+  const html = require('../src/services/spec-html');
+  const screen = '<figure data-screens><template data-screen data-size="desktop"><section>Items</section></template></figure>';
+  const doc = '<article data-spec><h1>Items</h1><p>Track items.</p><section data-spec-tab="user">'
+    + screen + '<!-- </section> --><section><p>List items.</p></section></section>'
+    + '<section data-spec-tab="tech"><p>Use a table.</p></section></article>';
+  const compose = (raw, stage = 'generated') => contract.compose(stage, live.readSpec(raw, { accessStage: stage }), live.readSpec);
+  for (const raw of [doc, SPEC]) {
+    const result = compose(raw);
+    assert.ok(result.ok, JSON.stringify(result));
+    assert.equal(result.specMd.split(contract.paragraph).length, 2);
+    assert.ok(result.specMd.indexOf(contract.paragraph) < result.specMd.indexOf('## Technical implementation'));
+    if (result.specHtml) {
+      assert.equal(result.specHtml.replace('<p>' + contract.paragraph + '</p>', ''), doc);
+      assert.deepEqual(html.specCard(result.specHtml), html.specCard(doc));
+      assert.deepEqual(html.screenStats(result.specHtml), html.screenStats(doc));
+      assert.ok(live.specForBuild(result.specMd, { screens: [{}] }).includes(contract.paragraph));
+      assert.equal(contract.checkSaved('saved', result.specMd + 'x', result.specHtml, live.readSpec).reason, 'contract_shape');
+    }
+    assert.deepEqual(compose(result.specHtml || result.specMd, 'revision'), result);
+    for (const stage of ['saved', 'retry']) {
+      assert.equal(contract.checkSaved(stage, result.specMd, result.specHtml, live.readSpec), null);
+      assert.equal(contract.checkSaved(stage, result.specMd, doc.replace('Items', 'Members are limited to their own entries.'), live.readSpec).reason, 'ownership');
+    }
+  }
+  assert.equal(contract.checkSaved('saved', SPEC, null, live.readSpec), null);
+  for (const key of ['alt', 'title', 'aria-label', 'aria-description', 'placeholder', 'value']) {
+    const bad = doc.replace('<section>Items', '<section ' + key + '="Only the own&#101;r can edit">Items');
+    assert.equal(compose(bad, 'revision').conflict.reason, 'exclusive_role');
+  }
+  for (const bad of [
+    doc.replace('<section><p>List items.', '<section data-spec-tab="tech"><p>List items.'),
+    doc.replace('<h1>Items</h1>', '<section data-spec-tab="technical">First</section>'),
+    doc.replace('</article>', '<section data-spec-tab="tech">Again</section></article>'),
+  ]) assert.equal(compose(bad).conflict.reason, 'contract_shape');
+  assert.equal(compose(doc.replace('data-spec-tab="user"', 'data-spec-tab="tech"')).conflict.reason, 'contract_shape');
+  assert.equal(compose(doc.replace('List items.', 'Only the owner can edit. ' + contract.paragraph)).conflict.reason, 'exclusive_role');
+  for (const delta of [-1, 1]) {
+    const big = doc.replace('List items.', 'x'.repeat(html.MAX_SPEC_HTML_CHARS - doc.length + 11 + delta));
+    assert.equal(compose(big).conflict.reason, 'contract_shape');
+    assert.ok(live.readSpec(big).ok);
+  }
+});
+
+test('access composition recognizes retained policy text only in real user content', () => {
+  const { POLICY } = require('../src/framework2-creation/access');
+  const { compose, paragraph, checkSaved } = require('../src/framework2-creation/spec-contract');
+  const revise = text => compose('revision', live.readSpec(text), live.readSpec);
+  for (const copy of [POLICY, paragraph]) {
+    for (const source of [
+      SPEC.replace('x', copy + '\n\nAnother feature.'),
+      '<article data-spec><h1>Log</h1><section data-spec-tab="user"><p>' + copy
+        + '</p><p>Another feature.</p></section><section data-spec-tab="tech">Store rows.</section></article>',
+    ]) {
+      const revision = revise(source);
+      assert.ok(revision.ok);
+      assert.equal(revision.specMd.split(POLICY).length, 2);
+      assert.ok(revision.specMd.includes('Another feature.'));
+      assert.equal(checkSaved('saved', revision.specMd + '\n' + POLICY, null, live.readSpec).reason, 'contract_shape');
+      assert.equal(checkSaved('retry', revision.specMd, revision.specMd, live.readSpec).reason, 'contract_shape');
+    }
+  }
+  const example = '~~~md\n## Technical implementation\n~~~';
+  const framed = revise(SPEC.replace('x', example));
+  assert.ok(framed.specMd.includes(example));
+  assert.ok(framed.specMd.indexOf(paragraph) > framed.specMd.indexOf(example));
+  for (const invalid of ['## Technical implementation\n## User-facing changes', SPEC + '\n<!--', SPEC + '\n~~~']) {
+    assert.equal(revise(invalid).conflict.reason, 'contract_shape');
+  }
+});
+
+test('structured access composes each publication once, with advisory prose and a separate generation retry', async () => {
+  const contract = require('../src/framework2-creation/spec-contract');
+  const args = { ...BUILD_ARGS, firstVersion: true, memberAccess: true, structuredAccess: true,
+    app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
+  const text = SPEC.replace('\nx\n', '\nReturned books are hidden from the main list.\n');
+  for (const presetSpec of [null, text, contract.sharedSpec('saved', { ok: true, specMd: text }).specMd]) {
+    const h = buildHarness({ spec: text });
+    const result = await live.buildAndPropose({ ...args, pool: h.pool, deps: h.deps, presetSpec });
+    assert.ok(result.ok, result.error);
+    assert.equal(result.specMd.split(contract.paragraph).length, 2);
+    assert.match(result.specMd, /Returned books/);
+    assert.ok(h.calls.exec.opts.prompt.includes(contract.paragraph));
+  }
+  const h = buildHarness({ spec: '<article data-spec><h1>Books</h1><section data-spec-tab="user">' });
+  const failed = await live.buildAndPropose({ ...args, pool: h.pool, deps: h.deps });
+  assert.equal(failed.error, 'contract_shape');
+  assert.equal(require('../src/services/homeroom-bot').autoRetryable(failed), true);
+  assert.deepEqual(h.calls.modes, ['scout']);
+});
+
+test('member voting copy cannot inherit builder or spec privacy promises', async () => {
+  const { paragraph } = require('../src/framework2-creation/spec-contract');
+  const claim = 'Only the owner can read these rows.';
+  const text = '==== DESCRIPTION ====\n' + claim + '\n==== END DESCRIPTION ====';
+  const spec = SPEC.replace('\nx\n', '\nOther members will not see your notes.\n');
+  const h = buildHarness({ spec, result: { pushOk: true, ahead: 1, sha: 'a'.repeat(40), lastResultText: text } });
+  await live.buildAndPropose({ ...BUILD_ARGS, memberAccess: true, structuredAccess: true, firstVersion: true,
+    app: { ...APP, framework: 2, tables_starter: 'react-vite' }, pool: h.pool, deps: h.deps });
+  const row = h.calls.queries.find(q => q.params?.[1] === 'Homeroom bot finished building');
+  const metadata = JSON.parse(row.params[2]);
+  for (const value of [metadata.proposalDescription, metadata.ccOutput,
+    live.buildDescription({ text, structuredAccess: true }).description]) {
+    assert.equal(value.split(paragraph).length, 2);
+    assert.doesNotMatch(value, /Only the owner|will not see/);
+  }
+  assert.equal(live.buildDescription({ text, spec }).description, claim);
+});
+
+test('only a planned live first build gets the probe and cannot infer completion from its branch', async t => {
+  const durable = require('../src/services/durable-turn');
+  const turn = t.mock.method(durable, 'runTurn');
+  for (const lane of ['live', 'shadow']) {
+    const h = buildHarness({ spec: SPEC });
+    h.deps.github = { getBranchSha: async () => 'a'.repeat(40) };
+    const query = h.pool.query;
+    h.pool.query = (sql, params) => /WITH claim AS/.test(sql) ? Promise.resolve({ rowCount: 1 }) : query(sql, params);
+    const files = [];
+    h.deps.worker.runLiveScript = async (_, script, opts) => {
+      if (opts.files) files.push(...opts.files);
+      else throw new Error('observer unavailable');
+    };
+    h.deps.worker.execPushFromWorker = async () => assert.fail('no candidate');
+    const mainAction = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: '', result: '' };
+    const result = await live.buildAndPropose({ ...BUILD_ARGS, memberAccess: true, structuredAccess: true,
+      firstVersion: true, origin: { lane, runId: 20 }, mainAction, pool: h.pool, deps: h.deps,
+      app: { ...APP, framework: 2, tables_starter: 'react-vite' } });
+    assert.ok(result.ok, result.error);
+    assert.equal(files.length, lane === 'live' ? 1 : 0);
+    assert.equal(h.calls.exec.opts.prompt.includes('first-action.cjs'), lane === 'live');
+    const build = turn.mock.calls.filter(call => call.arguments[1] === 'build').at(-1);
+    assert.equal(typeof build.arguments[2].head === 'function', lane !== 'live');
+  }
+});
+
+// test:changed: when src/framework2-creation/guidance.js (first-version prompt assembly)
+test('React first-version plan and filing preserve the brief without assigning project artwork', async () => {
+  const { usesReactGuide } = require('../src/framework2-creation/eligibility');
+  const row = { framework: 2, tables_starter: 'react-vite', creation_contract_version: 2, guidance_version: 1 };
+  assert.equal(usesReactGuide(row), true);
+  for (const change of [{ framework: 1 }, { tables_starter: null }, { creation_contract_version: null },
+    { guidance_version: null }, { guidance_version: 99 }]) assert.equal(usesReactGuide({ ...row, ...change }), false);
+  const dm = require('../src/services/homeroom-bot-dm');
+  const input = { name: 'Market', username: 'alice', brief: 'Include a custom orchard illustration.' };
+  assert.match(dm.firstVersionIssue(input).body, /brand\/icon/);
+  const { body } = dm.firstVersionIssue({ ...input, reactGuide: true });
+  assert.ok(body.includes(input.brief));
+  assert.doesNotMatch(body, /brand\//);
+  const context = { version: 2, reactGuide: true };
+  const fallback = require('../src/services/homeroom-bot').triagePromptFor({
+    firstVersion: true, seed: body, issueNumber: 1, creationContext: context,
+  });
+  let early;
+  await require('../src/services/first-version-plan').makePlan({ query: async () => ({ rows: [] }) }, {
+    app: APP, user: BOT, brief: input.brief, context,
+    deps: { botConfigs: { currentVersion: async () => null },
+      bot: { projectMembers: async () => [], starterOfApp: async () => null },
+      llm: { generateFirstVersionPlan: async ({ system }) => { early = system; return { text: '{}' }; } } },
+  });
+  for (const prompt of [early, fallback]) {
+    assert.match(prompt, /React\/Vite tables starter/);
+    assert.match(prompt, /main_action/);
+    assert.doesNotMatch(prompt, /frontend-design|server\.js|app dev --port/);
+  }
+});
+
+test('React first-version guidance matches the starter and defers sample data until after the checkpoint', () => {
+  const files = require('../src/framework2/starter').starterFiles();
+  const skill = require('../src/services/design-skill');
+  const review = require('../src/services/bot-review');
+  const followup = require('../src/services/homeroom-bot-followup');
+  const opts = { seed: 'Ask', firstVersion: true, framework: 2, tablesStarter: 'react-vite',
+    buildNote: 'Plan', reviewed: true, appChecks: true, reactGuide: true,
+    guidance: skill.NUDGE + '\n\nPreserve this custom guidance.' };
+  const build = live.buildPrompt({ ...opts, checkpointPrompt: 'CHECKPOINT COMMAND' });
+  assert.ok(build.indexOf('CHECKPOINT COMMAND') > 0 && build.indexOf('CHECKPOINT COMMAND') < build.indexOf('?demo=1'));
+  assert.match(build, /isolated in-memory/);
+  assert.match(build, /data-usernode-demo-note/);
+  assert.doesNotMatch(live.buildPrompt({ ...opts, appChecks: false }), /usernode-app-check/);
+  assert.match(live.buildPrompt({ ...opts, tweaks: ['lean_turns'] }), /Do not run them yourself/);
+  assert.match(build, /signed-in browser checks/);
+  assert.match(build, /Preserve this custom guidance/);
+  for (const path of ['src/routes/index.tsx', 'src/routes/example.tsx', 'src/styles.css', 'src/tables.ts', 'tests/project.test.js', 'dapp.json']) {
+    assert.ok(files.some(f => f.path === path) && build.includes(path), path);
+  }
+  const tables = files.find(f => f.path === 'src/tables.ts').content;
+  for (const name of ['table', 'useLiveRows']) assert.ok(tables.includes('export function ' + name + '<') && build.includes(name + '()'));
+  const legacy = /frontend-design|btn-primary|brand\/|server\.js|app dev --port|## Design|v1\/images/;
+  for (const html of [false, true]) {
+    for (const tweaks of [[], ['lean_plan']]) {
+      const prompt = live.specPrompt({ ...opts, html, tweaks });
+      assert.doesNotMatch(prompt, legacy);
+      assert.match(prompt, /read-only/);
+      assert.match(prompt, /read=members, write=members/);
+      assert.match(prompt, /Preserve this custom guidance/);
+      assert.equal(prompt.includes('usernode-screen'), html);
+      assert.doesNotMatch(prompt, /app test|INLOOP_PORT/);
+    }
+  }
+  for (const prompt of [build, review.fixPrompt(opts), live.revisionDesignText(opts), followup.checksFixPrompt(opts)]) {
+    assert.doesNotMatch(prompt, legacy);
+    assert.match(prompt, /src\/tables.ts/);
+    assert.match(prompt, /INLOOP_PORT/);
+    assert.match(prompt, /social-vibecoding app test/);
+  }
+  assert.match(review.reviewerSystemPrompt(null, true, true), /Default project artwork/);
+  assert.doesNotMatch(followup.followUpPrompt({ ...opts, canRevise: false, design: live.revisionDesignText(opts) }), /INLOOP_PORT/);
+  assert.match(live.buildPrompt({ ...opts, reactGuide: false }), /brand\/icon/);
+});
+
+test('the stored guide follows generated and supplied specs on live first versions only', async () => {
+  const args = { ...BUILD_ARGS, firstVersion: true, memberAccess: true, structuredAccess: true, reactGuide: true,
+    origin: { lane: 'live', runId: 17 }, app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
+  for (const patch of [{}, { presetSpec: SPEC }, { reactGuide: false }, { origin: { lane: 'bench' } },
+    { firstVersion: false }, { app: APP }]) {
+    const h = buildHarness({ spec: SPEC });
+    const result = await live.buildAndPropose({ ...args, ...patch, pool: h.pool, deps: h.deps });
+    assert.ok(result.ok, result.error);
+    const enabled = !Object.keys(patch).length || !!patch.presetSpec;
+    const prompt = h.calls.exec.opts.prompt;
+    assert.equal(prompt.includes('REACT TABLES FIRST VERSION'), enabled);
+    assert.ok(prompt.includes(require('../src/framework2-creation/spec-contract').paragraph));
+    if (!patch.presetSpec) assert.equal(h.calls.writer.includes('REACT TABLES FIRST VERSION'), enabled);
+  }
 });

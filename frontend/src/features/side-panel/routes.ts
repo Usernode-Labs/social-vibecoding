@@ -267,7 +267,9 @@ export function workshopItemOf(route: string | null | undefined): WorkshopItem |
   const page = panelPage(text);
   if (!page || !page.slug) return null;
   if (page.kind === 'workshop' || page.kind === 'thread' || page.kind === 'messages') return null;
-  const parts = text.split('/');
+  // A route's query is for the page, not part of which page it is (as
+  // panelPage reads it): `dev/changes/3?fix=…` is change 3.
+  const parts = text.split('?')[0].split('/');
   const num = (v: string | undefined) => (v && NUMERIC.test(v) ? Number(v) : 0);
   // An app's discussion's old per-change address is a change (panelPage).
   if (parts[2] === 'individual-chat') {

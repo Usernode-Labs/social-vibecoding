@@ -299,6 +299,20 @@ function turnEffort(ctx, stage) {
   return ctx?.effort || ctx?.efforts?.[key] || null;
 }
 
+/**
+ * The CLI a trial's turn at `stage` runs in: its configuration's choice for
+ * the stage (a `config:<id>` arm, through the lane's studioContext), as the
+ * live bot makes it, else 'auto', the platform's choice for the model. A
+ * follow-up or a checks fix runs in the CLI its configuration names for
+ * follow-ups and otherwise keeps 'auto', as the live one does. Pure.
+ */
+function turnHarness(ctx, stage, model) {
+  const key = stage === 'checks_fix' ? 'followup' : stage;
+  if (!ctx?.harnessOf) return 'auto';
+  if (key === 'followup') return (ctx.harnessOf.named && ctx.harnessOf.named('followup', ctx.config)) || 'auto';
+  return ctx.harnessOf(model, ctx.config, key);
+}
+
 async function openSession(pool, config, { user, app, model, branch, title, owner = null, step = null, effort = null }) {
   const { rows } = await pool.query(
     `INSERT INTO chat_sessions (app_id, user_id, branch_name, status, is_headless, linked_issues,
@@ -376,6 +390,8 @@ async function runTurn({
   key = 'turn', steps = durableSteps.none(),
   // The turn's own effort (turnEffort) over the session's; null runs it at the session's.
   reasoningEffort = null,
+  // The CLI the turn runs in (turnHarness); 'auto' is the platform's choice.
+  harness = 'auto',
 }) {
   const { worker, sessions, agentTurn } = deps;
   // The trial's session takes its slot for the turn (the proposal machine;
@@ -415,8 +431,9 @@ async function runTurn({
     owner: extra.owner || null,
     resolveRuntime: () => agentTurn.resolveCodexRuntimeContext({
       pool, session, userId: user.id, model, resumeThreadId: null, config,
-      // As the bot's own turns ask for it (#3296).
-      harness: 'auto',
+      // As the bot's own turns ask for it (#3296), or the CLI the trial's
+      // configuration names for this stage.
+      harness: harness || 'auto',
       ...(reasoningEffort ? { reasoningEffort } : {}),
     }),
     dispatchOnce: async (ctx) => {
@@ -628,6 +645,7 @@ async function triageStage(ctx) {
     pool, config, user, session, repo, mode: 'scout', model, budgetMs: budgets.turnMs, deps, onActivity: ctx.onActivity,
     prompt: (runtime) => triagePrompt(snapshot, seed, require('../prompts').runtimeReadsImages(runtime), guidance),
     key: ctx.turnKey || 'triage', steps: stepsOf(ctx), reasoningEffort: turnEffort(ctx, 'triage'),
+    harness: turnHarness(ctx, 'triage', model),
   });
   const out = { session_id: session.id, base_sha: base, build_branch: branch, ...turnFields(turn), session };
   return triageResult({ turn, out, prompt: turn.prompt || triagePrompt(snapshot, seed, false, guidance), snapshot });
@@ -661,7 +679,12 @@ async function specStage(ctx) {
     telemetryComponent: TELEMETRY,
     // #3737: a first version's spec decides its look, as the live one does.
     firstVersion: !!snapshot.extra?.firstVersion,
-    ...(effort ? { reasoningEffort: effort } : {}),
+    // A configuration's spec turn (a `config:<id>` arm): the CLI its
+    // recipe's spec model runs in and the effort a live build of it gets
+    // (buildAndPropose's own rule), and its pack's guidance for the spec.
+    ...(ctx.harnessOf ? { harness: ctx.harnessOf(model, config, 'spec'), reasoningEffort: effort || live.recipeSpecEffort(model) }
+      : effort ? { reasoningEffort: effort } : {}),
+    ...(ctx.guidance?.spec ? { guidance: ctx.guidance.spec } : {}),
   }));
   const out = { session_id: session.id, base_sha: base, build_branch: branch, cost_usd: spec.costUsd ?? null, session };
   if (spec.stopped) return { ...out, status: 'timeout', error: spec.error };
@@ -895,9 +918,189 @@ async function sideBuildStage(ctx) {
   return { ...out, capture: shot.capture };
 }
 
-/** A BUILD task's trial (a recorded build replayed on a candidate model): its spec and build turns (buildStage). */
-function replayBuildStage(ctx) {
-  return buildStage(ctx);
+/**
+ * The model a configuration's trial runs at `stage` (lane.executeTrial),
+ * from its recipe's models: its triage model reads a triage task and a DM
+ * conversation, its spec model writes a spec task's plan, its follow-up
+ * model (its build model when it names none) answers a follow-up and fixes
+ * failing checks, and its build model builds (a build's spec turn takes the
+ * spec model apart: replayBuildStage, firstVersionStage). Pure.
+ */
+function stageModelOf(stageModels, stage) {
+  const m = stageModels || {};
+  if (stage === 'triage' || stage === 'dm') return m.triage || m.build;
+  if (stage === 'spec') return m.spec || m.build;
+  if (stage === 'followup' || stage === 'checks_fix') return m.followup || m.build;
+  return m.build;
+}
+
+/**
+ * How an arm of a core run plans a build: what writes its spec and how.
+ * Two arms whose answers are equal would write the same plan, so they build
+ * from one (sharedLaterBuild), as a later change's side build takes the
+ * live build's (bot-configs.js plansAlike). Pure.
+ */
+function planningOf({ model, effort = null, clockMs = null, pack = null, tweaks = [], harness = 'auto' } = {}) {
+  return {
+    model: String(model || ''),
+    effort: effort || null,
+    clockMs: Number(clockMs) > 0 ? Number(clockMs) : null,
+    pack: pack == null ? null : Number(pack),
+    tweaks: [...(Array.isArray(tweaks) ? tweaks : [])].map(String).sort(),
+    harness: harness || 'auto',
+  };
+}
+
+/**
+ * The key of the plan a build trial shares (bench_shared_plans.plan_key, an
+ * integer): its planning (planningOf) and its attempt, hashed, so the arms
+ * of a run that plan alike meet on one row per task and attempt, and arms
+ * that plan differently never do. Positive, under 2^31. Pure.
+ */
+function planKey(planning, attempt = 1) {
+  const p = planningOf(planning);
+  const text = JSON.stringify([p.model, p.effort, p.clockMs, p.pack, p.tweaks, p.harness, Number(attempt) || 1]);
+  return (crypto.createHash('sha256').update(text).digest().readUInt32BE(0) % 2147483646) + 1;
+}
+
+/**
+ * A BUILD task's trial (a recorded build replayed by a candidate): its spec
+ * and build turns (buildStage). A model arm writes its own spec and builds
+ * from it. A configuration arm (`config:<id>`, bench/arms.js) writes the
+ * spec on its recipe's spec model, in the CLI and at the effort a live
+ * build of it gets, and builds on its build model, so what plans and what
+ * builds are compared apart. No review: a later change has none, whatever
+ * the recipe's reviewer. In a run that shares its plans (the default), the
+ * arms that plan alike build from one spec (sharedLaterBuild). In a run that
+ * builds from recorded plans, a configuration arm that plans as the task's
+ * recorded build did builds from that build's own plan (recordedPlanFor),
+ * and says so (`parsed.recordedPlan`).
+ */
+async function replayBuildStage(ctx) {
+  const models = ctx.stageModels || null;
+  const own = models ? {
+    model: models.build,
+    specModel: models.spec && models.spec !== models.build ? models.spec : null,
+    reviewer: null,
+  } : {};
+  const next = { ...ctx, ...own };
+  // In a run that builds from recorded plans, the plan its task's recorded
+  // build built from comes first (recordedPlanFor); a trial that cannot take
+  // it says why and plans as it would have.
+  const recorded = await recordedPlanFor(next);
+  const noted = (out, recordedPlan) => ({ ...out, parsed: { ...(out.parsed || {}), recordedPlan } });
+  if (recorded?.spec) {
+    const { spec, cost } = recorded;
+    try { ctx.onStep?.('build'); } catch { /* a watcher never stops a trial */ }
+    const built = await buildStage({
+      ...next, presetSpec: spec.specMd, ...(spec.specHtml ? { presetSpecHtml: spec.specHtml } : {}),
+    });
+    return noted(built, {
+      used: true, botRunId: Number(ctx.recordedPlan.botRunId), sessionId: spec.sessionId, version: spec.version,
+      ...(cost ? { cost } : {}),
+    });
+  }
+  const built = await (ctx.sharedPlan?.planning ? sharedLaterBuild(next) : buildStage(next));
+  return recorded ? noted(built, { used: false, why: recorded.why }) : built;
+}
+
+/**
+ * The plan a build task's RECORDED build built from, for a trial of a run
+ * launched to build from recorded plans (lane.js validateLaunch
+ * `recordedPlans`) whose configuration plans as that build did
+ * (bot-configs.js recordedPlanState). Which plan is decided once, as a
+ * durable step, so a restart builds from the same one. Resolves null for a
+ * trial the option does not apply to (the lane names no recorded build: a
+ * model arm, another kind of run, a task not made from a run);
+ * { spec: { sessionId, version, specMd, specHtml }, cost } to build from,
+ * `cost` what the plan cost its own build when that is known
+ * (report.js stageParts counts it for the arm); or { why } when the trial
+ * writes or shares its plan instead: its recipe plans differently, the
+ * build kept no plan, or it could not be read.
+ */
+async function recordedPlanFor(ctx) {
+  const { pool, recordedPlan } = ctx;
+  if (!recordedPlan?.botRunId || !recordedPlan?.versionId) return null;
+  const configs = require('../bot-configs');
+  const found = await stepsOf(ctx).once('recorded_plan', async () => {
+    try {
+      const state = await configs.recordedPlanState(pool, recordedPlan);
+      return state.spec ? { spec: state.spec } : { own: state.why || 'its recorded build kept no plan' };
+    } catch (err) {
+      durableSteps.rethrowStop(err, 'recorded plan');
+      log.warn('bench', 'Could not read the recorded build\'s plan; the trial plans for itself', { trialId: ctx.trial?.id, err: err.message });
+      return { own: 'its recorded build\'s plan could not be read' };
+    }
+  });
+  if (!found.spec) return { why: found.own };
+  const text = await configs.liveSpecText(pool, found.spec).catch(() => null);
+  if (!text) return { why: 'its recorded build\'s plan is gone' };
+  return { spec: { ...found.spec, ...text }, cost: await configs.recordedPlanCost(pool, found.spec.sessionId) };
+}
+
+/**
+ * A build trial of a core run that shares its plans. The first trial of a
+ * task to need a plan written this way (its key, planKey) claims it and
+ * builds as any trial does, handing its spec over the moment it is written
+ * (buildAndPropose's onSpec); the others wait for that spec and build from
+ * it as a kept plan (presetSpec, the way a live build goes on from a plan
+ * its requester approved), with no spec turn of their own. So two arms
+ * that differ only in what builds are compared on one plan, and the run
+ * pays for it once. A maker that ends with no spec to hand over (its spec
+ * turn failed or found the request impossible) marks the plan failed, and
+ * the next trial that needs it writes its own. Each trial says which plan
+ * it built from (`parsed.sharedPlan`: the plan, whether it made it, and its
+ * maker's trial), which is where the report reads the plan's cost for a
+ * trial that did not pay for it (report.js stageParts).
+ */
+async function sharedLaterBuild(ctx) {
+  const { pool, trial, task } = ctx;
+  const steps = stepsOf(ctx);
+  const key = ctx.sharedPlan.key;
+  const where = { runId: trial.run_id, taskId: task?.id, packId: null, key };
+  const which = (id, made, makerTrialId) => ({ id, key, made, makerTrialId: makerTrialId ?? null });
+  const withPlan = (out, sharedPlan) => ({ ...out, parsed: { ...(out.parsed || {}), sharedPlan } });
+  let role = await steps.once('shared_plan', () => sharedPlans.claim(pool, { ...where, trialId: trial.id }));
+  for (;;) {
+    if (role.role === 'maker') {
+      const id = role.id;
+      // eslint-disable-next-line no-await-in-loop
+      const built = await buildStage({
+        ...ctx,
+        onSpec: async ({ specMd, specHtml }) => sharedPlans.saveSpec(pool, id, { specMd, specHtml }),
+      });
+      // Still `making`: no spec was handed over, so nobody waits for one.
+      // eslint-disable-next-line no-await-in-loop
+      const row = await sharedPlans.readById(pool, id).catch(() => null);
+      // eslint-disable-next-line no-await-in-loop
+      if (row && row.status === 'making') await sharedPlans.saveFailed(pool, id, built.error || 'its maker wrote no spec');
+      return withPlan(built, which(id, true, trial.id));
+    }
+    // eslint-disable-next-line no-await-in-loop
+    const got = role.role === 'ready'
+      ? { row: await sharedPlans.readById(pool, role.id) }
+      // eslint-disable-next-line no-await-in-loop
+      : await sharedPlans.waitFor(pool, role.id, { trialId: trial.id, stopped: ctx.skipCheck || null, ...(ctx.deps?.sharedPlanWait || {}) });
+    if (got.take) {
+      role = { role: 'maker', id: role.id };
+      // eslint-disable-next-line no-await-in-loop
+      await steps.set('shared_plan', role);
+      continue;
+    }
+    if (!got.row || !got.row.specMd) {
+      return {
+        status: got.stopped ? 'cancelled' : 'infra_fail', error: `shared plan: ${got.error || 'it has no spec'}`,
+        parsed: { built: false, sharedPlan: which(role.id, false) },
+      };
+    }
+    const { row } = got;
+    try { ctx.onStep?.('build'); } catch { /* a watcher never stops a trial */ }
+    // eslint-disable-next-line no-await-in-loop
+    const built = await buildStage({
+      ...ctx, presetSpec: row.specMd, ...(row.specHtml ? { presetSpecHtml: row.specHtml } : {}),
+    });
+    return withPlan(built, which(row.id, false, row.makerTrialId));
+  }
 }
 
 /**
@@ -1090,6 +1293,7 @@ async function followupStage(ctx, kind) {
     // Its lines in the studio's watch, as a triage's are.
     onActivity: ctx.onActivity,
     key: kind, steps: stepsOf(ctx), reasoningEffort: turnEffort(ctx, kind),
+    harness: turnHarness(ctx, kind, model),
   });
   const out = { session_id: session.id, base_sha: base, build_branch: branch, session, ...turnFields(turn) };
   return followupResult({ turn, out, mode, base, branch, repo, deps });
@@ -1556,12 +1760,110 @@ const STAGE_RUNNERS = Object.freeze({
   capture: captureStage,
 });
 
+// ── A task whose commit is not there ───────────────────────────────────
+//
+// GitHub suspended the account that held every app repository in Oct 2026,
+// and most apps' repositories were rebuilt on Homeroom's git host as one
+// new commit with no history (git_host_moves 'recovered',
+// scripts/github-recovery/). A task pinned to a commit from before that
+// cannot start: cutting its branch fails in seconds with the git host's
+// "Commit <sha> not found" (hosted-git.ensureBranchAtSha). Runs 346 and 347
+// recorded half of Core that way as platform faults. It is its own outcome,
+// `base_missing`, with a reason that names the app: kept out of every
+// number a platform fault is kept out of, and counted apart in the results
+// (report.summarize). The commit is never replaced by another: a different
+// commit is a different task. When the commits come back to the git host
+// (GitHub's archive of the account, pushed under any ref), the mirror's
+// fetch by sha finds them (repo-mirror.js ensureMirrorInner) and the same
+// tasks run again with nothing to change here.
+
+// What a stage reports when the branch cut met that answer (cutBranch's
+// callers, and buildAndPropose's `branch` step for a build).
+const COMMIT_NOT_FOUND_RE = /^(?:branch|could not create its branch): Commit ([0-9a-f]{40}) not found$/i;
+
+/**
+ * The commit a trial's task pins it to, or null for a stage whose starting
+ * commit the run makes itself (a first version's first commit, a reference
+ * build's copy). Pure.
+ */
+function pinnedCommitOf(ctx) {
+  if (!ctx || ctx.stage === 'first_version') return null;
+  if (ctx.stage === 'capture') return require('./taste').inputOf(ctx.snapshot).sha || null;
+  return ctx.snapshot?.baseSha || null;
+}
+
+/**
+ * Why a trial could not start: the app named, and for an app that moved off
+ * GitHub, that the commit did not come across. Pure. The migration
+ * bench-trial-base-missing.sql words the trials recorded before this
+ * outcome existed with the same two sentences.
+ */
+function baseMissingReason({ slug, sha, moved }) {
+  const app = slug || 'the app';
+  const short = String(sha || '').toLowerCase().slice(0, 12);
+  return moved
+    ? `Could not start: the commit this task is pinned to (${short}) is not in ${app}'s repository on Homeroom's git host. ${app} moved off GitHub, and this commit did not come across.`
+    : `Could not start: the commit this task is pinned to (${short}) is not in ${app}'s repository.`;
+}
+
+/**
+ * Whether the code host says a second time that it does not hold `sha`. The
+ * mirror fetches a commit that is on no branch by its id, and a fetch that
+ * fails on the network reads the same as a commit that is not there
+ * (repo-mirror.js ensureMirrorInner logs it and carries on), so one answer is
+ * not proof. This asks again with the trial's own branch, which is what the
+ * stage asked: true only for the same answer about the same commit. A cut
+ * that works this time, or any other error, is false, and the trial stays
+ * the platform fault it was. Never throws.
+ */
+async function stillMissing(ctx, sha) {
+  const github = ctx.deps?.github;
+  if (typeof github?.ensureBranchAtSha !== 'function' || !ctx.repo || !ctx.trial) return false;
+  try {
+    await github.ensureBranchAtSha(ctx.repo.owner, ctx.repo.repo, branchFor(ctx.trial), sha);
+    return false;
+  } catch (err) {
+    return String(err?.message || '').toLowerCase() === `commit ${String(sha).toLowerCase()} not found`;
+  }
+}
+
+/**
+ * A stage's patch, as `base_missing` with its reason when its branch could
+ * not be cut because the task's own commit is not in the repository; null
+ * for anything else (any other platform fault stays one). The code host is
+ * asked once more first (stillMissing), so a fetch that failed once is not
+ * recorded as a commit that is gone. One read of the app's move, only on
+ * that failure. Never throws.
+ */
+async function baseMissingOf(ctx, out) {
+  if (out?.status !== 'infra_fail') return null;
+  const m = COMMIT_NOT_FOUND_RE.exec(String(out.error || ''));
+  const pinned = pinnedCommitOf(ctx);
+  if (!m || !pinned || m[1].toLowerCase() !== String(pinned).toLowerCase()) return null;
+  if (!(await stillMissing(ctx, pinned))) return null;
+  let moved = false;
+  if (ctx.pool && ctx.app?.id) {
+    try {
+      const { rows } = await ctx.pool.query(
+        'SELECT 1 FROM git_host_moves WHERE app_id = $1 AND applied_at IS NOT NULL',
+        [Number(ctx.app.id)],
+      );
+      moved = rows.length > 0;
+    } catch (err) {
+      log.warn('bench', 'Could not read whether the app moved off GitHub', { appId: ctx.app.id, err: err.message });
+    }
+  }
+  return { status: 'base_missing', error: baseMissingReason({ slug: ctx.app?.slug, sha: pinned, moved }) };
+}
+
 /**
  * Run one stage of one task on one model, with nothing leaving the
  * benchmark. Resolves the trial's patch: its status, what it said, what it
  * cost, and (for a build) its branch and diff. A refused side effect or
- * anything unexpected is an infra failure with its reason; it throws only a
- * stop (the trial is no longer this process's: services/durable-steps.js).
+ * anything unexpected is an infra failure with its reason, but a task whose
+ * own commit is not in the repository is `base_missing` (baseMissingOf); it
+ * throws only a stop (the trial is no longer this process's:
+ * services/durable-steps.js).
  */
 async function runStage(ctx) {
   const runner = STAGE_RUNNERS[ctx.stage];
@@ -1587,7 +1889,8 @@ async function runStage(ctx) {
     log.warn('bench', 'A trial threw', { trialId: ctx.trial?.id, stage: ctx.stage, err: err.message });
     out = { status: 'infra_fail', error: `${err.code === 'bench_side_effect' ? 'refused: ' : 'threw: '}${err.message}` };
   }
-  return { ...out, duration_ms: Date.now() - startedMs };
+  const missing = await baseMissingOf(ctx, out);
+  return { ...out, ...(missing || {}), duration_ms: Date.now() - startedMs };
 }
 
 /**
@@ -1638,12 +1941,17 @@ module.exports = {
   openSession,
   trialSession,
   turnEffort,
+  turnHarness,
   runTurn,
   turnStatus,
   sessionUsage,
   branchDiff,
   hiddenChecksUnavailable,
   runStage,
+  pinnedCommitOf,
+  baseMissingReason,
+  stillMissing,
+  baseMissingOf,
   budgetsFor,
   STAGE_RUNNERS,
   triageStage,
@@ -1651,6 +1959,11 @@ module.exports = {
   sideBuildStage,
   laterSideBuildStage,
   replayBuildStage,
+  recordedPlanFor,
+  sharedLaterBuild,
+  stageModelOf,
+  planningOf,
+  planKey,
   reviewerCost,
   firstVersionModels,
   referenceStage,

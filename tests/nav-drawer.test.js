@@ -114,21 +114,17 @@ test('the store: whether the community header applies, and the community and pla
   assert.equal(store.drawerStore.get().on, false);
 });
 
-test('it applies on a phone, on a community\'s own page and an item\'s page opened from it', () => {
+test('it applies on a phone, on a community\'s own page', () => {
   const { drawerApplies, NavDrawer } = loadTsx(`${DIR}/nav-drawer.tsx`);
   const page = { phone: true, screen: 'app-view', slug: 'notes', tab: 'dev', subTab: 'forum', viewMode: 'workshop' };
   assert.equal(drawerApplies(page), true);
   assert.equal(drawerApplies({ ...page, phone: false }), false, 'never at 768px and up');
   assert.equal(drawerApplies({ ...page, screen: 'messages-screen' }), false, 'another tab');
   assert.equal(drawerApplies({ ...page, tab: 'app' }), false, 'the running app');
-  // Polish #23: an item opened from the community's pages keeps the
-  // community's header; one opened from a conversation does not.
-  assert.equal(drawerApplies({ ...page, subTab: 'topic' }), true, 'a card opened from the page (a deep link too)');
-  assert.equal(drawerApplies({ ...page, subTab: 'topic', topicOrigin: '#app/notes/workshop' }), true);
-  assert.equal(drawerApplies({ ...page, subTab: 'topic', topicOrigin: '#messages/12' }), false, 'a card opened from Messages');
-  assert.equal(drawerApplies({ ...page, subTab: 'topic', topicOrigin: '#homeroom-bot' }), false,
-    'a thread opened from the Homeroom bot tab\'s page, which goes back there');
-  assert.equal(drawerApplies({ ...page, subTab: 'topic', viewMode: 'kanban' }), false, 'a card under the Kanban board');
+  // Polish #23 kept it on an item's own page opened from the community's
+  // pages; that page went in stage 7 of one thread host (an item opens beside
+  // the list, on the forum sub-view above), and its topic origin with it.
+  assert.equal(drawerApplies({ ...page, subTab: 'topic' }), false, 'no topic sub-view is drawn');
   assert.equal(drawerApplies({ ...page, subTab: 'sessions' }), false, 'a change\'s own session');
   assert.equal(drawerApplies({ ...page, viewMode: 'kanban' }), false, 'the Kanban board');
   assert.equal(drawerApplies({ ...page, slug: null }), false, 'no community, no header of one');

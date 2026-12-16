@@ -270,7 +270,8 @@ async function resolveCodexRuntimeContext({
     || session.agent_reasoning_effort
     || defaultReasoningEffortForModel(catalogModel, config);
   // 'max' is Claude Code's level alone (a bot configuration may name it,
-  // bot-configs.js EFFORTS); Codex's scale tops out at 'xhigh'.
+  // bot-configs.js EFFORTS); Codex's scale tops out at 'xhigh', and so does
+  // the OpenRouter chat API pi and DeepSeek's harness speak.
   const requestedReasoningEffort = asked === 'max' && agentHarness !== 'claude' ? 'xhigh' : asked;
 
   // A saved thread belongs to the CLI that wrote it: a Codex thread id means
@@ -540,6 +541,37 @@ function routedProvidersOf(value) {
   }
   return out.length ? out : null;
 }
+// Every model OpenRouter said answered a turn's requests (their replies'
+// `model`), first seen first, as worker.js keeps them (state.routedModels):
+// until Dec 2026 no listener read it, so routed_model stayed null on every
+// row and a benchmark could not tell what it had measured. At most eight
+// ids, each in a model id's own shape, or null for none. Pure.
+const ROUTED_MODELS_MAX = 8;
+const ROUTED_MODEL_ID = /^[\w./:@+-]{1,160}$/;
+function routedModelsOf(value) {
+  if (!Array.isArray(value)) return null;
+  const out = [];
+  for (const id of value) {
+    if (typeof id !== 'string' || !ROUTED_MODEL_ID.test(id) || out.includes(id)) continue;
+    out.push(id);
+    if (out.length >= ROUTED_MODELS_MAX) break;
+  }
+  return out.length ? out : null;
+}
+// What OpenRouter said it billed for a turn's requests (worker.js
+// noteBilledCost: the sum of each reply's `usage.cost`, and how many replies
+// said it), or null. A floor when some requests said nothing or were cut
+// off. Kept in the row's metadata (billed_cost_usd, billed_cost_requests)
+// beside estimated_cost_usd, which stays the requested model's catalog price
+// and is what every budget, credit and cap reads: this is read by the
+// benchmark's results alone (bench/report.js servingOf). Pure.
+function billedCostOf(value) {
+  if (!value || typeof value !== 'object') return null;
+  const { requests, usd } = value;
+  if (!Number.isSafeInteger(requests) || requests < 1 || requests > 1_000_000) return null;
+  if (typeof usd !== 'number' || !Number.isFinite(usd) || usd < 0 || usd > 1_000_000) return null;
+  return { requests, usd: Math.round(usd * 1e8) / 1e8 };
+}
 function shortlistFallbacksOf(value) {
   return Number.isSafeInteger(value) && value >= 0 && value <= 1_000_000 ? value : null;
 }
@@ -566,6 +598,13 @@ async function completeCodexAttempt({
   // Run seven: every provider the turn used and its shortlist fallbacks
   // (routedProvidersOf), kept in the row's metadata beside routed_provider.
   routedProviders = null, shortlistFallbacks = null,
+  // The model OpenRouter said answered the turn's last request, and every
+  // one its requests named (routedModelsOf): routed_model, and the row's
+  // metadata beside it.
+  routedModel = null, routedModels = null,
+  // What OpenRouter said it billed for the turn's requests (billedCostOf),
+  // kept beside the estimate in the row's metadata, never over it.
+  billedCost = null,
 }) {
   if (!turnUuid) return { updated: false, alreadyTerminal: true };
   const client = await pool.connect();
@@ -626,6 +665,13 @@ async function completeCodexAttempt({
     if (providers) metadata.routed_providers = providers;
     const fallbacks = shortlistFallbacksOf(shortlistFallbacks);
     if (fallbacks != null) metadata.shortlist_fallbacks = fallbacks;
+    const models = routedModelsOf(routedModels);
+    if (models) metadata.routed_models = models;
+    const billed = billedCostOf(billedCost);
+    if (billed) {
+      metadata.billed_cost_usd = billed.usd;
+      metadata.billed_cost_requests = billed.requests;
+    }
     if (measuredComponent) {
       metadata.telemetry_component = measuredComponent;
       const errorClassByCode = {
@@ -667,9 +713,12 @@ async function completeCodexAttempt({
     }
 
     // requested_model records the exact OpenRouter slug dispatched by the
-    // runner. Codex's JSONL does not expose the model returned by OpenRouter,
-    // so routed_model must remain unknown until that value is actually
-    // observed rather than being copied from the request.
+    // runner; routed_model is the one OpenRouter's replies named, as the
+    // worker-local listeners read it (worker.js noteRoutedModel), and stays
+    // null when no reply named one: it is observed, never copied from the
+    // request.
+    const servedModel = typeof routedModel === 'string' && ROUTED_MODEL_ID.test(routedModel)
+      ? routedModel : (models ? models[models.length - 1] : null);
 
     await client.query(
       `UPDATE agent_turns SET
@@ -693,7 +742,8 @@ async function completeCodexAttempt({
          usage_reset_detected = $18,
          billed_by = 'user_openrouter',
          metadata = $19::jsonb,
-         routed_provider = COALESCE($21, routed_provider)
+         routed_provider = COALESCE($21, routed_provider),
+         routed_model = COALESCE($22, routed_model)
        WHERE id = $1
          AND (
            status = 'running'
@@ -725,7 +775,8 @@ async function completeCodexAttempt({
        resetDetected,
        JSON.stringify(metadata),
        reconcileTerminalUsage,
-       typeof routedProvider === 'string' && routedProvider ? routedProvider.slice(0, 128) : null],
+       typeof routedProvider === 'string' && routedProvider ? routedProvider.slice(0, 128) : null,
+       servedModel],
     );
 
     await client.query('COMMIT');
@@ -951,6 +1002,9 @@ async function settleRecoveredAgentAttempt({
       routedProvider: result?.routedProvider || null,
       routedProviders: result?.routedProviders || null,
       shortlistFallbacks: result?.shortlistFallbacks ?? null,
+      routedModel: result?.routedModel || null,
+      routedModels: result?.routedModels || null,
+      billedCost: result?.billedCost || null,
       telemetryComponent: result?.providerDispatched === true
         ? activeTurn.telemetryComponent || null
         : null,
@@ -1046,10 +1100,10 @@ function usageTotalFromResult(result) {
 // source 'stream'). Either way the request in flight at the stop is left
 // out or counted short.
 // Inputs are already totalled the way OpenRouter bills them (cached reads
-// a subset). Claude harness only: a Codex turn's totals are a thread's
+// a subset). Not for Codex: a Codex turn's totals are a thread's
 // running total, which a per-turn sum would corrupt.
 function streamedUsageFloor(r) {
-  if (registry.resolveOpenRouterHarness(r.agentHarness) !== 'claude') return null;
+  if (registry.usageScopeForHarness(r.agentHarness) !== 'run') return null;
   const relay = r.relayUsage;
   const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
   if (!relay || !(count(relay.requests) > 0)) return null;
@@ -1062,13 +1116,16 @@ function streamedUsageFloor(r) {
     cacheWriteInputTokens: count(relay.cacheWriteInputTokens),
     outputTokens: output,
     reasoningOutputTokens: null,
-    source: relay.source === 'requests' ? 'requests' : 'stream',
+    // pi's and DeepSeek's harness's sums are of finished requests alone
+    // (worker/harness-openrouter-request.js): there is no streamed floor.
+    source: relay.source === 'requests' || registry.resolveOpenRouterHarness(r.agentHarness) !== 'claude'
+      ? 'requests' : 'stream',
   };
 }
 
 // What a harness's reported usage totals cover; see completeCodexAttempt.
 function usageScopeForHarness(harness) {
-  return registry.resolveOpenRouterHarness(harness) === 'claude' ? 'run' : 'thread';
+  return registry.usageScopeForHarness(harness);
 }
 
 // Classify a thrown dispatch error into a terminal status + code (plan 7.2).
@@ -1102,6 +1159,8 @@ module.exports = {
   completeCodexAttempt,
   changedPaths,
   routedProvidersOf,
+  routedModelsOf,
+  billedCostOf,
   shortlistFallbacksOf,
   resolveCodexTurn,
   settleRecoveredAgentAttempt,

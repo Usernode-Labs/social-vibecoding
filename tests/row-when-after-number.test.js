@@ -50,8 +50,24 @@ test('the narrow row says how long ago after the number, with the middle dot', (
   // The wide row is as it was: the number in its column, who and when under the title.
   assert.match(html, /data-ai-line-number="">R#7364</, 'the number column keeps the number alone');
   assert.match(html, /data-ai-line-why="">evan · 5d ago</, 'the second line keeps who and when');
-  // A list that names the project puts the time after both.
-  assert.match(row({ when: '5d ago', project: 'Homeroom' }), /data-ai-line-where="">Homeroom · R#7364 · 5d ago</);
+  // A list that names the project puts it on its own line above the title
+  // (#7781) and keeps the time after the number alone.
+  const named = row({ when: '5d ago', project: 'Homeroom' });
+  assert.match(named, /data-ai-line-project="">Homeroom</, 'its project on its own line');
+  assert.match(named, /data-ai-line-where="">R#7364 · 5d ago</, 'the number, then when, with no project repeated');
+});
+
+test('a row naming a project but no number shows the project alone, as before', () => {
+  const html = row({ project: 'Homeroom', ref: '', when: '5d ago' });
+  assert.match(html, /data-ai-line-project="">Homeroom</);
+  assert.doesNotMatch(html, /data-ai-line-where=/, 'no number: no small line');
+});
+
+test('a private thread in no project keeps "Only you" on its small line', () => {
+  // #7781: its project word is its number, so it gets no line of its own.
+  const html = row({ kind: 'private', project: message('messages:ai.short.private'), ref: '' });
+  assert.doesNotMatch(html, /data-ai-line-project=/, 'no project line');
+  assert.match(html, new RegExp(`data-ai-line-where="">${message('messages:ai.short.private')}<`));
 });
 
 test('a row with no time, or no number, keeps its line as it was', () => {

@@ -655,6 +655,182 @@
     "text": "{{count}} contributors",
     "description": "Small line at the bottom of an app's card in Home's Discover communities rail. {{count}} is how many people have contributed to the app."
   },
+  "started.heading": {
+    "text": "Get started",
+    "description": "Heading of the Get started section on Home, shown to a member who has not finished their first steps. Also the first words of the name of its checklist."
+  },
+  "started.close": {
+    "text": "Close Get started",
+    "description": "Tooltip and accessible name of the × button on Home's Get started section: it takes the section off Home until the member does another first step."
+  },
+  "started.group.explore.title": {
+    "text": "Explore & contribute",
+    "description": "Name of one of the two groups of first steps in Home's Get started section: trying other people's apps, joining a community, voting and suggesting. Shown on the group's card and as the title of its checklist."
+  },
+  "started.group.explore.text": {
+    "text": "Discover apps and help shape what they become.",
+    "description": "One sentence under the title of the Explore & contribute checklist, saying what the group's steps are about."
+  },
+  "started.group.build.title": {
+    "text": "Build & collaborate",
+    "description": "Name of one of the two groups of first steps in Home's Get started section: starting an app of your own, improving it and inviting somebody. Shown on the group's card and as the title of its checklist."
+  },
+  "started.group.build.text": {
+    "text": "Bring an idea to life and make it better together.",
+    "description": "One sentence under the title of the Build & collaborate checklist, saying what the group's steps are about."
+  },
+  "started.step.try.name": {
+    "text": "Try an app",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.try.text": {
+    "text": "Every app here is built by people like you. Open one you didn't make and spend a little time in it.",
+    "description": "What the first step \"Try an app\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.try.action": {
+    "text": "Browse apps",
+    "description": "Button on the first step \"Try an app\" in the Get started checklist on Home: it opens the list of apps and communities on Home."
+  },
+  "started.step.join.name": {
+    "text": "Join a community",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.join.text": {
+    "text": "Apps here are made by communities. Join a public one, or accept an invite to a private one, to vote on its changes and talk with the people who build it.",
+    "description": "What the first step \"Join a community\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.join.action": {
+    "text": "See communities",
+    "description": "Button on the first step \"Join a community\" in the Get started checklist on Home: it opens the list of communities that can be joined, on Home."
+  },
+  "started.step.vote.name": {
+    "text": "Vote on a change",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.vote.text": {
+    "text": "An app changes when its community votes yes. Vote yes or no on any change that isn't your own.",
+    "description": "What the first step \"Vote on a change\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.vote.action": {
+    "text": "Find a vote",
+    "description": "Button on the first step \"Vote on a change\" in the Get started checklist on Home: it opens the Needs you page, which lists the changes waiting for the member's vote."
+  },
+  "started.step.suggest.name": {
+    "text": "Suggest an improvement",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.suggest.text": {
+    "text": "Tell an app's builders what would make it better. Send feedback, or propose one clear change for its community to vote on.",
+    "description": "What the first step \"Suggest an improvement\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.suggest.action": {
+    "text": "Give feedback",
+    "description": "Button on the first step \"Suggest an improvement\" in the Get started checklist on Home: it opens the feedback form."
+  },
+  "started.step.start.name": {
+    "text": "Start an app",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.start.text": {
+    "text": "Say what it should do and what to call it, and Homeroom builds a first version. It starts as a private community with only you in it.",
+    "description": "What the first step \"Start an app\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.start.action": {
+    "text": "Start an app",
+    "description": "Button on the first step \"Start an app\" in the Get started checklist on Home: it opens the form that starts a new app."
+  },
+  "started.step.improve.name": {
+    "text": "Make your first improvement",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.improve.text": {
+    "text": "Ask for one change to your app and see it go live. The first version is not counted. This is the first change after it.",
+    "description": "What the first step \"Make your first improvement\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.improve.action": {
+    "text": "Ask for a change",
+    "description": "Button on the first step \"Make your first improvement\" in the Get started checklist on Home: it opens a new change on the member's own app, where they say what to change."
+  },
+  "started.step.invite.name": {
+    "text": "Invite someone to collaborate",
+    "description": "Name of a first step. Home's Get started section lists a few first steps in two groups; pressing a group's card opens a checklist of its steps. Shown as a row of the checklist and inside the card's line that names the step to do next."
+  },
+  "started.step.invite.text": {
+    "text": "A community is the people in it. Send one invite. Whoever joins can use your app, suggest changes and vote.",
+    "description": "What the first step \"Invite someone to collaborate\" asks for and why, in the Get started checklist on Home, under the step's name."
+  },
+  "started.step.invite.action": {
+    "text": "Invite",
+    "description": "Button on the first step \"Invite someone to collaborate\" in the Get started checklist on Home: it opens the member's own app's page, where Invite is."
+  },
+  "started.card.first": {
+    "text": "First: {{step}}",
+    "description": "Line on a Get started group's card on Home when none of the group's steps is done yet. {{step}} is the name of the group's first step, for example \"Try an app\"."
+  },
+  "started.card.next": {
+    "text": "Next: {{step}}",
+    "description": "Line on a Get started group's card on Home when some of the group's steps are done. {{step}} is the name of the first step not done yet, for example \"Vote on a change\"."
+  },
+  "started.card.allDone_one": {
+    "text": "{{count}} done",
+    "description": "Line on a Get started group's card on Home, and in its checklist, when every step of the group is done. {{count}} is how many steps the group has; this is the form for exactly one."
+  },
+  "started.card.allDone_other": {
+    "text": "All {{count}} done",
+    "description": "Line on a Get started group's card on Home, and in its checklist, when every step of the group is done. {{count}} is how many steps the group has, 3 or 4."
+  },
+  "started.card.count": {
+    "text": "{{done}} of {{total}}",
+    "description": "Small count on a Get started group's card on Home and beside its checklist's title: {{done}} steps done out of {{total}} in the group, for example \"2 of 4\"."
+  },
+  "started.line.both.title": {
+    "text": "That's everything to get started",
+    "description": "Title of the one line that replaces Home's Get started cards when every first step in both groups is done."
+  },
+  "started.line.both.text": {
+    "text": "What needs you from here is under <0>Communities</0>.",
+    "description": "Sentence under \"That's everything to get started\" on Home. <0>…</0> is a link to the Communities page."
+  },
+  "started.line.explore.title_one": {
+    "text": "Explore & contribute, {{count}} done",
+    "description": "Title of the one line that replaces Home's Get started cards when the Explore & contribute group is finished and the other group has not been started. {{count}} is how many steps the group has; this is the form for exactly one."
+  },
+  "started.line.explore.title_other": {
+    "text": "Explore & contribute, all {{count}} done",
+    "description": "Title of the one line that replaces Home's Get started cards when the Explore & contribute group is finished and the other group has not been started. {{count}} is how many steps the group has."
+  },
+  "started.line.explore.text": {
+    "text": "What needs your vote is under <0>Communities</0>. Got an idea of your own? <1>Start an app</1>.",
+    "description": "Sentence under the finished Explore & contribute line on Home. <0>…</0> is a link to the Communities page; <1>…</1> is a button that opens the form that starts a new app."
+  },
+  "started.line.build.title_one": {
+    "text": "Build & collaborate, {{count}} done",
+    "description": "Title of the one line that replaces Home's Get started cards when the Build & collaborate group is finished and the other group has not been started. {{count}} is how many steps the group has; this is the form for exactly one."
+  },
+  "started.line.build.title_other": {
+    "text": "Build & collaborate, all {{count}} done",
+    "description": "Title of the one line that replaces Home's Get started cards when the Build & collaborate group is finished and the other group has not been started. {{count}} is how many steps the group has."
+  },
+  "started.line.build.text": {
+    "text": "What needs you is on <0>your app's hub</0>. To see what others make, <1>browse apps</1>.",
+    "description": "Sentence under the finished Build & collaborate line on Home. <0>…</0> is a link to the page of the app the member made; <1>…</1> is a button that shows the list of other people's apps on Home."
+  },
+  "started.sheet.label": {
+    "text": "Get started: {{group}}",
+    "description": "Accessible name of the Get started checklist that opens from a group's card on Home. {{group}} is the group's name, for example \"Explore & contribute\"."
+  },
+  "started.sheet.close": {
+    "text": "Close",
+    "description": "Accessible name of the × button that closes the Get started checklist opened from Home."
+  },
+  "started.sheet.done": {
+    "text": "Done",
+    "description": "Accessible name of the tick beside a step that is done, in the Get started checklist on Home. Read by a screen reader before the step's name; not shown."
+  },
+  "started.sheet.notDone": {
+    "text": "Not done",
+    "description": "Accessible name of the empty circle beside a step that is not done yet, in the Get started checklist on Home. Read by a screen reader before the step's name; not shown."
+  },
   "challenges.scrollOn": {
     "text": "More challenges",
     "description": "Accessible name of the arrow button at the end of the row of challenges on Home (the Standard (WIP) look), shown when the row holds more than fit: scrolls the row on to the next ones."
@@ -665,15 +841,7 @@
   },
   "challenges.heading": {
     "text": "Challenges",
-    "description": "Heading of the section of Home about challenges (tasks that earn points), while it loads and when it shows one line because no challenge is open."
-  },
-  "challenges.headingFirst": {
-    "text": "First challenges",
-    "description": "Heading of Home's Challenges section while the viewer still has a first challenge to finish: the section then lists those first challenges."
-  },
-  "challenges.headingNext": {
-    "text": "Next challenges",
-    "description": "Heading of Home's Challenges section once the viewer's first challenges are done: the section then lists up to 3 open challenges, the ones the viewer is furthest along first."
+    "description": "Heading of Home's Challenges section, in every state: over the challenges to do next, and over the one line shown when nothing is open."
   },
   "challenges.seeAll.text": {
     "text": "See all",
@@ -913,51 +1081,59 @@
   },
   "communities.activeWeek_one": {
     "text": "{{formatted}} active this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), when no change went live: how many people took part in the community in the last seven days (talked in its channel, started a change or voted). {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "This week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), when no change went live: how many people took part in the community in the last seven days (talked in its channel, started a change or voted). {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
   },
   "communities.activeWeek_other": {
     "text": "{{formatted}} active this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), when no change went live: how many people took part in the community in the last seven days (talked in its channel, started a change or voted). {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "This week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), when no change went live: how many people took part in the community in the last seven days (talked in its channel, started a change or voted). {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
   },
   "communities.activeShort_one": {
     "text": "{{formatted}} active",
-    "description": "First half of this week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), when changes also went live: how many people took part in the community in the last seven days. The second half (communities.liveThisWeek) follows it after a dot, so this one leaves out \"this week\". {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "First half of this week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), when changes also went live: how many people took part in the community in the last seven days. The second half (communities.liveThisWeek) follows it after a dot, so this one leaves out \"this week\". {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
   },
   "communities.activeShort_other": {
     "text": "{{formatted}} active",
-    "description": "First half of this week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), when changes also went live: how many people took part in the community in the last seven days. The second half (communities.liveThisWeek) follows it after a dot, so this one leaves out \"this week\". {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "First half of this week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), when changes also went live: how many people took part in the community in the last seven days. The second half (communities.liveThisWeek) follows it after a dot, so this one leaves out \"this week\". {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
   },
   "communities.liveThisWeek_one": {
     "text": "{{formatted}} change live this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "This week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form. A featured community's card says how many people built it instead (communities.collaborators)."
   },
   "communities.liveThisWeek_other": {
     "text": "{{formatted}} changes live this week",
-    "description": "This week's line on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form."
+    "description": "This week's line on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it), in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one, after how many were active and a dot when there were any. {{formatted}} is the number with digit grouping; {{count}} selects the plural form. A featured community's card says how many people built it instead (communities.collaborators)."
+  },
+  "communities.collaborators_one": {
+    "text": "{{formatted}} collaborator so far",
+    "description": "Line on a featured community's card (Featured, on the signed-out Home, the signed-in Home and the Communities page), on a line of its own under how much the app is used, after up to three small drawn faces: how many people have built the community's app (its creator, people accepted as builders, and everyone with a change voted in). It takes the place of how many changes went live this week. {{formatted}} is that number written with digit grouping, for example 1,284; {{count}} is the same number, for choosing the plural. A collaborator is somebody who works on the app with others. This form is for exactly one in English, where \"so far\" says more will come; a language whose singular form also covers numbers such as 21 may leave \"so far\" out."
+  },
+  "communities.collaborators_other": {
+    "text": "{{formatted}} collaborators",
+    "description": "Line on a featured community's card (Featured, on the signed-out Home, the signed-in Home and the Communities page), on a line of its own under how much the app is used, after up to three small drawn faces: how many people have built the community's app (its creator, people accepted as builders, and everyone with a change voted in). It takes the place of how many changes went live this week. {{formatted}} is that number written with digit grouping, for example 1,284; {{count}} is the same number, for choosing the plural. A collaborator is somebody who works on the app with others."
   },
   "communities.plays_one": {
     "text": "{{formatted}} play",
-    "description": "Part of the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many times the community's app, a game, was played, counting one per person per day. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Part of the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many times the community's app, a game, was played, counting one per person per day. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.plays_other": {
     "text": "{{formatted}} plays",
-    "description": "Part of the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many times the community's app, a game, was played, counting one per person per day. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Part of the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many times the community's app, a game, was played, counting one per person per day. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.opens_one": {
     "text": "{{formatted}} open",
-    "description": "Part of the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many times the community's app, which is not a game, was opened, counting one per person per day. \"Open\" is a noun here: one opening of the app. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Part of the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many times the community's app, which is not a game, was opened, counting one per person per day. \"Open\" is a noun here: one opening of the app. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.opens_other": {
     "text": "{{formatted}} opens",
-    "description": "Part of the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many times the community's app, which is not a game, was opened, counting one per person per day. \"Opens\" is a plural noun here: openings of the app. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Part of the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many times the community's app, which is not a game, was opened, counting one per person per day. \"Opens\" is a plural noun here: openings of the app. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.hearts_one": {
     "text": "{{formatted}} heart",
-    "description": "Read by a screen reader in place of a heart glyph and a number, in the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many accounts gave the community's app a heart, the way a person likes something. Shown only from 10 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Read by a screen reader in place of a heart glyph and a number, in the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many accounts gave the community's app a heart, the way a person likes something. Shown only from 10 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.hearts_other": {
     "text": "{{formatted}} hearts",
-    "description": "Read by a screen reader in place of a heart glyph and a number, in the line at the foot on a community's big card (the Communities page's pinned communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many accounts gave the community's app a heart, the way a person likes something. Shown only from 10 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Read by a screen reader in place of a heart glyph and a number, in the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many accounts gave the community's app a heart, the way a person likes something. Shown only from 10 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "popularity.labelPlays": {
     "text": "Plays and hearts",
@@ -993,19 +1169,19 @@
   },
   "communities.compactMembersActive_one": {
     "text": "<0>{{members}},</0> <1>{{formatted}} active this week</1>",
-    "description": "Line under a community's name on its compact card (the Communities page's Joined list), in grey: how many people are in the community, then how many took part in it in the last seven days (talked in its channel, started a change or voted). Shown only when somebody took part; otherwise the line is the member count alone. {{members}} is the member count already worded, for example \"34 members\" (communities.members). <0> and <1> each hold one of the two facts, which a narrow card keeps whole and puts on two lines rather than break one: keep each tag round its fact, with this language's own joining punctuation inside <0>. {{formatted}} is the number active with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Line under a community's name on the Communities page's own cards (a pinned community's cover, and a row of its Joined list), in grey: how many people are in the community, then how many took part in it in the last seven days (talked in its channel, started a change or voted). Shown only when somebody took part; otherwise the line is the member count alone. {{members}} is the member count already worded, for example \"34 members\" (communities.members). <0> and <1> each hold one of the two facts, which a narrow row keeps whole and puts on two lines rather than break one (a pinned community's cover, wide enough for both, keeps them on one line): keep each tag round its fact, with this language's own joining punctuation inside <0>. {{formatted}} is the number active with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.compactMembersActive_other": {
     "text": "<0>{{members}},</0> <1>{{formatted}} active this week</1>",
-    "description": "Line under a community's name on its compact card (the Communities page's Joined list), in grey: how many people are in the community, then how many took part in it in the last seven days (talked in its channel, started a change or voted). Shown only when somebody took part; otherwise the line is the member count alone. {{members}} is the member count already worded, for example \"34 members\" (communities.members). <0> and <1> each hold one of the two facts, which a narrow card keeps whole and puts on two lines rather than break one: keep each tag round its fact, with this language's own joining punctuation inside <0>. {{formatted}} is the number active with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Line under a community's name on the Communities page's own cards (a pinned community's cover, and a row of its Joined list), in grey: how many people are in the community, then how many took part in it in the last seven days (talked in its channel, started a change or voted). Shown only when somebody took part; otherwise the line is the member count alone. {{members}} is the member count already worded, for example \"34 members\" (communities.members). <0> and <1> each hold one of the two facts, which a narrow row keeps whole and puts on two lines rather than break one (a pinned community's cover, wide enough for both, keeps them on one line): keep each tag round its fact, with this language's own joining punctuation inside <0>. {{formatted}} is the number active with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.compactLive_one": {
     "text": "{{formatted}} change live this week",
-    "description": "Second line under a community's name on its compact card (the Communities page's Joined list), after a tick, in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Second line under a community's name on its compact card (the Communities page's Joined list, on a phone), after a tick, in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "communities.compactLive_other": {
     "text": "{{formatted}} changes live this week",
-    "description": "Second line under a community's name on its compact card (the Communities page's Joined list), after a tick, in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
+    "description": "Second line under a community's name on its compact card (the Communities page's Joined list, on a phone), after a tick, in the link's blue: how many changes to the community's project were voted in and went live in the last seven days. Shown only when there is at least one. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
   "join.heading": {
     "text": "Communities to join",
@@ -1025,7 +1201,7 @@
   },
   "join.more": {
     "text": "More communities",
-    "description": "Small heading over the community cards after Featured in Communities to join on Home (signed in or out): every community of the chosen kind that Featured does not show, in the chosen order. Not shown while searching, with nothing featured, or when every community of the kind is featured."
+    "description": "Small heading at the start of the list of communities to join on the Communities page, under Featured: every community of the chosen kind that Featured does not show and the viewer is not in, eight to a page. While a search is typed the list is headed by what was searched for instead."
   },
   "join.sort.label": {
     "text": "Sort communities",
@@ -1035,25 +1211,9 @@
     "text": "New",
     "description": "One choice of the sort menu in Communities to join on Home: the most recently made communities first."
   },
-  "join.sort.popular": {
-    "text": "Popular",
-    "description": "One choice of the sort menu in Communities to join on Home: the communities with the most members first."
-  },
   "join.sort.active": {
     "text": "Most active",
     "description": "One choice of the sort menu in Communities to join on Home: the communities with the most people active lately first. It is the starting order."
-  },
-  "join.sort.played": {
-    "text": "Most played",
-    "description": "One choice of the sort menu in Communities to join on Home: the communities whose app was played or opened the most times first."
-  },
-  "join.sort.hearts": {
-    "text": "Most hearts",
-    "description": "One choice of the sort menu in Communities to join on Home: the communities whose app was given the most hearts first. A heart is an account saying it likes the app."
-  },
-  "join.sort.name": {
-    "text": "A to Z",
-    "description": "One choice of the sort menu in Communities to join on Home: the communities in alphabetical order by name."
   },
   "join.members_one": {
     "text": "{{count}} member",
@@ -1067,14 +1227,6 @@
     "text": "You're in every community of this kind.",
     "description": "Line in Communities to join when the chosen kind has no community the viewer is not already in."
   },
-  "join.empty": {
-    "text": "No communities yet.",
-    "description": "Line in Communities to join when there are no public communities at all to list, signed in or out."
-  },
-  "join.emptyExplore": {
-    "text": "Explore apps above to see what people are building.",
-    "description": "Second line under \"No communities yet.\" on the signed-out Home, pointing a visitor to the Explore apps button above the list."
-  },
   "join.failed": {
     "text": "Couldn't load communities.",
     "description": "Line in Communities to join when the public directory could not be read."
@@ -1086,18 +1238,6 @@
   "join.retry": {
     "text": "Try again",
     "description": "Button under the line that says the communities could not be loaded. Reads the directory once more."
-  },
-  "join.loadingMore": {
-    "text": "Loading more communities",
-    "description": "Accessible name of the placeholder cards shown while the next communities load at the end of the list."
-  },
-  "join.end": {
-    "text": "That's every public community.",
-    "description": "Line under the last card in Communities to join."
-  },
-  "join.endKind": {
-    "text": "That's every public community of this kind.",
-    "description": "Line under the last card in Communities to join when a kind is chosen."
   },
   "membership.joinedPinned": {
     "text": "Joined {{community}} · pinned to Communities",
@@ -1149,7 +1289,7 @@
   },
   "open.results": {
     "text": "Results for “{{query}}”",
-    "description": "Small heading over the list in Home's Open apps section (version H, the signed-in Home's directory of public communities) while a search is typed; query is what the person typed."
+    "description": "Small heading over the list of communities while a search is typed, in Home's Open apps section (version H, the signed-in Home's directory of public communities) and on the Communities page; query is what the person typed."
   },
   "open.range": {
     "text": "{{from}}–{{to}} of {{total}}",
@@ -1262,5 +1402,9 @@
   "foot.link.deleteAccount": {
     "text": "Delete Account",
     "description": "Link to the page about deleting an account in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.report": {
+    "text": "Report Content",
+    "description": "Link in the footer at the bottom of Home, signed in or out, to the form where anybody, with or without an account, reports something on Homeroom they believe is illegal or breaks the rules."
   }
 }

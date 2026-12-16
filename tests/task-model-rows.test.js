@@ -61,7 +61,8 @@ test('one row: a Vote or Fix it on a change names the change, then the request i
   const ref = message('messages:ai.row.refFor', { ref: message('messages:ai.live.numberPr', { number: 7315 }), requests: message('messages:ai.live.number', { number: 7329 }) });
   assert.equal(ref, 'PR 7315 · for #7329');
   assert.ok(html.includes(`data-ai-line-number="">${ref}<`), 'its number column');
-  assert.ok(html.includes(`data-ai-line-where="">Homeroom · ${ref}<`), 'its narrow line');
+  assert.ok(html.includes('data-ai-line-project="">Homeroom<'), 'its project on the narrow row\'s own line');
+  assert.ok(html.includes(`data-ai-line-where="">${ref}<`), 'its narrow line: the number alone');
   // The Workshop's change row says the same pair: its code, then "for #…" (work-row.tsx rowWords).
   const list = read('frontend/src/features/dev-board/list/board-list.tsx');
   assert.match(list, /number: rowNumbers\(\{ kind: entryKind\(b\), own: Number\(b\.n\) \|\| null, change: b\.noun === 'change' \? Number\(b\.n\) \|\| null : null, requests: b\.linked \}\)\.number,/);

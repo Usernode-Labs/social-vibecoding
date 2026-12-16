@@ -28,6 +28,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
 const { govCardHtml, issueCardHtml } = require('./lib/dev-card-html');
+const { message } = require('./lib/platform-i18n');
+const { installRepoLink } = require('./lib/repo-link');
+
+/** The chip of a vote to close request #n being carried out, as the catalog words it. */
+const closing = (n) => message('changes:governance.apply.closingIssueNumber', { number: n });
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app-view.js'),
@@ -90,6 +95,9 @@ function makeSandbox({ fetchImpl } = {}) {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
+  // The repository link classifier, so whether a project's requests are on
+  // GitHub is read as the page reads it (AppView._requestsOnGithub).
+  installRepoLink(sandbox);
   vm.createContext(sandbox);
   legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
@@ -204,8 +212,8 @@ test('_govVoteWouldDecide: at-least-N mode uses approvals_required as the target
 
 test('_govApplyLabel names the actual side effect per kind', () => {
   const { AppView } = makeSandbox();
-  assert.equal(AppView._govApplyLabel('close_issue', 42), 'Closing issue #42…');
-  assert.equal(AppView._govApplyLabel('close_issue', null), 'Closing issue…');
+  assert.equal(AppView._govApplyLabel('close_issue', 42), closing(42));
+  assert.equal(AppView._govApplyLabel('close_issue', null), message('changes:governance.apply.closingIssue'));
   assert.equal(AppView._govApplyLabel('secret_change'), 'Applying env-var change…');
   assert.equal(AppView._govApplyLabel('rename'), 'Renaming app…');
   assert.equal(AppView._govApplyLabel('maintenance_campaign'), 'Starting campaign…');
@@ -231,7 +239,7 @@ test('castIssueVote paints the pending state BEFORE awaiting the fetch', async (
   await h.AppView.castIssueVote(61, 'up');
 
   assert.ok(seenDuringFetch, 'a state was visible while the fetch was in flight');
-  assert.equal(seenDuringFetch.label, 'Closing issue #42…');
+  assert.equal(seenDuringFetch.label, closing(42));
   assert.equal(seenDuringFetch.spinner, true);
   assert.equal(seenDuringFetch.busy, true);
   assert.ok(repaintsAtFetch >= 1, 'the card was repainted before the await');
@@ -287,10 +295,12 @@ test('the slow and stalled phases soften the copy instead of spinning forever', 
   h.AppView._proposalsCtx = { majority: 2, locked: false };
   h.AppView._beginGovApply(row, 'up');
 
-  assert.equal(h.AppView._govApplyState(row).label, 'Closing issue #42…');
+  assert.equal(h.AppView._govApplyState(row).label, closing(42));
 
   h.fireTimer(h.AppView.GOV_APPLY_SLOW_MS);
   const slow = h.AppView._govApplyState(row);
+  // The harness's project keeps its requests on GitHub (its repo_url).
+  assert.equal(slow.label, message('changes:governance.apply.closingIssueNumberSlowGithub', { number: 42 }));
   assert.match(slow.label, /still working, GitHub may be slow/);
   assert.equal(slow.spinner, true, 'still genuinely in progress');
 
@@ -299,6 +309,54 @@ test('the slow and stalled phases soften the copy instead of spinning forever', 
   assert.equal(stalled.label, 'Still closing. Refresh to check');
   assert.equal(stalled.spinner, false, 'stops spinning rather than lying');
   assert.equal(stalled.busy, false, 'and stops blocking the buttons');
+});
+
+// 15 Dec 2026: a request's close or reopen is carried out on GitHub only for
+// a project whose requests are GitHub issues (the governance machine's
+// `app.repo`), so its carrying-out chip, the chip's tooltips and the admin's
+// close-now dialog name GitHub only there, as the close and reopen dialogs do
+// since #7791 (AppView._requestsOnGithub). Every other kind keeps its words.
+test('carrying out a request\'s close or reopen names GitHub only for a project whose requests are there', async () => {
+  const kinds = [['on GitHub', 'https://github.com/acme/cool-app', true], ['on Homeroom', 'https://app.onhomeroom.com/git/cool-app', false], ['with no repository', null, false]];
+  for (const [where, repo, github] of kinds) {
+    const h = makeSandbox();
+    h.AppView.appData = { ...h.AppView.appData, repo_url: repo };
+    assert.equal(h.AppView._requestsOnGithub(), github, `${where}: read as the dialogs read it`);
+    const g = (id, values) => message(github ? `${id}Github` : id, values);
+    assert.equal(h.AppView._govApplyLabel('close_issue', 42, true), g('changes:governance.apply.closingIssueNumberSlow', { number: 42 }), `${where}: the slow chip`);
+    assert.equal(h.AppView._govApplyLabel('close_issue', null, true), g('changes:governance.apply.closingIssueSlow'), `${where}: the slow chip, no number`);
+    assert.equal(h.AppView._govApplyLabel('reopen_issue', 42, true), g('changes:governance.apply.reopeningIssueSlow'), `${where}: the slow reopen chip`);
+    assert.equal(h.AppView._govApplyLabel('close_issue', 42), message('changes:governance.apply.closingIssueNumber', { number: 42 }), `${where}: before it is slow, as it was`);
+    // Every other kind's slow chip and tooltip are what they were.
+    assert.equal(h.AppView._govApplyLabel('rename', null, true), message('changes:governance.apply.renameSlow'), `${where}: a rename's`);
+
+    // The chip's tooltips, while it runs and once it is slow.
+    const row = PROPOSAL();
+    h.AppView._proposalsCtx = { majority: 2, locked: false };
+    h.AppView._beginGovApply(row, 'up');
+    assert.equal(h.AppView._govApplyState(row).title, g('changes:governance.applying.closeTitle'), `${where}: the tooltip`);
+    h.fireTimer(h.AppView.GOV_APPLY_SLOW_MS);
+    assert.equal(h.AppView._govApplyState(row).title, g('changes:governance.slow.requestTitle'), `${where}: the slow tooltip`);
+
+    // The admin's close-now dialog, for an admin, on the vote in the list.
+    h.sandbox.App.user = { ...(h.sandbox.App.user || {}), isAdmin: true };
+    h.AppView._govProposals = [row];
+    let shown = null;
+    h.sandbox.ConfirmModal.show = async (opts) => { shown = opts; return false; };
+    await h.AppView.castIssueAdminApply(row.id);
+    assert.ok(shown, `${where}: the dialog opened`);
+    assert.equal(shown.message, g('changes:governance.adminApply.closeMessage'), `${where}: the close-now dialog`);
+  }
+  // The words themselves: GitHub in the one variant, never in the other.
+  for (const id of ['apply.closingIssueSlow', 'apply.reopeningIssueSlow', 'apply.closingIssueNumberSlow', 'slow.requestTitle', 'applying.closeTitle', 'adminApply.closeMessage']) {
+    assert.doesNotMatch(message(`changes:governance.${id}`, { number: 1 }), /GitHub/, `${id}: plain`);
+    assert.match(message(`changes:governance.${id}Github`, { number: 1 }), /GitHub/, `${id}Github: names it`);
+  }
+  // A rename's slow tooltip is the one every other kind had.
+  const h = makeSandbox();
+  const rename = PROPOSAL({ kind: 'rename' });
+  h.AppView._govApplying[rename.id] = { kind: 'rename', phase: 'slow' };
+  assert.equal(h.AppView._govApplyState(rename).title, message('changes:governance.slow.title'));
 });
 
 // ── Response-shape mapping ────────────────────────────────────────────────
@@ -315,7 +373,7 @@ async function voteWith(payload, { ok = true, status = 200, rowOver } = {}) {
 
 test('applied → success toast, state cleared', async () => {
   const h = await voteWith({ ok: true, issueClosed: { applied: true, issueNumber: 42 } });
-  assert.deepEqual(h.toasts, ['Issue #42 closed by group vote.']);
+  assert.deepEqual(h.toasts, [message('changes:vote.toast.issueClosed', { number: 42 })]);
   assert.equal(h.AppView._govApplying[61], undefined);
 });
 
@@ -388,7 +446,7 @@ test('derived: a passed proposal whose window has just elapsed reads as closing'
     PROPOSAL({ up_count: 2, merge_window_ends_at: secsAgo(30) })
   );
   assert.ok(state);
-  assert.equal(state.label, 'Closing issue #42…');
+  assert.equal(state.label, closing(42));
   assert.equal(state.spinner, true);
 });
 
@@ -501,7 +559,7 @@ test('the local state always wins over the derived one', () => {
   // …but this viewer has an apply in flight right now.
   h.AppView._beginGovApply(row, 'up');
   const state = h.AppView._govApplyState(row);
-  assert.equal(state.label, 'Closing issue #42…');
+  assert.equal(state.label, closing(42));
   assert.equal(state.spinner, true);
 });
 
@@ -518,7 +576,7 @@ test('_renderGovCard shows the spinner badge and disables every control while ap
   const html = govCardHtml(h.AppView, row);
   assert.match(html, /gc-merging-badge/, 'reuses the in-flight merge badge treatment');
   assert.match(html, /dc-status-spinner-arc/, 'and its spinner glyph');
-  assert.match(html, /Closing issue #42/);
+  assert.ok(html.includes(closing(42)), 'the closing chip');
   assert.match(html, /opacity-70/, 'the card dims like a merging proposal');
 
   // Controls stay in place (no reflow under the cursor) but go inert — a
@@ -555,7 +613,7 @@ test('_renderGovCard renders the badge but no controls for a read-only viewer', 
 
   const html = govCardHtml(h.AppView, row);
   // Status, not an action: they should still see what is happening.
-  assert.match(html, /Closing issue #42/);
+  assert.ok(html.includes(closing(42)), 'the closing chip');
   assert.equal(h.AppView._govCardModel(row).actions.length, 0,
     'no vote controls for read-only viewers');
   assert.ok(!/<button/.test(html.split('gc-card-actions')[1] || ''),
@@ -646,7 +704,7 @@ test('?demo=1 mock 9100074 renders the spinner state the staging check asserts',
   assert.match(html, /data-gov-row="9100074"/);
   assert.match(html, /gc-merging-badge/);
   assert.match(html, /dc-status-spinner-arc/);
-  assert.match(html, /Closing issue #900011/);
+  assert.ok(html.includes(closing(900011)), 'the closing chip');
   // And on the proposal's own discussion page (noNav), which is a separate
   // capture path.
   assert.match(govCardHtml(h.AppView, row, { noNav: true }), /dc-status-spinner-arc/);

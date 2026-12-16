@@ -132,8 +132,13 @@ test('one entry point reaches all three surfaces', () => {
   // HomePanels.goToLeaderboard, which is the one owner of the hash.
   assert.ok(!/id="drawer-row-leaderboard"/.test(html),
     'the hamburger row is retired with everything else that was not navigation');
-  assert.match(html, /<section id="home-challenges-section"/,
-    'the Challenges area is in the shell, above the fold of the home screen');
+  // Point challenges are paused (14 Dec 2026): Home draws no Challenges area,
+  // so the way in is the Me screen's "Challenges & standings" row alone. The
+  // area's source keeps its link for when the pause ends.
+  assert.doesNotMatch(html, /<section id="home-challenges-section"/,
+    'no Challenges area on Home while point challenges are paused');
+  assert.match(fs.readFileSync(path.join(root, 'frontend/src/features/profile/account-panel.tsx'), 'utf8'),
+    /id="profile-row-challenges"/, 'the Me row is the entry point');
   const panels = fs.readFileSync(
     path.join(root, 'frontend/src/features/home/home-panels.js'), 'utf8');
   // The bar's link is drawn by the React block (#1191); home-panels.js keeps

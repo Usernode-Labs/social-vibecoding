@@ -96,7 +96,7 @@ const CATEGORY_DEFINITIONS = Object.freeze([
   Object.freeze({
     key: 'app_alerts',
     label: 'App alerts',
-    description: 'New issues filed on your apps, and apps that stop working.',
+    description: 'New issues filed on your apps, apps that stop working, and alerts apps send you.',
     defaultEnabled: true,
     // #1374's two that are NOT proposal lifecycle. They share a category
     // because they share an audience and a moment: both are "something
@@ -117,7 +117,9 @@ const CATEGORY_DEFINITIONS = Object.freeze([
     // (services/platform-incident-alerts.js), for the same admins.
     // 'release_hold' (#6643) asks full admins for their vote on a change
     // held for an admin's approval. Its seed row is a migration.
-    kinds: Object.freeze(['issue_opened', 'app_health', 'platform_limit', 'platform_incident', 'release_hold']),
+    // 'app_alert' (#7758): what an app's own server tells its members
+    // (services/app-alerts.js). Its seed row is a migration.
+    kinds: Object.freeze(['issue_opened', 'app_health', 'platform_limit', 'platform_incident', 'release_hold', 'app_alert']),
   }),
   Object.freeze({
     key: 'lightweight_activity',

@@ -9,12 +9,16 @@ const { SHA, UUID } = require('./journey');
 const { recheckHeadSha } = require('../services/staging-recovery');
 const WRITES = ['table_write_ok', 'table_write_failed'];
 const CLIENT = ['preview_opened', 'preview_painted', 'preview_failed', ...WRITES];
-const KINDS = new Set(['workshop_visible', 'preview_ready', 'preview_unavailable', 'preview_revoked', ...CLIENT]);
+const KINDS = new Set(['hub_visible', 'workshop_visible', 'preview_ready', 'preview_unavailable', 'preview_revoked', ...CLIENT]);
 const TTL = 30 * 60 * 1000;
 
 function mac(...parts) {
   return createHmac('sha256', process.env.EDGE_JWT_SECRET)
     .update(JSON.stringify(['preview-observation-v1', ...parts])).digest('base64url');
+}
+
+function visitToken(id, time, user, session, release, purpose = []) {
+  return [id, time, mac(id, time, user, session, release, ...purpose)].join('.');
 }
 
 function matches(value, expected) {
@@ -24,11 +28,11 @@ function matches(value, expected) {
 
 // Only the platform and gate see both possible receipts. The gate returns
 // the one selected by the table service's HTTP status. No request data.
-function writeReceipts(visit, user, session, release) {
+function writeReceipts(visit, user, session, release, purpose = []) {
   if (!process.env.EDGE_JWT_SECRET || !user || !session || typeof visit !== 'string') return null;
   const [id, time, tag, extra] = visit.split('.');
   if (extra !== undefined || !UUID.test(id) || !/^\d{13}$/.test(time)
-      || Date.now() - Number(time) > TTL || !matches(tag, mac(id, time, user, session, release))) return null;
+      || Date.now() - Number(time) > TTL || !matches(tag, mac(id, time, user, session, release, ...purpose))) return null;
   return WRITES.map(kind => mac(visit, kind)).join('.');
 }
 
@@ -43,7 +47,7 @@ function revision(s) {
 
 // Insert from the same receipt as build milestones, sharing its erasure
 // lock. Never backfill a receipt for an earlier project or a later change.
-async function record(pool, s, user, ref, kind, { at = null, visitId = null } = {}) {
+async function record(pool, s, user, ref, kind, { at = null, visitId = null, surface = null } = {}) {
   if (!KINDS.has(kind)) return false;
   const key = [s.id, ref.sha, ref.release, kind, visitId].join(':');
   const { rowCount } = await pool.query(
@@ -54,7 +58,7 @@ async function record(pool, s, user, ref, kind, { at = null, visitId = null } = 
        JOIN homeroom_bot_first_versions f ON f.app_id = a.id AND f.user_id = e.user_id
        JOIN homeroom_bot_runs r ON r.app_id = a.id AND r.issue_number = f.issue_number
        JOIN chat_sessions cs ON cs.app_id = a.id AND cs.id = r.build_session_id
-      WHERE cs.id = $1 AND e.user_id = $2 AND f.creation_variant = $3 AND f.bot_builds
+      WHERE cs.id = $1 AND e.user_id = $2 AND COALESCE(f.creation_contract_version = 2, f.creation_variant = $3) AND f.bot_builds
         AND a.framework = 2 AND a.tables_starter = 'react-vite' AND r.mode = 'live'
         AND cs.staging_commit_sha IS NOT DISTINCT FROM $4 AND cs.release_seq IS NOT DISTINCT FROM $5
         AND cs.checks_commit_sha IS NOT DISTINCT FROM $9 AND cs.reviewed_head_sha IS NOT DISTINCT FROM $10
@@ -63,7 +67,7 @@ async function record(pool, s, user, ref, kind, { at = null, visitId = null } = 
         AND e.event_type = 'tables_creation' AND e.metadata->>'key' = 'request'
       FOR SHARE OF e, cs ON CONFLICT DO NOTHING`,
     [s.id, user.id, VARIANT, s.staging_commit_sha, s.release_seq,
-      JSON.stringify({ key, kind, ...ref, visitId, clientAt: at }), s.status, s.shared_at != null,
+      JSON.stringify({ key, kind, ...ref, visitId, clientAt: at, ...(surface ? { surface } : {}) }), s.status, s.shared_at != null,
       s.checks_commit_sha, s.reviewed_head_sha, s.handoff_head_sha]);
   return rowCount === 1;
 }
@@ -73,7 +77,7 @@ async function record(pool, s, user, ref, kind, { at = null, visitId = null } = 
 async function measured(pool, appId, userId, sessionId = null) {
   const { rowCount } = await pool.query(
     `SELECT 1 FROM events e JOIN homeroom_bot_first_versions f ON f.app_id = e.app_id AND f.user_id = e.user_id
-      WHERE e.app_id = $1 AND e.user_id = $2 AND f.creation_variant = $3 AND f.bot_builds
+      WHERE e.app_id = $1 AND e.user_id = $2 AND COALESCE(f.creation_contract_version = 2, f.creation_variant = $3) AND f.bot_builds
         AND e.event_type = 'tables_creation' AND e.metadata->>'key' = 'request'
         AND ($4::int IS NULL OR EXISTS (
           SELECT 1 FROM homeroom_bot_runs r JOIN chat_sessions cs ON cs.id = r.build_session_id
@@ -89,6 +93,13 @@ function browser(req) {
     && !req.user?.is_synthetic && !req.query?.demo && process.env.USERNODE_ENV !== 'staging';
 }
 
+// Discovery observes availability only. It never issues a visit or a write receipt.
+async function available(pool, req, session) {
+  const ref = revision(session);
+  if (!ref || !browser(req) || !process.env.EDGE_JWT_SECRET) return;
+  await record(pool, session, req.user, ref, 'preview_ready');
+}
+
 async function prepare(pool, req, session, result) {
   if (!browser(req) || !process.env.EDGE_JWT_SECRET) return;
   const ref = revision(session);
@@ -100,11 +111,11 @@ async function prepare(pool, req, session, result) {
   if (!await measured(pool, session.app_id, req.user.id, session.id)) return;
   const id = randomUUID();
   const time = String(Date.now());
-  const tag = mac(id, time, req.user.id, session.id, ref.release);
+  const visit = visitToken(id, time, req.user.id, session.id, ref.release);
   // A readiness poll is not a visit. Only the shell that starts navigation
   // will send preview_opened with this id.
   await record(pool, session, req.user, ref, 'preview_ready');
-  result.observation = { sessionId: session.id, ...ref, visit: [id, time, tag].join('.') };
+  result.observation = { sessionId: session.id, ...ref, visit };
 }
 
 async function observe(pool, req, session, allowed, inspect) {
@@ -115,6 +126,10 @@ async function observe(pool, req, session, allowed, inspect) {
       || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(body.at)
       || !(Math.abs(Date.now() - Date.parse(body.at)) <= 86400000)) return;
   const at = body.at;
+  if (body.kind === 'hub_visible') {
+    if (!allowed || body.release !== ref.release || (await inspect(session)).status !== 'ready') return;
+    return record(pool, session, req.user, ref, body.kind, { at });
+  }
   if (body.kind === 'workshop_visible') {
     if (!allowed || !await record(pool, session, req.user, ref, body.kind, { at })) return;
     const status = (await inspect(session)).status;
@@ -128,7 +143,8 @@ async function observe(pool, req, session, allowed, inspect) {
   const index = WRITES.indexOf(body.kind);
   if (index >= 0 && !matches(body.proof, pair.split('.')[index])) return;
   if ((await inspect(session)).status !== 'ready') return record(pool, session, req.user, ref, 'preview_unavailable', { visitId });
-  return record(pool, session, req.user, ref, body.kind, { at, visitId });
+  const surface = body.kind === 'preview_opened' && ['hub', 'workshop'].includes(body.surface) ? body.surface : null;
+  return record(pool, session, req.user, ref, body.kind, { at, visitId, surface });
 }
 
-module.exports = { measured, prepare, observe, writeReceipts, KINDS };
+module.exports = { revision, available, measured, prepare, observe, writeReceipts, visitToken, KINDS };

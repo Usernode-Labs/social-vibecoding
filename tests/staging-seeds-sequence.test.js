@@ -60,7 +60,7 @@ const BOOT_ORDER = [
   'seedCaptureAdminUser', 'seedStagingLongInbox', 'seedStagingLinkedBrowsers', 'seedStagingDemoUser',
   'seedStagingAdminDetailsUser', 'seedStagingSupportUser', 'seedStagingDuplicateUser',
   'seedSelfApp', 'seedTermsVersions', 'seedStagingPrivateRequest',
-  'seedStagingCollabOnlyVote', 'seedStagingWhoDecidesPending', 'seedStagingCloseVote', 'seedStagingSpunOutChange', 'seedStagingFailingChecksCard', 'seedStagingNeverBuiltArchived', 'seedStagingJoinedBuildOffer', 'seedStagingNamedInThread',
+  'seedStagingCollabOnlyVote', 'seedStagingWhoDecidesPending', 'seedStagingCloseVote', 'seedStagingOldWordsCloseVote', 'seedStagingSpunOutChange', 'seedStagingFailingChecksCard', 'seedStagingSeenSentenceCard', 'seedStagingNeverBuiltArchived', 'seedStagingJoinedBuildOffer', 'seedStagingNamedInThread',
   'seedStagingBotWaitingRows', 'seedStagingBotHandedBackFix', 'seedStagingChangePictures',
   'seedStagingChangeClaim', 'seedStagingFixInThread', 'seedStagingGoneRequestChange', 'seedStagingBotAlreadyWorks', 'seedStagingBotGoneCloseOffer',
   'seedStagingBotWrongProject', 'seedStagingBotOutdatedReason', 'seedStagingClosedPrivateThread',
@@ -89,7 +89,7 @@ const BOOT_ORDER = [
   'seedStagingForkLineage', 'seedStagingDemoMode', 'seedStagingMembersPanel',
   'seedStagingUserDirectory', 'seedStagingApproverPanel', 'seedStagingAppAdminsPanel',
   'seedStagingReadonlyDevTab', 'seedStagingQuietDiscussion', 'seedStagingVoteCardChat',
-  'seedStagingBotProjectNotification', 'seedStagingWeeklyDigestRow', 'seedStagingClosedRequestDigest', 'seedStagingBotAllowanceWarning',
+  'seedStagingBotProjectNotification', 'seedStagingAppAlert', 'seedStagingWeeklyDigestRow', 'seedStagingClosedRequestDigest', 'seedStagingBotAllowanceWarning',
   'seedStagingBuildingTimeLive', 'seedStagingYourApps', 'seedCatalog', 'seedStagingAppGroups',
   'seedChangedStarters', 'seedStagingBrowseCardBranches', 'seedStagingAppSortSignals',
   'seedStagingFeaturedApps', 'seedStagingFeaturedKinds', 'seedStagingAppQuotaUsers',
@@ -114,11 +114,11 @@ const BOOT_ORDER = [
   'seedStagingTopochain', 'seedStagingInviteChallengeStatuses', 'seedStagingFirstChallenges',
   'seedStagingCountedCredit', 'seedStagingChallengeItems', 'seedStagingWeekApps', 'seedStagingProfileCustomization', 'seedStagingProfileProjects',
   'seedStagingBotBuiltDeleteApp', 'seedStagingPhoneFailures', 'seedStagingPlatformMail', 'seedStagingPinnedCommunities',
-  'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingHubContributors',
+  'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingAppPostReport', 'seedStagingHubContributors',
   'seedStagingGuestProjectPage', 'seedStagingGuestDiscussion', 'seedStagingHeartsAndPlays',
   'seedStagingFeaturedCommunity',
   'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined',
-  'seedStagingFeaturedLiveChange', 'seedStagingQuietList', 'seedStagingFeedback',
+  'seedStagingFeaturedLiveChange', 'seedStagingQuietList', 'seedStagingPlanCardInChatLanguage', 'seedStagingFeedback',
 ];
 
 test('the extracted list is exactly the boot order main ran, seed for seed', () => {

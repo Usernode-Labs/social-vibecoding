@@ -2171,6 +2171,7 @@ function failedWords(reason, { it = 'this', voice = 'me', doing = 'build', first
  * or ('bot') on the request; `first` for a project's first version.
  */
 function buildFailedWords(reason, it = 'this', voice = 'me', { first = false, budget = false, now = new Date() } = {}) {
+  if (reason === 'contract_shape') return 'Homeroom couldn’t prepare the plan with its sharing notice. Your request is unchanged.';
   return failedWords(reason, { it, voice, doing: 'build', first, budget, now });
 }
 
@@ -3151,7 +3152,7 @@ async function sendPlanCard(pool, { app, issueNumber, runId, plan, bot, ws = nul
     ? await threadHomeFor(pool, { appId: app.id, issueNumber, userId: requester.userId }) : null;
   if (plan.complicated === true && !home) return { messageId: null, stop: 'on_request' };
   const name = app.name || app.slug;
-  const questions = (plan.questions || []).slice(0, 2);
+  const questions = (plan.questions || []).slice(0, plan.questions?.[0]?.contractVersion === creation.VERSION ? 3 : 2);
   // #4488: a complicated change on an existing project: not a first version,
   // with its spec (read on the request, whose card goes under the plan).
   const complicated = plan.complicated === true;
@@ -3326,7 +3327,7 @@ async function decidePlanTap(pool, { user, action, choice, answers = [], deps = 
   );
   if (!claimed.length) return { ok: false, status: 409, error: 'already_decided' };
   let went = await (deps.botSvc || settingsModule()).goAhead(pool, {
-    runId: Number(card.run_id), answers: Array.isArray(answers) ? answers.slice(0, 2) : [],
+    runId: Number(card.run_id), answers: planning.planAnswers(answers),
     ...(planShown === false ? { planShown: false } : {}),
   });
   // Retried after it went ahead (a restart after goAhead): it went, with
@@ -3405,7 +3406,7 @@ async function buildFromAnswers(pool, { appId, issueNumber, runId = null, userId
       ORDER BY d.message_id DESC LIMIT 1`,
     [run.id, PLAN_KIND, userId],
   );
-  const picks = Array.isArray(answers) ? answers.slice(0, 2).map((a) => (typeof a === 'string' ? a : null)) : [];
+  const picks = planning.planAnswers(answers).map((a) => (typeof a === 'string' ? a : null));
   if (action) return decidePlanTap(pool, { user: { id: userId }, action, choice: 'build', answers: picks, deps, planShown: false });
   const went = await (deps.botSvc || settingsModule()).goAhead(pool, { runId: Number(run.id), answers: picks, planShown: false });
   if (went.ok) {
@@ -3439,7 +3440,7 @@ async function answerFirstVersion(pool, { user, appId, answers = [], deps = {} }
   const early = fvPlan.planOf(row);
   const questions = waiting ? waiting.questions : early ? early.questions : null;
   if (!questions) return { ok: false, status: 409, error: 'no_plan' };
-  if (row.creation_variant === creation.VARIANT && (!planning.accepts(questions, answers)
+  if (creation.version(row) && (!planning.accepts(questions, answers)
       || !await creation.current(pool, appId, row.issue_number, questions[0]))) {
     return { ok: false, status: 409, error: 'confirm_member_access' };
   }
@@ -6015,9 +6016,14 @@ async function postOnRequest(pool, { user, target, text, prepared = false, reaso
     log.warn('homeroom-bot-dm', 'Could not post a DM answer on its request', {
       app: app.slug, issueNumber: target.issue_number, userId: user.id, code: posted?.code || null,
     });
-    const why = posted?.code === 'not_collaborator' || posted?.code === 'join_required'
-      ? `you need to be a member of ${app.name || app.slug} to take part in its requests`
-      : 'something went wrong on my side';
+    // #7755: not_collaborator is a member too, on a project where building
+    // is by invitation. Telling them to become a member sent them to a Join
+    // they had already pressed.
+    const why = posted?.code === 'not_collaborator'
+      ? `building on ${app.name || app.slug} is by invitation, and you are not one of its collaborators`
+      : posted?.code === 'join_required'
+        ? `you need to be a member of ${app.name || app.slug} to take part in its requests`
+        : 'something went wrong on my side';
     return { ok: false, why, app, line, question };
   }
   if (question) {
@@ -7423,7 +7429,15 @@ function firstVersionStartedText({ name, hello = false, earlyPlan = false, fromD
 // The first request owed, written in the route's transaction (`db`) with
 // the project, so its making (src/workflow/app-creation/) finds it once its
 // setup ends. startFirstVersion, after the commit, says so.
-async function recordFirstVersion(db, pool, config, { app, user, brief, design = null }) {
+async function recordFirstVersion(db, pool, config, request) {
+  const recorded = await recordFirstBrief(db, request);
+  if (recorded && request.design?.design) {
+    await recordDesignFirstVersion(db, { ...request, botBuilds: recorded.bot_builds });
+  }
+  return !!recorded;
+}
+
+async function recordFirstBrief(db, { app, user, brief }) {
   const text = normalizeBrief(brief);
   if (!text || !app?.id || !user?.id) return false;
   // Read on the caller's transaction connection, never another from the pool
@@ -7432,14 +7446,13 @@ async function recordFirstVersion(db, pool, config, { app, user, brief, design =
   const botBuilds = await botWorksFor(db, settings, user);
   const variant = botBuilds ? creation.assignment(app) : null;
   const { rows } = await db.query(
-    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (app_id) DO NOTHING
-     RETURNING app_id`,
-    [app.id, user.id, text, botBuilds, variant],
+     RETURNING app_id, bot_builds`,
+    [app.id, user.id, text, botBuilds, variant, variant ? creation.VERSION : null, variant ? creation.RECOVERY_GUIDE : null],
   );
-  if (rows.length && design?.design) await recordDesignFirstVersion(db, { app, design, botBuilds });
-  return rows.length > 0;
+  return rows[0];
 }
 
 // ── A project from a design (threads, one loop: C2.4) ─────────────────────
@@ -7545,7 +7558,7 @@ async function postFirstDesignPlan(pool, config, { row, issueNumber, deps = {} }
       artifactId: Number(row.design_artifact_id) || null,
       // #6353: a first version's plan posts even when a script builds its
       // rows: the gap is logged rather than refusing a project's own plan.
-      allowEmptier: true, deps,
+      allowEmptier: true, firstDesign: true, deps,
     });
     if (!posted.ok) {
       log.warn('homeroom-bot-dm', 'A first version\'s design was not posted as its plan', { app: row.slug, issueNumber, error: posted.error });
@@ -7728,11 +7741,12 @@ async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = f
   if (!text || !app?.id || !user?.id) return null;
   const settings = await settingsModule().readSettings(pool);
   const bot = (await botWorksFor(pool, settings, user)) ? await settingsModule().ensureBotUser(pool, config) : null;
+  const variant = bot ? creation.assignment(app) : null;
   await pool.query(
-    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (app_id) DO NOTHING`,
-    [app.id, user.id, text, !!bot, bot ? creation.assignment(app) : null],
+    [app.id, user.id, text, !!bot, variant, variant ? creation.VERSION : null, variant ? creation.RECOVERY_GUIDE : null],
   );
   if (bot && earlyPlan) await require('./first-version-plan').startEarlyPlan(pool, { app, user, brief: text, config, bot });
   if (!bot) {
@@ -7818,7 +7832,7 @@ async function setFirstVersionNotify(pool, { appSlug, userId, on }) {
  * Pure. Shared with the benchmark's taste eval (services/bench/taste.js),
  * whose first-version trials are given the same request the bot reads.
  */
-function firstVersionIssue({ name, username, brief, botBuilds = true, card = null }) {
+function firstVersionIssue({ reactGuide = false, name, username, brief, botBuilds = true, card = null }) {
   return {
     title: clip(`First version of ${name}`, 200),
     body: [
@@ -7838,7 +7852,7 @@ function firstVersionIssue({ name, username, brief, botBuilds = true, card = nul
           + ' colours. Build from the description; where the two differ, the description wins.',
         '',
       ] : []),
-      ...(botBuilds ? [
+      ...(botBuilds && !reactGuide ? [
         // #7118: with the first version, the bot makes the app's own logo
         // and card picture, so its tile and its card are its own from the
         // first deploy rather than a plain emoji tile.
@@ -7889,6 +7903,7 @@ async function fileFirstRequest(pool, config, appId, { steps, last = false, deps
   if (isStaging() && !deps.allowStaging) return { skipped: 'staging' };
   const { rows: [row] } = await pool.query(
     `SELECT f.app_id, f.user_id, f.brief, f.bot_builds, f.status, f.design_thread_id, f.design_version, f.design_artifact_id,
+            f.creation_contract_version, f.guidance_version, a.framework, a.tables_starter,
             a.slug, a.name, a.repo_url
        FROM homeroom_bot_first_versions f JOIN apps a ON a.id = f.app_id
       WHERE f.app_id = $1`,
@@ -7907,7 +7922,7 @@ async function fileFirstRequest(pool, config, appId, { steps, last = false, deps
   const sketchRow = await appSketch.readSketch(pool, row.app_id).catch(() => null);
   const cardRow = sketchRow && sketchRow.status === 'ready' ? appSketch.cardOf(sketchRow.design) : null;
   const card = cardRow ? { ...cardRow, committed: !!sketchRow.committed_at } : null;
-  const { title, body } = firstVersionIssue({ name, username, brief: row.brief, botBuilds, card });
+  const { title, body } = firstVersionIssue({ name, username, brief: row.brief, botBuilds, card, reactGuide: creation.usesReactGuide(row) });
   try {
     // Claimed once, from waiting, or from a filing this work's own try left.
     await steps.once('claim', async () => {
@@ -7977,7 +7992,7 @@ async function fileFirstRequest(pool, config, appId, { steps, last = false, deps
       }
     });
     await steps.once('announce', async () => {
-      await ws.sendSystemMessage(pool, row.app_id, `${username} created issue: "${title}" (#${issueNumber})`,
+      await ws.sendSystemMessage(pool, row.app_id, `${username} filed request #${issueNumber}: "${title}"`,
         'system', null, { type: 'issue', ref: issueNumber }).catch(() => {});
       ws.pushIssueUpdate({ action: 'created', appSlug: row.slug, appId: row.app_id, issueId, kind: 'general' });
       // #3952: the people the creator's description names with @. Never rejects.
@@ -8171,7 +8186,7 @@ async function firstVersionRows(pool, appIds) {
   const ids = [...new Set(appIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
   if (!ids.length) return new Map();
   const { rows } = await pool.query(
-    `SELECT f.app_id, f.user_id, f.status, f.issue_number, f.created_at,
+    `SELECT f.app_id, f.user_id, f.status, f.issue_number, f.created_at, f.creation_variant, f.creation_contract_version, a.framework, a.tables_starter,
             f.early_plan, f.early_plan_status, f.answers, f.answered_at,
             a.slug, a.name, a.status AS app_status, a.created_at AS app_created_at,
             u.username,
@@ -8350,6 +8365,10 @@ async function firstVersionStateOf(pool, row, deps = {}) {
   return {
     ...base,
     ...where,
+    ...(forCreator && deps.hub && ['building', 'testing'].includes(where.line)
+      && Number(row.framework) === 2 && row.tables_starter === 'react-vite'
+      && creation.version(row) && times.build_session_id
+      ? { previewSession: Number(times.build_session_id) } : {}),
     question,
     ready,
     ...(plan ? { plan } : {}),
@@ -8370,7 +8389,7 @@ async function firstVersionStateOf(pool, row, deps = {}) {
  * from; where it stands is the work state's, and these say only when.
  */
 const FIRST_VERSION_TIMES_SQL = `
-  SELECT q.reason AS queue_reason, run.id AS run_id, run.created_at AS run_at,
+  SELECT q.reason AS queue_reason, run.id AS run_id, run.created_at AS run_at, run.build_session_id,
          run.live_build_waiting_at AS build_waiting_at,
          run.review_started_at, run.review_round, run.review_max_rounds,
          bs.created_at AS build_started_at, spec.created_at AS spec_at,
@@ -8735,6 +8754,7 @@ module.exports = {
   setFirstVersionNotify,
   fileFirstRequest,
   recordFirstVersion,
+  recordFirstBrief,
   firstVersionApproval,
   firstVersionState,
   firstVersionStates,

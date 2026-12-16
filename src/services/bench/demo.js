@@ -8,9 +8,11 @@
 // fake suite, run and set of trials, named "Staging demo", so a reviewer
 // sees every part of the screen: a frozen suite with tasks at three stages,
 // a finished run on four models (one of them not applicable to triage), the
-// results table with pass^3, costs and a paired difference against the
-// baseline, a Pareto frontier, judge grades with one person's override, and
-// a few items still waiting for the judge.
+// results table with pass^3, costs, what each build's plan and build cost,
+// and a paired difference against the baseline, a Pareto frontier, judge grades with one person's override, a
+// few items still waiting for the judge, and one build task that could not
+// start (its commit is not in the repository: bench/runner.js
+// baseMissingOf), so the run says what its comparison rests on.
 //
 // Staging only (USERNODE_ENV), idempotent (fixed ids in a block of their
 // own, 936540 to 936599 for suites, tasks, snapshots and runs, and
@@ -80,7 +82,8 @@ async function seedStagingBench(pool) {
       [SUITE_ID],
     );
 
-    // Tasks: six triage, two builds, one DM conversation.
+    // Tasks: six triage, two builds, one DM conversation, and a build that
+    // could not start.
     const tasks = [];
     const addTask = async (i, stage, title, reference, tags, app) => {
       const seed = `Please work on GitHub issue #${900 + i}: "${title}".\n\nStaging demo request body.`;
@@ -120,6 +123,10 @@ async function seedStagingBench(pool) {
       { verdict: 'ready', app_slug: apps[apps.length - 1].slug, repo_size: 'small', request_type: 'bug', known_outcome: 'merged' }, apps[apps.length - 1]);
     await addTask(8, 'dm', 'Staging demo: change the header colour', { verdict: 'ready', dm_script: { true_answer: 'Dark blue', max_turns: 3 } },
       { verdict: 'question', app_slug: apps[0].slug, repo_size: 'small', request_type: 'feature' }, apps[0]);
+    // Last, so every trial before it draws the same numbers as before.
+    await addTask(9, 'build', 'Staging demo: a request whose commit did not come across', { reference_pr: 3632 },
+      { verdict: 'ready', app_slug: apps[apps.length - 1].slug, repo_size: 'small', request_type: 'bug', known_outcome: 'merged' }, apps[apps.length - 1]);
+    tasks[tasks.length - 1].baseMissing = true;
 
     await pool.query(
       `INSERT INTO bench_runs (id, suite_id, models, baseline_model, stages, repeats, cap_usd, concurrency, status, spent_usd,
@@ -144,7 +151,10 @@ async function seedStagingBench(pool) {
           let status = 'ok';
           let error = null;
           if (model[task.stage] == null) { status = 'not_applicable'; error = 'Kimi K2.7 Code is entered for build and spec only'; }
-          else if (r > 0.97) { status = 'infra_fail'; error = 'worker: the worker would not start'; }
+          else if (task.baseMissing) {
+            status = 'base_missing';
+            error = require('./runner').baseMissingReason({ slug: task.app.slug, sha: 'd'.repeat(40), moved: true });
+          } else if (r > 0.97) { status = 'infra_fail'; error = 'worker: the worker would not start'; }
           else if (r > 0.94) { status = 'timeout'; error = 'the turn ran past its time limit'; }
           const good = rand() < model.quality;
           let parsed = null;
@@ -168,8 +178,20 @@ async function seedStagingBench(pool) {
               };
             }
           }
-          const cost = status === 'not_applicable' ? null : Math.round((model[task.stage] || 0) * (0.7 + rand() * 0.6) * 10000) / 10000;
+          const ran = status !== 'not_applicable' && status !== 'base_missing';
+          const cost = !ran ? null : Math.round((model[task.stage] || 0) * (0.7 + rand() * 0.6) * 10000) / 10000;
           spent += cost || 0;
+          // What a build's plan and its build each cost (report.js
+          // stageParts), the plan the dearer part, as a live change's is:
+          // the run's page shows "What each part cost". No number is drawn
+          // for it, so every trial keeps the figures it had.
+          if (task.stage === 'build' && parsed && cost != null) {
+            const plan = Math.round(cost * 0.7 * 10000) / 10000;
+            parsed.costParts = {
+              spec: { usd: plan, model: model.id, inputTokens: Math.round(plan * 3_000_000), outputTokens: Math.round(plan * 40_000) },
+              build: { usd: Math.round((cost - plan) * 10000) / 10000, model: model.id, inputTokens: Math.round((cost - plan) * 5_000_000), outputTokens: Math.round((cost - plan) * 90_000) },
+            };
+          }
           const trial = { status, parsed, build_commits: commits, checks: task.reference.hidden_checks ? { ran: false, total: 1, reason: 'Staging demo: hidden checks are not run yet' } : null };
           const det = status === 'ok' ? graders.deterministicGrade({
             stage: task.stage, trial, reference: task.reference,
@@ -185,8 +207,8 @@ async function seedStagingBench(pool) {
              ON CONFLICT (id) DO NOTHING`,
             [id, RUN_ID, task.id, model.id, attempt, status, token(), cost, parsed ? JSON.stringify(parsed) : null, cost,
               cost == null ? null : Math.round(cost * 4_000_000), cost == null ? null : Math.round(cost * 60_000),
-              status === 'not_applicable' ? null : Math.round(model.ms * (0.5 + rand())),
-              task.stage === 'build' ? `bench/r${RUN_ID}-t${id}` : null, commits,
+              status === 'not_applicable' ? null : (status === 'base_missing' ? 3000 : Math.round(model.ms * (0.5 + rand()))),
+              task.stage === 'build' && ran ? `bench/r${RUN_ID}-t${id}` : null, commits,
               changed ? JSON.stringify(changed) : null, trial.checks ? JSON.stringify(trial.checks) : null,
               det ? JSON.stringify(det) : null, error],
           );

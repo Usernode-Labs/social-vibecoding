@@ -2,6 +2,7 @@
 
 const creation = require('../framework2-creation/eligibility');
 const planning = require('../framework2-creation/planning');
+const mainAction = require('../framework2-creation/main-action');
 
 
 /**
@@ -98,12 +99,7 @@ const PLAN_SCHEMA = Object.freeze({
 
 // The first-version note's rules (homeroom-bot.js FIRST_VERSION_NOTE), for
 // a call that reads the description rather than the repository.
-const PLAN_SYSTEM = [
-  'You plan the first version of a new app on Homeroom, where small groups of people (friends, a club, a household)',
-  'make apps together. Its creator just made the project and described what it should do, in their own words. The',
-  'app starts from Homeroom\'s starter template: one placeholder screen on Homeroom\'s design kit, with a light and a',
-  'dark look that follow the viewer\'s Homeroom theme. A spec writer and a builder work from your plan; its creator',
-  'sees it first.',
+const PLAN_RULES = [
   '',
   'Respond with ONLY a JSON object, no prose before or after:',
   '{"plan": ["a line"], "choices": [{"question": "a question", "answers": ["the suggested answer", "another"]}],',
@@ -148,6 +144,23 @@ const PLAN_SYSTEM = [
   '  joining later; never around people made up for an example.',
   '- Plain words: no markdown inside strings and no em dashes (use a comma, a colon or a full stop).',
 ].join('\n');
+
+function planSystem(reactGuide) {
+  const starter = reactGuide ? [
+    'app uses React and follows the viewer’s light and dark theme. Its creator sees the plan before the spec and build.',
+    require('../framework2-creation/guidance').plan,
+  ] : [
+    'app starts from Homeroom\'s starter template: one placeholder screen on Homeroom\'s design kit, with a light and a',
+    'dark look that follow the viewer\'s Homeroom theme. A spec writer and a builder work from your plan; its creator',
+    'sees it first.',
+  ];
+  return [
+    'You plan the first version of a new app on Homeroom, where small groups of people (friends, a club, a household)',
+    'make apps together. Its creator just made the project and described what it should do, in their own words. The',
+    ...starter, PLAN_RULES,
+  ].join('\n');
+}
+const PLAN_SYSTEM = planSystem(false);
 
 function oneLine(value, max) {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -348,11 +361,13 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
       bot.projectMembers(pool, app).catch(() => null),
       bot.starterOfApp(pool, app.id).catch(() => null),
     ]);
+    const actions = context?.version === creation.VERSION;
     const call = llm.generateFirstVersionPlan({
-      system: context ? PLAN_SYSTEM + '\n' + planning.guidance('plan') : PLAN_SYSTEM,
+      system: context ? planSystem(context.reactGuide) + '\n' + planning.guidance('plan', actions)
+        + (actions ? '\n' + mainAction.guidance : '') : PLAN_SYSTEM,
       user: planUserPrompt({ name: app.name || app.slug, brief, starter, maker, members, locale: maker.locale, fromThread }),
       model,
-      schema: PLAN_SCHEMA,
+      schema: actions ? mainAction.withAction(PLAN_SCHEMA) : PLAN_SCHEMA,
       validate: usableAnswer,
       maxTokens: PLAN_MAX_TOKENS,
       telemetryContext: { pool, appId: app.id },
@@ -365,7 +380,9 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
     }
     await recordSpend(reply);
     model = reply.model || model;
-    const plan = planning.prepare(context, parsePlanReply(reply.text));
+    const read = readPlanReply(reply.text);
+    const plan = planning.prepare(context, read.plan);
+    if (actions && plan) Object.assign(plan, mainAction.property(read.obj?.main_action));
     // A reply it cannot use keeps its shape (never its words) for the row.
     return plan ? { plan, model, error: null }
       : { plan: null, model, error: 'unusable_reply', shape: replyShape(reply.text, reply.reply) };
@@ -513,7 +530,7 @@ function designPlan(design, version) {
 /** A first version's row, with its plan and answers, or null. */
 async function readEarlyPlan(pool, appId) {
   const { rows } = await pool.query(
-    `SELECT app_id, user_id, issue_number, status, created_at, bot_builds, creation_variant,
+    `SELECT app_id, user_id, issue_number, status, created_at, bot_builds, creation_variant, creation_contract_version,
             early_plan, early_plan_status, early_plan_at, early_plan_error, answers, answered_at
        FROM homeroom_bot_first_versions WHERE app_id = $1`,
     [appId],
@@ -537,11 +554,19 @@ function planOf(row) {
   const p = row && row.early_plan;
   if (!p || typeof p !== 'object' || !Array.isArray(p.bullets) || !p.bullets.length || typeof p.buildNote !== 'string') return null;
   return {
+    ...(creation.version(row) === creation.VERSION ? mainAction.property(p.mainAction) : {}),
     bullets: p.bullets.filter((b) => typeof b === 'string' && b),
     questions: (Array.isArray(p.questions) ? p.questions : [])
       .filter((q) => q && typeof q.question === 'string' && Array.isArray(q.answers) && q.answers.length >= 2)
-      .slice(0, 2)
-      .map((q) => ({ ...(q.accessId ? { accessId: q.accessId, solo: q.solo } : {}), question: q.question, answers: q.answers.filter((a) => typeof a === 'string' && a).slice(0, 4) })),
+      .slice(0, p.questions?.[0]?.contractVersion === creation.VERSION ? 3 : 2)
+      .map((q) => ({
+        // Preserve partial tags too. A malformed card must never look like
+        // one from the preceding release, which had neither field.
+        ...(Object.hasOwn(q, 'contractVersion') ? { contractVersion: q.contractVersion } : {}),
+        ...(Object.hasOwn(q, 'preset') ? { preset: q.preset } : {}),
+        ...(q.accessId ? { accessId: q.accessId, solo: q.solo } : {}),
+        question: q.question, answers: q.answers.filter((a) => typeof a === 'string' && a).slice(0, 4),
+      })),
     buildNote: p.buildNote,
     model: typeof p.model === 'string' ? p.model : null,
   };
@@ -560,7 +585,7 @@ function answersOf(row) {
  */
 function decided(row) {
   const plan = planOf(row);
-  if (row?.creation_variant === creation.VARIANT || plan?.questions[0]?.accessId) {
+  if (creation.version(row) || plan?.questions[0]?.accessId) {
     return !!row.answered_at && planning.accepts(plan?.questions, answersOf(row));
   }
   return !!plan && (!plan.questions.length || !!row.answered_at);

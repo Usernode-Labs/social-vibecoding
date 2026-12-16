@@ -167,6 +167,9 @@ const srcOf = (el) => (el && typeof el.getAttribute === 'function' ? el.getAttri
  */
 const returning = (s) => !!s.stale && !s.active;
 
+/** #7753: how long `handToken` waits for the app's bridge to take the token. */
+export const TOKEN_ACK_MS = 4000;
+
 export const appFrameBridge = {
   /**
    * Show the frame host with a frame for `slug`, optionally behind a launch
@@ -348,6 +351,57 @@ export const appFrameBridge = {
       el.contentWindow?.postMessage({ __usernode_update_ready: true, build: String(build || '') }, '*');
       return true;
     } catch { return false; }
+  },
+
+  /**
+   * #7753: hand the app's document a newer sign-in token WITHOUT navigating it.
+   *
+   * Navigating the frame to an address with the new `?token=` is a full reload:
+   * a game in progress went back to its first screen every 45 minutes. So the
+   * token is posted to the document instead, and the shared bridge
+   * (public/usernode-bridge/v1/bridge.js, "token renew") puts it where the app
+   * reads it and answers `{ __usernode_token: 'renewed' }`.
+   *
+   * Only for the frame `keepsLive` would keep (this app, loaded WITH a token,
+   * the same document token aside), and only to the origin that document was
+   * opened at: `postMessage`'s target origin, so a frame that has somehow left
+   * the app's origin is never given its token.
+   *
+   * Resolves true once that frame's bridge said it took the token; false at
+   * once when there is nothing to hand it to, or after TOKEN_ACK_MS with no
+   * answer (an app without the bridge, an old copy of it, a token for another
+   * person). On false the caller navigates, as it always did.
+   */
+  handToken({ slug, src, token } = {}) {
+    if (!token || !appFrameBridge.keepsLive({ slug, src })) return Promise.resolve(false);
+    const el = appFrameRefs.iframe;
+    const win = el?.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null);
+    const child = el?.contentWindow;
+    let origin = '';
+    try { origin = new URL(srcOf(el)).origin; } catch { origin = ''; }
+    if (!win || typeof win.addEventListener !== 'function' || !child || !origin || origin === 'null') {
+      return Promise.resolve(false);
+    }
+    return new Promise((resolve) => {
+      let timer = null;
+      const finish = (ok) => {
+        win.removeEventListener('message', onMessage);
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      function onMessage(e) {
+        if (e.source !== child || e.origin !== origin) return;
+        if (!e.data || e.data.__usernode_token !== 'renewed') return;
+        finish(true);
+      }
+      win.addEventListener('message', onMessage);
+      timer = setTimeout(() => finish(false), TOKEN_ACK_MS);
+      try {
+        child.postMessage({ __usernode_token: 'renew', token: String(token) }, origin);
+      } catch {
+        finish(false);
+      }
+    });
   },
 
   /** Reveal the (already mounted) frame host — the App tab is on screen again. */

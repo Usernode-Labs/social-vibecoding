@@ -4,8 +4,9 @@
  * Home, over the same public directory less what is already on this Home
  * (./home-join.tsx), and keeps that section's id, its kind chips' and its
  * sort's `data-*`, so the tours and the declared checks still find it. The
- * Communities page and the signed-out landing keep Communities to join
- * (./communities-to-join.tsx) until their own turn.
+ * signed-out Home draws this section too (../guest/guest-discover.tsx); the
+ * Communities page keeps Communities to join (./communities-to-join.tsx),
+ * whose list is this section's More apps (./more-list.tsx).
  *
  * In order:
  *
@@ -21,25 +22,21 @@
  *     edge fading where more are hidden (#7646).
  *     A featured app is drawn with the card More apps uses, so its picture
  *     runs to the card's edge with its icon standing on it, its foot says
- *     its week in words, and its preview loop plays over the picture. One
+ *     how much it is used and, on a line under that, how many people built
+ *     it (../communities/card.tsx CommunityWeek, 14 Dec 2026: in place of
+ *     what went live), and its preview loop plays over the picture. One
  *     featured app where the row has room for more is the whole row, its
  *     picture a band (`lone`);
- *   * MORE APPS, every other community of the kind, as a
- *     grid of the landing's community cards (../guest/guest-discover.tsx
- *     Card: picture band, icon, name, members, sentence and this week;
- *     "New" where it is), four across where four fit and two on a phone,
- *     eight to a page. Its head carries "1–8 of 40" and the sort (Most
- *     active, New, Most built this week) in the platform's own sort pill:
- *     the sort orders this list alone, so it sits on it, not on the
- *     section's heading a screen of Featured above. One row of page numbers
- *     on the page under it (round 1, #7528: no white sheet round them):
- *     the first and last page and the page you are on with a neighbour each
- *     side (just the current page on a narrow phone), "…" where pages are
- *     left out (pageWindow). While a
- *     search is typed it is the search's results, featured ones included.
- *     The "Build a new app" row under it is gone (#7528): New project at
- *     the top of Home, and the signed-out hero's Build an app, are the way
- *     to make one;
+ *   * MORE APPS, every other community of the kind: the list every page
+ *     with one draws (./more-list.tsx MoreList, the Communities page's More
+ *     communities too, 15 Dec 2026), so its head ("1–8 of 40" and the sort
+ *     pill), its grid of the landing's community cards eight to a page, its
+ *     page numbers and its states are made once. This page names it (More
+ *     apps, or the chosen kind) and hands it the directory of the chosen
+ *     kind less Featured. While a search is typed it is the search's
+ *     results, featured ones included. The "Build a new app" row under it
+ *     is gone (#7528): New project at the top of Home, and the signed-out
+ *     hero's Build an app, are the way to make one;
  *   * where the page asks for it (`aside`, the signed-out Home), beside it
  *     from 1024px, under it before: Most active this week (the five
  *     communities with the most people active, from the whole directory)
@@ -50,65 +47,21 @@
  *     figures are in its footer (./home-footer.tsx), and Most active this
  *     week is not drawn.
  */
-import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useId, useMemo, useState } from 'react';
 
 import { Chip, FadeRail } from '@/components/ui/chip';
-import { ChevronDownIcon } from '@/components/ui/icons';
-import { Select } from '@/components/ui/select';
 
 import { useMessages } from '../../lib/i18n/react';
 import { useMinWidth } from '../../lib/use-min-width';
-import { AppsLoadError } from '../apps/load-error';
-import { CommunityCardSkeleton, useLeadCount } from '../communities/card';
+import { useLeadCount } from '../communities/card';
 import { Card, GuestIcon, ProjectLink } from '../guest/guest-discover';
-import { featuredApps, presentCategories, sortApps, type GuestApp } from '../guest/guest-data';
+import { featuredApps, presentCategories, type GuestApp } from '../guest/guest-data';
 import { directoryMonth } from './communities-to-join';
+import { MoreList, fmt } from './more-list';
 import { SectionHeading } from './panels/ui';
-import { rankCommunities } from './use-home-query';
-import { WipCard } from './wip-kit';
-
-/** Cards to a page of More apps: two full rows of four. */
-export const OPEN_PAGE = 8;
 
 /** How many Most active this week names. */
 export const MOST_ACTIVE = 5;
-
-/** The sorts More apps' head offers, in the order it shows them. */
-export const OPEN_SORTS = ['trending', 'new', 'week'] as const;
-export type OpenSort = (typeof OPEN_SORTS)[number];
-
-/** The directory in a sort's order. `week` is the most changes live in the last seven days. */
-export function sortOpen(apps: readonly GuestApp[], sort: OpenSort): GuestApp[] {
-  if (sort !== 'week') return sortApps(apps, sort);
-  const indexed = apps.map((app, i) => ({ app, i }));
-  indexed.sort((a, b) => (b.app.merged_week || 0) - (a.app.merged_week || 0)
-    || (b.app.active_users || 0) - (a.app.active_users || 0) || a.i - b.i);
-  return indexed.map((x) => x.app);
-}
-
-/**
- * The page numbers a pager draws, 0-based, in order: the first and last page,
- * and the page you are on with `near` neighbours each side, clamped to the
- * range. `'gap'` stands where pages are skipped, one always, so the row keeps
- * a predictable width. The wide window is at most five numbers; the narrow
- * one (near 0) at most three.
- */
-export function pageWindow(pages: number, at: number, near: number): Array<number | 'gap'> {
-  const last = pages - 1;
-  const indexes = new Set<number>([0, last]);
-  for (let n = Math.max(0, at - near); n <= Math.min(last, at + near); n++) indexes.add(n);
-  const sorted = [...indexes].sort((a, b) => a - b);
-  const out: Array<number | 'gap'> = [];
-  sorted.forEach((n, i) => {
-    if (i > 0 && n - sorted[i - 1] > 1) out.push('gap');
-    out.push(n);
-  });
-  return out;
-}
-
-/** A count as the reader writes numbers (1,099). */
-// The page's language, read only where there is a page (a server render has none).
-const fmt = (n: number) => new Intl.NumberFormat((typeof document !== 'undefined' && document.documentElement.lang) || undefined).format(n);
 
 /**
  * An app's week in words: changes live this week, else people active, else
@@ -222,15 +175,11 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
 }) {
   const t = useMessages('home');
   const ta = useMessages('auth');
-  const wide = useMinWidth(480);
   const tablet = useMinWidth(768);
   const grow = visitor && !tablet;
-  const [shown, setShown] = useState(OPEN_PAGE);
   const [ownKind, setOwnKind] = useState<string | null>(null);
   const kind = kindProp === undefined ? ownKind : kindProp;
   const setKind = (k: string | null) => { if (onKind) onKind(k); else setOwnKind(k); };
-  const [sort, setSort] = useState<OpenSort>('trending');
-  const [page, setPage] = useState(0);
   const featuredId = useId();
   // Featured's first row is larger: as many as useLeadCount reads off an
   // empty grid of the rest's kind (`probe`).
@@ -241,7 +190,6 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   // Unknown width (a prerender) is the phone.
   const roomy = useMinWidth(640);
   const leadCount = useLeadCount(probe);
-  const listTop = useRef<HTMLDivElement | null>(null);
 
   const pool = useMemo(() => apps || [], [apps]);
   const kinds = useMemo(() => presentCategories(pool), [pool]);
@@ -249,139 +197,19 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
     () => (query ? [] : featuredApps(pool).filter((a) => !kind || a.category === kind)),
     [pool, kind, query],
   );
-  const list = useMemo(() => {
+  // More apps lists the rest of the kind: what Featured does not show.
+  const rest = useMemo(() => {
+    if (!apps) return null;
     const shown = new Set(featured.map((a) => a.slug));
-    return rankCommunities(
-      sortOpen(pool, sort).filter((a) => !shown.has(a.slug)).filter((a) => !kind || a.category === kind),
-      query,
-      { description: true },
-    );
-  }, [pool, sort, kind, query, featured]);
-  useEffect(() => { setPage(0); setShown(OPEN_PAGE); }, [kind, query, sort]);
+    return pool.filter((a) => !shown.has(a.slug) && (!kind || a.category === kind));
+  }, [apps, pool, kind, featured]);
   const lead = featured.slice(0, leadCount);
   // One featured app where the row has room for more is the whole row.
   const lone = lead.length === 1 && leadCount > 1;
   const leadStyle = { '--cm-lead-cols': String(lone ? 1 : leadCount) } as CSSProperties;
 
-  const pages = Math.max(1, Math.ceil(list.length / OPEN_PAGE));
-  const at = Math.min(page, pages - 1);
-  const slice = grow ? list.slice(0, shown) : list.slice(at * OPEN_PAGE, at * OPEN_PAGE + OPEN_PAGE);
-  const from = grow ? 1 : at * OPEN_PAGE + 1;
   const active = useMemo(() => mostActive(all || []), [all]);
   const month = monthProp !== undefined ? monthProp : apps ? directoryMonth() : null;
-
-  const goPage = (n: number) => {
-    setPage(n);
-    listTop.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  };
-
-  const sortMenu = (
-    <span className="wip-sort" data-home-join-sort-box="">
-      <Select
-        variant="plain"
-        className="w-auto"
-        aria-label={t('home:join.sort.label')}
-        data-home-join-sort=""
-        value={sort}
-        onChange={(e) => setSort(e.target.value as OpenSort)}
-      >
-        {OPEN_SORTS.map((s) => (
-          <option key={s} value={s}>
-            {s === 'trending' ? t('home:join.sort.active') : s === 'new' ? t('home:join.sort.new') : t('home:open.sort.week')}
-          </option>
-        ))}
-      </Select>
-      <ChevronDownIcon className="wip-sort-mark" aria-hidden="true" />
-    </span>
-  );
-  let body: ReactNode;
-  if (failed) {
-    body = (
-      <WipCard data-home-join-failed="">
-        <AppsLoadError
-          title={t('home:join.failed')}
-          detail={t('home:join.failedDetail')}
-          retryLabel={t('home:join.retry')}
-          retryAttrs={{ 'data-home-join-retry': '' }}
-          onRetry={onRetry}
-        />
-      </WipCard>
-    );
-  } else if (!apps) {
-    body = (
-      <div className="animate-pulse" aria-label={ta('auth:guest.loading')}>
-        <ul className="cm-grid home-h-grid" data-cm-grid="join">
-          {[0, 1, 2, 3].map((i) => (
-            <li key={i} className="home-h-gitem" data-loading="">
-              <CommunityCardSkeleton />
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  } else if (!list.length && (query || kind)) {
-    body = (
-      <p className="home-h-none" data-home-h-none="">
-        {t('home:open.none')}
-        <button type="button" className="home-h-none-link" onClick={() => setKind(null)} hidden={!kind}>
-          {t('home:open.showAll')}
-        </button>
-      </p>
-    );
-  } else {
-    body = (
-      <div className="home-h-body">
-        {list.length ? (
-          <ul className="cm-grid home-h-grid" data-cm-grid="join" data-home-h-list="">
-            {slice.map((app, i) => (
-              // The landing's community card (../guest/guest-discover.tsx):
-              // its name is its one link, stretched over the whole card.
-              <li key={app.slug} className="home-h-gitem" data-home-h-row={app.slug}>
-                <Card app={app} eager={i < 4} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="home-h-none">{t('home:join.allJoined')}</p>
-        )}
-        {grow && slice.length < list.length ? (
-          <button type="button" className="home-h-more" data-home-h-more="" onClick={() => setShown((n) => n + OPEN_PAGE)}>
-            {t('home:open.showMore')} <span aria-hidden="true">→</span>
-          </button>
-        ) : null}
-        {pages > 1 && !grow ? (
-          <nav className="home-h-pages" aria-label={t('home:open.pages')} data-home-h-pages="">
-            <button type="button" className="home-h-page-step" disabled={at === 0} onClick={() => goPage(at - 1)}>
-              {t('home:open.prevPage')}
-            </button>
-            {pageWindow(pages, at, wide ? 1 : 0).map((n, i) => (
-              n === 'gap' ? (
-                <span key={`gap-${i}`} className="home-h-page-gap" aria-hidden="true">…</span>
-              ) : (
-                <button
-                  key={n}
-                  type="button"
-                  className="home-h-page"
-                  aria-current={n === at ? 'page' : undefined}
-                  onClick={() => goPage(n)}
-                >
-                  {n + 1}
-                </button>
-              )
-            ))}
-            <button type="button" className="home-h-page-step" disabled={at >= pages - 1} onClick={() => goPage(at + 1)}>
-              {t('home:open.nextPage')}
-            </button>
-          </nav>
-        ) : null}
-      </div>
-    );
-  }
-
-  const range = t('home:open.range', { from, to: from + slice.length - 1, total: fmt(list.length) });
-  const title = query
-    ? t('home:open.results', { query })
-    : kind ? ta(`auth:guest.category.${kind}`) : t('home:open.more');
 
   return (
     <section id={sectionId} data-home-join-section="" data-home-h="" className="px-3 pb-6" aria-busy={apps || failed ? undefined : true}>
@@ -448,18 +276,16 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
         </div>
       ) : null}
       <div className={aside ? "home-h-split" : "home-h-split home-h-split-solo"}>
-        <div className="min-w-0" ref={listTop}>
-          <div className="home-h-listhead">
-            <h3 className="home-h-cap" data-home-join-rest="">{title}</h3>
-            {list.length ? (
-              <span className="home-h-listtools">
-                <span className="home-h-range" data-home-h-range="">{range}</span>
-                {list.length > 1 ? sortMenu : null}
-              </span>
-            ) : null}
-          </div>
-          {body}
-        </div>
+        <MoreList
+          apps={rest}
+          failed={failed}
+          query={query}
+          label={kind ? ta(`auth:guest.category.${kind}`) : t('home:open.more')}
+          kind={kind}
+          onShowAll={() => setKind(null)}
+          grow={grow}
+          onRetry={onRetry}
+        />
         {aside ? (
         <aside className="home-h-aside" aria-label={t('home:open.asideLabel')}>
           <MostActive apps={active} />

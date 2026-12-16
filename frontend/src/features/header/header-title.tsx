@@ -147,15 +147,14 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
   // Its Kanban layout and the general chat have no scope panel,
   // so the strip is left alone there.
   const onWorkshop = inApp && tab === 'dev' && subTab === 'forum' && viewMode === 'workshop';
-  // A card opened from it (#3602): an item's page is still the community's,
-  // so its name switches community there too.
-  const onCard = inApp && tab === 'dev' && subTab === 'topic';
   // D (18 Oct 2026): ON A DESKTOP THE SIDEBAR LISTS YOUR COMMUNITIES
   // (../nav/sidebar-rows.ts, from 768px), so the bar's name is a name again
   // there: the community's tile and name, no chevron, and on All communities
   // its title. Under 768px the name is the switcher, as it was.
   const sidebarRows = useSidebarRows();
-  const communityPage = onWorkshop || onCard;
+  // (A card's own page, #3602, counted too until stage 7 of one thread host:
+  // a card opens beside the Workshop's list now.)
+  const communityPage = onWorkshop;
   // THE APP PLACE (10 Dec 2026): the project's own app running in the frame
   // is the first of its places (../dev-board/workshop/project-places.tsx,
   // App above Hub), so the bar says it as the Hub and the Workshop say
@@ -251,8 +250,7 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
             </button>
             {/* #4703: THE PLACE'S NAME, on a phone, on the project page —
                 where the place bar's second row is gone and the header says
-                both whose page this is and where on it you are. An item's
-                page (onCard) has its own way back and draws none. Hidden
+                both whose page this is and where on it you are. Hidden
                 from screen readers: the heading is named by the switcher's
                 drawing already. */}
             {onWorkshop ? <HeaderPlaceName slug={slug} /> : null}
@@ -279,7 +277,7 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
                   : text}
             </span>
             {/* The place's name beside the sidebar too, for a look that names the page in this bar (app.css shows it; hidden everywhere else). */}
-            {communityPage ? <HeaderPlaceName slug={slug} fallback={onCard ? 'workshop' : undefined} /> : null}
+            {communityPage ? <HeaderPlaceName slug={slug} /> : null}
             {/* The App place's name, drawn as the other places' (app.css shows it under the name from 768px and as the small tag on a phone). */}
             {appPlace ? <span className="header-place-name" data-header-place="" aria-hidden="true">{tProject('project:places.bar.app')}</span> : null}
             {showSubtitle && !communityName ? (

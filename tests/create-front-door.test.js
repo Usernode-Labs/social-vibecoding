@@ -332,13 +332,15 @@ test('a ready-made app lands on the made screen like an import: set up, then rea
     made: { slug: 'groceries-1', name: 'Grocery List', emoji: '🛒', description: 'A grocery list', example: null, conversationId: null, readyMade: true },
     me: 'sam', entry: 'first-session', onContinue() {}, onOpenChat() {},
   }));
-  // While it is set up, the card under it says how far it has got, in place
-  // of the plain card's "Setting it up…" (#4900, tests/first-session-started).
-  assert.match(html, /data-made-setup="started"/);
-  assert.match(html, />Getting it ready…</);
-  assert.doesNotMatch(html, /data-first-session-build=""/);
+  // ONE WAY ON: while it is set up the first session's status line says so,
+  // the main button is off, and the card keeps its own icon.
+  assert.doesNotMatch(html, /data-made-setup|data-first-session-build=""/);
+  assert.match(html, /data-first-session-status="ready-made"/);
+  assert.match(html, />Setting it up…<\/span><\/p>/);
+  assert.match(html, /data-first-session-continue="" data-way-on="off" disabled=""/);
+  assert.match(html, />Getting it ready…<\/button>/);
   assert.match(html, />🛒</, 'the ready-made app\'s own icon');
-  assert.match(html, />Share invite<\/button>/);
+  assert.doesNotMatch(html, /Share invite|Invite people later/);
   assert.doesNotMatch(html, /data-first-session-sketch/, 'a ready-made app is never sketched');
   const src = read(`${DIR}/made.tsx`);
   assert.match(src, /const making = imported \|\| readyMade \? appStatus !== 'running' : /);

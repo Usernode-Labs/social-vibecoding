@@ -2,10 +2,12 @@
 
 // #3654: the benchmark's statistics and its chart. pass^k counts a task only
 // when every attempt is graded; the paired interval is reproducible from its
-// seed and resamples apps, not tasks; the Pareto frontier keeps what nothing
-// beats on both cost and accuracy; a run's row keeps platform faults out of
-// accuracy and counts every attempt's cost; and the chart marks the frontier
-// and names each model in words beside its point.
+// seed and resamples apps, not tasks, with five apps or more (else tasks,
+// with five tasks or more, else none, and it says which); the Pareto
+// frontier keeps what nothing beats on both cost and accuracy; a run's row
+// keeps platform faults out of accuracy and counts every attempt's cost; and
+// the chart marks the frontier and names each model in words beside its
+// point.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,11 +39,58 @@ test('the paired difference: its mean, and an interval that is the same for the 
   assert.equal(one.n, 30);
   assert.equal(one.apps, 5);
   assert.ok(one.low <= one.diff && one.diff <= one.high, `${one.low} <= ${one.diff} <= ${one.high}`);
-  // One app holding every difference: resampling apps can only draw that app,
-  // so the interval collapses to its mean; resampling tasks would not.
+  assert.equal(one.method, 'apps', 'five apps: resampled by app, as always');
+  assert.equal(one.methodWhy, 'Resamples the 5 apps, so tasks of one app move together.');
+  // Two tasks on one app: an app-resampled interval would be that app's mean
+  // and nothing else, and two tasks are too few to resample: none.
   const lone = stats.pairedDiff([{ task: 1, app: 'a', a: 1, b: 0 }, { task: 2, app: 'a', a: 0, b: 0 }], { seed: 1 });
-  assert.deepEqual([lone.low, lone.high], [0.5, 0.5]);
-  assert.deepEqual(stats.pairedDiff([]), { n: 0, apps: 0, diff: null, low: null, high: null });
+  assert.deepEqual([lone.diff, lone.low, lone.high, lone.method], [0.5, null, null, 'none']);
+  assert.equal(lone.methodWhy, 'No interval: 2 tasks on 1 app, under the 5 needed to resample either.');
+  assert.deepEqual(stats.pairedDiff([]), {
+    n: 0, apps: 0, diff: null, low: null, high: null, method: 'none', methodWhy: 'No task is graded on both models yet.',
+  });
+});
+
+test('the interval\'s threshold: five clusters, the first count at which a lone one cannot set an end of a 95% interval', () => {
+  // A resample of G clusters is one cluster drawn G times with chance G^(1-G);
+  // each tail of a 95% interval holds 2.5% of the resamples.
+  const tail = 0.025;
+  assert.equal(stats.MIN_CLUSTERS, 5);
+  assert.equal(stats.loneClusterChance(1), 1);
+  assert.equal(stats.loneClusterChance(2), 0.5);
+  assert.ok(stats.loneClusterChance(3) > tail, 'three: 11%, more than a tail');
+  assert.ok(stats.loneClusterChance(4) > tail / 2, 'four: 1.6%, most of a tail');
+  assert.ok(stats.loneClusterChance(5) < tail / 10, 'five: 0.16%, under a tenth of one');
+  // Run 346's builds, in shape: ten tasks on one app. By app, every resample
+  // is that app (an interval of no width); by task, a real interval.
+  const runBuild = Array.from({ length: 10 }, (_, i) => ({ task: i, app: 'homeroom', a: i < 4 ? 1 : 0, b: i < 2 ? 1 : 0 }));
+  const one = stats.pairedDiff(runBuild, { seed: 3654 + 346 });
+  assert.equal(one.method, 'tasks');
+  assert.ok(Math.abs(one.diff - 0.2) < 1e-12);
+  assert.ok(one.low < 0.2 && one.high > 0.2, `${one.low} to ${one.high} has a width`);
+  assert.equal(one.methodWhy, 'Resamples the 10 tasks, not apps: every task is on one app, under the 5 an interval by app needs. '
+    + 'Tasks of one app are taken as independent, so it may look surer than it is.');
+  // Four apps is still too few; five is enough, and from there it is by app with the interval it always had.
+  const spread = (apps) => Array.from({ length: 20 }, (_, i) => ({ task: i, app: `app${i % apps}`, a: i % 3 ? 1 : 0, b: i % 4 ? 1 : 0 }));
+  assert.equal(stats.pairedDiff(spread(4)).method, 'tasks');
+  assert.match(stats.pairedDiff(spread(4)).methodWhy, /the tasks are on 4 apps, under the 5/);
+  const five = stats.pairedDiff(spread(5), { seed: 9 });
+  assert.equal(five.method, 'apps');
+  // The same arithmetic as the interval before the threshold (a cluster
+  // bootstrap by app, 2000 resamples, this seed): unchanged with enough apps.
+  const byApp = new Map();
+  for (const p of spread(5)) { if (!byApp.has(p.app)) byApp.set(p.app, []); byApp.get(p.app).push(p.a - p.b); }
+  const names = [...byApp.keys()].sort();
+  const rand = stats.mulberry32(9);
+  const samples = [];
+  for (let i = 0; i < 2000; i += 1) {
+    let sum = 0; let count = 0;
+    for (let j = 0; j < names.length; j += 1) { for (const x of byApp.get(names[Math.floor(rand() * names.length)])) { sum += x; count += 1; } }
+    samples.push(sum / count);
+  }
+  assert.deepEqual([five.low, five.high], [stats.percentile(samples, 2.5), stats.percentile(samples, 97.5)]);
+  // Fewer than five tasks on fewer than five apps: none.
+  assert.equal(stats.pairedDiff(spread(4).slice(0, 4)).method, 'none');
 });
 
 test('the Pareto frontier keeps what nothing beats on both cost and accuracy', () => {
@@ -155,4 +204,62 @@ test('failure reasons group without naming a trial', () => {
   ]);
   assert.equal(out.moreReasons, 0);
   assert.deepEqual(CONNECTOR_SLICE_KEYS, SLICE_KEYS.filter((k) => k !== 'app_slug'));
+});
+
+// Dec 2026: what each part of a build cost and took, per stage and arm.
+test('a cell\'s parts: what the plan, the build and a review each cost and took, and a shared plan counted for every arm that built from it', () => {
+  const part = (usd, model, turnId, tokens = {}) => ({ usd, model, turnIds: [turnId], ...tokens });
+  // Trial 1 wrote the plan and built; trials 2 and 3 built from its plan.
+  const maker = {
+    id: 1, cost_usd: 0.6,
+    cost_parts: { spec: part(0.5, 'a/planner', 'AAA1', { inputTokens: 1000, outputTokens: 100 }), build: part(0.1, 'a/builder', 'bbb1', { inputTokens: 400, outputTokens: 40 }) },
+    shared_plan: { id: 9, key: 77, made: true, makerTrialId: 1 },
+  };
+  const waiter = (id, usd, turn) => ({
+    id, cost_usd: usd, cost_parts: { build: part(usd, 'b/builder', turn) },
+    shared_plan: { id: 9, key: 77, made: false, makerTrialId: 1 },
+  });
+  const all = [maker, waiter(2, 0.2, 'ccc2'), waiter(3, 0.3, 'ddd3')];
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const turnMs = new Map([['aaa1', 300000], ['bbb1', 60000], ['ccc2', 90000]]);
+
+  const makers = report.stageParts([maker], byId, turnMs);
+  assert.deepEqual(makers.parts.spec, { trials: 1, usd: 0.5, avgUsd: 0.5, avgMs: 300000, inputTokens: 1000, outputTokens: 100, models: ['a/planner'], shared: 0 });
+  assert.deepEqual(makers.parts.build, { trials: 1, usd: 0.1, avgUsd: 0.1, avgMs: 60000, inputTokens: 400, outputTokens: 40, models: ['a/builder'], shared: 0 });
+  assert.deepEqual(makers.withPlan, { trials: 1, usd: 0.6, avgUsd: 0.6 }, 'its own cost holds its plan already');
+
+  const waiters = report.stageParts([all[1], all[2]], byId, turnMs);
+  assert.deepEqual(waiters.parts.spec, { trials: 2, usd: 1, avgUsd: 0.5, avgMs: 300000, inputTokens: 2000, outputTokens: 200, models: ['a/planner'], shared: 2 },
+    'the plan each built from, at what its maker paid and took');
+  assert.equal(waiters.parts.build.avgUsd, 0.25);
+  assert.equal(waiters.parts.build.avgMs, 90000, 'averaged over the trials whose turns\' times are known');
+  assert.deepEqual(waiters.withPlan, { trials: 2, usd: 1.5, avgUsd: 0.75 }, 'what one build of the arm costs, plan included');
+
+  // A review's reviewer calls and its fixes are parts of their own.
+  const reviewed = report.stageParts([{ id: 5, cost_usd: 1, cost_parts: { spec: part(0.6, 'a/planner', 'e'), build: part(0.2, 'a/builder', 'f'), review_reviewer: { usd: 0.15, model: 'a/planner' }, review_fixes: part(0.05, 'a/builder', 'g') } }]);
+  assert.deepEqual(Object.keys(reviewed.parts), ['spec', 'build', 'review_reviewer', 'review_fixes']);
+  assert.equal(reviewed.parts.review_reviewer.avgMs, null, 'a reviewer\'s calls are no agent turn: no time');
+
+  // Nothing kept: a triage, or a trial from before parts were kept.
+  assert.equal(report.stageParts([{ id: 6, cost_usd: 0.01, cost_parts: null, shared_plan: null }]), null);
+  // A waiter whose maker kept no parts counts only what it paid itself.
+  const lone = report.stageParts([waiter(7, 0.2, 'x')], new Map(), new Map());
+  assert.equal(lone.parts.spec, undefined);
+  assert.deepEqual(lone.withPlan, { trials: 1, usd: 0.2, avgUsd: 0.2 });
+  // Built from the plan its task's recorded build built from (a run
+  // launched with recordedPlans): that plan at what the recorded build paid
+  // for it, where its ledger said, and how many trials built from one.
+  const kept = (id, cost) => ({
+    id, cost_usd: 0.1, cost_parts: { build: part(0.1, 'b/builder', `r${id}`) }, shared_plan: null,
+    recorded_plan: { used: true, botRunId: 40 + id, sessionId: 900 + id, version: 1, ...(cost ? { cost } : {}) },
+  });
+  const wroteItsOwn = { id: 12, cost_usd: 0.6, cost_parts: { spec: part(0.5, 'a/planner', 'r12s'), build: part(0.1, 'b/builder', 'r12') }, recorded_plan: { used: false, why: 'its recorded build kept no plan' } };
+  const replayed = report.stageParts([kept(10, { usd: 0.7, model: 'a/planner', inputTokens: 2000, outputTokens: 200 }), kept(11, null), wroteItsOwn]);
+  assert.deepEqual(replayed.recordedPlans, { trials: 2, priced: 1 });
+  assert.deepEqual(replayed.parts.spec, { trials: 2, usd: 1.2, avgUsd: 0.6, avgMs: null, inputTokens: 2000, outputTokens: 200, models: ['a/planner'], shared: 0 },
+    'the recorded plan and the one a trial wrote; a plan with no cost on record is not counted');
+  assert.deepEqual(replayed.withPlan, { trials: 3, usd: 1.5, avgUsd: 0.5 });
+  assert.equal(Object.hasOwn(makers, 'recordedPlans'), false, 'said only where a trial built from one');
+  // A part name the report does not know is dropped, never passed on.
+  assert.deepEqual(Object.keys(report.stageParts([{ id: 8, cost_usd: 0.1, cost_parts: { build: part(0.1, 'a/b', 'y'), trial_secret: part(9, 'z', 'q') } }]).parts), ['build']);
 });

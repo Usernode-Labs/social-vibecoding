@@ -242,6 +242,73 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       assert.equal(r.user_id, maker.id);
     }
   });
+  await t.test('only the current approved live first build can save its exact checkpoint once', async () => {
+    const { install } = require('../src/framework2-creation/checkpoint');
+    const { id } = await app('checkpoint', maker);
+    const project = (await pool.query(`UPDATE apps SET framework=2, tables_starter='react-vite',
+      repo_url='https://github.com/example/test' WHERE id=$1 RETURNING *`, [id])).rows[0];
+    await pool.query(`INSERT INTO homeroom_bot_first_versions
+      (app_id,user_id,brief,bot_builds,status,issue_number,creation_contract_version)
+      VALUES ($1,$2,'Tasks',TRUE,'filed',1,2)`, [id, maker.id]);
+    const mainAction = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
+    const plan = require('../src/framework2-creation/planning').prepare({ version: 2 },
+      { bullets: ['Tasks'], questions: [], mainAction });
+    plan.access = { version: 2, preset: 'members' };
+    plan.accessDecision = plan.questions[0].accessId;
+    const runId = await run(id, 1, { plan });
+    const session = (await pool.query(`INSERT INTO chat_sessions
+      (app_id,user_id,branch_name,status,session_title,created_from_issue_number)
+      VALUES ($1,$2,'build','active','Tasks',1) RETURNING *`, [id, other.id])).rows[0];
+    const sha = 'a'.repeat(40);
+    let candidate = sha, pushed = 'b'.repeat(40);
+    const events = [], pushes = [];
+    const worker = {
+      async runLiveScript(name, script, opts) {
+        if (opts.files) { assert.match(opts.files[0].content, /nominate/); return ''; }
+        return candidate;
+      },
+      async execPushFromWorker(...args) { pushes.push(args); return { sha: pushed }; },
+    };
+    const ctx = { worker, session, pool, app: project, mainAction, origin: { lane: 'live', runId },
+      containerName: 'worker', steps: { fence() {} }, measure: (...args) => events.push(args) };
+    assert.equal(await install(ctx), null);
+    await pool.query('UPDATE homeroom_bot_runs SET build_session_id=$2, go_ahead_at=NOW() WHERE id=$1', [runId, session.id]);
+    for (const overrides of [{ app: { ...project, framework: 1 } }, { mainAction: null },
+      { origin: { lane: 'shadow', runId } }, { session: { ...session, branch_name: 'other' } },
+      { mainAction: { ...mainAction, submit: 'Something else' } }]) {
+      assert.equal(await install({ ...ctx, ...overrides }), null);
+    }
+    await pool.query("INSERT INTO app_collaborators(app_id,user_id,status) VALUES ($1,$2,'member') ON CONFLICT DO NOTHING", [id, maker.id]);
+    const prior = await install(ctx);
+    assert.doesNotMatch(prior.prompt, /useLiveRows/);
+    prior.stop();
+    await pool.query('UPDATE homeroom_bot_first_versions SET guidance_version = 2 WHERE app_id = $1', [id]);
+    const probe = await install(ctx);
+    assert.match(probe.prompt, /useLiveRows/);
+    assert.match(probe.prompt, /Task/);
+    candidate = 'not a SHA';
+    assert.equal(await probe.watch(), false);
+    assert.equal(pushes.length, 0);
+    candidate = sha;
+    assert.equal(await probe.watch(), false);
+    assert.deepEqual(events, []);
+    assert.deepEqual(pushes[0], [session.id, 'build', { expectedSha: sha, expectedAppId: id,
+      expectedRepoUrl: project.repo_url, expectedUserId: other.id, checkpoint: true }]);
+    pushed = sha;
+    assert.equal(await probe.watch(), true);
+    assert.equal(await install(ctx), null);
+    assert.equal(await probe.watch(), false);
+    assert.equal(pushes.length, 2);
+    assert.deepEqual(events, [[session.id, 'checkpoint_saved', sha]]);
+    const stored = (await pool.query('SELECT plan FROM homeroom_bot_runs WHERE id=$1', [runId])).rows[0].plan;
+    assert.equal(stored.checkpoint.sha, sha);
+    assert.equal(stored.checkpoint.sessionId, session.id);
+    assert.deepEqual(stored.mainAction, mainAction);
+    const requests = await pool.query("SELECT payload FROM wf_events WHERE machine='first-build-draft'");
+    assert.deepEqual(requests.rows, [{ payload: { appId: id, runId, sessionId: session.id, sha } }]);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM first_build_drafts')).rows[0].n, 1);
+  });
+
   await t.test('measured first builds retain separate retries and revisions until objection', async (t) => {
     const journey = require('../src/framework2-creation/journey');
     const { VARIANT } = require('../src/framework2-creation/eligibility');
@@ -266,18 +333,56 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     const [first, second] = sessions.map(s => s.id);
     await Promise.all([observe(first, 'allocated'), retry(first, 'allocated'), observe(second, 'allocated')]);
     assert.equal(await count(), 3);
-    await observe(first, 'failed');
+    const accessConflict = { stage: 'generated', source: 'markdown', reason: 'ownership' };
+    await observe(first, 'failed', null, null, { ...accessConflict, raw: 'sensitive' });
+    const failure = await pool.query(`SELECT metadata FROM events WHERE app_id=$1 AND event_type='tables_creation'
+      AND metadata->>'kind' = 'failed'`, [id]);
+    assert.deepEqual(failure.rows[0].metadata.accessConflict, accessConflict);
+    assert.doesNotMatch(JSON.stringify(failure.rows), /sensitive/);
     const sha = 'a'.repeat(40);
     const turn = crypto.randomUUID();
     await observe(second, 'starter_ready', null, turn);
     await observe(second, 'starter_ready', null, crypto.randomUUID());
     await observe(second, 'revision_pushed', sha);
+    const capture = {
+      id: crypto.randomUUID(), index: 0, purpose: 'initial', outcome: 'captured',
+      start: '2026-12-14T10:00:00.000Z', end: '2026-12-14T10:00:02.500Z', workerMs: 1900,
+      shots: ['sensitive'], error: 'sensitive',
+    };
+    const record = (fn, session, timing) => fn(session, 'review_capture', sha, null, timing);
+    await record(observe, second, { ...capture, outcome: 'reused', purpose: 'final' });
+    await record(observe, second, capture);
+    await record(retry, second, capture);
+    await record(observe, first, capture);
+    await record(observe, second, { ...capture, id: crypto.randomUUID(), index: 1, purpose: 'repeat',
+      outcome: 'failed', start: null, workerMs: -1, recovery: 'resumed' });
+    await record(observe, second, { ...capture, id: 'sensitive' });
+    const stored = await pool.query(`SELECT metadata FROM events WHERE app_id=$1 AND event_type='tables_creation'
+      AND metadata->>'kind' = 'review_capture'`, [id]);
+    assert.equal(stored.rows.length, 4);
+    assert.doesNotMatch(JSON.stringify(stored.rows), /sensitive/);
     await pool.query(`INSERT INTO wf_work(machine,key,kind,work_key,input,status,result,settled_at)
       VALUES ('preview','session:'||$1::text,'checks.run','run-1-2',$2,'settled',$3,NOW())`,
     [second, { head: sha, payload: 'sensitive' }, { value: { state: 'passing' } }]);
     const { journey: result } = await report.build(pool, { appId: id });
     assert.equal(result.events.find(e => e.kind === 'failed').sessionId, first);
+    assert.deepEqual(result.events.find(e => e.kind === 'failed').accessConflict, accessConflict);
     assert.equal(result.events.filter(e => e.kind === 'starter_ready').length, 2);
+    const captures = result.events.filter(e => e.kind === 'review_capture');
+    assert.equal(captures.length, 3);
+    const initial = captures.find(e => e.sessionId === second && e.captureIndex === 0);
+    assert.equal(initial.revision, sha);
+    assert.equal(initial.runId, Number(runId));
+    assert.equal(initial.elapsedMs, 2500);
+    assert.equal(initial.workerMs, 1900);
+    assert.equal(initial.at, capture.end);
+    const failed = captures.find(e => e.captureIndex === 1);
+    assert.equal(failed.elapsedMs, null);
+    assert.equal(failed.workerMs, null);
+    assert.equal(failed.recovery, 'resumed');
+    const reused = result.events.find(e => e.kind === 'review_capture_reused');
+    assert.equal(reused.elapsedMs, null);
+    assert.equal(reused.workerMs, null);
     const checks = result.events.find(e => e.kind === 'checks_settled');
     assert.equal(checks.revision, sha);
     assert.equal(checks.sessionId, second);
@@ -288,12 +393,14 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       const old = process.env.EDGE_JWT_SECRET;
       process.env.EDGE_JWT_SECRET = crypto.randomUUID();
       t.after(() => { if (old) process.env.EDGE_JWT_SECRET = old; else delete process.env.EDGE_JWT_SECRET; });
-      const url = 'https://example.invalid';
+      const host = require('../src/services/caddy').stagingHostname(project.slug, 's' + second);
+      const url = 'https://' + host;
       const hash = 'a'.repeat(64);
       await pool.query("INSERT INTO frontend_lists (app_id, sha256, files) VALUES ($1, $2, '{}')", [id, hash]);
       await pool.query(`INSERT INTO releases (app_id, seq, commit_sha, frontend_hash, declarations_hash, api_version, oldest_api_version)
         VALUES ($1, 9, $2, $3, $3, 1, 1)`, [id, sha, hash]);
-      const twin = { release: 9, framework: 2, commit: sha, url };
+      const twin = { release: 9, framework: 2, commit: sha, url, host,
+        db: 'app_measured_staging_s' + second + '_abcdef_w', since: new Date().toISOString() };
       await pool.query('UPDATE homeroom_bot_runs SET build_session_id=$2 WHERE id=$1', [runId, second]);
       const s = (await pool.query(`UPDATE chat_sessions SET staging_commit_sha=$2, checks_commit_sha=$2,
         staging_url=$3, staging_runtime_kind='wasm', release_seq=9, wasm_twin=$4, shared_at='2026-12-12T10:00:00.123456Z'
@@ -309,13 +416,109 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       const send = (kind, extra = {}, allowed = true) => preview.observe(pool, {
         ...req, body: { kind, sha, at: new Date().toISOString(), ...extra },
       }, s, allowed, ready);
+      await pool.query("UPDATE chat_sessions SET check_state='pending' WHERE id=$1", [second]);
+      const hub = require('../src/framework2-creation/hub-preview');
+      const { mayOpenPreview } = require('../src/routes/sessions').previewAccess(pool, {});
+      const check = (viewer, expected, inspectPreview = ready, session = second) =>
+        hub.inspect(pool, viewer, { mayOpenPreview, inspectPreview }, project.slug, session, expected);
+      const ref = { sha, release: 9 };
+      const state = (viewerId, hub) => dm.firstVersionState(pool, id, {
+        viewerId, hub, workState: { forItems: async () => [{ stage: 'checking' }] },
+      });
+      assert.equal((await state(creator.id, true)).previewSession, second);
+      assert.equal((await state(other.id, true)).previewSession, undefined);
+      assert.equal((await state(creator.id, false)).previewSession, undefined);
+      assert.equal(await check(req, ref), null, 'creator without membership');
+      await pool.query('INSERT INTO app_collaborators (app_id,user_id) VALUES ($1,$2)', [id,creator.id]);
+      assert.equal(await check({ ...req, user: other }, ref), null);
+      assert.equal(await check(req, ref, ready, first), null);
+      assert.equal(await check(req, { ...ref, release: 8 }), null);
+      assert.equal(await check(req, { ...ref, sha: 'b'.repeat(40) }), null);
+      assert.equal(await check(req, ref, async () => ({ status: 'missing' })), null);
+      assert.deepEqual((await check(req, ref))?.ref, { sessionId: second, ...ref });
+      assert.equal(await check(req, ref, async () => {
+        await pool.query("UPDATE chat_sessions SET check_state='passing' WHERE id=$1", [second]);
+        return ready();
+      }), null);
+      await pool.query("UPDATE chat_sessions SET check_state='pending' WHERE id=$1", [second]);
+      assert.equal(await check(req, ref, async () => {
+        await pool.query('DELETE FROM app_collaborators WHERE app_id=$1 AND user_id=$2', [id, creator.id]);
+        return ready();
+      }), null, 'revoked during inspection');
+      await pool.query('INSERT INTO app_collaborators (app_id,user_id) VALUES ($1,$2)', [id, creator.id]);
+      await pool.query('UPDATE chat_sessions SET user_id=$2, shared_at=NULL WHERE id=$1', [second, other.id]);
+      assert.equal(await check(req, ref), null, 'unshared session belonging to someone else');
+      await pool.query('UPDATE chat_sessions SET shared_at=NOW() WHERE id=$1', [second]);
+      const newer = await run(id, 1);
+      assert.equal(await check(req, ref), null, 'a retry has superseded this session');
+      await pool.query('DELETE FROM homeroom_bot_runs WHERE id=$1', [newer]);
+      const clock = require('../src/framework2-creation/draft-clock');
+      const input = { sessionId: second, appId: id, head: sha };
+      const work = async () => {
+        const { rows: [w] } = await pool.query(`INSERT INTO wf_work(machine,key,kind,work_key,input,status,claim_id,lease_until)
+          VALUES ('preview','session:'||$1::text,'checks.run',$2,$3,'running',gen_random_uuid(),NOW()+interval '1 minute')
+          RETURNING id`, [second, crypto.randomUUID(), input]);
+        return { workId: w.id, input, signal: new AbortController().signal };
+      };
+      const db = t.mock.method(require('../src/services/db-manager'), 'databaseExists', async name => name === twin.db);
+      const current = (await pool.query('SELECT * FROM chat_sessions WHERE id=$1', [second])).rows[0];
+      let probes = 0;
+      const get = async () => { probes++; return true; };
+      const ctx = await work();
+      await clock.measure(pool, { ...project, framework: 1 }, current, ctx, get);
+      await clock.measure(pool, project, { ...current, staging_url: 'https://other.invalid' }, ctx, get);
+      assert.equal(probes, 0);
+      await clock.measure(pool, project, current, ctx, async () => {
+        await pool.query("UPDATE chat_sessions SET check_state='passing' WHERE id=$1", [second]);
+        return true;
+      });
+      const missed = (await report.build(pool, { appId: id })).journey;
+      assert.ok(missed.draftWindows[0]?.missedAt);
+      assert.equal(missed.draftWindows[0].servableAt, null);
+      await pool.query("UPDATE chat_sessions SET check_state='pending' WHERE id=$1", [second]);
+      const revoked = await work();
+      await clock.measure(pool, project, current, revoked, async () => {
+        await pool.query('DELETE FROM app_collaborators WHERE app_id=$1 AND user_id=$2', [id, creator.id]);
+        return true;
+      });
+      const afterRevoke = (await report.build(pool, { appId: id })).journey;
+      assert.ok(afterRevoke.draftWindows.every(w => w.missedAt && !w.servableAt));
+      await pool.query('INSERT INTO app_collaborators (app_id,user_id) VALUES ($1,$2)', [id, creator.id]);
+      const retry = await work();
+      const interrupted = new AbortController();
+      await clock.measure(pool, project, current, { ...retry, signal: interrupted.signal }, async () => {
+        interrupted.abort();
+        return true;
+      });
+      await clock.measure(pool, project, current, retry, get);
+      await clock.measure(pool, project, current, retry, get);
+      db.mock.restore();
+      assert.equal(probes, 1);
+      const beforeBrowser = (await report.build(pool, { appId: id })).journey;
+      assert.equal(beforeBrowser.events.filter(e => e.kind === 'draft_servable').length, 1);
+      const verified = beforeBrowser.draftWindows.filter(w => w.servableAt);
+      assert.equal(verified.length, 1);
+      assert.equal(verified[0].checkId, retry.workId);
+      assert.ok(Number.isFinite(verified[0].verificationMs));
+      assert.equal(verified[0].readyObservedAt, null);
+      const discovery = await check(req, null);
+      assert.ok(discovery);
+      assert.equal(discovery.result.observation, undefined);
+      await send('hub_visible', { release: 8 });
+      await send('hub_visible', { release: 9 });
+      const discoveryReport = (await report.build(pool, { appId: id })).journey;
+      assert.equal(discoveryReport.previewVisits.length, 0);
+      const visible = discoveryReport.events.filter(e => e.kind === 'hub_visible');
+      assert.equal(visible.length, 1);
+      assert.ok(Number.isFinite(visible[0].readyToVisibleMs));
+      await pool.query('UPDATE chat_sessions SET user_id=$2, shared_at=$3 WHERE id=$1', [second, creator.id, s.shared_at]);
       await send('workshop_visible');
       await preview.prepare(pool, req, s, { status: 'missing' });
       const answer = await ready();
       await preview.prepare(pool, req, s, answer);
       const obs = answer.observation;
       assert.equal(obs.sha, sha);
-      await send('preview_opened', obs);
+      await send('preview_opened', { ...obs, surface: 'hub' });
       await send('preview_painted', { ...obs, sha: 'c'.repeat(40) });
       await send('preview_painted', { ...obs, release: 10 });
       const [ok, denied] = preview.writeReceipts(obs.visit, creator.id, second, 9).split('.');
@@ -325,7 +528,10 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       await send('table_write_failed', { ...obs, proof: denied });
       const visits = async () => (await report.build(pool, { appId: id })).journey.previewVisits;
       const [before] = await visits();
-      assert.ok(before.openedAt && before.workshopVisibleAt && before.writeFailedAt);
+      assert.equal(before.surface, 'hub');
+      assert.ok(before.hubVisibleAt);
+      assert.ok(before.openedAt && before.writeFailedAt);
+      assert.equal(before.workshopVisibleAt, null, 'the open came from the Hub');
       assert.equal(before.paintedAt, null);
       assert.equal(before.writeConfirmedAt, null);
       await send('preview_painted', obs);
@@ -334,7 +540,7 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       const next = await ready();
       await preview.prepare(pool, req, s, next);
       assert.equal((await visits()).length, 1, 'another readiness check is not a visit');
-      await send('preview_opened', next.observation);
+      await send('preview_opened', { ...next.observation, surface: 'workshop' });
       await send('preview_failed', next.observation);
       await send('table_write_ok', { ...next.observation, proof: ok }, false);
       const { journey: measured } = await report.build(pool, { appId: id });
@@ -342,12 +548,52 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       assert.ok(success.paintedAt && success.writeConfirmedAt);
       assert.equal(success.creatorFlowCompletedAt, null);
       assert.ok(failed.failedAt && failed.revokedAt);
-      assert.equal(failed.visibleToOpenMs, null, 'do not reuse the first visibility for a later visit');
+      assert.ok(failed.workshopVisibleAt);
+      assert.equal(failed.hubVisibleAt, null);
+      assert.equal(failed.surface, 'workshop');
+      const repeat = await ready();
+      await preview.prepare(pool, req, s, repeat);
+      await send('preview_opened', { ...repeat.observation, surface: 'workshop' });
+      assert.equal((await visits())[2].visibleToOpenMs, null, 'do not reuse the visibility on a later visit');
       assert.equal(failed.writeConfirmedAt, null);
       assert.ok(measured.events.some(e => e.kind === 'preview_unavailable'));
       assert.equal(measured.events.filter(e => e.kind === 'table_write_ok').length, 1);
       for (const secret of [ok, obs.visit, 'sensitive', url]) assert.ok(!JSON.stringify(measured).includes(secret));
     });
+    const vite = require('../src/framework2-creation/vite-builds');
+    const job = (stage, revision = sha, session = second) => vite.job(pool, id, session, stage, revision);
+    const line = (ms, outcome = 'passed') => `__HR_VITE__ ${crypto.randomUUID()} ${outcome} ${ms} ${'b'.repeat(64)}`;
+    const previewBuild = await job('preview');
+    await (await job('draft'))(line(97));
+    assert.equal(await job('preview', sha, first), null);
+    assert.equal(await job('release'), null);
+    const firstLine = line(123);
+    await previewBuild('sensitive\n' + firstLine);
+    await (await job('preview'))(firstLine); // replay of the same job
+    await previewBuild(line(10, 'failed'));
+    await previewBuild(firstLine + '\n' + line(500)); // ambiguous
+    await previewBuild('sensitive');
+    await (await job('preview', 'b'.repeat(40)))(line(50));
+    await (await vite.testJob(pool, id, second, sha))(line(60));
+    await observe(second, 'vite_build', null, turn, { ...vite.parse(line(80), 'fix_test'), extra: 'sensitive' });
+    await observe(second, 'vite_build', null, turn, { ...vite.parse(line(80), 'fix_test'), inputs: 'sensitive' });
+    const merge = 'c'.repeat(40);
+    await pool.query("UPDATE chat_sessions SET status='merged',merge_commit_sha=$2 WHERE id=$1", [second, merge]);
+    assert.equal(await job('preview'), null);
+    assert.equal(await job('release', sha), null);
+    await (await job('release', merge, null))(Buffer.from(line(42)));
+    await (await vite.testJob(pool, id, 'main-' + id, merge))(line(7));
+    const measured = (await report.build(pool, { appId: id })).journey;
+    const builds = measured.events.filter(e => e.kind === 'vite_build');
+    assert.equal(builds.length, 8);
+    assert.ok(builds.every(e => e.sessionId === second && e.inputs === 'b'.repeat(64)));
+    assert.equal(builds.find(e => e.stage === 'fix_test').revision, null);
+    assert.equal(measured.viteBuilds.length, 7);
+    assert.equal(measured.viteBuilds.find(g => g.stage === 'draft').durationMs, 97);
+    assert.deepEqual(measured.viteBuilds.find(g => g.stage === 'preview' && g.revision === sha), {
+      stage: 'preview', revision: sha, inputs: 'b'.repeat(64), count: 2, failed: 1, durationMs: 133,
+    });
+    assert.doesNotMatch(JSON.stringify(measured), /sensitive/);
     // An in-flight writer holds its receipt until commit. Erasure must
     // include it and prevent a previously constructed callback writing later.
     const writer = await pool.connect();
@@ -358,7 +604,10 @@ test('a first version\'s timings are recorded where a run report reads them', { 
       const objection = leftOut.add(pool, { userId: creator.id, reason: 'objected' });
       await writer.query('COMMIT');
       await objection;
+      await previewBuild(line(25));
+      assert.equal(await job('release', merge), null);
       await observe(second, 'proposed', sha);
+      await record(observe, second, { ...capture, id: crypto.randomUUID() });
     } finally { writer.release(); }
     assert.equal(await count(), 0);
     await leftOut.remove(pool, creator.id);

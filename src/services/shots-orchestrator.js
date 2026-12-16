@@ -20,6 +20,8 @@ const pureDiff = require('./shots-diff');
 const shotsFiles = require('./shots-files');
 const shotsDensity = require('./shots-density');
 const shotsReplay = require('./shots-replay');
+const shotsFixedCopies = require('./shots-fixed-copies');
+const shotsLearnedPlans = require('./shots-learned-plans');
 const logRedaction = require('./log-redaction');
 const shotsAgent = require('./shots-agent');
 const shotsControl = require('./shots-control');
@@ -1142,12 +1144,32 @@ function recordReplay(metrics, raw) {
     }
   }
   const path = raw.outcome === 'error' || !shot ? 'model' : declared != null && shot >= declared ? 'replay' : 'mixed';
+  // #7795: each change's way (`fixed`: its intent.shot, `learned`: the
+  // model's path on an earlier run, `steps`: its sentences read), whether it
+  // was shot here, why not, and its time.
+  const stories = (Array.isArray(raw.stories) ? raw.stories : []).slice(0, 3).map((one) => {
+    if (!one || typeof one !== 'object') return null;
+    const way = ['fixed', 'learned', 'steps'].includes(one.way) ? one.way : null;
+    if (!way) return null;
+    const ms = Number.isSafeInteger(one.ms) && one.ms >= 0 && one.ms <= 3_600_000 ? one.ms : null;
+    return {
+      ...(typeof one.id === 'string' && /^[a-z0-9][a-z0-9_-]{0,95}$/.test(one.id) ? { id: one.id } : {}),
+      way,
+      shot: one.shot === true,
+      ...(one.shot !== true && typeof one.reason === 'string' && REPLAY_REASON.test(one.reason) ? { reason: one.reason } : {}),
+      ...(ms != null ? { ms } : {}),
+    };
+  }).filter(Boolean);
+  const ways = {};
+  for (const one of stories) if (one.shot) ways[one.way] = (ways[one.way] || 0) + 1;
   metrics.replay = {
     path,
     outcome: raw.outcome === 'ok' || raw.outcome === 'partial' ? raw.outcome : 'error',
     ...(declared != null ? { declared } : {}),
     shot,
     ...(Object.keys(reasons).length ? { reasons } : {}),
+    ...(Object.keys(ways).length ? { ways } : {}),
+    ...(stories.length ? { stories } : {}),
     ...(durationMs != null ? { durationMs } : {}),
   };
   if (durationMs != null) metrics.timingsMs.replay = durationMs;
@@ -1284,6 +1306,7 @@ function traceSummary(metrics, extra = {}) {
     artifactBytes: metrics.artifactBytes,
     planSource: metrics.planSource || null,
     ...(metrics.replay ? { replay: { ...metrics.replay } } : {}),
+    ...(metrics.fixedCopies ? { fixedCopies: { ...metrics.fixedCopies } } : {}),
     ...(metrics.afterOnly ? { afterOnly: true } : {}),
     ...(Object.keys(metrics.tokenUsage).length ? { tokenUsage: { ...metrics.tokenUsage } } : {}),
   };
@@ -1434,6 +1457,8 @@ async function buildCopies(config, pool, {
     removeCopies: injected.removeCopies || removeCopies,
     shotsDensity: injected.shotsDensity || shotsDensity,
     shotsReplay: injected.shotsReplay || shotsReplay,
+    shotsFixedCopies: injected.shotsFixedCopies || shotsFixedCopies,
+    shotsLearnedPlans: injected.shotsLearnedPlans || shotsLearnedPlans,
   };
   const clock = stageClock(injected.now);
   const reported = onProgress;
@@ -1474,7 +1499,14 @@ async function buildCopies(config, pool, {
         'What an earlier attempt left of these copies could not be removed.'), { shotsPlatformFault: 'database' });
     }
   }
-  const pair = await deps.environment.preparePair(config, { pool, run, session, app, onProgress, images, onImages });
+  // #7795: a run of read-only fixed shots, with the switch on, leaves out
+  // the fixtures none of its changes can use (services/shots-fixed-copies.js).
+  // Read once, so every reset of this pair installs the same fixtures.
+  const fixedCopies = await deps.shotsFixedCopies.enabledOrOff(pool)
+    ? { on: true, ...deps.shotsFixedCopies.leanFor(intent) } : { on: false, lean: false };
+  const pair = await deps.environment.preparePair(config, {
+    pool, run, session, app, onProgress, images, onImages, lean: fixedCopies.lean === true,
+  });
   try {
     if (await ended()) return { stale: true };
     await hold();
@@ -1539,6 +1571,15 @@ async function buildCopies(config, pool, {
       afterOnly,
       declaredChecks,
     });
+    // Off by default: the deterministic first pass before the model's turn
+    // (services/shots-replay.js). Read once, so the whole run takes one way.
+    const replay = await deps.shotsReplay.enabledOrOff(pool);
+    // #7795: the paths the model took to these changes on earlier runs of
+    // this proposal, for the first pass to replay (never shown to the model).
+    if (replay) {
+      const learned = await deps.shotsLearnedPlans.forRun(pool, { runId, sessionId: session.id, intent });
+      if (Object.keys(learned).length) context.learnedPlans = learned;
+    }
     const agent = {
       origins: exploration.origins,
       phoneTestCode: exploration.phoneTestCode || null,
@@ -1567,9 +1608,9 @@ async function buildCopies(config, pool, {
       // (3x phone, 2x desktop) instead of 1x. Read once, so the whole run
       // takes one density (services/shots-density.js).
       deviceDensity: await deps.shotsDensity.enabledOrOff(pool),
-      // Off by default: the deterministic first pass before the model's turn
-      // (services/shots-replay.js). Read once, so the whole run takes one way.
-      replay: await deps.shotsReplay.enabledOrOff(pool),
+      replay,
+      // #7795: whether this run's copies left out the fixtures it cannot use.
+      fixedCopies: fixedCopies.on ? { lean: fixedCopies.lean === true, ...(fixedCopies.reason ? { reason: fixedCopies.reason } : {}) } : null,
       // #7172: the seeds that wrote nothing on each copy, so the verdict
       // carries them and a failed run names them.
       seeds: seedBrief?.didNothing || null,
@@ -1704,6 +1745,7 @@ async function dispatchAgent(config, pool, {
   // Until the first pass says otherwise (recordReplay): a run that has it
   // on and hears nothing from it (an older worker image) was the model's.
   metrics.replay = a.replay === true ? { path: 'model', outcome: 'none', shot: 0 } : { path: 'off' };
+  if (a.fixedCopies && typeof a.fixedCopies === 'object') metrics.fixedCopies = { ...a.fixedCopies };
   metrics.agentActivity.budgetMs = budgetMs;
   const guest = await deps.identities.shotsGuestIdentity(pool, app, { selfApp: a.selfApp === true });
   // The invited fixtures' tokens are minted only for a run that starts
@@ -1964,6 +2006,40 @@ async function newerRunUnderWay(pool, sessionId, runId) {
   return rows.length > 0;
 }
 
+// A shots agent's turn whose stop failed is gone only when its worker is:
+// one at its process limit (14 Dec 2026: the browsers of #7786's run held
+// 1,024 processes, so neither the stop nor the next run's prompt could fork)
+// is replaced, its volume kept, when nothing else works on the proposal
+// (worker-eviction.js recoverExhausted). Resolves once the turn's processes
+// are gone; throws, so the cleanup is tried again with its record held, for
+// any other failure or a worker that could not be replaced yet.
+async function stoppedAnyway(pool, { sessionId, runId, stopError }, injected = {}) {
+  const workerApi = injected.worker || worker;
+  // A stop that failed some other way (it timed out under the same
+  // pressure, or the runtime worded it differently) is asked once more,
+  // with a probe that has to fork: only a probe that says so counts.
+  const exhausted = worker.isPidExhausted(stopError)
+    || (typeof workerApi.probeWorkerForks === 'function' && await workerApi.probeWorkerForks(sessionId) === 'exhausted');
+  log.warn('shots', 'Could not stop the shots agent of a run that ended', {
+    sessionId, runId, error: String(stopError?.message || stopError).slice(0, 300),
+    ...(exhausted ? { workerFault: worker.PID_EXHAUSTED } : {}),
+  });
+  if (exhausted) {
+    const recover = injected.recoverExhausted || require('./worker-eviction').recoverExhausted;
+    const out = await recover(pool, sessionId);
+    if (out?.recovered) return;
+    // The commit is kept in a checkout no rescue can reach: somebody has to
+    // look before anything removes that worker.
+    if (out?.reason === 'unpushed_commit') {
+      log.error('shots', 'A worker at its process limit holds an unpushed commit and was not replaced', { sessionId, runId });
+    }
+    throw new ShotsOrchestrationError('shots_cleanup_incomplete',
+      `The shots agent's worker is at its process limit and was not replaced yet (${out?.reason || 'unknown'}).`);
+  }
+  throw new ShotsOrchestrationError('shots_cleanup_incomplete',
+    'The shots agent could not be confirmed stopped.');
+}
+
 /**
  * Everything a run left (shots.cleanup): its agent's turn when it may still
  * be at it (`stopTurn`: the run ended while the agent worked), its copies,
@@ -1976,6 +2052,7 @@ async function cleanupRun(config, pool, {
 }, injected = {}) {
   const workerApi = injected.worker || worker;
   let turnHeld = false;
+  let stopFailed = null;
   if (stopTurn) {
     // Only this run's own turn: its record names the run (the dispatch's
     // telemetry id). Stopped, then its record released, as a turn whose
@@ -1984,14 +2061,19 @@ async function cleanupRun(config, pool, {
     // is when the record cannot be read.
     const activeTurn = await turnLifecycle.loadActiveTurn(pool, sessionId);
     if (activeTurn && activeTurn.mode === 'shots' && activeTurn.telemetryCorrelationId === runId) {
-      // By its journal: a turn started after it is never the one killed.
-      await (activeTurn.journal ? workerApi.stopTurnByJournal(sessionId, activeTurn.journal) : Promise.resolve()).catch((error) => {
-        log.warn('shots', 'Could not stop the shots agent of a run that ended', { sessionId, runId, error: error.message });
-      });
-      const released = await workerApi.finishTurn(sessionId, {
-        turnId: turnLifecycle.turnIdentity(activeTurn), journal: activeTurn.journal || null,
-      });
-      turnHeld = released === false;
+      // By its journal: a turn started after it is never the one killed. A
+      // stop that was not confirmed releases nothing: the record held keeps
+      // the next run from dispatching into a worker that may still run it.
+      if (activeTurn.journal) {
+        const stopError = await workerApi.stopTurnByJournal(sessionId, activeTurn.journal).then(() => null, (error) => error);
+        if (stopError) stopFailed = await stoppedAnyway(pool, { sessionId, runId, stopError }, injected).then(() => null, (error) => error);
+      }
+      if (!stopFailed) {
+        const released = await workerApi.finishTurn(sessionId, {
+          turnId: turnLifecycle.turnIdentity(activeTurn), journal: activeTurn.journal || null,
+        });
+        turnHeld = released === false;
+      }
     }
   }
   const left = await (injected.removeCopies || removeCopies)(config, { runId, appSlug });
@@ -1999,6 +2081,7 @@ async function cleanupRun(config, pool, {
     throw new ShotsOrchestrationError('shots_cleanup_incomplete',
       `The copies could not all be removed: ${left.map((err) => err.message).slice(0, 3).join('; ')}`);
   }
+  if (stopFailed) throw stopFailed;
   if (turnHeld) {
     throw new ShotsOrchestrationError('shots_cleanup_incomplete',
       'The shots agent\'s turn record could not be released.');

@@ -604,7 +604,10 @@ test('help is under the change opened in full, as chips: Try it, Discussion, Ask
   for (const to of ['askq', 'talk', 'try']) assert.match(details, new RegExp(`data-rf-help="${to}" onClick=\\{help\\('${to}'\\)\\}`));
   assert.match(details, /<a className="rf-help-chip" data-rf-help="open" href=\{changeHref\(item\.app\.slug, item\.id, item\.number\)\}>/);
   assert.match(details, /t\('communities:review\.desc\.by', \{ name: item\.author \}\)/, 'who made it, above them');
-  assert.match(details, /closest\('\[data-rf-help="open"\]'\) && window\.location\.hash === '#needs'/, '#7045: the change page knows it came from Needs you');
+  // #7045 noted Needs you as the origin of a change opened from it, for the
+  // topic page's back; that origin went with the topic sub-view in stage 7 of
+  // one thread host. Back from the change's address is Needs you.
+  assert.doesNotMatch(src, /enterTopicFrom/);
   assert.equal(message('communities:review.help.open'), 'Open the change');
   // A help sheet opens over the card; the details stay open under it.
   assert.match(src, /const help = \(to: SheetState\) => \{ setSheet\(to\); \};/);

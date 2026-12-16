@@ -124,6 +124,10 @@ const EXEMPT = new Map([
   // POST by design. It carries no session; the HMAC token in its query is
   // the whole of the check, and all it can do is turn activity mail off.
   ['activity-mail.js POST /mail/unsubscribe', 'a mail client\'s one-click unsubscribe: sessionless, the signed token in the link is the check'],
+  // #6049 item 3: the signed-out report form. It never reads a session, so
+  // a page elsewhere that posts it files a signed-out notice in nobody's
+  // name, which is what the form itself does; the address limit bounds it.
+  ['public-report.js POST /report', 'the signed-out report form: sessionless, it files a notice in nobody\'s name and is limited per address'],
   ['waitlist-reminders.js POST /mail/reminders/stop', 'the waitlist reminders\' one-click stop: sessionless (most have no account), the signed token in the link is the check'],
   // #6157: a sleeping preview's waking page asks the platform to wake it from
   // the preview's own origin, a cross-site POST by design (no-cors, no body,
@@ -140,6 +144,7 @@ const EXEMPT = new Map([
   ['app-platform-api.js POST v1Paths(\'/access-tokens\')', TOKEN],
   ['app-platform-api.js DELETE v1Paths(\'/access-tokens/:id\')', TOKEN],
   ['app-platform-api.js DELETE v1Paths(\'/access-tokens/connections/:id\')', TOKEN],
+  ['app-platform-api.js POST v1Paths(\'/notify\')', TOKEN],
   ['app-storage.js POST /api/app-storage/files', TOKEN],
   ['approvers.js POST /api/apps/:slug/approver-invites', JSON_FIELD],
   ['apps.js POST /api/apps', JSON_FIELD],
@@ -240,6 +245,7 @@ const EXEMPT = new Map([
   ['internal.js POST /api/internal/shots/:runId/shot', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/closeup', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/skip', TOKEN],
+  ['internal.js POST /api/internal/shots/:runId/plan', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/note', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/problem', TOKEN],
   ['internal.js POST /api/internal/shots/:runId/condition', TOKEN],

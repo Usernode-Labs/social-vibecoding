@@ -25,6 +25,8 @@ const issueRefs = require('./issue-proposal-ref');
 const { IN_PROGRESS_PAUSED_WINDOW_DAYS } = require('./issue-progress');
 const { workedOnSql } = require('../workflow/session-work.ts');
 const { APPROVED_SQL } = require('./work-state');
+const voteTitles = require('./vote-title');
+const { sqlVoteTitleField } = voteTitles;
 
 const MARKER_KEY = 'threads_backfilled_v1';
 const MESSAGE_BATCH = 10000;
@@ -525,7 +527,8 @@ SELECT 'request' AS type, r.id::bigint AS id, r.number, r.title, r.state AS stat
        NULL::timestamptz AS live_at,
        NULL::jsonb AS closes_requests, NULL::int AS built_for_user_id,
        NULL::text AS applied_at, NULL::text AS applied_by,
-       NULL::text AS withdrawn_at, NULL::text AS superseded_by
+       NULL::text AS withdrawn_at, NULL::text AS superseded_by,
+       NULL::jsonb AS vote_title
   FROM requests r LEFT JOIN users ru ON ru.id = r.created_by
  WHERE r.thread_id = $1
 UNION ALL
@@ -563,7 +566,8 @@ SELECT 'change', cs.id::bigint, cs.pr_number,
                    WHERE r2.app_id = cs.app_id AND r2.number = cs.created_from_issue_number)
             ELSE cs.user_id END AS built_for_user_id,
        NULL::text AS applied_at, NULL::text AS applied_by,
-       NULL::text AS withdrawn_at, NULL::text AS superseded_by
+       NULL::text AS withdrawn_at, NULL::text AS superseded_by,
+       NULL::jsonb AS vote_title
   FROM chat_sessions cs LEFT JOIN users cu ON cu.id = cs.user_id
  WHERE cs.thread_id = $1 AND cs.is_headless = FALSE
    AND (cs.status IN ('active', 'promoted', 'merging', 'merged')
@@ -596,7 +600,9 @@ SELECT CASE WHEN i.kind = 'close_issue' THEN 'close' ELSE 'decision' END, i.id::
        i.payload->>'appliedAt' AS applied_at,
        i.payload->>'appliedBy' AS applied_by,
        i.payload->>'withdrawnAt' AS withdrawn_at,
-       i.payload->>'supersededBy' AS superseded_by
+       i.payload->>'supersededBy' AS superseded_by,
+       -- 15 Dec 2026: a vote to close or reopen a request is titled from its data.
+       ${voteTitles.VOTE_TITLE_SQL} AS vote_title
   FROM issues i LEFT JOIN users iu ON iu.id = i.created_by
  WHERE i.thread_id = $1 AND i.kind <> 'general'
  ORDER BY created_at, type, id`;
@@ -693,6 +699,8 @@ async function threadPage(db, { thread, viewerId = null, owner = null, repo = nu
       id: Number(row.id),
       number: row.number == null ? null : Number(row.number),
       title: row.title || null,
+      // A vote to close or reopen a request: its title's facts (services/vote-title.js).
+      ...sqlVoteTitleField(row.vote_title),
       status: row.status,
       at: row.created_at,
       replies: Number(row.replies) || 0,

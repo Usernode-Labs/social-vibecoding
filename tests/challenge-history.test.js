@@ -223,7 +223,7 @@ test('the tab draws the summary, the How points work card and both groups', () =
   assert.ok(html.includes('>How points work<'), 'the How points work title');
   assert.ok(html.includes('Points are credited when Homeroom counts what you did'));
   assert.ok(html.includes('An action qualifies when it matches what the challenge counts'));
-  assert.ok(html.includes('Standings catch up within about 10 minutes'));
+  assert.ok(html.includes(message('leaderboard:history.how.standings')));
   assert.match(html, /id="tc-se-history-done"/);
   assert.match(html, /id="tc-se-history-progress"/);
   assert.match(html, new RegExp(`>${message('leaderboard:history.groups.done')}<`));

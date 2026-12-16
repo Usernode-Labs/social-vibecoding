@@ -351,7 +351,7 @@ export function StatusPill({ s, inline }: { s: StatusPillState; inline?: boolean
 }
 
 export function openCardPreview(spec: Extract<PreviewSpec, { state: 'live' }>): void {
-  call({ fn: 'swapToStagingForSession', args: [spec.sessionId, spec.url] });
+  call({ fn: 'swapToStagingForSession', args: [spec.sessionId, spec.url, ...(spec.observationSha ? [null, true] : [])] });
 }
 
 /**
@@ -617,14 +617,15 @@ export const BADGE_MAX = 4;
  * meant to vote. They are one button now: "Vote ▾" until the viewer has cast
  * one, then "✓ Yes ▾" (filled accent) or "✕ No ▾" (blocked tint), and the
  * caret says it can always be changed. Pressing it opens the picker: ONE
- * panel (`VotePicker`) — a two-way switch across its top with Yes on by
- * default, the line box under it, and Cancel beside one button that reads
- * "Vote yes" or "Vote no" with the switch. The two sides are the SAME two
+ * panel (`VotePicker`) — a two-way switch across its top with neither side
+ * chosen on open, the line box under it once a side is picked, and Cancel
+ * beside one button that reads "Vote", then "Vote yes" or "Vote no" with the
+ * switch. A viewer who already voted opens on their side. The two sides are the SAME two
  * ActionSpecs the pills were (`castVote` / `castIssueVote`, with the
  * reviewed revision in their args), so the server's head-revision guard and
- * the tally in each label are untouched. A Yes is one click once the picker
- * is open, and nothing appears as a second step: the box is there from the
- * start, optional on a Yes and required on a No.
+ * the tally in each label are untouched. A Yes is two taps (pick Yes, then
+ * send), and the box appears once a side is picked: optional on a Yes and
+ * required on a No.
  *
  * The picker is portalled to `document.body` and positioned fixed from the
  * button's rect, exactly as `_toggleCardMenu` places the ⋯ menu: the kanban
@@ -713,9 +714,10 @@ export function VoteButton({ yes, no, face = null }: { yes: ActionSpec; no: Acti
   const t = useMessages('project');
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<{ top: number; bottom: number; right: number } | null>(null);
-  // The switch's side while the picker is up: Yes by default, the viewer's
-  // own vote when they have one, so changing a No starts from No.
-  const [side, setSide] = useState<'yes' | 'no'>('yes');
+  // The switch's side while the picker is up: none until the viewer picks
+  // one, except their own vote (or a face that already chose), so changing a
+  // No starts from No and nothing looks pre-approved.
+  const [side, setSide] = useState<'yes' | 'no' | null>(null);
   const [line, setLine] = useState('');
   // A No's reason: the answer it picked. The vote is sent only with one.
   const [noChoice, setNoChoice] = useState<NoChoice | null>(null);
@@ -766,7 +768,7 @@ export function VoteButton({ yes, no, face = null }: { yes: ActionSpec; no: Acti
   const sendKey = `${yes.act?.fn}:${String(yes.act?.args?.[0] ?? '')}`;
   const sendingAll = useStoreState(voteSendingStore);
   const sending = isVote ? (sendingAll[sendKey] || null) : null;
-  const startSide = (): 'yes' | 'no' => (face ? face.side : (mine === 'no' ? 'no' : 'yes'));
+  const startSide = (): 'yes' | 'no' | null => (face ? face.side : mine);
   const shut = () => {
     setOpen(false);
     setLine('');
@@ -960,11 +962,12 @@ export function VoteButton({ yes, no, face = null }: { yes: ActionSpec; no: Acti
     ? placeUnderAnchor(rect, { width: w, height: h }, viewport)
     : null;
   const popMaxH = clampPopoverHeight({ height: h }, viewport);
-  const spec = side === 'yes' ? yes : no;
   const trimmed = line.replace(/\s+/g, ' ').trim();
   // A Yes sends with its optional line. A No sends only once an answer is
   // picked, and carries that answer (with the line, if one was written).
   const submit = () => {
+    if (side === null) return;
+    const spec = side === 'yes' ? yes : no;
     if (!isVote) { send(spec, null); return; }
     if (side === 'yes' && recordedYes) { noteAlready(); return; }
     if (taken && side === taken) { shut(); return; }
@@ -1023,7 +1026,7 @@ export function VoteButton({ yes, no, face = null }: { yes: ActionSpec; no: Acti
       className="dev-vote-pop"
       role="dialog"
       aria-label={heading}
-      data-side={side}
+      data-side={side ?? undefined}
       data-vote-look={voteLook}
       style={{ top: `${pos.top}px`, left: `${pos.left}px`, maxHeight: popMaxH ? `${popMaxH}px` : undefined, overflowY: popMaxH ? 'auto' : undefined }}
       onClick={(ev) => ev.stopPropagation()}
@@ -1033,7 +1036,7 @@ export function VoteButton({ yes, no, face = null }: { yes: ActionSpec; no: Acti
     document.body,
   ) : null;
   const sheet = sheetEl ? createPortal(
-    <div className="dev-vote-sheet" role="dialog" aria-label={heading} data-vote-sheet="" data-side={side} data-vote-look={voteLook}>
+    <div className="dev-vote-sheet" role="dialog" aria-label={heading} data-vote-sheet="" data-side={side ?? undefined} data-vote-look={voteLook}>
       {picker}
     </div>,
     sheetEl,
@@ -1079,9 +1082,10 @@ export function VoteButton({ yes, no, face = null }: { yes: ActionSpec; no: Acti
 
 /**
  * The picker's one panel: a "Your vote" header over the two-way switch
- * across the top (Yes on by default, each half carrying its tally), the line
- * box under its own label, and Cancel beside the one button that reads
- * "Vote yes" or "Vote no" with the switch. One drawing for both of its homes,
+ * across the top (neither side chosen on open, each half carrying its
+ * tally), the line box under its own label once a side is picked, and
+ * Cancel beside the one button that reads "Vote", then "Vote yes" or
+ * "Vote no" with the switch. One drawing for both of its homes,
  * `VoteButton`'s anchored popover on desktop and its kit bottom sheet on
  * touch, so the wording and the rules cannot drift between the two.
  * `withLine` is false on a governance vote, which carries no line. `solo` is
@@ -1131,6 +1135,7 @@ export function VotePicker({
   const t = useMessages('project');
   const tc = useMessages('core');
   const yesOn = side === 'yes';
+  const noOn = side === 'no';
   // The header over the switch is also the switch's accessible name.
   const headId = `${reasonId}-head`;
   // The reason list's own name, and its four answers' words.
@@ -1146,9 +1151,11 @@ export function VotePicker({
   const noWord = approve
     ? t('project:card.vote.picker.dontApprove')
     : (prior === 'yes' ? t('project:card.vote.picker.notThisTime') : t('project:card.vote.picker.no'));
-  const sendWord = approve
-    ? (yesOn ? t('project:card.vote.picker.sendApprove') : t('project:card.vote.picker.sendDontApprove'))
-    : (yesOn ? t('project:card.vote.picker.sendYes') : t('project:card.vote.picker.sendNo'));
+  const sendWord = side === null
+    ? (approve ? t('project:card.vote.picker.sendPickApproval') : t('project:card.vote.picker.sendPick'))
+    : approve
+      ? (yesOn ? t('project:card.vote.picker.sendApprove') : t('project:card.vote.picker.sendDontApprove'))
+      : (yesOn ? t('project:card.vote.picker.sendYes') : t('project:card.vote.picker.sendNo'));
   return (
     <>
       <div className="dev-vote-switch-label" id={headId}>{approve ? t('project:card.vote.picker.headApproval') : t('project:card.vote.picker.headVote')}</div>
@@ -1173,7 +1180,7 @@ export function VotePicker({
         <button
           type="button"
           className="dev-vote-switch-opt dev-vote-switch-no"
-          aria-pressed={!yesOn}
+          aria-pressed={noOn}
           title={approve ? undefined : no.title}
           data-act={no.act?.fn}
           onClick={() => onSide('no')}
@@ -1183,7 +1190,7 @@ export function VotePicker({
           {approve ? null : <span className="dev-vote-n">{tally(no)}</span>}
         </button>
       </div>
-      {withLine && !yesOn ? (
+      {withLine && noOn ? (
         // A No says why: the answer it picks is the reason it sends, and the
         // vote button stays off until one is picked. The heading is the
         // group's name, so the buttons need no visible question.
@@ -1203,7 +1210,7 @@ export function VotePicker({
           ))}
         </div>
       ) : null}
-      {withLine ? (
+      {withLine && side !== null ? (
         <div className="dev-vote-reason" data-vote-reason={side}>
           <label className="dev-vote-reason-label" htmlFor={reasonId}>
             {yesOn
@@ -1215,7 +1222,7 @@ export function VotePicker({
             ref={boxRef}
             className="dev-vote-reason-box"
             rows={2}
-            maxLength={!yesOn && noChoice ? Math.max(0, REASON_MAX - why[noChoice].length - 2) : REASON_MAX}
+            maxLength={noOn && noChoice ? Math.max(0, REASON_MAX - why[noChoice].length - 2) : REASON_MAX}
             placeholder={yesOn ? t('project:card.vote.picker.yesPlaceholder') : t('project:card.vote.picker.noPlaceholder')}
             value={line}
             onChange={(ev) => onLine(ev.target.value)}

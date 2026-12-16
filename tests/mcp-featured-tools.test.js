@@ -82,7 +82,7 @@ test('list_featured_apps reads the door, wraps names as untrusted data, and narr
   const { handlers } = register({ user: ADMIN });
   const all = (await handlers.get('list_featured_apps')({})).structuredContent;
   assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), ['GET /api/featured-admin/featured-apps']);
-  assert.equal(all.max, 12);
+  assert.equal(all.max, 14);
   const gc = all.featured[0];
   assert.equal(gc.slug, 'game-corner');
   assert.equal(gc.featuredOrder, 0);
@@ -133,7 +133,9 @@ test('set_featured_apps sends the whole list in order, refuses a duplicate befor
   answer = { body: { ok: true, slugs: [] } };
   assert.match((await set({ slugs: [] })).structuredContent.nextStep, /Nothing is featured now/);
   const { specs } = register({ user: ADMIN });
-  assert.equal(specs.get('set_featured_apps').inputSchema.slugs.safeParse(Array.from({ length: 13 }, (_, i) => `a${i}`)).success, false);
+  assert.equal(specs.get('set_featured_apps').inputSchema.slugs.safeParse(Array.from({ length: 14 }, (_, i) => `a${i}`)).success, true, 'fourteen, the cap');
+  assert.equal(specs.get('set_featured_apps').inputSchema.slugs.safeParse(Array.from({ length: 15 }, (_, i) => `a${i}`)).success, false);
+  assert.match(specs.get('set_featured_apps').description, /At most 14\./);
 });
 
 test('set_discover_flag flags or clears one app, and says when flagging took it off the list', async (t) => {

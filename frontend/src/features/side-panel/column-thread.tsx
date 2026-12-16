@@ -18,7 +18,10 @@
  * "check your connection" with Try again. Until stage 5 the column framed
  * the page then, and for a moment stage 5 sent the item to its project's
  * Workshop, which a project nobody can see or a change that is not there
- * left empty.
+ * left empty. (14 Dec 2026: the block is the thread host's own now,
+ * ../thread-host/thread-failed.tsx, drawn for the item's own read too, and a
+ * read with no answer asks again by itself until the thread opens. A change
+ * number whose read had no answer is that too, no longer "not there".)
  *
  * The host is keyed by the project and the item, so another project's #7 is
  * a fresh host, its thread opened again. Its classes are the Workshop
@@ -30,11 +33,11 @@
  * specificity, so the two cascade alike.
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { Button } from '@/components/ui/button';
-import { AppsLoadError } from '../apps/load-error';
-import { prefetchChangePage } from '../dev-board/topic/thread-items';
+import { changePageUnanswered, prefetchChangePage } from '../dev-board/topic/thread-items';
+import type { ThreadFailure } from '../thread-host/read-failure';
+import { ThreadFailed } from '../thread-host/thread-failed';
 import { ThreadHost, type ThreadProject, type ThreadRef } from '../thread-host/thread-host';
 import { useMessages } from '../../lib/i18n/react';
 import { close } from './controller';
@@ -46,8 +49,7 @@ interface Ready {
   project: ThreadProject;
 }
 
-/** Why the thread could not be opened: not there (or not to be seen), or not read at all. */
-export type ThreadFailure = 'gone' | 'offline';
+export type { ThreadFailure };
 
 /** The project's record, as AppView reads it: AppView's own when it holds it. */
 async function projectRecord(slug: string): Promise<ThreadProject | ThreadFailure> {
@@ -66,52 +68,54 @@ async function projectRecord(slug: string): Promise<ThreadProject | ThreadFailur
   }
 }
 
-/** The item by its own id: a change known by its number is read for its session. */
-async function threadItem(thread: NativeThread): Promise<ThreadRef | null> {
+/**
+ * The item by its own id: a change known by its number is read for its
+ * session. Null when no change has that number; `offline` when the read had
+ * no answer at all.
+ */
+async function threadItem(thread: NativeThread): Promise<ThreadRef | 'offline' | null> {
   if (thread.id) return { kind: thread.kind, id: thread.id };
   if (!thread.pr) return null;
   const answer = await prefetchChangePage(thread.slug, thread.pr);
   const id = Number(answer && answer.sessionId);
-  return Number.isSafeInteger(id) && id > 0 ? { kind: 'proposal', id } : null;
+  if (Number.isSafeInteger(id) && id > 0) return { kind: 'proposal', id };
+  return changePageUnanswered(thread.slug, thread.pr) ? 'offline' : null;
 }
 
 /**
  * The thread's place when it could not be opened: what happened, Try again
- * where another read could work, and the way back to the list. The words
- * and the block are the ones a failed load draws on Home and Discover
- * (../apps/load-error.tsx); the column's body holds it as it holds a page.
+ * where another read could work, and the way back to the list (the thread
+ * host's block, ../thread-host/thread-failed.tsx); the column's body holds
+ * it as it holds a page.
  */
 export function ColumnThreadFailed({ failure, onRetry }: { failure: ThreadFailure; onRetry: () => void }): ReactNode {
   const t = useMessages('agent');
-  const back = t('agent:sidePanel.thread.failed.back');
   return (
-    <div className="dev-ws-side-body side-panel-thread side-panel-thread-failed" data-thread-failed={failure}>
-      <AppsLoadError
-        title={t('agent:sidePanel.thread.failed.title')}
-        detail={t(failure === 'gone' ? 'agent:sidePanel.thread.failed.gone' : 'agent:sidePanel.thread.failed.offline')}
-        onRetry={failure === 'gone' ? close : onRetry}
-        retryLabel={failure === 'gone' ? back : undefined}
-        retryAttrs={failure === 'gone' ? { 'data-thread-failed-back': '' } : { 'data-thread-failed-retry': '' }}
-      />
-      {failure === 'gone' ? null : (
-        <Button type="button" variant="link" size="link" ink="link" className="self-center" onClick={close} data-thread-failed-back="">
-          {back}
-        </Button>
-      )}
-    </div>
+    <ThreadFailed
+      className="dev-ws-side-body side-panel-thread side-panel-thread-failed"
+      failure={failure}
+      onRetry={onRetry}
+      back={{ label: t('agent:sidePanel.thread.failed.back'), onBack: close }}
+    />
   );
 }
 
 export function ColumnThread({ thread }: { thread: NativeThread }): ReactNode {
+  const t = useMessages('agent');
   const [ready, setReady] = useState<Ready | ThreadFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Another thread starts from nothing; the same thread asked again keeps
+  // its block up until the answer, so asking every 20 s does not flicker.
+  const shown = useRef('');
   useEffect(() => {
     let live = true;
-    setReady(null);
+    const key = `${thread.slug}:${thread.kind}:${thread.id}:${thread.pr}`;
+    if (shown.current !== key) { shown.current = key; setReady(null); }
     void Promise.all([projectRecord(thread.slug), threadItem(thread)]).then(([project, item]) => {
       if (!live) return;
       sidePanelStore.set({ loading: false });
       if (typeof project === 'string') setReady(project);
+      else if (item === 'offline') setReady('offline');
       else if (!item) setReady('gone');
       else setReady({ item, project });
     });
@@ -128,6 +132,7 @@ export function ColumnThread({ thread }: { thread: NativeThread }): ReactNode {
       className="dev-ws-side-body side-panel-thread"
       pageClassName="dev-ws-side-page"
       onClose={close}
+      back={{ label: t('agent:sidePanel.thread.failed.back'), onBack: close }}
     />
   );
 }

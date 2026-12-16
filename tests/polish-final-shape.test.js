@@ -65,8 +65,9 @@ test('#11: an image icon shows the app\'s initial until the picture has drawn', 
   const css = read('public/css/app.css');
   assert.match(css, /:where\(:has\(> \.app-icon-wait\)\) \{ position: relative; \}/);
   assert.match(css, /\.app-icon-wait \{\s*position: absolute; inset: 0;/);
-  // One Home (#6361): Discover's list is Home's Communities to join now.
-  const list = read('frontend/src/features/home/communities-to-join.tsx');
+  // One Home (#6361): Discover's list is Home's now, drawn on Home and on the
+  // Communities page by one component (more-list.tsx, 15 Dec 2026).
+  const list = read('frontend/src/features/home/more-list.tsx');
   assert.match(list, /eager=\{i < 4\}/, 'the first cards ask at once');
 });
 
@@ -177,7 +178,7 @@ test('#19: a channel loads in one state, the room\'s own', () => {
   assert.match(read('frontend/src/features/dev-board/workshop/hub-discussion.tsx'),
     /<FeedLoading status="loading" onRetry=\{\(\) => \{\}\} rows=\{3\} \/>/);
   const frame = read('frontend/src/features/dev-board/board-frame.tsx');
-  assert.match(frame, /: opensOnOwnShape\(\) \? DEV_BODY_PLACE_INITIAL : DEV_BODY_WORKSHOP_INITIAL;/,
+  assert.match(frame, /chosen\.current = opensOnOwnShape\(\) \? DEV_BODY_PLACE_INITIAL : DEV_BODY_WORKSHOP_INITIAL;/,
     'no card list in front of a place that draws its own loading shape');
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(workshop, /if \(pending && \(!v\.slug \|\| \(tab !== 'status' && !channelHere\)\)\) \{/,

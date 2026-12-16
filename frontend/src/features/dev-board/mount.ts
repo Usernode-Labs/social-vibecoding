@@ -61,15 +61,14 @@ import {
   voteSavedStore,
   govVoteSavedStore,
 } from './card/cards-store';
-import { DevKanban } from './card/dev-kanban';
-import type { DevKanbanView, DevWorkshopView } from './card/model';
-import { DevWorkshop, withoutSavedVotes } from './workshop/workshop';
+import type { DevKanbanView, DevWorkshopView } from './card/model';import { DevWorkshop, withoutSavedVotes } from './workshop/workshop';
 import { openPrivateRequest } from './workshop/private-request-door';
 import { TopicHead } from './topic/topic-head';
 import { peekChangePage, peekChangeProposal, prefetchChangePage, prefetchThread } from './topic/thread-items';
 import { topicHeadStore, type TopicHeadState } from './topic/topic-store';
 import { publishRequestThread } from './topic/request-model';
 import { askVotesInView } from './topic/votes-in-view';
+import { publishThreadRead, threadReadStore, type ThreadFailure } from '../thread-host/read-failure';
 import type { TranscriptMessage } from '../group-chat/transcript-store';
 import { SessionChecks, type SessionChecksProps } from './modals/session-checks';
 import { LlmConsentModal } from './modals/llm-consent-modal';
@@ -101,7 +100,6 @@ export interface DevBoardBridge {
   mountVotingHelp(host: Element | null, props: VotingHelpProps): void;
   mountWorkshop(host: Element | null): void;
   publishWorkshop(view: DevWorkshopView): void;
-  mountKanban(host: Element | null): void;
   publishKanban(view: DevKanbanView): void;
   mountTopicHead(host: Element | null): void;
   publishTopicHead(state: TopicHeadState): void;
@@ -121,6 +119,12 @@ export interface DevBoardBridge {
   peekChangeProposal(slug: string | null, sessionId: number | null): { proposal: any; context: any } | null;
   /** #4453: a request's stream, as `GroupChat.renderThread` publishes it — for its spec cards. */
   publishRequestThread(number: number, rows: TranscriptMessage[]): void;
+  /**
+   * The open of the thread host's row `kind`/`id` failed (`gone`, or
+   * `offline`: no answer at all), or it opened (null)
+   * (../thread-host/read-failure.ts).
+   */
+  publishThreadRead(kind: string, id: number, failure: ThreadFailure | null): void;
   mountSessionChecks(host: Element | null, props: SessionChecksProps): void;
   mountLlmConsentModal(host: Element | null, view: LlmConsentModalView): void;
   mountPermissionConsentModal(host: Element | null, view: PermissionConsentModalView): void;
@@ -189,6 +193,9 @@ cardNowStore.setFlush(flushSync);
 // page portals its header and back chip into the thread shell's hosts in the
 // same paint (#4453).
 topicHeadStore.setFlush(flushSync);
+// And the thread host's failed open: AppView un-hides the page's host by
+// publishing null on the line before it mounts the page into it.
+threadReadStore.setFlush(flushSync);
 
 /**
  * And the two body-mounted modals'. Each `_show*Modal` appends its scrim to
@@ -331,10 +338,6 @@ export const devBoardBridge: DevBoardBridge = {
     });
   },
 
-  mountKanban(host) {
-    mountLegacyPortal(host, createElement(DevKanban));
-  },
-
   publishKanban(view) {
     devKanbanStore.set(view);
   },
@@ -353,6 +356,8 @@ export const devBoardBridge: DevBoardBridge = {
   publishRequestThread(number, rows) {
     publishRequestThread(Number(number), rows || []);
   },
+
+  publishThreadRead,
 
   // The body-mounted modals. Each host is created by app-view.js on
   // every open and removed on close, so the view rides in with the mount

@@ -140,6 +140,109 @@ function elementShotTarget(args) {
   return { target, element };
 }
 
+// ── The model's path (#7795) ────────────────────────────────────────────
+//
+// What this browser did since it last opened a page, as structured actions
+// the first pass can replay with no model (shots-replay.js): the path it
+// opened on one of the pair's two addresses, then each click by the role
+// and accessible name its last snapshot gave the element, each typed field
+// the same way, each key. Anything else that moves the page (going back,
+// hovering, dragging, a select, a page script, a click by position or with
+// a modifier) makes the path one that cannot be replayed. With each screen
+// shot saved, the path that reached it is written beside it
+// (`<file>.path.json`); the shots bridge sends the after side's to Homeroom
+// once the shot is accepted (shots-learned-plans.js).
+
+const PATH_MAX_ACTIONS = 20;
+const PATH_NEUTRAL = new Set([
+  'browser_snapshot', 'browser_take_screenshot', 'browser_wait_for', 'browser_console_messages',
+  'browser_network_requests', 'browser_resize',
+]);
+const PATH_KEY = /^(?:(?:Control|Shift|Alt|Meta)\+){0,3}[A-Za-z0-9]{1,16}$/;
+// One element of a Playwright MCP snapshot: `- button "Save" [ref=e12]`.
+const SNAPSHOT_LINE = /^\s*-\s+([a-z]{2,32})(?:\s+"((?:[^"\\\n]|\\.)*)")?[^\n]*?\[ref=([A-Za-z0-9_-]{1,32})\]/gm;
+
+function snapshotRefs(text, into = new Map()) {
+  SNAPSHOT_LINE.lastIndex = 0;
+  let match;
+  while ((match = SNAPSHOT_LINE.exec(String(text || '')))) {
+    let name = match[2];
+    if (name != null) { try { name = JSON.parse(`"${name}"`); } catch { name = null; } }
+    if (into.size >= 5000 && !into.has(match[3])) continue;
+    into.set(match[3], { role: match[1], name: typeof name === 'string' && name.trim() ? name : null });
+  }
+  return into;
+}
+
+function createPathRecorder({ originList = [] } = {}) {
+  const refs = new Map();
+  let current = null;
+  const broken = () => { if (current) current.broken = true; };
+  const byRef = (args) => {
+    const ref = typeof args?.target === 'string' ? args.target : typeof args?.ref === 'string' ? args.ref : '';
+    const found = ref ? refs.get(ref) : null;
+    return found && found.name && found.name.length <= 256 ? found : null;
+  };
+  // The action a call would add, worked out when it is made (the refs are
+  // the page's as the model saw it), and applied once it succeeded.
+  function planned(tool, args) {
+    if (PATH_NEUTRAL.has(tool)) return { neutral: true };
+    if (tool === 'browser_navigate') {
+      let url;
+      try { url = new URL(args?.url); } catch { return { breaks: true }; }
+      const at = originList.indexOf(url.origin);
+      if (at < 0) return { breaks: true };
+      return { open: { side: at === 0 ? 'base' : 'head', path: `${url.pathname}${url.search}${url.hash}` } };
+    }
+    if (tool === 'browser_close') return { reset: true };
+    if (tool === 'browser_press_key') {
+      return typeof args?.key === 'string' && PATH_KEY.test(args.key) ? { add: [{ press: args.key }] } : { breaks: true };
+    }
+    if (tool === 'browser_click') {
+      if (args?.doubleClick || (args?.button && args.button !== 'left') || (Array.isArray(args?.modifiers) && args.modifiers.length)) {
+        return { breaks: true };
+      }
+      const found = byRef(args);
+      return found ? { add: [{ click: { role: found.role, name: found.name } }] } : { breaks: true };
+    }
+    if (tool === 'browser_type') {
+      const found = byRef(args);
+      if (!found || typeof args?.text !== 'string' || args.text.length > 500) return { breaks: true };
+      return { add: [{ fill: { role: found.role, name: found.name, text: args.text } }, ...(args.submit ? [{ press: 'Enter' }] : [])] };
+    }
+    return { breaks: true };
+  }
+  return {
+    planned,
+    // Every answer's snapshot names the elements the next call may use.
+    noteAnswer(text) { snapshotRefs(text, refs); },
+    apply(step, ok) {
+      if (!step || step.neutral) return;
+      if (!ok) { broken(); return; }
+      if (step.reset) { current = null; return; }
+      if (step.open) { current = { ...step.open, actions: [], broken: false }; return; }
+      if (step.breaks) { broken(); return; }
+      if (!current) return;
+      current.actions.push(...step.add);
+      if (current.actions.length > PATH_MAX_ACTIONS) current.broken = true;
+    },
+    // The path that reached what the browser shows now, or null.
+    now() {
+      if (!current || current.broken) return null;
+      return { side: current.side, path: current.path, actions: current.actions.map((a) => JSON.parse(JSON.stringify(a))) };
+    },
+  };
+}
+
+function writePathBeside(outputDir, file, recorder) {
+  const reached = recorder.now();
+  const target = path.join(outputDir, `${path.basename(file)}.path.json`);
+  try {
+    if (reached) fs.writeFileSync(target, `${JSON.stringify({ version: 1, ...reached })}\n`, { mode: 0o600 });
+    else fs.rmSync(target, { force: true });
+  } catch { /* no path: the change is the model's again next time */ }
+}
+
 function createObserver({
   persona, phone = false, origins, hints = {}, emit, now = () => performance.now(),
   outputDir = null, provenance = boundary, onElementShot = null,
@@ -164,6 +267,8 @@ function createObserver({
   };
   const active = new Map();
   const routes = new Map();
+  // What each call in flight would add to the path this browser took.
+  const pathSteps = new Map();
   let callOrdinal = 0;
   const safePersona = ['admin', 'full_admin', 'guest'].includes(persona) ? persona : 'member';
   // A persona's phone browser reports as that persona, marked as the phone.
@@ -171,6 +276,7 @@ function createObserver({
   const originList = Array.isArray(origins) ? origins.map((value) => {
     try { return new URL(value).origin; } catch { return null; }
   }) : [];
+  const pathRecorder = createPathRecorder({ originList });
   const navigation = (args) => {
     let url;
     try { url = new URL(args?.url); } catch { return {}; }
@@ -202,6 +308,10 @@ function createObserver({
         startedAt: now(),
       };
       active.set(JSON.stringify(message.id), call);
+      if (pathSteps.size < 1000) {
+        try { pathSteps.set(JSON.stringify(message.id), pathRecorder.planned(tool, message.params.arguments || {})); }
+        catch { /* not recorded: the path breaks below */ }
+      }
       if (safeTool === 'browser_take_screenshot' && onElementShot && elementShots.size < 1000) {
         const shot = elementShotTarget(message.params.arguments);
         if (shot) elementShots.set(JSON.stringify(message.id), shot);
@@ -220,6 +330,8 @@ function createObserver({
       active.delete(key);
       const elementShot = elementShots.get(key) || null;
       elementShots.delete(key);
+      const pathStep = pathSteps.get(key) || { breaks: true };
+      pathSteps.delete(key);
       const { startedAt, ...event } = call;
       const shape = resultShape(message, bytes, truncated);
       emit({ kind: 'browser_call_end', ...event,
@@ -233,6 +345,10 @@ function createObserver({
           : line;
         if (message) notePage(reportedPageUrl(text));
         const succeeded = shape.outcome === 'ok' || (!message && truncated);
+        // A truncated answer's snapshot is not read: a step after it may
+        // name an element this never saw, and then the path breaks.
+        pathRecorder.apply(pathStep, shape.outcome === 'ok');
+        if (message) pathRecorder.noteAnswer(text);
         if (call.tool === 'browser_take_screenshot' && succeeded) {
           const file = savedScreenshotPath(text);
           if (insideOutput(file)) {
@@ -241,6 +357,7 @@ function createObserver({
             // measured before anything else runs in this browser: the shots
             // bridge waits for the box, and the card frames on it.
             const sha256 = provenance.stampScreenshot(outputDir, resolved, pageUrl, { boxPending: !!elementShot });
+            if (!elementShot) writePathBeside(outputDir, resolved, pathRecorder);
             if (elementShot) {
               try { onElementShot({ name: path.basename(resolved), sha256, ...elementShot }); }
               catch { /* no box: the platform finds the element in the screen shot instead */ }
@@ -286,6 +403,7 @@ function createObserver({
       }
       active.clear();
       elementShots.clear();
+      pathSteps.clear();
       emit({ kind: 'browser_server_exit', ...browser,
         outcome: code === 0 ? 'ok' : 'error',
         ...(Number.isInteger(code) ? { exitCode: code } : {}),
@@ -1054,5 +1172,5 @@ if (require.main === module) {
 module.exports = {
   MARKER, lineTap, createObserver, createPointerParker, startControl, closeupArgs, start, reportedPageUrl, savedScreenshotPath,
   browserCommand, browserName, elementShotTarget, elementBoxFunction, parseElementBox, measureElement,
-  replyCode, parseReplyAnswer,
+  replyCode, parseReplyAnswer, snapshotRefs, createPathRecorder,
 };

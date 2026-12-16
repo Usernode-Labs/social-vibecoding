@@ -12,6 +12,7 @@ const {
 // vocabularies.
 const { REASONING_EFFORT_SET: REASONING_EFFORT_LEVELS } = require('./services/reasoning-efforts');
 const { parseOpenRouterHarnessMap } = require('./agents/registry');
+const { CHALLENGES_PAUSED } = require('./services/challenges-paused');
 
 // #2600: the default reasoning effort for an OpenRouter CODING turn when the
 // user has not picked one in Settings. It is 'xhigh' — the top of the scale
@@ -426,22 +427,25 @@ function load() {
     // one emergency switch. The deploy workflow still writes the verified-
     // identity variable; nothing reads it, exactly as with
     // OPENROUTER_MANAGED_DAILY_LIMIT_USD.
-    // DeepSeek V4.1 Flash 1017 replaced GLM 5.3 Flash on 2026-10-19 (Homeroom
-    // bot bench runs 210-217 and App bench run 216);
+    // DeepSeek V4.1 Flash 1214 replaced the 1017 snapshot on 2026-12-15
+    // (Homeroom bot bench runs 346 to 348), which had replaced GLM 5.3 Flash
+    // on 2026-10-19 (runs 210-217 and App bench run 216);
     // docs/coding-agent-defaults.md has the evidence. Production takes its
-    // value from the deploy (the Platform variables panel, else the
-    // workflow's repository variable), not from this fallback.
-    openrouterDefaultCodexModel: process.env.OPENROUTER_DEFAULT_CODEX_MODEL || 'deepseek/deepseek-v4.1-flash-1017',
+    // value from the admin setting (services/default-model.js) where one is
+    // stored, else from the deploy, not from this fallback.
+    openrouterDefaultCodexModel: process.env.OPENROUTER_DEFAULT_CODEX_MODEL || 'deepseek/deepseek-v4.1-flash-1214',
     // #3296: which CLI runs each OpenRouter model — `claude` (Claude Code
     // against OpenRouter's Anthropic-compatible endpoint) or `codex`. GLM 5.3
     // Flash does better in Claude Code and DeepSeek v4.1 Flash in Codex;
     // DeepSeek V4.1 Flash 1017 runs in Claude Code, where DeepSeek measured
-    // it (docs/coding-agent-defaults.md); a model not listed here stays on
-    // Codex. The name above predates this and still means "the default
+    // it, and so does the 1214 snapshot (14 Dec 2026), measured there too:
+    // Codex is told a model makes no parallel tool calls, which is where
+    // 1214's speed comes from (docs/coding-agent-defaults.md); a model not
+    // listed here stays on Codex. The name above predates this and still means "the default
     // OpenRouter coding model", whichever CLI runs it.
     openrouterModelHarnesses: parseOpenRouterHarnessMap(
       process.env.OPENROUTER_MODEL_HARNESSES === undefined
-        ? 'z-ai/glm-5.3-flash=claude,deepseek/deepseek-v4.1-flash=codex,deepseek/deepseek-v4.1-flash-1017=claude'
+        ? 'z-ai/glm-5.3-flash=claude,deepseek/deepseek-v4.1-flash=codex,deepseek/deepseek-v4.1-flash-1017=claude,deepseek/deepseek-v4.1-flash-1214=claude'
         : process.env.OPENROUTER_MODEL_HARNESSES,
     ),
     // The effort a coding turn runs at when the session carries no explicit
@@ -456,13 +460,15 @@ function load() {
     // #2569 cut this from five to two. The picker is one flat list of five
     // starting models now, and the other three are Anthropic's, so five
     // curated OpenRouter ids made a list of eight that nobody asked for.
-    // DeepSeek V4.1 Flash 1017 leads because openrouterDefaultCodexModel
-    // above is 1017, and GLM 5.3 Flash, the default before it, follows; the
-    // list order is what the picker shows after it.
+    // DeepSeek V4.1 Flash 1214 leads because openrouterDefaultCodexModel
+    // above is 1214, and GLM 5.3 Flash follows; the list order is what the
+    // picker shows after it. The 1017 snapshot it replaced on 2026-12-15
+    // keeps its harness and its hosts, so a session that names it still
+    // runs, but a new account no longer starts with it.
     openrouterRecommendedModels: (() => {
       const configured = process.env.OPENROUTER_RECOMMENDED_MODELS === undefined
         ? [
-          'deepseek/deepseek-v4.1-flash-1017',
+          'deepseek/deepseek-v4.1-flash-1214',
           'z-ai/glm-5.3-flash',
         ].join(',')
         : String(process.env.OPENROUTER_RECOMMENDED_MODELS);
@@ -652,8 +658,11 @@ function load() {
     // operating mode rather than a way to break the season.
     // `aggregateHours` is how stale the leaderboard snapshots may get before
     // a scoring run also rebuilds them; 0 leaves that to the admin button.
+    // While point challenges are paused (services/challenges-paused.js) the
+    // interval is 0 whatever the environment says: nothing is scored on the
+    // schedule or on the spot, so no challenge pays, the weekly ones included.
     challengeScorer: {
-      intervalMinutes: parseInt(process.env.CHALLENGE_SCORER_INTERVAL_MINUTES || '10', 10),
+      intervalMinutes: CHALLENGES_PAUSED ? 0 : parseInt(process.env.CHALLENGE_SCORER_INTERVAL_MINUTES || '10', 10),
       aggregateHours: parseInt(process.env.CHALLENGE_SCORER_AGGREGATE_HOURS || '6', 10),
     },
     kubernetes: {

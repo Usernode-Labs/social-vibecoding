@@ -62,6 +62,8 @@ const CURRENT_KINDS = [
   'platform_incident',
   // #6643: the ask a full admin gets for a change held for their approval.
   'release_hold',
+  // #7758: what an app's own server tells its members (app_alerts).
+  'app_alert',
   // WP-E: the Homeroom bot's build moments ("Your builds"), and what an
   // invite link brings back to its maker ("Your invites").
   'build_ready', 'build_needs_you', 'build_stopped', 'build_live',

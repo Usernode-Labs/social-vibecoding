@@ -48,7 +48,7 @@ interface AppMeta {
   has_illustration?: boolean;
 }
 
-const FEATURED_MAX = 12;
+const FEATURED_MAX = 14;
 
 const ROW = 'flex items-center gap-2 rounded-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-2 py-1.5';
 const MOVE_BTN = 'px-1.5 py-0.5 text-xs rounded text-zinc-500 dark:text-zinc-400 hover:text-violet-800 dark:hover:text-violet-300 disabled:opacity-30';

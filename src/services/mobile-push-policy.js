@@ -1007,6 +1007,15 @@ function buildCopy(kind, context, now, t) {
     // its hourly line (services/platform-incident-alerts.js). Full admins.
     case 'platform_incident':
       return platformIncidentCopy(detail);
+    // #7758: what an app's own server tells its members, in the app's own
+    // words (services/app-alerts.js), never translated: "🔥 pete invites
+    // you to a race · Fire Race", then the app's line. No title, no copy of
+    // its own: the generic one.
+    case 'app_alert': {
+      const alertTitle = cleanText(context.alertTitle);
+      if (!alertTitle) return null;
+      return { title: withApp(alertTitle), body: cleanText(context.alertBody) };
+    }
     default:
       return null;
   }

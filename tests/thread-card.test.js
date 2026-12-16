@@ -98,7 +98,8 @@ test('failed tests lead even over a vote the viewer can cast, and so do tests st
 
 test('in a side panel the thread is the same three cards, and the picture is one picture with one switch', () => {
   const css = read('public/css/app.css');
-  const panel = 'html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty))';
+  // 15 Dec 2026: a decision's page, which has no timeline, is the same cards.
+  const panel = 'html:root :is(.dev-ws-side, .side-panel-thread, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:is(:has(.dev-request-rail:not(:empty)), [data-thread-page="decision"])';
   const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // 20 Nov 2026: a private thread in the bot tab's column is the same page, and its two cards the same cards.
   const priv = 'html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread';
@@ -269,7 +270,7 @@ test('the card keeps to itself: the menu on its first line, a reason where a pic
   // 17 Nov; tests/thread-panel-width-browser.test.js reads the boxes), and a
   // phone's foot buttons share the row.
   assert.doesNotMatch(css, /\.dev-request:has\(\.dev-thread-card\) \.dev-request-scroll \{ flex-grow: 0; \}/);
-  const page = 'html:root #dev-topic-thread .dev-request:is\\(\\[data-thread-page="request"\\], \\[data-thread-page="change"\\]\\):has\\(\\.dev-thread-card\\) ';
+  const page = 'html:root #dev-topic-thread .dev-request:is\\(\\[data-thread-page="request"\\], \\[data-thread-page="change"\\], \\[data-thread-page="decision"\\]\\):has\\(\\.dev-thread-card\\) ';
   assert.match(css, new RegExp(`${page}\\.dev-request-scroll \\{\\n  flex-grow: 1;\\n  display: flex;\\n  flex-direction: column;\\n\\}`));
   assert.match(css, new RegExp(`${page}\\.dev-request-scroll > #gc-thread-messages:not\\(:empty\\) \\{ flex-grow: 1; \\}`));
   assert.match(css, /\.dev-thread-foot-acts > :is\(button, a\), \.dev-thread-foot-acts > \[data-thread-foot-next\] > :is\(button, a\) \{ flex: 1 1 auto; justify-content: center; \}/);

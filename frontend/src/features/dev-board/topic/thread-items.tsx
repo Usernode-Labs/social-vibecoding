@@ -45,6 +45,7 @@ import { ThreadBallot } from './thread-ballot';
 import { useThreadMenu, type ThreadMenuRow } from './thread-menu';
 import { seedPrefetchedChange } from './topic-head';
 import { threadApp } from './thread-app';
+import { withVoteTitles } from '../../../lib/vote-title';
 
 function openTopic(open: { kind: string; id: number }): void {
   const av = typeof window !== 'undefined' ? (window as any).AppView : null;
@@ -195,6 +196,17 @@ function seedChangePage(slug: string, answer: ChangePageAnswer): void {
   }
 }
 
+// 14 Dec 2026: the change pages whose last read had no answer at all (it
+// threw, or the server failed), so a caller can tell that from "no change
+// has this number" (../../side-panel/column-thread.tsx). Such a read is not
+// kept: the next one asks again.
+const unansweredChangePages = new Set<string>();
+
+/** Whether the last read of this change page had no answer at all. */
+export function changePageUnanswered(slug: string | null, number: number | null): boolean {
+  return !!slug && !!number && unansweredChangePages.has(changePagePath(slug, number));
+}
+
 /** Start (or join) a change page's own read; null for anything that is not
  *  a change's number. */
 export function prefetchChangePage(slug: string | null, number: number | null): Promise<ChangePageAnswer | null> | null {
@@ -205,9 +217,20 @@ export function prefetchChangePage(slug: string | null, number: number | null): 
   const entry: PrefetchedChangePage = {
     at: Date.now(), settled: false, data: null, promise: Promise.resolve(null),
   };
+  const unanswered = (): null => {
+    entry.settled = true;
+    unansweredChangePages.add(path);
+    if (prefetchedChangePages.get(path) === entry) prefetchedChangePages.delete(path);
+    return null;
+  };
   entry.promise = fetch(path, { credentials: 'same-origin' })
-    .then((res) => (res.ok ? res.json() : null))
+    .then((res) => {
+      if (res.status >= 500) return undefined;
+      unansweredChangePages.delete(path);
+      return res.ok ? res.json() : null;
+    })
     .then((json) => {
+      if (json === undefined) return unanswered();
       entry.settled = true;
       const sessionId = Number(json && json.sessionId);
       if (!json || !Number.isInteger(sessionId) || sessionId <= 0) return null;
@@ -223,7 +246,7 @@ export function prefetchChangePage(slug: string | null, number: number | null): 
       seedChangePage(slug, answer);
       return answer;
     })
-    .catch(() => { entry.settled = true; return null; });
+    .catch(unanswered);
   prefetchedChangePages.set(path, entry);
   return entry.promise;
 }
@@ -310,7 +333,7 @@ export function useThreadPayload(slug: string | null, number: number | null, thr
   // #6604: a read another module started before this page mounted (the
   // topic's own open, prefetchThread) is already the page's first read, so
   // its answer is here on the first render rather than a moment later.
-  const peeked = peekThread(path);
+  const peeked = titledPayload(peekThread(path));
   const [data, setData] = useState<ThreadPayload | null>(peeked);
   // Read again after a move changed the thread (./thread-moves.tsx).
   const [revision, setRevision] = useState(0);
@@ -353,7 +376,7 @@ export function useThreadPayload(slug: string | null, number: number | null, thr
           for (const item of json.items) {
             if (item && item.type === 'change' && Number.isInteger(Number(item.id))) ids.add(Number(item.id));
           }
-          setData(json);
+          setData(titledPayload(json));
         } else if (!again) setData(null);
       });
     const pathname = path.split('?')[0];
@@ -364,6 +387,16 @@ export function useThreadPayload(slug: string | null, number: number | null, thr
     return () => { live = false; unwatch(); };
   }, [path, revision, slug]);
   return { data, setData, reread: () => setRevision((n) => n + 1), loading };
+}
+
+/**
+ * The thread with each vote to close or reopen a request titled from its data
+ * (lib/vote-title.ts), whatever words its stored title was filed in.
+ */
+function titledPayload(json: ThreadPayload | null): ThreadPayload | null {
+  if (!json || !Array.isArray(json.items)) return json;
+  const items = withVoteTitles(json.items);
+  return items === json.items ? json : { ...json, items };
 }
 
 export function ThreadItems({ slug, number = null, asChange = false, threadId = null, here, payload, items, onChanged, menuKey }: {

@@ -978,6 +978,130 @@ function sendResumeRefusal(res, resumed) {
   return res.status(resumed.status).json({ error: resumed.error });
 }
 
+function previewAccess(pool, config) {
+  // The change a preview shows, as its header names it. Null fields when the
+  // session has no pull request yet (a dev session's preview).
+  function previewChangeAnswer(session) {
+    const number = Number(session && session.pr_number);
+    const title = String((session && (session.pr_title || session.proposed_pr_title)) || '').trim();
+    const hasNumber = Number.isInteger(number) && number > 0;
+    if (!hasNumber && !title) return {};
+    return {
+      change: {
+        number: hasNumber ? number : null,
+        title: title ? title.slice(0, 256) : null,
+        status: session && typeof session.status === 'string' ? session.status : null,
+      },
+    };
+  }
+
+  async function loadPreviewSession(sessionId) {
+    const { rows } = await pool.query(
+      `SELECT cs.*, a.slug as app_slug, a.name as app_name, a.repo_url, a.framework AS preview_framework
+         FROM chat_sessions cs JOIN apps a ON cs.app_id = a.id
+        WHERE cs.id = $1`,
+      [sessionId]
+    );
+    return rows[0] || null;
+  }
+
+  function mayOpenPreview(session, userId, { mutate = false } = {}) {
+    const isOwner = session.user_id === userId;
+    const voteBacked = session.status === 'promoted' || session.status === 'merging';
+    const shared = !!session.shared_at;
+    // Reads use the router's view-level guard and may inspect a public vote
+    // or explicitly shared session. A rebuild remains collab-gated by the
+    // method-aware router guard; this predicate only scopes the row itself.
+    return isOwner || voteBacked || shared || (!mutate && session.status === 'merged');
+  }
+
+  // One authoritative answer for both the owner's ensure-and-rebuild POST
+  // and a read-only reviewer's status GET. A stored URL is only a pointer;
+  // it is not evidence that the submitted revision is still what the runtime
+  // serves. Verify revision/env/liveness, app health, then the public edge in
+  // that order before anybody is allowed to navigate an iframe (#2328).
+  async function inspectPreview(session, { repairDockerAlias = false } = {}) {
+    const headSha = stagingRecovery.recheckHeadSha(session);
+    if (session.staging_runtime_kind === 'wasm') {
+      const status = await stagingRecovery.tablesPreviewStatus(session, headSha);
+      if (status !== 'ready') return { status };
+    } else {
+      if (await stagingRecovery.stagingNeedsRebuild(session, { config, headSha })) {
+        return { status: 'missing' };
+      }
+      // Asleep (#6157, services/preview-sleep.js): not missing, since its
+      // image, database and address are all there, and not ready, since it has
+      // no pod. The route wakes it. One out of date was answered missing above,
+      // and is rebuilt rather than woken.
+      if (require('../services/preview-sleep').isAsleep(session)) return { status: 'asleep' };
+
+      const stagingName = `usernode-staging-${session.app_slug}--${session.id}`;
+      const runtimeKind = session.staging_runtime_kind || applicationRuntime.mode(config);
+      if (repairDockerAlias && runtimeKind === 'docker') {
+        await docker.ensureNetworkAlias(
+          stagingName,
+          applicationRuntime.dnsAlias({ environment: 'staging', sessionId: session.id })
+        ).catch(() => false);
+      }
+
+      const healthy = await applicationRuntime.probeHealth(config, {
+        runtimeKind,
+        runtimeName: session.staging_runtime_name || (runtimeKind === 'docker' ? stagingName : null),
+      }, { timeoutMs: 3000 }).catch(() => false);
+      if (!healthy) {
+        log.warn('sessions', 'preview runtime is live but did not answer its healthcheck', {
+          sessionId: session.id, appSlug: session.app_slug,
+        });
+        return { status: 'unavailable', reason: 'unhealthy' };
+      }
+    }
+
+    let edgeRequired = false;
+    let hostname = null;
+    try {
+      const url = new URL(session.staging_url);
+      edgeRequired = url.protocol === 'https:';
+      hostname = url.hostname;
+    } catch (_) {
+      return { status: 'unavailable', reason: 'edge' };
+    }
+    if (edgeRequired) {
+      const edge = await staging.verifyStagingEdge(session, hostname, session.staging_url)
+        .catch(() => ({ ok: false }));
+      if (!edge?.ok) return { status: 'unavailable', reason: 'edge' };
+    }
+
+    return {
+      status: 'ready', url: session.staging_url, verified: true,
+      checksRunning: session.check_state === 'pending',
+      // The preview bar's title ("Flat 4B Chores · Preview"). A caller that
+      // opens a preview from a slug alone (the bot's ready card, an agent
+      // session) has no name to show; this answer does.
+      appName: session.app_name || null,
+      // A change that only shows at certain times declares the moment to see
+      // it at (services/preview-clock.js). Try it opens the preview there and
+      // the bar says so. Absent when nothing is declared.
+      ...previewClock.previewAnswer(session),
+      // The page the change is about (services/preview-start.js): the first
+      // declared shots start path, else the testing deep link. Try it opens
+      // the preview there instead of the first screen. Absent when neither
+      // names one, so those answers stay byte-identical.
+      ...previewStart.previewAnswer(session),
+      // A change declared for large screens only opens full width rather
+      // than in a column beside a thread (services/preview-start.js).
+      ...previewStart.wideAnswer(session),
+      // Which change this is, for the preview's header: its title, its pull
+      // request number and where it stands. Absent for a session with
+      // neither (a dev session's preview), so those answers stay as they
+      // were. The vote's tally is the page's own reading of the change
+      // (AppView.voteState / GET .../promoted).
+      ...previewChangeAnswer(session),
+    };
+  }
+
+  return { loadPreviewSession, mayOpenPreview, inspectPreview };
+}
+
 function sessionRoutes(config) {
   const router = Router();
   const pool = getPool(config);
@@ -3115,125 +3239,32 @@ function sessionRoutes(config) {
     }
   });
 
-  // The change a preview shows, as its header names it. Null fields when the
-  // session has no pull request yet (a dev session's preview).
-  function previewChangeAnswer(session) {
-    const number = Number(session && session.pr_number);
-    const title = String((session && (session.pr_title || session.proposed_pr_title)) || '').trim();
-    const hasNumber = Number.isInteger(number) && number > 0;
-    if (!hasNumber && !title) return {};
-    return {
-      change: {
-        number: hasNumber ? number : null,
-        title: title ? title.slice(0, 256) : null,
-        status: session && typeof session.status === 'string' ? session.status : null,
-      },
-    };
-  }
+  const { loadPreviewSession, mayOpenPreview, inspectPreview } = previewAccess(pool, config);
 
-  async function loadPreviewSession(sessionId) {
-    const { rows } = await pool.query(
-      `SELECT cs.*, a.slug as app_slug, a.name as app_name, a.repo_url, a.framework AS preview_framework
-         FROM chat_sessions cs JOIN apps a ON cs.app_id = a.id
-        WHERE cs.id = $1`,
-      [sessionId]
-    );
-    return rows[0] || null;
-  }
-
-  function mayOpenPreview(session, userId, { mutate = false } = {}) {
-    const isOwner = session.user_id === userId;
-    const voteBacked = session.status === 'promoted' || session.status === 'merging';
-    const shared = !!session.shared_at;
-    // Reads use the router's view-level guard and may inspect a public vote
-    // or explicitly shared session. A rebuild remains collab-gated by the
-    // method-aware router guard; this predicate only scopes the row itself.
-    return isOwner || voteBacked || shared || (!mutate && session.status === 'merged');
-  }
-
-  // One authoritative answer for both the owner's ensure-and-rebuild POST
-  // and a read-only reviewer's status GET. A stored URL is only a pointer;
-  // it is not evidence that the submitted revision is still what the runtime
-  // serves. Verify revision/env/liveness, app health, then the public edge in
-  // that order before anybody is allowed to navigate an iframe (#2328).
-  async function inspectPreview(session, { repairDockerAlias = false } = {}) {
-    const headSha = stagingRecovery.recheckHeadSha(session);
-    if (session.staging_runtime_kind === 'wasm') {
-      const status = await stagingRecovery.tablesPreviewStatus(session, headSha);
-      if (status !== 'ready') return { status };
-    } else {
-      if (await stagingRecovery.stagingNeedsRebuild(session, { config, headSha })) {
-        return { status: 'missing' };
-      }
-      // Asleep (#6157, services/preview-sleep.js): not missing, since its
-      // image, database and address are all there, and not ready, since it has
-      // no pod. The route wakes it. One out of date was answered missing above,
-      // and is rebuilt rather than woken.
-      if (require('../services/preview-sleep').isAsleep(session)) return { status: 'asleep' };
-
-      const stagingName = `usernode-staging-${session.app_slug}--${session.id}`;
-      const runtimeKind = session.staging_runtime_kind || applicationRuntime.mode(config);
-      if (repairDockerAlias && runtimeKind === 'docker') {
-        await docker.ensureNetworkAlias(
-          stagingName,
-          applicationRuntime.dnsAlias({ environment: 'staging', sessionId: session.id })
-        ).catch(() => false);
-      }
-
-      const healthy = await applicationRuntime.probeHealth(config, {
-        runtimeKind,
-        runtimeName: session.staging_runtime_name || (runtimeKind === 'docker' ? stagingName : null),
-      }, { timeoutMs: 3000 }).catch(() => false);
-      if (!healthy) {
-        log.warn('sessions', 'preview runtime is live but did not answer its healthcheck', {
-          sessionId: session.id, appSlug: session.app_slug,
-        });
-        return { status: 'unavailable', reason: 'unhealthy' };
-      }
-    }
-
-    let edgeRequired = false;
-    let hostname = null;
+  // A Hub click is pinned to the offered revision. No wake or rebuild.
+  router.post('/api/sessions/:id/creator-draft', sameOriginBrowserOnly, async (req, res) => {
     try {
-      const url = new URL(session.staging_url);
-      edgeRequired = url.protocol === 'https:';
-      hostname = url.hostname;
-    } catch (_) {
-      return { status: 'unavailable', reason: 'edge' };
-    }
-    if (edgeRequired) {
-      const edge = await staging.verifyStagingEdge(session, hostname, session.staging_url)
-        .catch(() => ({ ok: false }));
-      if (!edge?.ok) return { status: 'unavailable', reason: 'edge' };
-    }
+      return await require('../framework2-creation/creator-draft').launch(pool, req, res);
+    } catch { return res.sendStatus(503); }
+  });
 
-    return {
-      status: 'ready', url: session.staging_url, verified: true,
-      checksRunning: session.check_state === 'pending',
-      // The preview bar's title ("Flat 4B Chores · Preview"). A caller that
-      // opens a preview from a slug alone (the bot's ready card, an agent
-      // session) has no name to show; this answer does.
-      appName: session.app_name || null,
-      // A change that only shows at certain times declares the moment to see
-      // it at (services/preview-clock.js). Try it opens the preview there and
-      // the bar says so. Absent when nothing is declared.
-      ...previewClock.previewAnswer(session),
-      // The page the change is about (services/preview-start.js): the first
-      // declared shots start path, else the testing deep link. Try it opens
-      // the preview there instead of the first screen. Absent when neither
-      // names one, so those answers stay byte-identical.
-      ...previewStart.previewAnswer(session),
-      // A change declared for large screens only opens full width rather
-      // than in a column beside a thread (services/preview-start.js).
-      ...previewStart.wideAnswer(session),
-      // Which change this is, for the preview's header: its title, its pull
-      // request number and where it stands. Absent for a session with
-      // neither (a dev session's preview), so those answers stay as they
-      // were. The vote's tally is the page's own reading of the change
-      // (AppView.voteState / GET .../promoted).
-      ...previewChangeAnswer(session),
-    };
-  }
+  router.get('/api/sessions/:id/hub-preview', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const { slug, sha, release } = req.query;
+      const id = Number(req.params.id);
+      const access = { mayOpenPreview, inspectPreview };
+      const expected = { sha, release: Number(release) };
+      const checked = typeof slug === 'string' && !stagingDemoPreview.isDemoEnv(req)
+        && await require('../framework2-creation/hub-preview').inspect(pool, req, access, slug, id, expected);
+      if (!checked) return res.sendStatus(404);
+      await previewTiming(req, checked.s, checked.result);
+      journeyEvents.notePreviewOpened(pool, { sessionId: id, viewerId: req.user.id });
+      return res.json({ ...checked.result, ...checked.ref });
+    } catch {
+      return res.sendStatus(503);
+    }
+  });
 
   // A sleeping preview opened from Homeroom (#6157): woken in the background,
   // behind the same "spinning back up" loader a rebuild shows. Once it serves,
@@ -3860,6 +3891,12 @@ async function runCodexAttemptLoop({
       // requests left the shortlist, for the row's metadata.
       routedProviders: result?.routedProviders || null,
       shortlistFallbacks: result?.shortlistFallbacks ?? null,
+      // And the model OpenRouter's replies said answered (Dec 2026: the
+      // ledger's routed_model was never written before).
+      routedModel: result?.routedModel || null,
+      routedModels: result?.routedModels || null,
+      // What OpenRouter said it billed, beside the estimate, never over it.
+      billedCost: result?.billedCost || null,
       telemetryComponent: result?.providerDispatched === true
         ? (telemetryComponent
           || (mode === 'scout' ? 'coding_agent_scout' : 'coding_agent_build'))
@@ -4433,3 +4470,5 @@ module.exports = { requestSessionStop, changePlanFor, attachChangePlans, canView
 // (see its staging fallback in routes/votes.js).
 module.exports.stagingMockOwnSessions = stagingMockOwnSessions;
 module.exports.stagingMockSharedSessions = stagingMockSharedSessions;
+
+module.exports.previewAccess = previewAccess;

@@ -23,25 +23,16 @@ test('a stale improve target never switches the swipe off', () => {
   assert.equal(nativeBackEnabled({ ...arrow, slug: 'usernode-2d5619', tab: 'app' }), true);
 });
 
-// #2916: a Workshop topic's back is the "‹ Workshop" chip inside the pane, and
-// the header draws no arrow there. The swipe must stay on for those pages: it
-// follows the page's back control, whichever bar or pane draws it.
-const topic = {
-  visible: true, mode: 'none', href: '/', slug: 'example', tab: 'dev',
-  paneHref: '#app/example/workshop',
-};
-test('a Workshop topic keeps swiping through its in-pane back chip', () => {
-  assert.equal(nativeBackEnabled(topic), true);
-  assert.equal(nativeBackEnabled({ ...topic, paneHref: null }), false,
-    'without the chip and without an arrow there is no back to swipe to');
-  assert.equal(nativeBackEnabled({ ...topic, visible: false }), false,
-    'a hidden header (chromeless) still publishes false');
-  assert.equal(nativeBackEnabled({ ...topic, dialogOpen: true }), false,
-    'and a dialog open over the topic takes it away');
-  // Polish #23: on a phone the topic is under the Communities drawer, whose
-  // pan is the swipe back; WebKit's would take the same finger.
-  assert.equal(nativeBackEnabled({ ...topic, drawerOn: true }), false);
-  assert.equal(nativeBackEnabled({ ...topic, drawerOn: false }), true);
+// #2916: a Workshop topic's back was the "‹ Workshop" chip inside the pane,
+// passed as `paneHref` so the swipe stayed on where the bar drew no arrow.
+// The topic page and its chip went in stages 6 and 7 of one thread host, and
+// `paneHref` with them: the swipe follows the bar's arrow alone.
+test('with no arrow there is no back to swipe to, and nothing in a pane stands in for one', () => {
+  const none = { visible: true, mode: 'none', href: '/', slug: 'example', tab: 'dev' };
+  assert.equal(nativeBackEnabled(none), false);
+  assert.equal(nativeBackEnabled({ ...none, paneHref: '#app/example/workshop' }), false, 'a pane href is not read');
+  assert.equal(nativeBackEnabled({ ...arrow, drawerOn: true }), false,
+    'the Communities drawer\'s pan is the swipe back on a phone (polish #23)');
 });
 
 const deferred = () => {

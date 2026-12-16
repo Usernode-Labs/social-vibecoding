@@ -278,19 +278,3 @@ export function reopenPlace(slug: string): string {
   try { was = view?._workshopTab?.(); } catch { /* nothing remembered: its hub */ }
   return keepPlace(typeof was === 'string' ? was : null, cachedTopics(slug));
 }
-
-/**
- * WHERE A REQUEST'S OR A CHANGE'S PAGE GOES BACK TO (audit N05 and its
- * follow-up), as its chip names it (../topic/topic-back.tsx chipFor): the
- * place its page was left on when the chip's press steps Back to that page,
- * else the Workshop, which a link to the page's /workshop address opens
- * (App._linkOpensWorkshop). The sidebar lights it and the phone's header
- * names it while the item is up.
- */
-export function itemReturnPlace(slug: string): string {
-  if (typeof window === 'undefined') return 'workshop';
-  const app = (window as unknown as { App?: { _canStepBackTo?: (href: string) => boolean } }).App;
-  let steps = false;
-  try { steps = !!app?._canStepBackTo?.(`#app/${encodeURIComponent(slug)}/workshop`); } catch { steps = false; }
-  return steps ? reopenPlace(slug) : 'workshop';
-}

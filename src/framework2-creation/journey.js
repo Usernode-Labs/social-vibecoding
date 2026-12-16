@@ -10,7 +10,28 @@ const { VARIANT } = require('./eligibility');
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const SHA = /^[a-f0-9]{40}$/i;
 const KINDS = new Set(['allocated', 'worker_ready', 'build_dispatched', 'preview_serving', 'starter_ready',
-  'first_source_edit', 'first_feature_edit', 'revision_pushed', 'review_phase_ended', 'failed', 'proposed']);
+  'first_source_edit', 'first_feature_edit', 'checkpoint_saved', 'revision_pushed', 'review_phase_ended', 'review_capture', 'vite_build', 'failed', 'proposed']);
+
+// The same allowlist applies at ingestion and report time. In particular
+// a capture's artifacts, error text and worker job handle never travel here.
+function captureTiming(value) {
+  if (!Number.isSafeInteger(value?.index) || value.index < 0
+      || !['initial', 'repeat', 'final'].includes(value.purpose)
+      || !['captured', 'not_booted', 'failed', 'reused'].includes(value.outcome)) return null;
+  const { index, purpose, outcome } = value;
+  const reused = outcome === 'reused';
+  if (reused && purpose !== 'final') return null;
+  if (!reused && (typeof value.id !== 'string' || !UUID.test(value.id))) return null;
+  const stamp = v => typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null;
+  const end = stamp(value.end);
+  if (!end) return null;
+  return {
+    index, purpose, outcome, end, id: reused ? null : value.id,
+    recovery: !reused && ['resumed', 'restarted'].includes(value.recovery) ? value.recovery : null,
+    start: reused ? null : stamp(value.start),
+    workerMs: !reused && Number.isSafeInteger(value.workerMs) && value.workerMs >= 0 ? value.workerMs : null,
+  };
+}
 
 async function begin(db, app, user, receivedAt, submittedAt) {
   if (Number(app.framework) !== 2 || app.tables_starter !== 'react-vite'
@@ -24,7 +45,7 @@ async function begin(db, app, user, receivedAt, submittedAt) {
   await db.query(
     `INSERT INTO events (app_id, user_id, event_type, metadata, created_at)
      SELECT app_id, user_id, 'tables_creation', $3::jsonb, $4 FROM homeroom_bot_first_versions
-      WHERE app_id = $1 AND user_id = $2 AND bot_builds AND creation_variant = $5
+      WHERE app_id = $1 AND user_id = $2 AND bot_builds AND COALESCE(creation_contract_version = 2, creation_variant = $5)
      ON CONFLICT DO NOTHING`,
     [app.id, user.id, JSON.stringify({ key: 'request', journeyId: randomUUID(), clientAt: client }), receivedAt, VARIANT]);
 }
@@ -83,14 +104,20 @@ async function forRun(pool, appId, runId) {
       `SELECT e.id FROM events e JOIN homeroom_bot_first_versions f ON f.app_id = e.app_id AND f.user_id = e.user_id
          JOIN homeroom_bot_runs r ON r.app_id = f.app_id AND r.issue_number = f.issue_number
         WHERE e.event_type = 'tables_creation' AND e.metadata->>'key' = 'request' AND e.app_id = $1
-          AND f.creation_variant = $2 AND f.bot_builds AND r.id = $3 AND r.mode = 'live'`, [appId, VARIANT, runId]);
+          AND COALESCE(f.creation_contract_version = 2, f.creation_variant = $2) AND f.bot_builds AND r.id = $3 AND r.mode = 'live'`, [appId, VARIANT, runId]);
     if (!receipt) return null;
     const seen = new Set();
-    return async (sessionId, kind, revision = null, attempt = null) => {
+    return async (sessionId, kind, revision = null, attempt = null, timing = null) => {
       if (!KINDS.has(kind) || !Number.isSafeInteger(Number(sessionId)) || Number(sessionId) <= 0) return;
       const sha = typeof revision === 'string' && SHA.test(revision) ? revision.toLowerCase() : null;
       const turnId = UUID.test(attempt) ? attempt : null;
-      const key = [runId, sessionId, turnId, kind, sha].join(':');
+      const capture = kind === 'review_capture' ? captureTiming(timing) : null;
+      if (kind === 'review_capture' && !capture) return;
+      const build = kind === 'vite_build' ? require('./vite-builds').valid(timing) : null;
+      if (kind === 'vite_build' && !build) return;
+      const accessConflict = kind === 'failed' && timing ? require('./access').diagnostic(timing) : null;
+      const detail = capture ? [capture.id || 'reuse', capture.index] : build ? [build.id] : [];
+      const key = [runId, sessionId, turnId, kind, sha, ...detail].join(':');
       if (seen.has(key)) return;
       seen.add(key);
       try {
@@ -100,10 +127,11 @@ async function forRun(pool, appId, runId) {
              FROM events e JOIN chat_sessions s ON s.app_id = e.app_id
             WHERE e.id = $1 AND s.id = $2 AND e.event_type = 'tables_creation' FOR SHARE OF e
            ON CONFLICT DO NOTHING`,
-          [receipt.id, sessionId, JSON.stringify({ key, kind, runId: Number(runId), turnId, sha }), new Date()]);
+          [receipt.id, sessionId, JSON.stringify({ key, kind, runId: Number(runId), turnId, sha, ...(capture ? { capture } : {}), ...(build ? { build } : {}),
+            ...(accessConflict ? { accessConflict } : {}) }), new Date()]);
       } catch { seen.delete(key); } // Measurement must never interrupt a build.
     };
   } catch { return null; }
 }
 
-module.exports = { begin, beginFallback, forRun, observeEdits, editKinds, KINDS, SHA, UUID };
+module.exports = { captureTiming, begin, beginFallback, forRun, observeEdits, editKinds, KINDS, SHA, UUID };

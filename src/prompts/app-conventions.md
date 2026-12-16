@@ -93,7 +93,10 @@ Ordered by how badly an agent working offline gets each one wrong.
    screenshot-only query parameter. After a visible change, call
    `declare_visible_changes` with the change, real steps, focus,
    persona, viewports, and animation (`motion` gets clips). Homeroom takes
-   before/after shots of it on the exact builds. For a non-visual change,
+   before/after shots of it on the exact builds. Give each change a
+   `shot` too: a real `path` that opens the state, a `target` that is a
+   stable id or `data-*` selector matching one element, and at most 5
+   `actions`; it is then shot in seconds with no model. For a non-visual change,
    record `impact: "none"` with a specific rationale, then call
    `declare_diagram`: `seen`, `moment` or `steps`; none counts as incomplete.
 6. **Auth is iframe token injection — do not roll your own login.** The
@@ -998,6 +1001,12 @@ account for most changes that end up with no shots:
   declare a diagram of it: `flow`, `changes`, `numbers` or `rename`, plain
   words, 1-60 characters a text, e.g.
   `{"version":1,"kind":"flow","before":["Won't mount"],"after":["Moved machine"]}`.
+  A `seen` diagram shows one element before and after in its real words:
+  its `lines` are separate statements (at most two), and a sentence people
+  read whole, such as your app's card sentence (`description` in
+  `dapp.json`), goes on its side as one `text` of up to 280 characters,
+  never cut into two `lines`, e.g.
+  `{"title":"Recipe Box","text":"A shared cookbook that plans a meal for your time, effort and what is in the cupboard."}`.
 
 ### Testing `path:` for the hybrid-routed self-app
 
@@ -2445,7 +2454,8 @@ the platform network):
 ## App-facing platform API — use the pinned v1 base
 
 Server-side app features that read Homeroom data use the private,
-read-only app-platform API. Never hard-code a public platform hostname:
+read-only app-platform API (its one write of an app's own is an alert to
+the project's members: see "Alerts"). Never hard-code a public platform hostname:
 domains can move, and a redirect can turn an expected JSON response into
 HTML. The platform injects both of these reserved locators in production
 and staging containers:
@@ -2719,6 +2729,30 @@ The directory never returns the platform's own accounts (the
 as the Homeroom bot), so a handle like `usernode-capture-admin` is
 `found: false`.
 
+## Reporting a post
+
+An app where people post things other people see gives each post a
+**Report** button. It opens Homeroom's own form, over the app:
+
+```js
+try {
+  await usernode.reportContent({ id: post.id, text: post.text, author: post.username });
+} catch (err) {
+  // err.code: 'sign_in_required' | 'busy' | 'unavailable_here' | 'invalid_content'
+}
+```
+
+- `id` is the app's own id for the post: a string of at most 200 characters,
+  stable and the same for everybody. `text` is its words (the first 4,000
+  characters are kept) and `author` the name shown on it.
+- Homeroom's moderators get the report, so the app builds no form, keeps no
+  list of reports and needs no moderator of its own.
+- The app is told only that the form opened (`{ opened: true }`), never
+  whether a report was sent. Do not show "Reported", and do not hide the
+  post for other people because of it.
+- Leave the button off the viewer's own posts. A preview, and an app opened
+  outside Homeroom, reject with `unavailable_here`.
+
 ## Members: who is in this project
 
 "Everyone in the group" (a chore rota, a turn order, a "who's coming"
@@ -2753,6 +2787,57 @@ const { members, has_more } = await resp.json();
 - Rate limit: shared with `/users/*` (120/min per app and user). Cache the
   list for a minute rather than asking on every request. `?limit=` defaults
   to 100, at most 200; `has_more` says there are more.
+
+## Alerts: tell members about something now
+
+When something happens in the app that a member should hear about now,
+even with the app closed (an invite to a race, "your turn"), the app's
+server sends an alert. It reaches their bell and their phone like any
+Homeroom notification, with the project's name after the title, and a tap
+opens the app full screen at the page you name.
+
+```js
+const resp = await fetch(`${PLATFORM_API_BASE}/notify`, {
+  method: 'POST',
+  headers: {
+    'x-usernode-app-token': process.env.USERNODE_LLM_PROXY_TOKEN,
+    'content-type': 'application/json',
+  },
+  body: JSON.stringify({
+    to: [12, 40],                  // member ids, or "members" for everyone
+    from: 7,                       // optional: the member who caused it
+    title: 'pete invites you to a race',   // 1-80 characters
+    body: 'Tap to join (60s)',     // optional, up to 140
+    path: '/?invite=123',          // optional: the page a tap opens
+    ttl: 60,                       // seconds, 10-86400, default 600
+  }),
+});
+// 200 { ok: true, sent: 2, skipped: { not_member: 0, muted: 0, rate_limited: 0 } }
+```
+
+- **Members only.** Ids that are not members of the project, or who
+  blocked the app, are skipped as `not_member`. `"members"` is everyone in
+  the group except `from`. `from` must be a member (else `400`). Ids are
+  `members[].id` from `GET /members`.
+- **People can turn it off.** Each person has an "Alerts from the app"
+  switch in the app's Notifications settings; a muted person is skipped as
+  `muted`. On the phone it rides the "App alerts" category, so turning that
+  off keeps the alert in the bell only.
+- **Limits.** At most 5 alerts per person per app an hour (the rest are
+  `rate_limited`), and 500 per app in 24 hours: a call that would pass
+  that is refused whole with `429 { code: 'app_daily_limit' }`, nothing
+  sent. Requests themselves are limited to 30 a minute per app.
+- **The lifetime is the `ttl`.** A phone that was offline does not get the
+  alert after it runs out; it stays in the bell as a record, so decide what
+  an old invite's page shows.
+- **Words are shown as written.** The title and body are yours, never
+  translated. No HTML, no control characters.
+- **Previews send nothing.** A preview holds no app token: send the user
+  token of the request (`x-usernode-user-token`) instead, and the call is
+  checked and answered `{ ok: true, staging: true, sent: 0 }` with a log
+  line, nobody told. Don't gate the call on `USERNODE_ENV`.
+- **Only on a real event a person caused.** Never send from a loop, a
+  timer or a retry: every alert interrupts somebody.
 
 ## A member's own assistant: personal access tokens
 
@@ -3296,6 +3381,18 @@ end of a save — listen for:
 
 The event fires at most once per new version, and only for the app on
 screen. An app that never listens loses nothing: it behaves as above.
+
+### A new sign-in token does not reload it either
+
+The token in `?token=` lasts an hour, and Homeroom renews it while the app is
+open, without reloading it: the bridge replaces `?token=` in the address
+(no navigation), and a request to the app's own origin (fetch,
+XMLHttpRequest, WebSocket) that still carries the old token, in the
+`x-usernode-token` header or a `token` query parameter, is sent with the new
+one. Reading the token once at start, as the templates do, keeps working.
+An app that keeps the token anywhere else can listen for
+**`usernode:token-changed`** on `window` and read `?token=` again. An app
+without the bridge tag is reloaded with the new token, as before.
 
 ## Opening in one step — `usernode.ready()`
 
@@ -4497,9 +4594,9 @@ that invites them.
 
 **User-posted content.** An app may let people post text and images, comment
 and reply. It must not be built for sharing the forbidden content above, or
-display content the platform's moderation has hidden. Homeroom gives apps no
-way to take a report of a post yet: until it does, an app needs no report
-button.
+display content the platform's moderation has hidden. Every post
+other people can see has a **Report** button that calls
+`usernode.reportContent()` ("Reporting a post"); the app builds no form.
 
 **When a request asks for something forbidden:** the Mayor and scouts say
 plainly that it goes against Homeroom's content rules, name the category, and

@@ -1,12 +1,20 @@
 // Home-screen sections (issue #911) — the blocks stacked under the launcher
 // grid. THE UI OVERHAUL fixed their order and their hosts; One Home (#6361)
 // took Discover's lane off Home (its directory is Communities to join), so
-// one is left:
+// two are drawn:
 //
-//   challenges — what the viewer can do next: their First challenges while
-//                any is unfinished, then up to three open ones, in the
-//                Challenges tab's order, or one line when nothing is open. "See all"
-//                in its heading goes to the Challenges tab.
+//   started    — Get started: two groups of first steps of equal standing,
+//                Explore & contribute and Build & collaborate, as a card
+//                each, or the one line of a finished start (startedView).
+//                A card opens a checklist; the section stays until it is
+//                closed.
+//   challenges — what the viewer can do next: up to three open challenges,
+//                in the Challenges tab's order, or one line when nothing is
+//                open. "See all" in its heading goes to the Challenges tab.
+//                NOT DRAWN while point challenges are paused
+//                (../leaderboard/challenges-paused.ts): the server sends no
+//                challenges panel and ./index.tsx renders no section for
+//                one, so this module's challenge code is dormant.
 //
 // CREATE APP WAS THE THIRD. It is the launcher grid's trailing tile now
 // (features/home/create-tile.tsx, placed by Home.render() — the prototype's
@@ -191,11 +199,18 @@ const HomePanels = {
       .map((x) => x.c);
   },
 
-  // "Next challenges": the open challenges the viewer has not finished, in
+  // What to do next: the open challenges the viewer has not finished, in
   // the Challenges tab's own order (orderRows), cut to NEXT_SLOTS. A
   // challenge carried while not open (organiser-closed, or outside its
   // window) is not something to do next. Stable, and the input is not
   // mutated.
+  //
+  // THE SEASON'S FIRST CHALLENGES STAND BACK. Their acts are Get started's
+  // steps, in the section above, so drawing them here too would say the
+  // same thing twice on one screen. They are left out while anything else
+  // is open, and drawn only when they are all there is: a season with
+  // nothing else open still has challenges, and "No challenges right now"
+  // over a tab full of them would be untrue.
   //
   // NOT BY PROGRESS (polish N11). It was furthest along first, and progress
   // is what moves: the boot copy and the fresh read a moment later
@@ -203,10 +218,10 @@ const HomePanels = {
   // places, and which three they were, while you looked at them. The tab's
   // order changes only when a challenge is finished, opens or closes.
   nextRows(rows, onboarding) {
-    return HomePanels.orderRows(rows, onboarding)
-      .filter((c) => c && HomePanels.groupOf(c).key !== 'setup'
-        && !HomePanels.orderDone(c) && c.open !== false)
-      .slice(0, HomePanels.NEXT_SLOTS);
+    const open = HomePanels.orderRows(rows, onboarding)
+      .filter((c) => c && !HomePanels.orderDone(c) && c.open !== false);
+    const rest = open.filter((c) => HomePanels.groupOf(c).key !== 'setup');
+    return (rest.length ? rest : open).slice(0, HomePanels.NEXT_SLOTS);
   },
 
   // ── Data ───────────────────────────────────────────────────────────
@@ -271,6 +286,9 @@ const HomePanels = {
         params.set('demo', '1');
         const variant = here.get('challenges');
         if (variant) params.set('challenges', variant);
+        // Get started's demo state rides the same way (`started=new|…`).
+        const started = here.get('started');
+        if (started) params.set('started', started);
       }
     } catch (err) { /* ignore */ }
     const qs = params.toString() ? `?${params.toString()}` : '';
@@ -387,6 +405,7 @@ const HomePanels = {
     };
     panelsStore.set({
       painted: true,
+      started: viewFor('started', HomePanels.startedView),
       challenges: viewFor('challenges', HomePanels.challengesView),
     });
   },
@@ -500,22 +519,28 @@ const HomePanels = {
 
   // ── The Challenges block's view model ──────────────────────────────
   //
-  // THE BLOCK IS NAMED BY WHAT IT HOLDS (the Semi design, 2026-10-16). One
-  // of four modes, each its own heading:
+  // One of three modes, all under the one heading, "Challenges":
   //
-  //   first — "First challenges" while any First challenge (ONBOARDING) is
-  //           unfinished: every one of them, in the admin's order, the done
-  //           ones in place with their Done rail (inAdminOrder).
-  //   next  — "Next challenges" once they are all done: up to NEXT_SLOTS open
-  //           challenges the viewer has not finished, in the Challenges
-  //           tab's order (nextRows).
-  //   done  — "Challenges" over one line, when nothing is open and every
-  //           This week challenge is done: "All done for this week", and how
-  //           many start again on Monday (the week the scorer counts by).
-  //   none  — "Challenges" over one line, when nothing is open otherwise,
-  //           a season with no challenges included: "No challenges right
-  //           now". The only mode without "See all": there is nothing behind
-  //           it to see.
+  //   next  — up to NEXT_SLOTS open challenges the viewer has not finished,
+  //           in the Challenges tab's order (nextRows): the season's First
+  //           challenges only when nothing else is open.
+  //   done  — one line, when nothing is open and every This week challenge
+  //           is done: "All done for this week", and how many start again
+  //           on Monday (the week the scorer counts by).
+  //   none  — one line, when nothing is open otherwise, a season with no
+  //           challenges included: "No challenges right now". The only mode
+  //           without "See all": there is nothing behind it to see.
+  //
+  // THE INTRODUCTION IS GET STARTED'S (startedView, below). Until it took
+  // that place the block had a fourth mode, `first`: "First challenges",
+  // every ONBOARDING challenge while any was unfinished, and then "Next
+  // challenges" for the rest. One list, then the next, told everybody that
+  // the second (making an app, most often) is what follows the first. The
+  // season's First challenges are still challenges: the Challenges tab
+  // lists them, they still pay, and their progress is still lifetime
+  // (services/topochain/challenge-onboarding.js). Home no longer draws them
+  // as a stage to get through (nextRows says when it draws them at all),
+  // and the block is named by what it is.
   //
   // What it no longer says, on purpose: the season and its progress bar, a
   // points total, "N of M done", group headers, and any deadline or
@@ -528,23 +553,12 @@ const HomePanels = {
       title: panel.title || message('home:challenges.fallbackTitle'),
     };
     const rowsOf = (list) => list.map((c) => HomePanels.challengeRowView(c));
-    const setup = all.filter((c) => HomePanels.groupOf(c).key === 'setup');
-    if (setup.length && !HomePanels.setupFinished(all, panel.onboarding)) {
-      return {
-        ...base,
-        mode: 'first',
-        heading: message('home:challenges.headingFirst'),
-        seeAll: true,
-        rows: rowsOf(HomePanels.inAdminOrder(setup)),
-        note: null,
-      };
-    }
     const next = HomePanels.nextRows(all, panel.onboarding);
     if (next.length) {
       return {
         ...base,
         mode: 'next',
-        heading: message('home:challenges.headingNext'),
+        heading: message('home:challenges.heading'),
         seeAll: true,
         rows: rowsOf(next),
         note: null,
@@ -575,6 +589,194 @@ const HomePanels = {
         text: message('home:challenges.none.text'),
       },
     };
+  },
+
+  // ── Get started's view model ───────────────────────────────────────
+  //
+  // Two groups of first steps, of equal standing (the server's rules and
+  // what counts as a step done: src/services/get-started.js). The panel is
+  // `{ done: [step id], hidden, app }`; everything the section says is
+  // decided here.
+  //
+  //   cards — a card a group: its name, the step to do next, and a count
+  //           and a meter once something in it is done. With nothing done
+  //           a card names its first step and counts nothing: "0 of 3" is
+  //           never drawn, and nothing adds the seven together. The ✕ is
+  //           offered once either group is finished.
+  //   line  — a finished start, in one line that can be closed: both groups
+  //           done, or one done with the other never touched. The line
+  //           points at where the same thing carries on, and names the
+  //           other group as a link, never as a count.
+  //
+  // Null (no section) when the server says it is hidden, which is closed
+  // and nothing else: a finished start keeps its line until then.
+  STARTED_GROUPS: {
+    explore: ['try', 'join', 'vote', 'suggest'],
+    build: ['start', 'improve', 'invite'],
+  },
+
+  // Each message id is one whole literal (scripts/language-inventory.js
+  // reads them), so the steps and groups are tables rather than built keys.
+  startedStepWords(id) {
+    switch (id) {
+      case 'try': return { name: message('home:started.step.try.name'), text: message('home:started.step.try.text'), action: message('home:started.step.try.action') };
+      case 'join': return { name: message('home:started.step.join.name'), text: message('home:started.step.join.text'), action: message('home:started.step.join.action') };
+      case 'vote': return { name: message('home:started.step.vote.name'), text: message('home:started.step.vote.text'), action: message('home:started.step.vote.action') };
+      case 'suggest': return { name: message('home:started.step.suggest.name'), text: message('home:started.step.suggest.text'), action: message('home:started.step.suggest.action') };
+      case 'start': return { name: message('home:started.step.start.name'), text: message('home:started.step.start.text'), action: message('home:started.step.start.action') };
+      case 'improve': return { name: message('home:started.step.improve.name'), text: message('home:started.step.improve.text'), action: message('home:started.step.improve.action') };
+      case 'invite': return { name: message('home:started.step.invite.name'), text: message('home:started.step.invite.text'), action: message('home:started.step.invite.action') };
+      default: return { name: '', text: '', action: '' };
+    }
+  },
+
+  startedGroupView(key, doneSet) {
+    const explore = key === 'explore';
+    const steps = HomePanels.STARTED_GROUPS[key].map((id) => ({
+      id, ...HomePanels.startedStepWords(id), done: doneSet.has(id),
+    }));
+    const total = steps.length;
+    const doneCount = steps.filter((step) => step.done).length;
+    const next = steps.find((step) => !step.done) || null;
+    const allDone = message('home:started.card.allDone', { count: total });
+    const counted = message('home:started.card.count', { done: doneCount, total });
+    return {
+      key,
+      title: explore ? message('home:started.group.explore.title') : message('home:started.group.build.title'),
+      text: explore ? message('home:started.group.explore.text') : message('home:started.group.build.text'),
+      steps,
+      doneCount,
+      total,
+      state: !next ? 'done' : doneCount ? 'progress' : 'new',
+      stateLabel: !next ? allDone
+        : doneCount ? message('home:started.card.next', { step: next.name })
+          : message('home:started.card.first', { step: next.name }),
+      // Zero says nothing, and a finished group says "All 4 done" once.
+      count: next && doneCount ? counted : null,
+      progress: next ? counted : allDone,
+      nextId: next ? next.id : null,
+    };
+  },
+
+  startedView(panel) {
+    if (!panel || panel.hidden === true) return null;
+    const doneSet = new Set(Array.isArray(panel.done) ? panel.done.map(String) : []);
+    const groups = ['explore', 'build'].map((key) => HomePanels.startedGroupView(key, doneSet));
+    const [explore, build] = groups;
+    const whole = (g) => g.doneCount === g.total;
+    const none = (g) => g.doneCount === 0;
+    // The hub of the project they made, for the Build line's first link;
+    // without one (it was deleted since) the link is Home's own Communities.
+    const slug = panel.app && typeof panel.app.slug === 'string' ? panel.app.slug : '';
+    const hub = slug ? `#app/${encodeURIComponent(slug)}/dev/hub` : '#communities';
+    let line = null;
+    if (whole(explore) && whole(build)) {
+      line = {
+        kind: 'both',
+        title: message('home:started.line.both.title'),
+        textId: 'home:started.line.both.text',
+        links: [{ href: '#communities' }],
+      };
+    } else if (whole(explore) && none(build)) {
+      line = {
+        kind: 'explore',
+        title: message('home:started.line.explore.title', { count: explore.total }),
+        textId: 'home:started.line.explore.text',
+        links: [{ href: '#communities' }, { step: 'start' }],
+      };
+    } else if (whole(build) && none(explore)) {
+      line = {
+        kind: 'build',
+        title: message('home:started.line.build.title', { count: build.total }),
+        textId: 'home:started.line.build.text',
+        links: [slug ? { href: hub, hub: slug } : { href: hub }, { step: 'try' }],
+      };
+    }
+    return {
+      key: panel.key,
+      heading: message('home:started.heading'),
+      mode: line ? 'line' : 'cards',
+      groups,
+      line,
+      closable: whole(explore) || whole(build),
+    };
+  },
+
+  // The ✕. The section leaves at once, from the copy on hand, and the
+  // account keeps it (POST /api/me/get-started/close), so it is closed on
+  // every device. It comes back by itself when another step is done
+  // (src/services/get-started.js decide). Then the block is read again, past
+  // the service worker's saved copy, so a reload does not draw the section
+  // for a moment from an answer written before the press. A failed write is
+  // not shown: the section is gone for this visit and offered again on the
+  // next read.
+  //
+  // The staging demo (?demo=1) is a picture of a state, not an account: the
+  // ✕ takes the section away for the visit and writes nothing, and no
+  // re-read brings the demo's fixed answer back.
+  closeStarted() {
+    const panel = HomePanels.panelFor('started');
+    if (panel) panel.hidden = true;
+    HomePanels.render();
+    let demo = false;
+    try { demo = new URLSearchParams(location.search).get('demo') === '1'; } catch (err) { /* not the demo */ }
+    if (demo) return Promise.resolve();
+    const again = () => HomePanels.ensureLoaded({ force: true, fresh: true });
+    try {
+      return fetch('/api/me/get-started/close', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      }).then((res) => (res && res.ok ? again() : undefined), () => {});
+    } catch (err) {
+      return Promise.resolve();
+    }
+  },
+
+  // Where a step's button goes: the place the step is done. Each is a door
+  // the product already has, so a step is done the way it always was.
+  //
+  //   try, join  Home's own directory, further down the page ("Discover
+  //              more apps"): a card there opens a project, where its app
+  //              and its Join are.
+  //   vote       Needs you: every decision owed across their communities.
+  //   suggest    the feedback form.
+  //   start      "What do you want to make?".
+  //   improve    a new change on the project they made, ready to be asked
+  //              for; with no project yet, "What do you want to make?".
+  //   invite     that project's hub, where Invite is; with no project yet,
+  //              "What do you want to make?".
+  startedGo(stepId) {
+    const panel = HomePanels.panelFor('started');
+    const slug = panel && panel.app && typeof panel.app.slug === 'string' ? panel.app.slug : '';
+    const app = typeof window !== 'undefined' ? window.App : null;
+    const make = () => { app?.showCreateModal?.(); };
+    switch (stepId) {
+      case 'try':
+      case 'join':
+        window.Home?.showCommunitiesToJoin?.();
+        return;
+      case 'vote':
+        location.hash = '#needs';
+        return;
+      case 'suggest':
+        app?.openFeedbackModal?.({ mode: 'form' });
+        return;
+      case 'start':
+        make();
+        return;
+      case 'improve':
+        if (!slug) { make(); return; }
+        location.hash = `#workshop/new?project=${encodeURIComponent(slug)}`;
+        return;
+      case 'invite':
+        if (!slug) { make(); return; }
+        try { window.AppView?._landOnHub?.(slug); } catch (err) { /* the page opens on what it remembers */ }
+        location.hash = `#app/${encodeURIComponent(slug)}/dev/hub`;
+        return;
+      default:
+    }
   },
 
   // ── The categories ─────────────────────────────────────────────────

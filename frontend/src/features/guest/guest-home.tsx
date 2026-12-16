@@ -14,13 +14,13 @@
  *     apps' chips, which a narrower page shows instead), Most active this
  *     week (three apps), How it works and Private communities, and at its
  *     foot the sign-in corner: the month's figures over Sign in and Sign up;
- *   * GuestHero, "Apps you build together" on the sky with its sparkle, with
+ *   * GuestHero, "Apps the internet builds together" on the sky with its sparkle, with
  *     + Build an app (an account), Make it private, Explore apps and, from
  *     860px, GuestWheel: the apps' pictures turning slowly on a wheel, the one
  *     at the top saying how lively it is (still under reduced motion);
  *   * between Open apps (../home/open-apps.tsx, the signed-in Home's own)
- *     and the footer (../home/home-footer.tsx, the same): "Like Wikipedia,
- *     but for apps." and How it works, its demo (./guest-demo.tsx).
+ *     and the footer (../home/home-footer.tsx, the same): "The app library
+ *     anyone can edit." and How it works, its demo (./guest-demo.tsx).
  *
  * Every colour is app.css's ("THE SIGNED-OUT HOME, VERSION H"), from the
  * signed-in Home's --home-h-* tokens and this page's own --gh-* ones.
@@ -545,14 +545,14 @@ export function GuestHero({ apps, month, onStart, welcomeEmail = null }: {
   );
 }
 
-/** "Like Wikipedia, but for apps.", then How it works: its label, heading and sentence, and the demo. */
+/** "The app library anyone can edit.", then How it works: its label, heading and sentence, and the demo. */
 export function GuestHow() {
   const t = useMessages('auth');
   return (
     <>
       <div className="gh-wiki" role="note">
         <span className="gh-wiki-line" aria-hidden="true" />
-        <p className="gh-wiki-words"><RichMessage id="auth:guest.h.wiki" components={[<span className="gh-wiki-app" />]} /></p>
+        <p className="gh-wiki-words">{t('auth:guest.h.wiki')}</p>
         <span className="gh-wiki-line" aria-hidden="true" />
       </div>
       <section id={GUEST_HOW_ID} className="gh-how" aria-labelledby="gh-how-title" data-guest-h-how-section="">

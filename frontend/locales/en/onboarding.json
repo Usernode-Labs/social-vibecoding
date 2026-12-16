@@ -1459,6 +1459,10 @@
     "text": "Go to chat",
     "description": "Button on the card that says Homeroom bot has a plan: opens the maker's chat with Homeroom bot, where the plan is answered."
   },
+  "firstSession.made.questions.review": {
+    "text": "Review your choices",
+    "description": "Heading for the required sharing decision and any optional product choices before a first build."
+  },
   "firstSession.made.questions.titleOne": {
     "text": "One quick question",
     "description": "Heading on the screen shown right after a person makes a project, over one question the assistant called Homeroom bot asks before it builds the app, with answers to pick from."
@@ -1822,5 +1826,21 @@
   "tour.step.meetBot.body": {
     "text": "Your AI assistant to build a change, file an idea or fix a bug for you. Find its threads under Communities, in All workshop threads.",
     "description": "Fifth card of the welcome tour on the Home screen, under the title \"Meet Homeroom bot\", pointing at the Communities tab in the main navigation. The sentence describes Homeroom bot and says where its threads are: \"Communities\" is the tab's name and \"All workshop threads\" the name of the page, so word them as they are shown."
+  },
+  "firstSession.made.way.checking": {
+    "text": "Checking for questions",
+    "description": "First app's build screen, under the spinner while Homeroom bot checks whether it needs to ask anything."
+  },
+  "firstSession.made.way.keepsBuilding": {
+    "text": "You can leave. It keeps building.",
+    "description": "First app's build screen, second line while the build runs."
+  },
+  "firstSession.made.way.goHome": {
+    "text": "Go to Home",
+    "description": "First app's build screen: the main button, and the logo's accessible label."
+  },
+  "firstSession.made.way.openPicture": {
+    "text": "Open the picture larger",
+    "description": "First app's build screen: accessible label of the app's picture, which opens it full screen."
   }
 }

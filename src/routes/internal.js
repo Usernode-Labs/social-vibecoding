@@ -21,6 +21,7 @@ const edgeGate = require('../services/edge-gate');
 const platformJwt = require('../services/platform-jwt');
 const benchRunner = require('../services/bench/runner');
 const shotsControl = require('../services/shots-control');
+const shotsLearnedPlans = require('../services/shots-learned-plans');
 const shotsState = require('../services/shots-state');
 const shotsIdentities = require('../services/shots-identities');
 const shotsReadyStates = require('../services/shots-ready-states');
@@ -35,7 +36,8 @@ const turnLifecycle = require('../services/turn-lifecycle');
 // one if the build does not.
 const IMPACT_NONE_DIAGRAM_NUDGE = 'Nothing visible changes, so this change needs a picture voters can read without the code. '
   + 'Call declare_diagram with kind "seen" when anything a person could notice changes (a status, message, notice or count), '
-  + 'with the change\'s real words; "moment" when the request reports a real incident, using only its own dates, refs and '
+  + 'with the change\'s real words (a sentence read whole, such as a card sentence, as one text, never cut into lines); '
+  + '"moment" when the request reports a real incident, using only its own dates, refs and '
   + 'durations; or "steps" (a before row and an after row of at most five drawings from the fixed set) otherwise.';
 
 // On-demand-TLS gate for Caddy. Caddy GETs this before issuing a Let's
@@ -222,6 +224,25 @@ function internalRoutes(_config) {
         return c.saveCloseup(raw, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), { asked, ...stills });
       });
       return res.json({ ok: true, result });
+    } catch (err) { return shotsError(res, err); }
+  });
+
+  // #7795: the path the shots agent's browser took to a change's after
+  // screen, once Homeroom kept that screen, as the change's plan for it
+  // (services/shots-learned-plans.js): the next run of this proposal replays
+  // it with no model. Only a declared change's declared screen is kept.
+  router.post('/api/internal/shots/:runId/plan', shotsAuth, shotsLimiter, async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const kept = await withShotsControl(req, async (c) => {
+        const story = (c.intent?.stories || []).find((one) => one.id === String(body.change || ''));
+        if (!story) return false;
+        return shotsLearnedPlans.record(pool, {
+          runId: c.runId, sessionId: c.sessionId, story, screen: String(body.screen || ''),
+          plan: { path: body.path, actions: body.actions },
+        });
+      }, { readOnly: true });
+      return res.json({ ok: true, result: { kept: kept === true } });
     } catch (err) { return shotsError(res, err); }
   });
 

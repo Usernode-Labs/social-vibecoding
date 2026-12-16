@@ -508,6 +508,12 @@ async function inventory(config, options) {
 async function leftovers(config, { after = null, limit = Infinity } = {}) {
   const out = { examined: 0, abandoned: 0, unlinked: 0, items: [], after: null };
   if (isStagingEnv()) return out;      // a preview manages no other previews
+  if (!after && dbManager.previewServerConfigured?.()) {
+    try { await require('../framework2-creation/drafts').sweep(getPool(config)); }
+    catch (err) { log.warn('staging-reap', 'Draft cleanup failed', { err: err.message }); }
+    try { await require('../framework2-creation/draft-routes').sweep(config, getPool(config)); }
+    catch { log.warn('staging-reap', 'Draft routing cleanup failed'); }
+  }
   try {
     const items = await inventory(config, { includeRouting: true });
     out.examined = items.length;
@@ -953,9 +959,14 @@ async function sweepOrphanDbs(config, { limit = null } = {}) {
     if (previewServer) {
       try {
         const there = await dbManager.listPreviewServerStagingDatabases();
+        // A draft can exist before checks or after merge. Its exact names
+        // belong to its own cleanup pass, never the session as a whole.
+        const { rows: drafts } = await pool.query(`SELECT draft_db, verify_db FROM first_build_drafts
+          WHERE cleaned_at IS NULL`);
+        const owned = new Set(drafts.flatMap(d => [d.draft_db, d.verify_db]));
         summary.examined += there.dbNames.length;
         for (const name of selectOrphanDbs({
-          dbNames: there.dbNames,
+          dbNames: there.dbNames.filter(name => !owned.has(name)),
           liveSessionIds,
           connectedDbNames: there.connectedDbNames,
         })) onPreviewServer.add(name);
@@ -1016,14 +1027,16 @@ async function sweepOrphanDbs(config, { limit = null } = {}) {
     // Serial on purpose: DROP DATABASE forces WAL/checkpoint work, and this
     // pass must stay invisible in host I/O next to live staging restores.
     for (const item of batch) {
-      const { dbName } = item;
+      const { dbName, server } = item;
       try {
         // The census is a few seconds old by now: a preview the machine
         // started building meanwhile, or a connection, keeps the database.
         const sessionId = Number(STAGING_DB_NAME_RE.exec(dbName)[1]);
         const { rows } = await pool.query(
           `SELECT 1 FROM chat_sessions WHERE id = $1 AND staging_url IS NOT NULL
-           UNION ALL SELECT 1 FROM (${MACHINE_HELD_SESSIONS_SQL}) held WHERE held.id = $1`, [sessionId]);
+           UNION ALL SELECT 1 FROM (${MACHINE_HELD_SESSIONS_SQL}) held WHERE held.id = $1
+           UNION ALL SELECT 1 FROM first_build_drafts WHERE cleaned_at IS NULL
+             AND session_id = $1 AND $2::text IN (draft_db, verify_db)`, [sessionId, server === previewServer ? dbName : null]);
         if (rows.length || await hasSessions(item)) continue;
         await dropOrphan(item);
         summary.dropped++;

@@ -76,12 +76,13 @@ test('submitReport sends after the transaction commits, with the config recipien
   assert.match(moderationSrc, /kind: 'content_report'/);
   assert.match(moderationSrc, /config\.complianceEmail\) \|\| 'compliance@usernodelabs\.org'/);
   assert.match(moderationSrc, /#admin\/reports\/\$\{payload\.caseId\}/);
-  assert.doesNotMatch(moderationSrc, /mailPayload = \{[\s\S]*?\}\);\s*return \{ id: rows\[0\]\.id, received: true/);
+  assert.doesNotMatch(moderationSrc, /mailPayload = \{[\s\S]*?\}\);\s*return \{ id: reportId, received: true/);
   // The mail payload must never reach the client receipt: the return line
   // names only the receipt fields.
-  const receipt = moderationSrc.match(/return \{ id: rows\[0\]\.id, received: true[^\n]*\}/);
-  assert.ok(receipt, 'the receipt return is present');
-  assert.doesNotMatch(receipt[0], /mailPayload/);
+  // Both: the signed-in report's and the signed-out notice's (#6049 item 3).
+  const receipts = moderationSrc.match(/return \{ id: reportId, received: true[^\n]*\}/g) || [];
+  assert.equal(receipts.length, 2, 'the receipt returns are present');
+  for (const receipt of receipts) assert.doesNotMatch(receipt, /mailPayload/);
 });
 
 test('the compliance recipient defaults to compliance@usernodelabs.org and is overridable', () => {

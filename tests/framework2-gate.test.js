@@ -77,6 +77,10 @@ test.before(async () => {
     const host = req.headers['x-forwarded-host'];
     const uri = req.headers['x-forwarded-uri'];
     state.asks.push({ host, uri, method: req.headers['x-forwarded-method'], headers: req.headers });
+    if (host === 'app--s5--d1.example') {
+      res.setHeader('x-usernode-draft', '1');
+      if (state.revoked) { res.writeHead(404); return res.end(); }
+    }
     if (host === DENY) { res.writeHead(403, { 'content-type': 'text/plain' }); return res.end('no'); }
     if (host === OLD || host === OLD_PLAIN) {
       res.writeHead(200, { 'x-usernode-upstream': 'app-old', ...(host === OLD ? { 'x-usernode-identity': 'IDENT' } : {}) });
@@ -568,4 +572,40 @@ test('the worker can start the tables SDK without a browser parent or window.loc
   const { homeroomFor } = await import('../src/framework2/dev-host/node-sdk.ts');
   const sdk = homeroomFor('http://localhost');
   assert.equal(typeof sdk.table('entries').create, 'function');
+});
+
+test('verification requests always recheck access and never forward the probe credential', async t => {
+  const go = await ownGate(t);
+  const host = 'notes--s52--v3.apps.test';
+  const headers = { authorization: 'DraftProbe ' + 'a'.repeat(64), 'sec-fetch-site': 'same-origin' };
+  for (const path of ['/app.js', '/_homeroom/v1/t/items']) {
+    for (let i = 0; i < 2; i++) {
+      const response = await go({ host, path, headers });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers['cache-control'], 'no-store');
+    }
+  }
+  assert.equal(state.asks.filter(a => a.host === host).length, 4);
+  assert.equal(state.tables.at(-1).headers.authorization, undefined);
+});
+
+test('draft decisions are fresh and an open stream cannot deliver after revocation', { timeout: 10000 }, async () => {
+  const host = 'app--s5--d1.example';
+  assert.equal((await send({ host: 'app--s5--d2.example' })).status, 404, 'old gate response');
+  for (const path of ['/', '/', '/_homeroom/v1/me']) {
+    const r = await send({ host, path });
+    assert.equal(r.status, 200);
+    assert.match(r.headers['cache-control'], /no-store/);
+  }
+  assert.equal(state.asks.filter(q => q.host === host).length, 3);
+  const text = await new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port: gatePort, path: '/_homeroom/v1/live', agent: false, headers: { host } }, res => {
+      let body = '';
+      res.on('data', chunk => { state.revoked = true; body += chunk; });
+      res.on('close', () => resolve(body));
+    }).on('error', reject);
+  });
+  assert.match(text, /retry/);
+  assert.doesNotMatch(text, /event: change/);
+  assert.equal((await send({ host })).status, 404);
 });

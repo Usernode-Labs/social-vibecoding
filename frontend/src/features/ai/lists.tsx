@@ -194,11 +194,16 @@ function RowButton({ line, inLitRow = false, striped = false }: { line: Line; in
   const tooltip = many ? `${line.tooltip} · ${requestsWord}` : line.tooltip;
   const project = line.project || '';
   const ref = line.ref || '';
-  // The narrow row's one small line: the project, then its number, once
-  // (only its number on a list of one project's, which names no project).
-  // 7 Dec 2026: then how long ago, where the row says it (`when`), since
-  // the narrow row hides the second line that says it.
-  const place = ref && project && ref !== project ? t('messages:ai.row.whereShort', { project, ref }) : (project || ref);
+  // #7781: a narrow row that names its project says it on its own line above
+  // the title, in the wide row's project column's type, since the small grey
+  // line was too faint to read on a phone. A private thread in no project is
+  // only its "Only you" there, so it keeps that on its small line.
+  const named = Boolean(project) && project !== ref && !(line.kind === 'private' && !ref);
+  // The narrow row's one small line: its number (only its number on a list
+  // of one project's, which names no project, and with the project now on
+  // the line above). 7 Dec 2026: then how long ago, where the row says it
+  // (`when`), since the narrow row hides the second line that says it.
+  const place = named ? ref : (project || ref);
   const where = place && line.when ? t('messages:ai.row.whereWhen', { where: place, when: line.when }) : place;
   return (
     <button
@@ -223,6 +228,11 @@ function RowButton({ line, inLitRow = false, striped = false }: { line: Line; in
         <span className="block truncate text-xs leading-4 tabular-nums text-zinc-500 dark:text-zinc-400" data-ai-line-number="">{ref}</span>
       </span>
       <span className="min-w-0 flex-1">
+        {/* #7781: the project's name on a narrow row, where the project
+            column is hidden (app.css shows it only under 520px of list). */}
+        {named ? (
+          <span className="ai-row-project-line block truncate text-[13px] font-semibold leading-[18px] text-zinc-900 dark:text-zinc-100" data-ai-line-project="">{project}</span>
+        ) : null}
         <span
           className={`ai-row-title block truncate text-sm leading-[19px] ${line.lit
             ? 'font-semibold'
@@ -1035,7 +1045,8 @@ export function AiLists({
               <FiltersButton kind={historyKind} onKind={pickKind} who={assignee} onWho={setAssignee} />
             </div>
             {/* 1 Dec 2026: with one project picked, its Settings & rules at
-                once (../dev-board/settings-pencil.tsx), where the Workshop's is. */}
+                once (../dev-board/settings-pencil.tsx). 15 Dec 2026: this is
+                now the pencil's only home (request 7809). */}
             {onlyPicked ? <SettingsPencil slug={onlyPicked.slug} name={onlyPicked.name || onlyPicked.slug} showName cog /> : null}
           </>
         )}
@@ -1368,6 +1379,7 @@ export function AiBands({
             onMore={showDoneMore}
             liveBehind={liveBehind}
             since={newSince}
+            kind={historyKind}
           />
         </Band>
       ) : null}
@@ -1425,11 +1437,13 @@ export function useDonePaging({ history, doneLines, searching, doneOpen = 0 }: {
  * a read that failed, the empty line, the one Reload for rows this tab is
  * older than, and Show more into History.
  */
-export function DoneBody({ lines, ready, empty, history, loading, can, onMore, liveBehind, since }: {
+export function DoneBody({ lines, ready, empty, history, loading, can, onMore, liveBehind, since, kind = null }: {
   lines: Line[];
   ready: boolean;
   /** Done has no rows at all. */
   empty: boolean;
+  /** #7784: the kind Done is narrowed to, for its empty line's words. */
+  kind?: HistoryKind | null;
   history: HistoryState | null;
   loading: boolean;
   can: boolean;
@@ -1461,7 +1475,7 @@ export function DoneBody({ lines, ready, empty, history, loading, can, onMore, l
         </div>
       ) : null}
       {ready && empty && (!history || (history.ready && !history.failed && !history.next)) ? (
-        <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-history-empty="">{t('messages:ai.history.empty')}</p>
+        <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-history-empty="">{kind === 'vote' ? t('messages:ai.history.emptyVotes') : t('messages:ai.history.empty')}</p>
       ) : null}
       {/* #6233: one Reload under Done's rows, for every row this tab
           is older than. */}
@@ -1646,9 +1660,13 @@ export function AiCards(props: AiBandsProps): ReactNode {
   const week = assignee ? doneItems.filter((item) => item.line.end?.kind === 'tick' && item.at >= weekStart).length : weekCount;
   const before = doneItems.filter((item) => item.at < weekStart).length;
   const doneWordsNow = doneWords({ week: narrowed && !week ? null : week, before: narrowed && !week ? doneShown.length : before, more: !!history?.next });
+  // #7784: an empty Done narrowed to Votes says so, rather than the History
+  // card's general empty line. A search keeps its own words.
   const doneLine = searching
     ? (doneShown.length ? tp('project:boardList.card.done.live', { count: doneShown.length }) : tp('project:boardList.card.filtered'))
-    : tp(doneWordsNow.id, doneWordsNow.values);
+    : doneWordsNow.id === 'messages:ai.history.empty' && historyKind === 'vote'
+      ? t('messages:ai.history.emptyVotes')
+      : tp(doneWordsNow.id, doneWordsNow.values);
   // Something to open beyond its rows: History still being read, more of it, or a read that failed (its Try again).
   const doneMoreThere = !!history && (!history.ready || !!history.next || history.failed);
   // 1 Dec 2026 (one task list, Proposal 2): DONE IS THE WORKSHOP'S DONE
@@ -1775,6 +1793,7 @@ export function AiCards(props: AiBandsProps): ReactNode {
                 onMore={paging.showDoneMore}
                 liveBehind={liveBehind}
                 since={newSince}
+                kind={historyKind}
               />
             )}
           </>

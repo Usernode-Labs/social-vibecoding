@@ -7,6 +7,20 @@ invite links, each with the file that draws it. Read it before you change
 any of them. The rules about communities, channels, membership and audience
 are in `AGENTS.md` ("Communities own projects"), which every session loads.
 
+- **A project's running app on a phone is its own screen, with only the
+  bell and the H floating over it, in Experimental mode.** Under 768px with
+  Settings › Experimental › Advanced mode on
+  (`html[data-interface-mode="advanced"]`), the bar steps out of the flow
+  and those two controls shrink into one tinted pill at the top-trailing
+  corner, and the app runs from under the status bar to the tab bar
+  (`#app-view[data-app-surface="app"]`; app.css, "ON A PHONE, A RUNNING
+  APP'S BAR IS THE BELL AND THE H"; the frame drawn without its raised top
+  edge by `features/app-frame/app-frame.tsx`). The way out is the H menu's
+  **Quit app** row (`frontend/src/features/app-context/app-context-sheet.tsx`),
+  which does what the bar's ✕ does. On Basic the bar steps nowhere and keeps
+  its ✕, with no Quit row. From 768px, and on every phone page that is not a
+  running app, the bar and its ✕ stay in both modes.
+
 - **The phone's bar is Home · Communities · Messages · You, and the
   desktop sidebar draws the same order, then Recents and You** (one order on
   every layout since the phone review of 23 Nov 2026; One Home, #6361; the
@@ -17,8 +31,7 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`#workshop`, `#ai-screen`, `frontend/src/features/ai/`, its head and
   the header named so; the clean path `/workshop` too), is a page under
   Communities: the Communities tab is
-  lit on it and on a topic opened from it (`App._isBotTopic` publishes
-  `ai`, which `tab-bar.tsx` lights as Communities), its header's arrow and
+  lit on it (`#ai-screen` maps to it in `nav/nav-store.js`), its header's arrow and
   the lit tab go up to `#communities`, and the bot conversation's unread
   count rides Communities' grey count (`#platform-tabs-badge-communities`).
   It is reached from the Communities page's All workshop threads card and
@@ -101,9 +114,17 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`App._leaveTopicForWorkshop`, `AppView._leaveRowForWorkshop`, the reload
   path) and the panel writes the item's address back in place. Every door
   that asked the dev tab for the item (`AppView.openTopic`, a card, a chip)
-  goes to that address (`App._openTopicInProject`). In either view a thread
+  goes to that address (`App._openTopicInProject`). A request, a change and
+  a decision lead with the same head card and cards under it in either view
+  (`topic/thread-head.tsx`; a decision's is `topic/governance-head.tsx`,
+  15 Dec 2026), and a decision's ⋯ is its list card's rows under Copy link
+  (`AppView._govMenuRows`). In either view a thread
   in a panel is one column, the panel's width up to 880px, centred
-  (`app.css`, ONE COLUMN, CENTRED). Only the side panel's
+  (`app.css`, ONE COLUMN, CENTRED). A thread that cannot be opened says so
+  in its place in either view (`features/thread-host/thread-failed.tsx`):
+  gone when Homeroom says it is not there, and Try again when Homeroom did
+  not answer, which also asks again by itself, 3 s and then every 20 s,
+  until it opens (`thread-host/read-failure.ts`). Only the side panel's
   own document (`?panel=1`) still draws the item's page by itself: it is the
   page this page's column frames, and the declared checks of that page load
   it. What the column shows is one state
@@ -163,11 +184,25 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   work's place (`dev-board/workshop/first-change.tsx`).
   **Home is the page of apps and of the communities to join (One Home,
   #6361).** Its sections are **Pinned apps** (`app_favorites`: a tile opens
-  the app; hidden until the first pin), Challenges as a sideways row, then
+  the app; hidden until the first pin), **Get started** for a member who
+  has not finished their first steps (two cards of equal standing, Explore &
+  contribute and Build & collaborate; a card opens its group's checklist, a
+  finished start is one line that stays until it is closed:
+  `features/home/panels/get-started.tsx`, `get-started-sheet.tsx`,
+  `HomePanels.startedView`, read from `src/services/get-started.js`), then
+  (with no Challenges row: point challenges are paused,
+  `features/leaderboard/challenges-paused.ts` and its server twin
+  `src/services/challenges-paused.js`, so nothing is scored, and the
+  Challenges tab that Me's "Challenges & standings" row opens,
+  `features/leaderboard/challenges-pane.tsx`, says so above History and
+  Standings, which still show what was earned)
   **Open apps** (the public directory, version H: **Featured**, what an
   admin featured, as rows on the page, then More apps a page at a time,
   `features/home/open-apps.tsx`, which the signed-out Home draws too; the
-  Communities page still draws it as Communities to join, `features/home/communities-to-join.tsx`). Home lists none of the
+  Communities page draws its own section, Communities to join,
+  `features/home/communities-to-join.tsx`, whose list, More communities, is
+  More apps' list itself: `features/home/more-list.tsx` `MoreList`, its
+  head, sort, cards, pages and states made once for both). Home lists none of the
   communities you are in; its search still finds them
   (`#home-communities-section`, `HomeCommunityMatches` in
   `features/home/pinned-communities.tsx`, hidden until something is typed).
@@ -229,8 +264,10 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`features/nav/pin-actions.ts`), and never one of the five. A project's page wears its community's colour
   (`lib/community-color.ts`: dapp.json's `icon.color`, else read off the
   icon) and is navigated by one list of **places**
-  (`features/dev-board/workshop/project-places.tsx`): **Hub** (who it is
-  for and who was active this week, the actions, hearts and plays
+  (`features/dev-board/workshop/project-places.tsx`): **Hub** (the banner
+  the signed-out project page wears too, `features/guest/project-card.tsx`:
+  the project's picture, who it is for and who was active this week, one
+  main button and the ⋯; then hearts and plays
   (`features/popularity/`: how many times the app was played, one per
   person per day, and how many accounts gave it a heart, with the heart to
   give one), For you: votes owed, your work and the chat's last line, then

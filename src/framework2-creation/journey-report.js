@@ -2,9 +2,11 @@
 
 // Keep the report a projection of narrow facts. In particular, never spread
 // events, workflow inputs, review issues, raw metrics or request bodies here.
-const { KINDS, SHA, UUID } = require('./journey');
+const { KINDS, SHA, UUID, captureTiming } = require('./journey');
 const { KINDS: PREVIEW } = require('./preview-journey');
-const { VARIANT } = require('./eligibility');
+const { KINDS: DELIVERY } = require('./creator-delivery');
+const vite = require('./vite-builds');
+const { version } = require('./eligibility');
 const iso = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 const sha = value => typeof value === 'string' && SHA.test(value) ? value.toLowerCase() : null;
 const ms = (end, start) => end && start && Date.parse(end) >= Date.parse(start) ? Date.parse(end) - Date.parse(start) : null;
@@ -29,7 +31,7 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
     if (!at) return;
     const row = { kind, at, runId: run ? Number(run.id) : null, sessionId: session,
       fromRequestMs: ms(at, receivedAt), fromConfirmationMs: ms(at, confirmedAt), ...extra };
-    const key = [kind, row.runId, session, extra.revision, extra.round, extra.checkId, extra.turnId, extra.release, extra.visitId, extra.clientAt].join(':');
+    const key = [kind, row.runId, session, extra.revision, extra.round, extra.checkId, extra.turnId, extra.release, extra.visitId, extra.clientAt, extra.captureId, extra.captureIndex, extra.buildId].join(':');
     if (!rows.has(key) || rows.get(key).at > at) rows.set(key, row);
   };
   add('request_received', receivedAt, null, null, { clientAt: iso(receipt.metadata.clientAt) });
@@ -71,11 +73,39 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
     const session = Number(fact.session_id);
     const run = attempts.get(session);
     if (!run || Number(m.runId) !== Number(run.id)) continue;
-    if (PREVIEW.has(m.kind) && sha(m.sha) && (Number.isSafeInteger(m.release) || (m.release === null && m.kind === 'preview_unavailable'))) {
+    if (m.kind === 'vite_build') {
+      const build = vite.valid(m.build);
+      if (!build) continue;
+      const { id, stage, inputs, durationMs, outcome } = build;
+      add(m.kind, fact.created_at, run, session, {
+        revision: sha(m.sha), turnId: UUID.test(m.turnId) ? m.turnId : null,
+        buildId: id, stage, inputs, durationMs, outcome,
+      });
+    } else if (m.kind === 'review_capture') {
+      const c = captureTiming(m.capture);
+      if (!c) continue;
+      // One point per actual execution. A final reuse references the source
+      // index without adding another duration. A resume may span downtime.
+      add(c.outcome === 'reused' ? 'review_capture_reused' : m.kind, c.end, run, session, {
+        revision: sha(m.sha), captureId: c.id, captureIndex: c.index, purpose: c.purpose,
+        outcome: c.outcome, recovery: c.recovery, startedAt: c.start,
+        elapsedMs: ms(c.end, c.start), workerMs: c.workerMs,
+      });
+    } else if (['draft_published', 'draft_servable', 'draft_missed'].includes(m.kind)
+        && sha(m.sha) && Number.isSafeInteger(m.release) && m.release > 0 && UUID.test(m.checkId)) {
+      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release, checkId: m.checkId,
+        ...(m.kind === 'draft_published' ? { verificationStartedAt: iso(m.measuredAt) } : {}) });
+    } else if (DELIVERY.has(m.kind) && sha(m.sha) && Number.isSafeInteger(m.release) && m.release > 0) {
       add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release,
+        visitId: UUID.test(m.visitId) ? m.visitId : null });
+    } else if (PREVIEW.has(m.kind) && sha(m.sha) && (Number.isSafeInteger(m.release) || (m.release === null && m.kind === 'preview_unavailable'))) {
+      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), release: m.release,
+        ...(m.kind === 'preview_opened' && ['hub', 'workshop'].includes(m.surface) ? { surface: m.surface } : {}),
         visitId: UUID.test(m.visitId) ? m.visitId : null, clientAt: iso(m.clientAt) });
     } else if (KINDS.has(m.kind)) {
-      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), turnId: UUID.test(m.turnId) ? m.turnId : null });
+      const accessConflict = m.kind === 'failed' && require('./access').diagnostic(m.accessConflict);
+      add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), turnId: UUID.test(m.turnId) ? m.turnId : null,
+        ...(accessConflict ? { accessConflict } : {}) });
     }
   }
   for (const item of checks) {
@@ -113,8 +143,51 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
       firstEditToolMs: offset('first_file_change_ms'), firstBrowserCallMs: offset('first_browser_call_ms') });
   }
   const events = [...rows.values()].sort((a, b) => a.at.localeCompare(b.at) || JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  // Browser discovery remains an independent observation. A late probe
+  // or a reversed clock never becomes a zero-duration measurement.
+  const same = (a, b) => a.runId === b.runId && a.sessionId === b.sessionId
+    && a.revision === b.revision && a.release === b.release;
+  for (const e of events) {
+    if (e.kind === 'creator_visible') {
+      e.readyToVisibleMs = ms(e.at, events.find(r => r.kind === 'creator_servable' && same(r, e))?.at);
+    }
+    if (e.kind !== 'hub_visible') continue;
+    const ready = events.find(r => r.kind === 'draft_servable' && same(r, e));
+    e.readyToVisibleMs = ms(e.at, ready?.at);
+    e.visibleBeforeVerification = !!ready && e.at < ready.at;
+  }
+  // Checks settlement closes the Hub window. It says nothing about when
+  // the underlying preview database was retired.
+  const draftWindows = events.filter(e => e.kind === 'draft_published').map(p => {
+    const check = kind => events.find(e => e.kind === kind && e.checkId === p.checkId
+      && e.runId === p.runId && e.sessionId === p.sessionId && e.revision === p.revision
+      && (kind.startsWith('checks_') || e.release === p.release));
+    const start = check('checks_requested')?.at ?? p.at;
+    const end = check('checks_settled');
+    const ready = check('draft_servable');
+    const observed = kind => events.find(e => e.kind === kind && same(e, p)
+      && e.at >= start && (!end || e.at <= end.at));
+    const visible = observed('hub_visible');
+    return {
+      runId: p.runId, sessionId: p.sessionId, revision: p.revision, release: p.release, checkId: p.checkId,
+      publishedAt: p.at, servableAt: ready?.at ?? null, readyObservedAt: observed('preview_ready')?.at ?? null,
+      checksSettledAt: end?.at ?? null, hubVisibleAt: visible?.at ?? null,
+      missedAt: check('draft_missed')?.at ?? null,
+      verificationStartedAt: p.verificationStartedAt,
+      unverifiedAfterPublicationMs: ms(p.verificationStartedAt, p.at),
+      verificationMs: ms(ready?.at, p.verificationStartedAt),
+      confirmationToServableMs: ready?.fromConfirmationMs ?? null,
+      publicationToVerificationMs: ms(ready?.at, p.at),
+      readyToVisibleMs: ms(visible?.at, ready?.at),
+      expiredBeforeVerification: end ? !ready || ready.at > end.at : null,
+      expiredBeforeVisibility: end ? !visible || visible.at > end.at : null,
+      clockInversion: !!(ready && (ready.at < p.at || (confirmedAt && ready.at < confirmedAt)
+        || visible?.at < ready.at || ready.at < p.verificationStartedAt)
+        || (p.verificationStartedAt && p.verificationStartedAt < p.at) || end?.at < p.at),
+    };
+  });
   return { id: receipt.metadata.journeyId, appId: Number(app.id), issueNumber: app.issue_number ?? null,
-    confirmedAt, creatorWaitMs, events, clocks, previewVisits: visits(events) };
+    confirmedAt, creatorWaitMs, events, clocks, draftWindows, viteBuilds: vite.summarize(events), previewVisits: visits(events) };
 }
 
 // Server times never subtract a browser clock. Only compare two browser
@@ -126,15 +199,19 @@ function visits(events) {
     const find = kind => revision.find(e => e.visitId === start.visitId && e.kind === kind);
     const opened = start;
     // Only the first open can be paired with the one visibility fact.
-    const visible = revision.find(e => e.kind === 'preview_opened') === opened
+    const visible = revision.find(e => e.kind === 'preview_opened' && e.surface !== 'hub') === opened
       ? revision.find(e => e.kind === 'workshop_visible' && e.clientAt <= opened.clientAt) : null;
+    const hub = revision.find(e => e.kind === 'preview_opened' && e.surface === 'hub') === opened
+      ? revision.find(e => e.kind === 'hub_visible' && e.clientAt <= opened.clientAt) : null;
+    const origin = opened.surface === 'hub' ? hub : visible;
     const painted = find('preview_painted');
     const write = find('table_write_ok');
     return {
       runId: start.runId, sessionId: start.sessionId, revision: start.revision, release: start.release, visitId: start.visitId,
       readyObservedAt: revision.find(e => e.kind === 'preview_ready')?.at ?? null,
+      surface: opened.surface ?? null, hubVisibleAt: hub?.at ?? null,
       workshopVisibleAt: visible?.at ?? null, openedAt: opened?.at ?? null, paintedAt: painted?.at ?? null,
-      visibleToOpenMs: ms(opened?.clientAt, visible?.clientAt), openToPaintMs: ms(painted?.clientAt, opened?.clientAt),
+      visibleToOpenMs: ms(opened?.clientAt, origin?.clientAt), openToPaintMs: ms(painted?.clientAt, opened?.clientAt),
       failedAt: find('preview_failed')?.at ?? null, revokedAt: find('preview_revoked')?.at ?? null,
       unavailableAt: find('preview_unavailable')?.at ?? null, writeFailedAt: find('table_write_failed')?.at ?? null,
       writeConfirmedAt: write?.at ?? null, requestToWriteMs: write?.fromRequestMs ?? null,
@@ -146,7 +223,7 @@ function visits(events) {
 
 async function read(db, rows) {
   const { app } = rows;
-  if (app.creation_variant !== VARIANT || !app.bot_builds || Number(app.framework) !== 2 || app.tables_starter !== 'react-vite') return null;
+  if (!version(app) || !app.bot_builds || Number(app.framework) !== 2 || app.tables_starter !== 'react-vite') return null;
   const { rows: facts } = await db.query(
     `SELECT session_id, created_at, metadata FROM events
        WHERE app_id = $1 AND user_id = $2 AND event_type = 'tables_creation'

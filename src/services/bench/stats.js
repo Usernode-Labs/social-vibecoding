@@ -14,7 +14,11 @@
 //              with a 95% bootstrap interval that resamples APPS, not tasks:
 //              tasks of one app are not independent of each other, and
 //              treating them as if they were would make the interval look
-//              surer than it is. Seeded, so the same trials give the same
+//              surer than it is. With fewer than MIN_CLUSTERS apps, resampling
+//              apps cannot give an interval at all (see MIN_CLUSTERS): it
+//              resamples tasks, and says so, or with fewer than MIN_CLUSTERS
+//              tasks too, gives none. Each result says which (`method`) and
+//              why (`methodWhy`). Seeded, so the same trials give the same
 //              interval.
 //   pareto     the models no other model beats on both cost and accuracy.
 
@@ -62,14 +66,59 @@ function passHatK(attemptsByTask, k) {
   return { k, tasks, passAll, value: tasks ? passAll / tasks : null };
 }
 
+// The fewest clusters (apps, or tasks) a percentile bootstrap interval is
+// drawn from. A resample of G clusters is one cluster drawn G times over
+// with probability G^(1-G) (loneClusterChance). At G = 1 every resample is
+// that one app: an interval of no width (run 346's builds, 20 to 20). At
+// G = 2 it is half of them, so the 95% interval's ends are the two apps' own
+// means (run 347, 0 to 1.7 points): the spread of two numbers, not an
+// uncertainty. At G = 3 it is 11%, more than the 2.5% tail at each end, so
+// each end is still one app's mean; at G = 4 it is 1.6%, and a tail is
+// mostly resamples three quarters made of one app. At G = 5 it is 0.16%,
+// a sixteenth of a tail: the first count at which no lone cluster sets an
+// end. Below five apps, then, the tasks are resampled instead (the result
+// says that tasks of one app are taken as independent), and below five
+// tasks as well there is no interval. tests/bench-report.test.js holds
+// these numbers.
+const MIN_CLUSTERS = 5;
+
+/** The chance a resample of `g` clusters is one cluster drawn g times: g^(1-g). Pure. */
+function loneClusterChance(g) {
+  return g > 0 ? g ** (1 - g) : 1;
+}
+
+/** A percentile bootstrap of the mean over `groups` (arrays of differences), resampling the groups. Pure for a seed. */
+function bootstrap(groups, { iterations, seed, level }) {
+  const rand = mulberry32(seed);
+  const samples = [];
+  for (let i = 0; i < iterations; i += 1) {
+    let sum = 0;
+    let count = 0;
+    for (let j = 0; j < groups.length; j += 1) {
+      const d = groups[Math.floor(rand() * groups.length)];
+      for (const x of d) { sum += x; count += 1; }
+    }
+    samples.push(count ? sum / count : 0);
+  }
+  const tail = ((1 - level) / 2) * 100;
+  return { low: percentile(samples, tail), high: percentile(samples, 100 - tail) };
+}
+
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
 /**
  * Paired difference between a model and the baseline, per task, with a 95%
- * bootstrap interval clustered by app. `pairs` is [{ task, app, a, b }] with
- * a and b each model's score on that task (0..1). Deterministic for a seed.
+ * bootstrap interval. `pairs` is [{ task, app, a, b }] with a and b each
+ * model's score on that task (0..1). Deterministic for a seed. The interval
+ * resamples apps with at least MIN_CLUSTERS of them ('apps'); else tasks
+ * with at least MIN_CLUSTERS of them ('tasks'); else there is none
+ * ('none', low and high null). `methodWhy` says why, in a sentence.
  */
 function pairedDiff(pairs, { iterations = 2000, seed = 3654, level = 0.95 } = {}) {
   const valid = pairs.filter((p) => Number.isFinite(p.a) && Number.isFinite(p.b));
-  if (!valid.length) return { n: 0, apps: 0, diff: null, low: null, high: null };
+  if (!valid.length) {
+    return { n: 0, apps: 0, diff: null, low: null, high: null, method: 'none', methodWhy: 'No task is graded on both models yet.' };
+  }
   const diff = mean(valid.map((p) => p.a - p.b));
   const byApp = new Map();
   for (const p of valid) {
@@ -77,24 +126,31 @@ function pairedDiff(pairs, { iterations = 2000, seed = 3654, level = 0.95 } = {}
     byApp.get(p.app).push(p.a - p.b);
   }
   const apps = [...byApp.keys()].sort();
-  const rand = mulberry32(seed);
-  const samples = [];
-  for (let i = 0; i < iterations; i += 1) {
-    let sum = 0;
-    let count = 0;
-    for (let j = 0; j < apps.length; j += 1) {
-      const d = byApp.get(apps[Math.floor(rand() * apps.length)]);
-      for (const x of d) { sum += x; count += 1; }
-    }
-    samples.push(count ? sum / count : 0);
+  const base = { n: valid.length, apps: apps.length, diff };
+  if (apps.length >= MIN_CLUSTERS) {
+    return {
+      ...base,
+      ...bootstrap(apps.map((a) => byApp.get(a)), { iterations, seed, level }),
+      method: 'apps',
+      methodWhy: `Resamples the ${apps.length} apps, so tasks of one app move together.`,
+    };
   }
-  const tail = ((1 - level) / 2) * 100;
+  const fewApps = apps.length === 1 ? 'every task is on one app' : `the tasks are on ${apps.length} apps`;
+  if (valid.length >= MIN_CLUSTERS) {
+    return {
+      ...base,
+      ...bootstrap(valid.map((p) => [p.a - p.b]), { iterations, seed, level }),
+      method: 'tasks',
+      methodWhy: `Resamples the ${valid.length} tasks, not apps: ${fewApps}, under the ${MIN_CLUSTERS} an interval by app needs. `
+        + 'Tasks of one app are taken as independent, so it may look surer than it is.',
+    };
+  }
   return {
-    n: valid.length,
-    apps: apps.length,
-    diff,
-    low: percentile(samples, tail),
-    high: percentile(samples, 100 - tail),
+    ...base,
+    low: null,
+    high: null,
+    method: 'none',
+    methodWhy: `No interval: ${plural(valid.length, 'task')} on ${plural(apps.length, 'app')}, under the ${MIN_CLUSTERS} needed to resample either.`,
   };
 }
 
@@ -117,10 +173,12 @@ function paretoFrontier(points) {
 }
 
 module.exports = {
+  MIN_CLUSTERS,
   mulberry32,
   mean,
   percentile,
   passHatK,
+  loneClusterChance,
   pairedDiff,
   paretoFrontier,
 };

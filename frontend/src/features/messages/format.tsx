@@ -1,10 +1,9 @@
 import { createContext, useContext, useMemo, useState, type MouseEvent } from 'react';
 
 import { matchRanges } from '../ai/search';
-import { threadFromWorkshopAddress, workshopThreadAddress } from '../dev-board/workshop/thread-address';
-import { backsToBot } from '../improve/improve-store.js';
 import { useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
+import { voteTitle } from '../../lib/vote-title';
 import { messageStamp } from '../../lib/timestamp';
 import { swatchFor } from '../../lib/community-color';
 import { PersonAvatar } from '@/components/ui/feed';
@@ -102,8 +101,7 @@ function fallbackMarkdown(value: string): string {
  *
  * `appSlug`: the project the message is about, when it names one (#3770, a
  * Homeroom bot message's request). Its `#N` chips then open that project's
- * requests, and record this conversation as where they were opened from, as
- * a shared card does (`recordObjectOrigin`).
+ * requests.
  */
 export function MessageMarkdown({ content, channels, appSlug, requestColors = false, marks = null }: { content: string; channels?: ReadonlySet<string>; appSlug?: string | null; requestColors?: boolean; marks?: string | null }) {
   const html = useMemo(() => {
@@ -153,9 +151,7 @@ export function MessageMarkdown({ content, channels, appSlug, requestColors = fa
       const card = findRequestCard(chip, appSlug, n);
       if (card) revealCard(card);
       else setOpened((list) => (list.includes(n) ? list : [...list, n]));
-      return;
     }
-    recordObjectOrigin(event, href);
   };
   const body = <div className="messages-markdown gc-msg-content" onClick={appSlug ? openRef : undefined} dangerouslySetInnerHTML={inner} />;
   return appSlug && opened.length ? <>{body}<RefCards appSlug={appSlug} numbers={opened} /></> : body;
@@ -235,7 +231,7 @@ export function pendingObjectLabel(
   if (card && card.available && card.title) {
     const project = card.subtitle && card.subtitle !== card.title ? card.subtitle : null;
     const state = object.type === 'app' ? null : card.state;
-    return dotText([kind, card.title, project, state]);
+    return dotText([kind, voteTitle(card.voteTitle, card.title), project, state]);
   }
   const number = object.type === 'issue' ? object.issueNumber : object.type === 'governance' ? object.proposalId : null;
   const named = object.title || (number ? `#${number}` : (object.type === 'spec' && object.version ? `v${object.version}` : null));
@@ -272,71 +268,6 @@ function ObjectIcon({ object }: { object: SharedObjectCard }) {
   return <span className="messages-object-icon">{objectGlyph(object.type)}</span>;
 }
 
-// #3103: a shared card that opens a Workshop topic records
-// the conversation it was tapped in, so that page's back returns here rather
-// than to the app's Workshop. The Improve store's own "where from" is the last
-// APP route, and a Messages conversation is not one. Plain clicks only: a
-// modified click opens a new tab, which navigates nothing here. Not in the side
-// panel's document, whose links are the top window's to follow.
-//
-// #3660: `inboxOnly` is for a card under a message in an app's discussion,
-// which is drawn on the app's own pages as well as in this inbox. There the
-// page's own back already leads to the discussion, so the card records an
-// origin only while the discussion is open here.
-//
-// #3770: a request's `#N` chip in a message about its project records one
-// too (MessageMarkdown), from a press on the message body.
-//
-// 7 Dec 2026: the origin is where the card was pressed (`objectOriginAt`),
-// not the inbox whenever the address is not a conversation's.
-export function recordObjectOrigin(event: MouseEvent<Element>, href: string, inboxOnly = false): void {
-  const w = window as unknown as {
-    NavLink?: { isNativeClick?: (e: unknown) => boolean };
-    App?: { embeddedPanel?: boolean };
-    Improve?: { enterTopicFrom?: (href: string) => void };
-  };
-  if (!href.startsWith('#app/') || w.App?.embeddedPanel) return;
-  if (w.NavLink?.isNativeClick?.(event)) return;
-  const here = window.location.hash;
-  if (inboxOnly && !here.startsWith('#messages')) return;
-  const origin = objectOriginAt(here, window.location.pathname);
-  if (!origin) return;
-  // `sessions` is a change's old address, which the router takes to its page.
-  if (/\/dev\/(?:issues|proposals|changes|governance|sessions)\//.test(href)) w.Improve?.enterTopicFrom?.(origin);
-}
-
-/**
- * WHERE A CARD WAS PRESSED, FOR THE PAGE IT OPENS TO GO BACK TO (7 Dec 2026).
- *
- * #3103 took every card to be pressed on the Messages screen, and answered
- * the bare inbox wherever the address was not a conversation's. The chat with
- * Homeroom bot has since left Messages (its own tab, and the Workshop's chat
- * column beside a project's list), so "Request #3" pressed in a private
- * thread beside the list opened the request with "‹ Messages", to an inbox
- * that never lists that thread. The origin is the place on screen:
- *
- *   - a Messages address (`#messages…`): that conversation, as before;
- *   - All workshop threads (`#workshop…`, once `#homeroom-bot…`): that page, at its thread, and
- *     the chip says Homeroom bot (../improve/improve-store.js backsToBot);
- *   - a private thread in a project's Workshop column, whose address is
- *     `/app/<slug>/workshop/thread/<id>` (../dev-board/workshop/thread-address.ts):
- *     that address as an app hash, which App._canStepBackTo matches against
- *     the entry below, so the page's back steps Back onto the thread, and
- *     the Workshop reopens it beside the list;
- *   - anywhere else: nothing, and the page goes back to its own Workshop.
- *
- * Pure: the address's hash and pathname in, the origin or null out.
- */
-export function objectOriginAt(hash: string, pathname: string): string | null {
-  const at = String(hash || '');
-  if (at.startsWith('#messages') || backsToBot(at)) return at;
-  // An app route's hash is canonicalised to its clean path on arrival, so a
-  // thread's address is the pathname; its hash spelling reads the same.
-  const thread = threadFromWorkshopAddress(at || String(pathname || ''));
-  const address = thread ? workshopThreadAddress(thread.slug, thread.rootId) : null;
-  return address ? `#${address.slice(1)}` : null;
-}
-
 /**
  * #4212: what a card says it is. A request names its number ("Request #51"),
  * as the bot's words and its activity card's link do, so "RecipeBot #51" in
@@ -370,11 +301,9 @@ export function cardProjectWords(object: Pick<SharedObjectCard, 'type' | 'appSlu
   return translate('messages:object.fromProject', { project });
 }
 
-export function ObjectCard({ object, compact = false, inboxOnly = false, onOpen }: {
+export function ObjectCard({ object, compact = false, onOpen }: {
   object: SharedObjectCard;
   compact?: boolean;
-  /** Drawn in an app's discussion: see `recordObjectOrigin`. */
-  inboxOnly?: boolean;
   /**
    * #6248: what pressing a card with no `href` does (a draft offered for
    * filing): it becomes a button with the › every openable card shows.
@@ -396,7 +325,7 @@ export function ObjectCard({ object, compact = false, inboxOnly = false, onOpen 
       <ObjectIcon object={object} />
       <div className="min-w-0 flex-1">
         <div className="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400 font-semibold">{objectEyebrow(object)}</div>
-        <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">{object.title || t('messages:object.untitled')}</div>
+        <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">{object.title ? voteTitle(object.voteTitle, object.title) : t('messages:object.untitled')}</div>
         {!compact && (object.subtitle || object.state || object.author) ? (
           <div className="text-sm text-zinc-500 dark:text-zinc-400 truncate">
             {dotText([cardProjectWords(object, home), object.state, object.author ? t('messages:object.byAuthor', { author: object.author }) : null])}
@@ -407,7 +336,7 @@ export function ObjectCard({ object, compact = false, inboxOnly = false, onOpen 
     </>
   );
   return object.href ? (
-    <a href={object.href} className="messages-object-card" target={object.href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer" onClick={(event) => recordObjectOrigin(event, object.href as string, inboxOnly)}>{body}</a>
+    <a href={object.href} className="messages-object-card" target={object.href.startsWith('http') ? '_blank' : undefined} rel="noopener noreferrer">{body}</a>
   ) : onOpen ? <button type="button" className="messages-object-card w-full text-start" onClick={onOpen}>{body}</button>
     : <div className="messages-object-card">{body}</div>;
 }

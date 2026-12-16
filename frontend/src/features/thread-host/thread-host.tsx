@@ -37,6 +37,15 @@
  * page and the slot, `pageClassName` for the page's host), so the Workshop's
  * markup is what it was: `.dev-ws-side-body` > `#dev-topic-thread.dev-ws-side-page`
  * and the slot.
+ *
+ * ── A thread that could not be opened (14 Dec 2026) ───────────────────
+ *
+ * When the item's own read comes back with nothing, AppView says so
+ * (./read-failure.ts) and the host draws "Couldn't open this thread" in the
+ * page's place (./thread-failed.tsx), the page's host kept but hidden. Not
+ * there: it may have been removed. No answer at all: Try again, and it asks
+ * again by itself through the same open, until the thread opens and the
+ * block gives way to it.
  */
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
@@ -46,6 +55,8 @@ import { callAppView } from '../dev-board/card/fold';
 import { DetailSlot } from '../detail/detail-slot';
 import type { DetailSurface } from '../ai/detail';
 import { claimThreadHost } from './host-actions';
+import { useThreadReadFailure } from './read-failure';
+import { ThreadFailed, type ThreadFailedBack } from './thread-failed';
 
 /** The item a host holds: a request, a change, or a decision. */
 export interface ThreadRef {
@@ -80,10 +91,13 @@ export interface ThreadHostProps {
   onClose: () => void;
   /** The item's own project, when AppView may hold another (`ThreadProject`). */
   project?: ThreadProject | null;
+  /** The view's way back to its list, under a thread that could not be opened. */
+  back?: ThreadFailedBack | null;
 }
 
-export function ThreadHost({ item, surface, className, pageClassName, onClose, project }: ThreadHostProps): ReactNode {
+export function ThreadHost({ item, surface, className, pageClassName, onClose, project, back = null }: ThreadHostProps): ReactNode {
   const t = useMessages('project');
+  const failure = useThreadReadFailure(item.kind, item.id);
   // Mount the page once the host is in the document, and take it down with
   // the host (or before the next item's).
   //
@@ -99,11 +113,17 @@ export function ThreadHost({ item, surface, className, pageClassName, onClose, p
   // thread never keeps the project the previous host's thread was opened in.
   // A view whose project can change for the same item (another project's #7)
   // keys the host by it, so this effect runs again.
+  //
+  // Asking again after a failed open (`askAgain`, ./read-failure.ts) is the
+  // same open, with the same project.
+  const projectRef = useRef(project);
+  projectRef.current = project;
   useEffect(() => {
     let live = true;
     queueMicrotask(() => { if (live) void callAppView('openTopicInPanel', item.kind, item.id, project || null); });
     return () => { live = false; callAppView('closeTopicPanel', item.kind, item.id); };
   }, [item.kind, item.id]);
+  const askAgain = () => { void callAppView('openTopicInPanel', item.kind, item.id, projectRef.current || null); };
   // A plan open in this host's reader closes with the host (or before the
   // next item's page). A LAYOUT cleanup, so it runs while the slot is still
   // in the document: `_closeSpecPanel` finds the host by id, and a passive
@@ -133,7 +153,8 @@ export function ThreadHost({ item, surface, className, pageClassName, onClose, p
   useEffect(() => claimThreadHost({ close: () => closeRef.current() }), []);
   return (
     <div className={className}>
-      <div key={`${item.kind}:${item.id}`} id="dev-topic-thread" className={pageClassName} />
+      {failure ? <ThreadFailed className="thread-host-failed" failure={failure} onRetry={askAgain} back={back} /> : null}
+      <div key={`${item.kind}:${item.id}`} id="dev-topic-thread" className={pageClassName} hidden={!!failure} />
       {/* #4875, #6230: the detail column's slot. In halves the page and
           the plan share the host; where the view's room holds them side by
           side, they stand side by side. React owns it

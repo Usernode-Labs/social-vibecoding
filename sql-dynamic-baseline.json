@@ -40,7 +40,7 @@
     {
       "source": "src/db/migrate.js",
       "kind": "structural-template",
-      "fingerprint": "58eedebfa640f63a8b67",
+      "fingerprint": "6a26d5ddfd6e5d811fb3",
       "count": 1,
       "preview": "`INSERT INTO user_activities (id, user_id, season_event_id, activity_type, points, description, metadata, activity_at, challenge_id, source) VALUES (${base}, $1"
     },
@@ -106,6 +106,13 @@
       "fingerprint": "982d9e3eb996f559e633",
       "count": 2,
       "preview": "text"
+    },
+    {
+      "source": "src/framework2-creation/creator-draft.js",
+      "kind": "structural-template",
+      "fingerprint": "c475e5bbdadf90cf2e98",
+      "count": 1,
+      "preview": "`SELECT d.*, a.slug, u.username, l.frontend_hash, l.declarations_hash, l.oldest_api_version, l.spa FROM verified_first_build_drafts d JOIN apps a ON a.id=d.app_"
     },
     {
       "source": "src/framework2-platform/frontend-reader-role.js",
@@ -271,13 +278,6 @@
     {
       "source": "src/routes/apps.js",
       "kind": "structural-template",
-      "fingerprint": "44238c4405afcb5607ce",
-      "count": 1,
-      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, LEFT(manifest_snapshot->>'description', 280) AS description, LEFT(manifest_snapshot->>'charter', 600) AS ch"
-    },
-    {
-      "source": "src/routes/apps.js",
-      "kind": "structural-template",
       "fingerprint": "4848ee7c9c4a5b91ede7",
       "count": 1,
       "preview": "` SELECT ${appAccess.appListColumnList('a')}, COALESCE(msg_counts.cnt, 0) AS message_count, COALESCE(activity.total_seconds, 0) AS total_seconds, COALESCE(au.cn"
@@ -309,6 +309,13 @@
       "fingerprint": "8dc36094433f87d5b732",
       "count": 1,
       "preview": "`RELEASE SAVEPOINT ${name}`"
+    },
+    {
+      "source": "src/routes/apps.js",
+      "kind": "structural-template",
+      "fingerprint": "c28fd4dd747faa78cf4a",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter, LEFT(manifest_snapshot->>'description', 280) AS description, LEFT(manifest_snaps"
     },
     {
       "source": "src/routes/apps.js",
@@ -964,9 +971,9 @@
     {
       "source": "src/routes/topochain/admin/waitlist.js",
       "kind": "structural-template",
-      "fingerprint": "467be03234670d53569c",
+      "fingerprint": "28c3050f5da776343ff1",
       "count": 1,
-      "preview": "`SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at, w.answers, (SELECT COUNT(*)::int FROM waitlist_signups c WHERE c.invited_by = w.id) AS inv"
+      "preview": "`SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at, w.duplicate_at, w.answers, (SELECT COUNT(*)::int FROM waitlist_signups c WHERE c.invited_b"
     },
     {
       "source": "src/routes/topochain/admin/waitlist.js",
@@ -978,9 +985,9 @@
     {
       "source": "src/routes/topochain/admin/waitlist.js",
       "kind": "structural-template",
-      "fingerprint": "ad2240cde06db324e5f5",
+      "fingerprint": "ab9ae1a0fc9c04a230d3",
       "count": 1,
-      "preview": "`SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at, w.linked_user_id, w.answers, w.invited_by, (SELECT COUNT(*)::int FROM waitlist_signups c W"
+      "preview": "`SELECT w.id, w.email, w.submitted_at, w.released_at, w.confirmed_at, w.linked_user_id, w.answers, w.invited_by, w.duplicate_at, w.duplicate_note, (SELECT du.us"
     },
     {
       "source": "src/routes/topochain/ingest.js",
@@ -2091,6 +2098,13 @@
     {
       "source": "src/services/moderation.js",
       "kind": "structural-template",
+      "fingerprint": "e4a2a6803fe388f9ec1f",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name FROM apps WHERE slug = $1 ${lock ? 'FOR SHARE' : ''}`"
+    },
+    {
+      "source": "src/services/moderation.js",
+      "kind": "structural-template",
       "fingerprint": "f9f00f4fe6e3ca37acc6",
       "count": 1,
       "preview": "`UPDATE apps SET moderation_suspended_at = ${action === 'suspend_app' ? 'NOW()' : 'NULL'} WHERE id = $1 AND self_hosted IS NOT TRUE AND moderation_suspended_at "
@@ -2119,6 +2133,20 @@
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
+      "fingerprint": "7739a212a9142292815f",
+      "count": 1,
+      "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
+    },
+    {
+      "source": "src/services/notifications.js",
+      "kind": "structural-template",
+      "fingerprint": "7e0af46bf2f91ae0b754",
+      "count": 1,
+      "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
+    },
+    {
+      "source": "src/services/notifications.js",
+      "kind": "structural-template",
       "fingerprint": "8df84d5c03ed14a817a3",
       "count": 1,
       "preview": "`${HYDRATE_SELECT_SQL} WHERE n.id = ANY($1::int[]) AND ${HYDRATE_LISTED_SQL}`"
@@ -2140,23 +2168,9 @@
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "a508e7461d899477aedc",
-      "count": 1,
-      "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
-    },
-    {
-      "source": "src/services/notifications.js",
-      "kind": "structural-template",
       "fingerprint": "b83117b670d097e6e2dc",
       "count": 1,
       "preview": "`UPDATE notifications SET read_at = NOW() WHERE user_id = $1 AND ${def.scope} = $2 AND kind = ANY($3) AND read_at IS NULL`"
-    },
-    {
-      "source": "src/services/notifications.js",
-      "kind": "structural-template",
-      "fingerprint": "be4d5a33a252f2e45702",
-      "count": 1,
-      "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
     },
     {
       "source": "src/services/notifications.js",
@@ -2829,6 +2843,13 @@
       "fingerprint": "f20155d3c2a832a82323",
       "count": 1,
       "preview": "CHANGE_FACTS_SQL"
+    },
+    {
+      "source": "src/services/worker-eviction.js",
+      "kind": "structural-template",
+      "fingerprint": "2077304234882acb3e69",
+      "count": 1,
+      "preview": "`SELECT ${workedOnSql({ shots: false })} AS busy, EXISTS (SELECT 1 FROM session_workers sw WHERE sw.session_id = cs.id AND sw.unpushed_sha IS NOT NULL) AS unpus"
     },
     {
       "source": "src/services/worker-eviction.js",

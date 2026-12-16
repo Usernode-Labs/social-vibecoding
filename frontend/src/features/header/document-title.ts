@@ -6,8 +6,7 @@
  * public/js/app.js stays the writer on every other screen and asks `named()`
  * here first, so a title set while a project's page is up does not put the
  * header's stale text back. Between those calls the stores move on their own
- * (a place is picked, Back is pressed, a request's row arrives), and each
- * move runs `sync`.
+ * (a place is picked, Back is pressed), and each move runs `sync`.
  *
  * It writes only where it has a title of its own, and once more to hand the
  * tab back to the header's text when the person leaves: the signed-out pages
@@ -21,12 +20,10 @@ import { improveStore } from '../improve/improve-store.js';
 import { navStore } from '../nav/nav-store.js';
 import { livePlace, placeStore } from '../dev-board/workshop/place-store';
 import { placeName, placeTitleHandle } from '../dev-board/workshop/places';
-import { topicHeadStore } from '../dev-board/topic/topic-store';
 import { pageTitle, type TitleWords } from './document-title-model';
 
 const words: TitleWords = {
   place: (project, place) => t('shell:docTitle.place', { project, place }),
-  item: (title, project) => t('shell:docTitle.item', { title, project }),
 };
 
 /** The unread count Notifications._updateTitle puts before the title. */
@@ -47,7 +44,6 @@ function placeWords(slug: string | null): string {
 /** The title this page names itself with, or null where the header's text is it. */
 export function named(): string | null {
   const improve = improveStore.get();
-  const topic = topicHeadStore.get();
   const title = pageTitle({
     screen: navStore.get().screen || null,
     slug: improve.slug || null,
@@ -57,9 +53,6 @@ export function named(): string | null {
     boardView: improve.boardView || null,
     placeSlug: placeStore.get().slug,
     place: placeWords(improve.slug || null),
-    topicSlug: topic.slug || null,
-    topicTitle: topic.title || '',
-    topicLoading: !!topic.loading,
   }, words);
   owned = !!title;
   return title;
@@ -89,7 +82,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   improveStore.subscribe(sync);
   navStore.subscribe(sync);
   placeStore.subscribe(sync);
-  topicHeadStore.subscribe(sync);
   // The place's words and the pattern are catalog text.
   try { i18n.on('languageChanged', sync); } catch { /* the next move retitles */ }
   const host = window as unknown as { UsernodeReact?: Record<string, unknown> };

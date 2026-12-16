@@ -236,9 +236,9 @@ test('the Workshop\'s panel offers the pill its actions while open, and draws a 
   assert.match(divider, /const LIST_W_KEY = 'homeroom:ws-side-list-w';/, 'the width is kept for the next visit');
 });
 
-test('the bot column steps its header aside for a request\'s or a change\'s page, never for a decision\'s', () => {
+test('the bot column steps its header aside for a request\'s, a change\'s or (15 Dec 2026) a decision\'s page, never for a conversation', () => {
   const src = read('frontend/src/features/side-panel/side-panel.tsx');
-  assert.match(src, /const ownPill = s\.route && \/\\\/dev\\\/\(issues\|changes\|proposals\|sessions\)\\\/\\d\+\/\.test\(s\.route\) \? '' : undefined;/);
+  assert.match(src, /const ownPill = s\.route && \/\\\/dev\\\/\(issues\|changes\|proposals\|sessions\|governance\)\\\/\\d\+\/\.test\(s\.route\) \? '' : undefined;/);
   assert.match(src, /data-thread-pill=\{ownPill\}/);
   assert.match(CSS, /html:root body:has\(#ai-screen:not\(\.hidden\)\) \.side-panel\[data-thread-pill\] > \.side-panel-head \{ display: none; \}/,
     'the page draws the pill, so the column\'s own row is put away');
@@ -276,11 +276,13 @@ test('app.css: the head floats over the scroller, the panels draw no sheet, the 
   assert.match(block, /\.dev-request:has\(\.dev-thread-card\) \.dev-thread-kicker \{ display: none; \}/);
   assert.match(block, /:is\(\.dev-ws-side, #platform-side-panel \.side-panel-thread\) \.dev-thread-exits,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \.dev-thread-exits \{ display: inline-flex; \}/,
     'the discs show only in a panel, and in the bot tab\'s column');
-  // 1 Dec 2026: a decision's page keeps its sheet there, as in the bot
-  // tab's column, and its own bar's ↗ and × put the panel's bar away too.
-  assert.match(block, /html:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) \{\s+background: transparent;\s+box-shadow: none;/);
-  assert.match(block, /\.dev-ws-side:has\(\.dev-thread-card, \.dev-decision\) > \.dev-ws-side-bar \{ display: none; \}/);
-  assert.match(block, /html:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) :is\(\.dev-ws-side-body, \.dev-ws-side-page, \.dev-request-sheet\) \{ background: transparent !important; \}/);
+  // 15 Dec 2026: a decision's page is cards too (governance-head.tsx), so it
+  // keeps no sheet of its own there any more; its head card puts the panel's
+  // bar away as a request's does.
+  assert.match(block, /html:root \.dev-ws-side \{\s+background: transparent;\s+box-shadow: none;/);
+  assert.match(block, /\.dev-ws-side:has\(\.dev-thread-card\) > \.dev-ws-side-bar \{ display: none; \}/);
+  assert.match(block, /html:root \.dev-ws-side :is\(\.dev-ws-side-body, \.dev-ws-side-page, \.dev-request-sheet\) \{ background: transparent !important; \}/);
+  assert.doesNotMatch(CSS, /\.dev-decision\b/, 'no rule leaves a decision\'s page out');
 });
 
 test('app.css: the cards go under the pill and under the reply box, and no further', () => {
@@ -324,13 +326,13 @@ test("app.css: the reply box is the discussion card's foot, in all four places t
   // One rule set, asked of no window width: a phone joins them too.
   assert.doesNotMatch(block, /@media/);
   assert.doesNotMatch(CSS, /from 768px it is the card's foot/, 'the 768px-only join is gone');
-  const kinds = ':is\\(\\[data-thread-page="request"\\], \\[data-thread-page="change"\\], \\[data-thread-page="private"\\]\\):has\\(\\.dev-thread-card\\)';
+  const kinds = ':is\\(\\[data-thread-page="request"\\], \\[data-thread-page="change"\\], \\[data-thread-page="decision"\\], \\[data-thread-page="private"\\]\\):has\\(\\.dev-thread-card\\)';
   // The places: its own page, the bot tab's frame and beside the Workshop's
   // List are all #dev-topic-thread; a private thread is #ai-screen's or the
   // Workshop's chat's.
   const where = ':is\\(#dev-topic-thread, #ai-screen, #dev-ws-chat\\) \\.dev-request';
   // The card squares its lower corners and leaves its lower hairline to the foot.
-  assert.match(block, /#dev-topic-thread#dev-topic-thread \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\]\):has\(\.dev-thread-card\) #gc-thread-messages,\nhtml:root :is\(#ai-screen, #dev-ws-chat\) \.dev-request\.dev-private-thread:has\(\.dev-thread-card\) \.dev-request-scroll > \[data-thread-page-replies\] \{\n  padding-bottom: calc\(12px \+ var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);\n  border-end-start-radius: 0;\n  border-end-end-radius: 0;\n  box-shadow: inset 1px 0 0 var\(--foot-line\), inset -1px 0 0 var\(--foot-line\), inset 0 1px 0 var\(--foot-line\);\n\}/);
+  assert.match(block, /#dev-topic-thread#dev-topic-thread \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\], \[data-thread-page="decision"\]\):has\(\.dev-thread-card\) #gc-thread-messages,\nhtml:root :is\(#ai-screen, #dev-ws-chat\) \.dev-request\.dev-private-thread:has\(\.dev-thread-card\) \.dev-request-scroll > \[data-thread-page-replies\] \{\n  padding-bottom: calc\(12px \+ var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);\n  border-end-start-radius: 0;\n  border-end-end-radius: 0;\n  box-shadow: inset 1px 0 0 var\(--foot-line\), inset -1px 0 0 var\(--foot-line\), inset 0 1px 0 var\(--foot-line\);\n\}/);
   // The box (or the notice in its place) paints the rest of the same card:
   // its plane, its sides and foot, its lower corners and the card's 16px at
   // its sides; the tab bar's clearance is a margin under it. Nothing is drawn
@@ -357,7 +359,7 @@ test("app.css: the reply box is the discussion card's foot, in all four places t
   // Someone typing: the line that says so is inside the card.
   assert.match(block, /\.dev-request-sheet > \.chat-status:not\(:empty\) \{\n  margin-inline: var\(--thread-gutter, 0px\) calc\(var\(--thread-gutter, 0px\) \+ var\(--composer-end, 0px\)\);\n  background-color: var\(--foot-fill\);/);
   // A wide page's card runs down beside the timeline to its foot, a change's too.
-  assert.match(block, /@container thread-page \(min-width: 888px\) \{\n  html:root #dev-topic-thread#dev-topic-thread \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\]\):has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\) \{ grid-template-rows: auto 1fr; \}/);
+  assert.match(block, /@container thread-page \(min-width: 888px\) \{\n  html:root #dev-topic-thread#dev-topic-thread \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\], \[data-thread-page="decision"\]\):has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\) \{ grid-template-rows: auto 1fr; \}/);
   // The gutter's two places still set it, and a private thread's column.
   assert.match(CSS, /:is\(html:root \.side-panel-thread, \.dev-ws-side\) \.dev-request,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{[^}]*--thread-gutter: 12px;/);
 });
@@ -648,7 +650,7 @@ test('app.css: a pull past a thread\'s end shows more card, not the page', () =>
   const at = CSS.indexOf('THE CARD RUNS ON PAST ITS FOOT, SO A PULL SHOWS MORE CARD');
   assert.ok(at > 0);
   const block = CSS.slice(at, at + 4000).replace(/^[\s\S]*?\*\//, '');
-  const kinds = ':is\\(\\[data-thread-page="request"\\], \\[data-thread-page="change"\\], \\[data-thread-page="private"\\]\\):has\\(\\.dev-thread-card\\)';
+  const kinds = ':is\\(\\[data-thread-page="request"\\], \\[data-thread-page="change"\\], \\[data-thread-page="decision"\\], \\[data-thread-page="private"\\]\\):has\\(\\.dev-thread-card\\)';
   const sheet = `html:root :is\\(#dev-topic-thread, #ai-screen, #dev-ws-chat\\) \\.dev-request${kinds} \\.dev-request-sheet:has\\(> \\.chat-status:empty \\+ \\.messages-composer > \\.messages-composer-card\\):not\\(:has\\(> \\.messages-composer > :not\\(\\.hidden, :empty\\) ~ \\.messages-composer-card\\)\\)`;
   // Only where a finger scrolls (a pointer's scrollbar would lose its end
   // under the box), and only where the overflow can be cut without making a
@@ -691,4 +693,26 @@ test("app.css: on a phone the head's main button wraps onto its own row under th
   assert.match(CSS, /@media \(max-width: 520px\) \{\n  \.dev-status-jump \{ max-width: 34%; padding: 0 10px; \}\n\}/);
   assert.match(CSS, /@media \(max-width: 520px\) \{\n  \.dev-status-head-voted \{ max-width: 40%; \}\n\}/);
   assert.doesNotMatch(block.replace(/^[\s\S]*?@media \(max-width: 767\.98px\) \{/, ''), /@media \(min-width: 768px\)/, 'no desktop rule in the phone block');
+});
+
+// A PHONE'S HEAD PUTS ITS WORDS ON THEIR OWN ROW (14 Dec 2026, #7757).
+// Beside the list button, the tile, ⋯ and ✕ the title kept about 150px of a
+// 390px phone ("Leave Ice World by t…"), and a sliver once the phone's text
+// was larger ("Cha…", "Leav Ic…"). Under 520px the small line and the title
+// take a row of their own under the tile, before the button's break (97),
+// and the title may run to three lines. A private thread's head is left be.
+test("app.css: under 520px the head's words take their own row under the tile", () => {
+  const at = CSS.indexOf("/* A PHONE'S HEAD PUTS ITS WORDS ON THEIR OWN ROW");
+  assert.ok(at > 0, 'the narrow-head rule is in app.css');
+  const block = CSS.slice(at, CSS.indexOf('\n}\n', CSS.indexOf('@media (max-width: 520px)', at)) + 2);
+  assert.match(block, /^\/\*[^*]*\*\/\n@media \(max-width: 520px\) \{/, 'it applies to a phone only');
+  const PAGE = 'html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:not(.dev-private-thread):has(.dev-thread-card)';
+  const HEAD = `${PAGE} .dev-request-bar > .messages-thread-header`;
+  assert.ok(block.includes(`${HEAD} { flex-wrap: wrap; }`), 'the head wraps, with or without a main button');
+  assert.ok(block.includes(`${HEAD} > .dev-thread-bar-text { order: 96; flex: 0 0 100%; }`), 'the words take a whole row before the button (97, 98) and the steps (99)');
+  assert.ok(block.includes(`${HEAD} > .dev-thread-bar-tile { margin-inline-end: auto; }`), '⋯ and ✕ keep to the top row\'s end');
+  assert.ok(block.includes(`${PAGE}:not([data-thread-head-tight]) :is(#gc-thread-bar, .dev-request-bar) > .messages-thread-header :is(.messages-thread-name.dev-request-bar-title, .dev-thread-bar-title) { -webkit-line-clamp: 3; }`), 'the open head\'s title may run to three lines');
+  assert.doesNotMatch(block, /container(-type)?:/, 'no container: the ⋯ menu\'s fixed sheet must not be trapped by containment');
+  // The button's own row is #7756's, and comes after the words.
+  assert.ok(at > CSS.indexOf("/* A PHONE'S HEAD PUTS ITS MAIN BUTTON ON ITS OWN ROW"), 'it follows the button rule');
 });

@@ -26,7 +26,11 @@
 #   COMMIT_MSG, TURN_UUID, OPENROUTER_API_BASE, WORKER_JWT (build-only),
 #   AGENT_PROVIDER_SHORTLIST (read by codex-openrouter-request.js),
 #   BUILD_PROFILE (first_version: no visible_changes server, and the
-#   Homeroom read tools narrowed to get_platform_conventions, as run-cc.sh)
+#   Homeroom read tools narrowed to get_platform_conventions, as run-cc.sh),
+#   AGENT_HARNESS (codex, the default; pi or dsh where a bot configuration
+#   names one for the stage: the same turn, with the CLI started and its
+#   output put in Codex's event shapes by harness-openrouter-request.js,
+#   which alone holds the key)
 
 set -u
 
@@ -63,6 +67,22 @@ case "$MODE" in
   build|scout) ;;
   shots) die "shots turns run on Claude Code (run-cc.sh)" ;;
   *) die "unsupported MODE: $MODE" ;;
+esac
+# Which CLI runs the turn. pi and DeepSeek's harness pass every command the
+# model runs their own environment, so the key is taken out of this script's
+# exported environment before anything else runs, as run-cc.sh does for
+# Claude Code: git, the in-loop database, the commit (and any hook the agent
+# left behind) never see it, and run_harness below hands it to the request
+# wrapper alone.
+: "${AGENT_HARNESS:=codex}"
+HARNESS_TURN_KEY=""
+case "$AGENT_HARNESS" in
+  codex) ;;
+  pi|dsh)
+    HARNESS_TURN_KEY="$OPENROUTER_API_KEY"
+    unset OPENROUTER_API_KEY
+    ;;
+  *) die "unsupported AGENT_HARNESS: $AGENT_HARNESS" ;;
 esac
 # Scout must NEVER receive push authority (review #4): WORKER_JWT is
 # required for build (to push) but must be empty for scout.
@@ -112,6 +132,10 @@ if [ "$MODE" = "build" ]; then
   fi
 fi
 
+# Everything between here and the closing brace is the Codex CLI's own
+# setup: its home, its model catalog and its config.toml. pi and DeepSeek's
+# harness get theirs from harness-openrouter-request.js instead.
+write_codex_config() {
 # Codex home lives INSIDE the persistent Claude volume so session/rollout
 # state survives worker eviction. Export it so Codex reads the direct
 # OpenRouter config and persistent rollout dir.
@@ -293,6 +317,10 @@ mv -f "$CONFIG_TMP" "$CODEX_HOME/config.toml" \
 
 # Export the user's key for this process only.
 export OPENROUTER_API_KEY
+}
+if [ "$AGENT_HARNESS" = "codex" ]; then
+  write_codex_config
+fi
 
 CODEX_EXIT=0
 AGENT_THREAD_OUT="$AGENT_THREAD_ID"
@@ -321,8 +349,10 @@ TMP_STATUS=$(mktemp /home/node/.usernode/turn-codex-status-XXXX 2>/dev/null || m
 # enough later output arrives to fill it again.
 if command -v mawk >/dev/null 2>&1; then REDACT_AWK="mawk -W interactive"; else REDACT_AWK=awk; fi
 redact_codex_stream() {
+  # The key is handed to awk alone: for pi and DeepSeek's harness it is no
+  # longer in this script's environment (HARNESS_TURN_KEY above).
   # shellcheck disable=SC2086
-  $REDACT_AWK '
+  OPENROUTER_API_KEY="${HARNESS_TURN_KEY:-${OPENROUTER_API_KEY:-}}" $REDACT_AWK '
     BEGIN { secret = ENVIRON["OPENROUTER_API_KEY"]; grant = ENVIRON["HOMEROOM_MCP_TOKEN"] }
     {
       # Codex emits a structured JSON retry event immediately after this
@@ -356,6 +386,12 @@ start_codex() {
 }
 
 CODEX_REQUEST_WRAPPER="$(dirname "$0")/codex-openrouter-request.js"
+HARNESS_REQUEST_WRAPPER="$(dirname "$0")/harness-openrouter-request.js"
+# A function, so the key rides on the wrapper's own environment and on no
+# command line.
+run_harness() {
+  OPENROUTER_API_KEY="$HARNESS_TURN_KEY" node "$HARNESS_REQUEST_WRAPPER"
+}
 
 # What HEAD was when the agent started, so the commit step can tell whether
 # the agent committed its own work this turn.
@@ -403,7 +439,28 @@ restore_scout_tree() {
   SCOUT_BASE_SHA=""
 }
 
-if [ -n "$AGENT_THREAD_ID" ]; then
+if [ "$AGENT_HARNESS" != "codex" ]; then
+  if [ -n "$AGENT_THREAD_ID" ]; then
+    echo "__USERNODE_PHASE__ $AGENT_HARNESS (resume $AGENT_THREAD_ID, mode $MODE)"
+  else
+    echo "__USERNODE_PHASE__ $AGENT_HARNESS (mode $MODE)"
+  fi
+  start_codex run_harness
+  # 86 is the wrapper's own: it found no saved conversation under
+  # AGENT_THREAD_ID and started nothing, so no model call was made. The host
+  # owns attempt accounting, as for Codex below: ask it for a fresh attempt.
+  if [ -n "$AGENT_THREAD_ID" ] && [ "$CODEX_RUN_EXIT" -eq 86 ]; then
+    echo "__USERNODE_WARN__ $AGENT_HARNESS conversation missing; requesting fresh retry"
+    rm -f "$TMP_STATUS" "$TMP_JSONL" 2>/dev/null
+    restore_scout_tree
+    echo "__USERNODE_RESULT__ cc_exit=$CODEX_RUN_EXIT ahead=0 behind=0 sha= push_ok=0 mode=$MODE agent_backend=codex_openrouter agent_model=$AGENT_MODEL agent_thread_id= agent_exit=$CODEX_RUN_EXIT agent_retry_fresh=1$(usernode_memory_fields)"
+    exit "$CODEX_RUN_EXIT"
+  fi
+  # A resumed turn that failed keeps no thread id, as a failed Codex resume.
+  if [ -n "$AGENT_THREAD_ID" ] && [ "$CODEX_RUN_EXIT" -ne 0 ]; then
+    AGENT_THREAD_OUT=""
+  fi
+elif [ -n "$AGENT_THREAD_ID" ]; then
   echo "__USERNODE_PHASE__ codex (resume $AGENT_THREAD_ID, mode $MODE)"
   start_codex node "$CODEX_REQUEST_WRAPPER" exec resume --dangerously-bypass-approvals-and-sandbox "$AGENT_THREAD_ID" - --json
   if [ "$CODEX_RUN_EXIT" -ne 0 ]; then

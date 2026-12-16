@@ -53,10 +53,30 @@ test('the ten app categories are the ones that were agreed', () => {
   // #4787 adds the voter's side of a merge: a change you voted on going
   // live, its own switch beside "Votes on your proposals" because none of
   // the others describes it, on by default.
+  // #7758 adds "Alerts from the app", last: what an app's own server tells
+  // its members, on by default.
   assert.deepEqual([...prefs.APP_CATEGORY_KEYS], [
     'changes_ready', 'new_proposals', 'new_issues', 'proposal_status', 'channel_messages',
     'thread_replies', 'proposal_votes', 'voted_changes_live', 'revision_recheck', 'weekly_digest', 'app_health',
+    'app_alerts_from_app',
   ]);
+});
+
+test('#7758: an app\'s own alerts are one switch per app, on, offered to everybody', () => {
+  const def = prefs.definitionFor('app_alerts_from_app');
+  assert.equal(def.label, 'Alerts from the app');
+  assert.equal(def.defaultEnabled, true);
+  assert.deepEqual([...def.kinds], ['app_alert']);
+  assert.equal(prefs.categoryForKind('app_alert'), 'app_alerts_from_app');
+  const asUser = prefs.serializeAppCategories({}).map((c) => c.key);
+  assert.ok(asUser.includes('app_alerts_from_app'));
+  assert.equal(prefs.isKindEnabled('app_alert', { appOverrides: { app_alerts_from_app: false } }), false);
+  // Settings' roll-up words it for every app, not one.
+  const account = prefs.serializeAccountCategories({}).find((c) => c.key === 'app_alerts_from_app');
+  assert.equal(account.description, 'An app you use tells you about something happening in it, like an invite to a game.');
+  assert.equal(account.appScoped, true);
+  const dialog = prefs.serializeAppCategories({}).find((c) => c.key === 'app_alerts_from_app');
+  assert.equal(dialog.description, 'Things the app itself tells you, like an invite to a game.');
 });
 
 test('a kind belongs to exactly one category', () => {

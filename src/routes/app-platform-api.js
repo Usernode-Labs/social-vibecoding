@@ -13,16 +13,21 @@ const appAgent = require('../services/app-agent-oauth');
 const { listPublicApps } = require('../services/public-app-directory');
 const log = require('../services/logger');
 const { countedVotePredicateSql } = require('../services/pr-vote-revision');
+const appAlerts = require('../services/app-alerts');
+const notifications = require('../services/notifications');
 
-// App-facing read-only platform API. `/v1` is the stable contract; every
+// App-facing platform API. `/v1` is the stable contract; every
 // unversioned path remains an alias for apps deployed before issue #1908.
 // New breaking contracts get a new major path instead of changing these.
+// It reads, except for a member's access tokens and, since #7758, the one
+// write an app makes on its own: an alert to members of its project.
 //
 //   GET /api/app-platform/v1/apps
 //   GET /api/app-platform/v1/governance/feed
 //   GET /api/app-platform/v1/users/{lookup,search}
 //   GET /api/app-platform/v1/members
 //   GET|POST /api/app-platform/v1/access-tokens, DELETE …/access-tokens/:id
+//   POST /api/app-platform/v1/notify
 //
 // Returns the CALLING app's own recent proposal/vote/merge activity so
 // apps can render live "what's changing" strips and changelogs instead
@@ -392,6 +397,68 @@ function appPlatformApiRoutes(config) {
         if (!done) return res.status(404).json({ ok: false, code: 'not_found' });
         return res.json({ ok: true });
       } catch (err) { return tokenFail(res, appId, 'Access token revoke failed', err); }
+    });
+
+  // ── Alerts: tell members about something now (#7758) ─────────────
+  //
+  //   POST /api/app-platform/v1/notify
+  //   { to: [ids] | "members", from?, title, body?, path?, ttl? }
+  //
+  // The app's own server tells members of its project about something
+  // happening in it now (an invite to a game), on their bell and phone.
+  // services/app-alerts.js has who gets it and the limits.
+  //
+  // Production sends with the app's own token. A preview holds none: it asks
+  // with its reviewer's user token alone, and is answered as production
+  // would answer, with `staging: true`, nothing written and nobody told,
+  // and a log line. The middleware is chosen by which header came.
+  const notifyLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => `app:${req.appPlatform?.appId || 'anon'}`,
+    handler: (req, res) => {
+      log.warn('app-platform-api', 'Alerts rate-limited', { appId: req.appPlatform?.appId });
+      res.status(429).json({ ok: false, code: 'rate_limited' });
+    },
+  });
+  const notifyAuth = (req, res, next) => (req.headers['x-usernode-app-token']
+    ? auth(req, res, next)
+    : directoryAuth(req, res, next));
+  const PLATFORM_SLUG = require('../services/platform-preview-data-policy').PLATFORM_SLUG;
+
+  router.post(v1Paths('/notify'), notifyAuth, notifyLimiter,
+    require('express').json({ limit: '4kb' }),
+    async (req, res) => {
+      const { appId, appSlug, viaUserToken } = req.appPlatform;
+      // Homeroom's own project keeps its own notifications.
+      if (appSlug === PLATFORM_SLUG) {
+        return res.status(403).json({ ok: false, code: 'forbidden', message: 'Homeroom itself does not send app alerts.' });
+      }
+      const checked = appAlerts.validateAlert(req.body);
+      if (checked.error) return res.status(400).json({ ok: false, code: 'bad_request', message: checked.error });
+      const { alert } = checked;
+      try {
+        if (viaUserToken) {
+          // Who it would reach is not worked out: a reviewer who is not a
+          // member would learn who is from the answer.
+          log.info('app-platform-api', 'Alert not sent from a preview', {
+            appId, recipients: alert.to === 'members' ? 'members' : alert.to.length, title: alert.title,
+          });
+          return res.json({ ok: true, staging: true, sent: 0 });
+        }
+        const out = await appAlerts.sendAppAlert(pool, { appId, alert });
+        // The live bell, once committed (the phone is the trigger's).
+        for (const row of out.rows) notifications.hydrateAndPush(pool, row);
+        return res.json({ ok: true, sent: out.sent, skipped: out.skipped });
+      } catch (err) {
+        if (err instanceof appAlerts.AppAlertError) {
+          return res.status(err.status).json({ ok: false, code: err.code, message: err.message });
+        }
+        log.error('app-platform-api', 'Alert failed', { appId, message: err.message });
+        return res.status(500).json({ ok: false, error: 'Internal server error' });
+      }
     });
 
   router.get(v1Paths('/governance/feed'), auth, feedLimiter, async (req, res) => {

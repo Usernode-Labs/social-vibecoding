@@ -84,7 +84,10 @@ test('a live first version is built by the current configuration, its side build
   assert.deepEqual(order, ['spawn', 'build'], 'the side builds are queued before the live build starts');
   assert.equal(args.model, GLM, 'the recipe\'s build model, not the stage setting');
   assert.equal(args.specModel, OPUS, 'the recipe\'s spec model');
-  assert.equal(args.harnessOf, live.recipeHarness, 'an Anthropic model runs in Claude Code');
+  // The recipe's rule for each stage's CLI (live.harnessOfRecipe): it names
+  // none, so the model's own.
+  assert.equal(args.harnessOf(OPUS, {}, 'spec'), 'claude', 'an Anthropic model runs in Claude Code');
+  assert.equal(args.harnessOf(GLM, {}, 'build'), 'auto');
   assert.deepEqual(args.review.reviewer, VERSION.recipe.reviewer);
   assert.deepEqual(args.review.owner, { botRunId: 900 });
   assert.equal(typeof args.review.onState, 'function');
@@ -158,7 +161,8 @@ test('a first version\'s triage reads the current configuration\'s model and pac
   assert.match(triage, /if \(liveMode && requester\?\.firstVersion\) \{\n\s+const version = await botConfigs\(\)\.currentVersion\(pool\);/);
   assert.match(triage, /const t = recipeStage\(version\.recipe, 'triage', \{ fallback: model, fallbackMs: turnBudgetMs \}\);\n\s+model = t\.model;/);
   assert.match(triage, /\} else \{\n\s+const recipe = await laterRecipe\(pool\);/);
-  assert.match(triage, /triageHarness = live\.recipeHarness\(model, config\);/);
+  assert.match(triage, /triageHarness = live\.harnessOfRecipe\(version\.recipe\)\(model, config, 'triage'\);/);
+  assert.match(triage, /triageHarness = live\.harnessOfRecipe\(recipe\)\(model, config, 'triage'\);/);
   assert.match(triage, /harness: triageHarness,\n[^\n]*\n\s+\.\.\.\(triageEffort \? \{ reasoningEffort: triageEffort \} : \{\}\),/);
   assert.match(triage, /budgetMs: triageBudgetMs, owner: look\.owner/);
 });
@@ -168,12 +172,19 @@ test('recipeStage: a stage\'s model, effort and clock from a recipe, else the fa
     models: { triage: 'a/t', spec: 'a/s', build: 'a/b', followup: 'a/f' }, reviewer: null, pack: null,
     effort: { build: 'max', followup: 'low' }, clocks: { triage: 5, build: 45 },
   };
-  assert.deepEqual(bot.recipeStage(recipe, 'followup', { fallback: 'x/y', fallbackMs: 1200000 }), { model: 'a/f', effort: 'low', clockMs: 1200000 });
-  assert.deepEqual(bot.recipeStage(recipe, 'triage', { fallback: 'x/y', fallbackMs: 1200000 }), { model: 'a/t', effort: null, clockMs: 300000 });
+  assert.deepEqual(bot.recipeStage(recipe, 'followup', { fallback: 'x/y', fallbackMs: 1200000 }), { model: 'a/f', effort: 'low', clockMs: 1200000, harness: null });
+  assert.deepEqual(bot.recipeStage(recipe, 'triage', { fallback: 'x/y', fallbackMs: 1200000 }), { model: 'a/t', effort: null, clockMs: 300000, harness: null });
   const noFollowup = { ...recipe, models: { triage: 'a/t', spec: 'a/s', build: 'a/b' } };
-  assert.deepEqual(bot.recipeStage(noFollowup, 'followup', { fallback: 'x/y', fallbackMs: 9 }), { model: 'x/y', effort: 'low', clockMs: 9 },
+  assert.deepEqual(bot.recipeStage(noFollowup, 'followup', { fallback: 'x/y', fallbackMs: 9 }), { model: 'x/y', effort: 'low', clockMs: 9, harness: null },
     'a recipe that names no follow-up model leaves it to the per-stage setting');
-  assert.deepEqual(bot.recipeStage(null, 'build', { fallback: 'x/y', fallbackMs: 9 }), { model: 'x/y', effort: null, clockMs: 9 });
+  assert.deepEqual(bot.recipeStage(null, 'build', { fallback: 'x/y', fallbackMs: 9 }), { model: 'x/y', effort: null, clockMs: 9, harness: null });
+  // The CLI a recipe names for a stage; a follow-up on the build's model
+  // runs in the build's (bot-configs.js stageHarness).
+  const inPi = { ...recipe, models: { ...recipe.models, followup: 'a/b' }, harness: { build: 'pi', spec: 'claude' } };
+  assert.equal(bot.recipeStage(inPi, 'build').harness, 'pi');
+  assert.equal(bot.recipeStage(inPi, 'followup').harness, 'pi');
+  assert.equal(bot.recipeStage(inPi, 'triage').harness, null);
+  assert.equal(bot.recipeStage({ ...recipe, harness: { build: 'pi' } }, 'followup').harness, null, 'a follow-up on another model keeps the platform\'s choice');
 });
 
 test('recipeBudgets: a configuration\'s own clocks, the platform\'s repository three times them; none named is buildBudgets', () => {
@@ -199,7 +210,9 @@ test('a configuration\'s effort reaches the spec, the build and the follow-ups; 
   assert.match(botSrc, /efforts: \{ spec: botConfigs\(\)\.stageEffort\(recipe, 'spec'\), build: botConfigs\(\)\.stageEffort\(recipe, 'build'\) \},/);
   assert.match(botSrc, /const f = recipeStage\(await laterRecipe\(pool\), 'followup', \{/);
   const followup = fs.readFileSync(require.resolve('../src/services/homeroom-bot-followup'), 'utf8');
-  assert.match(followup, /harness: 'auto',\n\s+\.\.\.\(reasoningEffort \? \{ reasoningEffort \} : \{\}\),/);
+  assert.match(followup, /harness: harness \|\| 'auto',\n\s+\.\.\.\(reasoningEffort \? \{ reasoningEffort \} : \{\}\),/);
+  // The follow-ups' CLI travels the same way as their effort.
+  assert.match(botSrc, /model: f\.model, reasoningEffort: f\.effort, harness: f\.harness,/);
 });
 
 // ── A side build on the App bench lane ───────────────────────────────────

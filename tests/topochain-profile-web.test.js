@@ -748,8 +748,10 @@ test('spending profile slots did not evict a still-needed check', () => {
   // from this side too rather than only discovering it in that file.
   const appManifest = require('../src/services/app-manifest');
   const live = appManifest.read(path.join(__dirname, '..')).tests;
-  assert.ok(live.some((t) => t.path === '/?demo=1&challenges=none'),
-    'the #947 challenges-widget zero-state check must still run');
+  // (Point challenges are paused, 14 Dec 2026: Home draws no Challenges
+  // block, so the entry is the closed Get started check that says so.)
+  assert.ok(live.some((t) => t.path === '/?demo=1&started=closed'),
+    'the closed Get started check, which holds that Home has no Challenges block, must still run');
 });
 
 test('the fallback circle picks a letter, not whatever character is first', () => {

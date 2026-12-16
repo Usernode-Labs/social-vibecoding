@@ -6,7 +6,7 @@ import type { Column } from './topochain/ui.tsx';
 
 const LABELS: Record<string,string> = {
   new: 'New', in_review: 'In review', resolved: 'Resolved', dismissed: 'Dismissed',
-  app: 'App', user: 'User', app_message: 'App message', conversation_message: 'Private message', request: 'Request', change: 'Change',
+  app: 'App', user: 'User', app_message: 'App message', conversation_message: 'Private message', request: 'Request', change: 'Change', app_post: 'Post in an app',
   review: 'Start review', resolve: 'Resolve', dismiss: 'Dismiss', reopen: 'Reopen', note: 'Add internal note',
   hide_message: 'Hide message', restore_message: 'Restore message', suspend_app: 'Suspend app', restore_app: 'Restore app',
   suspend_user: 'Suspend user',
@@ -41,6 +41,9 @@ async function request(url: string, init?: RequestInit) {
 function Evidence({ value }: { value: any }) {
   return <div className="space-y-2 rounded-lg bg-zinc-100 p-3 dark:bg-zinc-900">
     {value.author ? <p>{`Author: @${value.author}`}</p> : null}
+    {typeof value.notice?.link === 'string' ? <p className="break-all">{`Link given: ${value.notice.link}`}</p> : null}
+    {value.fromApp ? <p className={AdminUI.muted}>{`Sent by the app, which Homeroom cannot check. The app’s id for the post: ${value.postId}`}</p> : null}
+    {value.postAuthor ? <p>{`Author, as the app names them: ${value.postAuthor}`}</p> : null}
     {value.location ? <p>{`Location: ${value.location}`}</p> : value.conversationId ? <p>{`Conversation #${value.conversationId}`}</p> : null}
     {value.threadType ? <p>{`${value.threadType} discussion #${value.threadRef}`}</p> : null}
     {value.username ? <p>{`User: @${value.username}`}</p> : null}
@@ -63,7 +66,16 @@ function workHref(type: string, t: any): string | null {
   if (!t?.slug || !/^[a-z0-9-]+$/i.test(t.slug)) return null;
   if (type === 'request' && Number(t.number) > 0) return `#app/${t.slug}/dev/issues/${Number(t.number)}`;
   if (type === 'change' && Number(t.id) > 0) return `#app/${t.slug}/dev/proposals/${Number(t.id)}`;
+  if (type === 'app_post') return `#app/${t.slug}`;
   return null;
+}
+// Request 6049, item 3: a report sent from the signed-out form (/report) has no
+// account behind it; its evidence says so and carries the address it left,
+// if any, which a moderator may write to.
+function reportedBy(r: any): string {
+  const notice = r?.evidence?.notice;
+  if (notice?.signedOut) return notice.email ? `From a signed-out visitor (${notice.email})` : 'From a signed-out visitor, no email given';
+  return `From @${r.reporter || 'Deleted user'}`;
 }
 function targetState(t: any) {
   if (!t) return 'Target was removed; retained evidence remains available.';
@@ -141,7 +153,9 @@ export function ModerationSection() {
     ? target?.profile_disabled_at && target?.participation_restricted_at : target?.moderation_hidden_at);
   const closingAction = closed ? (detail.case.status === 'resolved' ? 'resolve' : 'dismiss') : detail?.actionTaken ? 'resolve' : 'dismiss';
   // Request 6049: a request or a change has no restriction here; either closing is offered.
-  const isWork = detail?.case.target_type === 'request' || detail?.case.target_type === 'change';
+  // Request 7788: so is a post made inside an app, which Homeroom does not hold.
+  const isPost = detail?.case.target_type === 'app_post';
+  const isWork = detail?.case.target_type === 'request' || detail?.case.target_type === 'change' || isPost;
   const href = isWork ? workHref(detail.case.target_type, target) : null;
   const actionRows = !detail ? [] : isWork ? (closed ? [{ action: closingAction, completed: true, unavailable: '' }] : [
     { action: 'resolve', completed: false, unavailable: '' },
@@ -161,7 +175,7 @@ export function ModerationSection() {
     <ScreenHeader title="Moderation" subtitle="Private reports about apps, messages, users, requests and changes. Reports alone never impose restrictions." />
     <Toolbar>
       <label className={`min-w-[10rem] flex-1 ${AdminUI.label}`}>Status<select className={AdminUI.select} value={filters.status} onChange={e=>setFilters({...filters,status:e.target.value})}>{['new','in_review','resolved','dismissed','all'].map(k=><option key={k} value={k}>{LABELS[k] || 'All'}</option>)}</select></label>
-      <label className={`min-w-[10rem] flex-1 ${AdminUI.label}`}>Target<select className={AdminUI.select} value={filters.type} onChange={e=>setFilters({...filters,type:e.target.value})}><option value="">All targets</option>{['app','user','app_message','conversation_message','request','change'].map(k=><option key={k} value={k}>{LABELS[k]}</option>)}</select></label>
+      <label className={`min-w-[10rem] flex-1 ${AdminUI.label}`}>Target<select className={AdminUI.select} value={filters.type} onChange={e=>setFilters({...filters,type:e.target.value})}><option value="">All targets</option>{['app','user','app_message','conversation_message','request','change','app_post'].map(k=><option key={k} value={k}>{LABELS[k]}</option>)}</select></label>
       <label className={`min-w-[10rem] flex-1 ${AdminUI.label}`}>Reason<select className={AdminUI.select} value={filters.reason} onChange={e=>setFilters({...filters,reason:e.target.value})}><option value="">All reasons</option>{REASONS.map(k=><option key={k} value={k}>{k.replace(/_/g,' ')}</option>)}</select></label>
       <label className={`min-w-[10rem] flex-1 ${AdminUI.label}`}>Reported since<input className={AdminUI.input} type="date" value={filters.since} onChange={e=>setFilters({...filters,since:e.target.value})}/></label>
     </Toolbar>
@@ -179,10 +193,10 @@ export function ModerationSection() {
       {!selected ? <p className={AdminUI.muted}>Select a report to review its evidence and history.</p> : !detail ? <p className={AdminUI.loading}>Loading case…</p> : <div className="space-y-4">
         <h3 className={`${AdminUI.cardTitle} break-words`}>{detail.case.target_label}</h3>
         <p className={AdminUI.muted}>{`${LABELS[detail.case.status]} · ${targetState(detail.target)}`}</p>
-        {isWork ? <p className={AdminUI.muted}>{href ? <a className={AdminUI.btn.link} href={href} data-moderation-target-link="">{`Open the ${detail.case.target_type}`}</a> : null}{` To act on it, close the request or withdraw the change on its page, then resolve this case.`}</p> : null}
-        <p className={AdminUI.muted}>{`Target owner: ${detail.case.target_username ? '@'+detail.case.target_username : 'Deleted user'}`}</p>
+        {isWork ? <p className={AdminUI.muted}>{href ? <a className={AdminUI.btn.link} href={href} data-moderation-target-link="">{isPost ? 'Open the app' : `Open the ${detail.case.target_type}`}</a> : null}{isPost ? ' Homeroom cannot hide a post inside an app. Ask the project to remove it, or report the app itself to suspend it, then resolve this case.' : ' To act on it, close the request or withdraw the change on its page, then resolve this case.'}</p> : null}
+        {isPost ? null : <p className={AdminUI.muted}>{`Target owner: ${detail.case.target_username ? '@'+detail.case.target_username : 'Deleted user'}`}</p>}
         {detail.case.preserve_evidence ? <p className="flex flex-wrap items-center gap-2" data-preserve-evidence=""><span className={AdminUI.badge.warn}>Evidence preserved</span><span className={AdminUI.muted}>Kept past the 180-day retention period until a full administrator releases it.</span></p> : null}
-        {detail.reports.map((r:any)=><section key={r.id} className="space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800"><strong>Report #{r.id} · {r.reason.replace(/_/g,' ')}</strong><p className={AdminUI.muted}>From @{r.reporter || 'Deleted user'} · {new Date(r.created_at).toLocaleString()}</p><p className="whitespace-pre-wrap break-words">{r.detail}</p>{r.evidence ? <Evidence value={r.evidence}/> : <p className={AdminUI.muted}>Evidence retention period ended.</p>}{detail.files.filter((f:any)=>f.report_id===r.id).map((f:any)=><a key={f.id} className={AdminUI.btn.link} href={`/api/admin/moderation/${selected}/files/${f.id}`} download>{f.filename}</a>)}</section>)}
+        {detail.reports.map((r:any)=><section key={r.id} className="space-y-2 border-t border-zinc-200 pt-3 dark:border-zinc-800"><strong>Report #{r.id} · {r.reason.replace(/_/g,' ')}</strong><p className={AdminUI.muted}>{reportedBy(r)} · {new Date(r.created_at).toLocaleString()}</p><p className="whitespace-pre-wrap break-words">{r.detail}</p>{r.evidence ? <Evidence value={r.evidence}/> : <p className={AdminUI.muted}>Evidence retention period ended.</p>}{detail.files.filter((f:any)=>f.report_id===r.id).map((f:any)=><a key={f.id} className={AdminUI.btn.link} href={`/api/admin/moderation/${selected}/files/${f.id}`} download>{f.filename}</a>)}</section>)}
         {detail.reportsNext ? <button className={AdminUI.btn.outlineSm} disabled={busy} onClick={()=>void loadMore('reports')}>Older reports</button> : null}
         <section aria-label="Moderation actions" className="space-y-3">
           {canWrite && detail.canWrite && (!closed || detail.case.preserve_evidence) ? <label className={`block ${AdminUI.label}`}>Reason<textarea className={AdminUI.textarea} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label> : null}

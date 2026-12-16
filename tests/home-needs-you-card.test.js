@@ -29,7 +29,9 @@ test('Home no longer shows the Recent activity row, its card or its words', () =
   assert.doesNotMatch(island, /NeedsYouCard|needs-you-card/, 'the component is no longer imported or drawn');
   assert.doesNotMatch(island, /home-aside/, 'the aside that held the row is gone');
   assert.doesNotMatch(island, /whenPlatformViewer/, 'the member-only gate went with the card');
-  assert.match(island, /<div id="home-row" className="home-row">\s*<ChallengesSection \/>\s*<\/div>/, 'the row holds only Challenges');
+  // (Get started joined Challenges in the row since; the card did not come back.)
+  // (And Challenges is not drawn while point challenges are paused.)
+  assert.match(island, /<div id="home-row" className="home-row">\s*<StartedSection \/>\s*\{CHALLENGES_PAUSED \? null : <ChallengesSection \/>\}\s*<\/div>/, 'the row holds Get started and Challenges, and nothing else');
 
   // The CSS that drew the row, its cards, its placeholders and its aside is
   // gone. The generic card, poster and row parts it shared stay.
@@ -134,7 +136,7 @@ test('each challenge is a card of its own, and the row around them draws none', 
     reward: '500 pts', state: 'new', stateLabel: 'Not started', fill: null, counted: false, earned: null, ...over,
   });
   const view = {
-    key: 'challenges', title: 'Challenges', mode: 'next', heading: 'Next challenges', seeAll: true, note: null,
+    key: 'challenges', title: 'Challenges', mode: 'next', heading: 'Challenges', seeAll: true, note: null,
     rows: [
       row({ id: '11', goal: 'Use apps for 10 minutes', reward: '1,000 pts', state: 'progress', stateLabel: '1/10 Minutes this week', fill: 0.1, counted: true }),
       row({ id: '12', goal: 'Invite someone to Homeroom' }),
@@ -194,7 +196,7 @@ test('a title\'s plain words have their own span, and a project\'s name is one s
   assert.match(css, /@media \(max-width: 639\.98px\) \{[^@]*html:root #app-list \.app-card-title \{ font-size: var\(--wip-title-size-phone\);/);
 });
 
-test('A project\'s hub folds Invite and Make it public into its hero, and keeps Needs you in For you\'s row', () => {
+test('A project\'s hub folds Invite and Make it public into its banner, and keeps Needs you in For you\'s row', () => {
   const card = read('frontend/src/features/dev-board/workshop/community-card.tsx');
   const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   const hub = read('frontend/src/features/dev-board/workshop/hub-cards.tsx');
@@ -203,20 +205,21 @@ test('A project\'s hub folds Invite and Make it public into its hero, and keeps 
   assert.doesNotMatch(card, /function ShareItCard\(|function InviteHeroCard\(/, 'no Share it card and no invite card under the hero');
   assert.match(card, /<WipHeroPublic slug=\{slug\} name=\{displayName\} data=\{data\} \/>/);
   assert.match(card, /function WipHeroPublic\([^)]*\): ReactNode \{\s*if \(data\.audience !== 'solo' \|\| !data\.can_manage \|\| data\.audience_change\) return null;\s*return <MakePublic /, 'Make it public is offered to exactly whom Share it offers it');
-  // Invite is a full-size button in the action row, right after Open app, for
-  // a member, and opens the same pane. The drawn arrow and the small pill on
-  // the line about who is here are gone: the arrow was left pointing at
-  // nothing once the pill wrapped (the visual audit's item 32).
-  assert.match(card, /\{appButton\}\s*\{\/\*[\s\S]*?\*\/\}\s*\{editorButton\}\s*\{\/\*[\s\S]*?\*\/\}\s*\{member \? \(\s*<Button[\s\S]{0,160}data-ws-community-invite=""\s+title=\{t\('project:communityCard\.invite\.title'\)\}\s+onClick=\{openInviteLinks\}\s*>\s*<UserPlusIcon aria-hidden="true" \/>\s*\{t\('project:communityCard\.invite\.button'\)\}/);
+  // Invite is a member's, and opens the same pane. Round 2 (15 Dec 2026):
+  // the banner's main button where there is no app to open, and the first
+  // row of its ⋯ where Open is. The drawn arrow and the small pill on the
+  // line about who is here are gone: the arrow was left pointing at nothing
+  // once the pill wrapped (the visual audit's item 32).
+  assert.match(card, /const inviteButton = member && !offersApp \? \(\s*<Button[\s\S]{0,200}className=\{CARD_MAIN_BTN\}\s+data-ws-community-invite=""\s+title=\{t\('project:communityCard\.invite\.title'\)\}\s+onClick=\{openInviteLinks\}\s*>\s*<UserPlusIcon className="h-\[18px\] w-\[18px\]" aria-hidden="true" \/>\s*\{t\('project:communityCard\.invite\.button'\)\}/);
+  assert.match(card, /\{joinButton\}\s*\{appButton\}\s*\{inviteButton\}\s*<WipHeroPublic slug=\{slug\} name=\{displayName\} data=\{data\} \/>\s*\{menuFor\(acts\)\}/);
   assert.equal(card.slice(card.indexOf('function HeroIdentity('), card.indexOf('export async function proposeAudience(')).includes('data-ws-community-invite'), false, 'nothing to invite with on the line about who is here');
   assert.doesNotMatch(card, /wip-hub-meta-invite|wip-hub-meta-arrow|SwooshArrowIcon/);
   assert.equal(card.split('data-ws-community-invite=""').length - 1, 1, 'one Invite on the page');
-  // The hero's scenery is for show.
-  assert.match(card, /<span className="wip-hero-wash" data-scene=\{platform \? 'home' : String\(communityScene\(slug\)\)\} aria-hidden="true" \/>\s*<span className="wip-hero-art" aria-hidden="true">/);
-  // A project's preview beside the hero where there is one.
-  assert.match(card, /const previewBeside = !platform && !!data\.cover\?\.illustration_url;/);
-  // Pointing at that picture plays the project's loop over it, as a featured card on Home does.
-  assert.match(card, /\{data\.cover\?\.preview_url \? <CardPreview src=\{data\.cover\.preview_url\} \/> : null\}/);
+  // Round 2: the old hero's scenery (a brand picture fading into the card)
+  // and the preview card beside it are gone. The banner stands on the sky
+  // and holds the project's picture itself, where there is an app to open.
+  assert.doesNotMatch(card, /wip-hero-wash|wip-hero-art|previewBeside|communityScene|<CardPreview/);
+  assert.match(card, /const picture = offersApp\s*\? <ProjectPreview app=\{cardApp\} cover=\{data\.cover\} onOpen=\{openTheApp\} \/>\s*: null;/);
   // Needs you stays in the row with nothing waiting, shaped as its neighbours.
   assert.doesNotMatch(hub, /if \(alone && !claims/);
   assert.match(hub, /className="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none=""/);

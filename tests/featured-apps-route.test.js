@@ -369,15 +369,25 @@ test('PUT refuses the self-hosted platform row', async () => {
   }
 });
 
-test('PUT enforces the 12-app cap', async () => {
+test('PUT enforces the 14-app cap: fourteen are saved, fifteen are refused before any SQL', async () => {
   reset();
   currentUser = FULL_ADMIN;
+  const ready = { ...appsBySlug.alpha };
+  for (let i = 0; i < 15; i += 1) appsBySlug[`app-${i}`] = { ...ready, id: 100 + i };
   const server = await startServer();
   try {
-    const slugs = Array.from({ length: 13 }, (_, i) => `app-${i}`);
+    // The signed-out landing draws fourteen as a larger row of three, then rows of four, four and three.
+    const fourteen = Array.from({ length: 14 }, (_, i) => `app-${i}`);
+    const ok = await put(server, { slugs: fourteen });
+    assert.equal(ok.status, 200);
+    assert.deepEqual(ok.body.slugs, fourteen);
+    assert.equal(queries.filter((q) => /INSERT INTO featured_apps/.test(q.sql)).length, 14);
+
+    queries = [];
+    const slugs = Array.from({ length: 15 }, (_, i) => `app-${i}`);
     const res = await put(server, { slugs });
     assert.equal(res.status, 400);
-    assert.match(res.body.error, /At most 12 featured apps/);
+    assert.match(res.body.error, /At most 14 featured apps/);
     assert.equal(queries.filter((q) => /featured_apps/.test(q.sql)).length, 0);
   } finally {
     server.close();

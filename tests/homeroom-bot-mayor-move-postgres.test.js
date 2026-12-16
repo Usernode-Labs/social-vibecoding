@@ -297,7 +297,7 @@ test('#4239: moving a request about Homeroom itself to Homeroom\'s own board', {
     assert.equal(vote.created_by, ada.id);
     assert.equal(vote.payload.issueNumber, 7);
     assert.match(vote.payload.reason, /^Moved to Homeroom's own board as request #902 \(https:\/\/app\.test\/#app\/usernode-2d5619\/dev\/issues\/902\): it is about the Homeroom platform itself, not Ear trainer\.$/);
-    assert.ok(systemMessages.some((m) => m.thread?.type === 'issue' && m.thread.ref === 7 && /proposed closing issue #7/.test(m.content)));
+    assert.ok(systemMessages.some((m) => m.thread?.type === 'issue' && m.thread.ref === 7 && /proposed closing request #7/.test(m.content)));
     const outcome = (await read(offered)).metadata.homeroomBot.outcome;
     assert.match(outcome.text, /The original on Ear trainer stays open until its group votes on closing it, because others wrote in its discussion\.$/);
   });

@@ -262,6 +262,10 @@ const STAGING_SEEDS = Object.freeze([
   // #6990's shots: a request with an open vote to close it, so the Votes
   // card that now shows a saved vote at once has a state to show.
   stagingSeed('seedStagingCloseVote', async (pool, config) => { await seedStagingCloseVote(pool); }),
+  // 15 Dec 2026's shots: an open vote to close a request stored in the older
+  // words ("Close issue #9161: …"), which every list now names from its data.
+  // Obviously fake, staging only.
+  stagingSeed('seedStagingOldWordsCloseVote', async (pool, config) => { await seedStagingOldWordsCloseVote(pool); }),
   // 1 Dec 2026's shots: a request closed by vote while a change started for
   // it was still open, which goes on in its own thread. Obviously fake,
   // staging only.
@@ -270,6 +274,10 @@ const STAGING_SEEDS = Object.freeze([
   // failed, so its "Checks failing · N" tag can be opened. Obviously fake,
   // staging only.
   stagingSeed('seedStagingFailingChecksCard', async (pool, config) => { return seedStagingFailingChecksCard(pool, config); }),
+  // The shots of a "What you'd see" picture whose card sentence was cut into
+  // two lines: a change on the Homeroom project's board that carries one, so
+  // its page shows the sentence drawn. Obviously fake, staging only.
+  stagingSeed('seedStagingSeenSentenceCard', async (pool, config) => { return seedStagingSeenSentenceCard(pool, config); }),
   // Never-built changes archived by themselves: one of the capture member's
   // own changes, archived by the system because nothing was ever built on it
   // and it was quiet for 30 days, so Done and its page show the line.
@@ -560,6 +568,8 @@ const STAGING_SEEDS = Object.freeze([
   // #5877: the bot's "Ready to try" row about a project, for the bell's
   // leading tile. Needs the capture member (seedCaptureAdminUser).
   stagingSeed('seedStagingBotProjectNotification', async (pool, config) => { await seedStagingBotProjectNotification(pool); }),
+  // #7758: an app's own alert in the fixture member's bell.
+  stagingSeed('seedStagingAppAlert', async (pool, config) => { await seedStagingAppAlert(pool); }),
   // #6371: the one weekly digest row in the bell, which opens This week.
   // Needs the capture member (seedCaptureUser).
   stagingSeed('seedStagingWeeklyDigestRow', async (pool, config) => { await seedStagingWeeklyDigestRow(pool); }),
@@ -749,6 +759,8 @@ const STAGING_SEEDS = Object.freeze([
   // The hub's Discussion (26 Nov 2026): two fake private projects with
   // posts to draw, one of them folded into "Earlier discussion".
   stagingSeed('seedStagingDiscussion', async (pool, config) => { await seedStagingDiscussion(pool); }),
+  // #7788: one reported post inside that project's app, for the Moderation queue.
+  stagingSeed('seedStagingAppPostReport', async (pool, config) => { await seedStagingAppPostReport(pool); }),
   // #7230's shots: the hub's faces, Top contributors and Discussion authors
   // show profile pictures. The Book Club has people active this week but no
   // contributions, so its Top contributors card would be missing; two
@@ -782,6 +794,11 @@ const STAGING_SEEDS = Object.freeze([
   // holds old threads the member fixture has already seen, so its Show more
   // folds early at them. Obviously fake, idempotent, staging only.
   stagingSeed('seedStagingQuietList', async (pool, config) => { await seedStagingQuietList(pool); }),
+  // #7797's shots: a plan card whose answer buttons are worded in the chat's
+  // language, stored whole because staging has no model to offer one; it
+  // runs after every seed it reads (the capture user, the bot, the demo
+  // app). Obviously fake, idempotent, staging only.
+  stagingSeed('seedStagingPlanCardInChatLanguage', async (pool, config) => { await seedStagingPlanCardInChatLanguage(pool); }),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
 ]);
@@ -2869,6 +2886,90 @@ async function seedStagingCloseVote(pool) {
   } finally { tx.release(); }
 }
 
+// 15 Dec 2026's shots (a vote to close a request is named from its data,
+// whatever words its stored title was filed in): a fresh staging copy has no
+// open vote whose stored title is in the older words, so before and after
+// both read "Close request". This seeds one small project of its own,
+// obviously fake: anyone may take part in it, the shots' member fixture
+// (usernode-capture) has joined it and filed its one request, and a fake
+// person's open vote to close that request is stored as
+// `Close issue #9161: "…"`, its payload naming the request's number and
+// title as every such vote's does. The member owes that vote in a thread of
+// their own, so it is in their Needs you on All workshop threads and on the
+// project's Workshop. Nothing here is a signal the code reads to decide
+// anything. Idempotent by slug, request number and the vote's target;
+// strictly a no-op outside staging.
+async function seedStagingOldWordsCloseVote(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query(
+      "SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) { await tx.query('ROLLBACK'); return; }
+    const author = (await tx.query(
+      `INSERT INTO users (username, password, has_platform_access)
+       VALUES ('staging-demo-old-words-voter', 'staging-demo-not-a-login', TRUE)
+       ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username
+       RETURNING id`)).rows[0];
+    // A repository address, obviously fake, as seedStagingCloseVote's
+    // project has: the request's own page resolves its project by it.
+    await tx.query(
+      `INSERT INTO apps (name, slug, repo_url, status, created_by, view_visibility, collab_visibility)
+       SELECT 'Staging demo: a vote in older words', 'staging-demo-old-words-vote',
+              'https://github.com/staging-demo/staging-demo-old-words-vote', 'running', $1, 'public', 'public'
+        WHERE NOT EXISTS (SELECT 1 FROM apps WHERE slug = 'staging-demo-old-words-vote')`,
+      [author.id]);
+    const app = (await tx.query(
+      "SELECT id, community_id FROM apps WHERE slug = 'staging-demo-old-words-vote'")).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return; }
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+    }
+    const number = 9161;
+    const title = 'Staging demo: a request whose vote to close was filed in older words';
+    await tx.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake. A vote to close this request is open, stored in the words votes were filed in before 15 Dec 2026.', $4, NOW() - INTERVAL '3 days', NOW() - INTERVAL '2 days'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [app.id, number, title, member.id],
+    );
+    const thread = (await tx.query(
+      `INSERT INTO threads (app_id, number)
+       SELECT $1, $2
+        WHERE NOT EXISTS (SELECT 1 FROM threads WHERE app_id = $1 AND number = $2)
+       RETURNING id`,
+      [app.id, number],
+    )).rows[0];
+    if (thread) {
+      await tx.query(
+        'UPDATE requests SET thread_id = $1 WHERE app_id = $2 AND number = $3 AND thread_id IS NULL',
+        [thread.id, app.id, number],
+      );
+    }
+    await tx.query(
+      `INSERT INTO issues (app_id, title, description, kind, payload, created_by, status, thread_id, created_at)
+       SELECT $1, $2, 'Staging demo: obviously fake.', 'close_issue', $3::jsonb, $4, 'open', t.id, NOW() - INTERVAL '1 day'
+         FROM threads t
+        WHERE t.app_id = $1 AND t.number = $5
+          AND NOT EXISTS (
+            SELECT 1 FROM issues i
+             WHERE i.app_id = $1 AND i.kind = 'close_issue' AND i.payload->>'issueNumber' = $5::text)`,
+      [app.id, `Close issue #${number}: "${title}"`, JSON.stringify({
+        issueNumber: number,
+        issueTitle: title,
+        reason: 'Staging demo: the search page already covers this.',
+      }), author.id, number],
+    );
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging old-words close-vote seeding failed', { message: err.message });
+  } finally { tx.release(); }
+}
+
 // 11 Dec 2026's shots (the thread list's Show more folds early at old, seen
 // threads): a fresh staging copy has no list whose threads the shots' member
 // fixture (usernode-capture) has seen and nobody has touched for a week. This
@@ -3071,6 +3172,70 @@ async function seedStagingFailingChecksCard(pool, config) {
   } catch (err) {
     await tx.query('ROLLBACK').catch(() => {});
     log.warn('db', 'Staging failing-checks card seed failed', { message: err.message });
+    return seedSkipped(`failed: ${err.message}`);
+  } finally { tx.release(); }
+  return undefined;
+}
+
+// A change whose "What you'd see" picture shows a project's card sentence
+// its author cut into two lines to fit 60 characters a line, the second
+// finishing the first's sentence. Before, the page drew each line as its own
+// paragraph (one sentence as three ragged rows on a phone); after, the two
+// read as one sentence that wraps in its box. The record is the shape every
+// build reads (two `lines`), so both copies draw it. A change on the Homeroom
+// project's board by a fake person, with the shots' member fixture
+// (usernode-capture) as a member; nothing here is a signal the code reads to
+// decide anything. Idempotent by branch; strictly a no-op outside staging.
+const SEEN_SENTENCE_DIAGRAM = Object.freeze({
+  version: 1, kind: 'seen', where: 'A sample project’s card sentence', look: 'notice',
+  before: { title: 'Staging demo cookbook', lines: ['A sample cookbook for a pretend kitchen.'] },
+  after: {
+    title: 'Staging demo cookbook',
+    lines: ['A sample cookbook with a pretend cook for your free time,', 'intended effort and the ingredients you already have.'],
+  },
+});
+
+async function seedStagingSeenSentenceCard(pool, config) {
+  if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    const app = (await tx.query(
+      'SELECT id, community_id FROM apps WHERE slug = $1 LIMIT 1', [config.selfAppSlug])).rows[0];
+    if (!member || !app) {
+      await tx.query('ROLLBACK');
+      return seedSkipped(!member ? 'no user usernode-capture' : 'no project');
+    }
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+    }
+    const author = (await tx.query(
+      `INSERT INTO users (username, password, has_platform_access)
+       VALUES ('staging-demo-card-author', 'staging-demo-not-a-login', TRUE)
+       ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username
+       RETURNING id`)).rows[0];
+    await tx.query(
+      `INSERT INTO chat_sessions (app_id, user_id, branch_name, session_title, pr_number, pr_title,
+                                  linked_issues, status, shared_at, promoted_at, check_state,
+                                  integration_merges_clean, pr_summary_md, pr_diagram, pr_diagram_source,
+                                  created_at)
+       SELECT $1, $2, 'staging-fixture/seen-sentence-card',
+              'Staging demo: a longer card sentence for a sample cookbook',
+              9173, 'Staging demo: a longer card sentence for a sample cookbook',
+              ARRAY[]::int[], 'promoted', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day',
+              'passing', TRUE,
+              'Obviously fake: a sample project gets a longer card sentence. Nothing on screen changes here, so its picture shows the sentence before and after.',
+              $3::jsonb, 'author', NOW() - INTERVAL '2 days'
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions
+                           WHERE app_id = $1 AND branch_name = 'staging-fixture/seen-sentence-card')`,
+      [app.id, author.id, JSON.stringify(SEEN_SENTENCE_DIAGRAM)]);
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK').catch(() => {});
+    log.warn('db', 'Staging seen-sentence card seed failed', { message: err.message });
     return seedSkipped(`failed: ${err.message}`);
   } finally { tx.release(); }
   return undefined;
@@ -7174,6 +7339,136 @@ async function seedStagingPlanOnThreadProject(pool) {
   }
 }
 
+// #7797's shots: a plan card's answer buttons in the language of the chat
+// (the bot was written to in French) rather than the screen's. A fresh
+// staging copy has no model to offer a plan, and main's card ignores the
+// labels, so the card is stored whole with its French words on `labels`: the
+// after copy words them in French, the before copy draws its own English.
+// One open private thread for the shots' member fixture (usernode-capture)
+// in their chat with Homeroom bot. Obviously fake, idempotent through the
+// root message's key and the private thread's unique root, a no-op outside
+// staging, and nothing here is a signal the bot reads.
+const STAGING_PLAN_CARD_KEY = 'staging-demo-plan-card-in-chat-language';
+const STAGING_PLAN_CARD_TITLE = 'Staging demo : une fiche par candidat';
+const STAGING_PLAN_CARD_LABELS = Object.freeze({
+  language: 'fr',
+  build: 'Construire',
+  change: 'Modifier quelque chose',
+  post: 'Juste le publier',
+  editor: 'Y travailler d\'abord dans l\'éditeur',
+  joinBuild: 'Rejoindre et construire',
+  joinPost: 'Rejoindre et juste publier',
+  notNow: 'Pas maintenant',
+});
+
+async function seedStagingPlanCardInChatLanguage(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const people = await tx.query(
+      "SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')",
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    const app = (await tx.query(
+      "SELECT id, slug, name FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
+    if (!member || !bot || member.id === bot.id || !app) {
+      await tx.query('ROLLBACK');
+      return seedSkipped('no user usernode-capture or Homeroom bot, or no project staging-demo-recipe-box');
+    }
+    const low = Math.min(member.id, bot.id);
+    const high = Math.max(member.id, bot.id);
+    const found = await tx.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [low, high],
+    );
+    let conversationId = found.rows[0]?.conversation_id;
+    if (!conversationId) {
+      conversationId = (await tx.query(
+        'INSERT INTO conversations (kind, created_by) VALUES (\'direct\', $1) RETURNING id',
+        [member.id],
+      )).rows[0].id;
+      await tx.query(
+        `INSERT INTO conversation_direct_pairs (conversation_id, user_low_id, user_high_id)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [conversationId, low, high],
+      );
+    }
+    await tx.query(
+      `INSERT INTO conversation_members (conversation_id, user_id, role, status)
+       VALUES ($1, $2, 'member', 'member'), ($1, $3, 'member', 'member')
+       ON CONFLICT (conversation_id, user_id) DO UPDATE SET status = 'member'`,
+      [conversationId, member.id, bot.id],
+    );
+    let rootId = (await tx.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, member.id, STAGING_PLAN_CARD_KEY],
+    )).rows[0]?.id;
+    if (!rootId) {
+      rootId = (await tx.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, created_at)
+         VALUES ($1, $2, 'Staging demo : une fiche par candidat, ouverte depuis l''accueil.', $3, NOW() - INTERVAL '12 minutes')
+         RETURNING id`,
+        [conversationId, member.id, STAGING_PLAN_CARD_KEY],
+      )).rows[0].id;
+      const name = app.name || app.slug;
+      const title = STAGING_PLAN_CARD_TITLE;
+      const card = (await tx.query(
+        `INSERT INTO bot_cards (place, user_id, conversation_id, app_id, kind, title, details, status, created_at, expires_at)
+         VALUES ('dm', $1, $2, $3, 'file_request', $4, $5, 'open', NOW() - INTERVAL '11 minutes', NOW() + INTERVAL '14 days')
+         RETURNING id`,
+        [member.id, conversationId, app.id, title,
+          'Staging demo : une fiche par candidat, avec ses idées rangées par thème.'],
+      )).rows[0];
+      const content = [
+        'Voici le plan pour la fiche candidat. Tape sur Construire pour que je la construise.',
+        '',
+        `**${name}** · new request: ${title}`,
+        '',
+        'Staging demo : une fiche par candidat, avec ses idées rangées par thème.',
+      ].join('\n');
+      const message = (await tx.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, NOW() - INTERVAL '11 minutes') RETURNING id`,
+        [conversationId, bot.id, content, rootId, JSON.stringify({
+          homeroomBot: {
+            kind: 'confirm', appSlug: app.slug, appName: name, actionId: Number(card.id),
+            question: `Build this on ${name}?`, answers: ['Build it', 'Just post it'],
+            actions: [
+              { id: 'yes', label: 'Build it', style: 'primary', type: 'server' },
+              { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
+            ],
+            status: 'open', mirrors: false,
+            planOffer: {
+              title,
+              steps: [
+                'Taper sur un candidat de l\'accueil ouvre sa fiche',
+                'La fiche montre son nom, son thème principal et une phrase de présentation',
+                'Ses idées sont listées thème par thème, en mots simples',
+              ],
+              editor: true,
+              labels: STAGING_PLAN_CARD_LABELS,
+            },
+          },
+        })],
+      )).rows[0];
+      await tx.query('UPDATE bot_cards SET message_id = $2 WHERE id = $1', [card.id, message.id]);
+    }
+    await tx.query(
+      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, title, title_source,
+                                    created_at, updated_at)
+       VALUES ($1, $2, $3, $4, 'ask', 'open', $5, 'person', NOW() - INTERVAL '12 minutes', NOW() - INTERVAL '11 minutes')
+       ON CONFLICT (root_message_id) DO NOTHING`,
+      [member.id, conversationId, rootId, app.id, STAGING_PLAN_CARD_TITLE],
+    );
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging plan card in the chat\'s language seeding failed', { message: err.message });
+  } finally { tx.release(); }
+}
+
 // #6581 (11 Nov 2026): a failure note with new words, or one somebody has
 // replied under, stays as it was posted and the new note goes below it. A
 // staging copy runs no build, so this seeds the after state for the shots:
@@ -10278,6 +10573,38 @@ async function seedStagingModerationCase(pool) {
     log.info('db', 'Staging moderation case seeded');
   } catch (err) {
     log.warn('db', 'Staging moderation case seeding failed', { message: err.message });
+  }
+}
+
+// #7788: a post made inside an app, as usernode.reportContent files one, so
+// the Moderation queue has a case of that kind to open: a post in the
+// Discussion seed's Book Club, reported by the moderation seed's fake
+// reporter. Idempotent by the case's own key; a strict no-op outside staging.
+async function seedStagingAppPostReport(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const post = (await pool.query(
+      `INSERT INTO moderation_app_posts (app_id, post_ref)
+       SELECT id, 'staging-demo-post-1' FROM apps WHERE slug = 'staging-demo-discussion'
+       ON CONFLICT (app_id, post_ref) DO UPDATE SET post_ref = EXCLUDED.post_ref
+       RETURNING id`)).rows[0];
+    if (!post) return seedSkipped('no staging-demo-discussion');
+    const added = (await pool.query(
+      `INSERT INTO moderation_cases (target_type, target_id, target_label, status)
+       VALUES ('app_post', $1, 'Post in Staging demo: Book Club', 'new')
+       ON CONFLICT (target_type, target_id) DO NOTHING RETURNING id, cycle`, [post.id])).rows[0];
+    if (added) {
+      await pool.query(
+        `INSERT INTO moderation_reports (case_id, cycle, reporter_user_id, reason, detail, evidence)
+         VALUES ($1, $2, 900321, 'spam', 'Staging fixture: a fake report of a post inside an app.', $3)`,
+        [added.id, added.cycle, JSON.stringify({
+          fromApp: true, location: 'Staging demo: Book Club', slug: 'staging-demo-discussion',
+          postId: 'staging-demo-post-1', postAuthor: 'staging-demo-bookseller',
+          content: 'Staging demo: cheap books, click here, click here, click here.',
+        })]);
+    }
+  } catch (err) {
+    log.warn('db', 'Staging app post report seeding failed', { message: err.message });
   }
 }
 
@@ -13691,6 +14018,37 @@ async function seedStagingVoteCardChat(pool) {
   } catch (err) {
     log.warn('db', 'Staging vote-card chat seeding failed', { message: err.message });
   }
+}
+
+// #7758: an app's own alert ('app_alert', services/app-alerts.js) in the
+// shots' member fixture's bell, so a fresh copy shows the row an app sends.
+// On "Staging demo notes" (seedStagingBotProjectNotification makes it, with
+// usernode-capture in it), from its fixture maker, in obviously fake words.
+// Display data only: nothing reads it to decide anything. Idempotent through
+// an existence check on its words; a no-op outside staging.
+async function seedStagingAppAlert(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const member = (await pool.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+  if (!member) return seedSkipped('no user usernode-capture');
+  const app = (await pool.query('SELECT id FROM apps WHERE id = 900112')).rows[0];
+  if (!app) return seedSkipped('no Staging demo notes app');
+  const title = 'Staging sample: an invite to a race';
+  const { rows: had } = await pool.query(
+    `SELECT 1 FROM app_alerts aa JOIN notifications n ON n.id = aa.notification_id
+      WHERE n.user_id = $1 AND aa.app_id = $2 AND aa.title = $3 LIMIT 1`,
+    [member.id, app.id, title]
+  );
+  if (had.length) return;
+  const { rows: [row] } = await pool.query(
+    `INSERT INTO notifications (user_id, app_id, source_user_id, kind)
+     VALUES ($1, $2, 900112, 'app_alert') RETURNING id`,
+    [member.id, app.id]
+  );
+  await pool.query(
+    `INSERT INTO app_alerts (notification_id, app_id, title, body, path, expires_at)
+     VALUES ($1, $2, $3, 'Tap to join (sample data)', '/?invite=sample', NOW() + INTERVAL '10 minutes')`,
+    [row.id, app.id, title]
+  );
 }
 
 // #5877's shots: the Homeroom bot's "Ready to try" row about one project,
@@ -20951,6 +21309,16 @@ async function seedStagingTopochain(pool, config) {
       [USERS.bpPending]
     );
 
+    // 900508: a signup marked as a duplicate, for the Duplicates filter.
+    await pool.query(
+      `INSERT INTO waitlist_signups
+         (id, email, submitted_at, confirmed_at, invited_by, duplicate_at, duplicate_note)
+       VALUES (900508, 'staging-demo-topochain-waitlist-1b@example.invalid',
+               NOW() - INTERVAL '29 days', NOW() - INTERVAL '29 days', 900500,
+               NOW() - INTERVAL '2 days', 'Staging demo: the same person as waitlist-1.')
+       ON CONFLICT (id) DO NOTHING`
+    );
+
     // ON CONFLICT DO NOTHING above means an edit to a seeded `answers`
     // literal only lands on a database that has never seen the row. Three
     // fixtures are re-asserted here so a staging DB seeded before this
@@ -21217,7 +21585,15 @@ async function seedStagingTopochain(pool, config) {
             '2026-11-11T13:05:00.000Z', 900500, DEFAULT),
            (${base + 17}, $1, $2, 'COMMUNITY', 100, 'Block production is on',
             '{"timestamp_precision": "day", "measure": "BLOCK_PRODUCTION_ON", "fixture": "activity-times"}'::jsonb,
-            '2026-11-11T12:00:00.000Z', 900500, DEFAULT)
+            '2026-11-11T12:00:00.000Z', 900500, DEFAULT),
+           -- base+18: an unmarked credit saved at exactly midnight UTC by a
+           -- writer the boot's backfill does not know ('challenge_scorer'), so
+           -- it stays unmarked across boots. The read rule draws its date
+           -- alone; this is the row the change's before/after shots point at.
+           (${base + 18}, $1, $2, 'COMMUNITY', 100, 'Joined a community (staging demo).',
+            '{"measure": "COMMUNITY_JOINED", "fixture": "activity-times"}'::jsonb,
+            date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
+            900500, 'challenge_scorer')
          ON CONFLICT (id) DO NOTHING`,
         [viewerId, EVENT_REGULAR_ID]
       );
@@ -22743,6 +23119,9 @@ async function seedStagingInviteLinkJoined(pool) {
 // meant to be called from anywhere else in the app.
 module.exports = {
   backfillWorkflowKeptFacts,
+  // The cut card sentence its shots show (tests/diagram.test.js).
+  SEEN_SENTENCE_DIAGRAM,
+  seedStagingSeenSentenceCard,
   STAGING_SEEDS,
   runStagingSeeds,
   // #7172: the boot's record of seeds that wrote nothing, as its test seam.
@@ -22764,6 +23143,8 @@ module.exports = {
   seedStagingVoteRowThreads,
   seedStagingThreadLive,
   seedStagingPlanOnThreadProject,
+  // #7797: the plan card whose answer buttons are worded in the chat's language.
+  seedStagingPlanCardInChatLanguage,
   migrateAppDbsToPerRole,
   markChangesWithoutWorkState,
   seedStagingTranslations,

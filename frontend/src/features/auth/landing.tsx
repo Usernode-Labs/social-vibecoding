@@ -868,6 +868,7 @@ export function intentTitle(intent: GuestIntent, t: Translate, waitlist: boolean
     case 'ask': return waitlist ? t('auth:guest.sheet.waitlistAsk') : t('auth:guest.sheet.ask');
     case 'chat': return waitlist ? t('auth:guest.sheet.waitlistChat', { project }) : t('auth:guest.sheet.chat', { project });
     case 'heart': return waitlist ? t('auth:guest.sheet.waitlistHeart', { project }) : t('auth:guest.sheet.heart', { project });
+    case 'template': return waitlist ? t('auth:guest.sheet.waitlistTemplate', { project }) : t('auth:guest.sheet.template', { project });
     default: return t('auth:guest.sheet.use', { project });
   }
 }
@@ -2252,7 +2253,7 @@ export function LandingScreen() {
               {t('auth:landing.offline.title')}
             </h2>
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-              {t('auth:landing.offline.body')}
+              {accountsWait ? t('auth:landing.offline.body') : t('auth:landing.offline.bodyOpen')}
             </p>
             <button
               type="button"
@@ -2404,13 +2405,13 @@ export function LandingScreen() {
           */}
           <div className={hiddenLast(pitchHidden, 'px-4 flex grow flex-col text-center')}>
             <p className="mt-5 text-[13px] font-semibold uppercase tracking-[0.8px] text-zinc-500 dark:text-zinc-400">
-              {t('auth:landing.pitch.eyebrow')}
+              {accountsWait ? t('auth:landing.pitch.eyebrow') : t('auth:landing.pitch.eyebrowOpen')}
             </p>
             <h1 className="mt-2.5 text-[30px] leading-[34px] md:text-[34px] md:leading-[38px] xl:text-[38px] xl:leading-[42px] font-extrabold text-balance">
               {t('auth:landing.pitch.headline')}
             </h1>
             <p className="mt-2.5 text-[16px] leading-[22px] text-zinc-500 dark:text-zinc-400 text-pretty">
-              {t('auth:landing.pitch.body')}
+              {accountsWait ? t('auth:landing.pitch.body') : t('auth:landing.pitch.bodyOpen')}
             </p>
             {/*
                 THE WAY OUT TO THE LONG VERSION. One sentence is the right
@@ -2543,11 +2544,27 @@ export function LandingScreen() {
                     target={waitlistUrl ? '_blank' : undefined}
                     rel={waitlistUrl ? 'noopener' : undefined}
                     data-offline-disabled=""
-                    className={hiddenLast(!waitlistUrl, PRIMARY_PILL)}
+                    className={hiddenLast(!waitlistUrl || !accountsWait, PRIMARY_PILL)}
                     onClick={onLeaveCta}
                   >
                     {t('auth:landing.joinWaitlist')}
                   </a>
+                  {/*
+                      With the waitlist switched off (Admin › Waitlist,
+                      guest-data newAccountsWait) there is nothing to join:
+                      the pill above hides and this one makes an account
+                      here, as the top bar's Sign up does. Hidden in the
+                      prerender, where the options have not arrived.
+                  */}
+                  <button
+                    type="button"
+                    data-landing-pitch-sign-up=""
+                    data-offline-disabled=""
+                    className={hiddenLast(accountsWait, PRIMARY_PILL)}
+                    onClick={() => { noteSignUpFrom('header_sign_up'); setSheet('start'); }}
+                  >
+                    {t('auth:landing.signUp')}
+                  </button>
                   <a href="#login" className={SECONDARY_PILL} onClick={onLeaveCta}>
                     {t('auth:landing.signIn')}
                   </a>

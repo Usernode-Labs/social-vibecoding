@@ -76,6 +76,10 @@ const MAX_OUTCOME_SCAN_BYTES = 64 * 1024;
 const SAFE_ID = /^[a-zA-Z0-9._:-]{1,160}$/;
 const SAFE_PROVIDER = /^[a-zA-Z0-9 ._:/()-]{1,80}$/;
 const SAFE_ERROR_TYPE = /^[a-z0-9_.-]{1,64}$/i;
+// A model id as OpenRouter names the one that answered (`z-ai/glm-5.3`,
+// `anthropic/claude-sonnet-5`, a `:variant` or dated id), in the shape the
+// platform's ledger keeps (agent-turn.js routedModelsOf).
+const SAFE_MODEL = /^[\w./:@+-]{1,160}$/;
 
 function safeId(value) {
   return typeof value === 'string' && SAFE_ID.test(value) ? value : null;
@@ -83,6 +87,10 @@ function safeId(value) {
 
 function safeProvider(value) {
   return typeof value === 'string' && SAFE_PROVIDER.test(value) ? value : null;
+}
+
+function safeModel(value) {
+  return typeof value === 'string' && SAFE_MODEL.test(value) ? value : null;
 }
 
 // One error envelope, Anthropic's ({ type: 'error', error: { type, message } })
@@ -125,6 +133,19 @@ function usageFields(usage) {
 
 // Both reports of one reply, the larger of each count: they are running
 // totals, so the closing one is never smaller.
+// What OpenRouter says it billed for a reply (`usage.cost`, in dollars), as
+// its closing message_delta or a whole JSON reply reports it; the platform
+// already reads the same field off its own Messages proxy
+// (services/anthropic-stream.js). Kept apart from the token counts: the
+// ledger prices a turn from those at the requested model's catalog price,
+// and this is recorded beside that estimate, never over it. A number in no
+// sane range is dropped. No request is made for it.
+const MAX_BILLED_COST_USD = 1000;
+function billedCost(usage) {
+  const value = usage && typeof usage === 'object' ? usage.cost : null;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_BILLED_COST_USD ? value : null;
+}
+
 function mergeUsage(a, b) {
   if (!a) return b || null;
   if (!b) return a;
@@ -133,16 +154,19 @@ function mergeUsage(a, b) {
   return out;
 }
 
-// What a reply body says about itself: its message (generation) id and the
-// provider OpenRouter routed it to, from a JSON reply or the first event of
-// a stream, its token counts, and an error envelope wherever one appears.
+// What a reply body says about itself: its message (generation) id, the
+// provider OpenRouter routed it to and the model that answered (`model`, as
+// OpenRouter names it: until Dec 2026 nothing read it, so every turn's
+// routed_model stayed null), from a JSON reply or the first event of a
+// stream, its token counts, and an error envelope wherever one appears.
 // Fields only.
 function replyFields(parsed, redact) {
   if (!parsed || typeof parsed !== 'object') return {};
   if (parsed.type === 'error' || (parsed.error && typeof parsed.error === 'object')) return errorFields(parsed, redact);
   if (parsed.type === 'message_delta') {
     const usage = usageFields(parsed.usage);
-    return usage ? { usage } : {};
+    const billed = billedCost(parsed.usage);
+    return { ...(usage ? { usage } : {}), ...(billed != null ? { billedCostUsd: billed } : {}) };
   }
   const message = parsed.type === 'message_start' ? parsed.message : parsed;
   const out = {};
@@ -150,8 +174,14 @@ function replyFields(parsed, redact) {
   if (id) out.generationId = id;
   const provider = safeProvider(message?.provider ?? parsed.provider);
   if (provider) out.providerName = provider;
+  const model = safeModel(message?.model);
+  if (model) out.routedModel = model;
   const usage = usageFields(message?.usage);
   if (usage) out.usage = usage;
+  // A stream says what it billed only on its closing message_delta, above:
+  // a figure on its first event would be a running one.
+  const billed = parsed.type === 'message_start' ? null : billedCost(message?.usage);
+  if (billed != null) out.billedCostUsd = billed;
   return out;
 }
 
@@ -615,6 +645,14 @@ const PROVIDER_PREFERENCES = Object.freeze({
 // rate-limited in bursts and recalled 2 of 3; DeepInfra's base slug includes
 // its slow flex tier (40-80 tokens/s).
 //
+// DeepSeek V4.1 Flash 1214 (14 Dec 2026) names the same two. With no list,
+// bench run 346 had OpenRouter send most of its calls to Relace's 4-bit
+// endpoint and the rest to Cloudflare, while 1017 ran on InferenceNet at
+// 8-bit: the run compared hosts and precision as much as the two models.
+// Both hosts listed 1214 at 8-bit later that day. Neither is probed for
+// 1214 yet (thinking kept across a tool call, the effort levels, tokens a
+// second); the list is here so the two snapshots meet on the same hosts.
+//
 // The shortlist can never leave a request with no host: it is not sent with
 // a request that brings routing of its own (`only`, `order`, `ignore`,
 // `sort` or `require_parameters`, whose filter it could intersect to nothing,
@@ -632,6 +670,10 @@ const PROVIDER_ROUTING_BY_MODEL = Object.freeze({
     sort: 'throughput',
   }),
   'deepseek/deepseek-v4.1-flash-1017': Object.freeze({
+    only: Object.freeze(['parasail', 'inference-net']),
+    sort: 'throughput',
+  }),
+  'deepseek/deepseek-v4.1-flash-1214': Object.freeze({
     only: Object.freeze(['parasail', 'inference-net']),
     sort: 'throughput',
   }),

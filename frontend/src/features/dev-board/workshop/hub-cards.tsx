@@ -97,6 +97,7 @@ import { openBotTab } from '../../ai/door';
 import { openFirstVersion } from '../../ai/where';
 import type { DevWorkshopView, ListRow as BoardRow } from '../card/model';
 import { isNeedsSeen, needsRowKey, useNeedsSeen } from '../../workshop/needs-seen';
+import { useWorkshopPreview } from '../../staging/preview-observation';
 import { reloadCommunity, type CommunityPayload, type HubFirstVersion } from './community-card';
 import { channelPlace, liveTopics, placeName, type PlaceKey } from './places';
 import { useHubDismissed, type HubCard } from './hub-dismissed';
@@ -141,10 +142,18 @@ export function firstVersionLine(fv: HubFirstVersion): BuildLineState {
  */
 export type FirstVersionAction = 'review' | 'answer' | 'see' | 'try' | 'open' | 'retry';
 
+export function testingPreview(fv?: HubFirstVersion | null) {
+  const p = fv?.preview;
+  return fv?.mine && fv.line === 'testing' && !fv.ready && !fv.waits_on && !fv.stopped
+    && p && p.sessionId === fv.preview_session && p.sessionId > 0 && p.release > 0
+    && /^[a-f0-9]{40}$/.test(p.sha) ? p : null;
+}
+
 export function firstVersionAction(fv: HubFirstVersion): FirstVersionAction | null {
   const line = firstVersionLine(fv);
   if (line === 'live') return 'open';
   if (line === 'stopped') return fv.mine ? 'retry' : null;
+  if (testingPreview(fv)) return 'try';
   if (fv.ready) return fv.session_id ? 'try' : null;
   if (fv.waits_on === 'plan') return 'review';
   if (fv.waits_on === 'question') return 'answer';
@@ -212,26 +221,71 @@ export function FirstVersionCard({ slug, data, emoji = null, onSeePlan }: {
   const fv = data?.first_version || null;
   const ref = useRef<HTMLElement | null>(null);
   const building = !!fv && fv.line !== 'live';
+  const preview = testingPreview(fv);
+  const session = fv?.mine && !fv.ready ? fv.preview_session : undefined;
+  const testing = !!session && fv?.line === 'testing';
   useEffect(() => {
     if (!building || !slug) return undefined;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') return;
-      if (!ref.current || !ref.current.getClientRects().length) return;
-      void reloadCommunity(slug);
-    }, FIRST_VERSION_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [building, slug]);
+    if (!session) {
+      const timer = window.setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        if (!ref.current || !ref.current.getClientRects().length) return;
+        void reloadCommunity(slug);
+      }, FIRST_VERSION_POLL_MS);
+      return () => window.clearInterval(timer);
+    }
+    // Checks can finish inside a normal 15 s poll. Listen for this build
+    // only and use a short burst as a fallback for missed notifications.
+    let busy = false;
+    let again = false;
+    let disposed = false;
+    let timer: number;
+    let remaining = testing ? 10 : 0;
+    const refresh = async () => {
+      if (disposed || document.visibilityState !== 'visible' || !ref.current?.getClientRects().length) return;
+      if (busy) { again = true; return; }
+      busy = true;
+      try {
+        await reloadCommunity(slug, true);
+      } finally {
+        busy = false;
+        if (again) { again = false; void refresh(); }
+      }
+    };
+    const changed = (event: Event) => {
+      if (Number((event as CustomEvent).detail) === session) void refresh();
+    };
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        void refresh();
+        schedule();
+      }, remaining-- > 0 ? 3000 : FIRST_VERSION_POLL_MS);
+    };
+    schedule();
+    window.addEventListener('first-version-preview-change', changed);
+    document.addEventListener('visibilitychange', refresh);
+    if (testing) void refresh();
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('first-version-preview-change', changed);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [building, slug, session, testing]);
   // While the first-session tour runs (../../first-session/tour-running.ts),
   // no Review the plan here, only the build line saying the bot is on it.
   const touring = useTourRunning();
   const look = useFirstLook(slug, hubShowsFirstLook(fv));
+  const observed = useWorkshopPreview(preview && !touring ? {
+    sessionId: preview.sessionId, observationSha: preview.sha, hubRelease: preview.release,
+  } : null, !!look);
   const t = useMessages('project');
   const now = useNow();
   // Once it is live the card has nothing left to say: the app is the
   // hero's Open app (phone review #53), and the hero names the project.
   if (!fv || firstVersionLine(fv) === 'live') return null;
   const asked = firstVersionAction(fv);
-  const held = touring && asked === 'review';
+  const held = touring && (asked === 'review' || !!preview);
   const line: BuildLineState = held ? 'working' : firstVersionLine(fv);
   const action = held ? null : asked;
   // Run five: the stage by its own name while it is built, as the App tab
@@ -247,6 +301,10 @@ export function FirstVersionCard({ slug, data, emoji = null, onSeePlan }: {
       // The project's first-version thread, where its plan and its
       // questions are (14 Nov 2026: there is no Main Chat for them).
       void openFirstVersion(slug);
+    } else if (action === 'try' && preview) {
+      (window as any).AppView?.ensureStaging?.(preview.sessionId, null, null, {
+        app: { slug, self_hosted: false }, hubPreview: preview,
+      });
     } else if (action === 'try' && fv.session_id) {
       (window as any).AppView?.tryFirstVersion?.(slug, fv.session_id);
     } else if (action === 'retry') {
@@ -258,7 +316,7 @@ export function FirstVersionCard({ slug, data, emoji = null, onSeePlan }: {
   };
   const button = action && action !== 'see';
   // Try again keeps the line that says it stopped.
-  const lineShown = !button || action === 'retry';
+  const lineShown = !!preview || !button || action === 'retry';
   // The first look is the maker's alone, held back while the tour runs:
   // its own last card is this picture.
   if (look && !touring) {
@@ -277,6 +335,7 @@ export function FirstVersionCard({ slug, data, emoji = null, onSeePlan }: {
             variant="pillAccent"
             size="pill"
             ink="solid"
+            ref={observed}
             data-ws-first-version-action={action}
             onClick={press}
           >
@@ -320,6 +379,7 @@ export function FirstVersionCard({ slug, data, emoji = null, onSeePlan }: {
           variant="pillAccent"
           size="pill"
           ink="solid"
+          ref={observed}
           data-ws-first-version-action={action}
           onClick={press}
         >

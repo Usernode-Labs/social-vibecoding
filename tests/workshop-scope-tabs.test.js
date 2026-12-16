@@ -307,9 +307,10 @@ test('#852: a project page leads with its tabs, and All items with its way back 
   // reads when it saves the list's offset on the way out.
   // 9 Dec 2026: the Workshop place is drawn as All items, its list.
   assert.match(page('workshop'), /^<div class="dev-ws" data-ws-tab="all" data-ws-slug="notes-ab12"[^>]*><div class="dev-ws-tabs dev-ws-band dev-ws-placebar" data-ws-band="" data-place-bar="all">/);
-  // #4486: its pinned head is one row with the view switch and the search,
-  // under the place bar (#4417), with no way back of its own.
-  assert.match(page('all'), /^<div class="dev-ws" data-ws-tab="all" data-ws-slug="notes-ab12"[^>]*><div class="dev-ws-tabs dev-ws-band dev-ws-placebar" data-ws-band="" data-place-bar="all">[\s\S]*?<\/h2><\/div><\/div><div class="dev-ws-tabbody"><section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-viewbar" data-ws-viewbar="">/);
+  // #4486: its pinned head is one row with the tools and the search, under
+  // the place bar (#4417), with no way back of its own. (14 Dec 2026: the
+  // Board/List switch went with the board, so the tools start the row.)
+  assert.match(page('all'), /^<div class="dev-ws" data-ws-tab="all" data-ws-slug="notes-ab12"[^>]*><div class="dev-ws-tabs dev-ws-band dev-ws-placebar" data-ws-band="" data-place-bar="all">[\s\S]*?<\/h2><\/div><\/div><div class="dev-ws-tabbody"><section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div id="dev-actions"/);
   const ws = read(WORKSHOP_PATH);
   assert.doesNotMatch(ws, /AppWorkshopScope|useScopeInline|scopeFitsInline|data-ws-scope-inline|SCOPE_INLINE_/);
   const css = read('public/css/app.css');
@@ -348,11 +349,13 @@ test('#2768, #3295, #852: on the app\'s Workshop the header\'s name opens Your c
     /const onWorkshop = inApp && tab === 'dev' && subTab === 'forum' && viewMode === 'workshop';/);
   // NO WIDTH IN IT. Until #3295 this was `onWorkshop && phone`, and a desktop
   // kept the name alone in the bar beside a chip in the page.
-  // #3602: a card opened from it switches community too.
-  assert.match(header, /const onCard = inApp && tab === 'dev' && subTab === 'topic';/);
+  // #3602: a card opened from it switched community too, on its own page;
+  // that page's sub-view went in stage 7 of one thread host, and a card
+  // opens beside the Workshop, which is onWorkshop already.
+  assert.doesNotMatch(header, /onCard|subTab === 'topic'/);
   // D (18 Oct 2026): from 1024px the sidebar lists the communities, so the
   // name is a name there (`communityName`); below it, the switcher.
-  assert.match(header, /const communityPage = onWorkshop \|\| onCard;/);
+  assert.match(header, /const communityPage = onWorkshop;/);
   assert.match(header, /const appSwitch = communityPage && !sidebarRows;/);
   assert.match(header, /const communityName = communityPage && sidebarRows;/);
   assert.match(header, /const showTile = inApp;/);
@@ -370,14 +373,12 @@ test('#2768, #3295, #852: on the app\'s Workshop the header\'s name opens Your c
   assert.doesNotMatch(kanban, /header-app-switch/);
   assert.match(kanban, /<span id="header-app-tile"[^>]*>[\s\S]*?<\/span><\/span><span class="min-w-0 flex items-baseline gap-1\.5"><span id="header-title-name" class="min-w-0 truncate">Recipe Box<\/span>/);
 
-  // #3602: a card (an issue, a proposal, a decision) opened from the
-  // Workshop keeps the switcher, whichever layout it was opened from.
-  for (const viewMode of ['workshop', 'kanban']) {
-    const card = renderHeader({ subTab: 'topic', viewMode });
-    assert.match(card, /<button id="header-app-switch" type="button"[^>]*aria-label="Recipe Box, switch community"><span id="header-app-tile"/);
-  }
-  // The general chat and an owner session still have no switcher.
-  for (const subTab of ['chat', 'sessions']) {
+  // #3602: a card opened from the Workshop kept the switcher on its own
+  // page. A card opens beside the Workshop's list now (one thread host,
+  // stages 6 and 7), on the Workshop's own route, which keeps it above. No
+  // other Dev sub-view has a switcher: the general chat, an owner session,
+  // and the retired topic sub-view.
+  for (const subTab of ['chat', 'sessions', 'topic']) {
     assert.doesNotMatch(renderHeader({ subTab }), /header-app-switch/);
   }
 

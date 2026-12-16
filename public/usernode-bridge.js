@@ -6533,6 +6533,79 @@
   })();
   /* __USERNODE_STORAGE_END__ */
 
+  // Reporting a post (#7788) — additive within v1.
+  //
+  // usernode.reportContent({ id, text, author }) opens Homeroom's own report
+  // form over the app, for one post somebody made inside it. `id` is the
+  // app's own id for the post and is required; `text` is the post's words
+  // and `author` the name the app shows on it. The person picks a reason
+  // there and Homeroom's moderators get the report.
+  //
+  // Resolves { opened: true } once the form is up. It never says whether a
+  // report was sent, or by whom: an app must not be able to tell the person
+  // it is about. Rejects with err.code: `invalid_content` (no id),
+  // `sign_in_required`, `busy` (a form is already open) or
+  // `unavailable_here` (a preview, or no Homeroom around the app). An app
+  // served outside Homeroom hides its Report button.
+  /* __USERNODE_REPORT_BEGIN__ */
+  (function () {
+    var _REP_TIMEOUT_MS = 15000;
+    var _repPending = {};
+
+    function reportError(message, code) {
+      var err = new Error(message);
+      err.code = code;
+      return err;
+    }
+
+    window.addEventListener("message", function (e) {
+      if (e.source !== window.parent) return;
+      var data = e.data;
+      if (!data || data.__usernode_report !== "response" || !data.id) return;
+      var entry = _repPending[data.id];
+      if (!entry) return;
+      delete _repPending[data.id];
+      clearTimeout(entry.timer);
+      if (data.error) entry.reject(reportError(data.error, data.code || "unavailable_here"));
+      else entry.resolve({ opened: true });
+    });
+
+    if (typeof window.usernode.reportContent !== "function") {
+      window.usernode.reportContent = function reportContent(content) {
+        content = content || {};
+        var postId = String(content.id == null ? "" : content.id).trim();
+        if (!postId || postId.length > 200) {
+          return Promise.reject(reportError(
+            "reportContent expects the post's id (at most 200 characters).", "invalid_content"));
+        }
+        if (window === window.parent) {
+          return Promise.reject(reportError(
+            "Reporting a post needs Homeroom around the app.", "unavailable_here"));
+        }
+        return new Promise(function (resolve, reject) {
+          var id = "report-" + String(Date.now()) + "-" +
+            Math.random().toString(16).slice(2);
+          _repPending[id] = {
+            resolve: resolve,
+            reject: reject,
+            timer: setTimeout(function () {
+              delete _repPending[id];
+              reject(reportError("Homeroom did not answer.", "unavailable_here"));
+            }, _REP_TIMEOUT_MS),
+          };
+          window.parent.postMessage({
+            __usernode_report: "open",
+            id: id,
+            postId: postId,
+            text: String(content.text == null ? "" : content.text).slice(0, 4000),
+            author: String(content.author == null ? "" : content.author).slice(0, 100),
+          }, "*");
+        });
+      };
+    }
+  })();
+  /* __USERNODE_REPORT_END__ */
+
   // User directory (#1195) — additive within v1.
   //
   // usernode.lookupUser(handle) answers "does this Usernode handle
@@ -8078,6 +8151,179 @@
     });
   })();
   /* __USERNODE_UPDATE_READY_END__ */
+
+  // #7753: a new sign-in token, handed to the running document. The shell
+  // mints a fresh token for the app every 45 minutes (they last an hour).
+  // It used to hand it over by navigating the frame to an address with the
+  // new `?token=`, which is a full reload: a game in progress went back to
+  // its first screen. Now the shell posts the token here, and the document
+  // is left alone:
+  //   1. Only from the shell (`window.parent`), only to a document that was
+  //      opened WITH a token (`?token=` in its address), and only a token
+  //      for the same person and the same app (`id` and `aud` claims, read
+  //      without verifying: the app's server still verifies every request,
+  //      so this can only replace a token with one the shell minted for the
+  //      same identity). Anything else is ignored, and the shell, hearing
+  //      no answer, reloads the frame as it always did.
+  //   2. The address's `?token=` is replaced (history.replaceState: no
+  //      reload), where apps read it.
+  //   3. An app that read the token once at start keeps sending the old
+  //      one. So a request to the app's own origin (fetch, XMLHttpRequest,
+  //      WebSocket) that carries a token this document was given before, in
+  //      the `x-usernode-token` header or a `token` query parameter, carries
+  //      the newest one instead. Nothing else about a request is touched,
+  //      and no other origin ever sees it.
+  //   4. `usernode:token-changed` fires on the window, for an app that
+  //      keeps the token somewhere else.
+  //   5. The shell is told it was taken (`{ __usernode_token: "renewed" }`,
+  //      with no token in it).
+  /* __USERNODE_TOKEN_RENEW_BEGIN__ */
+  (function () {
+    if (window === window.parent) return;
+    var TOKEN_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+    var MAX_TOKEN = 8192;
+    var MAX_OLD = 8;
+    var HEADER = "x-usernode-token";
+    var current = "";
+    var old = [];
+
+    function inAddress() {
+      try { return new URLSearchParams(location.search).get("token") || ""; } catch (_) { return ""; }
+    }
+    function claims(token) {
+      try {
+        var payload = String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        while (payload.length % 4) payload += "=";
+        var c = JSON.parse(atob(payload));
+        return c && typeof c === "object" ? c : null;
+      } catch (_) { return null; }
+    }
+    function samePerson(a, b) {
+      var x = claims(a);
+      var y = claims(b);
+      if (!x || !y || x.id == null || !x.aud) return false;
+      return String(x.id) === String(y.id) && JSON.stringify(x.aud) === JSON.stringify(y.aud);
+    }
+    function stale(token) {
+      return !!token && !!current && token !== current && old.indexOf(token) !== -1;
+    }
+    // A url on this document's own origin (http(s), or ws(s) on the same
+    // host), with a stale `token` parameter swapped. Anything else as given.
+    function fixUrl(raw) {
+      if (!old.length || raw == null) return raw;
+      try {
+        var u = new URL(String(raw), location.href);
+        var own = u.origin === location.origin
+          || ((u.protocol === "ws:" || u.protocol === "wss:") && u.host === location.host);
+        if (!own || !stale(u.searchParams.get("token"))) return raw;
+        u.searchParams.set("token", current);
+        return u.toString();
+      } catch (_) { return raw; }
+    }
+    function ownOrigin(raw) {
+      try { return new URL(String(raw), location.href).origin === location.origin; } catch (_) { return false; }
+    }
+
+    if (typeof window.fetch === "function") {
+      var plainFetch = window.fetch;
+      window.fetch = function (input, init) {
+        if (!old.length) return plainFetch.apply(this, arguments);
+        var args = arguments;
+        try {
+          var isRequest = input && typeof input === "object" && "url" in input;
+          var url = isRequest ? input.url : input;
+          if (ownOrigin(url)) {
+            var next = {};
+            var changed = false;
+            if (init) for (var k in init) next[k] = init[k];
+            var given = init && init.headers != null ? init.headers
+              : (isRequest && input.headers) || undefined;
+            if (typeof Headers === "function" && given != null) {
+              var headers = new Headers(given);
+              if (stale(headers.get(HEADER))) {
+                headers.set(HEADER, current);
+                next.headers = headers;
+                changed = true;
+              }
+            }
+            var fixed = fixUrl(url);
+            var target = input;
+            if (fixed !== url) {
+              target = isRequest && typeof Request === "function" ? new Request(fixed, input) : fixed;
+              changed = true;
+            }
+            if (changed) args = [target, next];
+          }
+        } catch (_) { args = arguments; }
+        return plainFetch.apply(this, args);
+      };
+    }
+    if (typeof window.XMLHttpRequest === "function" && window.XMLHttpRequest.prototype) {
+      var xproto = window.XMLHttpRequest.prototype;
+      var xopen = xproto.open;
+      var xset = xproto.setRequestHeader;
+      xproto.open = function (method, url) {
+        var args = arguments;
+        try {
+          this.__unOwnOrigin = ownOrigin(url);
+          if (old.length && this.__unOwnOrigin) {
+            var fixed = fixUrl(url);
+            if (fixed !== url) {
+              args = Array.prototype.slice.call(arguments);
+              args[1] = fixed;
+            }
+          }
+        } catch (_) { args = arguments; }
+        return xopen.apply(this, args);
+      };
+      xproto.setRequestHeader = function (name, value) {
+        try {
+          if (this.__unOwnOrigin && String(name).toLowerCase() === HEADER && stale(String(value))) {
+            return xset.call(this, name, current);
+          }
+        } catch (_) { /* untouched */ }
+        return xset.apply(this, arguments);
+      };
+    }
+    if (typeof window.WebSocket === "function") {
+      var PlainSocket = window.WebSocket;
+      var Socket = function WebSocket(url, protocols) {
+        var target = fixUrl(url);
+        return arguments.length > 1 ? new PlainSocket(target, protocols) : new PlainSocket(target);
+      };
+      Socket.prototype = PlainSocket.prototype;
+      ["CONNECTING", "OPEN", "CLOSING", "CLOSED"].forEach(function (k) {
+        try { Object.defineProperty(Socket, k, { value: PlainSocket[k] }); } catch (_) { /* read-only */ }
+      });
+      try { window.WebSocket = Socket; } catch (_) { /* not replaceable: sockets keep the old token */ }
+    }
+
+    window.addEventListener("message", function (e) {
+      if (e.source !== window.parent) return;
+      var data = e.data;
+      if (!data || data.__usernode_token !== "renew") return;
+      var token = typeof data.token === "string" ? data.token : "";
+      if (!token || token.length > MAX_TOKEN || !TOKEN_RE.test(token)) return;
+      var held = inAddress();
+      if (!held) return;
+      if (token !== held) {
+        if (!samePerson(held, token)) return;
+        try {
+          var u = new URL(String(location.href));
+          u.searchParams.set("token", token);
+          history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+        } catch (_) { return; }
+        if (inAddress() !== token) return;
+        if (old.indexOf(held) === -1) old.unshift(held);
+        if (current && current !== held && old.indexOf(current) === -1) old.unshift(current);
+        old = old.filter(function (t) { return t !== token; }).slice(0, MAX_OLD);
+        current = token;
+        try { window.dispatchEvent(new CustomEvent("usernode:token-changed")); } catch (_) {}
+      }
+      try { window.parent.postMessage({ __usernode_token: "renewed" }, "*"); } catch (_) { /* parent gone */ }
+    });
+  })();
+  /* __USERNODE_TOKEN_RENEW_END__ */
 
   // Rendering invariants (issue #360) — additive within v1.
   //

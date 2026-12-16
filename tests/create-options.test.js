@@ -105,7 +105,7 @@ test('the new repository\'s dapp.json carries a non-default rule, and only then'
   // its line (else the first session's card's tagline,
   // tests/app-sketch.test.js) and its starter.
   assert.match(creator, /governance: governanceOf\(row\), description: descriptionOf\(row\) \|\| appSketch\.taglineOf\(sketch\),\s+template: templateOf\(row\), sketch,/);
-  assert.match(fs.readFileSync(path.join(__dirname, '../src/services/staging.js'), 'utf8'), /require\('\.\/app-creator'\)\.starterFiles\(app, \{/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../src/services/staging.js'), 'utf8'), /require\('\.\/app-creator'\)\.creationStarter\(getPool\(config\), app, \{/);
 });
 
 test('"What is it?" is one optional line, tidied and bounded', () => {

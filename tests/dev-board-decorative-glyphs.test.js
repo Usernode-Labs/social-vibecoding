@@ -43,7 +43,9 @@ function openingTag(src, name) {
 }
 
 test('the two row chevrons are out of the accessibility tree', () => {
-  assert.match(openingTag(read(F.frame), 'ChevronRightIcon'), /aria-hidden="true"/);
+  // 14 Dec 2026: the frame draws no chevron any more: the kanban's
+  // discussion card, whose chevron this read, went with the board.
+  assert.doesNotMatch(read(F.frame), /ChevronRightIcon/);
   // dev-card's is the exported `Chevron()` helper, the tap-through affordance.
   const card = read(F.card);
   const chevron = card.slice(card.indexOf('export function Chevron('));

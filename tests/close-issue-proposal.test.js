@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { englishPlatformI18n } = require('./lib/platform-i18n');
+const { englishPlatformI18n, message } = require('./lib/platform-i18n');
 // What a vm-realm object looks like as a plain value.
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -290,7 +290,7 @@ test('create general issue fails without local writes when GitHub create fails',
     }, res);
 
     assert.equal(res.statusCode, 503);
-    assert.match(res.body.error, /no local issue was created/i);
+    assert.match(res.body.error, /the request wasn't filed/i);
     assert.ok(!pool.issued(/INSERT INTO issues/));
     assert.equal(spies.systemMessages.length, 0);
     assert.equal(spies.issueUpdates.length, 0);
@@ -353,7 +353,8 @@ test('create: happy path files a vote-only proposal, no GitHub twin', async () =
     assert.equal(payload.issueNumber, 42);
     assert.equal(payload.issueTitle, 'Dark mode resets');
     assert.equal(payload.reason, 'Already fixed.', 'reason trimmed');
-    assert.match(ins.params[2], /^Close issue #42: "Dark mode resets"/, 'auto title');
+    // 15 Dec 2026: a vote's title says "request", as the pages do.
+    assert.match(ins.params[2], /^Close request #42: "Dark mode resets"/, 'auto title');
     assert.equal(ins.params[3], 'Already fixed.', 'description = reason');
 
     // No twin created.
@@ -361,7 +362,7 @@ test('create: happy path files a vote-only proposal, no GitHub twin', async () =
 
     // The governance thread and the target issue's thread; no channel line.
     assert.equal(spies.systemMessages.length, 2);
-    assert.match(spies.systemMessages[0][2], /proposed closing issue #42/);
+    assert.match(spies.systemMessages[0][2], /proposed closing request #42/);
     assert.deepEqual(spies.systemMessages[0][5], { type: 'governance', ref: 61 });
     assert.deepEqual(spies.systemMessages[1][5], { type: 'issue', ref: 42 });
 
@@ -474,12 +475,12 @@ test('create: a closed target files a vote-only reopen proposal (#6000)', async 
     assert.equal(payload.issueNumber, 42);
     assert.equal(payload.issueTitle, 'Dark mode resets');
     assert.equal(payload.reason, 'Closed by mistake.', 'reason trimmed');
-    assert.match(ins.params[2], /^Reopen issue #42: "Dark mode resets"/, 'auto title');
+    assert.match(ins.params[2], /^Reopen request #42: "Dark mode resets"/, 'auto title');
     assert.equal(ins.params[3], 'Closed by mistake.', 'description = reason');
 
     assert.equal(spies.ghCalls.filter((c) => c.type === 'createIssue').length, 0, 'no twin');
     assert.equal(spies.systemMessages.length, 2);
-    assert.match(spies.systemMessages[0][2], /proposed reopening issue #42/);
+    assert.match(spies.systemMessages[0][2], /proposed reopening request #42/);
     assert.deepEqual(spies.systemMessages[0][5], { type: 'governance', ref: 62 });
     assert.deepEqual(spies.systemMessages[1][5], { type: 'issue', ref: 42 });
     assert.deepEqual(spies.filed, [[62, 9]], 'enrolled with the governance machine');
@@ -624,6 +625,8 @@ function loadAppView({ appData = null, currentApp = null, dialogs = {}, toasts =
   sandbox.PlatformI18n = englishPlatformI18n();
   sandbox.PlatformUI = { toast: (...args) => toasts.push(args) };
   sandbox.UsernodeReact = { dialogs };
+  // Whether a project's repository is on GitHub (frontend/src/lib/repo-link.js).
+  require('./lib/repo-link').installRepoLink(sandbox);
   vm.createContext(sandbox);
   legacyScript(APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
@@ -638,12 +641,46 @@ test('#6988: promptCloseIssue opens the dialog with the reason, from App.current
     dialogs: { closeIssue: { open: (payload) => opened.push(payload), close() {}, isOpen: () => false } },
   });
   AppView.promptCloseIssue(37, 'It already works.');
-  assert.deepEqual(plain(opened), [{ issueNumber: 37, reason: 'It already works.', slug: 'cool-app' }],
+  assert.deepEqual(plain(opened), [{ issueNumber: 37, reason: 'It already works.', slug: 'cool-app', github: false }],
     'the request number, the bot\'s reason and the project the side frame is on');
   AppView.appData = { slug: 'page-app' };
   AppView.promptCloseIssue(38);
-  assert.deepEqual(plain(opened[1]), { issueNumber: 38, reason: '', slug: 'page-app' },
+  assert.deepEqual(plain(opened[1]), { issueNumber: 38, reason: '', slug: 'page-app', github: false },
     'the page\'s own appData wins, and a row with no reason opens an empty box');
+  // 14 Dec 2026: a project whose repository is on GitHub keeps its requests
+  // as issues there, and the dialog says the vote is carried out there too.
+  AppView.appData = { slug: 'gh-app', repo_url: 'https://github.com/acme/gh-app' };
+  AppView.promptCloseIssue(39);
+  assert.deepEqual(plain(opened[2]), { issueNumber: 39, reason: '', slug: 'gh-app', github: true }, 'on GitHub');
+});
+
+test('14 Dec 2026: promptReopenIssue names the project and whether its requests are on GitHub', () => {
+  const opened = [];
+  const { AppView } = loadAppView({
+    appData: { slug: 'gh-app', repo_url: 'https://github.com/acme/gh-app' },
+    dialogs: { reopenIssue: { open: (payload) => opened.push(payload), close() {}, isOpen: () => false } },
+  });
+  AppView.promptReopenIssue(40);
+  AppView.appData = { slug: 'hosted-app', repo_url: null };
+  AppView.promptReopenIssue(41);
+  assert.deepEqual(plain(opened), [
+    { issueNumber: 40, slug: 'gh-app', github: true },
+    { issueNumber: 41, slug: 'hosted-app', github: false },
+  ]);
+});
+
+test('14 Dec 2026: the two dialogs say "here and on GitHub" only for a project whose requests are there', () => {
+  for (const [file, id] of [['close-issue.tsx', 'closeIssue'], ['reopen-issue.tsx', 'reopenIssue']]) {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dialogs', file), 'utf8');
+    assert.match(src, new RegExp(`github \\? t\\('dialogs:${id}\\.explanationGithub'\\) : t\\('dialogs:${id}\\.explanation'\\)`), `${file}: the explanation`);
+    assert.match(src, new RegExp(`github \\? t\\('dialogs:${id}\\.reason\\.hintGithub'\\) : t\\('dialogs:${id}\\.reason\\.hint'\\)`), `${file}: the hint`);
+    assert.match(src, /github: payload\.github === true/, `${file}: from the open payload`);
+  }
+  assert.match(message('dialogs:closeIssue.explanationGithub'), /on GitHub/);
+  assert.doesNotMatch(message('dialogs:closeIssue.explanation'), /GitHub/);
+  assert.match(message('dialogs:closeIssue.reason.hintGithub'), /GitHub issue/);
+  assert.doesNotMatch(message('dialogs:closeIssue.reason.hint'), /GitHub/);
+  assert.equal(message('dialogs:closeIssue.title', { number: 42 }), 'Propose closing request <0>#42</0>?');
 });
 
 test('#6988: promptCloseIssue says so instead of returning silently when the dialog cannot open', () => {

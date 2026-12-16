@@ -2171,13 +2171,13 @@ test('proposing to close a request that is not open is refused, and says which i
   // The route re-checks GitHub itself; its 404 says which request and why,
   // not the generic "app or proposal" line.
   const raced = connector((method) => (method === 'POST'
-    ? { __http: { ok: false, status: 404, body: { error: "Issue #12 isn't an open issue on this repo." } } }
+    ? { __http: { ok: false, status: 404, body: { error: "Request #12 isn't an open request in this project." } } }
     : boardWith(null)()), claimScopes);
   try {
     const res = await raced.handlers.get('propose_close_request')({ slug: 'recipe-box', number: 12, reason: 'Done.' });
     assert.equal(res.isError, true);
     assert.equal(res.structuredContent.code, 'no_access');
-    assert.match(res.structuredContent.message, /Issue #12 isn't an open issue/);
+    assert.match(res.structuredContent.message, /Request #12 isn't an open request/);
   } finally {
     raced.restore();
   }
@@ -2185,7 +2185,7 @@ test('proposing to close a request that is not open is refused, and says which i
 
 test('one close proposal per request: a second comes back as already_proposed', async () => {
   const { handlers, restore } = connector((method) => (method === 'POST'
-    ? { __http: { ok: false, status: 409, body: { error: 'A close proposal for issue #12 is already open' } } }
+    ? { __http: { ok: false, status: 409, body: { error: 'A vote to close request #12 is already open' } } }
     : boardWith(null)()), claimScopes);
   try {
     const res = await handlers.get('propose_close_request')({ slug: 'recipe-box', number: 12, reason: 'Done.' });
@@ -3059,6 +3059,11 @@ test('submit_work refuses an invalid diagram, and Mermaid beside a visible chang
     [{ diagram: { version: 1, kind: 'svg', svg: '<svg/>' } }, /rename, flow, changes or numbers/],
     [{ diagram: { version: 1, kind: 'mermaid', source: 'flowchart TD\n  A --> B' }, visibleChanges: fixture.motionIntent() }, /only for a change nobody sees/],
     [{ diagram: { version: 1, kind: 'mermaid', source: 'flowchart TD\n  A --> B' } }, /declares no visibleChanges/],
+    // A seen side carries separate lines or one paragraph, never both.
+    [{
+      diagram: { version: 1, kind: 'seen', where: 'A card', look: 'notice', before: { title: 'Old' }, after: { title: 'New', text: 'One sentence.', lines: ['Two'] } },
+      visibleChanges: { version: 1, impact: 'none', rationale: 'Server only.' },
+    }, /diagram\.after: send lines or text, not both/],
   ]) {
     const c = shotsUpdateConnector({ updated: true });
     try {
@@ -3102,6 +3107,51 @@ test('submit_work stores the diagram on the proposal and carries its text in the
     const sent = JSON.stringify(c.calls.at(-1).body);
     assert.match(sent, /usernode:diagram/);
     assert.match(sent, /spec → plan \(Chat cards\)/);
+  } finally { c.restore(); gh.isEnabled = real.gh; githubLink.isEnabled = real.link; }
+});
+
+// A card sentence goes on a seen side whole, as one `text` of up to 280
+// characters, and the pull request says it as one sentence (no ",.").
+test('submit_work takes a seen side\'s sentence whole and says it as one sentence in the pull request', async () => {
+  const description = (c) => c.specs.get('submit_work').inputSchema.diagram.description;
+  const gh = require('../src/services/github');
+  const githubLink = require('../src/services/github-link');
+  const real = { gh: gh.isEnabled, link: githubLink.isEnabled };
+  gh.isEnabled = () => true;
+  githubLink.isEnabled = () => true;
+  const writes = [];
+  const pool = {
+    async query(sql, params) {
+      if (/pr_diagram/.test(sql)) { writes.push({ sql, params }); return { rowCount: 1, rows: [] }; }
+      return { rows: [{ app_slug: 'recipe-box' }] };
+    },
+  };
+  const c = connector(() => ({
+    updated: true, proposalId: 3140, appSlug: 'recipe-box', prNumber: 52,
+    headSha: 'b'.repeat(40), votesCleared: 0, submittedVia: 'update_branch', descriptionUpdated: true,
+    visibleChangesAccepted: true,
+  }), { scopes: [READ_SCOPE, WRITE_SCOPE], pool });
+  try {
+    assert.match(description(c), /a sentence people read whole, such as a project's card sentence, goes on its side as one "text" of up to 280 characters in place of lines/);
+    assert.match(description(c), /never cut into two lines/);
+    assert.match(description(c), /Every text 1-60 characters \(a seen side's text up to 280\)/);
+    const whole = 'A community cookbook with an AI cook for your time, intended effort and ingredients.';
+    const diagram = {
+      version: 1, kind: 'seen', where: 'The project’s card sentence', look: 'notice',
+      before: { title: 'Recipe Box', text: 'A cookbook for your kitchen.' },
+      after: { title: 'Recipe Box', text: whole },
+    };
+    const res = await c.handlers.get('submit_work')({
+      proposalId: 3140, branch: 'my-fix', description: 'A new card sentence.', diagram,
+      visibleChanges: { version: 1, impact: 'none', rationale: 'Only the card sentence in dapp.json changes.' },
+    });
+    assert.notEqual(res.isError, true);
+    assert.equal(res.structuredContent.diagramAccepted, true);
+    assert.deepEqual(JSON.parse(writes[0].params[1]), diagram, 'stored as sent');
+    const sent = JSON.stringify(c.calls.at(-1).body);
+    assert.match(sent, /After: Recipe Box\. A community cookbook with an AI cook for your time, intended effort and ingredients\./);
+    assert.doesNotMatch(sent, /,\./);
+    assert.equal(Object.hasOwn(res.structuredContent, 'incomplete'), false, 'a seen picture completes it');
   } finally { c.restore(); gh.isEnabled = real.gh; githubLink.isEnabled = real.link; }
 });
 

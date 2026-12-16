@@ -177,6 +177,9 @@ test('History: Done runs on into it, quiet rows that say how each thing ended (2
   // Nothing finished: it says so; a read that failed says that, with Try again.
   // (1 Dec 2026: on its card's line, the card holding nothing to open.)
   assert.match(lists({ doneOpen: 1, history: historyState([]) }), new RegExp(`data-ai-sheet="live"[^>]*data-empty=""[\\s\\S]*?data-board-card-line="">${message('messages:ai.history.empty')}<`));
+  // #7784: with Votes picked, an empty Done says the person has not voted yet.
+  assert.match(lists({ doneOpen: 1, history: historyState([]), historyKind: 'vote' }),
+    new RegExp(`data-ai-sheet="live"[^>]*data-empty=""[\\s\\S]*?data-board-card-line="">${message('messages:ai.history.emptyVotes').replace(/'/g, "(&#x27;|')")}<`));
   assert.match(lists({ doneOpen: 1, history: historyState([], { failed: true }) }), /data-ai-history-failed=""/);
   // Until it is read, two bars where its rows will be.
   assert.match(lists({ doneOpen: 1, history: historyState([], { ready: false }) }), /data-ai-history-loading=""/);

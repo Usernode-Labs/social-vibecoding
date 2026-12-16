@@ -516,7 +516,7 @@ const ADDED_IDS = {
   // ── The old Workshop retired (9 Dec 2026) ───────────────────────────
   'board-filters-kind': 'The board Filters dialog\'s Kind select (features/dialogs/board-filters.tsx): drawn only once the new Workshop\'s switch was read, so absent from the prerendered document; with the switch gone it is always drawn.',
   // ── The signed-out Home, version H (8 Dec 2026) ─────────────────────
-  'gh-hero-title': 'The signed-out Home\'s hero headline, "Apps you build together", which its section is labelled by (features/guest/guest-home.tsx).',
+  'gh-hero-title': 'The signed-out Home\'s hero headline, "Apps the internet builds together", which its section is labelled by (features/guest/guest-home.tsx).',
   'guest-open-apps': 'Open apps on the signed-out Home: the signed-in Home\'s section under its own id, so the two never share one (features/home/open-apps.tsx sectionId).',
   'guest-how': 'How it works on the signed-out Home, which the bar\'s and the menu\'s How it works scroll to (features/guest/guest-home.tsx).',
   'gh-how-title': 'How it works\' heading, which its section is labelled by (features/guest/guest-home.tsx).',
@@ -1150,11 +1150,16 @@ const ADDED_IDS = {
   // fixed <section> host now, carrying the same `data-panel-slot` key its
   // grid host did so the dapp.json checks still select on it.
   'home-apps-section': 'Wraps the launcher grid and its "Show all" control, so area 1 is a section like the others.',
-  'home-row': 'The row under Pinned projects that holds Recent threads and Challenges. The standard look\'s Home is the kit\'s since 20 Nov 2026, so the prerendered document draws it.',
+  'home-row': 'The row under Pinned projects that holds Get started (and Challenges, when point challenges are not paused). The standard look\'s Home is the kit\'s since 20 Nov 2026, so the prerendered document draws it.',
   // #home-discover-section (area 2) left this map when One Home (#6361) took
   // Discover's lane off Home; #home-join-section, below #home-challenges-section,
   // is the directory there now.
-  'home-challenges-section': 'Area 3: the season\'s open challenges, and under them the leaderboard standings the retired #drawer-row-leaderboard used to point at.',
+  // #home-challenges-section (area 3: the season's open challenges) left this
+  // map on 14 Dec 2026: point challenges are paused
+  // (frontend/src/features/leaderboard/challenges-paused.ts), and paused Home
+  // draws no Challenges section, so the prerender has no such id. It was never
+  // in the baseline, so it is not a RETIRED id either. Un-pausing brings the
+  // section, and this entry, back.
   // #home-create-section (area 4) left this map when Create moved into the
   // launcher grid; it is recorded in RETIRED_IDS.
   // #1082 chunk E — the admin console's CHASSIS. These ids are not new to the
@@ -1427,6 +1432,11 @@ const ADDED_IDS = {
   // empty; the settings are read after mount.
   'settings-accessibility-preview': '#6510: the Preview part above Text size, a sample row drawn with the shell\'s own row and tag.',
   'settings-accessibility-preview-summary': '#6510: the line under the Preview that says its text size, contrast and motion in words (aria-live).',
+  // Get started: Home's first steps, in two groups of equal standing
+  // (features/home/panels/get-started.tsx). The section ships hidden and
+  // empty; HomePanels fills it after the first paint, for a member who has
+  // not finished the steps or closed it.
+  'home-started-section': 'Get started, the section in #home-row above #home-challenges-section (data-panel-slot="started"): a card for Explore & contribute and one for Build & collaborate, or the one line of a finished start. dapp.json\'s Get started checks select on it.',
 };
 
 test('the shell still carries every id in the frozen baseline', () => {

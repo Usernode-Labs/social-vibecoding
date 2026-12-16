@@ -51,4 +51,10 @@ export const topochainChallengesStore = createStore({
   history: null,
   /** The detail page descriptor (see detailView), or null when it is closed. */
   detail: null,
+  /**
+   * Whether point challenges are paused (./challenges-paused.ts). Written by
+   * _renderShell() with `mounted`, from the switch ./mount.ts plants on the
+   * controller, so the pane and the controller read one answer.
+   */
+  paused: false,
 });

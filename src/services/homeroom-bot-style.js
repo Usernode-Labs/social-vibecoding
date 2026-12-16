@@ -3,13 +3,15 @@
 // How Homeroom bot writes to one person (Settings › Experimental, "Short,
 // simple answers from Homeroom bot", 10 Dec 2026).
 //
-//   users.bot_reply_style   NULL: 'detailed', today's answers (the default)
+//   users.bot_reply_style   NULL: nobody chose, so 'simple' (the default)
+//                           'detailed': the person turned the switch off
 //                           'simple': one short line and the next step
 //
-// Admins only while it is tried: the switch is shown to admins, saving it
-// is refused for anybody else, and `styleFor` answers 'detailed' for an
-// account that is not an admin whatever is stored, so a stale value never
-// reaches anyone else.
+// Everybody gets short answers unless they turn them off, and everybody may:
+// the switch is shown to every account and the routes save it for any
+// account. Only 'detailed' means a person chose the longer answers, so
+// anything else stored in the column, or a read that failed, reads as
+// 'simple'.
 //
 // The style is the asker's: in the DM, its owner's; in a thread, the person
 // whose message the bot answers (homeroom-bot-voice.js converse). Everybody
@@ -26,38 +28,49 @@ const DETAILED = 'detailed';
 const SIMPLE = 'simple';
 const STYLES = Object.freeze([DETAILED, SIMPLE]);
 
-/** Pure: a stored or sent value as a style; anything unknown is 'detailed'. */
+/**
+ * Pure: a sent or prompt value as a style; anything unknown is 'detailed'.
+ * The prompt builders and `parseUpdate` depend on this: a call with no style
+ * builds today's detailed prompt.
+ */
 function normalize(value) {
   return value === SIMPLE ? SIMPLE : DETAILED;
 }
 
-/** Pure: the style a row ({ bot_reply_style, is_admin }) is answered in. */
+/**
+ * Pure: a stored value as the style to answer in; only 'detailed' (somebody
+ * turned the switch off) is detailed, and NULL, the default, is 'simple'.
+ */
+function storedStyle(value) {
+  return value === DETAILED ? DETAILED : SIMPLE;
+}
+
+/** Pure: the style a row ({ bot_reply_style }) is answered in. */
 function styleOfRow(row) {
-  if (!row || !row.is_admin) return DETAILED;
-  return normalize(row.bot_reply_style);
+  return storedStyle(row && row.bot_reply_style);
 }
 
 /**
  * The style Homeroom bot answers `userId` in. Never throws: a failed read is
- * today's answers. `deps.replyStyle` stands in for the read (tests).
+ * 'simple', the default. `deps.replyStyle` stands in for the read (tests).
  */
 async function styleFor(db, userId, deps = {}) {
   if (deps && deps.replyStyle !== undefined) return normalize(deps.replyStyle);
   const id = Number(userId);
-  if (!db || !Number.isInteger(id) || id <= 0) return DETAILED;
+  if (!db || !Number.isInteger(id) || id <= 0) return SIMPLE;
   try {
-    const { rows } = await db.query('SELECT bot_reply_style, is_admin FROM users WHERE id = $1', [id]);
+    const { rows } = await db.query('SELECT bot_reply_style FROM users WHERE id = $1', [id]);
     return styleOfRow(rows[0]);
   } catch (err) {
     log.warn('homeroom-bot-style', 'Could not read a reply style', { userId: id, err: err.message });
-    return DETAILED;
+    return SIMPLE;
   }
 }
 
 async function readSettings(db, userId) {
-  const { rows } = await db.query('SELECT bot_reply_style, is_admin FROM users WHERE id = $1', [userId]);
+  const { rows } = await db.query('SELECT bot_reply_style FROM users WHERE id = $1', [userId]);
   if (!rows.length) return null;
-  return { style: normalize(rows[0].bot_reply_style) };
+  return { style: storedStyle(rows[0].bot_reply_style) };
 }
 
 /** Validates `{ style }`. Returns { ok, value } or { ok: false, error }. */
@@ -70,9 +83,9 @@ function parseUpdate(body) {
 async function saveSettings(db, userId, { style }) {
   const { rows } = await db.query(
     'UPDATE users SET bot_reply_style = $2 WHERE id = $1 RETURNING bot_reply_style',
-    [userId, style === SIMPLE ? SIMPLE : null]
+    [userId, normalize(style)]
   );
-  return rows.length ? { style: normalize(rows[0].bot_reply_style) } : null;
+  return rows.length ? { style: storedStyle(rows[0].bot_reply_style) } : null;
 }
 
 /**
@@ -109,6 +122,7 @@ module.exports = {
   SIMPLE,
   STYLES,
   normalize,
+  storedStyle,
   styleOfRow,
   styleFor,
   readSettings,

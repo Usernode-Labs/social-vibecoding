@@ -56,6 +56,107 @@ test('#7733: the shell tells the app a new build is ready, as an event', () => {
   assert.equal(events.length, 1, 'and nothing else is one');
 });
 
+test('#7753: a new sign-in token is taken in place, never by a reload', async () => {
+  const bridge = readBridge(versionedBridgePath);
+  const lines = bridge.split('\n');
+  const start = lines.findIndex((l) => l.includes('__USERNODE_TOKEN_RENEW_BEGIN__'));
+  const end = lines.findIndex((l) => l.includes('__USERNODE_TOKEN_RENEW_END__'));
+  assert.ok(start > 0 && end > start, 'the token block is in the bridge');
+  const source = lines.slice(start + 1, end).join('\n');
+  assert.doesNotMatch(source, /location\.(reload|replace|assign)|location\.href\s*=/, 'it never navigates');
+
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const jwt = (claims) => `${b64({ alg: 'RS256' })}.${b64(claims)}.sig`;
+  const tok1 = jwt({ id: 7, aud: 'usernode:app:3', n: 1 });
+  const tok2 = jwt({ id: 7, aud: 'usernode:app:3', n: 2 });
+  const tok3 = jwt({ id: 7, aud: 'usernode:app:3', n: 3 });
+  const someoneElse = jwt({ id: 8, aud: 'usernode:app:3' });
+  const otherApp = jwt({ id: 7, aud: 'usernode:app:4' });
+
+  const listeners = [];
+  const events = [];
+  const posted = [];
+  const sent = [];
+  const parent = { postMessage(m) { posted.push(m); } };
+  const loc = new URL(`https://app.example/play?token=${tok1}&un-theme=dark#lobby`);
+  const location = {
+    get href() { return loc.toString(); },
+    get search() { return loc.search; },
+    get origin() { return loc.origin; },
+    get host() { return loc.host; },
+  };
+  const history = {
+    state: null,
+    replaceState(_s, _t, url) { const next = new URL(url, loc); loc.search = next.search; loc.hash = next.hash; loc.pathname = next.pathname; },
+  };
+  function XHR() { this.headers = {}; }
+  XHR.prototype.open = function (method, url) { this.url = url; };
+  XHR.prototype.setRequestHeader = function (k, v) { this.headers[k] = v; };
+  function Socket(url) { this.url = url; }
+  Socket.OPEN = 1;
+  const win = {
+    parent,
+    addEventListener(type, fn) { if (type === 'message') listeners.push(fn); },
+    dispatchEvent(ev) { events.push(ev); return true; },
+    fetch: async (input, init) => { sent.push({ input, init }); return { ok: true }; },
+    XMLHttpRequest: XHR,
+    WebSocket: Socket,
+  };
+  const context = {
+    window: win, location, history, URL, URLSearchParams, Headers, Request, atob,
+    CustomEvent: class { constructor(type) { this.type = type; } },
+  };
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  assert.equal(listeners.length, 1, 'one message listener');
+  const say = (data, source = parent) => listeners[0]({ source, data });
+
+  // Before any renewal, requests go out untouched.
+  await win.fetch('/api/x', { headers: { 'x-usernode-token': tok1 } });
+  assert.equal(sent[0].init.headers['x-usernode-token'], tok1);
+
+  // Only the shell, and only a token for the same person in the same app.
+  say({ __usernode_token: 'renew', token: tok2 }, { name: 'another window' });
+  say({ __usernode_token: 'renew', token: someoneElse });
+  say({ __usernode_token: 'renew', token: otherApp });
+  say({ __usernode_token: 'renew', token: 'not a token' });
+  assert.equal(new URLSearchParams(location.search).get('token'), tok1, 'refused: the address is unchanged');
+  assert.equal(posted.length, 0, 'and the shell hears nothing, so it reloads as before');
+
+  say({ __usernode_token: 'renew', token: tok2 });
+  assert.equal(new URLSearchParams(location.search).get('token'), tok2, 'the address carries the new token');
+  assert.equal(new URLSearchParams(location.search).get('un-theme'), 'dark', 'and keeps the rest');
+  assert.equal(loc.hash, '#lobby');
+  assert.deepEqual(posted.map((m) => ({ ...m })), [{ __usernode_token: 'renewed' }], 'the shell is told, with no token in it');
+  assert.equal(events.at(-1).type, 'usernode:token-changed');
+
+  // An app that read the token at start still sends the old one: it goes out new.
+  await win.fetch('/api/x', { headers: { 'x-usernode-token': tok1 } });
+  assert.equal(new Headers(sent.at(-1).init.headers).get('x-usernode-token'), tok2);
+  await win.fetch(`/api/y?token=${tok1}&a=1`);
+  assert.equal(new URL(sent.at(-1).input).searchParams.get('token'), tok2);
+  // Never to another origin.
+  await win.fetch(`https://elsewhere.example/api?token=${tok1}`, { headers: { 'x-usernode-token': tok1 } });
+  assert.equal(sent.at(-1).input, `https://elsewhere.example/api?token=${tok1}`);
+  assert.equal(sent.at(-1).init.headers['x-usernode-token'], tok1);
+  const xhr = new win.XMLHttpRequest();
+  xhr.open('GET', `/api/z?token=${tok1}`);
+  xhr.setRequestHeader('X-Usernode-Token', tok1);
+  assert.equal(new URL(xhr.url).searchParams.get('token'), tok2);
+  assert.equal(xhr.headers['X-Usernode-Token'], tok2);
+  const ws = new win.WebSocket(`wss://app.example/live?token=${tok1}`);
+  assert.equal(new URL(ws.url).searchParams.get('token'), tok2);
+  assert.ok(ws instanceof win.WebSocket);
+  assert.equal(win.WebSocket.OPEN, 1);
+
+  // A second renewal retires both earlier tokens.
+  say({ __usernode_token: 'renew', token: tok3 });
+  await win.fetch('/api/x', { headers: { 'x-usernode-token': tok1 } });
+  assert.equal(new Headers(sent.at(-1).init.headers).get('x-usernode-token'), tok3);
+  await win.fetch('/api/x', { headers: { 'x-usernode-token': tok2 } });
+  assert.equal(new Headers(sent.at(-1).init.headers).get('x-usernode-token'), tok3);
+});
+
 test('hosted bridge keeps server-cache inclusion support', () => {
   const bridge = readBridge(versionedBridgePath);
 

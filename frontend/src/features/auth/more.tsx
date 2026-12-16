@@ -85,10 +85,12 @@ import {
   SURVEY_LABEL,
   SURVEY_SELECT,
   toggleChip,
+  useWaitlistOptions,
   waitlistOptions,
   WaitlistOptions,
   WaitlistStatus,
 } from './waitlist-shared';
+import { newAccountsWait } from '../guest/guest-data';
 
 /**
  * Did this submission actually say anything? (#1539)
@@ -250,6 +252,9 @@ export function MoreScreen() {
   // hooks this component patches onto AuthScreens are installed and the
   // interior's nodes exist by the time the on-show hook runs.
   const mounted = useMountedOnReveal(AUTH_SCREEN_IDS.more);
+  // Admin › Waitlist (#6633): the bad-link notice's way out says Sign up
+  // while new accounts are let in at once. Read off the same memoised options.
+  const accountsWait = newAccountsWait(useWaitlistOptions(mounted));
 
   // 'idle' is the prerendered state: neither the form nor the notice is shown.
   // 'throttled' is a rate-limited load — the token may be perfectly fine, so
@@ -705,7 +710,11 @@ export function MoreScreen() {
             </>
           ) : (
             <>
-              <RichMessage id="auth:more.invalid" components={[<a href="#landing" className="underline" />]} />
+              {accountsWait ? (
+                <RichMessage id="auth:more.invalid" components={[<a href="#landing" className="underline" />]} />
+              ) : (
+                <RichMessage id="auth:more.invalidOpen" components={[<a href="#landing" className="underline" />]} />
+              )}
             </>
           )}
         </Alert>
