@@ -63,6 +63,10 @@
 // through `window` rather than importing it.
 const LEADERBOARD_SECTION_STORE_KEY = '__usernodeLeaderboardSection';
 
+// #7803: how often an open Leaderboard screen re-checks its numbers when the
+// live connection is not up.
+const STANDINGS_RECHECK_MS = 20000;
+
 // #5249: whether kudos is parked. ./kudos.js publishes `window.Kudos` only
 // while it is not (./kudos-parked.ts), and this file takes no import (see
 // ./kudos-pane-store.js), so it reads the switch the way the classic scripts
@@ -121,6 +125,9 @@ const Leaderboard = {
   _cache: new Map(),
   _loadingKey: null,
   _moreLoading: false,
+  // #7803: the fallback re-check timer and the live-reads unwatch callback.
+  _recheckTimer: null,
+  _unwatchLive: null,
 
   isOpen() { return Leaderboard._open; },
 
@@ -138,10 +145,14 @@ const Leaderboard = {
     // want to give kudos, so refresh on mount so the badge tone is
     // up-to-date next time they open the menu.
     if (window.Kudos?.Budget?.refresh) Kudos.Budget.refresh();
+    Leaderboard._startLiveCheck();
+    Leaderboard._watchLiveReads();
   },
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopLiveCheck();
+    Leaderboard._unwatchLiveReads();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +308,73 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // #7803: re-read the open Leaderboard pane in place. Called on a
+  // `standings_update` socket frame and by the fallback re-check below.
+  // Kudos is untouched.
+  refreshStandings() {
+    if (!Leaderboard._open) return;
+    if (Leaderboard.section === 'topochain') {
+      window.TopochainLeaderboard?.loadLeaderboard?.({ quiet: true });
+      return;
+    }
+    if (Leaderboard.section === 'challenges' || Leaderboard.section === 'challenge-history') {
+      if (window.TopochainChallenges?._open) {
+        window.TopochainChallenges.loadChallenges?.({ fresh: true });
+      }
+      window.MyStanding?.load?.({ quiet: true });
+    }
+  },
+
+  // The quiet 20-second re-check while the screen is open: it only runs when
+  // the live socket is not connected, and never while the tab is hidden.
+  _startLiveCheck() {
+    Leaderboard._stopLiveCheck();
+    Leaderboard._recheckTimer = setInterval(() => {
+      if (!Leaderboard._open) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (window.App?.eventsWs?.readyState === 1) return;
+      Leaderboard.refreshStandings();
+    }, STANDINGS_RECHECK_MS);
+  },
+
+  _stopLiveCheck() {
+    if (Leaderboard._recheckTimer != null) {
+      clearInterval(Leaderboard._recheckTimer);
+      Leaderboard._recheckTimer = null;
+    }
+  },
+
+  // Re-read once when the socket reconnects, the tab comes back visible, or
+  // the browser comes back online. The Challenges pane keeps its own
+  // watcher for the challenge list itself.
+  _watchLiveReads() {
+    if (Leaderboard._unwatchLive) return;
+    const live = window.UsernodeReact && window.UsernodeReact.liveReads;
+    if (!live || typeof live.watch !== 'function') return;
+    Leaderboard._unwatchLive = live.watch((resync) => {
+      if (!Leaderboard._open) return undefined;
+      const reasons = resync && Array.isArray(resync.reasons)
+        ? resync.reasons : [resync && resync.reason];
+      if (!reasons.some((r) => r === 'reconnect' || r === 'visible' || r === 'online')) {
+        return undefined;
+      }
+      if (Leaderboard.section === 'topochain') {
+        return window.TopochainLeaderboard?.loadLeaderboard?.({ quiet: true });
+      }
+      if (Leaderboard.section === 'challenges' || Leaderboard.section === 'challenge-history') {
+        return window.MyStanding?.load?.({ quiet: true });
+      }
+      return undefined;
+    });
+  },
+
+  _unwatchLiveReads() {
+    if (Leaderboard._unwatchLive) {
+      Leaderboard._unwatchLive();
+      Leaderboard._unwatchLive = null;
+    }
   },
 
   // Drop the cached history panes so the next look at the tab reflects

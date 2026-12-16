@@ -32,6 +32,14 @@ const path = require('node:path');
 const scorer = require('../src/services/topochain/challenge-scorer');
 const { CHALLENGE_SCORER_LOCK } = require('../src/services/advisory-locks');
 
+// Stand-ins for the live broadcast: announceStandings calls this, and the
+// tests count how often a rebuild announces itself.
+const pushed = { count: 0 };
+const wsPath = require.resolve('../src/services/ws');
+require.cache[wsPath] = { id: wsPath, filename: wsPath, loaded: true, exports: {
+  pushStandingsUpdate: () => { pushed.count += 1; },
+} };
+
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 const ON = { challengeScorer: { intervalMinutes: 10, aggregateHours: 6 } };
 
@@ -138,6 +146,82 @@ test('a failure is logged, never thrown', async (t) => {
   };
   assert.equal(await scorer.refreshStandingsNow(pool, ON), null);
   assert.deepEqual(pool.unlocks, [[CHALLENGE_SCORER_LOCK, 0]], 'the lock is still given back');
+});
+
+// A pool whose snapshot builder sweeps one event (a skip record is enough to
+// make `events` non-empty), so a rebuild announces itself.
+function rebuildingPool() {
+  const pool = standingsPool();
+  const query = pool.query;
+  pool.query = async (sql, params) => {
+    if (sql.includes('FROM season_events se')) {
+      return { rows: [{ id: 1, name: 'Season 1', is_active: false, season_is_active: false }] };
+    }
+    return query(sql, params);
+  };
+  return pool;
+}
+
+test('a rebuild that swept events announces the new standings once', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  pushed.count = 0;
+  const pool = rebuildingPool();
+  assert.deepEqual(await scorer.refreshStandingsNow(pool, ON), { events: 1, refreshed: true });
+  assert.equal(pushed.count, 1, 'one standings_update broadcast');
+});
+
+test('a no-op, a held lock or a failed rebuild announces nothing', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  pushed.count = 0;
+  const stale = rebuildingPool();
+  stale.query = (query) => async (sql, params) => {
+    if (sql === scorer.LEDGER_NEWER_SQL) return { rows: [{ newer: false }] };
+    if (sql === scorer.LEDGER_AHEAD_SQL) return { rows: [{ ahead: false }] };
+    return query(sql, params);
+  };
+  assert.equal(await scorer.refreshStandingsNow(stale, ON), null);
+  assert.equal(pushed.count, 0, 'the ledger is not ahead: no rebuild, no broadcast');
+
+  const locked = rebuildingPool();
+  const query = locked.query;
+  locked.query = async (sql, params) => {
+    if (sql.includes('pg_try_advisory_lock')) return { rows: [{ acquired: false }] };
+    return query(sql, params);
+  };
+  for (let i = 0; i < scorer.STANDINGS_REFRESH_BUSY_RETRIES; i += 1) {
+    const out = await scorer.refreshStandingsNow(locked, ON);
+    assert.deepEqual(out, { busy: true });
+    if (scorer.standingsRefresh.timer) {
+      clearTimeout(scorer.standingsRefresh.timer);
+      scorer.standingsRefresh.timer = null;
+    }
+  }
+  assert.equal(pushed.count, 0, 'the lock was busy: no broadcast');
+
+  const failing = rebuildingPool();
+  const failingQuery = failing.query;
+  failing.query = async (sql, params) => {
+    if (sql.includes('FROM season_events se')) throw new Error('snapshot build failed');
+    return failingQuery(sql, params);
+  };
+  assert.equal(await scorer.refreshStandingsNow(failing, ON), null);
+  assert.equal(pushed.count, 0, 'a failed rebuild announces nothing');
+});
+
+test('a burst of queued refreshes announces once', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  pushed.count = 0;
+  const pool = rebuildingPool();
+  assert.equal(scorer.refreshStandingsSoon(pool, ON, { delayMs: 0 }), true);
+  assert.equal(scorer.refreshStandingsSoon(pool, ON), false);
+  assert.equal(scorer.refreshStandingsSoon(pool, ON), false);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const out = await scorer.standingsRefresh.running;
+  assert.deepEqual(out, { events: 1, refreshed: true });
+  assert.equal(pushed.count, 1, 'the coalesced burst costs one broadcast');
 });
 
 test('every ledger writer outside a scheduled pass asks for the standings after it writes', () => {

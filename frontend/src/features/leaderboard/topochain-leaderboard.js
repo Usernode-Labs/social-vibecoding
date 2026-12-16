@@ -216,15 +216,20 @@ const TopochainLeaderboard = {
 
   // ── Data loading ─────────────────────────────────────────────────────
 
-  async loadLeaderboard() {
+  async loadLeaderboard({ quiet = false } = {}) {
     // Every call starts a new walk over the whole board. Bumping the token
     // first means an older walk still in flight can never append its rows to
     // this one's list — an event switch or a chip flip drops it mid-way.
     const seq = (TopochainLeaderboard._loadSeq += 1);
-    TopochainLeaderboard._loading = true;
-    TopochainLeaderboard._error = null;
-    TopochainLeaderboard._empty = null;
-    TopochainLeaderboard._renderBody();
+    // #7803: a quiet re-read (a live update or the fallback tick) refreshes
+    // the table in place — no loading state and no clearing of an existing
+    // error or empty note.
+    if (!quiet) {
+      TopochainLeaderboard._loading = true;
+      TopochainLeaderboard._error = null;
+      TopochainLeaderboard._empty = null;
+      TopochainLeaderboard._renderBody();
+    }
 
     const params = new URLSearchParams();
     const eventId = TopochainLeaderboard._eventId();
@@ -248,6 +253,7 @@ const TopochainLeaderboard = {
     if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
 
     if (!(ok && data?.success)) {
+      if (quiet) return;
       TopochainLeaderboard._loading = false;
       TopochainLeaderboard._data = null;
       TopochainLeaderboard._meta = null;
@@ -263,6 +269,32 @@ const TopochainLeaderboard = {
           || PlatformI18n.t('leaderboard:standings.loadFailed');
       }
       TopochainLeaderboard._renderBody();
+      return;
+    }
+
+    if (quiet) {
+      // Walk every page before touching what is on screen, so a failure
+      // partway leaves the current table in place.
+      if (!Array.isArray(data.data?.leaderboard)) return;
+      const rows = data.data.leaderboard.slice();
+      const quietPages = Math.min(
+        Math.max(Number(data.meta?.total_pages) || 1, 1),
+        TopochainLeaderboard._maxPages,
+      );
+      for (let page = 2; page <= quietPages; page += 1) {
+        const next = await fetchPage(page);
+        if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+        if (!(next.ok && next.data?.success && Array.isArray(next.data.data?.leaderboard))) return;
+        rows.push(...next.data.data.leaderboard);
+      }
+      TopochainLeaderboard._data = { ...data.data, leaderboard: rows };
+      TopochainLeaderboard._meta = data.meta || null;
+      TopochainLeaderboard._loading = false;
+      if (data.data.event?.id != null && window.TopochainEventContext?.select) {
+        TopochainEventContext.select(data.data.event.id, { silent: true });
+      }
+      TopochainLeaderboard._renderBody();
+      TopochainLeaderboard._loadChallengeCounts(TopochainLeaderboard._eventId());
       return;
     }
 

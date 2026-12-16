@@ -735,6 +735,7 @@ function deliverGlobal(data) {
   let publicData;
   if (data?.type === 'resync_hint') publicData = { type: 'resync_hint' };
   else if (data?.type === 'platform_version') publicData = platformVersionPayload(data.sha, data.reason);
+  else if (data?.type === 'standings_update') publicData = { type: 'standings_update' };
   else return 0;
   const payload = JSON.stringify(publicData);
   let sent = 0;
@@ -757,7 +758,7 @@ function broadcastGlobal(data) {
     broadcastGlobalScoped(data, { appSlug: data.appSlug });
     return;
   }
-  if (!['resync_hint', 'platform_version'].includes(data?.type)) return;
+  if (!['resync_hint', 'platform_version', 'standings_update'].includes(data?.type)) return;
   deliverGlobal(data);
   wsBus.publish('global', null, data);
 }
@@ -2594,6 +2595,13 @@ function pushKudosUpdate(data) {
     { appId: data.appId, appSlug: data.appSlug });
 }
 
+// #7803: the standings were rebuilt after new points were counted. The frame
+// carries no figures — standings are public and each open screen re-reads
+// its own view.
+function pushStandingsUpdate() {
+  broadcastGlobal({ type: 'standings_update' });
+}
+
 // Notify all clients that an app's metadata changed (e.g. renamed via vote).
 function pushAppUpdate(data) {
   broadcastGlobalScoped({ type: 'app_update', ...data },
@@ -2792,4 +2800,4 @@ function pushConversationEvent(memberUserIds, payload, { excludeUserId = null, a
 
 const pushNotificationToUser = pushToUser;
 
-module.exports = { noteBoardChange, broadcastThreadSummary, connectedUserIds, disconnectUser, closeAllForRelease, attach, broadcast, _onBusMessage, _onBusListening, broadcastGlobal, broadcastSessionEvent, sessionEventAudience, SESSION_FANOUT_EVENTS, SLOW_CLIENT_MAX_BUFFERED, SLOW_CLIENT_RESUME_BUFFERED, _checkLaggingClients: checkLaggingClients, _sessionMetaCache: sessionMetaCache, broadcastGlobalScoped, broadcastToAdmins, sendSystemMessage, sendBotMessage, sendFirstVersionMessage, getOnlineUsers, pushAppStatusUpdate, pushAppCreationPhase, pushSessionUpdate, pushSessionState, sessionStateAudience, pushVoteUpdate, pushKudosUpdate, pushAppUpdate, pushIssueUpdate, pushBoardOrderUpdate, pushWorkshopUpdate, onBoardChange, pushToUser, pushConversationEvent, pushNotificationToUser, pushPlatformVersion, getReactionsForMessages, validateThread, TOPIC_CLOSED_MESSAGE, handleMessage, admitSocketFrame, SOCKET_RATE_BUDGETS, SOCKET_RATE_WINDOW_MS, MAX_CHAT_LEN };
+module.exports = { noteBoardChange, broadcastThreadSummary, connectedUserIds, disconnectUser, closeAllForRelease, attach, broadcast, _onBusMessage, _onBusListening, broadcastGlobal, broadcastSessionEvent, sessionEventAudience, SESSION_FANOUT_EVENTS, SLOW_CLIENT_MAX_BUFFERED, SLOW_CLIENT_RESUME_BUFFERED, _checkLaggingClients: checkLaggingClients, _sessionMetaCache: sessionMetaCache, broadcastGlobalScoped, broadcastToAdmins, sendSystemMessage, sendBotMessage, sendFirstVersionMessage, getOnlineUsers, pushAppStatusUpdate, pushAppCreationPhase, pushSessionUpdate, pushSessionState, sessionStateAudience, pushVoteUpdate, pushKudosUpdate, pushStandingsUpdate, pushAppUpdate, pushIssueUpdate, pushBoardOrderUpdate, pushWorkshopUpdate, onBoardChange, pushToUser, pushConversationEvent, pushNotificationToUser, pushPlatformVersion, getReactionsForMessages, validateThread, TOPIC_CLOSED_MESSAGE, handleMessage, admitSocketFrame, SOCKET_RATE_BUDGETS, SOCKET_RATE_WINDOW_MS, MAX_CHAT_LEN };
