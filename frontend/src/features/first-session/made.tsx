@@ -151,6 +151,7 @@ import { BUILD_LINE_WORDS, type BuildLineState, buildLineAsks, buildLineDone, bu
 import { noteBuildStarted } from './build-line-words.js';
 import { copyText, inviteText, withVia } from './copy-invite';
 import { DrawnLook, isDrawnLook, ownSrc, useLookSwap } from './drawn-look';
+import { PlanSummary } from './plan-summary';
 import { FIRST_LOOK_POLL_MS, firstLookSrc } from './first-look';
 import { syncBuildActivity } from '../app-frame/build-activity';
 import { countsDown, estimateOf, leftNote } from '../app-frame/first-version-eta';
@@ -191,6 +192,7 @@ type FirstVersion = {
   plan?: Partial<WaitingPlan> | null;
   /** 13 Oct 2026: its plan from Make it, for its creator. */
   early?: EarlyPlan;
+  planSummary?: string[];
   /** N4: the stage named, with when it began (homeroom-bot-progress.js firstVersionPhase). */
   phase?: unknown;
   /** Run six: how long it still has to go (services/first-version-eta.js). */
@@ -2014,7 +2016,7 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, onGoHome, entry =
   const [look, setLook] = useState<string | null>(null);
   const [brokenLook, setBrokenLook] = useState<string | null>(null);
   const lookShown = look && look !== brokenLook ? look : null;
-  const lookWaits = firstLookHere && (!lookShown || isDrawnLook(lookShown));
+  const lookWaits = firstLookHere && !fv?.planSummary && (!lookShown || isDrawnLook(lookShown));
   useEffect(() => {
     let live = true;
     const read = () => fetch(madeAppUrl(made.slug), { credentials: 'same-origin', cache: 'no-store' })
@@ -2195,7 +2197,7 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, onGoHome, entry =
   const appScreen = fromCreate && picture && view === 'app'
     ? <AppScreen picture={picture} name={made.name} onBroken={(src) => { if (picture.example) setBrokenExample(true); else setBrokenLook(src); }} />
     : null;
-  const largeBand = !fromCreate && !imported && (picture || botBuilds)
+  const largeBand = !fromCreate && !imported && (picture || (botBuilds && !fv?.planSummary))
     ? <LargeAppBand picture={picture} name={made.name} onBroken={(src) => { if (picture?.example) setBrokenExample(true); else setBrokenLook(src); }} onOpen={(src, alt) => setViewer({ src, alt })} />
     : null;
   // ONE PICTURE AT A TIME: the first look card leaves its phone out while
@@ -2206,7 +2208,7 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, onGoHome, entry =
   // ONE THING AT A TIME (run six): which of checking, the questions and the
   // invite ask is up, and what stands under the project with it (madeParts).
   const screen = screenOf({ checking, asking: !!asked && !stalled, stalled: !!stalled });
-  const { ownLine, setupCard, firstLook } = madeParts(screen, firstLookHere);
+  const { ownLine, setupCard, firstLook } = madeParts(screen, firstLookHere && !fv?.planSummary);
   const rowHidden = settingUp || ranInPlace || !ownLine;
   // The first look card's progress row: the setup's step until it runs, then
   // the stage in the build line's own words (BuildLine), with its note.
@@ -2389,6 +2391,7 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, onGoHome, entry =
           {/* Under the project, never above it: the thumbnail stays where it is. */}
           {fromCreate && settingUp && setupCard ? <SetupProgress step={setupStep} slow={slow} waitedOut={waitedOut} /> : null}
           {fromCreate && ranInPlace && setupCard ? <SetupProgress step={setupStep} slow={slow} waitedOut={waitedOut} done={{ line: card ? t(SETUP_SET_UP) : plainLine, busy, finished }} /> : null}
+          {screen === 'invite' && fv?.planSummary ? <PlanSummary lines={fv.planSummary} /> : null}
           {fromCreate && firstLook ? <FirstLookCard src={lookShown} name={made.name} progress={lookProgress} onBroken={setBrokenLook} phone={!lookInCard} onOpen={() => onOpenChat(made.conversationId)} /> : null}
           {stalled && (fromCreate || stalled === 'needs-secrets') ? (
             <SetupStoppedCard stalled={stalled} busy={retrying} onRetry={() => { void retry(); }} onSetSecrets={() => onSetSecrets?.()} />

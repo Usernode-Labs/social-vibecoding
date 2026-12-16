@@ -23,8 +23,29 @@ function assignment(app) {
   return reactTables(app) ? VARIANT : null;
 }
 
+// A template revision, never a rollout setting. Earlier projects must
+// keep their original files and guidance even after a setup retry.
+const RECOVERY_GUIDE = 2;
+const COMPACT_SPEC = 1;
+
+function usesCompactSpec(row) {
+  return row?.spec_format_version === COMPACT_SPEC && row.guidance_version === RECOVERY_GUIDE
+    && usesReactGuide(row);
+}
+
 function usesReactGuide(row) {
-  return row?.guidance_version === 1 && version(row) === VERSION && reactTables(row);
+  return [1, RECOVERY_GUIDE].includes(row?.guidance_version) && version(row) === VERSION && reactTables(row);
+}
+
+async function usesRecoveryStarter(pool, app) {
+  if (!reactTables(app) || app.self_hosted) return false;
+  const { rowCount } = await pool.query(
+    `SELECT 1 FROM homeroom_bot_first_versions f JOIN apps a ON a.id = f.app_id
+      WHERE f.app_id = $1 AND f.user_id = a.created_by AND f.bot_builds
+        AND f.creation_contract_version = $2 AND f.guidance_version = $3
+        AND a.framework = 2 AND a.tables_starter = 'react-vite' AND NOT a.self_hosted`,
+    [app.id, VERSION, RECOVERY_GUIDE]);
+  return rowCount === 1;
 }
 
 async function resolve(pool, app, issueNumber = null) {
@@ -36,14 +57,19 @@ async function resolve(pool, app, issueNumber = null) {
 // actual app, including when its first design precedes the issue link.
 async function resolveStored(pool, appId, issueNumber, firstDesign = false) {
   const { rows: [row] } = await pool.query(
-    `SELECT f.user_id, f.creation_variant, f.creation_contract_version, f.guidance_version, a.framework, a.tables_starter
+    `SELECT f.user_id, f.creation_variant, f.creation_contract_version, f.guidance_version, f.spec_format_version, a.framework, a.tables_starter
        FROM homeroom_bot_first_versions f JOIN apps a ON a.id = f.app_id
       WHERE f.app_id = $1 AND f.bot_builds AND COALESCE(f.creation_contract_version = 2, f.creation_variant = $2)
         AND ($3::int IS NULL OR f.issue_number = $3 OR ($4 AND f.issue_number IS NULL))`,
     [appId, VARIANT, issueNumber, firstDesign]);
   if (!row || !reactTables(row)) return null;
   const membership = await require('../services/communities').getMembership(pool, { id: appId }, row.user_id);
-  return { variant: VARIANT, version: version(row), ...(usesReactGuide(row) ? { reactGuide: true } : {}), audience: membership?.is_member ? membership.audience : 'invited' };
+  return {
+    variant: VARIANT, version: version(row),
+    ...(usesReactGuide(row) ? { reactGuide: true } : {}),
+    ...(usesCompactSpec(row) ? { compactSpec: true } : {}),
+    audience: membership?.is_member ? membership.audience : 'invited',
+  };
 }
 
 // A worker from the preceding release can issue this same policy without
@@ -71,4 +97,4 @@ async function currentRun(pool, runId, question) {
   return !!run && current(pool, run.app_id, run.issue_number, question);
 }
 
-module.exports = { VERSION, version, usesReactGuide, VARIANT, assignment, resolve, resolveStored, priorCard, current, currentRun };
+module.exports = { VERSION, RECOVERY_GUIDE, COMPACT_SPEC, usesCompactSpec, usesRecoveryStarter, version, usesReactGuide, VARIANT, assignment, resolve, resolveStored, priorCard, current, currentRun };

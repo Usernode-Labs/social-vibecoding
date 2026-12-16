@@ -1023,7 +1023,7 @@ async function rebuildProductionInner(config, app, options = {}) {
     if (!app.repo_url) {
       // No repository: GitHub is off on this install (app delivery serves
       // such an app only then), and the project is its starter's files.
-      writeStarter(cloneDir, require('./app-creator').starterFiles(app, {
+      writeStarter(cloneDir, await require('./app-creator').creationStarter(getPool(config), app, {
         sketch: await require('./app-sketch').readSketch(getPool(config), app.id)
           .then((r) => (r && r.status === 'ready' ? r : null), () => null),
       }));
