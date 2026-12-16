@@ -504,6 +504,15 @@ test('the server says the bot builds it once its plan is decided, not that it pl
     early_plan_status: 'ready', early_plan: { bullets: ['a'], questions: QS, buildNote: 'n' }, answers: null, answered_at: null,
   };
   const state = async (row, viewerId = 7) => dm.firstVersionState({ async query() { return { rows: [row] }; } }, 5, { viewerId, progress });
+  const compact = { ...ROW, creation_contract_version: 2, guidance_version: 2, spec_format_version: 1,
+    framework: 2, tables_starter: 'react-vite', answered_at: new Date().toISOString() };
+  const mine = await state(compact);
+  assert.equal(mine.compactSpec, true);
+  assert.equal(mine.steps.find(s => s.key === 'screens').compactSpec, true);
+  const other = await state(compact, 99);
+  assert.equal(other.compactSpec, undefined);
+  assert.equal(other.steps.find(s => s.key === 'screens').compactSpec, true);
+  assert.equal(other.early, undefined);
   const asking = await state(ROW);
   assert.equal(asking.line, 'planning');
   assert.deepEqual(asking.early, { status: 'ready', bullets: ['a'], questions: QS, answered: false });

@@ -895,6 +895,11 @@
       "id": "first-version-guidance",
       "sha256": "bd22678446a237d3d2c2add3115312e9b9465bcc3ce4718a85f6ba1e07e6801b",
       "schemaSha256": "6c91c7341a47ea1fb014e292d56b84291f30ea40b3ac3572364fa6279112b3a2"
+    },
+    {
+      "id": "first-version-spec-format",
+      "sha256": "d114834bd42785ff4413f55a75b756a102cd6669a972afb150c9bf09fdde6c1c",
+      "schemaSha256": "b7b631ac1d371774dc74c4af347fcda2b2b68e3d585f72ac257897534e30cbb6"
     }
   ]
 }

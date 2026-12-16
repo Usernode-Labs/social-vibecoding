@@ -108,6 +108,7 @@ type Audience = 'open' | 'invited' | 'solo';
  * the bot is not building one.
  */
 export type HubFirstVersion = {
+  planSummary?: string[];
   preview_session?: number;
   preview?: { sessionId: number; sha: string; release: number };
   step: number | null;
