@@ -275,6 +275,22 @@ export interface BotPlanOffer {
    * offer to change it. Never with `guess`.
    */
   chosen?: boolean;
+  /**
+   * 16 Dec 2026 (#7797): the card's answer buttons in the language the reply
+   * was written in, from the platform's own translations (services/
+   * homeroom-bot-mayor.js planLabels). Missing words fall back to the
+   * interface language.
+   */
+  labels?: {
+    language?: string;
+    build?: string;
+    change?: string;
+    post?: string;
+    editor?: string;
+    joinBuild?: string;
+    joinPost?: string;
+    notNow?: string;
+  };
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */
