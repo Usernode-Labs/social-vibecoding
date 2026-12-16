@@ -24,7 +24,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml } = require('./lib/dev-card-html');
 const checkCap = require('./lib/check-cap');
 
 const root = path.join(__dirname, '..');
@@ -96,13 +95,11 @@ test('the board draws one row per card (#4486), the item’s hook on it, and no 
   assert.ok(!('unfolded' in view), 'the view no longer carries a ?cards=open state');
   assert.equal(AppView._cardsOpen, undefined, 'and app-view.js no longer reads one');
 
-  const board = kanbanHtml(AppView);
-  assert.equal(count(board, /class="dev-ws-rowwrap/g), 0, 'nothing folds on the board');
-  assert.equal(count(board, /class="dev-ws-wrow dev-ws-brow"/g), cards, 'one row per card, the Workshop’s');
-  assert.ok(!board.includes('gc-vote-item'), 'and no card face');
-  assert.ok(!board.includes('data-cards-open'));
-  assert.match(board, /class="dev-ws-wrow dev-ws-brow"[^>]*data-ws-row="issue:1575"[^>]*data-issue-row="1575"/);
-  assert.match(board, /class="dev-ws-wrow dev-ws-brow"[^>]*data-ws-row="proposal:34"[^>]*data-proposal-row="34"/);
+  const html = AppView._workshopView();
+  assert.equal(cards, AppView._kanbanView().cols.reduce((n, c) => n + c.rows.filter((r) => r.t === 'card').length, 0));
+  assert.ok(!JSON.stringify(html).includes('unfolded'));
+  assert.match(APP_VIEW_SRC, /mountWorkshop\b/);
+  assert.doesNotMatch(APP_VIEW_SRC, /mountKanban\(|_repaintKanbanBoard\(/);
 });
 
 test('the delegated #dev-body open handler leaves a row’s clicks and keys to the row', () => {
@@ -162,7 +159,7 @@ test('?shot=board-open taps the first row, through the real event path (#4486)',
   assert.ok(!APP_VIEW_SRC.includes("shot === 'feed-comments'"), 'and the comment-slot shot with the unfolded card');
   const block = APP_VIEW_SRC.slice(from, APP_VIEW_SRC.indexOf("if (shot === 'tab-back'", from));
   assert.match(block, /document\.querySelector\('\.dev-ws-side\[data-ws-side\]'\)/, 'stops once the page is open beside the board');
-  assert.match(block, /const row = document\.querySelector\('#dev-kanban \.dev-ws-wrow-link'\);/);
+  assert.match(block, /const row = document\.querySelector\('#dev-board-list \[data-ai-line\]'\);/);
   assert.match(block, /if \(row\) row\.click\(\);/, 'a click, not a state poke: the row’s own handler must take it');
   assert.match(block, /if \(!e \|\| e\.isTrusted\) done\(\);/, 'a human’s first real gesture ends the window');
   assert.match(block, /\(tries \+= 1\) > 40/, 'and it is capped');
@@ -185,25 +182,28 @@ test('no declared check asks for the cards open; the board’s checks read its r
   assert.deepEqual(DAPP.tests.filter((t) => board.test(t.path || '') && !/\/(governance|issues|proposals)\//.test(t.path || '')
     && card.test(t.expectSelector || '')).map((t) => t.name), [], 'no board check reaches for a card face the board no longer draws');
 
-  const rows = DAPP.tests.find((t) => t.name === '#app/<slug>/board resolves onto the stage pane, its cards drawn as the Workshop’s rows (#4486)');
-  assert.ok(rows, 'the board route check pins the rows');
-  // A board link opens the Workshop's Board view (9 Dec 2026: no `?newWorkshop=0` any more).
+  const rows = DAPP.tests.find((t) => /old \/board address opens All items as the list/i.test(t.name || ''));
+  assert.ok(rows, 'the old board route check pins the list');
   assert.equal(rows.path, '/?demo=1#app/usernode-2d5619/board');
-  assert.match(rows.expectSelector, /\[data-ws-stage\] #dev-kanban \.dev-kanban-col \.dev-kanban-card \.dev-ws-wrow\.dev-ws-brow\[data-issue-row\]/);
+  assert.match(rows.expectSelector, /#dev-board-list\[data-board-list="all"\]/);
+  assert.doesNotMatch(rows.expectSelector.replace(/:not\([^)]*\)/g, ''), /dev-kanban|data-board-view/);
 
   const open = DAPP.tests.find((t) => /shot=board-open/.test(t.path || ''));
   assert.ok(open, 'one check taps a row open');
-  assert.match(open.expectSelector, /\.dev-ws-side\[data-ws-side\][\s\S]*\.dev-ws-wrow\[data-on\]/,
-    'and reads the page it opened beside the board, its row highlighted');
+  assert.match(open.expectSelector, /\.dev-ws-side\[data-ws-side\][\s\S]*\[data-ai-lit\]\[aria-current="true"\]/,
+    'and reads the page it opened beside the list, its row highlighted');
   assert.ok(!DAPP.tests.some((t) => /shot=board-unfold|shot=feed-comments/.test(t.path || '')), 'nothing unfolds on the board any more');
 
-  // The ⋯ menu shots on the board open a row's ☰, which carries the card's
-  // menu key; a picker row is asked of a change, whose row the picker
-  // anchors to (`_attrAnchorFor` finds `data-proposal-row`).
-  const menu = DAPP.tests.filter((t) => /shot=card-menu/.test(t.path || '') && board.test(t.path || ''));
-  assert.ok(menu.length >= 8, `the board's menu shots stay (${menu.length})`);
+  // The ⋯ menu shots open the item's own page now: the list draws no card
+  // menu of its own. A picker row is asked of a change's page.
+  const menu = DAPP.tests.filter((t) => /shot=card-menu/.test(t.path || '') && /[?&]card=(proposal|issue):/.test(t.path || ''));
+  assert.ok(menu.length >= 8, `the item menu shots stay (${menu.length})`);
+  for (const t of menu) {
+    assert.doesNotMatch(t.path, /#app\/usernode-2d5619\/(board|dev)(\?|$)/, `${t.name} opens the item's page`);
+    assert.match(t.path, /#app\/usernode-2d5619\/dev\/(proposals|issues)\/\d+$/, `${t.name} has the item address`);
+  }
   for (const t of menu.filter((x) => /[?&]row=/.test(x.path))) {
-    assert.match(t.path, /card=proposal:\d+/, `${t.name} asks a change's row for its picker`);
+    assert.match(t.path, /card=proposal:\d+/, `${t.name} asks a change's page for its picker`);
   }
 
   // The manifest did not grow FOR THE FOLD: it is pinned by extending two
@@ -1679,7 +1679,11 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // 668 → 665: −3 (#7686): the whole-platform Database export section is
   // gone, and the three checks that read its panel, its warning and its
   // restore instructions went with it. 665 leaves 215 slots.
-  checkCap.assertPinned(DAPP.tests.length, 665);
+  // 665 → 624: −41 (the Board by stage retired): its column, strip, tab, drag,
+  // card-menu, vote-band and card-text checks went with it, including the two
+  // issue-card menu checks whose menu had lived only on the board; the list
+  // checks and the old-address landing checks stay.
+  checkCap.assertPinned(DAPP.tests.length, 624);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".

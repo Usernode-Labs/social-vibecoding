@@ -20,7 +20,6 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml } = require('./lib/dev-card-html');
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
@@ -184,7 +183,7 @@ function board(AppView, filters, over) {
   AppView._mySessions = o.mine || [];
   AppView._sharedSessions = o.shared || [];
   AppView._kanbanFilters = filters;
-  return kanbanHtml(AppView);
+  return JSON.stringify(AppView._kanbanView());
 }
 
 test('a text filter drops a non-matching session and keeps a matching one', () => {

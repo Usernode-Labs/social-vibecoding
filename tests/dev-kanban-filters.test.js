@@ -16,7 +16,6 @@ const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
 const { renderComponent } = require('./lib/render-tsx');
 const { message } = require('./lib/platform-i18n');
-const { kanbanHtml } = require('./lib/dev-card-html');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
@@ -222,12 +221,12 @@ test('review sort persists per app, survives reload, validates values and repain
   assert.equal(a._reviewSort(), 'newest');
 });
 
-test('selecting either sort immediately republishes the visible column in Workshop and standalone board', () => {
-  for (const mode of ['workshop', 'kanban']) {
+test('selecting either sort immediately republishes the visible column in Workshop', () => {
+  for (const mode of ['workshop']) {
     const a = reviewBoard({ livePaint: true });
     a._proposals = [prop({ id: 1, votes_required: 5, yes_count: 4, promoted_at: '2026-09-01' }),
       prop({ id: 2, votes_required: 5, yes_count: 1, promoted_at: '2026-09-20' })];
-    const hostId = mode === 'workshop' ? 'dev-workshop' : 'dev-kanban-board';
+    const hostId = 'dev-workshop';
     a.__sandbox.document.getElementById = id => id === hostId ? {} : null;
     a._getViewMode = () => mode;
     a._getWorkshopGroup = () => 'stage';
@@ -236,7 +235,7 @@ test('selecting either sort immediately republishes the visible column in Worksh
       '_startMergeCountdownTimer', '_reanchorCardMenu']) a[fn] = () => {};
     const published = [];
     a._reactDevBoard = () => ({
-      mountWorkshop() {}, publishWorkshop() {}, publishWorkshopGroup() {}, mountKanban() {},
+      mountWorkshop() {}, publishWorkshop() {}, publishWorkshopGroup() {},
       publishKanban(view) { published.push(view.cols.find(c => c.key === 'inreview')); },
     });
     a._setReviewSort('priority');
@@ -266,27 +265,16 @@ test('review sort still works with unavailable storage and when signed out', () 
   assert.equal(a._reviewSort(), 'newest');
 });
 
-test('only Waiting for approval renders one sort button naming the current mode and the next action', () => {
+test('Waiting for approval keeps its review sort state and the Board sort button is gone', () => {
   const a = reviewBoard();
-  let html = kanbanHtml(a);
-  const control = h => h.match(/<button[^>]*aria-label="Sort Waiting for approval:[\s\S]*?<\/button>/g) || [];
-  assert.equal(control(html).length, 1);
-  assert.match(control(html)[0], /aria-label="Sort Waiting for approval: Newest\. Switch to Vote priority\."/);
-  assert.match(control(html)[0], /title="Most recently submitted for review first\. Click to switch to Vote priority\."/);
-  assert.match(control(html)[0], /Newest<\/button>/);
-  assert.doesNotMatch(control(html)[0], /aria-pressed|aria-haspopup/);
-  assert.ok(html.indexOf('id="dev-kanban-col-inreview"') < html.indexOf('aria-label="Sort Waiting for approval:'));
-  assert.doesNotMatch(html, /Most recently submitted for review first\.<\/p>/);
+  assert.equal(a._reviewSort(), 'newest');
+  assert.equal(a._kanbanView().cols.find((c) => c.key === 'inreview').reviewSort, 'newest');
   a._setReviewSort('priority');
-  html = kanbanHtml(a);
-  assert.equal(control(html).length, 1);
-  assert.match(control(html)[0], /aria-label="Sort Waiting for approval: Vote priority\. Switch to Newest\."/);
-  assert.match(control(html)[0], /Vote priority<\/button>/);
-  assert.doesNotMatch(html, /Unvoted first, then fewest qualifying votes still needed\.<\/p>/);
+  assert.equal(a._kanbanView().cols.find((c) => c.key === 'inreview').reviewSort, 'priority');
   const dialog = renderComponent('frontend/src/features/dialogs/board-filters.tsx', 'BoardFiltersDialog', {});
   assert.doesNotMatch(dialog, /Already voted|Proposal order|Fewest votes needed/);
+  assert.equal(fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/dev-board/card/dev-kanban.tsx')), false);
 });
-
 test('default filters match every kind', () => {
   const AppView = makeAppView();
   assert.equal(AppView._devCardMatches('issue', issue({}), none), true);
@@ -738,22 +726,17 @@ test('clearing the filters removes the key from both stores (#6509)', () => {
   assert.equal(session.getItem(key), null);
 });
 
-test('the mobile column tab and the review sort stay per tab (#6509)', () => {
+test('the review sort stays per tab', () => {
   const local = makeMemoryStore();
   const session = makeMemoryStore();
   const AppView = makeCtx({ localStorage: local, sessionStorage: session }).__AppView;
-  // Only the board's filters moved; these two are still per-tab preferences.
-  AppView._kanbanTab = 'inreview';
-  AppView._saveKanbanTab('my-app');
-  assert.equal(session.getItem(`${AppView.KANBAN_TAB_KEY}:my-app`), 'inreview');
-  assert.equal(local.getItem(`${AppView.KANBAN_TAB_KEY}:my-app`), null);
   AppView.appData = { slug: 'my-app' };
   AppView._repaintBoardSurface = () => {};
   AppView._setReviewSort('priority');
   assert.equal(session.getItem(`${AppView.REVIEW_SORT_KEY}:my-app`), 'priority');
   assert.equal(local.getItem(`${AppView.REVIEW_SORT_KEY}:my-app`), null);
+  assert.equal(AppView._saveKanbanTab, undefined, 'the phone column tab was removed with the board');
 });
-
 test('_loadKanbanFilters merges over defaults for a partial stored object', () => {
   const store = makeMemoryStore();
   const AppView = makeCtx({ localStorage: store }).__AppView;
@@ -843,7 +826,7 @@ test('a text filter now applies to session cards too (they used to be exempt)', 
   ];
   AppView._archivedSessions = [];
   AppView._kanbanFilters = { q: 'zzz-no-match', priority: null, assignee: null, needsVote: false };
-  const html = kanbanHtml(AppView);
+  const html = JSON.stringify(AppView._kanbanView());
   // Session cards used to be EXEMPT from the filter bar entirely — type a
   // search term and they just sat there unexplained. Now they filter on
   // their displayed label like every other card.
@@ -851,7 +834,7 @@ test('a text filter now applies to session cards too (they used to be exempt)', 
   assert.doesNotMatch(html, /Shared by them/, 'a non-matching shared session is filtered out');
   assert.doesNotMatch(html, /beta bug/, 'non-matching issue card is filtered out');
   // Every card gone, so the column reads as filtered rather than empty.
-  assert.match(html, /No matching cards/);
+  assert.ok(!/My pinned session|Shared by them|beta bug/.test(html));
 });
 
 test('a session matches on its LABEL and on the issue numbers it links', () => {
@@ -873,13 +856,13 @@ test('a session matches on its LABEL and on the issue numbers it links', () => {
 
   const byTitle = { q: 'dark', priority: null, category: null, assignee: null, needsVote: false };
   AppView._kanbanFilters = byTitle;
-  assert.match(kanbanHtml(AppView), /Dark mode work/, 'matches its displayed label');
+  assert.match(JSON.stringify(AppView._kanbanView()), /Dark mode work/, 'matches its displayed label');
 
   AppView._kanbanFilters = { ...byTitle, q: '#900002' };
-  assert.match(kanbanHtml(AppView), /Dark mode work/, 'matches a linked issue number');
+  assert.match(JSON.stringify(AppView._kanbanView()), /Dark mode work/, 'matches a linked issue number');
 
   AppView._kanbanFilters = { ...byTitle, q: '#900999' };
-  assert.doesNotMatch(kanbanHtml(AppView), /Dark mode work/, 'an unrelated number does not');
+  assert.doesNotMatch(JSON.stringify(AppView._kanbanView()), /Dark mode work/, 'an unrelated number does not');
 });
 
 test('priority / category are a VISIBLE no-op on session cards', () => {
@@ -899,11 +882,11 @@ test('priority / category are a VISIBLE no-op on session cards', () => {
       created_at: '2026-06-01T01:00:00Z', last_activity_at: '2026-06-01T01:00:00Z' },
   ];
   AppView._kanbanFilters = { q: '', priority: 'high', category: null, assignee: null, needsVote: false };
-  const html = kanbanHtml(AppView);
+  const html = JSON.stringify(AppView._kanbanView());
   // A dev session carries no such metadata, so hiding it would be silently
   // wrong — it stays, and the column SAYS why the filter didn't apply.
   assert.match(html, /Dark mode work/, 'the session survives an inapplicable filter');
-  assert.match(html, /Changes in progress don&#x27;t carry priority, category or assignee/);
+  assert.match(html, /Changes in progress don't carry priority, category or assignee/);
   assert.match(html, /not filtered by priority/);
 
   // The predicate itself keeps the attribute filters as an explicit no-op.
@@ -962,9 +945,9 @@ test('imported Underway cards do not trigger the regular-session filter exceptio
     created_at: '2026-06-01T01:00:00Z', last_activity_at: '2026-06-01T01:00:00Z',
   }];
   AppView._kanbanFilters = { ...none, priority: 'high' };
-  const html = kanbanHtml(AppView);
+  const html = JSON.stringify(AppView._kanbanView());
   assert.match(html, /Imported checks work/);
-  assert.doesNotMatch(html, /Changes in progress don&#x27;t carry/);
+  assert.doesNotMatch(html, /Changes in progress don't carry/);
 });
 
 // ── #1112: the column is titled "Underway", keyed `inprogress` ─────────────
@@ -973,7 +956,7 @@ test('imported Underway cards do not trigger the regular-session filter exceptio
 // phrase. The title changed; the KEY did not, because it is the stored kanban
 // column_key, the element id and the `?col=` deep-link value.
 
-test('the second column reads "Underway" but keeps its inprogress key and id', () => {
+test('the second column keeps its inprogress key and the Underway hint', () => {
   const AppView = makeAppView();
   AppView._ghIssues = [
     issue({ number: 5, title: 'beta bug', in_progress: { count: 1, users: ['them'], claims: [] } }),
@@ -989,30 +972,12 @@ test('the second column reads "Underway" but keeps its inprogress key and id', (
   AppView._sharedSessions = [];
   AppView._archivedSessions = [];
   AppView._kanbanFilters = { q: '', priority: null, category: null, assignee: null, needsVote: false };
-  const html = kanbanHtml(AppView);
-
-  assert.match(html, /<span class="dev-kanban-step-name">Underway<\/span><span class="dev-kanban-step-n">1<\/span>/, 'its step retitled (#4486: the steps are the column heads)');
-  assert.ok(!/In progress</.test(html), 'the old title is gone');
-  // Load-bearing and unchanged: the key, the id and the tab wiring.
-  assert.match(html, /id="dev-kanban-col-inprogress"/);
-  assert.match(html, /data-kanban-col="inprogress"/);
-  assert.match(html, /aria-controls="dev-kanban-col-inprogress"/);
-  // The tab strip reads the same title, so the two surfaces cannot drift.
-  const tab = html.match(/id="dev-kanban-tab-inprogress"[\s\S]*?<\/button>/);
-  assert.ok(tab && /Underway/.test(tab[0]), 'the mobile tab is retitled too');
-  // One-line hover explanation on the column's step (#4486: the steps are
-  // the column heads) — the name alone still cannot say what the five
-  // underway states have in common: a person or an agent is on each (#5210
-  // shortened it; the card's chip names the state).
-  const head = html.match(/id="dev-kanban-tab-inprogress"[^>]*class="dev-kanban-step" title="([^"]+)"/);
-  assert.ok(head, 'the column head carries a title attribute');
-  assert.equal(head[1], message('changes:board.column.underwayHint'));
-  assert.match(head[1], /person/i);
-  assert.match(head[1], /agent/i);
-  // …and only that column has one, so the other three heads are unchanged.
-  assert.equal((html.match(/class="dev-kanban-step" title="/g) || []).length, 1);
+  const col = AppView._kanbanView().cols.find((c) => c.key === 'inprogress');
+  assert.equal(col.title, message('changes:board.column.underway'));
+  assert.equal(col.hint, message('changes:board.column.underwayHint'));
+  assert.match(col.hint, /person/i);
+  assert.match(col.hint, /agent/i);
 });
-
 // ── The bar itself (#1191, then Streamlined Concept) ────────────────────
 //
 // The strip was an `innerHTML` template plus six re-bound listeners; #1191
@@ -1241,7 +1206,7 @@ test('10 Dec 2026: a project\'s list opens on Yours only the first time, and nev
   assert.equal(AppView._loadKanbanFilters('other-app').yours, true);
 });
 
-test('10 Dec 2026: the first-visit Yours is not given signed out, over stored filters, or to a Board', () => {
+test('10 Dec 2026: the first-visit Yours is not given signed out, over stored filters, or on the staging demo', () => {
   const signedOut = makeCtx({ localStorage: makeMemoryStore() });
   signedOut.App.user = null;
   assert.equal(signedOut.__AppView._loadKanbanFilters('my-app').yours, false);
@@ -1253,18 +1218,16 @@ test('10 Dec 2026: the first-visit Yours is not given signed out, over stored fi
   stored.App.user = { id: 1, username: 'evan' };
   assert.equal(stored.__AppView._loadKanbanFilters('my-app').yours, false, 'a set the viewer already made is theirs');
 
-  const board = makeMemoryStore();
-  board.setItem('devBoardView', 'board');
-  const onBoard = makeCtx({ localStorage: board });
-  onBoard.App.user = { id: 1, username: 'evan' };
-  assert.equal(onBoard.__AppView._loadKanbanFilters('my-app').yours, false, 'the Board shows everyone\'s work until it is narrowed');
-  assert.equal(board.getItem('devKanbanYoursGiven:my-app'), null);
-  const visit = makeCtx({ localStorage: makeMemoryStore() });
-  visit.App.user = { id: 1, username: 'evan' };
-  visit.__AppView._boardViewForVisit = 'board';
-  assert.equal(visit.__AppView._loadKanbanFilters('my-app').yours, false, 'a board link, for this visit');
-  // The board's addresses and the staging demo, read off the page's own address.
-  for (const search of ['?view=kanban', '?demo=1&ws=all', '?board=board', '?demo=1']) {
+  // The old Board address opens the same All items list, so it gets its usual first visit.
+  for (const search of ['?view=kanban', '?board=board']) {
+    const store = makeMemoryStore();
+    const linked = makeCtx({ localStorage: store });
+    linked.App.user = { id: 1, username: 'evan' };
+    linked.location = { search };
+    assert.equal(linked.__AppView._loadKanbanFilters('my-app').yours, true, search);
+    assert.equal(store.getItem('devKanbanYoursGiven:my-app'), '1', `${search} uses the once up normally`);
+  }
+  for (const search of ['?demo=1', '?demo=1&ws=all']) {
     const store = makeMemoryStore();
     const linked = makeCtx({ localStorage: store });
     linked.App.user = { id: 1, username: 'evan' };

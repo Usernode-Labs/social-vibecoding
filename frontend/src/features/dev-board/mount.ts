@@ -61,7 +61,6 @@ import {
   voteSavedStore,
   govVoteSavedStore,
 } from './card/cards-store';
-import { DevKanban } from './card/dev-kanban';
 import type { DevKanbanView, DevWorkshopView } from './card/model';
 import { DevWorkshop, withoutSavedVotes } from './workshop/workshop';
 import { openPrivateRequest } from './workshop/private-request-door';
@@ -102,7 +101,6 @@ export interface DevBoardBridge {
   mountVotingHelp(host: Element | null, props: VotingHelpProps): void;
   mountWorkshop(host: Element | null): void;
   publishWorkshop(view: DevWorkshopView): void;
-  mountKanban(host: Element | null): void;
   publishKanban(view: DevKanbanView): void;
   mountTopicHead(host: Element | null): void;
   publishTopicHead(state: TopicHeadState): void;
@@ -184,7 +182,7 @@ kanbanFiltersStore.setFlush(flushSync);
  * And every card surface: each publish replaces what used to be an
  * `innerHTML` assignment whose caller's NEXT LINES read the fresh DOM —
  * `_rerenderWorkshop` wires the comment observer and fills the kudos hosts,
- * and `_repaintKanbanBoard` re-binds drag and re-anchors an open ⋯ menu.
+ * and an open ⋯ menu is re-anchored.
  * cardNowStore ticks inside no such read, but flushing it keeps
  * a countdown label and its expiry refetch on the same beat.
  */
@@ -215,8 +213,6 @@ export const devBoardBridge: DevBoardBridge = {
   peekChangePage,
   peekChangeProposal,
   mountBoard(host, options) {
-    // Seed before the first render so a cold `?view=kanban` deep link paints
-    // kanban immediately rather than list-then-kanban.
     publishViewMode(options.viewMode);
     // The toolbar's six flags, for the Workshop's separate root — see
     // ./actions-store.ts. Published BEFORE the frame renders, so whichever
@@ -339,10 +335,6 @@ export const devBoardBridge: DevBoardBridge = {
       ...view,
       queue: withoutSavedVotes(view.queue, voteSavedStore.get(), govVoteSavedStore.get()),
     });
-  },
-
-  mountKanban(host) {
-    mountLegacyPortal(host, createElement(DevKanban));
   },
 
   publishKanban(view) {

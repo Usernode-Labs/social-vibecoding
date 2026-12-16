@@ -340,9 +340,7 @@ function TopicChannel({ slug, name, data, topic, readOnly, onPlace }: {
   }, [slug, ref]);
 
   const openRequests = () => {
-    // All items, narrowed to the topic: the Workshop's own filter by
-    // category (AppView.openBoardForTheme), under the theme the grouping
-    // drew the topic as.
+    // All items as the list (the list has no topic filter yet).
     const themes = devWorkshopStore.get().themes || [];
     const theme = themes.find((t) => t.topic && t.topic.key === topic.key);
     (window as any).AppView?.openBoardForTheme?.(theme ? theme.id : topic.key);
