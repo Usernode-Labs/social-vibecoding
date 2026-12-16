@@ -37991,7 +37991,7 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-foot { margi
 .gh-ds *, .gh-ds *::before, .gh-ds *::after { box-sizing: border-box; }
 /* The window's own inks: the light shell's, and in the dark the dark
    shell's, so the picture is darker without going grey. The Best Color app
-   keeps its own palette (it turns dark in part 4), a little dimmed. */
+   keeps its own palette, a little dimmed. */
 .gh-ds, .gh-dc-screen {
   --ds-ink: #15140f; --ds-soft: #45443a; --ds-mut: #75746a; --ds-card: #ffffff; --ds-fill: #efeee7; --ds-line: rgb(21 20 15 / 0.1);
   --ds-hdr: #3090e1; --ds-side: linear-gradient(180deg, #fffeea 0%, #f4f1dc 100%); --ds-sheet: #ffffff; --ds-list: #fcfbf1;
@@ -38057,16 +38057,25 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 .gh-ds-out.is-off { opacity: 0; }
 .gh-ds-pop { opacity: 0; transform: scale(0.4); transition: opacity 0.3s, transform 0.4s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .gh-ds-pop.is-on { opacity: 1; transform: none; }
-.gh-face {
-  flex: none; width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 2px #ffffff;
-  background:
-    radial-gradient(circle at 43% 47%, rgb(21 20 15 / 0.85) 0 3.2%, transparent 4%),
-    radial-gradient(circle at 57% 47%, rgb(21 20 15 / 0.85) 0 3.2%, transparent 4%),
-    radial-gradient(circle at 50% 50%, var(--face-skin) 0 19%, transparent 20%),
-    radial-gradient(ellipse 25% 23% at 50% 42%, var(--face-hair) 0 98%, transparent 100%),
-    radial-gradient(ellipse 36% 26% at 50% 100%, var(--face-shirt) 0 98%, transparent 100%),
-    var(--face-bg);
+/* A face, as people wear one on Homeroom: a brand portrait on its ground,
+   a photograph, or an initial on its colour (guest-demo.tsx PEOPLE). */
+.gh-av { position: relative; flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; overflow: hidden; border-radius: 50%; background: var(--ds-fill); box-shadow: 0 0 0 2px var(--ds-card); color: #ffffff; font-size: 12px; font-weight: 700; line-height: 1; }
+.gh-av > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Confetti, in the app's four colours: each piece flies from the middle of
+   the tile to where it lands (--x, --y in percent of the tile, drawn in
+   toward the middle by --k) and stays there. */
+.gh-cf { position: absolute; inset: 0; pointer-events: none; }
+.gh-cf > i {
+  position: absolute; left: calc((50 + (var(--x) - 50) * var(--k)) * 1%); top: calc((50 + (var(--y) - 50) * var(--k)) * 1%);
+  width: 11px; height: 5px; margin: -2.5px 0 0 -5.5px; border-radius: 1.5px; background: #6c4bff; transform: rotate(var(--r));
+  animation: gh-cf 1s cubic-bezier(0.12, 0.8, 0.3, 1) backwards;
 }
+.gh-cf > i:nth-child(4n + 2) { background: #ff6b57; }
+.gh-cf > i:nth-child(4n + 3) { background: #1fa2ff; }
+.gh-cf > i:nth-child(4n) { background: #b8ef2a; }
+.gh-cf > i:nth-child(3n) { width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; }
+.gh-cf > i:nth-child(5n) { width: 14px; height: 4px; margin: -2px 0 0 -7px; }
+@keyframes gh-cf { from { left: 50%; top: 50%; opacity: 0; transform: rotate(0deg) scale(0.3); } 15% { opacity: 1; } }
 .gh-bc-logo { display: inline-block; flex: none; width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(#ff5a5f, #ffd23f, #3ee07a, #1fa2ff, #8a5cff, #ff5a5f); }
 .gh-ds-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--ds-card); box-shadow: inset 0 0 0 1px var(--ds-line); color: var(--ds-soft); font-size: 12px; white-space: nowrap; }
 .gh-ds-type { display: inline-block; max-width: 0; overflow: hidden; white-space: nowrap; vertical-align: bottom; }
@@ -38140,23 +38149,20 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 .gh-ds-work.is-live .gh-ds-work-bar > span { background: var(--ds-ok-bar); }
 /* The Best Color, the app the demo builds, as its own page in the App place. */
 .gh-ds-page { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(55% 70% at 94% 6%, rgb(108 75 255 / 0.1), rgb(108 75 255 / 0) 70%), radial-gradient(45% 60% at 76% 104%, rgb(184 239 42 / 0.18), rgb(184 239 42 / 0) 70%), #ffffff; }
-.gh-ds-page::before { content: ''; position: absolute; inset: 0; opacity: 0; background: radial-gradient(55% 70% at 94% 6%, rgb(108 75 255 / 0.22), rgb(108 75 255 / 0) 70%), #0e0e13; transition: opacity 0.9s; }
-.gh-ds-page.is-dark::before { opacity: 1; }
 .gh-ds-page.is-comment::after { content: ''; position: absolute; inset: 0; border-radius: 16px; box-shadow: inset 0 0 0 2.5px var(--ds-accent); }
 .gh-bc {
   --bc-fg: #111114; --bc-mut: #7a7a86; --bc-card: #f0f0f4;
-  position: absolute; left: 40px; top: 22px; width: 340px; color: var(--bc-fg); transition: color 0.9s;
+  position: absolute; left: 40px; top: 22px; width: 340px; color: var(--bc-fg);
 }
-.gh-bc.is-dark { --bc-fg: #f5f5f8; --bc-mut: #8c8c9c; --bc-card: #24242d; }
-.gh-bc * { transition: background-color 0.9s, color 0.9s, box-shadow 0.3s; }
+.gh-bc * { transition: box-shadow 0.3s; }
 .gh-bc-head { display: flex; align-items: center; gap: 9px; height: 34px; font-size: 14px; }
 .gh-bc-h { margin-top: 14px; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
 .gh-bc-sub { margin-top: 2px; font-size: 12px; color: var(--bc-mut); }
 .gh-bc-tiles { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; height: 150px; margin-top: 14px; }
-.gh-bc-tile { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 12px; border-radius: 18px; }
+.gh-bc-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 12px; border-radius: 18px; }
 .gh-bc-tile b { font-size: 14px; }
 .gh-bc-tile i { font-style: normal; font-size: 10px; opacity: 0.7; font-family: ui-monospace, Menlo, monospace; }
-.gh-bc-tile.is-on { box-shadow: 0 0 0 3px #0e0e13, 0 0 0 6px #6c4bff; }
+.gh-bc-tile.is-on { box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px #6c4bff; }
 .gh-bc-vs { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; display: grid; place-items: center; background: #ffffff; color: #111114; font-size: 10px; font-weight: 800; box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); }
 .gh-bc-lb { display: flex; justify-content: space-between; margin: 18px 0 6px; font-size: 12.5px; }
 .gh-bc-lb span { color: var(--bc-mut); }
@@ -38174,7 +38180,7 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 .gh-ds-tool { position: absolute; left: 404px; right: 18px; top: 14px; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px; background: #15140f; color: #fffeea; font-size: 12.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 10px 26px -12px rgb(0 0 0 / 0.5); }
 .gh-ds-tool-x { flex: none; width: 13px; height: 13px; margin-left: 4px; opacity: 0.7; }
 .gh-ds-pin { position: absolute; left: 290px; top: 170px; z-index: 4; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50% 50% 50% 4px; background: var(--ds-card); box-shadow: 0 0 0 2px var(--ds-accent), 0 6px 14px rgb(0 0 0 / 0.25); }
-.gh-ds-pin > .gh-face { width: 28px; height: 28px; box-shadow: none; }
+.gh-ds-pin > .gh-av { width: 28px; height: 28px; box-shadow: none; }
 .gh-ds-note { position: absolute; left: 404px; top: 64px; width: 338px; padding: 14px 16px 58px; border-radius: 16px; background: var(--ds-card); box-shadow: var(--ds-lift); }
 .gh-ds-note-to { display: flex; align-items: center; gap: 8px; color: var(--ds-mut); font-size: 12px; }
 .gh-ds-note-to > span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 13px; background: var(--ds-fill); color: var(--ds-ink); font-weight: 600; white-space: nowrap; }
@@ -38203,10 +38209,12 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 .gh-ds-ba > span { display: flex; flex-direction: column; gap: 5px; }
 .gh-ds-ba small { color: var(--ds-mut); font-size: 11px; }
 .gh-ds-ba small.is-after { color: var(--ds-accent); font-weight: 650; }
-.gh-ds-thumb { display: flex; gap: 6px; height: 100px; padding: 9px; border-radius: 11px; background: #ffffff; box-shadow: 0 0 0 1px var(--ds-line); }
-.gh-ds-thumb > i { flex: 1; border-radius: 8px; background: #b8ef2a; }
+.gh-ds-thumb { display: flex; gap: 6px; height: 100px; padding: 9px; overflow: hidden; border-radius: 11px; background: #ffffff; box-shadow: 0 0 0 1px var(--ds-line); }
+.gh-ds-thumb > i { position: relative; flex: 1; border-radius: 8px; background: #b8ef2a; }
 .gh-ds-thumb > i + i { background: #6c4bff; }
-.gh-ds-thumb.is-dark { background: #0e0e13; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); }
+/* The After is a still: its confetti where it lands, drawn in and smaller. */
+.gh-ds-thumb .gh-cf > i { scale: 0.6; }
+.gh-ds-thumb .gh-cf > i, .gh-dc-tiles .gh-cf > i { animation: none; }
 .gh-ds-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 14px 16px; }
 .gh-ds-checks > small { margin-right: 2px; color: var(--ds-mut); font-size: 11px; font-weight: 650; }
 .gh-ds-checks > span { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 12px; background: var(--ds-ok-tint); color: var(--ds-ok); font-size: 11.5px; font-weight: 600; }
@@ -38216,17 +38224,32 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 .gh-ds-band.is-approved .gh-ds-band-words b { color: var(--ds-ok); }
 .gh-ds-band-act { display: grid; justify-items: end; align-items: center; }
 .gh-ds-band-act > * { grid-area: 1 / 1; }
-.gh-ds-vote-btn { display: inline-flex; align-items: center; height: 34px; padding: 0 20px; border-radius: 17px; background: var(--ds-sun); color: #15140f; box-shadow: inset 0 0 0 1.5px #15140f, 0 2px 0 #15140f; font-size: 13.5px; font-weight: 700; transition: opacity 0.3s, box-shadow 0.3s; }
+.gh-ds-vote-btn { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 16px 0 20px; border-radius: 17px; background: var(--ds-sun); color: #15140f; box-shadow: inset 0 0 0 1.5px #15140f, 0 2px 0 #15140f; font-size: 13.5px; font-weight: 700; transition: opacity 0.3s, box-shadow 0.3s; }
 .gh-ds-vote-btn.is-hit { box-shadow: inset 0 0 0 1.5px #15140f, 0 2px 0 #15140f, 0 0 0 5px rgb(0 98 204 / 0.35); }
 .gh-ds-vote-btn.is-off { opacity: 0; }
+.gh-ds-vote-btn.is-hit.is-off { transition-delay: 0.3s; }
+/* Vote opens the three answers, as Needs you gives them: Yes filled with
+   the main action's sun and edge, No plain and bordered, Skip quiet words.
+   In the window the visitor's Yes goes in a moment later. */
+.gh-ds-choices { display: inline-flex; align-items: center; gap: 8px; opacity: 0; transform: scale(0.9); transition: opacity 0.25s, transform 0.4s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.gh-ds-choices.is-on { opacity: 1; transform: none; transition-delay: 0.45s; }
+.gh-ds-choice { display: inline-grid; place-items: center; min-width: 66px; height: 34px; padding: 0 14px; border-radius: 17px; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.gh-ds-choice.is-yes { background: var(--ds-sun); color: #15140f; box-shadow: inset 0 0 0 1.5px #15140f, 0 2px 0 #15140f; }
+.gh-ds-choice.is-no { background: var(--ds-card); color: var(--ds-ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ds-ink) 28%, transparent); }
+.gh-ds-skip { padding: 0 4px; color: var(--ds-mut); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.gh-ds .gh-ds-choices.is-on .is-yes { animation: gh-ds-tap 0.5s 1.9s both; }
+@keyframes gh-ds-tap {
+  45% { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px #15140f, 0 0 0 #15140f, 0 0 0 5px rgb(0 98 204 / 0.35); }
+  to { box-shadow: inset 0 0 0 1.5px #15140f, 0 2px 0 #15140f, 0 0 0 5px rgb(0 98 204 / 0.35); }
+}
 .gh-ds-voted { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--ds-fill); color: var(--ds-soft); font-size: 12px; font-weight: 600; white-space: nowrap; opacity: 0; transform: scale(0.8); transition: opacity 0.35s, transform 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .gh-ds-voted.is-on { opacity: 1; transform: none; }
 .gh-ds-bar { grid-column: 1 / -1; display: block; height: 6px; border-radius: 3px; overflow: hidden; background: rgb(21 20 15 / 0.08); }
 .gh-ds-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--ds-accent); transition: width 0.7s cubic-bezier(0.3, 1.2, 0.5, 1), background 0.4s; }
 .gh-ds-band.is-approved .gh-ds-bar > span { background: var(--ds-ok-bar); }
 .gh-ds-voters { grid-column: 1 / -1; display: flex; align-items: center; }
-.gh-ds-voters > .gh-face { width: 24px; height: 24px; margin-right: -6px; }
-.gh-ds-voters > span { margin-left: 16px; color: var(--ds-mut); font-size: 11.5px; }
+.gh-ds-voters > .gh-av, .gh-ds-faces > .gh-av { width: 24px; height: 24px; margin-right: -6px; font-size: 10.5px; }
+.gh-ds-voters > span:not(.gh-av) { margin-left: 16px; color: var(--ds-mut); font-size: 11.5px; }
 /* Part 4: live for everyone, and the members talking about it in #general. */
 .gh-ds-live { left: 404px; top: 18px; width: 338px; padding: 14px 16px 14px 66px; }
 .gh-ds-live-ico { position: absolute; left: 16px; top: 16px; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--ds-ok-tint); color: var(--ds-ok); }
@@ -38234,13 +38257,11 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 .gh-ds-live > b { display: block; font-size: 16px; }
 .gh-ds-live > span { display: block; color: var(--ds-mut); font-size: 12px; }
 .gh-ds-faces { display: flex !important; margin-top: 8px; }
-.gh-ds-faces > .gh-face { width: 24px; height: 24px; margin-right: -6px; }
 .gh-ds-talk { left: 404px; top: 158px; bottom: 18px; width: 338px; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 12px; transition-delay: 0.2s; }
 .gh-ds-talk-head { display: flex; align-items: center; gap: 6px; height: 42px; padding: 0 14px; border-bottom: 1px solid var(--ds-line); color: var(--ds-mut); }
 .gh-ds-talk-head b { color: var(--ds-ink); font-size: 13.5px; }
 .gh-ds-talk-head small { margin-left: auto; font-size: 11px; }
 .gh-ds-msg { display: flex; align-items: flex-start; gap: 10px; margin: 12px 14px 0; color: var(--ds-soft); font-size: 12.5px; transition-delay: 0.4s; }
-.gh-ds-msg > .gh-face { width: 28px; height: 28px; }
 .gh-ds-msg b { display: block; color: var(--ds-ink); font-size: 12px; }
 .gh-ds-talk-box { display: flex; align-items: center; height: 36px; margin: auto 12px 0; padding: 0 14px; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--ds-line); color: var(--ds-mut); font-size: 12px; }
 /* direction: logical */
@@ -38297,13 +38318,13 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
   border-radius: 18px 18px 0 0; background: var(--ds-card); box-shadow: 0 -6px 24px -10px rgb(10 30 60 / 0.35); color: var(--ds-ink); font-size: 12.5px; line-height: 1.35;
 }
 /* direction: physical — the phone's bar is a picture of the shell's. */
-.gh-dc-bar { align-self: stretch; flex: none; display: flex; align-items: center; gap: 10px; height: 38px; margin: 0 -14px 4px; padding: 0 12px 0 14px; background: var(--ds-hdr); color: #ffffff; direction: ltr; }
+.gh-dc-bar { position: relative; z-index: 1; align-self: stretch; flex: none; display: flex; align-items: center; gap: 10px; height: 38px; margin: 0 -14px 4px; padding: 0 12px 0 14px; background: var(--ds-hdr); color: #ffffff; direction: ltr; }
 .gh-dc-bar .gh-ds-hdr-word { width: 76px; height: 19px; }
 .gh-dc-bar-bell { flex: none; width: 16px; height: 16px; margin-left: auto; }
 .gh-dc-bar-me { width: 22px; height: 22px; border-radius: 6px; }
 .gh-dc-mark { width: 30px; height: 30px; border-radius: 9px; }
 .gh-dc-screen .gh-ds-chip { height: 28px; padding: 0 11px; }
-.gh-dc-screen .gh-ds-thumb { align-self: stretch; flex: none; height: 84px; }
+.gh-dc-screen .gh-ds-thumb { align-self: stretch; flex: none; height: 64px; padding: 7px; }
 .gh-dc-ask { font-size: 16px; }
 .gh-dc-input { align-self: stretch; display: flex; align-items: center; gap: 8px; height: 38px; margin-top: auto; padding: 0 14px; border-radius: 19px; overflow: hidden; box-shadow: 0 0 0 1px var(--ds-line), 0 6px 16px -10px rgb(10 30 60 / 0.3); color: var(--ds-mut); white-space: nowrap; }
 .gh-dc-input > svg { flex: none; }
@@ -38313,15 +38334,17 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 .gh-dc-reply b { display: block; color: var(--ds-ink); font-size: 11.5px; }
 .gh-dc-kind { display: flex; align-items: center; gap: 6px; color: var(--ds-mut); font-size: 11px; }
 .gh-dc-kind em { padding: 2px 8px; border-radius: 10px; background: #15140f; color: #fffeea; font-size: 10.5px; font-style: normal; font-weight: 700; }
-.gh-dc-band { align-self: stretch; display: flex; align-items: center; gap: 12px; margin: auto -14px -14px; padding: 12px 14px; border-top: 1px solid var(--ds-line); background: var(--ds-band); }
-.gh-dc-band > span:first-child { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.gh-dc-band { align-self: stretch; display: flex; flex-direction: column; gap: 9px; margin: auto -14px -14px; padding: 10px 14px 12px; border-top: 1px solid var(--ds-line); background: var(--ds-band); }
+.gh-dc-band > span:first-child { display: flex; flex-direction: column; gap: 6px; }
 .gh-dc-band b { font-size: 14px; }
-.gh-dc-band .gh-ds-vote-btn { height: 32px; padding: 0 16px; font-size: 13px; }
-.gh-dc-tiles { align-self: stretch; display: flex; gap: 8px; height: 120px; }
-.gh-dc-tiles > span { flex: 1; border-radius: 14px; }
-.gh-dc-toast { align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 100%; margin-top: auto; margin-bottom: 4px; padding: 0 11px; border-radius: 16px; background: #fffeea; color: #15140f; font-weight: 600; white-space: nowrap; }
-/* The last card's app has dark mode now. */
-.gh-dc-4 .gh-dc-screen { background: #0e0e13; color: #f5f5f8; }
+.gh-dc-band .gh-ds-choice { flex: 1; height: 32px; font-size: 13px; }
+.gh-dc-tiles { align-self: stretch; display: flex; gap: 8px; height: 120px; margin-top: 8px; }
+.gh-dc-tiles > span { position: relative; flex: 1; border-radius: 14px; }
+.gh-dc-tiles > .is-on { box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px #6c4bff; }
+.gh-dc-toast { align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 100%; margin-top: auto; margin-bottom: 4px; padding: 0 11px; border-radius: 16px; background: #15140f; color: #fffeea; font-weight: 600; white-space: nowrap; }
+/* The last card is the app itself, in its own colours: Ultraviolet picked,
+   in its confetti. */
+.gh-dc-4 .gh-dc-screen { background: #ffffff; color: #111114; }
 .gh-dc-cap { display: flex; align-items: center; gap: 10px; font-size: 0.9375rem; font-weight: 600; color: var(--home-h-ink); }
 .gh-dc-cap > .gh-demo-n { width: 22px; height: 22px; font-size: 0.6875rem; }
 .gh-dc-dots { display: flex; justify-content: center; align-items: center; gap: 2px; margin-top: 10px; }
@@ -38334,13 +38357,13 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 @media (prefers-reduced-motion: reduce) {
   .gh-pill, .gh-row { transition: none; }
   .gh-pill:hover { transform: none; }
-  .gh-sparkle, .gh-ds-spin, .gh-ds-toast, .gh-demo-words, .gh-ds-scene { animation: none; }
-  .gh-ds-fx, .gh-ds-out, .gh-ds-pop, .gh-ds-type, .gh-bc, .gh-bc *, .gh-ds-bar > span, .gh-ds-voted, .gh-ds-side-made, .gh-ds-work-bar > span, .gh-ds-page::before, .gh-dc-dot { transition: none; }
+  .gh-sparkle, .gh-ds-spin, .gh-ds-toast, .gh-demo-words, .gh-ds-scene, .gh-cf > i, .gh-ds .gh-ds-choices.is-on .is-yes { animation: none; }
+  .gh-ds-fx, .gh-ds-out, .gh-ds-pop, .gh-ds-type, .gh-bc, .gh-bc *, .gh-ds-bar > span, .gh-ds-voted, .gh-ds-choices, .gh-ds-side-made, .gh-ds-work-bar > span, .gh-dc-dot { transition: none; }
 }
 :where(html[data-motion="reduce"]) .gh-pill, :where(html[data-motion="reduce"]) .gh-row { transition: none; }
 :where(html[data-motion="reduce"]) .gh-pill:hover { transform: none; }
-:where(html[data-motion="reduce"]) .gh-sparkle, :where(html[data-motion="reduce"]) .gh-ds-spin, :where(html[data-motion="reduce"]) .gh-ds-toast, :where(html[data-motion="reduce"]) .gh-demo-words, :where(html[data-motion="reduce"]) .gh-ds-scene { animation: none; }
-:where(html[data-motion="reduce"]) .gh-ds-fx, :where(html[data-motion="reduce"]) .gh-ds-out, :where(html[data-motion="reduce"]) .gh-ds-pop, :where(html[data-motion="reduce"]) .gh-ds-type, :where(html[data-motion="reduce"]) .gh-bc, :where(html[data-motion="reduce"]) .gh-bc *, :where(html[data-motion="reduce"]) .gh-ds-bar > span, :where(html[data-motion="reduce"]) .gh-ds-voted, :where(html[data-motion="reduce"]) .gh-ds-side-made, :where(html[data-motion="reduce"]) .gh-ds-work-bar > span, :where(html[data-motion="reduce"]) .gh-ds-page::before, :where(html[data-motion="reduce"]) .gh-dc-dot { transition: none; }
+:where(html[data-motion="reduce"]) .gh-sparkle, :where(html[data-motion="reduce"]) .gh-ds-spin, :where(html[data-motion="reduce"]) .gh-ds-toast, :where(html[data-motion="reduce"]) .gh-demo-words, :where(html[data-motion="reduce"]) .gh-ds-scene, :where(html[data-motion="reduce"]) .gh-cf > i, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-choices.is-on .is-yes { animation: none; }
+:where(html[data-motion="reduce"]) .gh-ds-fx, :where(html[data-motion="reduce"]) .gh-ds-out, :where(html[data-motion="reduce"]) .gh-ds-pop, :where(html[data-motion="reduce"]) .gh-ds-type, :where(html[data-motion="reduce"]) .gh-bc, :where(html[data-motion="reduce"]) .gh-bc *, :where(html[data-motion="reduce"]) .gh-ds-bar > span, :where(html[data-motion="reduce"]) .gh-ds-voted, :where(html[data-motion="reduce"]) .gh-ds-choices, :where(html[data-motion="reduce"]) .gh-ds-side-made, :where(html[data-motion="reduce"]) .gh-ds-work-bar > span, :where(html[data-motion="reduce"]) .gh-dc-dot { transition: none; }
 
 /* ── THE SIGNED-OUT PROJECT PAGE, VERSION H (9 Dec 2026) ───────────────────
    A public project's page for a visitor (features/guest/guest-project.tsx)
