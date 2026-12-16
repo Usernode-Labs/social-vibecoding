@@ -273,15 +273,23 @@ function readOnce(): Promise<GuestApp[] | null> {
       // kept for Home's people box (./open-apps.tsx), null when left out.
       const m = body.month;
       monthActivity = m && typeof m === 'object'
-        ? { changes: Math.max(0, Number(m.changes) || 0), contributors: Math.max(0, Number(m.contributors) || 0) }
+        ? {
+          changes: Math.max(0, Number(m.changes) || 0),
+          contributors: Math.max(0, Number(m.contributors) || 0),
+          allTimeContributors: Math.max(0, Number(m.all_time_contributors) || 0),
+        }
         : null;
       return body.apps as GuestApp[];
     })
     .catch(() => null);
 }
 
-/** This month across the public directory: changes voted in and live, and the people who made them. */
-export interface MonthActivity { changes: number; contributors: number }
+/**
+ * This month across the public directory: changes voted in and live, and the
+ * people who made them; and everyone who ever has (0 from a server that does
+ * not say).
+ */
+export interface MonthActivity { changes: number; contributors: number; allTimeContributors: number }
 
 /** The last read's month figures, or null before a read or when it had none. */
 let monthActivity: MonthActivity | null = null;

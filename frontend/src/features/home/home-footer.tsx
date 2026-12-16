@@ -1,9 +1,8 @@
 /**
- * The foot of the signed-in Home in version H (7 Dec 2026): Homeroom's
- * logotype, the line it stands for, the month's figures centred under it
- * (round 1 of the home page, #7528: "50 people built here this month", which
- * sat beside More apps before), "Build an app" for anyone who may make one,
- * the grass hill with the four friends on it, as onhomeroom.com ends, and the
+ * The foot of the signed-in Home in version H (7 Dec 2026): the people box
+ * ("312 people have built here", ./open-apps.tsx PeopleBox), Homeroom's
+ * logotype, the line it stands for, "Build an app" for anyone who may make
+ * one, the grass hill with the four friends on it, as onhomeroom.com ends, and the
  * band of Homeroom's own links. It is the last thing in Home's column (app.css
  * orders anything unnamed last). Its pictures are the website's own files
  * (public/brand/README.md) and load lazily, as the foot comes near.
@@ -32,9 +31,12 @@ const LEGAL = [
 ] as const;
 
 /**
- * `people` is the signed-in Home's: the month's figures (./home-join.tsx
- * HomeMonth), between the motto and the hill. The signed-out Home keeps them
- * in its Browse menu and passes none.
+ * `people` is the signed-in Home's: the people box (./home-join.tsx
+ * HomeMonth), centred above the logotype, so the logotype, the motto and
+ * Build an app read as one sign-off. Round 1 of the home page (#7528) put it
+ * between the motto and the button, where on a phone it read as a card
+ * dropped into the middle of them. The signed-out Home keeps it in its Browse
+ * menu and passes none.
  *
  * `id`, `actions` and `small` are the signed-out Home's
  * (../guest/guest-home.tsx): its own id, so the two footers are never one id
@@ -48,9 +50,9 @@ export function HomeFooter({ id = 'home-footer', actions, small, people }: { id?
   return (
     <footer id={id} className="home-h-foot">
       <div className="home-h-foot-top">
+        {people ? <div className="home-h-foot-people">{people}</div> : null}
         <img className="home-h-foot-logo" src="/brand/homeroom-logotype-silver.webp" alt={t('home:foot.logo')} width="1240" height="310" loading="lazy" />
         <p className="home-h-foot-motto">{t('home:foot.motto')}</p>
-        {people ? <div className="home-h-foot-people">{people}</div> : null}
         {actions ? <div className="home-h-foot-actions">{actions}</div> : canCreate ? (
           <button type="button" className="home-h-foot-cta" data-home-foot-make="" onClick={() => { (window as any).App?.showCreateModal?.(); }}>
             {t('home:open.make')}
