@@ -456,6 +456,62 @@ test('a red shard settles the suite red though another shard is gone, and a Job 
   }
 });
 
+test('joinUnitResults reads a killed shard among passing shards as a suite that could not run', () => {
+  const files = (k, n, ran, planned, total) =>
+    `# shard ${k}/${n}: ran ${ran} of ${planned} planned files (${total} in all, plan abcdef012345)\n`;
+  const passing = (k) => ({ state: 'succeeded', stdout: `ok 1 - a\n# tests 1\n${files(k, 2, 2, 2, 4)}`,
+    stderr: '', exitCode: 0, timedOut: false });
+  const cases = [
+    { why: 'out of memory', result: { state: 'failed', stdout: 'ok 1 - b\n# tests 1\n',
+      stderr: 'BackoffLimitExceeded: OOMKilled', exitCode: 137, timedOut: true } },
+    { why: 'out of time', result: { state: 'timeout', stdout: 'ok 1 - b\n# tests 1\n',
+      stderr: '', exitCode: null, timedOut: true } },
+  ];
+  for (const c of cases) {
+    const joined = harvest.joinUnitResults([passing(1), c.result], 2);
+    assert.equal(joined.shardNotRun, true, c.why);
+    assert.notEqual(joined.state, 'succeeded', c.why);
+    assert.notEqual(joined.exitCode, 1, `${c.why}: not the uncovered-suite code 1`);
+    assert.equal(joined.timedOut, true, c.why);
+    assert.match(joined.stdout, /^# tests 2$/m, `${c.why}: both shards' output`);
+  }
+});
+
+test('a collected killed shard among passing shards feeds the same sentence, row and platform-fault error', async (t) => {
+  const files = (k, n, ran, planned, total) =>
+    `# shard ${k}/${n}: ran ${ran} of ${planned} planned files (${total} in all, plan abcdef012345)\n`;
+  const jobs = [{ name: 'sv-unit-early-s42-early-1', state: 'failed' }, { name: 'sv-unit-early-s42-early-1-u2', state: 'failed' }];
+  const outputs = {
+    'sv-unit-early-s42-early-1': { state: 'succeeded', stdout: `ok 1 - a\n# tests 1\n${files(1, 2, 2, 2, 4)}`,
+      stderr: '', exitCode: 0, timedOut: false },
+    'sv-unit-early-s42-early-1-u2': { state: 'failed', stdout: `${unitSuite.SETUP_DONE_SENTINEL}\nok 1 - b\n# tests 1\n`,
+      stderr: 'BackoffLimitExceeded: OOMKilled', exitCode: 137, timedOut: true },
+  };
+  let settledWith = null;
+  stub(t, kubernetes, {
+    findCheckJobs: async (_c, { previewRunId }) => (previewRunId === 'early-1'
+      ? { unitSuite: jobs[0], unitSuites: jobs, unitShards: 2 }
+      : { capture: { name: 'sv-capture-s42-x', state: 'succeeded' }, unitSuite: null }),
+    collectCheckJob: async (_c, { name, kind }) => (kind === 'capture' ? capturePassed : outputs[name]),
+  });
+  stub(t, visuals, {
+    settleCaptureRun: async (_c, _p, run) => { settledWith = run; return { traceStatus: 'error', result: { state: 'error' } }; },
+  });
+  const pool = makePool({ runs: [runRow({ manifest: { unitRunId: 'early-1' } })], answer: graduatedUnit });
+  await collect(pool);
+  const out = settledWith.unitOutcome;
+  const sentence = 'The unit suite could not run: one part of the test run ran out of memory.';
+  assert.equal(out.row.couldNotRun, true);
+  assert.equal(out.notRun, sentence);
+  assert.equal(out.row.failureReason.split(' | ')[0], sentence);
+  assert.equal(out.history, null);
+  const verdict = visuals.classifyTests([{ name: 'c0', path: '/', status: 'pass', consoleErrors: [] }], 1,
+    { extraRows: [out.row] });
+  assert.equal(verdict.state, 'error');
+  assert.equal(verdict.platformFault, true);
+  assert.equal(verdict.errorDetail, sentence);
+});
+
 // ── unit-suite: the Job's verdict without the process that launched it ──
 
 test('outcomeFromLog shapes the unit-suite row from a finished Job\'s output', async () => {
@@ -740,6 +796,37 @@ test('collectUnitSuite reads a finished suite\'s Jobs to an outcome, reporting p
   assert.equal(strict, true, 'whether it blocks is read strictly, never guessed as advisory');
   assert.ok(progress.length >= 2, 'a snapshot as tests report, and the last one');
   assert.equal(progress[progress.length - 1].done, true);
+});
+
+test('collectUnitSuite reads a killed shard among passing shards as the same could-not-run sentence', async (t) => {
+  const files = (k, n, ran, planned, total) =>
+    `# shard ${k}/${n}: ran ${ran} of ${planned} planned files (${total} in all, plan abcdef012345)\n`;
+  const jobs = [{ name: 'sv-unit-early-s42-early-1', state: 'failed' }, { name: 'sv-unit-early-s42-early-1-u2', state: 'failed' }];
+  const outputs = {
+    'sv-unit-early-s42-early-1': { state: 'succeeded', stdout: `ok 1 - a\n# tests 1\n${files(1, 2, 2, 2, 4)}`,
+      stderr: '', exitCode: 0, timedOut: false },
+    'sv-unit-early-s42-early-1-u2': { state: 'failed', stdout: `${unitSuite.SETUP_DONE_SENTINEL}\nok 1 - b\n# tests 1\n`,
+      stderr: 'DeadlineExceeded', exitCode: null, timedOut: true },
+  };
+  stub(t, kubernetes, {
+    findCheckJobs: async () => ({ unitSuite: jobs[0], unitSuites: jobs, unitShards: 2 }),
+    collectCheckJob: async (_c, { name }) => outputs[name],
+  });
+  stub(t, checkHistory, {
+    loadGraduated: async () => new Set([appManifest.checkKey(unitSuite.UNIT_CHECK_NAME, unitSuite.UNIT_CHECK_PATH)]),
+  });
+  const outcome = await readEarly(makePool());
+  const sentence = `The unit suite could not run: one part of the test run did not finish in ${unitSuite.UNIT_SUITE_TIMEOUT_MS / 1000}s.`;
+  assert.equal(outcome.row.couldNotRun, true);
+  assert.equal(outcome.notRun, sentence);
+  assert.equal(outcome.row.failureReason.split(' | ')[0], sentence);
+  assert.equal(outcome.history, null);
+  assert.equal(outcome.row.advisory, false);
+  const verdict = visuals.classifyTests([{ name: 'c0', path: '/', status: 'pass', consoleErrors: [] }], 1,
+    { extraRows: [outcome.row] });
+  assert.equal(verdict.state, 'error');
+  assert.equal(verdict.platformFault, true);
+  assert.equal(verdict.errorDetail, sentence);
 });
 
 // ── A rollout's runs: handed over ───────────────────────────────────────

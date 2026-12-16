@@ -453,6 +453,21 @@ test('a suite whose shards all passed but missed a file fails, on the live path 
   assert.match(joined.stdout, /unit-suite: The unit suite's shards did not run every test file: 5 of 6 files ran\./);
 });
 
+test('a shard missing its file-count line without a killed shard still fails as a coverage shortfall', async () => {
+  const parts = [{ stdout: line(1, 2, 3, 3, 5) }, { stdout: 'ok 1 - x\n# tests 1\n' }];
+  await assert.rejects(unitSuite.runUnitSuiteShards({}, {
+    sessionId: 1, options: { env: {} }, shards: 2, tracker: unitSuite.makeUnitSuiteTracker(null),
+    runJob: async (opts) => parts[Number(opts.env.TEST_SHARD[0]) - 1],
+  }), (err) => err.code === 1 && err.shardNotRun === undefined
+    && /1 of 2 shards did not say which files they ran/.test(err.message));
+  const harvest = require('../src/services/check-harvest');
+  const joined = harvest.joinUnitResults(parts.map((p) => ({ ...p, state: 'succeeded', exitCode: 0 })), 2);
+  assert.equal(joined.state, 'failed');
+  assert.equal(joined.exitCode, 1);
+  assert.equal(joined.shardNotRun, undefined);
+  assert.match(joined.stdout, /1 of 2 shards did not say which files they ran/);
+});
+
 test('the suite\'s size is stored only when every shard counted its tests', () => {
   const full = unitSuite.joinUnitShardOutputs([{ stdout: '# tests 3\n# pass 3\n# fail 0\n' }, { stdout: '# tests 2\n# pass 2\n# fail 0\n' }]);
   assert.match(full.stdout, /^# tests 5$/m);

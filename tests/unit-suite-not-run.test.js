@@ -246,6 +246,39 @@ test('anything that says `npm test` started keeps its verdict', () => {
   for (const input of ran) assert.equal(unitSuite.notRunOutcome(input), null, JSON.stringify(input).slice(0, 120));
 });
 
+test('a killed shard after tests reported says the suite could not run, naming time or memory', () => {
+  const printed = setupLog(CLONED_SENTINEL, SETUP_DONE_SENTINEL, 'ok 1 - a');
+  const oom = unitSuite.notRunOutcome({
+    stdout: printed, stderr: 'BackoffLimitExceeded: OOMKilled', error: terminated({ killed: true, code: 137 }),
+    shardNotRun: true,
+  });
+  assert.equal(oom.detail, 'The unit suite could not run: one part of the test run ran out of memory.');
+  assert.match(oom.reason, /^The unit suite could not run: one part of the test run ran out of memory\./);
+  const time = unitSuite.notRunOutcome({
+    stdout: printed, stderr: 'DeadlineExceeded', timedOut: true, error: terminated({ killed: true }),
+    shardNotRun: true,
+  });
+  assert.equal(time.detail,
+    `The unit suite could not run: one part of the test run did not finish in ${Math.round(unitSuite.UNIT_SUITE_TIMEOUT_MS / 1000)}s.`);
+  // The same killed run without the sharded flag (a single unsharded suite)
+  // keeps the verdict the tests gave.
+  assert.equal(unitSuite.notRunOutcome({
+    stdout: printed, stderr: 'DeadlineExceeded', timedOut: true, error: terminated({ killed: true }),
+  }), null);
+  // A shard killed before any test keeps the stopped-before-any-test wording.
+  const early = unitSuite.notRunOutcome({
+    stdout: setupLog(CLONED_SENTINEL), stderr: 'BackoffLimitExceeded: OOMKilled',
+    error: terminated({ killed: true, code: 137 }), shardNotRun: true,
+  });
+  assert.match(early.detail, /^The unit suite stopped before any test ran: it ran out of memory while installing its dependencies\./);
+  assert.equal(unitSuiteRow.isPlatformNotRun({
+    couldNotRun: true, name: unitSuite.UNIT_CHECK_NAME, path: unitSuite.UNIT_CHECK_PATH, failureReason: oom.reason,
+  }), true);
+  assert.equal(unitSuiteRow.isPlatformNotRun({
+    couldNotRun: true, name: unitSuite.UNIT_CHECK_NAME, path: unitSuite.UNIT_CHECK_PATH, failureReason: time.reason,
+  }), true);
+});
+
 test('output it cannot place keeps the failing verdict it had before', () => {
   // A non-TAP runner whose log lost its start: no workspace line, no
   // sentinel, no test line. It may have been a red suite.

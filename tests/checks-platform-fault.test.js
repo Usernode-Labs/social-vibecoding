@@ -215,6 +215,34 @@ test('a unit-suite shard that never started makes the collected suite one that n
   assert.equal(joined.podStart, NEVER);
 });
 
+test('a collected killed unit-suite shard among passing shards is a platform-fault error', async () => {
+  const files = (k, n, ran, planned, total) =>
+    `# shard ${k}/${n}: ran ${ran} of ${planned} planned files (${total} in all, plan abcdef012345)\n`;
+  const joined = harvest.joinUnitResults([
+    { state: 'succeeded', stdout: `ok 1 - a\n# tests 1\n${files(1, 2, 2, 2, 4)}`, stderr: '', exitCode: 0, timedOut: false },
+    { state: 'failed', stdout: 'ok 1 - b\n# tests 1\n', stderr: 'BackoffLimitExceeded: OOMKilled',
+      exitCode: 137, timedOut: true },
+  ], 2);
+  assert.equal(joined.shardNotRun, true);
+  assert.notEqual(joined.exitCode, 1, 'not the uncovered-suite code 1');
+  const unitSuite = require('../src/services/unit-suite');
+  const outcome = await unitSuite.outcomeFromLog({
+    pool: settlePool(), appId: 9, sessionId: 42, succeeded: false,
+    stdout: joined.stdout, stderr: joined.stderr, timedOut: joined.timedOut, exitCode: joined.exitCode,
+    shardNotRun: true, graduated: true,
+  });
+  const sentence = 'The unit suite could not run: one part of the test run ran out of memory.';
+  assert.equal(outcome.row.couldNotRun, true);
+  assert.equal(outcome.notRun, sentence);
+  assert.equal(outcome.row.failureReason.split(' | ')[0], sentence);
+  assert.equal(outcome.history, null);
+  const verdict = visuals.classifyTests([{ name: 'c0', path: '/', status: 'pass', consoleErrors: [] }], 1,
+    { extraRows: [outcome.row] });
+  assert.equal(verdict.state, 'error');
+  assert.equal(verdict.platformFault, true);
+  assert.equal(verdict.errorDetail, sentence);
+});
+
 function makePool() {
   const pool = {
     deleted: [],
