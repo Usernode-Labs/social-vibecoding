@@ -5,11 +5,9 @@
  * rules row, without the ⋯'s first list in front of it. A pencil because it
  * says "change this", and every row in there proposes or makes a change.
  *
- * Two heads draw it:
- *   - the new Workshop's List (./workshop/workshop.tsx `.dev-ws-allbar`),
- *     for its project, as a cog in its head card (9 Dec 2026, `cog`);
- *   - the Homeroom bot tab's head card (../ai/lists.tsx), while exactly one
- *     project is picked in its project picker.
+ * One head draws it: the Homeroom bot tab's head card (../ai/lists.tsx),
+ * while exactly one project is picked in its project picker, as a cog in its
+ * head card (9 Dec 2026, `cog`).
  *
  * ONE PANEL, NOT TWO. It renders `DevPlusMenu` (./actions-row.tsx) in its
  * `direct` mode: the same rows, gates and words, with no ids (the hub's ⋯
