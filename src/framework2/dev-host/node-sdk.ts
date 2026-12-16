@@ -40,27 +40,6 @@ function closeLive() {
   streams.clear();
 }
 
-// A browser leaves a stream's cancelled reader alone; Node reports the
-// promise its cancel() answers after an abort as an unhandled rejection
-// (the bridge's closeStream does not catch it), which fails a test.
-function quietCancel(res: Response) {
-  const body = res && res.body;
-  if (!body || typeof body.getReader !== 'function') return res;
-  body.getReader = new Proxy(body.getReader, {
-    apply(getReader, stream, args) {
-      const reader: ReturnType<typeof getReader> = Reflect.apply(getReader, stream, args);
-      const cancel = reader.cancel.bind(reader);
-      reader.cancel = reason => {
-        const cancelled = cancel(reason);
-        cancelled.catch(() => {});
-        return cancelled;
-      };
-      return reader;
-    },
-  });
-  return res;
-}
-
 /**
  * A `homeroom` object talking to `baseUrl`. `headers`: what every request
  * carries besides the SDK's own; `apiVersion`: the page's stamped version.
@@ -101,7 +80,7 @@ function homeroomFor(baseUrl: string, { headers = {}, apiVersion = 1 }: {
       const ctrl = new AbortController();
       streams.add(ctrl);
       const signal = rest.signal ? AbortSignal.any([rest.signal, ctrl.signal]) : ctrl.signal;
-      return fetch(target, { ...rest, headers: h, signal }).then(quietCancel, (err) => {
+      return fetch(target, { ...rest, headers: h, signal }).catch((err) => {
         streams.delete(ctrl);
         throw err;
       });
