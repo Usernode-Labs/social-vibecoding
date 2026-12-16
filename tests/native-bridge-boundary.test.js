@@ -480,27 +480,51 @@ test('page readiness is an explicit top-frame privileged handshake', async () =>
 });
 
 test('delayed valid readiness does not time out at the short probe budget',
-  async () => {
-    const loaded = loadBridge({
-      capabilities: [
-        'privilegedBridgeCapability',
-        'privilegedBridgeReady',
-        'markPrivilegedBridgeReady',
-      ],
-      timeoutScale: 0.001,
-      delayedMethods: { markPrivilegedBridgeReady: 6000 },
-    });
+  async (t) => {
+    // The delayed native answer (6 ms scaled) and the readiness budget
+    // (20 ms scaled) must share one virtual clock, so real-machine load
+    // cannot reorder them. Mock timers come first: the fixture captures
+    // clearTimeout at build time and looks up setTimeout at call time.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const loaded = loadBridge({
+        capabilities: [
+          'privilegedBridgeCapability',
+          'privilegedBridgeReady',
+          'markPrivilegedBridgeReady',
+        ],
+        timeoutScale: 0.001,
+        delayedMethods: { markPrivilegedBridgeReady: 6000 },
+      });
 
-    assert.deepEqual(
-      await loaded.sandbox.usernode.markPrivilegedBridgeReady(),
-      { ready: true }
-    );
-    assert.equal(
-      loaded.nativePosts.filter(
-        (post) => post.method === 'markPrivilegedBridgeReady'
-      ).length,
-      1
-    );
+      let settled = false;
+      const readiness = loaded.sandbox.usernode
+        .markPrivilegedBridgeReady()
+        .finally(() => { settled = true; });
+
+      // Let the bridge's promise chain post the ready request without
+      // advancing the virtual clock.
+      await new Promise((resolve) => setImmediate(resolve));
+      const readyPosts = () =>
+        loaded.nativePosts.filter(
+          (post) => post.method === 'markPrivilegedBridgeReady'
+        ).length;
+      assert.equal(readyPosts(), 1);
+      assert.equal(settled, false);
+
+      // Past the 6 ms answer, short of the 20 ms readiness budget.
+      t.mock.timers.tick(10);
+      await new Promise((resolve) => setImmediate(resolve));
+
+      // Well past the budget: proves the readiness timer was cleared.
+      t.mock.timers.tick(30);
+      await new Promise((resolve) => setImmediate(resolve));
+
+      assert.deepEqual(await readiness, { ready: true });
+      assert.equal(readyPosts(), 1);
+    } finally {
+      t.mock.timers.reset();
+    }
   });
 
 test('inconclusive readiness probes retry but old builds remain conclusive',
