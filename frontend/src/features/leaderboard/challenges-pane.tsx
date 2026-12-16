@@ -158,6 +158,9 @@ type BlockProductionView =
 type DetailView = {
   key: string;
   goal: string;
+  // The organiser's stored description: what the challenge asks and how to do
+  // it. Null when missing or blank, so no section is drawn.
+  description: string | null;
   // The organiser's what-to-do line (#6592), under the rail: what to do to
   // start and finish. Null when the challenge has none, so no line is drawn.
   task?: string | null;
@@ -208,7 +211,7 @@ type DetailView = {
   // or proposals for the period and how each stands.
   items?: ItemsView | null;
   blockProduction?: BlockProductionView | null;
-  // The organiser's requirements, under "What counts".
+  // The organiser's requirements, under "What completes this challenge".
   requirements: string | null;
 };
 
@@ -532,10 +535,11 @@ function BlockProductionStep({ view }: { view: BlockProductionView }): ReactNode
 function PageSection({ heading, children }: { heading: string; children: string }): ReactNode {
   return (
     // No `gap-1` any more: SectionHeading's own `mb-1` is that gap, and the two
-    // together would double it.
+    // together would double it. `whitespace-pre-line` keeps an organiser's own
+    // line breaks, so numbered or multi-line steps stay separate.
     <section className="flex flex-col">
       <SectionHeading title={heading} />
-      <p className={PROSE}>{children}</p>
+      <p className={`${PROSE} whitespace-pre-line`}>{children}</p>
     </section>
   );
 }
@@ -678,6 +682,14 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
       {/* #7394: on a Use apps challenge that is Not started, which app time
           counts, in the same small grey note right under the count line. */}
       {view.useAppsNote ? <p className={NOTE} data-challenge-use-apps>{view.useAppsNote}</p> : null}
+      {/* The organiser's description, in its own section above the task line.
+          Their own words, with line breaks kept, so steps stay separate. */}
+      {view.description?.trim() ? (
+        <section className="flex flex-col">
+          <SectionHeading title={t('leaderboard:challenges.detail.description')} />
+          <p className={`${PROSE} whitespace-pre-line`} data-challenge-description>{view.description}</p>
+        </section>
+      ) : null}
       {/* #6592: the organiser's one-line task — what to do to start and
           finish — right under the rail. It is their own words, so no heading
           and no label: the same plain prose the notes below it use. */}
@@ -712,7 +724,7 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
           the viewer's own records beside the count. */}
       {view.invites ? <InviteList view={view.invites} /> : null}
       <CreditList credits={view.credits} weekly={view.creditsWeekly} />
-      {view.requirements ? <PageSection heading={t('leaderboard:challenges.detail.requirements')}>{view.requirements}</PageSection> : null}
+      {view.requirements?.trim() ? <PageSection heading={t('leaderboard:challenges.detail.requirements')}>{view.requirements}</PageSection> : null}
     </>
   );
 }

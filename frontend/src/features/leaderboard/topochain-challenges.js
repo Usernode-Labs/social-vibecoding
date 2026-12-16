@@ -1934,6 +1934,8 @@ const TopochainChallenges = {
     const str = TopochainChallenges.str;
     const dm = challenge.detail_modal || {};
     const cp = challenge.card_preview || {};
+    const description = str(dm.description).trim();
+    const requirements = str(dm.requirements).trim();
 
     // Under the title, the card's points: what the viewer earned on a
     // finished challenge (emerald), their points so far on an open one they
@@ -1965,13 +1967,19 @@ const TopochainChallenges = {
       : null;
 
     // The Semi design (2026-10-16): the title, the points, the artwork, the
-    // rail, the action and "What counts" — no category eyebrow, deadline,
-    // description, Scoring or participants. The organiser's task line is back
-    // on the page (#6592): it is the one sentence saying what to do to start
-    // and finish, which the page left people guessing at. Cards keep it out.
+    // rail, the action and "What completes this challenge" — no category
+    // eyebrow, deadline, Scoring or participants. The organiser's description
+    // and task line are on the page: description explains what the challenge
+    // asks, and the task is the one sentence saying what to do to start and
+    // finish (#6592). Cards keep both out.
     return {
       key: str(challenge.id),
       goal: str(cp.goal || ''),
+      // The organiser's stored description (an override already resolved
+      // server-side into detail_modal.description). Outer whitespace is trimmed;
+      // missing, null or whitespace-only is null so the section draws nothing.
+      // Internal line breaks stay, so multi-line or numbered steps keep separate.
+      description: description || null,
       // The organiser's own what-to-do line, as stored (an override already
       // resolved server-side into card_preview.task). Null when blank, so a
       // challenge without one draws no extra line.
@@ -2049,7 +2057,9 @@ const TopochainChallenges = {
       // an href: the pane builds the one address a change has.
       credits: TopochainChallenges._creditsOf(mine),
       creditsWeekly: TopochainChallenges._isWeekly(challenge),
-      requirements: dm.requirements ? str(dm.requirements) : null,
+      // The organiser's completion requirements, trimmed the same way so a
+      // whitespace-only value draws no section.
+      requirements: requirements || null,
     };
   },
 };

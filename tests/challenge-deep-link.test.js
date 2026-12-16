@@ -567,6 +567,28 @@ test('a blank task is null, so the page adds no line', () => {
   assert.equal(store.get().detail.task, null, 'whitespace-only is no task at all');
 });
 
+test('description and requirements trim outer whitespace, keep line breaks, and blank is null', () => {
+  const { pane } = loadPane({ challenges: CH, eventId: 900500 });
+  const pageOf = (detail_modal) => {
+    pane._detailChallenge = { id: 5, completed: false, card_preview: { goal: 'Join block production' }, detail_modal };
+    return pane.detailView();
+  };
+  const kept = pageOf({
+    description: '  Run a node.\nAsk for help.  ',
+    requirements: '  A node reachable all week.\nOn-device or delegated.  ',
+  });
+  assert.equal(kept.description, 'Run a node.\nAsk for help.', 'outer whitespace trimmed, inner break kept');
+  assert.equal(kept.requirements, 'A node reachable all week.\nOn-device or delegated.', 'requirements trimmed the same way');
+  for (const blank of [undefined, null, '', '   \n ']) {
+    const page = pageOf({ description: blank, requirements: blank });
+    assert.equal(page.description, null, `${JSON.stringify(blank)}: no description`);
+    assert.equal(page.requirements, null, `${JSON.stringify(blank)}: no requirements`);
+  }
+  assert.equal(pageOf(undefined).description, null, 'a challenge without detail_modal has none');
+  assert.equal(pageOf(undefined).requirements, null);
+  pane._detailChallenge = null;
+});
+
 test('per-viewer progress on the public row drives the rail, blocks included', () => {
   const { pane } = loadPane({ challenges: CH, eventId: 900500 });
   const blocks = {
@@ -882,7 +904,7 @@ test('without an event id there is no address to push, and the page still opens'
   assert.equal(pane._detailHash, null);
 });
 
-test('the page descriptor: title, points, artwork, a clean rail, the action and What counts', () => {
+test('the page descriptor: title, points, artwork, a clean rail, the action, description and requirements', () => {
   const ch = {
     id: 5, completed: false,
     effective: { schedule_end: inHours(71) },
@@ -893,10 +915,11 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane.openChallengeDetail(ch);
   const d = store.get().detail;
   assert.equal(d.goal, 'Join block production');
-  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What counts');
+  assert.equal(d.description, 'Run a node.', 'the organiser’s description from detail_modal');
+  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What completes this challenge');
   assert.deepEqual([d.state, d.stateLabel, d.fill, d.counted], ['new', 'Not started', 0, false]);
   assert.deepEqual({ ...d.amount }, { text: '2000 pts', earned: false }, 'nothing scored yet: the reward on offer');
-  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'description', 'scoring', 'participants',
+  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'scoring', 'participants',
     'pointsTotal', 'moreLabel', 'entries', 'label', 'mineNote', 'rewardLogic', 'totals', 'chip']) {
     assert.equal(retired in d, false, `${retired} retired from the descriptor`);
   }
