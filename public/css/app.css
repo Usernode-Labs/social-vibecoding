@@ -37388,7 +37388,15 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { p
    and scrolls by itself on a window shorter than that. */
 .gh-menu { display: none; }
 @media (min-width: 860px) {
+  /* The page is a two-column grid: the menu runs beside both the page and
+     the footer, held under the bar, so its sticky box reaches the footer. */
+  .gh-page { display: grid; grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: 1fr auto auto; }
+  .gh-lay { display: contents; }
+  .gh-main { grid-column: 2; grid-row: 1; }
+  .gh-page > .home-h-foot { grid-column: 2; grid-row: 2; }
+  .gh-grass { grid-column: 1 / -1; grid-row: 3; }
   .gh-menu {
+    grid-column: 1; grid-row: 1 / span 2;
     display: flex; flex-direction: column; flex: 0 0 264px; box-sizing: border-box;
     position: sticky; top: 0; align-self: flex-start; height: var(--gh-menu-h, calc(100dvh - 48px));
     container: gh-menu / size;
@@ -37673,10 +37681,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px;
 }
 .gc-hero-label {
-  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px; border-radius: 999px;
   background: var(--gh-stat-bg); color: var(--gh-stat-ink); box-shadow: var(--gh-stat-edge); font-size: 0.875rem; font-weight: 600;
 }
-.gc-hero-label .cp-face { width: 24px; height: 24px; }
 .gc-hero-title { margin: 0; max-width: 11em; font-family: var(--gh-serif); font-weight: 440; letter-spacing: -0.025em; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.03; text-wrap: balance; }
 .gc-hero-sub { margin: 0; max-width: 460px; font-size: 1.0625rem; line-height: 1.45; }
 .gc-hero-sub strong { font-weight: 600; }
@@ -37760,6 +37767,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
 .gc-tcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 6px; }
 .gc-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 0.75rem; font-weight: 500; background: var(--gc-tag); color: var(--gc-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .gc-tag-onHomeroom { background: var(--gc-tag-live); color: var(--gc-tag-live-ink); }
+a.gc-tag-onHomeroom { text-decoration: none; cursor: pointer; }
+a.gc-tag-onHomeroom:hover { text-decoration: underline; }
+a.gc-tag-onHomeroom:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .gc-tag-remix { background: var(--gc-tag-remix); color: var(--gc-tag-remix-ink); }
 .gc-tcard-use { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 4px; border: 0; background: none; color: var(--gc-on); font: inherit; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .gc-tcard-use svg { width: 16px; height: 16px; }
@@ -37996,6 +38006,22 @@ html:root.dark #auth-landing-screen[data-guest-h] .app-icon-tile[data-icon="emoj
 .home-h-more:hover { background: var(--home-h-hover); }
 .home-h-foot-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-foot { margin-top: 0; }
+
+/* THE GRASS at the foot of the private communities page: the brand's own cut
+   grass, the same picture and colour in light and dark, under Home's footer. */
+.gh-grass { position: relative; overflow: hidden; height: clamp(96px, 12vw, 180px); pointer-events: none; }
+.gh-grass::before {
+  content: ''; position: absolute; inset: -8% -4% 0;
+  background: url('/brand/editorial/grass-cut.webp') center bottom / cover no-repeat;
+  transform-origin: 50% 100%;
+  animation: gh-grass-sway 8s ease-in-out infinite alternate;
+}
+@keyframes gh-grass-sway {
+  from { transform: translateX(-4px) rotate(-0.4deg); }
+  to { transform: translateX(4px) rotate(0.4deg); }
+}
+@media (prefers-reduced-motion: reduce) { .gh-grass::before { animation: none; } }
+:where(html[data-motion="reduce"]) .gh-grass::before { animation: none; }
 
 /* "The app library anyone can edit." between two hairlines. */
 .gh-wiki { display: flex; align-items: center; gap: 22px; padding: 6px 0; }

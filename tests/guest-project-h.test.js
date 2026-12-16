@@ -55,6 +55,14 @@ test('the project page stands in Home\'s frame: the Browse menu, the page in the
   assert.doesNotMatch(waiting, /data-guest-h-foot-join/);
 });
 
+test('the shared guest page grid runs the Browse menu beside the page and footer', () => {
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto auto; \}/);
+  assert.match(css, /\.gh-lay \{ display: contents; \}/);
+  assert.match(css, /\.gh-menu \{\s+grid-column: 1; grid-row: 1 \/ span 2;/);
+  assert.match(css, /\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; \}/);
+});
+
 test('the menu\'s How it works and kinds go where the page sends them', () => {
   const home = read(HOME);
   assert.match(home, /export function GuestMenu\(\{ apps, kind, onKind, month, account = null, onHow, here = null \}/);

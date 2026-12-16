@@ -462,18 +462,18 @@ export const KINDS = [
 type KindKey = (typeof KINDS)[number]['key'];
 
 type Tag = 'onHomeroom' | 'template' | 'remix';
-/** A template: the catalog key of its words (`guest.groups.tpl.<key>.*`), its picture, its tag and the picture's accent. */
-interface Template { key: string; kind: PictureKind; tag: Tag; accent: string }
+/** A template: the catalog key of its words (`guest.groups.tpl.<key>.*`), its picture, its tag, the picture's accent and, for On Homeroom, the phrase that finds a live example app. */
+interface Template { key: string; kind: PictureKind; tag: Tag; accent: string; example?: string }
 
-const tpl = (key: string, kind: PictureKind, tag: Tag, accent: string): Template => ({ key, kind, tag, accent });
+const tpl = (key: string, kind: PictureKind, tag: Tag, accent: string, example?: string): Template => ({ key, kind, tag, accent, example });
 
 /** Each kind of group's templates, in the design's order. */
 export const TEMPLATES: Record<KindKey, Template[]> = {
-  friends: [tpl('trip', 'trip', 'template', '#3090e1'), tpl('tier', 'tier', 'onHomeroom', '#3090e1'), tpl('findTime', 'calendar', 'onHomeroom', '#3090e1'), tpl('splitBill', 'ledger', 'onHomeroom', '#2c9a4b'), tpl('potluck', 'list', 'onHomeroom', '#b4321e')],
-  school: [tpl('studyGuide', 'notes', 'template', '#3090e1'), tpl('studyTimer', 'timer', 'onHomeroom', '#232b43'), tpl('signUp', 'list', 'onHomeroom', '#3090e1'), tpl('clubPoll', 'poll', 'onHomeroom', '#8a80e8'), tpl('lending', 'collection', 'template', '#2c9a4b')],
-  clubs: [tpl('runRoute', 'map', 'remix', '#b4321e'), tpl('miles', 'leaderboard', 'onHomeroom', '#b4321e'), tpl('garden', 'garden', 'remix', '#4d6e40'), tpl('harvest', 'collection', 'template', '#4d6e40'), tpl('bookClub', 'calendar', 'onHomeroom', '#8a80e8')],
-  biz: [tpl('shifts', 'shifts', 'template', '#b4321e'), tpl('volunteers', 'list', 'onHomeroom', '#2c9a4b'), tpl('eventBoard', 'board', 'template', '#d48eb4'), tpl('supplies', 'list', 'template', '#3090e1'), tpl('teamPoll', 'poll', 'onHomeroom', '#8a80e8')],
-  hood: [tpl('toolLibrary', 'list', 'onHomeroom', '#8a80e8'), tpl('streetPotluck', 'list', 'onHomeroom', '#b4321e'), tpl('noticeBoard', 'board', 'onHomeroom', '#ffce4d'), tpl('roster', 'shifts', 'remix', '#2c9a4b'), tpl('fund', 'ledger', 'onHomeroom', '#2c9a4b'), tpl('townPoll', 'poll', 'onHomeroom', '#3090e1')],
+  friends: [tpl('trip', 'trip', 'template', '#3090e1'), tpl('tier', 'tier', 'onHomeroom', '#3090e1', 'tier'), tpl('findTime', 'calendar', 'onHomeroom', '#3090e1', 'find a time'), tpl('splitBill', 'ledger', 'onHomeroom', '#2c9a4b', 'split the bill'), tpl('potluck', 'list', 'onHomeroom', '#b4321e', 'potluck')],
+  school: [tpl('studyGuide', 'notes', 'template', '#3090e1'), tpl('studyTimer', 'timer', 'onHomeroom', '#232b43', 'study timer'), tpl('signUp', 'list', 'onHomeroom', '#3090e1', 'sign-up'), tpl('clubPoll', 'poll', 'onHomeroom', '#8a80e8', 'poll'), tpl('lending', 'collection', 'template', '#2c9a4b')],
+  clubs: [tpl('runRoute', 'map', 'remix', '#b4321e'), tpl('miles', 'leaderboard', 'onHomeroom', '#b4321e', 'miles'), tpl('garden', 'garden', 'remix', '#4d6e40'), tpl('harvest', 'collection', 'template', '#4d6e40'), tpl('bookClub', 'calendar', 'onHomeroom', '#8a80e8', 'book club')],
+  biz: [tpl('shifts', 'shifts', 'template', '#b4321e'), tpl('volunteers', 'list', 'onHomeroom', '#2c9a4b', 'volunteer'), tpl('eventBoard', 'board', 'template', '#d48eb4'), tpl('supplies', 'list', 'template', '#3090e1'), tpl('teamPoll', 'poll', 'onHomeroom', '#8a80e8', 'poll')],
+  hood: [tpl('toolLibrary', 'list', 'onHomeroom', '#8a80e8', 'tool library'), tpl('streetPotluck', 'list', 'onHomeroom', '#b4321e', 'potluck'), tpl('noticeBoard', 'board', 'onHomeroom', '#ffce4d', 'notice board'), tpl('roster', 'shifts', 'remix', '#2c9a4b'), tpl('fund', 'ledger', 'onHomeroom', '#2c9a4b', 'fund'), tpl('townPoll', 'poll', 'onHomeroom', '#3090e1', 'poll')],
 };
 const ALL_TEMPLATES = Object.values(TEMPLATES).flat();
 
@@ -549,12 +549,15 @@ function CommunityWheel() {
 }
 
 /** A template's card: its picture, name, line, tag, and Use template. */
-function TemplateCard({ item, onUse }: { item: Template; onUse: () => void }) {
+function TemplateCard({ item, onUse, apps }: { item: Template; onUse: () => void; apps: readonly GuestApp[] | null }) {
   const t = useMessages('auth');
   const w = (part: string) => t(`auth:guest.groups.tpl.${item.key}.${part}` as 'auth:guest.groups.tpl.trip.name');
   const tag = item.tag === 'remix'
     ? t('auth:guest.groups.templates.tag.remix', { name: w('remixOf') })
     : item.tag === 'onHomeroom' ? t('auth:guest.groups.templates.tag.onHomeroom') : t('auth:guest.groups.templates.tag.template');
+  const example = item.tag === 'onHomeroom' && item.example
+    ? (apps || []).find((app) => `${app.name} ${app.description || ''}`.toLowerCase().includes(item.example!.toLowerCase()))
+    : null;
   return (
     <li className="gc-tcard" data-guest-groups-template={item.key}>
       <span className="gc-tcard-pic"><TemplatePicture kind={item.kind} title={w('title')} accent={item.accent} /></span>
@@ -562,7 +565,9 @@ function TemplateCard({ item, onUse }: { item: Template; onUse: () => void }) {
         <h3>{w('name')}</h3>
         <p>{w('body')}</p>
         <span className="gc-tcard-foot">
-          <span className={`gc-tag gc-tag-${item.tag}`}>{tag}</span>
+          {example
+            ? <a href={projectPath(example.slug)} className={`gc-tag gc-tag-${item.tag}`} data-guest-groups-example={example.slug}>{tag}</a>
+            : <span className={`gc-tag gc-tag-${item.tag}`}>{tag}</span>}
           <button type="button" className="gc-tcard-use" data-guest-groups-start="" onClick={onUse}>
             {t('auth:guest.groups.templates.use')}<ArrowRightShortIcon aria-hidden="true" />
           </button>
@@ -632,7 +637,6 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
             <section className="gc-hero" data-guest-groups-hero="" aria-labelledby="gc-hero-title">
               <div className="gc-hero-words">
                 <span className="gc-hero-label">
-                  <span className="gc-faces"><Face who="kai" /><Face who="zoe" /></span>
                   {t('auth:guest.groups.label')}
                 </span>
                 <h1 id="gc-hero-title" className="gc-hero-title">{t('auth:guest.groups.title')}</h1>
@@ -698,7 +702,7 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
                     </span>
                   </div>
                   <ul ref={rail} className="gc-rail">
-                    {shown.map((item) => <TemplateCard key={item.key} item={item} onUse={start} />)}
+                    {shown.map((item) => <TemplateCard key={item.key} item={item} onUse={start} apps={apps} />)}
                   </ul>
                 </div>
               </div>
@@ -844,6 +848,7 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
         actions={signedIn ? undefined : <GuestFooterActions onStart={start} />}
         small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
       />
+      <div className="gh-grass" aria-hidden="true"></div>
     </div>
   );
 }

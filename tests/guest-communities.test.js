@@ -131,6 +131,67 @@ test('Browse templates: five kinds of group, the first one\'s photograph and row
   assert.match(read(PAGE), /\? ALL_TEMPLATES\.filter\(\(x\) => `\$\{name\(x\.key\)\} \$\{body\(x\.key\)\}`\.toLowerCase\(\)\.includes\(words\)\)\s+: TEMPLATES\[kind\];/);
 });
 
+test('the hero label has no faces, the grass closes the page after Home\'s footer, and the menu grid reaches the footer', () => {
+  const html = render();
+  const hero = html.slice(html.indexOf('data-guest-groups-hero=""'), html.indexOf('data-guest-groups-templates=""'));
+  const label = hero.match(/<span class="gc-hero-label">[\s\S]*?<\/span>/);
+  assert.ok(label, 'the hero label');
+  assert.doesNotMatch(label[0], /gc-faces|cp-face/);
+  assert.equal(text(label[0])[0], message('auth:guest.groups.label'));
+
+  // The grass is the last thing on the page, under Home's footer, hidden from assistive tech.
+  const footer = html.indexOf('id="guest-groups-footer"');
+  assert.ok(footer > 0);
+  const afterFooter = html.slice(html.indexOf('</footer>', footer));
+  assert.match(afterFooter, /^<\/footer><div class="gh-grass" aria-hidden="true"><\/div><\/div>$/);
+
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gh-grass \{[^}]*height: clamp\(96px, 12vw, 180px\);/);
+  assert.match(css, /url\('\/brand\/editorial\/grass-cut\.webp'\) center bottom \/ cover no-repeat/);
+  assert.match(css, /@keyframes gh-grass-sway \{\s+from \{ transform: translateX\(-4px\) rotate\(-0\.4deg\); \}\s+to \{ transform: translateX\(4px\) rotate\(0\.4deg\); \}\s+\}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.gh-grass::before \{ animation: none; \} \}/);
+  assert.match(css, /:where\(html\[data-motion="reduce"\]\) \.gh-grass::before \{ animation: none; \}/);
+  assert.match(css, /\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto auto; \}/);
+  assert.match(css, /\.gh-lay \{ display: contents; \}/);
+  assert.match(css, /\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; \}/);
+  assert.match(css, /\.gh-menu \{\s+grid-column: 1; grid-row: 1 \/ span 2;/);
+  assert.match(css, /\.gh-grass \{ grid-column: 1 \/ -1; grid-row: 3; \}/);
+  // The hero label's face rule is gone and its padding is even.
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+  assert.doesNotMatch(css, /\.gc-hero-label \{[^}]*padding: 0 15px 0 6px;/);
+  // The linked On Homeroom tag keeps its pill and gains hover and focus.
+  assert.match(css, /a\.gc-tag-onHomeroom \{ text-decoration: none; cursor: pointer; \}/);
+  assert.match(css, /a\.gc-tag-onHomeroom:hover \{ text-decoration: underline; \}/);
+  assert.match(css, /a\.gc-tag-onHomeroom:focus-visible \{ outline: 2px solid var\(--accent\); outline-offset: 2px; \}/);
+});
+
+test('On Homeroom tags link to a live example app, and stay plain labels otherwise', () => {
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  for (const t of Object.values(TEMPLATES).flat()) {
+    if (t.tag === 'onHomeroom') assert.ok(typeof t.example === 'string' && t.example.trim(), `${t.key} has an example phrase`);
+    else assert.equal(t.example, undefined, `${t.key} is not an On Homeroom example`);
+  }
+  // A matching app in the public directory becomes a link to its page.
+  const examples = [
+    app('tier-a', { name: 'Taco tier list', description: 'Rank the taco spots' }),
+    app('tier-b', { name: 'Another tier list', description: 'Rank more' }),
+  ];
+  const linked = render({ apps: examples });
+  assert.match(linked, /<a href="\/app\/tier-a" class="gc-tag gc-tag-onHomeroom" data-guest-groups-example="tier-a">On Homeroom<\/a>/);
+  assert.equal([...linked.matchAll(/data-guest-groups-example=/g)].length, 1, 'the first match wins and other kinds stay plain');
+  assert.match(linked, new RegExp(`<span class="gc-tag gc-tag-onHomeroom">${message('auth:guest.groups.templates.tag.onHomeroom')}</span>`));
+  // Template and remix tags never link, and a search result uses the same card.
+  assert.doesNotMatch(linked, /<a[^>]*class="gc-tag gc-tag-template"/);
+  assert.match(read(PAGE), /const example = item\.tag === 'onHomeroom' && item\.example/);
+  assert.match(read(PAGE), /\{shown\.map\(\(item\) => <TemplateCard key=\{item\.key\} item=\{item\} onUse=\{start\} apps=\{apps\} \/>\)\}/);
+  // No directory or no matching app: the tag is today's plain span, with no broken link.
+  const plain = render();
+  assert.doesNotMatch(plain, /data-guest-groups-example=/);
+  assert.match(plain, new RegExp(`<span class="gc-tag gc-tag-onHomeroom">${message('auth:guest.groups.templates.tag.onHomeroom')}</span>`));
+  assert.doesNotMatch(render({ apps: DIRECTORY }), /data-guest-groups-example=/);
+});
+
 test('the pictures of made-up apps: one for each kind, hidden from assistive tech, every word from the catalog', () => {
   const src = read(PICTURES);
   const kinds = src.match(/export type PictureKind =([\s\S]*?);/)[1].match(/'([a-z]+)'/g).map((k) => k.slice(1, -1));

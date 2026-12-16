@@ -1367,7 +1367,7 @@ test('the Browse menu is held in place, folds its kinds behind More and ends on 
   const css = read('public/css/app.css');
   const h0 = css.indexOf('/* ── THE SIGNED-OUT HOME, VERSION H');
   const h = css.slice(h0, css.indexOf('/* ──', h0 + 10));
-  assert.match(h, /@media \(min-width: 860px\) \{\s+\.gh-menu \{\s+display: flex; flex-direction: column; flex: 0 0 264px; box-sizing: border-box;\s+position: sticky; top: 0; align-self: flex-start; height: var\(--gh-menu-h, calc\(100dvh - 48px\)\);\s+container: gh-menu \/ size;/);
+  assert.match(h, /@media \(min-width: 860px\) \{\s+\/\*[\s\S]*?\*\/\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto auto; \}\s+\.gh-lay \{ display: contents; \}\s+\.gh-main \{ grid-column: 2; grid-row: 1; \}\s+\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; \}\s+\.gh-grass \{ grid-column: 1 \/ -1; grid-row: 3; \}\s+\.gh-menu \{\s+grid-column: 1; grid-row: 1 \/ span 2;\s+display: flex; flex-direction: column; flex: 0 0 264px; box-sizing: border-box;\s+position: sticky; top: 0; align-self: flex-start; height: var\(--gh-menu-h, calc\(100dvh - 48px\)\);\s+container: gh-menu \/ size;/);
   assert.match(h, /\.gh-menu-in \{\s+flex: 1 1 auto; min-height: 0; overflow-y: auto;/);
   assert.match(h, /\.gh-menu-corner \{\s+flex: none;/);
   assert.match(read(HOME), /el\.style\.setProperty\('--gh-menu-h', `\$\{box\.clientHeight\}px`\)/);
