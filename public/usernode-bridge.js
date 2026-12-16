@@ -7958,7 +7958,8 @@
         reconnect = setTimeout(function () { reconnect = null; openStream(); }, ms);
       }
       window.fetch(V1 + "/live", init).then(function (res) {
-        if (s.closed) return null;
+        // Without AbortController, stop may have run before a reader existed.
+        if (s.closed) return !ctrl && res.body ? res.body.cancel() : null;
         if (!res.ok || !res.body || typeof res.body.getReader !== "function") throw new Error("live " + res.status);
         failures = 0;
         // Opened: whatever changed while it was not, each list reads again,
@@ -7998,8 +7999,10 @@
       var s = stream;
       stream = null;
       s.closed = true;
-      try { if (s.ctrl) s.ctrl.abort(); } catch (_) { /* gone */ }
-      try { if (s.reader) s.reader.cancel(); } catch (_) { /* gone */ }
+      // Aborting fetch also errors its body. A second cancel on that reader
+      // would reject with the abort reason after the subscriber has left.
+      if (s.ctrl) s.ctrl.abort();
+      else if (s.reader) s.reader.cancel().catch(function () { /* already closed */ });
     }
 
     function table(name) {
