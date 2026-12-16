@@ -480,27 +480,45 @@ test('page readiness is an explicit top-frame privileged handshake', async () =>
 });
 
 test('delayed valid readiness does not time out at the short probe budget',
-  async () => {
-    const loaded = loadBridge({
-      capabilities: [
-        'privilegedBridgeCapability',
-        'privilegedBridgeReady',
-        'markPrivilegedBridgeReady',
-      ],
-      timeoutScale: 0.001,
-      delayedMethods: { markPrivilegedBridgeReady: 6000 },
-    });
+  async (t) => {
+    // Run on a virtual clock so a busy machine cannot deliver the 4 ms probe
+    // or the 6 ms delayed answer after the 20 ms readiness budget has fired.
+    const flush = async () => {
+      for (let i = 0; i < 5; i += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const loaded = loadBridge({
+        capabilities: [
+          'privilegedBridgeCapability',
+          'privilegedBridgeReady',
+          'markPrivilegedBridgeReady',
+        ],
+        timeoutScale: 0.001,
+        delayedMethods: { markPrivilegedBridgeReady: 6000 },
+      });
 
-    assert.deepEqual(
-      await loaded.sandbox.usernode.markPrivilegedBridgeReady(),
-      { ready: true }
-    );
-    assert.equal(
-      loaded.nativePosts.filter(
-        (post) => post.method === 'markPrivilegedBridgeReady'
-      ).length,
-      1
-    );
+      const pending = loaded.sandbox.usernode.markPrivilegedBridgeReady();
+      await flush();
+      // Past the 6 ms delayed answer, still short of the 20 ms readiness budget.
+      t.mock.timers.tick(10);
+      await flush();
+      // Well past the budget: proves the readiness timer was cleared.
+      t.mock.timers.tick(40);
+      await flush();
+
+      assert.deepEqual(await pending, { ready: true });
+      assert.equal(
+        loaded.nativePosts.filter(
+          (post) => post.method === 'markPrivilegedBridgeReady'
+        ).length,
+        1
+      );
+    } finally {
+      t.mock.timers.reset();
+    }
   });
 
 test('inconclusive readiness probes retry but old builds remain conclusive',
