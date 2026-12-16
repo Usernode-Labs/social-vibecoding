@@ -882,7 +882,7 @@ test('without an event id there is no address to push, and the page still opens'
   assert.equal(pane._detailHash, null);
 });
 
-test('the page descriptor: title, points, artwork, a clean rail, the action and What counts', () => {
+test('the page descriptor: title, points, artwork, a clean rail, the action and What completes this challenge', () => {
   const ch = {
     id: 5, completed: false,
     effective: { schedule_end: inHours(71) },
@@ -893,10 +893,11 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane.openChallengeDetail(ch);
   const d = store.get().detail;
   assert.equal(d.goal, 'Join block production');
-  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What counts');
+  assert.equal(d.description, 'Run a node.', 'the organiser’s description, above the task line');
+  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What completes this challenge');
   assert.deepEqual([d.state, d.stateLabel, d.fill, d.counted], ['new', 'Not started', 0, false]);
   assert.deepEqual({ ...d.amount }, { text: '2000 pts', earned: false }, 'nothing scored yet: the reward on offer');
-  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'description', 'scoring', 'participants',
+  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'scoring', 'participants',
     'pointsTotal', 'moreLabel', 'entries', 'label', 'mineNote', 'rewardLogic', 'totals', 'chip']) {
     assert.equal(retired in d, false, `${retired} retired from the descriptor`);
   }
@@ -910,6 +911,27 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane._renderDetailOverlay();
   assert.deepEqual({ ...store.get().detail.amount }, { text: '720 pts', earned: true },
     'finished: what was earned, drawn in emerald, without the word');
+});
+
+test('a missing or blank description is null on the page', () => {
+  const { pane } = loadPane({ challenges: CH, eventId: 900500 });
+  const withDescription = (description) => {
+    const ch = {
+      id: 5, completed: false, card_preview: { goal: 'Join block production' },
+      detail_modal: { description, requirements: 'A node reachable all week.' },
+    };
+    pane._detailChallenge = ch;
+    return pane.detailView().description;
+  };
+  assert.equal(withDescription('  Run a node.\nWait a week.  '), 'Run a node.\nWait a week.',
+    'trimmed around the description, with its line breaks kept');
+  assert.equal(withDescription(''), null, 'empty');
+  assert.equal(withDescription('   '), null, 'whitespace-only');
+  assert.equal(withDescription(null), null, 'null');
+  assert.equal(withDescription(undefined), null, 'missing');
+  pane._detailChallenge = { id: 6, completed: false, card_preview: { goal: 'No modal' } };
+  assert.equal(pane.detailView().description, null, 'no detail_modal at all');
+  pane._detailChallenge = null;
 });
 
 test('opening a page reads no participants and no profile', () => {
