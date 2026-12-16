@@ -225,6 +225,20 @@ test('the plan card, from Here is what I would build to its request, against the
     assert.match(words, /- "Add a search box" on Note board \(a plan you showed, not answered yet\): at the plan step, waiting for them\./);
   });
 
+  await t.test('the plan card\'s buttons ride with the language of the reply, while its stored actions stay English', async () => {
+    const { sent, seen } = await turn(ada, 'word the buttons for this reply', offer('Localized plan', { language: 'en', replacesPlan: true }), { rootId: searchRoot });
+    const meta = await metaOf(sent.messageId);
+    assert.deepEqual(meta.planOffer.labels, {
+      language: 'en', build: 'Build it', change: 'Change something', post: 'Just post it',
+      editor: 'Work on it in the editor first', joinBuild: 'Join and build it',
+      joinPost: 'Join and just post it', notNow: 'Not now',
+    });
+    assert.deepEqual(meta.answers, ['Build it', 'Just post it']);
+    assert.deepEqual(meta.actions.map((action) => action.label), ['Build it', 'Just post it']);
+    assert.match(JSON.stringify(seen.at(-1).messages), /Name the buttons exactly as the card shows them\./);
+    searchCard = await cardOf(sent.messageId);
+  });
+
   await t.test('Change something: a newer plan in the thread takes the older one\'s place', async () => {
     const { sent } = await turn(ada, 'make it search tags too', offer('Add a search box with tags', { replacesPlan: true }), { rootId: searchRoot });
     const next = await cardOf(sent.messageId);
