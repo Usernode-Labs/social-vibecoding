@@ -10896,7 +10896,6 @@ html:root {
   --ed-button-ink: #000000;
   --ed-button-line: rgb(0 0 0 / 0.6);
   --ed-stars: url('/brand/bg/stars.webp');
-  --ed-grass: url('/brand/editorial/grass-cut.webp');
   --ed-page-veil: linear-gradient(180deg, rgb(255 252 243 / 0.02), rgb(255 252 243 / 0.7) 11rem, #fffcf3 17rem);
   --ed-card-veil: linear-gradient(180deg, rgb(255 253 246 / 0.2), #fffdf6 68%);
   --ed-green-card: linear-gradient(180deg, #e0f0d6, #fffdf6 68%);
@@ -36988,37 +36987,32 @@ html:root #home-screen #home-footer { order: 9; padding-inline: 0; margin-inline
   background: var(--home-h-sun); color: var(--home-h-sun-ink);
   box-shadow: inset 0 0 0 1px var(--home-h-sun-ink), 0 2px 0 var(--home-h-sun-ink);
 }
-.home-h-hill { position: relative; height: 430px; overflow: hidden; margin-top: -10px; }
-.home-h-hill > img { position: absolute; inset-inline-start: 50%; top: 64px; width: min(500px, 86%); height: auto; transform: translateX(-50%); z-index: 1; }
+/* THE GRASS, as onhomeroom.com ends (16 Dec 2026): the website's own hill, full
+   width, and the four friends sitting on it, two pictures placed as the site
+   places them. Every measure is a share of --foot-scene, so the scene keeps
+   its shape at any width; under 760px it stops shrinking and the hill runs off
+   both sides. The friends' heads clear the hill, hence the taller box. */
+.home-h-hill { container-type: inline-size; position: relative; overflow: hidden; margin-top: 12px; }
+.home-h-hill::before { content: ''; display: block; height: calc(max(100cqw, 760px) * 0.345); }
+.home-h-hill > img { position: absolute; inset-inline-start: 50%; max-width: none; height: auto; transform: translateX(-50%); }
 [dir="rtl"] .home-h-hill > img { transform: translateX(50%); }
-@media (max-width: 767.98px) { .home-h-hill { height: 300px; } .home-h-hill::before { top: 150px; } .home-h-hill > img { top: 40px; } }
-.home-h-hill::before {
-  content: ''; position: absolute; inset-inline-start: 50%; top: 200px; width: 2400px; height: 1200px; margin-inline-start: -1200px; border-radius: 50%;
-  background: radial-gradient(60% 40% at 50% 10%, #86cf5a 0%, #5fae3d 45%, #4c962f 100%);
-}
+.home-h-hill > .home-h-grass { bottom: 0; width: max(100cqw, 760px); }
+.home-h-hill > .home-h-friends { bottom: calc(max(100cqw, 760px) * 0.059); width: calc(max(100cqw, 760px) * 0.377); }
+html:root.dark .home-h-grass { filter: brightness(0.6) saturate(0.85); }
 .home-h-band { background: #8dbd77; color: #121a0e; padding: 22px 22px 26px; display: flex; flex-direction: column; gap: 18px; }
-html:root.dark .home-h-hill::before { background: radial-gradient(60% 40% at 50% 10%, #3f6b34 0%, #2f5627 60%, #24441e 100%); }
-/* THE GRASS on the /communities foot, as onhomeroom.com ends: the brand's
-   grass-cut picture (the hill and the four friends) full width in place of
-   the drawn hill and the Landing people picture. As it scrolls into view it
-   rises gently into place; with reduced motion, or no scroll timeline, it
-   simply shows. */
-html:root #guest-groups-footer .home-h-hill { height: auto; aspect-ratio: 1000 / 515; margin-top: 0; }
-html:root #guest-groups-footer .home-h-hill > img { display: none; }
-html:root #guest-groups-footer .home-h-hill::before {
-  inset: 0; top: 0; width: auto; height: auto; margin: 0; border-radius: 0;
-  background: var(--ed-grass) center bottom / 100% auto no-repeat;
-}
+/* On /communities the scene rises gently into place as it scrolls into view;
+   with reduced motion, or no scroll timeline, it simply shows. `translate`,
+   not `transform`, which centres the pictures. */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    html:root #guest-groups-footer .home-h-hill::before {
+    html:root #guest-groups-footer .home-h-hill > img {
       animation: gc-grass-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 100%;
     }
   }
 }
 /* Reduce motion setting (#6510): the grass simply shows, where it stands. */
-html:root:where([data-motion="reduce"]) #guest-groups-footer .home-h-hill::before { animation: none; }
-@keyframes gc-grass-rise { from { transform: translateY(80px); opacity: 0; } to { transform: none; opacity: 1; } }
+html:root:where([data-motion="reduce"]) #guest-groups-footer .home-h-hill > img { animation: none; }
+@keyframes gc-grass-rise { from { translate: 0 80px; opacity: 0; } to { translate: none; opacity: 1; } }
 html:root.dark .home-h-band { background: #2f5627; color: var(--dark-cream-ink); }
 .home-h-band-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
 .home-h-band a { color: inherit; text-decoration: none; }

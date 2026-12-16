@@ -3,10 +3,10 @@
  * logotype, the line it stands for, the month's figures centred under it
  * (round 1 of the home page, #7528: "50 people built here this month", which
  * sat beside More apps before), "Build an app" for anyone who may make one,
- * a green hill, and the band of Homeroom's own links. It is the last
- * thing in Home's column (app.css orders anything unnamed last), and it
- * draws nothing that loads: the hill is CSS and the logotype is the brand
- * file the sidebar already shows.
+ * the grass hill with the four friends on it, as onhomeroom.com ends, and the
+ * band of Homeroom's own links. It is the last thing in Home's column (app.css
+ * orders anything unnamed last). Its pictures are the website's own files
+ * (public/brand/README.md) and load lazily, as the foot comes near.
  */
 import type { ReactNode } from 'react';
 
@@ -58,7 +58,17 @@ export function HomeFooter({ id = 'home-footer', actions, small, people }: { id?
         ) : null}
       </div>
       <div className="home-h-hill" aria-hidden="true">
-        <img src="/brand/landing-people.webp" alt="" width="572" height="410" loading="lazy" />
+        <img
+          className="home-h-grass"
+          src="/brand/foot-grass.webp"
+          srcSet="/brand/foot-grass-1280.webp 1280w, /brand/foot-grass.webp 2560w"
+          sizes="auto"
+          alt=""
+          width="2560"
+          height="534"
+          loading="lazy"
+        />
+        <img className="home-h-friends" src="/brand/foot-friends.webp" alt="" width="1448" height="1086" loading="lazy" />
       </div>
       <div className="home-h-band">
         <div className="home-h-band-row home-h-band-top">
