@@ -3,6 +3,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { AppsLoadError, InlineError } from '../apps/load-error';
 import { plainErrorText } from '../../lib/error-text';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
@@ -19,6 +20,10 @@ type AppSettings = {
   repo_url?: string | null;
   self_hosted?: boolean;
   can_manage?: boolean;
+  // #7801: whether other people may make their own version of this app, and
+  // whether this viewer may change that (the maker and the app's admins).
+  copying_allowed?: boolean;
+  can_toggle_copy?: boolean;
   collab_visibility?: 'public' | 'private';
   view_visibility?: 'public' | 'private';
   can_delete: boolean;
@@ -68,6 +73,7 @@ export function AppSettingsDialog() {
   // also tick the acknowledgement; the server refuses the request without it.
   const [sharedAck, setSharedAck] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [copyingSaving, setCopyingSaving] = useState(false);
   const pending = useRef(false);
   const generation = useRef(0);
   const slug = useRef('');
@@ -150,6 +156,29 @@ export function AppSettingsDialog() {
     Promise.resolve().then(() => window.Home?.load?.()).catch(() => {});
   }
 
+  async function turnCopying(allowed: boolean) {
+    if (!app || copyingSaving) return;
+    const target = app.slug;
+    setCopyingSaving(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/apps/${encodeURIComponent(target)}/copying`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allowed }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || t('dialogs:appSettings.copying.error'));
+      setApp((current) => current && current.slug === target
+        ? { ...current, copying_allowed: !!data.copying_allowed }
+        : current);
+    } catch (err) {
+      setError(plainErrorText(err, t('dialogs:appSettings.copying.error')));
+    } finally {
+      setCopyingSaving(false);
+    }
+  }
+
   return <DialogRoot id="app-settings-modal" ref={dialog.rootRef} {...dialog.backdropProps}>
     <DialogCard size="sm">
       <h2 className="text-lg font-bold mb-1">{t('dialogs:appSettings.title')}</h2>
@@ -211,6 +240,26 @@ export function AppSettingsDialog() {
           {t('dialogs:appSettings.access.open')}
         </Button>
       </section>
+      {/* #7801: the maker's switch for whether other people may copy this
+          app. Shown once the app has loaded, only to whoever may change it
+          (the maker and the app's admins). */}
+      {app?.can_toggle_copy ? (
+        <section id="app-copying-section" className="mb-4">
+          <h3 className="font-semibold mb-2">{t('dialogs:appSettings.copying.heading')}</h3>
+          <label className="fork-follow">
+            <span className="min-w-0 flex-1">
+              <span className="fork-follow-title">{t('dialogs:appSettings.copying.title')}</span>
+              <span className="fork-follow-sub">{t('dialogs:appSettings.copying.sub')}</span>
+            </span>
+            <Switch
+              id="app-copying-switch"
+              checked={!!app.copying_allowed}
+              disabled={copyingSaving}
+              onChange={(event) => { void turnCopying(event.target.checked); }}
+            />
+          </label>
+        </section>
+      ) : null}
       {app && !app.can_delete ? <p id="app-delete-blocked" role="status" className="text-sm mb-4">{blockedCopy(app)}</p> : null}
       <section ref={dangerRef} className="hidden border border-red-300 dark:border-red-800 rounded-lg p-4 mb-4">
         <h3 className="font-semibold text-red-700 dark:text-red-400 mb-2">{t('dialogs:appSettings.danger.heading')}</h3>

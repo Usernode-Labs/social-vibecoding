@@ -28,9 +28,11 @@ function fakeStorage(seed = {}) {
 
 /** Just enough IndexedDB for the mirror: one database, one store, string keys. */
 function fakeIndexedDb(data = new Map()) {
+  let pending = 0;
   const db = {
     createObjectStore() {},
     transaction() {
+      pending += 1;
       const tx = {};
       tx.objectStore = () => ({
         getAllKeys: () => ({ result: [...data.keys()] }),
@@ -39,19 +41,25 @@ function fakeIndexedDb(data = new Map()) {
         delete: (key) => { data.delete(key); },
         clear: () => { data.clear(); },
       });
-      setTimeout(() => tx.oncomplete && tx.oncomplete(), 0);
+      setTimeout(() => {
+        if (tx.oncomplete) tx.oncomplete();
+        pending -= 1;
+      }, 0);
       return tx;
     },
   };
   return {
     data,
+    get pending() { return pending; },
     factory: {
       open() {
+        pending += 1;
         const req = {};
         setTimeout(() => {
           req.result = db;
           if (req.onupgradeneeded) req.onupgradeneeded();
           if (req.onsuccess) req.onsuccess();
+          pending -= 1;
         }, 0);
         return req;
       },
@@ -77,7 +85,14 @@ function device(t, { idb = fakeIndexedDb(), local = fakeStorage() } = {}) {
   return { idb, local };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** Wait until the fake database has no transaction or open left in flight. */
+async function idle(idb) {
+  for (let turn = 0; turn < 1000; turn += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (idb.pending === 0) return;
+  }
+  throw new Error('fake IndexedDB never went quiet');
+}
 
 test('a copy too large for localStorage is kept in IndexedDB, and read back after a relaunch', async (t) => {
   const { idb } = device(t);
@@ -87,7 +102,7 @@ test('a copy too large for localStorage is kept in IndexedDB, and read back afte
   assert.ok(JSON.stringify(list).length > kept.KEPT_MAX_CHARS, 'larger than localStorage\'s budget allowed');
   kept.keepCopy('conversations', list);
   assert.deepEqual(kept.keptCopy('conversations'), list, 'drawn from the mirror at once');
-  await settle();
+  await idle(idb);
   assert.ok(idb.data.has('usernode:kept:conversations'), 'and written behind it to the database');
 
   // A relaunch: a new page, the same database.
@@ -104,7 +119,7 @@ test('an older build\'s copies in localStorage move to IndexedDB on the first lo
   const kept = loadTsx(KEPT);
   assert.deepEqual(kept.keptCopy('home:pins'), { pins: [{ slug: 'p' }] }, 'readable from localStorage while the database loads');
   await kept.keptLoaded();
-  await settle();
+  await idle(idb);
   assert.equal(local.getItem('usernode:kept:home:pins'), null, 'gone from localStorage, which the boot state needs');
   assert.equal(local.getItem('usernode.session.v1'), '{}', 'nothing else there is touched');
   assert.equal(local.getItem('usernode:kept:owner'), ADA, 'whose the copies are stays in localStorage');
@@ -121,7 +136,7 @@ test('another account signing in before the database loaded reads none of the la
   const kept = loadTsx(KEPT);
   assert.equal(kept.keptCopy('conversations'), null);
   await kept.keptLoaded();
-  await settle();
+  await idle(idb);
   assert.equal(kept.keptCopy('conversations'), null, 'still none once it has loaded');
   assert.equal(idb.data.size, 0, 'and the database holds none of them');
 });
@@ -131,10 +146,10 @@ test('a sign-out forgets every copy, in the database and in localStorage', async
   const kept = loadTsx(KEPT);
   await kept.keptLoaded();
   kept.keepCopy('ai:work', { items: [1] });
-  await settle();
+  await idle(idb);
   assert.ok(idb.data.size > 0);
   kept.forgetKeptCopies();
-  await settle();
+  await idle(idb);
   assert.equal(kept.keptCopy('ai:work'), null);
   assert.ok(![...idb.data.keys()].some((key) => key.startsWith('usernode:kept:')), 'the database is empty of copies');
   assert.ok(![...local.map.keys()].some((key) => key.startsWith('usernode:kept:') && key !== 'usernode:kept:owner'),

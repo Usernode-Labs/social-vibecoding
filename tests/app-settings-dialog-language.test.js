@@ -84,8 +84,30 @@ test('the Access section says the code is public on GitHub either way', () => {
     'under the line that says who can see it, before the button that opens the sheet');
 });
 
-// #4666: who can see it and how changes are approved are one sheet and one
-// proposal; the section opens it rather than proposing on its own.
+// #7801: the Copies section is the maker's switch for who may make their own
+// version. It renders only for whoever may change it, and its words are
+// catalog ids.
+test('the Copies section renders only for a manager, with catalog words', () => {
+  assert.equal(message('dialogs:appSettings.copying.heading'), 'Copies');
+  assert.equal(message('dialogs:appSettings.copying.title'), 'Let others make their own version');
+  assert.equal(message('dialogs:appSettings.copying.sub'),
+    'Anyone who can see this app could copy it. You can always make your own.');
+  assert.ok(!/—|–/.test(message('dialogs:appSettings.copying.sub')), 'no dashes in user-facing copy');
+
+  const gate = src.indexOf('{app?.can_toggle_copy ? (');
+  assert.notEqual(gate, -1, 'the section renders only when the app says this viewer may toggle it');
+  const section = src.slice(gate, src.indexOf(') : null}', gate));
+  for (const id of ['heading', 'title', 'sub']) {
+    assert.ok(section.includes(`t('dialogs:appSettings.copying.${id}')`), `the ${id} comes from the catalog`);
+  }
+  assert.match(section, /<Switch\s+id="app-copying-switch"/, 'the switch has a stable id');
+  assert.match(section, /copying_allowed/, 'the switch shows the app\'s stored value');
+  // It opens on the maker's setting rather than on an effect, and it sits
+  // after "Who can see and decide" and before the danger zone.
+  const access = src.indexOf('id="app-access-section"');
+  const danger = src.indexOf('className="hidden border border-red-300');
+  assert.ok(access < gate && gate < danger, 'between the access section and the danger zone');
+});
 test('the Access section opens Who can see & change it', () => {
   assert.equal(message('dialogs:appSettings.access.open'), 'Who can see & change it');
   const at = src.indexOf('id="app-access-open"');

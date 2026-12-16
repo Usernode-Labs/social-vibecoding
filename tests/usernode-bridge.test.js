@@ -429,7 +429,7 @@ test('hosted bridge draws the Homeroom button on an app opened at its own addres
   // An app that still names a host in its tag gets that name checked.
   assert.match(bridge, /document\.currentScript/);
   // The mark rides the centrally hosted asset prefixes.
-  assert.match(bridge, /"\/usernode-bridge\/v1\/mark\.svg"/);
+  assert.match(bridge, /"\/usernode-bridge\/v1\/homeroom-mark\.png"/);
 });
 
 // External links can only leave the app's webview through the system

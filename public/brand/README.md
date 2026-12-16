@@ -251,9 +251,17 @@ The supplied `homeroom-brand-bg.json` sky and stars are byte-for-byte the
 existing `bg/sky.webp` and `bg/stars.webp`; the editorial pages reuse those
 original files without re-encoding them.
 
-`editorial/grass-cut.webp` is the unmodified `assets/pictures/grass-cut.webp`
-from the same pack. Profile and Settings show a small grassy section of it
-at the desktop rail’s foot.
+## The foot's grass and friends (16 Dec 2026)
+
+`foot-grass.webp` (2560 × 534), `foot-grass-1280.webp` (1280 × 267) and
+`foot-friends.webp` (1448 × 1086) are the two pictures onhomeroom.com ends on,
+downloaded as the site serves them (PNG, transparent ground) and encoded with
+cwebp (`-m 6`; grass `-q 80 -alpha_q 90`, friends `-q 88 -alpha_q 100`). The
+grass is 3840 × 2007 there; rows 1024 to 1824 are kept, the hill without the
+empty sky over it. Home's footer (`features/home/home-footer.tsx`) draws them,
+signed in and signed out, and so do `/communities` and a project's page. They
+replaced a hill drawn in CSS and `editorial/grass-cut.webp`, which was 1000px
+wide and stretched to the page.
 
 ## Drip email pictures (27 Nov 2026)
 

@@ -12,7 +12,8 @@
 //   - data-plus="rename" / data-plus="secrets" render for every
 //     non-read-only viewer; the App settings nesting is gone (#645), and
 //     "Settings & rules" is one row that opens them on top (#4045).
-//   - Read-only viewers still get only the fork row ("Make your own").
+//   - Read-only viewers still get only the fork row ("Make your own"), when
+//     the server's can_copy says they may copy it (#7801).
 //   - Old #app/<slug>/dev/settings deep links normalize to the card list.
 //
 // Run with: node --test tests/dev-plus-menu.test.js
@@ -256,10 +257,11 @@ test('"+" menu has rename and secrets items in its Settings & rules panel, no Ap
   );
 });
 
-test('read-only viewers get only Fork in the "+" menu', () => {
-  // Everything except Fork sits inside `readOnly ? null : (…)`.
+test('read-only viewers get only Fork in the "+" menu, when they may copy', () => {
+  // Everything except Fork sits inside `readOnly ? null : (…)`, and Fork
+  // itself renders only when the viewer may copy (#7801).
   const start = FRAME_SRC.indexOf('{readOnly ? null : (');
-  const end = FRAME_SRC.indexOf('{selfHosted ? null : (', start);
+  const end = FRAME_SRC.indexOf('{canCopy ? (', start);
   assert.ok(start !== -1 && end !== -1 && start < end,
     'the writeable block is gated on readOnly and closes before the fork row'
   );
@@ -269,20 +271,20 @@ test('read-only viewers get only Fork in the "+" menu', () => {
   }
   assert.ok(!gated.includes('data-plus="fork"'), 'fork is NOT inside the readOnly gate');
   assert.ok(FRAME_SRC.slice(end).includes('data-plus="fork"'), 'fork item still present');
-  // Read-only also swaps the "+" button's tooltip and, on the self-app,
-  // hides the button outright.
+  // Read-only also swaps the "+" button's tooltip and, when the viewer may
+  // not copy, hides the button outright.
   assert.ok(FRAME_SRC.includes("? t('project:menu.button.remix')"), 'read-only tooltip names the one row it opens');
   assert.equal(message('project:menu.button.remix'), 'Make your own version');
   // Tolerant of layout classes before the gate: #1440 added `ml-auto` here
   // and broke a version of this that pinned the exact string, and the "+"
   // moving to the end of the Workshop's tab strip swapped the Tailwind
   // `relative ml-auto` for `.dev-ws-plus` (app.css positions it). What this
-  // test protects is the readOnly && selfHosted gate on the "+"'s wrapper,
+  // test protects is the `readOnly && !canCopy` gate on the "+"'s wrapper,
   // not the classes beside it.
   assert.match(
     FRAME_SRC,
-    /className=\{`dev-ws-plus[^`$]*\$\{readOnly && selfHosted \? 'hidden' : ''\}`\}/,
-    'the "+" button is hidden for a read-only viewer of the self-app'
+    /className=\{`dev-ws-plus[^`$]*\$\{readOnly && !canCopy \? 'hidden' : ''\}`\}/,
+    'the "+" button is hidden for a read-only viewer who may not copy'
   );
   assert.match(
     VIEW_SRC,
