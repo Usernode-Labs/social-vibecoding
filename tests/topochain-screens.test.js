@@ -490,7 +490,7 @@ test('the challenges module builds descriptors, not HTML — so there is nothing
     + 'surviving into a descriptor would double-encode in the renderer');
   assert.match(challengesJs, /str\(s\) \{\s*\n\s*return String\(s == null \? '' : s\)/,
     'str() keeps esc()\'s null→empty coercion');
-  for (const field of ['cp.goal', 'dm.requirements']) {
+  for (const field of ['cp.goal', 'dm.description', 'dm.requirements']) {
     assert.ok(new RegExp(`str\\(${field.replace('.', '\\.')}`).test(challengesJs),
       `${field} passes through str() in topochain-challenges.js`);
   }

@@ -222,7 +222,8 @@ test('the tab draws the summary, the How points work card and both groups', () =
   assert.match(html, /id="tc-se-history-how"/);
   assert.ok(html.includes('>How points work<'), 'the How points work title');
   assert.ok(html.includes('Points are credited when Homeroom counts what you did'));
-  assert.ok(html.includes('An action qualifies when it matches what the challenge counts'));
+  assert.ok(html.includes('An action qualifies when it matches what completes the challenge'));
+  assert.ok(html.includes('What completes this challenge'));
   assert.ok(html.includes('Standings count new points within a minute'));
   assert.match(html, /id="tc-se-history-done"/);
   assert.match(html, /id="tc-se-history-progress"/);

@@ -158,6 +158,9 @@ type BlockProductionView =
 type DetailView = {
   key: string;
   goal: string;
+  // #7802: the organiser's step-by-step instructions, above the task line.
+  // Null when the challenge has none, so no paragraph is drawn.
+  description?: string | null;
   // The organiser's what-to-do line (#6592), under the rail: what to do to
   // start and finish. Null when the challenge has none, so no line is drawn.
   task?: string | null;
@@ -208,7 +211,8 @@ type DetailView = {
   // or proposals for the period and how each stands.
   items?: ItemsView | null;
   blockProduction?: BlockProductionView | null;
-  // The organiser's requirements, under "What counts".
+  // The organiser's completion requirements, under "What completes this
+  // challenge".
   requirements: string | null;
 };
 
@@ -253,6 +257,10 @@ const PAGE = 'mx-auto w-full max-w-lg';
 const PAGE_BODY = 'flex flex-col gap-3.5 pb-8';
 const PAGE_TITLE = 'text-[1.625rem] font-semibold leading-tight tracking-tight text-balance text-zinc-900 dark:text-zinc-100';
 const PROSE = 'text-sm text-zinc-600 dark:text-zinc-400';
+// #7802: organiser-written instructions and requirements keep their line
+// breaks, so numbered steps read line by line. A complete literal class
+// string for Tailwind's extractor; PROSE stays untouched for existing checks.
+const PROSE_LINES = 'text-sm text-zinc-600 dark:text-zinc-400 whitespace-pre-line';
 const NOTE = 'text-[0.8125rem] text-zinc-500 dark:text-zinc-400';
 // The artwork well: the registry's tone class sets `--tint-art` for both
 // themes, so the one background reads it in either.
@@ -535,7 +543,7 @@ function PageSection({ heading, children }: { heading: string; children: string 
     // together would double it.
     <section className="flex flex-col">
       <SectionHeading title={heading} />
-      <p className={PROSE}>{children}</p>
+      <p className={PROSE_LINES}>{children}</p>
     </section>
   );
 }
@@ -678,6 +686,9 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
       {/* #7394: on a Use apps challenge that is Not started, which app time
           counts, in the same small grey note right under the count line. */}
       {view.useAppsNote ? <p className={NOTE} data-challenge-use-apps>{view.useAppsNote}</p> : null}
+      {/* #7802: the organiser's detailed instructions, directly above the
+          task line, in the same plain prose with line breaks kept. */}
+      {view.description ? <p className={PROSE_LINES} data-challenge-description>{view.description}</p> : null}
       {/* #6592: the organiser's one-line task — what to do to start and
           finish — right under the rail. It is their own words, so no heading
           and no label: the same plain prose the notes below it use. */}

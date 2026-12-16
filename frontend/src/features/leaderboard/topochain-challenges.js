@@ -1965,13 +1965,20 @@ const TopochainChallenges = {
       : null;
 
     // The Semi design (2026-10-16): the title, the points, the artwork, the
-    // rail, the action and "What counts" — no category eyebrow, deadline,
-    // description, Scoring or participants. The organiser's task line is back
-    // on the page (#6592): it is the one sentence saying what to do to start
-    // and finish, which the page left people guessing at. Cards keep it out.
+    // rail, the action and "What completes this challenge" — no category
+    // eyebrow, deadline, Scoring or participants. The organiser's description
+    // is back above the task line (#7802), in the same plain prose and above
+    // it, so step-by-step instructions read before the short task line. The
+    // task line is back too (#6592): it is the one sentence saying what to do
+    // to start and finish, which the page left people guessing at. Cards keep
+    // it out.
     return {
       key: str(challenge.id),
       goal: str(cp.goal || ''),
+      // The organiser's own description, as stored (an override already
+      // resolved server-side into detail_modal.description). Null when blank,
+      // so a challenge without one draws no extra paragraph.
+      description: dm.description && str(dm.description).trim() ? str(dm.description).trim() : null,
       // The organiser's own what-to-do line, as stored (an override already
       // resolved server-side into card_preview.task). Null when blank, so a
       // challenge without one draws no extra line.
@@ -2049,7 +2056,9 @@ const TopochainChallenges = {
       // an href: the pane builds the one address a change has.
       credits: TopochainChallenges._creditsOf(mine),
       creditsWeekly: TopochainChallenges._isWeekly(challenge),
-      requirements: dm.requirements ? str(dm.requirements) : null,
+      // The organiser's completion requirements; null when blank, so an empty
+      // or whitespace-only value draws no orphan heading.
+      requirements: dm.requirements && str(dm.requirements).trim() ? str(dm.requirements).trim() : null,
     };
   },
 };
