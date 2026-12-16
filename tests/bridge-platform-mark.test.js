@@ -88,6 +88,34 @@ const CONFIG_HOSTED = {
   privacy_url: 'https://onhomeroom.com/legal/privacy-notice',
 };
 
+// A phone screen, 390 by 844, where the app pins `bars` ({ top, bottom, left,
+// right, position }) and the button sits 12px in from the bottom-right corner,
+// higher by whatever lift it has been given.
+function layOut({ window, document, body, bars }) {
+  const nodes = bars.map((b) => ({
+    id: '', nodeType: 1, parentElement: body, position: b.position || 'fixed',
+    getBoundingClientRect: () => ({ left: 0, right: 390, ...b, height: b.bottom - b.top }),
+  }));
+  const create = document.createElement;
+  document.createElement = (tag) => {
+    const el = create(tag);
+    const props = {};
+    el.style = { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' };
+    el.getBoundingClientRect = () => {
+      const bottom = 832 - (parseFloat(props['--un-lift']) || 0);
+      return { left: 342, right: 378, top: bottom - 36, bottom, height: 36 };
+    };
+    return el;
+  };
+  window.innerHeight = 844;
+  window.addEventListener = () => {};
+  window.getComputedStyle = (node) => ({ position: node.position || 'static' });
+  document.elementsFromPoint = (x, y) => nodes.filter((n) => {
+    const r = n.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+}
+
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 // `host` is the document's hostname; `scriptSrc` is what the app wrote in its
@@ -106,6 +134,7 @@ async function render(block, {
   runs = 1,
   noShadow = false,
   appHost,
+  bars = null,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -153,7 +182,9 @@ async function render(block, {
   if (legacyUsernodeGlobal) window.Usernode = {};
   window.window = window;
 
-  const sandbox = { window, document, location: window.location, URL, console, Promise };
+  if (bars) layOut({ window, document, body, bars });
+
+  const sandbox = { window, document, location: window.location, URL, console, Promise, setTimeout: () => 0 };
   vm.createContext(sandbox);
   for (let i = 0; i < runs; i += 1) {
     vm.runInContext(
@@ -194,7 +225,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
     assert.equal(r.fab.getAttribute('aria-expanded'), 'false');
     const img = r.fab.children[0];
     assert.equal(img.tagName, 'IMG');
-    assert.equal(img.src, '/usernode-bridge/v1/mark.svg', 'relative: the app carries no hostname');
+    assert.equal(img.src, '/usernode-bridge/v1/homeroom-mark.png', 'relative: the app carries no hostname');
     assert.equal(img.alt, '', 'the button already carries the accessible name');
 
     // The config is read from this origin, with no credentials.
@@ -327,6 +358,24 @@ test('the app’s name is text, clamped, and falls back to the slug', async () =
   assert.ok(!markup.all.some((el) => el.tagName === 'IMG' && el.src === 'x'));
 });
 
+test('the button moves above what the app pins to its corner, and only that', async () => {
+  const lift = async (bars) => {
+    const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars });
+    const value = r.fab.style.getPropertyValue('--un-lift');
+    assert.equal(r.panel.style.getPropertyValue('--un-lift'), value, 'the panel moves with it');
+    return parseFloat(value) || 0;
+  };
+  const tabs = { top: 788, bottom: 844 };
+  assert.equal(await lift([]), 0, 'nothing there: the corner');
+  assert.equal(await lift([tabs]), 52, '8px above a tab bar');
+  assert.equal(await lift([tabs, { top: 590, bottom: 780 }]), 250, 'and above a card pinned over the tab bar');
+  assert.equal(await lift([{ top: 776, bottom: 832, left: 322, right: 378 }]), 64, 'a floating action');
+  assert.equal(await lift([{ top: 788, bottom: 844, left: 0, right: 200 }]), 0, 'a bar that stops short of the corner');
+  assert.equal(await lift([{ top: 0, bottom: 844 }]), 0, 'a full-screen layer is not a bar');
+  assert.equal(await lift([{ top: 788, bottom: 844, position: 'static' }]), 0, 'the page’s own content');
+  assert.ok(await lift([tabs, { top: 580, bottom: 780 }, { top: 370, bottom: 570 }]) <= 422, 'never past the middle');
+});
+
 test('a single-domain deployment links to its own apex', async () => {
   const r = await render(platformLinkBlock(versioned), {
     host: 'bread-bot.social-vibecoding.usernodelabs.org',
@@ -341,6 +390,32 @@ test('a single-domain deployment links to its own apex', async () => {
   assert.equal(r.rows[0].href, 'https://social-vibecoding.usernodelabs.org/#app/bread-bot');
 });
 
+// Production since November 2026: apps moved to a site of their own, so the
+// platform's domain and the apps domain share nothing. The button once
+// required one to sit under the other, and vanished from every app.
+for (const [name, file] of [['versioned', versioned], ['legacy flat', unversioned]]) {
+  test(`${name} bridge: apps on another site than the platform still get the button`, async () => {
+    const config = { ...CONFIG_HOSTED, apps_domain: 'onhomeroom.app' };
+    const block = platformLinkBlock(file);
+    const r = await render(block, { host: 'bread-bot-3e3f5c.onhomeroom.app', config });
+    assert.ok(r.host, 'drawn');
+    assert.equal(r.rows[0].href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c');
+    assert.deepEqual(r.footLinks.map((a) => a.href), [
+      'https://onhomeroom.com/',
+      'https://onhomeroom.com/legal/privacy-notice',
+      'https://app.onhomeroom.com/?report=app#app/bread-bot-3e3f5c',
+    ]);
+    assert.equal(r.fetched.length, 1, 'never asked about as a custom domain');
+
+    const drawn = async (host, opts = {}) => !!(await render(block, { host, config, ...opts })).host;
+    assert.ok(!(await drawn('bread-bot--s42.onhomeroom.dev')), 'a preview on the previews domain');
+    assert.ok(!(await drawn('bread-bot--s42.onhomeroom.app')), 'a preview on the apps domain');
+    assert.ok(!(await drawn('onhomeroom.app')), 'the apps domain itself');
+    assert.ok(!(await drawn('bread-bot-3e3f5c.onhomeroom.com')), 'the old address, which only redirects');
+    assert.ok(!(await drawn('bread-bot-3e3f5c.onhomeroom.app', { inIframe: true })), 'inside Homeroom');
+  });
+}
+
 test('no config, or a config that disagrees with this host, draws nothing', async () => {
   const block = platformLinkBlock(versioned);
   const drawn = async (opts) => !!(await render(block, { ...SHARED_APP, ...opts })).host;
@@ -349,8 +424,6 @@ test('no config, or a config that disagrees with this host, draws nothing', asyn
   assert.ok(!(await drawn({ config: null })), 'an empty answer');
   assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, apps_domain: 'example.com' } })),
     'this host is not under the apps domain');
-  assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, platform_origin: 'https://evil.example' } })),
-    'a platform outside this deployment');
   assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, platform_origin: 'http://app.onhomeroom.com' } })),
     'not https');
   assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, platform_origin: 'https://user:pw@app.onhomeroom.com' } })),
@@ -573,6 +646,14 @@ test('the asset server answers platform.json and still nothing else outside the 
   }
 });
 
+test('the button draws the H the platform’s own header draws', () => {
+  const served = '/usernode-bridge/v1/homeroom-mark.png';
+  const copy = fs.readFileSync(path.join(root, 'public', served));
+  assert.ok(copy.equals(fs.readFileSync(path.join(root, 'public', 'brand', 'homeroom-mark.png'))), 'the same file');
+  assert.ok(require('../scripts/serve-platform-assets.js').resolveAsset(served), 'the Kubernetes asset sidecar resolves it');
+});
+
+// mark.svg is what bridges loaded before the H still ask for.
 test('the mark is served under a centrally hosted prefix, as a real SVG', () => {
   const svg = fs.readFileSync(markFile, 'utf8');
   assert.match(svg, /^<svg /, 'an SVG document');

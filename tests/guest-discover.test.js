@@ -1125,7 +1125,12 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.match(read(LANDING), /<GuestHero apps=\{apps\} month=\{month\} welcomeEmail=\{releaseEmail\} onStart=\{startFromHome\} \/>/);
   assert.match(read(LANDING), /show\.month\?\.\(monthActivityOf\(data\)\);/);
   const { monthActivityOf } = loadTsx(LANDING);
-  assert.deepEqual(monthActivityOf({ apps: [], month: { changes: 1409, contributors: 87 } }), { changes: 1409, contributors: 87 });
+  assert.deepEqual(
+    monthActivityOf({ apps: [], month: { changes: 1409, contributors: 87, all_time_contributors: 512 } }),
+    { changes: 1409, contributors: 87, allTimeContributors: 512 },
+  );
+  // Everyone who ever built here is the people box's; a server that does not count them says 0.
+  assert.deepEqual(monthActivityOf({ apps: [], month: { changes: 1409, contributors: 87 } }), { changes: 1409, contributors: 87, allTimeContributors: 0 });
   assert.equal(monthActivityOf({ apps: [], month: null }), null);
   assert.equal(monthActivityOf({ apps: [] }), null, 'an older server');
   assert.equal(monthActivityOf({ month: { changes: 0, contributors: 0 } }), null, 'a zero says nothing');
@@ -1506,7 +1511,7 @@ test('the Browse menu is held in place, folds its kinds behind More and ends on 
   assert.deepEqual(menuKinds(kinds.slice(0, 5), null, false), kinds.slice(0, 5));
 
   const apps = kinds.map((category, i) => ({ slug: `kind-${i}`, name: `App ${i}`, category, active_users: 9 - i, member_count: 3 }));
-  const month = { contributors: 40, changes: 948 };
+  const month = { contributors: 12, changes: 948, allTimeContributors: 40 };
   const account = { waitlist: true, onSignIn() {}, onSignUp() {} };
   const draw = (props) => renderComponent(HOME, 'GuestMenu', { apps, kind: null, onKind() {}, month, account, ...props });
   const html = draw({});

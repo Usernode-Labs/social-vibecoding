@@ -118,7 +118,7 @@ const BOOT_ORDER = [
   'seedStagingGuestProjectPage', 'seedStagingGuestDiscussion', 'seedStagingHeartsAndPlays', 'seedStagingDirectVisits',
   'seedStagingFeaturedCommunity',
   'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined',
-  'seedStagingFeaturedLiveChange', 'seedStagingQuietList', 'seedStagingPlanCardInChatLanguage', 'seedStagingFeedback',
+  'seedStagingFeaturedLiveChange', 'seedStagingQuietList', 'seedStagingPlanCardInChatLanguage', 'seedStagingCopyingOffApp', 'seedStagingFeedback',
 ];
 
 test('the extracted list is exactly the boot order main ran, seed for seed', () => {

@@ -902,9 +902,19 @@
       "schemaSha256": "b7b631ac1d371774dc74c4af347fcda2b2b68e3d585f72ac257897534e30cbb6"
     },
     {
+      "id": "app-copying-allowed",
+      "sha256": "053a7721f9d8f743d060810eb068607461b8c304a71bc669a85d86e3f3ae84b1",
+      "schemaSha256": "f687e5a3df371f7f872a6b7a2cf0199f8d0ac7f8821f4d2eb3df0e6b407d1865"
+    },
+    {
+      "id": "app-copying-default-on",
+      "sha256": "43161dd0c699cc9fc8e8f99ebbe0988c1b6ba12b39c1765426ad17cefd86b664",
+      "schemaSha256": "353a5a53d32e8a387e7f9b1acf550559e93fcd6c6a663a9a63d4416d90afba8e"
+    },
+    {
       "id": "app-direct-visits",
       "sha256": "dcff007afe53fc684cf69f6b98abcb0b91cac5f4be58488b270d5fe6b7db1e7a",
-      "schemaSha256": "d3d5a3e965a50d64ba9abf2c7d0bcccab1c6fd808760fd1370d55cb88a69bf55"
+      "schemaSha256": "b5eba33aede506974050398a8820b0946aa70e59848772d74e53051b6b42771b"
     }
   ]
 }

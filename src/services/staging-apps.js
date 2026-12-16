@@ -42,6 +42,8 @@ function catalogFixtures(curation = false) {
     icon_url: null,
     can_collaborate: false,
     can_manage: false,
+    can_copy: false,
+    can_toggle_copy: false,
     can_report: false,
     demo: true,
   };
