@@ -5257,7 +5257,7 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
   if (draft) t.onDelta = draft.onDelta;
   // 31 Oct 2026: earlier messages of theirs this answer owes too (owedNote).
   ctx.owed = await owedNote(pool, { conversationId, userId: user.id, ids: deps.alsoUnanswered });
-  // Settings › Experimental (admins only): how they asked to be answered.
+  // Settings › Experimental: how they asked to be answered.
   ctx.replyStyle = await replyStyle.styleFor(pool, user.id, deps);
   const toolsUsed = [];
   // What a failure after this point still records (turn).
