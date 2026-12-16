@@ -78,8 +78,9 @@ test('the clean serializer names the card area for the layout it is drawn in', (
   const fn = body('_appUrl(slug, tab, ref, subTab, options) {', 1800);
   assert.match(fn, /norm\.subTab === 'chat'[\s\S]{0,120}suffix = '\/dev\/chat'/,
     'the general chat writes its own address, not /activity');
-  assert.match(fn, /AppView\._getViewMode\(\) === 'kanban'[\s\S]{0,160}kanban \? 'board' : 'workshop'/,
-    'and the card area writes whichever of the two names its layout gives it');
+  assert.match(fn, /suffix = thread \? `\/workshop\/thread\/\$\{thread\}` : '\/workshop';/,
+    'the card area always writes its one list address');
+  assert.ok(!/['"]\/board['"]/.test(fn), 'no board address is minted any more');
 });
 
 test('updateHash treats the two aliases and the canonical form as one screen', () => {

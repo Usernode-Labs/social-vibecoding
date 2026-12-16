@@ -88,15 +88,45 @@ function workshopHtml(AppView, tab, m = mod()) {
   return renderToHtml(createElement(m.DevWorkshop));
 }
 
+
 /**
- * Render the whole kanban board from `AppView._kanbanView()`: the stage
- * strip, then the columns, as All items draws them (#4486: the strip is the
- * columns' heads and the phone's tabs, drawn in the pinned head above them).
+ * Render the rows of every board column through the Workshop's WorkList,
+ * without the retired board wrapper or its stage strip. Tests that pin a
+ * board row's markup read this; the columns themselves are gone.
  */
-function kanbanHtml(AppView) {
+function boardColumnHtml(AppView, key) {
   const m = mod();
-  m.devKanbanStore.set(AppView._kanbanView());
-  return renderToHtml(createElement(m.StageStrip)) + renderToHtml(createElement(m.DevKanban));
+  const view = AppView._kanbanView();
+  m.devKanbanStore.set(view);
+  const col = (view.cols || []).find((c) => c.key === key);
+  if (!col) return '';
+  const out = [];
+  let run = [];
+  const flush = () => {
+    if (!run.length) return;
+    out.push(renderToHtml(createElement(m.WorkList, {
+      rows: run, slug: view.slug || '', openKey: null, variant: 'board',
+    })));
+    run = [];
+  };
+  for (const row of col.rows || []) {
+    if (row.t === 'card' && row.brief) { run.push(row); continue; }
+    flush();
+    out.push(listRowHtml(row));
+  }
+  flush();
+  return out.join('');
+}
+
+function boardRowsHtml(AppView) {
+  const view = AppView._kanbanView();
+  return (view.cols || []).map((col) => boardColumnHtml(AppView, col.key)).join('');
+}
+
+
+/** Render a column footer (Show N more / static hint). */
+function footerHtml(f) {
+  return renderToHtml(createElement(mod().FooterView, { f }));
 }
 
 // ── The topic head's body blocks ────────────────────────────────────────
@@ -281,8 +311,10 @@ module.exports = {
   closeIssueCardHtml,
   mergedRowHtml,
   workshopHtml,
-  kanbanHtml,
   listRowHtml,
+  boardRowsHtml,
+  boardColumnHtml,
+  footerHtml,
   columnHtml,
   setCardNow,
   setAiEnabled,

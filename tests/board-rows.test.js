@@ -26,14 +26,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml, workshopHtml } = require('./lib/dev-card-html');
+const { boardRowsHtml, boardColumnHtml, workshopHtml } = require('./lib/dev-card-html');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 const { englishPlatformI18n, message } = require('./lib/platform-i18n');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const APP_VIEW_SRC = read('public/js/app-view.js');
-const KANBAN = read('frontend/src/features/dev-board/card/dev-kanban.tsx');
 const ROW = read('frontend/src/features/dev-board/workshop/work-row.tsx');
 const CSS = read('public/css/app.css');
 
@@ -97,12 +96,13 @@ function makeAppView({ search = '', mySessions = [] } = {}) {
   return AppView;
 }
 
-/** One column's own markup, from its id to the next column's. */
-function column(html, key) {
-  const from = html.indexOf(`id="dev-kanban-col-${key}"`);
-  assert.ok(from > 0, `the ${key} column is drawn`);
-  const next = html.indexOf('id="dev-kanban-col-', from + 10);
-  return html.slice(from, next > 0 ? next : html.length);
+/** One column's rows, rendered through the Workshop's WorkList. */
+function column(AppViewOrHtml, key, html) {
+  if (html !== undefined) {
+    // Legacy call shape: html is the whole board; not used after the board went.
+    return html;
+  }
+  return boardColumnHtml(AppViewOrHtml, key);
 }
 
 test('a board column draws the board variant: no tile, the line in words, the card parts on the row', () => {
@@ -112,7 +112,7 @@ test('a board column draws the board variant: no tile, the line in words, the ca
   for (const col of view.cols) {
     for (const r of col.rows.filter((x) => x.t === 'card')) assert.ok(r.brief, `${r.key} carries its brief`);
   }
-  const html = kanbanHtml(AppView);
+  const html = boardRowsHtml(AppView);
   assert.equal(count(html, /class="dev-ws-wrow dev-ws-brow"/g), cards, 'one board row per card');
   assert.ok(!html.includes('dev-ws-rowwrap'), 'nothing folds');
   assert.ok(!html.includes('dev-fold-mark'), 'and nothing wears the fold mark');
@@ -122,7 +122,7 @@ test('a board column draws the board variant: no tile, the line in words, the ca
 
   // A request Underway: its author and age, then its number, in words; the category
   // chip and the 💬 count lead the tags; who is on it in words; ☰.
-  const under = column(html, 'inprogress');
+  const under = column(AppView, 'inprogress');
   assert.match(under, /<div class="dev-ws-wrow dev-ws-brow" data-ws-row="issue:1575" data-ws-kind="request" data-ws-open="issue:1575" data-issue-row="1575" data-ws-noun="request" data-ws-num="1575">/,
     'the item’s hook rides on the row, as on the folded card it replaces');
   assert.match(under, /<a class="dev-ws-wrow-link" href="#app\/demo-app\/dev\/issues\/1575"[^>]*>Replace the oversized Game Corner header with bottom tabs<\/a><span class="dev-ws-wrow-sub">sam · 4d ago · R#1575<\/span>/);
@@ -136,7 +136,7 @@ test('a board column draws the board variant: no tile, the line in words, the ca
 
   // A change waiting for approval: "for #1574", "Checks passed", and the
   // card's bar with Vote across the row.
-  const wait = column(html, 'inreview');
+  const wait = column(AppView, 'inreview');
   assert.match(wait, /<span class="dev-ws-wrow-sub">evan · 1d ago · PR#1540 · for #1574<\/span>/);
   assert.match(wait, /<span data-state-tag="plain" class="one-tag one-tag-plain dev-ws-tag"><svg[^>]*>[\s\S]*?<\/svg>Checks passed<\/span>/);
   // The change's state is the one tag (dev-card.tsx ChangeTag): a vote that
@@ -147,7 +147,7 @@ test('a board column draws the board variant: no tile, the line in words, the ca
 
   // Done: every row is live, so the bar leads the tags at its words' width,
   // and there is no band.
-  const done = column(html, 'done');
+  const done = column(AppView, 'done');
   assert.match(done, /<span class="dev-ws-wrow-sub">alice · 2d ago · PR#1572 · closed #1500<\/span><span class="dev-ws-wrow-status"><span data-state-tag="plain" class="one-tag one-tag-plain dev-ws-wrow-live"[^>]*><span class="one-tag-words">✓ Live<\/span><\/span><span class="dev-ws-wrow-tally" title="3 yes and 1 no\. It needed 3 yes to pass\.">3 yes · 1 no<\/span>/,
     '#6075: the final counted vote sits beside the live pill');
   assert.ok(!done.includes('dev-ws-row-band'), 'no bar across a live row');
@@ -166,7 +166,7 @@ test('#6075: a live row with no counted votes shows no tally', () => {
     id: 79, pr_number: 1571, pr_title: 'Bump the image library', status: 'merged',
     username: 'dependabot', created_at: at(2), merged_at: at(2), last_message_at: at(2), row_type: 'pr',
   }];
-  const done = column(kanbanHtml(AppView), 'done');
+  const done = column(AppView, 'done');
   assert.match(done, /dev-ws-wrow-live"[^>]*><span class="one-tag-words">✓ Live<\/span><\/span><\/span>/,
     'the live pill is the tags line’s only state');
   assert.ok(!done.includes('dev-ws-wrow-tally'), 'no counted votes, no tally');
@@ -181,7 +181,7 @@ test('#6835: a deploying row in Done says "Going live" once', () => {
     username: 'alice', created_at: at(2), merged_at: at(2), last_message_at: at(2), row_type: 'pr',
     linked_issues: [6834], deployment_state: 'deploying', live_at: null,
   }];
-  const done = column(kanbanHtml(AppView), 'done');
+  const done = column(AppView, 'done');
   const from = done.indexOf('data-ws-kind="live"');
   assert.ok(from > 0, 'the live row is drawn');
   const next = done.indexOf('class="dev-ws-wrow dev-ws-brow"', from);
@@ -215,11 +215,10 @@ test('?cards=open is gone: the board draws its rows whatever the address says', 
   const view = AppView._kanbanView();
   assert.ok(!('unfolded' in view));
   const cards = view.cols.reduce((n, c) => n + c.rows.filter((r) => r.t === 'card').length, 0);
-  const html = kanbanHtml(AppView);
+  const html = boardRowsHtml(AppView);
   assert.equal(count(html, /class="dev-ws-wrow dev-ws-brow"/g), cards, 'one row per card');
   assert.ok(!html.includes('gc-vote-item'), 'and no card face');
-  assert.match(html, /<div id="dev-kanban" data-kanban-active="issues">/);
-  assert.ok(!/unfolded|cards=open/.test(KANBAN), 'the column has no unfolded branch');
+  assert.ok(!fs.existsSync(path.join(root, 'frontend/src/features/dev-board/card/dev-kanban.tsx')), 'the board component is gone');
 });
 
 test('a private session on a request folds into that request’s row; one on no request leads Underway, tagged Only you', () => {
@@ -241,7 +240,7 @@ test('a private session on a request folds into that request’s row; one on no 
   assert.equal(loose.brief.tags[0].label, 'Only you');
   assert.equal(loose.brief.tags[0].glyph, 'lock');
 
-  const html = kanbanHtml(AppView);
+  const html = boardRowsHtml(AppView);
   assert.match(html, /<span data-state-tag="plain" class="one-tag one-tag-plain dev-ws-tag" title="[^"]*"><svg[^>]*>[\s\S]*?<\/svg>Spec draft · only you<\/span>/,
     'drawn with its lock');
   assert.ok(!html.includes('Yours · not shared'));
@@ -264,7 +263,7 @@ test('a change whose checks failed opens its list from the row tag (#7421)', () 
   assert.deepEqual(JSON.parse(JSON.stringify(tag.checks)), { sessionId: 40 },
     'the tag carries the change whose checks it opens');
 
-  const html = kanbanHtml(AppView);
+  const html = boardRowsHtml(AppView);
   assert.match(html, /<button[^>]*data-checks-open=""[^>]*>[\s\S]*?Checks failing · 3/,
     'the tag is the control that opens the checks');
   assert.match(html, /aria-label="Checks failing · 3, View checks"/);
@@ -283,57 +282,15 @@ test('By category folds a private session into its request the same way', () => 
   assert.ok(req.brief.tags.some((t) => t.label === 'Spec draft · only you'));
 });
 
-test('the column heads are one stage strip: steps with icon, count and arrow, and the phone’s tabs', () => {
-  const AppView = makeAppView();
-  const html = kanbanHtml(AppView);
-  assert.match(html, /^<div id="dev-kanban-tabs" role="tablist" aria-label="Board columns" class="dev-kanban-stages">/);
-  const steps = html.slice(0, html.indexOf('<div id="dev-kanban"'));
-  assert.equal(count(steps, /role="tab"/g), 4);
-  for (const [key, title] of [['issues', 'Requests'], ['inprogress', 'Underway'], ['inreview', 'Waiting for approval'], ['done', 'Done']]) {
-    assert.match(steps, new RegExp(`<button type="button" role="tab" id="dev-kanban-tab-${key}" data-kanban-tab="${key}" aria-selected="(true|false)" aria-controls="dev-kanban-col-${key}" class="dev-kanban-step"[^>]*><span class="dev-kanban-step-tile" data-kind="${key}" aria-hidden="true"><svg`));
-    assert.match(steps, new RegExp(`<span class="dev-kanban-step-name">${title}</span>`));
-  }
-  assert.match(steps, /<span class="dev-kanban-step-n">2,750<\/span>/, 'Done’s count, in words');
-  assert.equal(count(steps, /class="dev-kanban-step-arrow[^"]*"/g), 3, 'an arrow between each step and the next');
-  assert.ok(!html.includes('dev-kanban-col-head'), 'no head of its own over a column');
-  // Each column names itself by its step.
-  assert.match(html, /<div id="dev-kanban-col-done" data-kanban-col="done" class="dev-kanban-col" role="tabpanel" aria-labelledby="dev-kanban-tab-done">/);
-  // The strip follows the board's sideways scroll; on a phone it is the tabs.
-  assert.match(KANBAN, /onScroll=\{\(e\) => syncStrip\(e\.currentTarget\)\}/);
-  assert.match(CSS, /\.dev-kanban-stages \{\s*display: grid; grid-template-columns: repeat\(4, minmax\(220px, 1fr\)\); column-gap: 20px;/);
-  assert.match(CSS, /#dev-kanban \{\s*display: grid;\s*grid-template-columns: repeat\(4, minmax\(220px, 1fr\)\);\s*column-gap: 20px;/,
-    'the strip and the board are one grid');
-  assert.match(CSS, /\.dev-kanban-step\[aria-selected="true"\] \{ background: var\(--lit-tint\);/, 'the lit tab on a phone');
-});
-
-test('a column is one card: Waiting keeps its order toggle at its top, Done says what is live and how many more', () => {
-  const AppView = makeAppView();
-  AppView._mergedCtx.deployment = { kind: 'child', state: 'deployed', runningSha: 'abcdef0123', livePrNumber: 1572, pendingCount: 0 };
-  // Not the child kind for this one: the parent's own boundary.
-  AppView._mergedCtx.deployment = { state: 'deployed', runningSha: 'abcdef0123', livePrNumber: 1572, pendingCount: 0 };
-  const html = kanbanHtml(AppView);
-  const wait = column(html, 'inreview');
-  assert.match(wait, /^id="dev-kanban-col-inreview"[^>]*><div class="dev-kanban-card"><div class="dev-kanban-lead"><button type="button" class="dev-ws-chip dev-kanban-sort" aria-label="Sort Waiting for approval: Newest\. Switch to Vote priority\."/);
-  const done = column(html, 'done');
-  assert.match(done, /<div class="dev-kanban-card"><p data-kanban-col-status="done" class="dev-kanban-lead dev-kanban-status [^"]*"[^>]*>Live in production through PR 1572 · abcdef0<\/p>/);
-  assert.match(done, /<div class="dev-kanban-foot"><button type="button" class="dev-ws-reveal dev-kanban-more">Show 2,749 more<\/button><\/div><\/div><\/div>/,
-    'Load more (N) is Show N more, at the foot of the card');
-  assert.match(CSS, /\.dev-kanban-card \{\s*border-radius: 20px; padding: 2px 14px 8px;\s*background: var\(--dc-sheet-solid, var\(--bg-primary\)\);\s*box-shadow: inset 0 0 0 1px var\(--app-sheet-line\);/,
-    'drawn like the shell’s other lists: the plane, 20px, one hairline');
-});
-
-test('All items in the Workshop: the head is one row, the strip pins with it, and rows open beside the board', () => {
+test('All items in the Workshop: the head is one row, and the page is the list', () => {
   const AppView = makeAppView();
   const html = workshopHtml(AppView, 'all');
-  // 9 Dec 2026: the page is the Workshop itself, so no way back and no name
-  // of its own: the Board and List switch first (28 Nov 2026), then the tools.
-  assert.match(html, /<section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/,
-    'no way back, no eyebrow and no grouping switch (request 6708)');
+  assert.match(html, /<section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar="">[\s\S]*?<div id="dev-actions"/,
+    'no way back, no eyebrow, no switch and no grouping switch');
   assert.ok(!html.includes('data-ws-pagehead'));
-  assert.match(html, /<\/div><\/div><div class="dev-ws-pane-body"><div class="dev-ws-board" data-ws-stage="">/, 'the items in the body');
-  // On Board, the strip is in the pinned head (the first render is the List, prefs.ts).
-  const ws = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/dev-board/workshop/workshop.tsx'), 'utf8');
-  assert.match(ws, /<StageStrip/);
+  assert.ok(!html.includes('data-board-view') && !html.includes('dev-ws-viewbar'), 'no Board/List switch');
+  assert.ok(!html.includes('dev-kanban-stages') && !html.includes('dev-kanban-col'), 'no stage strip or columns');
+  assert.match(html, /<div class="dev-ws-pane-body">[\s\S]*?id="dev-board-list"/, 'the items are the list');
   assert.ok(!html.includes('data-ws-pagebar'), 'no back bar of its own above the pane');
 });
 
