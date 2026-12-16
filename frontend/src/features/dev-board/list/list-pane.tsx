@@ -7,9 +7,12 @@
  *   ┌ [▣] Homeroom ⌄                      ← Back to Hub ┐  the title line
  *   │ [              + New chat              ]          │  (ListHeadHero)
  *   │ [ 🔍 Search requests, changes…         ]          │  the controls
- *   │ Yours only        [Board | List]  ⚙              │
+ *   │ Yours only        [Board | List]  ⚙*             │
  *   ├────────────────────────────────────────────────────┤
  *   │ NEEDS YOU · 2 …                                    │  the body
+ *
+ * (* All workshop threads draws the gear while one project is picked; a
+ * project's Workshop does not.)
  *
  * What a scope puts in it is its own: a project's Workshop its switch, its
  * board filters and its Board/List views; All workshop threads its project
