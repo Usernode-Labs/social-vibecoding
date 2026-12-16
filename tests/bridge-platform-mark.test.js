@@ -88,6 +88,34 @@ const CONFIG_HOSTED = {
   privacy_url: 'https://onhomeroom.com/legal/privacy-notice',
 };
 
+// A phone screen, 390 by 844, where the app pins `bars` ({ top, bottom, left,
+// right, position }) and the button sits 12px in from the bottom-right corner,
+// higher by whatever lift it has been given.
+function layOut({ window, document, body, bars }) {
+  const nodes = bars.map((b) => ({
+    id: '', nodeType: 1, parentElement: body, position: b.position || 'fixed',
+    getBoundingClientRect: () => ({ left: 0, right: 390, ...b, height: b.bottom - b.top }),
+  }));
+  const create = document.createElement;
+  document.createElement = (tag) => {
+    const el = create(tag);
+    const props = {};
+    el.style = { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' };
+    el.getBoundingClientRect = () => {
+      const bottom = 832 - (parseFloat(props['--un-lift']) || 0);
+      return { left: 342, right: 378, top: bottom - 36, bottom, height: 36 };
+    };
+    return el;
+  };
+  window.innerHeight = 844;
+  window.addEventListener = () => {};
+  window.getComputedStyle = (node) => ({ position: node.position || 'static' });
+  document.elementsFromPoint = (x, y) => nodes.filter((n) => {
+    const r = n.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+}
+
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 // `host` is the document's hostname; `scriptSrc` is what the app wrote in its
@@ -106,6 +134,7 @@ async function render(block, {
   runs = 1,
   noShadow = false,
   appHost,
+  bars = null,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -153,7 +182,9 @@ async function render(block, {
   if (legacyUsernodeGlobal) window.Usernode = {};
   window.window = window;
 
-  const sandbox = { window, document, location: window.location, URL, console, Promise };
+  if (bars) layOut({ window, document, body, bars });
+
+  const sandbox = { window, document, location: window.location, URL, console, Promise, setTimeout: () => 0 };
   vm.createContext(sandbox);
   for (let i = 0; i < runs; i += 1) {
     vm.runInContext(
@@ -194,7 +225,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
     assert.equal(r.fab.getAttribute('aria-expanded'), 'false');
     const img = r.fab.children[0];
     assert.equal(img.tagName, 'IMG');
-    assert.equal(img.src, '/usernode-bridge/v1/mark.svg', 'relative: the app carries no hostname');
+    assert.equal(img.src, '/usernode-bridge/v1/homeroom-mark.png', 'relative: the app carries no hostname');
     assert.equal(img.alt, '', 'the button already carries the accessible name');
 
     // The config is read from this origin, with no credentials.
@@ -325,6 +356,24 @@ test('the app’s name is text, clamped, and falls back to the slug', async () =
   markup.fab.click();
   assert.equal(markup.byClass('name').textContent, '<img src=x onerror=alert(1)>', 'set as text, never parsed');
   assert.ok(!markup.all.some((el) => el.tagName === 'IMG' && el.src === 'x'));
+});
+
+test('the button moves above what the app pins to its corner, and only that', async () => {
+  const lift = async (bars) => {
+    const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars });
+    const value = r.fab.style.getPropertyValue('--un-lift');
+    assert.equal(r.panel.style.getPropertyValue('--un-lift'), value, 'the panel moves with it');
+    return parseFloat(value) || 0;
+  };
+  const tabs = { top: 788, bottom: 844 };
+  assert.equal(await lift([]), 0, 'nothing there: the corner');
+  assert.equal(await lift([tabs]), 52, '8px above a tab bar');
+  assert.equal(await lift([tabs, { top: 590, bottom: 780 }]), 250, 'and above a card pinned over the tab bar');
+  assert.equal(await lift([{ top: 776, bottom: 832, left: 322, right: 378 }]), 64, 'a floating action');
+  assert.equal(await lift([{ top: 788, bottom: 844, left: 0, right: 200 }]), 0, 'a bar that stops short of the corner');
+  assert.equal(await lift([{ top: 0, bottom: 844 }]), 0, 'a full-screen layer is not a bar');
+  assert.equal(await lift([{ top: 788, bottom: 844, position: 'static' }]), 0, 'the page’s own content');
+  assert.ok(await lift([tabs, { top: 580, bottom: 780 }, { top: 370, bottom: 570 }]) <= 422, 'never past the middle');
 });
 
 test('a single-domain deployment links to its own apex', async () => {
@@ -597,6 +646,14 @@ test('the asset server answers platform.json and still nothing else outside the 
   }
 });
 
+test('the button draws the H the platform’s own header draws', () => {
+  const served = '/usernode-bridge/v1/homeroom-mark.png';
+  const copy = fs.readFileSync(path.join(root, 'public', served));
+  assert.ok(copy.equals(fs.readFileSync(path.join(root, 'public', 'brand', 'homeroom-mark.png'))), 'the same file');
+  assert.ok(require('../scripts/serve-platform-assets.js').resolveAsset(served), 'the Kubernetes asset sidecar resolves it');
+});
+
+// mark.svg is what bridges loaded before the H still ask for.
 test('the mark is served under a centrally hosted prefix, as a real SVG', () => {
   const svg = fs.readFileSync(markFile, 'utf8');
   assert.match(svg, /^<svg /, 'an SVG document');

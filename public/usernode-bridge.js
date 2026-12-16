@@ -9425,16 +9425,18 @@
   // button at all rather than an unprotected one.
   //
   // NOT DISMISSIBLE, and small (36px). Apps own their corners, so an
-  // affordance that stays has to stay out of the way; the panel and the
-  // header only appear when asked for, and nothing is remembered between
-  // loads.
+  // affordance that stays has to stay out of the way: it moves up above
+  // whatever the app pins to that corner (a tab bar, a floating button),
+  // the panel and the header only appear when asked for, and nothing is
+  // remembered between loads.
   (function () {
     // document.currentScript is only valid during synchronous script
     // evaluation, which is exactly when this capture runs.
     var _script = document.currentScript;
 
     // Served under the centrally hosted prefix, on the app's own origin.
-    var MARK_SRC = "/usernode-bridge/v1/mark.svg";
+    // The H the platform's own header draws (public/brand/homeroom-mark.png).
+    var MARK_SRC = "/usernode-bridge/v1/homeroom-mark.png";
     var CONFIG_SRC = "/usernode-bridge/v1/platform.json";
     var HOST_ID = "__un-platform-link";
 
@@ -9603,11 +9605,11 @@
       // z-index one below the QR overlay (999999) so a transaction prompt
       // still covers the button. Safe-area insets keep it clear of the
       // home indicator and rounded corners.
-      ".fab{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:999998;width:36px;height:36px;padding:0;margin:0;border:0;border-radius:9px;background:transparent;line-height:0;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,0.3);opacity:0.92;-webkit-tap-highlight-color:transparent}",
+      ".fab{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px));z-index:999998;width:36px;height:36px;padding:0;margin:0;border:0;border-radius:9px;background:transparent;line-height:0;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,0.3);opacity:0.92;-webkit-tap-highlight-color:transparent}",
       ".fab:hover,.fab:focus-visible,.fab[aria-expanded=true]{opacity:1}",
       ".fab:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
       ".fab img{display:block;width:36px;height:36px}",
-      ".panel{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(56px + env(safe-area-inset-bottom,0px));z-index:999998;width:min(280px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 6px 6px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left}",
+      ".panel{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(56px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px));z-index:999998;width:min(280px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 6px 6px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left}",
       ".name{margin:0 10px 2px;font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".about{margin:0 10px 8px;font-size:13px;color:#52525b}",
       ".row{display:flex;align-items:center;width:100%;min-height:44px;padding:0 10px;margin:0;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:550;text-align:left;text-decoration:none;cursor:pointer}",
@@ -9770,6 +9772,67 @@
       return { host: host, root: root, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close, name: name, title: title, open: open, what: what, privacy: privacy, report: report };
     }
 
+    // Keeps the button off what the app pins to the bottom-right corner: a
+    // phone's tab bar, a floating action. Reads where the button would sit,
+    // finds the app's fixed or sticky element there, and moves the button
+    // (and its panel) just above it. Repeated, so a card pinned above a tab
+    // bar is cleared too. A tall element is the app's page or a backdrop,
+    // not a bar, and is left alone; so is a stack that would carry the
+    // button past the middle of the screen.
+    var BAR_MAX = 220;
+    var GAP = 8;
+    function pinnedAt(x, y, host) {
+      var found = document.elementsFromPoint(x, y);
+      for (var i = 0; i < found.length; i += 1) {
+        var node = found[i];
+        if (node === host || node.id === "__un-guest") continue;
+        for (; node && node !== document.body && node.nodeType === 1; node = node.parentElement) {
+          var position = window.getComputedStyle(node).position;
+          if (position !== "fixed" && position !== "sticky") continue;
+          var box = node.getBoundingClientRect();
+          if (box.height > 0 && box.height <= BAR_MAX) return box;
+        }
+      }
+      return null;
+    }
+    function clearOfBars(ui) {
+      if (typeof document.elementsFromPoint !== "function"
+        || typeof window.getComputedStyle !== "function") return;
+      var lift = parseFloat(ui.fab.style.getPropertyValue("--un-lift")) || 0;
+      var box = ui.fab.getBoundingClientRect();
+      if (!box.height) return;
+      var home = box.bottom + lift;
+      var next = 0;
+      for (var pass = 0; pass < 4; pass += 1) {
+        var bottom = home - next;
+        var top = bottom - box.height;
+        var bar = pinnedAt(box.left + 1, bottom - 1, ui.host)
+          || pinnedAt((box.left + box.right) / 2, (top + bottom) / 2, ui.host)
+          || pinnedAt(box.right - 1, top + 1, ui.host);
+        if (!bar) break;
+        var wanted = home - (bar.top - GAP);
+        if (wanted <= next || wanted > window.innerHeight / 2) break;
+        next = wanted;
+      }
+      next = Math.round(next);
+      if (next === Math.round(lift)) return;
+      ui.fab.style.setProperty("--un-lift", next + "px");
+      ui.panel.style.setProperty("--un-lift", next + "px");
+    }
+    // An app draws its bar after its data, and changes it as people move
+    // around: looked at a few times after the first paint, then whenever
+    // the page is tapped or its size changes. Never on a running clock.
+    function keepClear(ui) {
+      if (!ui || typeof window.addEventListener !== "function") return;
+      function look() { try { clearOfBars(ui); } catch (_) { /* it stays where it is */ } }
+      function soon() { setTimeout(look, 350); }
+      look();
+      [300, 1000, 2500, 5000].forEach(function (ms) { setTimeout(look, ms); });
+      window.addEventListener("resize", soon);
+      window.addEventListener("popstate", soon);
+      document.addEventListener("click", soon, true);
+    }
+
     function start() {
       if (!pageEligible()) return;
       if (typeof window.fetch !== "function") return;
@@ -9783,7 +9846,7 @@
         return res.json();
       }).then(function (config) {
         var t = slug ? targetsFrom(config, slug) : null;
-        if (t) { draw(t); return null; }
+        if (t) { keepClear(draw(t)); return null; }
         // Not <slug>.<apps domain>: a custom domain, if the platform says so.
         var host = customCandidateHost(config);
         if (!host) return null;
@@ -9794,7 +9857,7 @@
           return res.json();
         }).then(function (answer) {
           var ct = answer && typeof answer === "object" ? customTargetsFrom(config, answer.slug) : null;
-          if (ct) draw(ct);
+          if (ct) keepClear(draw(ct));
           return null;
         });
       }).catch(function () { /* no config, no button */ });
