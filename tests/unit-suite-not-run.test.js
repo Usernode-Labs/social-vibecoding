@@ -265,6 +265,44 @@ test('the copy is plain, short, and carries no em dash or secret', () => {
   }
 });
 
+// ── A killed shard's not-run row ─────────────────────────────────────────
+
+test('a killed shard row is a not-run row, but not a platform-fault one', () => {
+  const detail = 'The unit suite could not complete: a shard ran out of memory.';
+  const row = {
+    index: unitSuite.UNIT_CHECK_INDEX, name: unitSuite.UNIT_CHECK_NAME, path: unitSuite.UNIT_CHECK_PATH,
+    status: 'fail', advisory: false, couldNotRun: true, consoleErrors: [],
+    failureReason: `${detail} | BackoffLimitExceeded: OOMKilled`,
+  };
+  assert.equal(unitSuiteRow.isNotRunRow(row), true);
+  assert.equal(unitSuiteRow.notRunDetail(row), detail);
+  assert.equal(unitSuiteRow.notRunError({ check_state: 'error', check_error_detail: detail, test_results: [row] }), detail);
+  assert.equal(unitSuiteRow.isPlatformNotRun(row), false,
+    'a killed shard uses the standard retry cap, not infinite platform-fault retries');
+  assert.equal(unitSuiteRow.NOT_RUN_LEAD.complete, 'The unit suite could not complete');
+});
+
+test('killedShardNotRun: plain, short, deduplicated, and within bounds', () => {
+  const oom = unitSuite.killedShardNotRun([
+    { stderr: 'BackoffLimitExceeded: OOMKilled' },
+    { stderr: 'BackoffLimitExceeded: OOMKilled' },
+  ]);
+  assert.equal(oom.detail, 'The unit suite could not complete: a shard ran out of memory.');
+  assert.equal(oom.reason, `${oom.detail} | BackoffLimitExceeded: OOMKilled`, 'duplicate messages are kept once');
+  const code137 = unitSuite.killedShardNotRun([{ exitCode: 137, stderr: '' }]);
+  assert.equal(code137.detail, 'The unit suite could not complete: a shard ran out of memory.');
+  const timedOut = unitSuite.killedShardNotRun([{ stderr: 'DeadlineExceeded' }]);
+  assert.equal(timedOut.detail, 'The unit suite could not complete: a shard did not finish in 600s.');
+  const mixed = unitSuite.killedShardNotRun([{ code: 137, stderr: 'OOMKilled' }, { stderr: 'DeadlineExceeded' }]);
+  assert.equal(mixed.detail, 'The unit suite could not complete: shards ran out of memory and time.');
+  for (const out of [oom, code137, timedOut, mixed]) {
+    assert.ok(out.detail.length <= 280);
+    assert.ok(out.reason.length <= unitSuite.FAILURE_DETAIL_MAX);
+    assert.doesNotMatch(out.detail, /—|&mdash;/);
+    assert.doesNotMatch(out.reason, /—|&mdash;/);
+  }
+});
+
 // ── kubernetes.runCheckJob marks a create that never happened ────────────
 
 const k8sConfig = {
