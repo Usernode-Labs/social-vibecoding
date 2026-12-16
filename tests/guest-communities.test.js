@@ -79,6 +79,45 @@ test('its frame is the signed-out Home\'s: the Browse menu with this page as its
   assert.ok(signedIn.length < html.length);
 });
 
+test('the four fixes: hero pill has no faces, On Homeroom stickers link, grass band sways at the bottom, menu spans the footer', () => {
+  const { TEMPLATES, templateAppSlug } = loadTsx(PAGE, STUBS);
+  const css = read('public/css/app.css');
+  const html = render({ apps: DIRECTORY });
+  // The Private communities pill keeps its words and look, without the faces.
+  const label = html.match(/<span class="gc-hero-label">([\s\S]*?)<\/span>/);
+  assert.ok(label);
+  assert.equal(label[1], 'Private communities');
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  // Every On Homeroom template names at least one candidate app.
+  const onH = Object.values(TEMPLATES).flat().filter((t) => t.tag === 'onHomeroom');
+  assert.equal(onH.length, 16);
+  for (const t of onH) assert.ok(Array.isArray(t.apps) && t.apps.length > 0, `${t.key} has candidates`);
+  // A live candidate links to its app; none live falls back to plain text.
+  const slug = onH[0].apps[0];
+  assert.equal(templateAppSlug(onH[0], new Set([slug])), slug);
+  const fallback = onH[0].apps.length > 1 ? onH[0].apps[1] : null;
+  assert.equal(templateAppSlug(onH[0], new Set(['nope', ...onH[0].apps.slice(1)])), fallback);
+  const linked = render({ apps: [app(slug)] });
+  assert.match(linked, new RegExp(`<a href="/app/${slug}" class="gc-tag gc-tag-onHomeroom gc-tag-link" data-guest-groups-tag-app="${slug}">On Homeroom</a>`));
+  const plain = render({ apps: null });
+  assert.match(plain, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  assert.doesNotMatch(plain, /gc-tag-link/);
+  // The grass band sits after the footer, with the brand artwork, tokens in both modes, reduced motion.
+  const fi = html.indexOf('id="guest-groups-footer"');
+  const gi = html.indexOf('data-guest-groups-grass=""');
+  assert.ok(fi > 0 && gi > fi);
+  assert.match(html, /<div class="gc-grass" aria-hidden="true" data-guest-groups-grass=""><\/div>/);
+  assert.match(css, /\.gc-grass::before \{[\s\S]*?var\(--ed-grass\)[\s\S]*?gc-grass-sway/);
+  assert.match(css, /@keyframes gc-grass-sway/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s+\.gc-grass::before \{ animation: none; transform: none; \}/);
+  assert.match(css, /:where\(html\[data-motion="reduce"\]\) \.gc-grass::before \{ animation: none; transform: none; \}/);
+  // The sticky Browse menu spans the main column and footer via the 860px grid.
+  assert.match(css, /@media \(min-width: 860px\) \{\s+\.gh-page \{\s+display: grid;\s+grid-template-columns: 264px minmax\(0, 1fr\);\s+grid-template-rows: 1fr auto;\s+\}/);
+  assert.match(css, /\.gh-page \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}/);
+  assert.match(css, /\.gh-page > \.gc-grass \{ grid-column: 2; grid-row: 3; min-width: 0; \}/);
+});
+
 test('the page, top to bottom: the hero, Browse templates, the communities, the green, How it works, the rules, and Bring your group', () => {
   const html = render({ apps: DIRECTORY });
   assert.deepEqual([...html.matchAll(/<(?:section|div) [^>]*data-guest-groups-(hero|templates|communities|one|how|decides|closing)=""/g)].map((m) => m[1]),
