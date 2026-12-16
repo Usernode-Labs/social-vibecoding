@@ -114,13 +114,14 @@ test('the pane reads the pause from its store, which the controller writes when 
 });
 
 // The controller in a vm, as tests/challenge-groups.test.js loads it.
-function loadController({ paused }) {
+function loadController({ paused, search = '', hash = '' }) {
   const context = { eventId: 10, select() {}, onChange() { return () => {}; } };
+  const location = { hash, search };
   const sandbox = {
     window: { TopochainEventContext: context },
     TopochainEventContext: context,
     console, setTimeout, clearTimeout, URLSearchParams,
-    location: { hash: '', search: '' },
+    location,
     fetch: () => new Promise(() => {}),
   };
   sandbox.window.window = sandbox.window;
@@ -133,8 +134,43 @@ function loadController({ paused }) {
   const state = { mounted: false, grid: null, history: null, detail: null, paused: false };
   pane._store = { get: () => state, set: (patch) => Object.assign(state, patch) };
   if (paused !== undefined) pane.paused = paused;
-  return { pane, state };
+  return { pane, state, location };
 }
+
+test('paused, the screenshot address opens the challenge page and plain links stay blocked', () => {
+  const challenge = { id: 7, card_preview: { goal: 'Try three apps', reward: '500' } };
+
+  // The flag in the query string opens directly.
+  const viaSearch = loadController({ paused: true, search: '?shot=challenge-detail' });
+  viaSearch.pane._open = true;
+  viaSearch.pane._challenges = [challenge];
+  viaSearch.pane.openChallengeDetail(challenge);
+  assert.equal(viaSearch.pane._detailChallenge, challenge, 'the query flag opens the page while paused');
+
+  // A flag in the fragment query is captured before the hash rewrite.
+  const viaFragment = loadController({ paused: true, hash: '#leaderboard/challenges/10/7?shot=challenge-detail' });
+  viaFragment.pane._challenges = [challenge];
+  viaFragment.pane.openFromHash(10, 7);
+  viaFragment.location.hash = '#leaderboard/challenges';
+  viaFragment.pane._open = true;
+  viaFragment.pane._renderGrid();
+  assert.equal(viaFragment.pane._detailChallenge, challenge,
+    'the captured fragment-query flag opens the page after the hash rewrite');
+  viaFragment.pane.close();
+  assert.equal(viaFragment.pane._shotRecorded, false, 'close() clears the captured flag');
+  viaFragment.pane._open = true;
+  viaFragment.pane.openChallengeDetail(challenge);
+  assert.equal(viaFragment.pane._detailChallenge, null,
+    'returning without the flag cannot open a page while paused');
+
+  // A plain deep link with no flag stays blocked.
+  const plain = loadController({ paused: true, hash: '#leaderboard/challenges/10/7' });
+  plain.pane._challenges = [challenge];
+  plain.pane.openFromHash(10, 7);
+  plain.pane._open = true;
+  plain.pane._renderGrid();
+  assert.equal(plain.pane._detailChallenge, null, 'a plain deep link stays blocked while paused');
+});
 
 test('paused, the controller says so to the pane and opens no challenge’s page', () => {
   const challenge = { id: 7, card_preview: { goal: 'Try three apps', reward: '500' } };

@@ -33,7 +33,7 @@ const PANE_API = 'tests/fixtures/challenges-pane-api.ts';
 // one's contract (select() no-ops on the current id). Nothing here waits on
 // the network: a fetch that never settles keeps every assertion about the
 // synchronous half of each call.
-function loadPane({ challenges = [], eventId = 10, event = null, onboarding = null, search = '' } = {}) {
+function loadPane({ challenges = [], eventId = 10, event = null, onboarding = null, search = '', hash = '' } = {}) {
   const subs = [];
   const context = {
     eventId,
@@ -52,7 +52,7 @@ function loadPane({ challenges = [], eventId = 10, event = null, onboarding = nu
     console,
     setTimeout,
     clearTimeout,
-    location: { hash: '', search },
+    location: { hash, search },
     // A Web API, not a JavaScript builtin, so a bare vm context lacks it and
     // _maybeShot's lookup would throw into its own catch.
     URLSearchParams,
@@ -394,4 +394,20 @@ test('?shot=challenge-detail opens the first unfinished card', () => {
   plain.pane.openChallengeDetail = (c) => none.push(c.id);
   plain.pane._renderGrid();
   assert.deepEqual(none, [], 'without the param a real user’s grid opens nothing');
+});
+
+test('a fragment-query flag with a named pending challenge opens that challenge, not the fallback card', () => {
+  const opened = [];
+  const { pane } = loadPane({
+    hash: '#leaderboard/challenges/10/4?shot=challenge-detail',
+    challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')],
+  });
+  pane._open = false;
+  pane.openChallengeDetail = (c) => opened.push(c.id);
+  pane.openFromHash(10, 4);
+  pane._open = true;
+  pane._renderGrid();
+  assert.deepEqual(opened, [4], 'the named challenge opens once, without first opening the fallback card');
+  pane._renderGrid();
+  assert.deepEqual(opened, [4], 'once per page load');
 });

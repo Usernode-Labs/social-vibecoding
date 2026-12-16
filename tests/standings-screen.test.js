@@ -1400,11 +1400,19 @@ test('both #981 checks are declared and the reader keeps them', () => {
 });
 
 test('the challenge-detail screenshot deep link is scoped to its one param', () => {
-  const fn = chJs.slice(chJs.indexOf('  _maybeShot(ordered) {'), chJs.indexOf('  // ── Challenge detail overlay'));
-  assert.ok(fn.length > 0, '_maybeShot located');
-  assert.match(fn, /shot !== 'challenge-detail'/,
+  const helper = chJs.slice(chJs.indexOf('  _shotRequested() {'), chJs.indexOf('  _shotAllowed() {'));
+  assert.ok(helper.length > 0, '_shotRequested located');
+  assert.match(helper, /shot !== 'challenge-detail'/,
     "a real user's grid never auto-opens an overlay");
+  const fn = chJs.slice(chJs.indexOf('  _maybeShot(ordered) {'), chJs.indexOf('  _shotRequested() {'));
+  assert.ok(fn.length > 0, '_maybeShot located');
+  assert.match(fn, /_shotRequested\(\)/, '_maybeShot uses the flag helper');
   assert.match(fn, /_shotFired/, 'and it fires at most once per page load');
+  const detail = chJs.slice(chJs.indexOf('  openChallengeDetail(challenge) {'),
+    chJs.indexOf('  closeChallengeDetail('));
+  assert.ok(detail.length > 0, 'openChallengeDetail located');
+  assert.match(detail, /if \(TopochainChallenges\.paused && !TopochainChallenges\._shotAllowed\(\)\) return;/,
+    'the paused guard lets only the screenshot address through');
 });
 
 // ─── dapp.json ───────────────────────────────────────────────────────────

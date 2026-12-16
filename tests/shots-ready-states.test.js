@@ -34,6 +34,16 @@ test('every demo state is a ready-made state with a name, in the same order, for
   }
 });
 
+test('the proposal challenge page state is offered to the member and both admin roles', () => {
+  const state = readyStates.READY_STATES.find((each) => each.id === 'shots-demo-proposal-challenge-v1');
+  assert.ok(state, 'the state is listed');
+  assert.deepEqual([...state.personas], ['member', 'read_only_admin', 'full_admin']);
+  assert.match(state.name, /screenshot address/);
+  const demo = demoStates.STATES.find((each) => each.id === state.id);
+  assert.ok(demo, 'the demo state is listed');
+  assert.equal(demo.persona, 'member');
+});
+
 // #7512: Home's list of communities failing to load is not a demo row (a
 // broken directory would break every change's Home shots) but a read the
 // shots agent fails itself, on a change that declares it.
