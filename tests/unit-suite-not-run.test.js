@@ -252,6 +252,27 @@ test('output it cannot place keeps the failing verdict it had before', () => {
   assert.equal(unitSuite.notRunOutcome({ stdout: 'FAIL src/cart.test.js\n  expected 2, got 3', stderr: JOB_FAILED, error: terminated() }), null);
 });
 
+test('a killed shard sentence names time or memory and reads as a platform not-run', () => {
+  const cases = [
+    ['DeadlineExceeded', 'The unit suite could not run: one of its shards ran out of time and was killed.'],
+    ['BackoffLimitExceeded: OOMKilled', 'The unit suite could not run: one of its shards ran out of memory and was killed.'],
+    ['DeadlineExceeded: OOMKilled', 'The unit suite could not run: one of its shards ran out of memory and was killed.'],
+  ];
+  for (const [stderr, detail] of cases) {
+    const out = unitSuite.notRunOutcome({
+      stdout: setupLog(CLONED_SENTINEL, SETUP_DONE_SENTINEL, 'ok 1 - a'), stderr, shardNotRun: true,
+    });
+    assert.equal(out.detail, detail);
+    assert.ok(out.detail.length <= 280, 'the card caps check_error_detail at 280 characters');
+    assert.doesNotMatch(out.detail, /—|&mdash;/);
+    assert.doesNotMatch(out.detail, / \| /, 'the sentence never splits where the row\'s reason does');
+    assert.equal(unitSuiteRow.isPlatformNotRun({
+      name: unitSuite.UNIT_CHECK_NAME, path: unitSuite.UNIT_CHECK_PATH,
+      status: 'fail', couldNotRun: true, failureReason: out.reason,
+    }), true, 'the error lane retries it');
+  }
+});
+
 test('the copy is plain, short, and carries no em dash or secret', () => {
   const out = unitSuite.notRunOutcome({
     stdout: setupLog('fatal: could not read from https://x-access-token:ghs_abcdefghijklmnopqrstuvwxyz@github.com/o/r.git'),

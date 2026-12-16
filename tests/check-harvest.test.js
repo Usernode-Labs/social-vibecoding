@@ -742,6 +742,35 @@ test('collectUnitSuite reads a finished suite\'s Jobs to an outcome, reporting p
   assert.equal(progress[progress.length - 1].done, true);
 });
 
+test('collectUnitSuite reads a split suite with a killed shard as could not run, even when the others passed', async (t) => {
+  const tap = 'TAP version 13\nok 1 - a\n# tests 1\n# pass 1\n# fail 0\n';
+  const names = ['sv-unit-early-s42-early-1', 'sv-unit-early-s42-early-1-u2', 'sv-unit-early-s42-early-1-u3'];
+  const jobs = names.map((name) => ({ name, state: 'running' }));
+  let outputs = null;
+  stub(t, kubernetes, {
+    findCheckJobs: async () => ({ unitSuite: jobs[0], unitSuites: jobs, unitShards: 3 }),
+    collectCheckJob: async (_cfg, { name, kind }) => (kind === 'capture' ? capturePassed : outputs[name]),
+  });
+  stub(t, checkHistory, {
+    loadGraduated: async () => new Set([appManifest.checkKey(unitSuite.UNIT_CHECK_NAME, unitSuite.UNIT_CHECK_PATH)]),
+  });
+  for (const [stderr, phrase] of [
+    ['DeadlineExceeded', 'ran out of time and was killed'],
+    ['BackoffLimitExceeded: OOMKilled', 'ran out of memory and was killed'],
+  ]) {
+    outputs = {
+      [names[0]]: { state: 'succeeded', stdout: tap, stderr: '', exitCode: 0, timedOut: false },
+      [names[1]]: { state: 'failed', stdout: tap, stderr, exitCode: 1, timedOut: true },
+      [names[2]]: { state: 'succeeded', stdout: tap, stderr: '', exitCode: 0, timedOut: false },
+    };
+    const outcome = await readEarly(makePool());
+    assert.equal(outcome.row.couldNotRun, true, phrase);
+    assert.equal(outcome.history, null, 'no history: it observed nothing about the code');
+    assert.equal(outcome.notRun, `The unit suite could not run: one of its shards ${phrase}.`);
+    assert.doesNotMatch(outcome.row.failureReason, /did not run every test file|did not say which files/);
+  }
+});
+
 // ── A rollout's runs: handed over ───────────────────────────────────────
 //
 // 7 Oct 2026, 21:59 UTC. A new leader booted moments after the old Pod

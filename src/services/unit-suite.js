@@ -859,6 +859,20 @@ function notRunSentence(lead, cause, lastLine = '') {
   return room > 20 ? `${base} Last output: ${clipChars(lastLine, room)}` : clipChars(base, NOT_RUN_DETAIL_MAX);
 }
 
+// A shard of a split suite stopped by the platform for time or memory: the
+// whole suite could not run, whatever the other shards printed. Memory wins
+// when both are named, as in notRunOutcome below.
+function killedShardOutcome({ stderr = '' } = {}) {
+  const said = String(stderr || '');
+  const cause = /OOMKilled/.test(said)
+    ? 'one of its shards ran out of memory and was killed'
+    : 'one of its shards ran out of time and was killed';
+  const detail = notRunSentence(NOT_RUN_LEAD.run, cause);
+  const raw = plainText(said, NOT_RUN_RAW_MAX);
+  const extra = raw && !detail.includes(raw) ? ` | ${raw}` : '';
+  return { detail, reason: clipChars(`${detail}${extra}`, FAILURE_DETAIL_MAX) };
+}
+
 // Did this run never reach `npm test`? Returns `{ detail, reason }` when it
 // did not (detail: the plain sentence for check_error_detail; reason: the
 // row's failureReason, the sentence and then the runner's or the output's
@@ -875,13 +889,15 @@ function notRunSentence(lead, cause, lastLine = '') {
 // they are the container's two streams.
 function notRunOutcome({
   stdout = '', stderr = '', error = null, timedOut = false, runtime = 'kubernetes', reachedTests = false,
-  exitCode = error?.code, podStart = error?.podStart ?? null,
+  exitCode = error?.code, podStart = error?.podStart ?? null, shardNotRun = null,
 } = {}) {
-  if (reachedTests) return null;
+  // An explicit killed-shard outcome (from runUnitSuiteShards) carries its
+  // own sentence and is returned before any verdict rule reads the output.
+  if (shardNotRun && typeof shardNotRun === 'object') return shardNotRun;
+  if (reachedTests && !shardNotRun) return null;
   const out = String(stdout || '');
   const errText = String(stderr || '');
   const all = `${out}\n${errText}`;
-  if (all.includes(SETUP_DONE_SENTINEL) || testsReported(all.split('\n'))) return null;
 
   const docker = runtime === 'docker';
   const shown = outputLines(docker ? `${out}\n${errText}` : out);
@@ -894,6 +910,15 @@ function notRunOutcome({
     const extra = rawText && !detail.includes(rawText) ? ` | ${rawText}` : '';
     return { detail, reason: clipChars(`${detail}${extra}`, FAILURE_DETAIL_MAX) };
   };
+  // A harvested split suite with a killed shard: its Pod that never started
+  // keeps its own cause; otherwise the killed shard names time or memory,
+  // even when the other shards' tests are in the joined output.
+  if (shardNotRun) {
+    const pod = !docker && !out.trim() ? require('./check-pod-start').podStartCause(podStart) : null;
+    if (pod) return build(NOT_RUN_LEAD[pod.lead], pod.cause, raw([jobReason]));
+    return killedShardOutcome({ stderr: errText });
+  }
+  if (all.includes(SETUP_DONE_SENTINEL) || testsReported(all.split('\n'))) return null;
 
   // The runner never got the suite going (a refused or unanswered create),
   // or failed before the Job ended (a configuration it refused, an API it
@@ -1521,9 +1546,9 @@ async function storeExpectedTests(pool, appId, total) {
 // with its last line, so the list can grow.
 function readFailure({
   sessionId = null, stdout, stderr, error = null, timedOut = false, runtime, reachedTests = false,
-  exitCode = undefined, fallback, podStart = error?.podStart ?? null,
+  exitCode = undefined, fallback, podStart = error?.podStart ?? null, shardNotRun = null,
 }) {
-  const setup = notRunOutcome({ stdout, stderr, error, timedOut, runtime, reachedTests, exitCode, podStart });
+  const setup = notRunOutcome({ stdout, stderr, error, timedOut, runtime, reachedTests, exitCode, podStart, shardNotRun });
   if (setup?.unrecognised) {
     log.warn('unit-suite', 'Unrecognised install failure, read as the platform\'s', {
       sessionId, lastLine: setup.unrecognised,
@@ -1668,6 +1693,7 @@ async function maybeRunUnitSuite({ config, pool, appId, framework = 1, sessionId
       sessionId, stdout: observeBuild ? resultStdout.replace(/^__HR_VITE__ .*$/gm, '') : err.stdout,
       stderr: err.stderr, error: err, timedOut, runtime,
       reachedTests: err.shardNotRun ? false : tracker.reachedTests(),
+      shardNotRun: err.shardNotRun ? (err.notRun || true) : null,
       fallback: String(err.message || (tables ? 'app test failed' : 'npm test failed')).slice(0, FAILURE_DETAIL_MAX),
     }));
   }
@@ -1881,6 +1907,23 @@ async function runUnitSuiteShards(config, {
   // Each shard's phase times, read before the outputs are joined (each
   // keeps its own Pod's), and carried on what this returns or throws.
   const timings = readTimings(parts);
+  const killedPart = parts.find((part) => part && (
+    part.killed === true || part.timedOut === true
+    || /DeadlineExceeded|OOMKilled/.test(String(part.stderr || ''))
+  ));
+  const killedShardError = (part) => {
+    const notRun = killedShardOutcome({ stderr: part.stderr });
+    const err = part instanceof Error
+      ? part
+      : Object.assign(new Error(part.message || 'unit-suite shard was killed'), {
+        stdout: part.stdout, stderr: part.stderr, code: part.code,
+      });
+    return Object.assign(err, { shardNotRun: true, timings, notRun });
+  };
+  // One shard stopped for time or memory: the suite could not run, even
+  // when the other shards printed tests or this one lost its file-count
+  // line. Checked before coverage is judged.
+  if (killedPart) throw killedShardError(killedPart);
   if (!failed.length) {
     const joined = joinUnitShardOutputs(parts);
     joined.timings = timings;
@@ -2023,6 +2066,7 @@ async function outcomeFromLog({
   const { reason = '', unitDetails = null, notRun = null, setupFailed = false } = passed ? {} : readFailure({
     sessionId, stdout, stderr, timedOut, runtime: 'kubernetes', exitCode, podStart,
     reachedTests: !shardNotRun && typeof t.reachedTests === 'function' && t.reachedTests(),
+    shardNotRun: shardNotRun || null,
     fallback: `${Number(framework) === 2 ? 'app test' : 'npm test'} ${timedOut ? 'timed out' : 'failed'}`,
   });
   const finalSnap = t.finish(passed, { notRun: !!(notRun || setupFailed) });

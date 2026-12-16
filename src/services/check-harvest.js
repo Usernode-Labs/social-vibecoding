@@ -87,6 +87,26 @@ function joinUnitResults(results, expectedShards = 1) {
   // (unit-suite.shardCoverage): a failed suite, as the live path reads it.
   const uncovered = state === 'succeeded' && !joined.coverage.ok;
   if (uncovered) state = 'failed';
+  // A shard of a split suite stopped for time or memory: the suite could
+  // not run, even when the other shards passed their tests.
+  const killed = expectedShards > 1
+    ? list.find((r) => r.timedOut === true || /DeadlineExceeded|OOMKilled/.test(String(r.stderr || '')))
+    : null;
+  if (killed) {
+    const memory = list.some((r) => /OOMKilled/.test(String(r.stderr || '')));
+    const cause = memory ? 'OOMKilled' : 'DeadlineExceeded';
+    const stderr = /DeadlineExceeded|OOMKilled/.test(joined.stderr)
+      ? joined.stderr
+      : (joined.stderr ? `${joined.stderr}\n${cause}` : cause);
+    return {
+      state: state === 'succeeded' ? (memory ? 'failed' : 'timeout') : state,
+      stdout: joined.stdout,
+      stderr,
+      timedOut: list.some((r) => r.timedOut) || !memory,
+      exitCode: failed ? failed.exitCode : (uncovered ? 1 : null),
+      shardNotRun: true,
+    };
+  }
   return {
     state,
     stdout: joined.stdout,
