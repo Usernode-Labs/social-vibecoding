@@ -40,12 +40,12 @@
  *   * where the page asks for it (`aside`, the signed-out Home), beside it
  *     from 1024px, under it before: Most active this week (the five
  *     communities with the most people active, from the whole directory)
- *     and the month's figures, "55 people built here this month" over
- *     "1,099 changes voted in", which ride the directory's own answer
+ *     and the people box, "312 people have built here" over "1,099 changes
+ *     voted in this month", which ride the directory's own answer
  *     (publicMonthActivity). Its faces are illustrated portraits, not people.
- *     The signed-in Home has neither beside it since #7528: the month's
- *     figures are in its footer (./home-footer.tsx), and Most active this
- *     week is not drawn.
+ *     The signed-in Home has neither beside it since #7528: the people box
+ *     is in its footer (./home-footer.tsx), and Most active this week is
+ *     not drawn.
  */
 import { type CSSProperties, useId, useMemo, useState } from 'react';
 
@@ -96,20 +96,29 @@ export function mostActive(apps: readonly GuestApp[], n = MOST_ACTIVE): GuestApp
 const FACES = ['f1', 'm3', 'f4', 'm4'];
 
 /**
- * The month's figures: four drawn people over "55 people built here this
- * month" and "1,099 changes voted in". Beside More apps on the signed-in
- * Home; in the Browse menu on the signed-out one (../guest/guest-home.tsx).
+ * The people box: four drawn people over "312 people have built here" and
+ * "1,099 changes voted in this month". Everyone who ever made a change that
+ * went live in a public community, then the month's changes: a month's
+ * people (15 in December 2026) undersold the place beside a month's changes
+ * in the hundreds. Above the logotype in the signed-in Home's footer
+ * (./home-footer.tsx); in the Browse menu on the signed-out one
+ * (../guest/guest-home.tsx). Not drawn until more than one person has built
+ * here, or from a server that does not count them; the month's line only
+ * once a change went live in it.
  */
-export function PeopleBox({ month }: { month: { contributors: number; changes: number } | null }) {
+export function PeopleBox({ month }: { month: { changes: number; allTimeContributors: number } | null }) {
   const t = useMessages('home');
-  if (!month || month.contributors <= 1) return null;
+  const people = month ? month.allTimeContributors : 0;
+  if (!month || !(people > 1)) return null;
   return (
     <div className="home-h-people" data-home-h-people="">
       <span className="home-h-faces">
         {FACES.map((f) => <img key={f} className="home-h-face" src={`/brand/groups/avatar-${f}.webp`} alt="" width={42} height={42} decoding="async" />)}
       </span>
-      <b className="home-h-people-big">{t('home:open.people', { count: month.contributors, n: fmt(month.contributors) })}</b>
-      <span className="home-h-row-sub">{t('home:open.changes', { count: month.changes, n: fmt(month.changes) })}</span>
+      <b className="home-h-people-big">{t('home:open.people', { count: people, n: fmt(people) })}</b>
+      {month.changes > 0 ? (
+        <span className="home-h-row-sub">{t('home:open.changes', { count: month.changes, n: fmt(month.changes) })}</span>
+      ) : null}
     </div>
   );
 }
@@ -171,7 +180,7 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
    */
   visitor?: boolean;
   /** The month's figures, when the caller reads them itself (the signed-out Home). */
-  month?: { contributors: number; changes: number } | null;
+  month?: { changes: number; allTimeContributors: number } | null;
 }) {
   const t = useMessages('home');
   const ta = useMessages('auth');
