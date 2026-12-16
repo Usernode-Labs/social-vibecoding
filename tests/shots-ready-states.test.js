@@ -499,3 +499,15 @@ test('a change whose code adds a model call is warned about, naming what it foun
   assert.equal(two.length, 1);
   assert.match(two[0], /^one, two seem to need a live reply from a model/);
 });
+
+test('the proposal challenge demo state offers its page openable while challenges are paused', () => {
+  const state = readyStates.READY_STATES.find((each) => each.id === 'shots-demo-proposal-challenge-v1');
+  assert.ok(state, 'the state is listed');
+  assert.deepEqual([...state.personas], ['member', 'read_only_admin', 'full_admin']);
+  assert.match(state.name, /openable while paused/);
+  const own = readyStates.declarationAdvice(
+    declare(story('a', 'The challenge page shows its counted rule.')), { selfApp: true },
+  );
+  assert.ok(own.availableStates.some((each) => each.name === state.name),
+    'and the declaration advice offers it');
+});

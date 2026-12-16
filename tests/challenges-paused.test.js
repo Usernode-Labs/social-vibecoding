@@ -133,7 +133,7 @@ function loadController({ paused }) {
   const state = { mounted: false, grid: null, history: null, detail: null, paused: false };
   pane._store = { get: () => state, set: (patch) => Object.assign(state, patch) };
   if (paused !== undefined) pane.paused = paused;
-  return { pane, state };
+  return { pane, state, location: sandbox.location };
 }
 
 test('paused, the controller says so to the pane and opens no challenge’s page', () => {
@@ -144,7 +144,7 @@ test('paused, the controller says so to the pane and opens no challenge’s page
   assert.equal(state.mounted, true);
   assert.equal(state.paused, true, 'published with `mounted`, before anything has loaded');
   pane.openChallengeDetail(challenge);
-  assert.equal(pane._detailChallenge, null, 'a card’s address, a deep link or the shot link opens nothing');
+  assert.equal(pane._detailChallenge, null, 'a card click or a plain deep link opens nothing');
   assert.equal(state.detail, null);
 
   // Off, which is also what a controller nobody planted the switch on reads.
@@ -156,6 +156,96 @@ test('paused, the controller says so to the pane and opens no challenge’s page
     dormant.pane._challenges = [challenge];
     dormant.pane.openChallengeDetail(challenge);
     assert.equal(dormant.pane._detailChallenge, challenge, 'not paused, the page opens as it did');
+  }
+});
+
+test('paused, the screenshot address opens a challenge page and nothing else can', () => {
+  const challenge = { id: 7, completed: false, card_preview: { goal: 'Try three apps', reward: '500' } };
+  const other = { id: 8, completed: false, card_preview: { goal: 'Send a proposal', reward: '500' } };
+  const setup = (opts = {}) => {
+    const c = loadController({ paused: true });
+    c.pane._renderShell();
+    c.pane._open = true;
+    c.pane._challenges = [challenge, other];
+    c.pane._challengesLoading = false;
+    c.pane._loadedEventId = 10;
+    Object.assign(c.location, opts);
+    return c;
+  };
+
+  // Plain clicks, plain deep links and unrelated shot values stay blocked.
+  {
+    const { pane, state, location } = setup({ hash: '', search: '' });
+    pane.openChallengeDetail(challenge);
+    pane._openIdx(0);
+    pane.openFromHash(10, 7);
+    assert.equal(pane._detailChallenge, null, 'a card click and a plain deep link open nothing');
+    assert.equal(state.detail, null);
+    pane._challenges = [challenge, other];
+    pane._pendingDeepLink = null;
+    location.search = '?shot=other';
+    pane._renderGrid();
+    assert.equal(pane._detailChallenge, null, 'only challenge-detail unlocks the bypass');
+    assert.equal(state.detail, null);
+  }
+
+  // Fragment query on the challenge address survives the section switch's
+  // hash rewrite (cold load).
+  {
+    const { pane, state, location } = setup({
+      hash: '#leaderboard/challenges/10/7?shot=challenge-detail', search: '',
+    });
+    pane._open = false;
+    pane.openFromHash(10, 7);
+    location.hash = '#leaderboard/challenges';
+    pane._open = true;
+    pane._renderGrid();
+    assert.equal(pane._detailChallenge, challenge, 'the screenshot address opens challenge 7');
+    assert.equal(pane._detailChallenge.id, 7);
+    assert.equal(state.paused, true);
+    assert.ok(state.detail, 'the detail page is published');
+  }
+
+  // A hashchange carrying the fragment query keeps the page open.
+  {
+    const { pane, location } = setup({
+      hash: '#leaderboard/challenges/10/7?shot=challenge-detail', search: '',
+    });
+    pane._open = false;
+    pane.openFromHash(10, 7);
+    location.hash = '#leaderboard/challenges';
+    pane._open = true;
+    pane._renderGrid();
+    pane._onHashChange({ newURL: 'https://example.test/#leaderboard/challenges/10/7?shot=challenge-detail' });
+    assert.equal(pane._detailChallenge, challenge, 'the page opened by the shot address stays open');
+  }
+
+  // Page query opens the first unfinished card once while paused.
+  {
+    const { pane, state, location } = setup({
+      hash: '#leaderboard/challenges', search: '?shot=challenge-detail',
+    });
+    pane._renderGrid();
+    assert.equal(pane._detailChallenge, challenge, 'the first unfinished card opens');
+    assert.equal(state.paused, true);
+    pane._renderGrid();
+    assert.equal(pane._detailChallenge, challenge, 'and a later re-render does not reopen or switch it');
+  }
+
+  // Page query combined with a deep link opens only the requested challenge
+  // and keeps it across a later re-render.
+  {
+    const { pane, state, location } = setup({
+      hash: '#leaderboard/challenges', search: '?shot=challenge-detail',
+    });
+    pane._open = false;
+    pane.openFromHash(10, 8);
+    pane._open = true;
+    pane._renderGrid();
+    assert.equal(pane._detailChallenge, other, 'the deep-linked challenge 8 opens');
+    assert.equal(state.paused, true);
+    pane._renderGrid();
+    assert.equal(pane._detailChallenge, other, 'and stays open on the next render');
   }
 });
 
