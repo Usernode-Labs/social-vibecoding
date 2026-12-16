@@ -76,6 +76,22 @@ function joinUnitResults(results, expectedShards = 1) {
   const neverRan = list.find((r) => r.state !== 'succeeded' && !String(r.stdout || '').trim()
     && require('./check-pod-start').podStartCause(r.podStart));
   if (neverRan) return { ...neverRan, shardNotRun: true };
+  // A shard killed for time or memory means the suite could not complete,
+  // even when the other shards passed their tests: read its own cause with
+  // an empty log, as the live path does.
+  const killed = list.find((r) => r.state !== 'succeeded' && (r.timedOut === true || r.state === 'timeout'
+    || r.exitCode === 137 || /OOMKilled|DeadlineExceeded/i.test(String(r.stderr || ''))));
+  if (killed) {
+    const stderr = String(killed.stderr || '');
+    return {
+      state: killed.state || 'failed',
+      stdout: '',
+      stderr,
+      timedOut: killed.timedOut === true || killed.state === 'timeout' || /DeadlineExceeded/i.test(stderr),
+      exitCode: killed.exitCode ?? null,
+      shardNotRun: true,
+    };
+  }
   const red = list.filter((r) => r.state === 'failed' || r.state === 'timeout');
   if (list.length < expectedShards && !red.length) return null;
   const worst = ['gone', 'aborted'].find((state) => list.some((r) => r.state === state));
@@ -170,7 +186,8 @@ async function collectForWorkflow(config, pool, { runKey, session, app, signal }
     unitOutcome = await unitSuite.outcomeFromLog({
       pool, appId: app.id, framework: app.framework, sessionId, succeeded: unit.state === 'succeeded',
       stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
-      exitCode: unit.exitCode, graduated, tracker: unitTracker, timings: unit.timings || null,
+      exitCode: unit.exitCode, graduated, tracker: unitTracker, shardNotRun: !!unit.shardNotRun,
+      timings: unit.timings || null,
     });
   }
   // A suite that blocks merges and cannot be read is one only a fresh run

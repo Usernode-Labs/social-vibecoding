@@ -499,6 +499,28 @@ test('outcomeFromLog shapes the unit-suite row from a finished Job\'s output', a
   assert.equal(slow.history.passed, false);
 });
 
+test('a collected split suite with a shard killed for time is could not run, not a failed check', async () => {
+  const pool = { async query(sql) { return /SELECT unit_suite_last_tests/.test(sql) ? { rows: [{ unit_suite_last_tests: 5 }] } : { rows: [], rowCount: 1 }; } };
+  const joined = harvest.joinUnitResults([
+    { state: 'succeeded', stdout: 'ok 1 - a\n# tests 3\n# pass 3\n# fail 0\n', stderr: '', exitCode: 0, timedOut: false },
+    { state: 'failed', stdout: 'ok 1 - b\n# tests 2\n# pass 2\n# fail 0\n', stderr: 'DeadlineExceeded', exitCode: null, timedOut: true },
+  ], 2);
+  assert.equal(joined.shardNotRun, true);
+  assert.equal(joined.stdout, '', 'the killed shard\'s empty log is what is read');
+  assert.equal(joined.stderr, 'DeadlineExceeded');
+  assert.equal(joined.timedOut, true);
+  assert.equal(joined.exitCode, null);
+  const outcome = await unitSuite.outcomeFromLog({
+    pool, appId: 9, sessionId: 42, succeeded: false, graduated: true,
+    stdout: joined.stdout, stderr: joined.stderr, timedOut: joined.timedOut,
+    exitCode: joined.exitCode, shardNotRun: !!joined.shardNotRun,
+  });
+  assert.equal(outcome.row.couldNotRun, true);
+  assert.equal(outcome.history, null);
+  assert.equal(outcome.notRun, 'The unit suite stopped before any test ran: its job ran out of time without printing anything.');
+  assert.doesNotMatch(outcome.row.failureReason, /exceeded \d+s|did not say which files/);
+});
+
 // ── kubernetes: finding and reading the Jobs ────────────────────────────
 
 test('findCheckJobs matches a run\'s Jobs by the preview-run-id label and tells the two kinds apart', async (t) => {

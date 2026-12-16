@@ -937,7 +937,8 @@ function notRunOutcome({
   // and the log is empty: the platform's, which the error lane keeps
   // retrying (check-pod-start.js, isPlatformNotRun). A Pod whose state is
   // unknown keeps the reading below.
-  const pod = !docker && !out.trim() ? require('./check-pod-start').podStartCause(podStart) : null;
+  const pod = !docker && !out.trim() && !(error?.shardNotRun && error.killed === true)
+    ? require('./check-pod-start').podStartCause(podStart) : null;
   if (pod) return build(NOT_RUN_LEAD[pod.lead], pod.cause, raw([jobReason]));
   // The Job ended and its log held nothing at all.
   if (!docker && !out.trim()) {
@@ -1881,6 +1882,14 @@ async function runUnitSuiteShards(config, {
   // Each shard's phase times, read before the outputs are joined (each
   // keeps its own Pod's), and carried on what this returns or throws.
   const timings = readTimings(parts);
+  // A shard killed for time or memory means the suite could not complete,
+  // even when the other shards passed their tests. Empty its output so
+  // notRunOutcome reads the cause from its stderr/exit code, not the tests
+  // other shards printed; its own pod start state must not override that.
+  const killed = failed.find((e) => e.killed === true);
+  if (killed) {
+    throw Object.assign(killed, { shardNotRun: true, killed: true, stdout: '', timings });
+  }
   if (!failed.length) {
     const joined = joinUnitShardOutputs(parts);
     joined.timings = timings;

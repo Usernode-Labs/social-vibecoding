@@ -165,6 +165,84 @@ test('a shard that failed makes a failed suite carrying every shard\'s output; o
   assert.equal(err2.shardNotRun, true);
 });
 
+test('a shard killed for memory makes the suite one that could not run, even among passing shards that printed tests', async () => {
+  const killed = Object.assign(new Error('unit-suite Job failed'), {
+    code: 137, killed: true, stderr: 'OOMKilled',
+    stdout: `${shardOutput('/tmp/tmp.2')}\n${unitSuite.TIMING_SENTINEL}=shard=2/3 start=1796813375000 cloned=1796813376000 installed=1796813377000 tests0=1796813380000 tests1=1796813390000 end=1796813391000`,
+  });
+  const runner = shardRunner({ 2: killed });
+  const err = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null), runJob: runner.runJob,
+  }).catch((e) => e);
+  assert.equal(err.shardNotRun, true);
+  assert.equal(err.killed, true);
+  assert.equal(err.stdout, '', 'other shards\' test lines cannot hide the cause');
+  assert.equal(err.stderr, 'OOMKilled');
+  assert.equal(err.code, 137);
+  assert.ok(err.timings, 'the shards\' timings are kept');
+  const outcome = await unitSuite.outcomeFromLog({
+    pool: { query: async () => ({ rows: [] }) }, appId: 9, sessionId: 7, succeeded: false, graduated: true,
+    stdout: err.stdout, stderr: err.stderr, timedOut: err.killed, exitCode: err.code, shardNotRun: true,
+  });
+  assert.equal(outcome.row.couldNotRun, true);
+  assert.equal(outcome.history, null);
+  assert.equal(outcome.notRun, 'The unit suite stopped before any test ran: its job ran out of memory without printing anything.');
+  assert.doesNotMatch(outcome.row.failureReason, /exceeded \d+s|did not say which files/);
+});
+
+test('a killed shard missing its file-count line is the same could-not-run suite, not a coverage failure', async () => {
+  const fileLine = (k, n, ran, planned, total) =>
+    `# shard ${k}/${n}: ran ${ran} of ${planned} planned files (${total} in all, plan abcdef012345)`;
+  const killed = Object.assign(new Error('unit-suite Job failed'), {
+    killed: true, stderr: 'DeadlineExceeded', stdout: shardOutput('/tmp/tmp.2'),
+  });
+  const runJob = async (opts) => {
+    const k = Number(opts.env.TEST_SHARD.split('/')[0]);
+    if (k === 2) throw killed;
+    return { stdout: `${shardOutput(`/tmp/tmp.${k}`)}\n${fileLine(k, 3, 2, 2, 6)}` };
+  };
+  const err = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null), runJob,
+  }).catch((e) => e);
+  assert.equal(err.shardNotRun, true);
+  assert.equal(err.stdout, '');
+  assert.notEqual(err.code, 1, 'no coverage error');
+  const outcome = await unitSuite.outcomeFromLog({
+    pool: { query: async () => ({ rows: [] }) }, appId: 9, sessionId: 7, succeeded: false, graduated: true,
+    stdout: err.stdout, stderr: err.stderr, timedOut: err.killed, exitCode: err.code, shardNotRun: true,
+  });
+  assert.equal(outcome.row.couldNotRun, true);
+  assert.equal(outcome.history, null);
+  assert.equal(outcome.notRun, 'The unit suite stopped before any test ran: its job ran out of time without printing anything.');
+  assert.doesNotMatch(outcome.row.failureReason, /did not say which files|did not run every test file/);
+});
+
+test('maybeRunUnitSuite reports a split suite with a killed shard as could not run, with no history', async (t) => {
+  const github = require('../src/services/github');
+  const history = require('../src/services/check-history');
+  t.mock.method(github, 'isEnabled', () => true);
+  t.mock.method(github, 'getCloneUrl', async () => 'https://example.test/repo');
+  t.mock.method(history, 'loadGraduated', async () => new Set([unitSuite.suiteIdentity(1).checkKey]));
+  t.mock.method(github, 'getFileContent', async () => JSON.stringify({ scripts: { test: 'node --test', 'test:shard': 'x' } }));
+  t.mock.method(kubernetes, 'runUnitSuiteJob', async (config, opts) => {
+    const k = Number(opts.env.TEST_SHARD.split('/')[0]);
+    if (k === 2) {
+      throw Object.assign(new Error('unit-suite Job failed'), {
+        code: 137, killed: true, stderr: 'OOMKilled', stdout: shardOutput('/tmp/tmp.2'),
+      });
+    }
+    return { stdout: shardOutput(`/tmp/tmp.${k}`) };
+  });
+  const out = await unitSuite.maybeRunUnitSuite({
+    config: { workerRuntime: 'kubernetes' }, pool: { query: async () => ({ rows: [] }) },
+    appId: 1, sessionId: 9, repoOwner: 'o', repoName: 'r', ref: 'a'.repeat(40),
+  });
+  assert.equal(out.row.couldNotRun, true);
+  assert.equal(out.history, null);
+  assert.equal(out.notRun, 'The unit suite stopped before any test ran: its job ran out of memory without printing anything.');
+  assert.doesNotMatch(out.row.failureReason, /exceeded \d+s|did not say which files|tests\//);
+});
+
 test('maybeRunUnitSuite splits a repo with test:shard on Kubernetes, and reads it as one suite', async (t) => {
   const github = require('../src/services/github');
   const history = require('../src/services/check-history');
