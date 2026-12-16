@@ -69,6 +69,17 @@ for (const [where, id] of Object.entries(SCOPES)) {
     for (const entry of all) {
       if (!inScope(entry, id)) continue;
       if (entry.parts.some((s) => AFTER_A_CARD.test(s))) continue;
+      // A pseudo-element (the dashed separator above a section) is not the
+      // card: its margins do not move the card or space it from above. Split
+      // the selector on top-level commas only, since `:is(…, …)` holds one.
+      const parts = [];
+      let depth = 0; let cur = '';
+      for (const ch of entry.rule.selector) {
+        if (ch === '(') depth += 1; else if (ch === ')') depth -= 1;
+        if (ch === ',' && depth === 0) { parts.push(cur.trim()); cur = ''; } else cur += ch;
+      }
+      parts.push(cur.trim());
+      if (parts.every((s) => /::(before|after)\b/.test(s))) continue;
       if (!entry.parts.some((s) => CARD.test(s))) continue;
       const margin = entry.rule.nodes.filter((n) => n.type === 'decl' && TOP.test(n.prop)
         && !/^0(px|rem|em|%)?$/.test(n.value.trim()));

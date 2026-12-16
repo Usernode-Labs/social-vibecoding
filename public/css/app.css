@@ -40705,6 +40705,13 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
    takes it, never the first one nor the search-empty sheet. */
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-lists > .board-card.board-card + .board-card,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-lists > .board-card.board-card + .board-card { margin-block-start: 10px; }
+/* 16 Dec 2026: a dashed hairline above Waiting on someone and Private
+   requests, so each group starts visibly. Needs you stays flush. */
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-lists > .board-card.board-card:has(> section:is([data-board-list-group="others"], [data-board-list-group="private"]))::before,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-lists > .board-card.board-card:has(> section:is([data-board-list-group="others"], [data-board-list-group="private"]))::before {
+  content: ""; display: block; height: 0; margin: 0 6px 6px;
+  border-block-start: 1px dashed var(--one-hair);
+}
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .board-card-head,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head {
   display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; min-height: 32px; padding: 0 6px;
