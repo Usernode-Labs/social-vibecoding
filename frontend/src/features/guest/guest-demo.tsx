@@ -12,6 +12,18 @@
  *   4. It goes live: the app turns dark for everyone and the members talk
  *      about it.
  *
+ * THE WINDOW IS TODAY'S SHELL (16 Dec 2026). It was drawn from the shell
+ * before the sidebar of rows: a blue column of words with a yellow lit row,
+ * and each part on cards floating over the page. It is drawn from the shell
+ * as it is now: the blue header bar (its sidebar button, the wordmark, the
+ * bell and your H), the sidebar of rows (Home, Communities and Messages,
+ * then RECENTS, where the community you are in nests its places under its
+ * row: App, Hub, Needs you, Workshop and #general; you at its foot), and the
+ * page on one white sheet beside it. Part 1 is a new chat in All projects'
+ * Workshop, its list on the left; the app it makes opens in its App place;
+ * part 3 is the change open beside its community's Workshop list, its votes
+ * on the cream band with the yellow Vote, as a change page's are.
+ *
  * FROM 768PX (GuestDemoStage) a 960 by 540 window scaled to the column, a
  * caption strip under it (the step's number and its sentence), then ‹, the
  * four parts as tabs with a bar that fills while each plays, and ›. A part
@@ -29,9 +41,37 @@
  * caption and the part's name are the words a screen reader meets. The
  * people in it are drawn, not anybody's picture.
  */
-import { type CSSProperties, type FocusEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FocusEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 
-import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@/components/ui/icons';
+import {
+  AppWindowIcon,
+  ArrowUpIcon,
+  BallotIcon,
+  BellIcon,
+  BoardIcon,
+  ChatIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EllipsisHorizontalIcon,
+  FlagIcon,
+  HashIcon,
+  HomeIcon,
+  MicrophoneIcon,
+  PauseIcon,
+  PencilSparklesIcon,
+  PlayIcon,
+  PlusIcon,
+  SearchIcon,
+  SidebarIcon,
+  SlidersIcon,
+  SparklesIcon,
+  Squares2X2Icon,
+  UserGroupIcon,
+  UserIcon,
+  XIcon,
+} from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
 import { getDateLocale } from '../../lib/i18n/runtime';
@@ -109,8 +149,11 @@ function Face({ who, className = '' }: { who: Person; className?: string }) {
   return <span className={`gh-face ${className}`} style={{ '--face-bg': f.bg, '--face-skin': f.skin, '--face-hair': f.hair, '--face-shirt': f.shirt } as CSSProperties} />;
 }
 
-/** "The Internet's Favorite Color", the app the demo builds: two colours face off over a leaderboard. */
-function BestColor({ dark = false, picked = false, ring = false, uv = 31 }: { dark?: boolean; picked?: boolean; ring?: boolean; uv?: number }) {
+/**
+ * "The Internet's Favorite Color", the app the demo builds, as its own page
+ * in the community's App place: two colours face off over a leaderboard.
+ */
+function BestColor({ dark = false, picked = false, uv = 31 }: { dark?: boolean; picked?: boolean; uv?: number }) {
   const t = useMessages('auth');
   const rows: Array<[string, Id, number]> = [
     ['#6c4bff', 'auth:guest.h.demo.uv', uv],
@@ -119,7 +162,7 @@ function BestColor({ dark = false, picked = false, ring = false, uv = 31 }: { da
     ['#1fa2ff', 'auth:guest.h.demo.ocean', 15],
   ];
   return (
-    <div className={`gh-bc${dark ? ' is-dark' : ''}${ring ? ' is-ring' : ''}`}>
+    <div className={`gh-bc${dark ? ' is-dark' : ''}`}>
       <div className="gh-bc-head"><span className="gh-bc-logo" /><b>{t('auth:guest.h.demo.app')}</b></div>
       <div className="gh-bc-h">{t('auth:guest.h.demo.appAsk')}</div>
       <div className="gh-bc-sub">{t('auth:guest.h.demo.appSub')}</div>
@@ -141,60 +184,128 @@ function BestColor({ dark = false, picked = false, ring = false, uv = 31 }: { da
   );
 }
 
-/** A status card: its kind in small caps, the title, a line, and five segments. */
-function Status({ label, title, line, filled, live = false, className = '' }: { label: string; title: string; line: string; filled: number; live?: boolean; className?: string }) {
+/**
+ * A piece of work on its way, as the Workshop draws one: the project's tile,
+ * its name and what is happening, the state's pill and a bar.
+ */
+function WorkCard({ state, title, line, fill, className = '' }: {
+  state: 'planning' | 'building' | 'vote' | 'live'; title: string; line: string; fill: number; className?: string;
+}) {
+  const t = useMessages('auth');
+  const pill: Record<typeof state, Id> = {
+    planning: 'auth:guest.h.demo.planning',
+    building: 'auth:guest.h.demo.building',
+    vote: 'auth:guest.h.demo.upVote',
+    live: 'auth:guest.h.demo.live',
+  };
   return (
-    <div className={`gh-ds-status ${className}`}>
-      <span className={`gh-ds-status-ico${live ? ' is-live' : ''}`}>{live ? '✓' : <span className="gh-ds-spin" />}</span>
-      <span className="gh-ds-status-k">{label}</span>
-      <b className="gh-ds-status-t">{title}</b>
-      <span className="gh-ds-status-l">{line}</span>
-      <span className="gh-ds-segs">
-        {[0, 1, 2, 3, 4].map((i) => <span key={i} className={i < filled ? (live ? 'is-live' : 'is-on') : ''} />)}
+    <div className={`gh-ds-work is-${state} ${className}`}>
+      <span className="gh-bc-logo" />
+      <span className="gh-ds-work-words"><b>{title}</b><span>{line}</span></span>
+      <span className="gh-ds-work-pill">
+        {state === 'live' ? <CheckIcon className="h-3 w-3" aria-hidden="true" /> : state === 'vote' ? <BallotIcon className="h-3 w-3" aria-hidden="true" /> : <span className="gh-ds-spin" />}
+        {t(pill[state])}
       </span>
+      <span className="gh-ds-work-bar"><span style={{ width: `${fill}%` }} /></span>
+    </div>
+  );
+}
+
+/** The message box under a chat: +, the words or the placeholder, the mic and send. */
+function Composer({ text, placeholder, typing = false, on = false, hit = false, className = '' }: {
+  text?: string; placeholder: string; typing?: boolean; on?: boolean; hit?: boolean; className?: string;
+}) {
+  return (
+    <div className={`gh-ds-input${typing ? ' is-focus' : ''} ${className}`}>
+      <PlusIcon className="gh-ds-input-plus" aria-hidden="true" />
+      {text ? <span className={`gh-ds-type${typing ? ' is-on' : ''}`}>{text}</span> : null}
+      <span className="gh-ds-ph" hidden={typing}>{placeholder}</span>
+      <MicrophoneIcon className="gh-ds-input-mic" aria-hidden="true" />
+      <span className={`gh-ds-send${on ? ' is-on' : ''}${hit ? ' is-hit' : ''}`}><ArrowUpIcon className="h-3.5 w-3.5" aria-hidden="true" /></span>
+    </div>
+  );
+}
+
+/** The Workshop's list column: whose it is, New chat, the search, then its rows; its tray at the foot. */
+function WorkshopList({ head, line, tile, children, inProgress }: { head: string; line: string; tile: ReactNode; children: ReactNode; inProgress: number }) {
+  const t = useMessages('auth');
+  return (
+    <div className="gh-ds-list">
+      <div className="gh-ds-list-head">
+        {tile}
+        <span><b>{head}<ChevronDownIcon className="gh-ds-caret" aria-hidden="true" /></b><small>{line}</small></span>
+      </div>
+      <span className="gh-ds-new"><PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.newChatBtn')}</span>
+      <span className="gh-ds-search"><SearchIcon className="h-3 w-3" aria-hidden="true" />{t('auth:guest.h.demo.search')}</span>
+      {children}
+      <div className="gh-ds-tray">
+        <span><b>{t('auth:guest.h.demo.inProgress')}</b> {inProgress}</span>
+        <span><b>{t('auth:guest.h.demo.done')}</b> 0</span>
+      </div>
     </div>
   );
 }
 
 const on = (k: number, n: number) => (k >= n ? ' is-on' : '');
 
-/** One part's picture at step `k`. */
+/** One part's page, at step `k`, on the window's white sheet. */
 function Scene({ part, k }: { part: number; k: number }) {
   const t = useMessages('auth');
+  const app = t('auth:guest.h.demo.app');
   if (part === 0) {
-    const stage = k >= 4 ? 2 : k >= 3 ? 1 : 0;
-    const status = [
-      ['auth:guest.h.demo.planning', 'auth:guest.h.demo.planningLine', 1],
-      ['auth:guest.h.demo.building', 'auth:guest.h.demo.buildingLine', 3],
-      ['auth:guest.h.demo.live', 'auth:guest.h.demo.liveLine', 5],
-    ][stage] as [Id, Id, number];
+    if (k >= 4) {
+      // The app it made, open in its community's App place.
+      return (
+        <>
+          <div className="gh-ds-page"><BestColor /></div>
+          <span className="gh-ds-toast"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.liveLine')}</span>
+        </>
+      );
+    }
+    const stage = k >= 3 ? 1 : 0;
     return (
       <>
-        <div className="gh-ds-card gh-ds-chat">
-          <div className="gh-ds-chat-head"><span className="gh-ds-bot" /><span><b>{t('auth:guest.h.demo.bot')}</b><small>{t('auth:guest.h.demo.newChat')}</small></span></div>
-          <div className={`gh-ds-ask gh-ds-out${k >= 2 ? ' is-off' : ''}`}>
+        <WorkshopList
+          head={t('auth:guest.h.demo.allProjects')}
+          line={t('auth:guest.h.demo.allThreads')}
+          tile={<span className="gh-ds-mark" />}
+          inProgress={k >= 3 ? 1 : 0}
+        >
+          <span className="gh-ds-sec">{t('auth:guest.h.demo.needsYou')}<em>0</em><i>{t('auth:guest.h.demo.nothingWaits')}</i></span>
+          <span className={`gh-ds-row-t is-lit gh-ds-fx${on(k, 2)}`}>
+            <ChatIcon className="gh-ds-row-ico" aria-hidden="true" />
+            <span><b>{t('auth:guest.h.demo.prompt')}</b><small>{t('auth:guest.h.demo.youNow')}</small></span>
+          </span>
+        </WorkshopList>
+        <div className="gh-ds-pane">
+          <div className={`gh-ds-start gh-ds-out${k >= 2 ? ' is-off' : ''}`}>
+            <span className="gh-ds-mark gh-ds-mark-lg" />
             <b>{t('auth:guest.h.demo.ask')}</b>
-            <span>{t('auth:guest.h.demo.askSub')}</span>
-            <span className="gh-ds-chip">{t('auth:guest.h.demo.chip1')}</span>
-            <span className="gh-ds-chip">{t('auth:guest.h.demo.chip2')}</span>
-            <span className="gh-ds-chip">{t('auth:guest.h.demo.chip3')}</span>
+            <span className="gh-ds-pickers">
+              <span className="gh-ds-picker">{t('auth:guest.h.demo.aboutNew')}<ChevronDownIcon className="gh-ds-caret" aria-hidden="true" /></span>
+              <span className="gh-ds-picker">{t('auth:guest.h.demo.agentBot')}<ChevronDownIcon className="gh-ds-caret" aria-hidden="true" /></span>
+            </span>
+            <Composer text={t('auth:guest.h.demo.prompt')} placeholder={t('auth:guest.h.demo.placeholderMake')} typing={k <= 1} on={k <= 1} hit={k === 1} />
+            <span className="gh-ds-chips">
+              <span className="gh-ds-chip"><SparklesIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.chipMake')}</span>
+              <span className="gh-ds-chip"><FlagIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.chipFix')}</span>
+              <span className="gh-ds-chip"><ChatIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.chipAsk')}</span>
+            </span>
           </div>
-          <div className={`gh-ds-mine gh-ds-fx${on(k, 2)}`}><span>{t('auth:guest.h.demo.prompt')}</span><Face who="maya" /></div>
-          <div className={`gh-ds-reply gh-ds-fx${on(k, 2)}`}><span className="gh-ds-bot gh-ds-bot-sm" /><span><b>{t('auth:guest.h.demo.bot')}</b>{t('auth:guest.h.demo.reply')}</span></div>
-          <Status className={`gh-ds-fx${on(k, 2)}`} label={t(status[0])} title={t('auth:guest.h.demo.app')} line={t(status[1])} filled={status[2]} live={stage === 2} />
-          <span className={`gh-ds-open gh-ds-fx${on(k, 4)}`}>{t('auth:guest.h.demo.open')} →</span>
-          <div className={`gh-ds-input${k <= 1 ? ' is-focus' : ''}`}>
-            <span className="gh-ds-plus">+</span>
-            <span className={`gh-ds-type${k <= 1 ? ' is-on' : ''}`}>{t('auth:guest.h.demo.prompt')}</span>
-            <span className="gh-ds-ph" hidden={k <= 1}>{t('auth:guest.h.demo.placeholder')}</span>
-            <span className={`gh-ds-send${k === 1 ? ' is-hit' : ''}${k <= 1 ? ' is-on' : ''}`}>↑</span>
+          <div className={`gh-ds-thread gh-ds-fx${on(k, 2)}`}>
+            <div className="gh-ds-thread-head"><b>{t('auth:guest.h.demo.prompt')}</b><EllipsisHorizontalIcon className="h-4 w-4" aria-hidden="true" /></div>
+            <div className="gh-ds-mine"><span>{t('auth:guest.h.demo.prompt')}</span></div>
+            <div className={`gh-ds-reply gh-ds-fx${on(k, 2)}`}><span className="gh-ds-mark gh-ds-mark-sm" /><span><b>{t('auth:guest.h.demo.bot')}</b>{t('auth:guest.h.demo.reply')}</span></div>
+            <WorkCard
+              className={`gh-ds-work-chat gh-ds-fx${on(k, 2)}`}
+              state={stage === 1 ? 'building' : 'planning'}
+              title={app}
+              line={t(stage === 1 ? 'auth:guest.h.demo.buildingLine' : 'auth:guest.h.demo.planningLine')}
+              fill={stage === 1 ? 62 : 18}
+            />
+            <Composer className="gh-ds-input-foot" placeholder={t('auth:guest.h.demo.replyPh')} />
           </div>
         </div>
-        <div className={`gh-ds-ghost gh-ds-fx${k === 3 ? ' is-on' : ''}`}>
-          <span /><span /><span className="gh-ds-ghost-two"><span /><span /></span><span /><span />
-          <b>{t('auth:guest.h.demo.makingApp')}</b>
-        </div>
-        <div className={`gh-ds-right gh-ds-fx${on(k, 4)}`}><BestColor /></div>
       </>
     );
   }
@@ -202,62 +313,86 @@ function Scene({ part, k }: { part: number; k: number }) {
     const comment = k >= 1 && k < 4;
     return (
       <>
+        <div className={`gh-ds-page${comment ? ' is-comment' : ''}`}><BestColor /></div>
+        <span className={`gh-ds-suggest${k === 0 ? ' is-hit' : ''}${comment ? ' is-off' : ''}`}><PencilSparklesIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.suggest')}</span>
         <div className={`gh-ds-tool gh-ds-fx${comment ? ' is-on' : ''}`}>
-          <span>💬 {t(k >= 2 ? 'auth:guest.h.demo.commentPost' : 'auth:guest.h.demo.commentBar')}</span>
+          <ChatIcon className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{t(k >= 2 ? 'auth:guest.h.demo.commentPost' : 'auth:guest.h.demo.commentBar')}</span>
+          <XIcon className="gh-ds-tool-x" aria-hidden="true" />
         </div>
-        <span className={`gh-ds-suggest${k === 0 ? ' is-hit' : ''}`}>✎ {t('auth:guest.h.demo.suggest')}</span>
-        <div className="gh-ds-left"><BestColor ring={comment} /></div>
-        <span className={`gh-ds-pin gh-ds-pop${on(k, 1)}`} />
-        <div className={`gh-ds-card gh-ds-note gh-ds-fx${on(k, 2)}`}>
-          <div className="gh-ds-note-to">{t('auth:guest.h.demo.to')} <span>{t('auth:guest.h.demo.app')}</span></div>
+        <span className={`gh-ds-pin gh-ds-pop${on(k, 1)}`}><Face who="kai" /></span>
+        <div className={`gh-ds-note gh-ds-fx${on(k, 2)}`}>
+          <div className="gh-ds-note-to">{t('auth:guest.h.demo.to')} <span><span className="gh-bc-logo" />{app}</span></div>
           <div className="gh-ds-note-say"><span className={`gh-ds-type${on(k, 2)}`}>{t('auth:guest.h.demo.change')}</span></div>
           <div className="gh-ds-note-title"><b>{t('auth:guest.h.demo.title')}</b><span className={`gh-ds-fx${on(k, 3)}`}>{t('auth:guest.h.demo.changeTitle')}</span></div>
           <span className={`gh-ds-post${on(k, 3)}`}>{t('auth:guest.h.demo.post')}</span>
         </div>
-        <Status
-          className={`gh-ds-status-b gh-ds-fx${on(k, 3)}`}
-          label={t(k >= 4 ? 'auth:guest.h.demo.upVote' : 'auth:guest.h.demo.building')}
+        <WorkCard
+          className={`gh-ds-work-float gh-ds-fx${on(k, 3)}`}
+          state={k >= 4 ? 'vote' : 'building'}
           title={t('auth:guest.h.demo.changeTitle')}
           line={t(k >= 4 ? 'auth:guest.h.demo.needs' : 'auth:guest.h.demo.botBuilding')}
-          filled={k >= 4 ? 4 : 2}
+          fill={k >= 4 ? 70 : 38}
         />
       </>
     );
   }
   if (part === 2) {
     const yes = k >= 3 ? 10 : k >= 2 ? 8 : 7;
-    const voters: Array<[Person, Id | null, number]> = [
-      ['maya', null, 0], ['jon', null, 0], ['ari', null, 0], ['kai', 'auth:guest.h.demo.you', 2],
-    ];
+    const approved = k >= 3;
     return (
       <>
-        <div className="gh-ds-card gh-ds-change">
-          <div className="gh-ds-change-head"><span className="gh-bc-logo" /><span><small>{t('auth:guest.h.demo.changeNo')} <em>{t(k >= 3 ? 'auth:guest.h.demo.approved' : 'auth:guest.h.demo.upVote')}</em></small><b>{t('auth:guest.h.demo.changeTitle')}</b></span></div>
-          <p>{t('auth:guest.h.demo.changeDesc')}</p>
-          <div className="gh-ds-ba">
-            <span><small>{t('auth:guest.h.demo.before')}</small><span className="gh-ds-thumb"><i /><i /></span></span>
-            <span><small className="is-after">{t('auth:guest.h.demo.after')}</small><span className="gh-ds-thumb is-dark"><i /><i /></span></span>
-          </div>
-          <small className="gh-ds-cap">{t('auth:guest.h.demo.checks')}</small>
-          <div className="gh-ds-checks"><span>✓ {t('auth:guest.h.demo.checkBuilds')}</span><span>✓ {t('auth:guest.h.demo.checkTests')}</span><span>✓ {t('auth:guest.h.demo.checkPreview')}</span></div>
-        </div>
-        <div className="gh-ds-card gh-ds-vote">
-          <small className="gh-ds-cap">{t('auth:guest.h.demo.upVote')}</small>
-          <b className="gh-ds-vote-n">{t('auth:guest.h.demo.yesOf', { yes })}</b>
-          <span className="gh-ds-vote-l">{t('auth:guest.h.demo.passes')}</span>
-          <span className="gh-ds-bar"><span style={{ width: `${yes * 10}%` }} /></span>
-          <span className="gh-ds-pair">
-            <span className={`gh-ds-yes${k === 1 ? ' is-hit' : ''}${on(k, 2)}`}>{k >= 2 ? '✓ ' : ''}{t('auth:guest.h.demo.yes', { n: yes })}</span>
-            <span className="gh-ds-no">{t('auth:guest.h.demo.no')}</span>
+        <WorkshopList
+          head={app}
+          line={t('auth:guest.h.demo.communityLine', { count: 128 })}
+          tile={<span className="gh-bc-logo gh-ds-list-tile" />}
+          inProgress={0}
+        >
+          <span className="gh-ds-sec">{t('auth:guest.h.demo.needsYou')}<em>{approved ? 0 : 1}</em></span>
+          <span className={`gh-ds-row-t is-lit${approved ? ' is-settled' : ''}`}>
+            <BallotIcon className="gh-ds-row-ico" aria-hidden="true" />
+            <span><b>{t('auth:guest.h.demo.changeTitle')}</b><small>{t('auth:guest.h.demo.changeNo')}</small></span>
+            <em>{t(approved ? 'auth:guest.h.demo.approved' : 'auth:guest.h.demo.voteWord')}</em>
           </span>
-          <span className={`gh-ds-approved gh-ds-fx${on(k, 3)}`}>✓ {t('auth:guest.h.demo.approved')}</span>
-          <small className="gh-ds-cap">{t('auth:guest.h.demo.members')}</small>
-          {voters.map(([who, name, at]) => (
-            <span key={who} className="gh-ds-voter">
-              <Face who={who} /><b>{t(name || NAMES[who])}</b>
-              <span className={`gh-ds-vs${on(k, at)}`}><i>{t('auth:guest.h.demo.notYet')}</i><em>✓ {t('auth:guest.h.demo.voted')}</em></span>
+        </WorkshopList>
+        <div className="gh-ds-pane gh-ds-change">
+          <div className="gh-ds-chg-head">
+            <span className="gh-bc-logo" />
+            <span className="gh-ds-chg-words">
+              <small>{app}<i>·</i>{t('auth:guest.h.demo.changeNo')}<em className={approved ? 'is-approved' : ''}>{approved ? t('auth:guest.h.demo.approved') : t('auth:guest.h.demo.votePill', { yes })}</em></small>
+              <b>{t('auth:guest.h.demo.changeTitle')}</b>
             </span>
-          ))}
+            <span className="gh-ds-chg-btn"><EllipsisHorizontalIcon className="h-3.5 w-3.5" aria-hidden="true" /></span>
+            <XIcon className="gh-ds-chg-x" aria-hidden="true" />
+          </div>
+          <div className="gh-ds-chg-body">
+            <p>{t('auth:guest.h.demo.changeDesc')}</p>
+            <div className="gh-ds-ba">
+              <span><small>{t('auth:guest.h.demo.before')}</small><span className="gh-ds-thumb"><i /><i /></span></span>
+              <span><small className="is-after">{t('auth:guest.h.demo.after')}</small><span className="gh-ds-thumb is-dark"><i /><i /></span></span>
+            </div>
+            <div className="gh-ds-checks">
+              <small>{t('auth:guest.h.demo.checks')}</small>
+              <span><CheckIcon className="h-3 w-3" aria-hidden="true" />{t('auth:guest.h.demo.checkBuilds')}</span>
+              <span><CheckIcon className="h-3 w-3" aria-hidden="true" />{t('auth:guest.h.demo.checkTests')}</span>
+              <span><CheckIcon className="h-3 w-3" aria-hidden="true" />{t('auth:guest.h.demo.checkPreview')}</span>
+            </div>
+            <div className={`gh-ds-band${approved ? ' is-approved' : ''}`}>
+              <span className="gh-ds-band-words">
+                <b>{approved ? <CheckIcon className="h-4 w-4" aria-hidden="true" /> : null}{t('auth:guest.h.demo.yesOf', { yes })}</b>
+                <span>{t(approved ? 'auth:guest.h.demo.approvedLine' : 'auth:guest.h.demo.passes')}</span>
+              </span>
+              <span className="gh-ds-band-act">
+                <span className={`gh-ds-vote-btn${k === 1 ? ' is-hit' : ''}${k >= 2 ? ' is-off' : ''}`}>{t('auth:guest.h.demo.voteWord')}</span>
+                <span className={`gh-ds-voted${on(k, 2)}`}><CheckIcon className="h-3 w-3" aria-hidden="true" />{t('auth:guest.h.demo.youVoted')}</span>
+              </span>
+              <span className="gh-ds-bar"><span style={{ width: `${yes * 10}%` }} /></span>
+              <span className="gh-ds-voters">
+                <Face who="maya" /><Face who="jon" /><Face who="ari" /><Face who="kai" className={`gh-ds-pop${on(k, 2)}`} />
+                <span>{t('auth:guest.h.demo.votedYes', { count: yes })}</span>
+              </span>
+            </div>
+          </div>
         </div>
       </>
     );
@@ -269,22 +404,58 @@ function Scene({ part, k }: { part: number; k: number }) {
   ];
   return (
     <>
-      <div className="gh-ds-left"><BestColor dark={k >= 1} picked={k >= 2} uv={k >= 3 ? 32 : 31} /></div>
+      <div className={`gh-ds-page${k >= 1 ? ' is-dark' : ''}`}><BestColor dark={k >= 1} picked={k >= 2} uv={k >= 3 ? 32 : 31} /></div>
       <div className={`gh-ds-card gh-ds-live gh-ds-fx${on(k, 1)}`}>
-        <span className="gh-ds-live-ico">✓</span>
+        <span className="gh-ds-live-ico"><CheckIcon className="h-4 w-4" aria-hidden="true" /></span>
         <small>{t('auth:guest.h.demo.liveNow')}</small>
         <b>{t('auth:guest.h.demo.isLive')}</b>
         <span>{t('auth:guest.h.demo.votedIn')}</span>
         <span className="gh-ds-faces"><Face who="maya" /><Face who="jon" /><Face who="ari" /><Face who="kai" /></span>
       </div>
       <div className={`gh-ds-card gh-ds-talk gh-ds-fx${on(k, 2)}`}>
-        <b># {t('auth:guest.h.demo.discussion')}</b>
-        <small>{t('auth:guest.h.demo.app')}</small>
+        <div className="gh-ds-talk-head"><HashIcon className="h-3.5 w-3.5" aria-hidden="true" /><b>{t('auth:guest.h.demo.navGeneral')}</b><small>{app}</small></div>
         {talk.map(([who, line, at]) => (
           <span key={who} className={`gh-ds-msg gh-ds-fx${on(k, at)}`}><Face who={who} /><span><b>{t(NAMES[who])}</b>{t(line)}</span></span>
         ))}
+        <span className="gh-ds-talk-box">{t('auth:guest.h.demo.messageGeneral')}</span>
       </div>
     </>
+  );
+}
+
+/**
+ * The sidebar of rows, as the shell draws it from 768px: the three tabs,
+ * RECENTS with the community you are in, its places nested under its row,
+ * and you at the foot. `place` is the lit place, or null when a tab is lit.
+ */
+function Sidebar({ part, k }: { part: number; k: number }) {
+  const t = useMessages('auth');
+  const made = part > 0 || k >= 4;
+  const place = !made ? null : part === 2 ? 'workshop' : 'app';
+  const needs = part === 1 ? k >= 4 : part === 2 ? k < 3 : false;
+  const row = (lit: boolean) => `gh-ds-row${lit ? ' is-lit' : ''}`;
+  return (
+    <div className="gh-ds-side">
+      <span className={row(false)}><HomeIcon className="gh-ds-glyph" aria-hidden="true" />{t('auth:guest.h.demo.navHome')}</span>
+      <span className={row(!made)}><UserGroupIcon className="gh-ds-glyph" aria-hidden="true" />{t('auth:guest.h.demo.navCommunities')}</span>
+      <span className={row(false)}><ChatIcon className="gh-ds-glyph" aria-hidden="true" />{t('auth:guest.h.demo.navMessages')}<em className="gh-ds-badge">2</em></span>
+      <span className="gh-ds-side-cap">{t('auth:guest.h.demo.navRecents')}</span>
+      <div className={`gh-ds-side-made${made ? ' is-on' : ''}`}>
+        <span className={`${row(false)} gh-ds-comm`}><span className="gh-bc-logo" /><span className="gh-ds-comm-name">{t('auth:guest.h.demo.app')}</span></span>
+        <div className="gh-ds-nest">
+          <span className={row(place === 'app')}><AppWindowIcon className="gh-ds-glyph" aria-hidden="true" />{t('auth:guest.h.demo.navApp')}</span>
+          <span className={row(false)}><Squares2X2Icon className="gh-ds-glyph" aria-hidden="true" />{t('auth:guest.h.demo.navHub')}</span>
+          <span className={row(false)}>
+            <BallotIcon className="gh-ds-glyph" aria-hidden="true" />{t('auth:guest.h.demo.navNeeds')}
+            <em className={`gh-ds-badge gh-ds-pop${needs ? ' is-on' : ''}`}>1</em>
+          </span>
+          <span className={row(place === 'workshop')}><BoardIcon className="gh-ds-glyph" aria-hidden="true" />{t('auth:guest.h.demo.navWorkshop')}</span>
+          <span className={row(false)}><HashIcon className="gh-ds-glyph" aria-hidden="true" />{t('auth:guest.h.demo.navGeneral')}</span>
+        </div>
+      </div>
+      <span className={`${row(false)} gh-ds-comm`}><span className="gh-ds-mark gh-ds-mark-row" />{t('auth:guest.h.demo.navHomeroom')}</span>
+      <span className="gh-ds-you"><UserIcon className="gh-ds-glyph" aria-hidden="true" />{t('auth:guest.h.demo.navYou')}<SlidersIcon className="gh-ds-glyph gh-ds-you-cog" aria-hidden="true" /></span>
+    </div>
   );
 }
 
@@ -382,27 +553,23 @@ function GuestDemoStage() {
     }, steps[step].ms);
     return () => window.clearTimeout(id);
   }, [playing, done, part, k, step, steps, go]);
+  // Part 1's app opens in a new page; every other part keeps its page while its steps play.
+  const page = part === 0 && step >= 4 ? 'app' : String(part);
   return (
     <div className="gh-demo" data-guest-h-demo="" onFocus={onFocus} onBlur={onBlur}>
       <figure className="gh-demo-sky" aria-label={t('auth:guest.h.demo.label')}>
         <div ref={wrap} className="gh-demo-fit" style={{ height: fit ? Math.round(STAGE_H * fit) : undefined }}>
           <div className={`gh-ds${fit ? ' is-fit' : ''}`} data-part={part} style={{ transform: `scale(${fit || 1})` }} aria-hidden="true">
-            <div className="gh-ds-side">
-              <span className="gh-ds-side-logo" />
-              <span className="gh-ds-side-row">{t('auth:guest.h.demo.navHome')}</span>
-              <span className="gh-ds-side-row">{t('auth:guest.h.demo.navCommunities')}</span>
-              <span className={`gh-ds-side-row${part === 0 ? ' is-lit' : ''}`}>{t('auth:guest.h.demo.bot')}</span>
-              <span className="gh-ds-side-row">{t('auth:guest.h.demo.navMessages')}</span>
-              <span className="gh-ds-side-cap">{t('auth:guest.h.demo.navRecents')}</span>
-              <span className={`gh-ds-side-row${part > 0 ? ' is-open' : ''}`}><span className="gh-bc-logo" />{t('auth:guest.h.demo.app')}</span>
-              <span className={`gh-ds-side-sub${part === 1 || part === 3 ? ' is-lit' : ''}`} hidden={part === 0}>{t('auth:guest.h.demo.navApp')}</span>
-              <span className={`gh-ds-side-sub${part === 2 ? ' is-lit' : ''}`} hidden={part === 0}>{t('auth:guest.h.demo.navWorkshop')}</span>
+            <div className="gh-ds-hdr">
+              <SidebarIcon className="gh-ds-hdr-glyph" aria-hidden="true" />
+              <span className="gh-ds-hdr-word" />
+              <BellIcon className="gh-ds-hdr-glyph gh-ds-hdr-bell" aria-hidden="true" />
+              <span className="gh-ds-mark gh-ds-hdr-me" />
+              <ChevronDownIcon className="gh-ds-hdr-caret" aria-hidden="true" />
             </div>
+            <Sidebar part={part} k={step} />
             <div className="gh-ds-main">
-              <div className="gh-ds-top">
-                {part === 0 ? <b>{t('auth:guest.h.demo.bot')}</b> : <><span className="gh-bc-logo" /><b>{t('auth:guest.h.demo.app')}</b></>}
-              </div>
-              <div key={part} className="gh-ds-scene"><Scene part={part} k={step} /></div>
+              <div key={page} className="gh-ds-scene"><Scene part={part} k={step} /></div>
             </div>
           </div>
         </div>
@@ -486,31 +653,36 @@ function GuestDemoCards() {
           <figure key={p.label} className={`gh-dc gh-dc-${i + 1}`}>
             <div className="gh-dc-pane" aria-hidden="true">
               <div className="gh-dc-screen">
+                <span className="gh-dc-bar"><span className="gh-ds-hdr-word" /><BellIcon className="gh-dc-bar-bell" aria-hidden="true" /><span className="gh-ds-mark gh-dc-bar-me" /></span>
                 {i === 0 ? (
                   <>
-                    <b className="gh-dc-ask">{t('auth:guest.h.demo.askDo')}</b>
-                    <span className="gh-ds-chip">{t('auth:guest.h.demo.chip2')}</span>
-                    <span className="gh-ds-chip">{t('auth:guest.h.demo.chip3')}</span>
-                    <span className="gh-ds-chip">{t('auth:guest.h.demo.chip4')}</span>
-                    <span className="gh-dc-input">{t('auth:guest.h.demo.placeholder')}</span>
+                    <span className="gh-ds-mark gh-dc-mark" />
+                    <b className="gh-dc-ask">{t('auth:guest.h.demo.ask')}</b>
+                    <span className="gh-ds-chip"><SparklesIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.chipMake')}</span>
+                    <span className="gh-ds-chip"><FlagIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.chipFix')}</span>
+                    <span className="gh-ds-chip"><ChatIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.chipAsk')}</span>
+                    <span className="gh-dc-input"><PlusIcon className="h-3.5 w-3.5" aria-hidden="true" /><span>{t('auth:guest.h.demo.placeholderMake')}</span></span>
                   </>
                 ) : i === 1 ? (
                   <>
                     <span className="gh-dc-mine">{t('auth:guest.h.demo.change')}</span>
-                    <span className="gh-dc-reply"><span className="gh-ds-bot gh-ds-bot-sm" /><span>{t('auth:guest.h.demo.gotIt')}</span></span>
+                    <span className="gh-dc-reply"><span className="gh-ds-mark gh-ds-mark-sm" /><span><b>{t('auth:guest.h.demo.bot')}</b>{t('auth:guest.h.demo.gotIt')}</span></span>
                   </>
                 ) : i === 2 ? (
                   <>
+                    <small className="gh-dc-kind">{t('auth:guest.h.demo.changeNo')}<em>{t('auth:guest.h.demo.votePill', { yes: 7 })}</em></small>
                     <b className="gh-dc-ask">{t('auth:guest.h.demo.changeTitle')}</b>
-                    <small className="gh-ds-cap">{t('auth:guest.h.demo.afterShot')}</small>
                     <span className="gh-ds-thumb is-dark"><i /><i /></span>
-                    <span className="gh-dc-votes"><span className="is-yes">{t('auth:guest.h.demo.yesShort')}</span><span>{t('auth:guest.h.demo.noShort')}</span><span>{t('auth:guest.h.demo.skip')}</span></span>
+                    <span className="gh-dc-band">
+                      <span><b>{t('auth:guest.h.demo.yesOf', { yes: 7 })}</b><span className="gh-ds-bar"><span style={{ width: '70%' }} /></span></span>
+                      <span className="gh-ds-vote-btn">{t('auth:guest.h.demo.voteWord')}</span>
+                    </span>
                   </>
                 ) : (
                   <>
                     <b className="gh-dc-ask">{t('auth:guest.h.demo.appAsk')}</b>
                     <span className="gh-dc-tiles"><span className="gh-bc-lime" /><span className="gh-bc-uv" /></span>
-                    <span className="gh-dc-toast">✓ {t('auth:guest.h.demo.isLiveAll')}</span>
+                    <span className="gh-dc-toast"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.isLiveAll')}</span>
                   </>
                 )}
               </div>
