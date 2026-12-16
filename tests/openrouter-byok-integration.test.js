@@ -107,6 +107,17 @@ test('sanitizeModel converts per-token prices and uses reasoning metadata', () =
   assert.deepEqual(metadataModel.reasoningEfforts, ['low', 'high']);
   assert.equal(metadataModel.averagePricePerMillion, null);
   assert.equal(metadataModel.costTier, 'unknown');
+
+  // OpenRouter's current listing publishes the model's own list beside the
+  // parameter array; that list is what the turn's effort is held to.
+  const publishedModel = sanitizeModel({
+    id: 'deepseek/deepseek-v4.1-flash-1214',
+    supported_parameters: ['tools', 'reasoning', 'include_reasoning'],
+    reasoning: { supported_efforts: ['max', 'high', 'low', 'none'], default_effort: 'high' },
+    context_length: 1048576,
+  }, compatibility);
+  assert.equal(publishedModel.supportsReasoning, true);
+  assert.deepEqual(publishedModel.reasoningEfforts, ['max', 'high', 'low', 'none']);
 });
 
 test('sanitizeModel reads cache read and write prices, off the catalog JSON', () => {

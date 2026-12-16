@@ -178,6 +178,58 @@ test('a model that does advertise xhigh gets xhigh', async (t) => {
   assert.equal((await resolve()).agentReasoningEffort, 'xhigh');
 });
 
+// A session stores the effort it was created with (the bot and the bench
+// write the platform default onto it), so the published list must hold the
+// stored level too, not only a blank filled by the default.
+const DEEPSEEK_1214_EFFORTS = ['max', 'high', 'low', 'none'];
+
+for (const harness of ['codex', 'claude', 'pi', 'dsh']) {
+  test(`a session that stored xhigh runs 1214 at high in ${harness}`, async (t) => {
+    stubCatalog(t, codingModel({
+      id: 'deepseek/deepseek-v4.1-flash-1214', reasoningEfforts: DEEPSEEK_1214_EFFORTS,
+    }));
+    const ctx = await resolve({
+      harness,
+      session: session({
+        agent_model: 'deepseek/deepseek-v4.1-flash-1214', agent_reasoning_effort: 'xhigh',
+      }),
+    });
+    assert.equal(ctx.agentReasoningEffort, 'high',
+      'xhigh is not on the model\'s list; the strongest listed level below it is high');
+  });
+}
+
+test('a listed level is sent as asked, and max stays Claude Code\'s alone', async (t) => {
+  stubCatalog(t, codingModel({ reasoningEfforts: DEEPSEEK_1214_EFFORTS }));
+  const low = await resolve({ session: session({ agent_reasoning_effort: 'low' }) });
+  assert.equal(low.agentReasoningEffort, 'low');
+  const maxInClaude = await resolve({ harness: 'claude', session: session({ agent_reasoning_effort: 'max' }) });
+  assert.equal(maxInClaude.agentReasoningEffort, 'max');
+  const maxInPi = await resolve({ harness: 'pi', session: session({ agent_reasoning_effort: 'max' }) });
+  assert.equal(maxInPi.agentReasoningEffort, 'high',
+    'the chat API tops out at xhigh, which this model does not list');
+});
+
+test('with no published list, max is Claude Code\'s and the other tools run xhigh', async (t) => {
+  stubCatalog(t, codingModel({ reasoningEfforts: null }));
+  for (const [harness, expected] of [['claude', 'max'], ['codex', 'xhigh'], ['pi', 'xhigh'], ['dsh', 'xhigh']]) {
+    const ctx = await resolve({ harness, session: session({ agent_reasoning_effort: 'max' }) });
+    assert.equal(ctx.agentReasoningEffort, expected, harness);
+  }
+});
+
+test('a level below everything listed runs at the weakest listed level', async (t) => {
+  stubCatalog(t, codingModel({ reasoningEfforts: ['high', 'max'] }));
+  const ctx = await resolve({ session: session({ agent_reasoning_effort: 'minimal' }) });
+  assert.equal(ctx.agentReasoningEffort, 'high');
+});
+
+test('a model with no published list gets the stored level untouched', async (t) => {
+  stubCatalog(t, codingModel({ reasoningEfforts: null }));
+  const ctx = await resolve({ session: session({ agent_reasoning_effort: 'xhigh' }) });
+  assert.equal(ctx.agentReasoningEffort, 'xhigh');
+});
+
 test('an unavailable catalog still runs the turn at the platform default', async (t) => {
   stubCatalog(t, new Error('openrouter catalog unreachable'));
   const ctx = await resolve();
