@@ -483,4 +483,22 @@ test('the plan card, from Here is what I would build to its request, against the
       /They chose to work on it in the editor first, so nothing was filed: this thread's draft is where it is made\. The plan: Bigger title, as they asked\.\]$/,
     );
   });
+
+  await t.test('#7797: offer_request carries the chat\'s language labels on the plan card', async () => {
+    const { sent } = await turn(ada, 'could note board have tags?', offer('Tags', { language: 'en' }));
+    const meta = await metaOf(sent.messageId);
+    assert.deepEqual(meta.planOffer.labels, {
+      language: 'en',
+      build: 'Build it',
+      change: 'Change something',
+      post: 'Just post it',
+      editor: 'Work on it in the editor first',
+      joinBuild: 'Join and build it',
+      joinPost: 'Join and just post it',
+      notNow: 'Not now',
+    });
+    assert.deepEqual(meta.answers, ['Build it', 'Just post it'], 'the stored answers stay English');
+    assert.deepEqual(meta.actions.map((action) => action.label), ['Build it', 'Just post it'], 'the stored actions stay English');
+    await pool.query('UPDATE bot_cards SET status = \'declined\' WHERE message_id = $1', [sent.messageId]);
+  });
 });

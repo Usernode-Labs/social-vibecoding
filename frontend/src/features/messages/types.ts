@@ -275,6 +275,20 @@ export interface BotPlanOffer {
    * offer to change it. Never with `guess`.
    */
   chosen?: boolean;
+  /**
+   * #7797: the chat's language and the answer buttons' words in it
+   * (services/homeroom-bot-mayor.js planLabels). Absent on older cards.
+   */
+  labels?: {
+    language?: string;
+    build?: string;
+    change?: string;
+    post?: string;
+    editor?: string;
+    joinBuild?: string;
+    joinPost?: string;
+    notNow?: string;
+  };
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */

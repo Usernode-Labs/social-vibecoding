@@ -445,6 +445,27 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  // #7797: the chat's language and the plan card's button words in it.
+  const rawLabels = record(pick(row, 'labels'));
+  const label = (key: keyof NonNullable<BotPlanOffer['labels']>, max = 120) => text(rawLabels[key]).trim().slice(0, max);
+  const language = label('language', 35);
+  const build = label('build');
+  const change = label('change');
+  const post = label('post');
+  const editor = label('editor');
+  const joinBuild = label('joinBuild');
+  const joinPost = label('joinPost');
+  const notNow = label('notNow');
+  const labels = {
+    ...(language ? { language } : {}),
+    ...(build ? { build } : {}),
+    ...(change ? { change } : {}),
+    ...(post ? { post } : {}),
+    ...(editor ? { editor } : {}),
+    ...(joinBuild ? { joinBuild } : {}),
+    ...(joinPost ? { joinPost } : {}),
+    ...(notNow ? { notNow } : {}),
+  };
   return {
     title,
     ...(steps.length ? { steps } : {}),
@@ -452,6 +473,7 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),
     ...(pick(row, 'chosen') === true && pick(row, 'guess') !== true ? { chosen: true } : {}),
+    ...(Object.keys(labels).length ? { labels } : {}),
   };
 }
 
