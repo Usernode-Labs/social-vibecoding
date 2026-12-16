@@ -20,7 +20,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml } = require('./lib/dev-card-html');
+const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
+
+function footerHtml(AppView) {
+  const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
+  if (!done.footer) return '';
+  const m = loadTsx('tests/fixtures/dev-card-api.ts', {});
+  return renderToHtml(createElement(m.FooterView, { f: done.footer }));
+}
 
 const APP_VIEW_SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app-view.js'),
@@ -435,7 +442,7 @@ const seedDone = (AppView, { loaded, total, hasMore, loading }) => {
 test('Kanban Done footer is a clickable "Show N more" when more pages exist (#4486)', () => {
   const AppView = makeAppView();
   seedDone(AppView, { loaded: 2, total: 25, hasMore: true, loading: false });
-  const html = kanbanHtml(AppView);
+  const html = footerHtml(AppView);
   // The handler is a closure on the React footer now, so the wiring is read
   // off the view model and the markup is checked for what it draws.
   const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
@@ -449,7 +456,7 @@ test('Kanban Done footer is a clickable "Show N more" when more pages exist (#44
 test('Kanban Done Load more button is disabled with a Loading state while fetching', () => {
   const AppView = makeAppView();
   seedDone(AppView, { loaded: 2, total: 25, hasMore: true, loading: true });
-  const html = kanbanHtml(AppView);
+  const html = footerHtml(AppView);
   const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
   assert.equal(done.footer.kind, 'loadMerged');
   assert.equal(done.footer.loading, true);
@@ -461,7 +468,7 @@ test('Kanban Done footer falls back to the static hint when the server has no mo
   const AppView = makeAppView();
   // total exceeds loaded but hasMore=false — degenerate; keep a hint, no dead button.
   seedDone(AppView, { loaded: 1, total: 5, hasMore: false, loading: false });
-  const html = kanbanHtml(AppView);
+  const html = footerHtml(AppView);
   assert.match(html, /\+4 more completed/);
   assert.doesNotMatch(html, /loadMoreMerged/);
 });
@@ -469,7 +476,7 @@ test('Kanban Done footer falls back to the static hint when the server has no mo
 test('Kanban Done footer is absent once every completed item is loaded', () => {
   const AppView = makeAppView();
   seedDone(AppView, { loaded: 3, total: 3, hasMore: false, loading: false });
-  const html = kanbanHtml(AppView);
+  const html = footerHtml(AppView);
   assert.doesNotMatch(html, /loadMoreMerged/);
   assert.doesNotMatch(html, /more completed/);
 });

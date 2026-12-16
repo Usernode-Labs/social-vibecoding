@@ -336,16 +336,16 @@
     "description": "Fact on the bottom line of a category card on a project's All items page, when nobody is working on anything in the category at the moment. It follows another fact after a middle dot, so it starts in lower case. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
   },
   "allItems.theme.openOnBoard": {
-    "text": "Open on Board ›",
-    "description": "Link at the bottom of an unfolded category on a project's All items page: shows this category's items on the board laid out by stage. Open is a verb; keep the trailing arrow."
+    "text": "Open in All items ›",
+    "description": "Link at the bottom of an unfolded category on a project's All items page: opens the All items list. Open is a verb; keep the trailing arrow."
   },
   "allItems.theme.hiddenThenOpen_one": {
-    "text": "<0>+{{count}} not shown · </0><1>Open on Board ›</1>",
-    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that shows the category's items on the board laid out by stage (Open is a verb). Keep the plus sign and the trailing arrow."
+    "text": "<0>+{{count}} not shown · </0><1>Open in All items ›</1>",
+    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that opens the All items list (Open is a verb). Keep the plus sign and the trailing arrow."
   },
   "allItems.theme.hiddenThenOpen_other": {
-    "text": "<0>+{{count}} not shown · </0><1>Open on Board ›</1>",
-    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that shows the category's items on the board laid out by stage (Open is a verb). Keep the plus sign and the trailing arrow."
+    "text": "<0>+{{count}} not shown · </0><1>Open in All items ›</1>",
+    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that opens the All items list (Open is a verb). Keep the plus sign and the trailing arrow."
   },
   "allItems.categories.draftedAt": {
     "text": "Categories were drafted {{when}} and are re-drafted daily, or sooner when a tenth of the board changes.",
@@ -4559,30 +4559,6 @@
     "text": "Loading {{column}}",
     "description": "Read by a screen reader while one column of a project's board is loading. {{column}} is the column's name, for example Requests or Done."
   },
-  "kanban.tabs.name": {
-    "text": "Board columns",
-    "description": "Accessible name of the row of steps over a project's board (Requests, Underway, Waiting for approval, Done, each with its count): the heads of the board's columns, and on a phone the tabs that switch between them. The board is a project's kanban of requests and proposals."
-  },
-  "kanban.skeleton.requests": {
-    "text": "Requests",
-    "description": "Name of the board's first column in its loading placeholder: filed requests (issues) nobody has started on. A plural noun."
-  },
-  "kanban.skeleton.underway": {
-    "text": "Underway",
-    "description": "Name of the board's second column in its loading placeholder: work somebody is building now."
-  },
-  "kanban.skeleton.waiting": {
-    "text": "Waiting for approval",
-    "description": "Name of the board's third column in its loading placeholder: proposals put up for a vote and not yet approved."
-  },
-  "kanban.skeleton.done": {
-    "text": "Done",
-    "description": "Name of the board's last column in its loading placeholder: changes that were merged. Not a button."
-  },
-  "kanban.skeleton.loadingBoard": {
-    "text": "Loading the board",
-    "description": "Read by a screen reader while a project's board (its kanban of requests and proposals) is loading."
-  },
   "kanban.skeleton.loading": {
     "text": "Loading",
     "description": "Read by a screen reader while a list of cards on a project's page is loading."
@@ -7566,18 +7542,6 @@
   "topic.rail.byBot": {
     "text": "By Homeroom bot.",
     "description": "Line under a step in the \"How it got here\" timeline: Homeroom bot made the update. Used when the update names no person."
-  },
-  "boardList.view.name": {
-    "text": "How to show All items",
-    "description": "Accessible name of the two-option switch at the top of a project's All items page, which shows its requests and changes either as the board's columns or as one list."
-  },
-  "boardList.view.board": {
-    "text": "Board",
-    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as the board's four columns (Requests, Underway, Waiting for approval, Done). The other option is List."
-  },
-  "boardList.view.list": {
-    "text": "List",
-    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as one list in groups (Needs you, Waiting on someone, In progress, Done). The other option is Board."
   },
   "boardList.switch.label": {
     "text": "{{project}}: switch to another community's list",

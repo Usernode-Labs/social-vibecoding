@@ -17,7 +17,7 @@
  * down. So a re-render of the board cannot disagree with it.
  */
 
-const ROW = '#dev-kanban [data-ws-row][data-ws-num]';
+const ROW = '#dev-board-list [data-ws-row][data-ws-num]';
 const NS = 'http://www.w3.org/2000/svg';
 /** How long the pointer rests on a card before its ties are drawn, so crossing the board draws nothing. */
 const REST_MS = 140;

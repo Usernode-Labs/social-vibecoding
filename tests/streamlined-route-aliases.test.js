@@ -65,21 +65,16 @@ test('the route applies the layout, and re-renders when only the layout moved', 
   assert.ok(
     fn.indexOf('AppView._setViewMode(boardView)') < fn.indexOf('App.navigateToApp('),
     'and published before the dispatch that renders the board');
-  // Board ⇄ Activity leaves `tab` and `subTab` identical, so without this the
-  // guarded re-dispatch below would decide nothing had changed and the switch
-  // would silently do nothing.
-  assert.match(fn, /AppView\._getViewMode\(\) !== boardView/,
-    'the change is detected against the mode already resolved');
-  assert.match(fn, /\|\| boardViewChanged\) \{/,
-    'and forces the re-render the tab/sub-tab comparison would skip');
+  // The alias rewrites still set the Workshop layout before dispatch.
+  assert.match(fn, /boardView = 'workshop'/, 'the Workshop layout is asked for');
 });
 
 test('the clean serializer names the card area for the layout it is drawn in', () => {
   const fn = body('_appUrl(slug, tab, ref, subTab, options) {', 1800);
   assert.match(fn, /norm\.subTab === 'chat'[\s\S]{0,120}suffix = '\/dev\/chat'/,
     'the general chat writes its own address, not /activity');
-  assert.match(fn, /AppView\._getViewMode\(\) === 'kanban'[\s\S]{0,160}kanban \? 'board' : 'workshop'/,
-    'and the card area writes whichever of the two names its layout gives it');
+  assert.match(fn, /else if \(opts\.boardView === 'workshop'\)[\s\S]{0,260}\/workshop/,
+    'and the card area writes the Workshop address');
 });
 
 test('updateHash treats the two aliases and the canonical form as one screen', () => {

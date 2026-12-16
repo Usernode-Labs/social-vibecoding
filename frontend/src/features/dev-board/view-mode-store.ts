@@ -36,8 +36,7 @@
  * This store is a MIRROR of that value for rendering purposes only. A click on a
  * button calls `AppView._setViewMode(mode)`, which is what the template's
  * listener did, so persistence, the repaint and the override clear all still run
- * in the module. Seeding happens at mount, from `_getViewMode()`, so a cold deep
- * link with `?view=kanban` paints kanban on the first frame.
+ * in the module. Seeding happens at mount, from `_getViewMode()`.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -55,17 +54,13 @@ export const DEV_VIEW_MODE_STORE_KEY = '__usernodeDevViewMode';
  * still resolves; nothing here needs it, because everything that reaches this
  * store has already been through `_setViewMode`.
  *
- * 'kanban' HAS SINCE RETIRED from `AppView.VIEW_MODES` as well: the board's
- * columns are the Workshop's "By stage" pane, which renders the same
- * <DevKanban/> from the same view model, so the standalone Board surface has
- * nothing left that routes to it. The value stays in the union here because
- * ./board-frame.tsx still compares against it to decide what that unreachable
- * surface would draw — narrowing this type is the first step of removing that
- * surface, which is a sweep of its own and not this change. Nothing publishes
- * 'kanban' any more: `_getViewMode()` cannot resolve it, and
- * `RETIRED_VIEW_MODES` maps a stored one onto 'workshop'.
+ * 'kanban' has since retired from `AppView.VIEW_MODES` as well: the board's
+ * columns are gone and All items is one list, so the standalone Board
+ * surface has nothing left that routes to it. Nothing publishes 'kanban'
+ * any more: `_getViewMode()` cannot resolve it, and `RETIRED_VIEW_MODES`
+ * maps a stored one onto 'workshop'.
  */
-export const DEV_VIEW_MODES = ['workshop', 'kanban'] as const;
+export const DEV_VIEW_MODES = ['workshop'] as const;
 
 export type DevViewMode = (typeof DEV_VIEW_MODES)[number];
 

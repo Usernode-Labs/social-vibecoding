@@ -20,7 +20,6 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml } = require('./lib/dev-card-html');
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
@@ -184,7 +183,11 @@ function board(AppView, filters, over) {
   AppView._mySessions = o.mine || [];
   AppView._sharedSessions = o.shared || [];
   AppView._kanbanFilters = filters;
-  return kanbanHtml(AppView);
+  // The board's columns are no longer drawn; the filter still decides which
+  // session rows the view model carries, and the rows say what they are.
+  return AppView._kanbanView().cols.flatMap((c) => c.rows.map((r) => (
+    r.t === 'note' ? r.text : (r.card && r.card.title ? r.card.title.text : '')
+  ))).join('\n');
 }
 
 test('a text filter drops a non-matching session and keeps a matching one', () => {
@@ -232,5 +235,5 @@ test('the note counts only the sessions that SURVIVED the text filter', () => {
 test('no note on an unfiltered board', () => {
   const AppView = makeAppView();
   const html = board(AppView, F(), { mine: [SESS()] });
-  assert.doesNotMatch(html, /Changes in progress don&#x27;t carry/);
+  assert.doesNotMatch(html, /Changes in progress don't carry/);
 });
