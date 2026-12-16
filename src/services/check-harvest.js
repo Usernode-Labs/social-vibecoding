@@ -80,7 +80,11 @@ function joinUnitResults(results, expectedShards = 1) {
   if (list.length < expectedShards && !red.length) return null;
   const worst = ['gone', 'aborted'].find((state) => list.some((r) => r.state === state));
   const failed = red[0] || list.find((r) => r.state !== 'succeeded');
-  const joined = require('./unit-suite').joinUnitShardOutputs(list);
+  const unitSuite = require('./unit-suite');
+  const joined = unitSuite.joinUnitShardOutputs(list);
+  const shardKilled = unitSuite.killedShardsOutcome(list.map((r) => ({
+    failed: r.state !== 'succeeded', killed: r.state === 'timeout' || r.timedOut === true, stderr: r.stderr, exitCode: r.exitCode,
+  })), joined.stdout);
   let state = red.length ? (red.some((r) => r.state === 'timeout') ? 'timeout' : 'failed')
     : (worst || (failed ? 'failed' : 'succeeded'));
   // Every shard passed, but together they did not run every test file
@@ -93,6 +97,7 @@ function joinUnitResults(results, expectedShards = 1) {
     stderr: joined.stderr,
     timedOut: list.some((r) => r.timedOut),
     exitCode: failed ? failed.exitCode : (uncovered ? 1 : 0),
+    ...(shardKilled ? { shardKilled } : {}),
   };
 }
 
@@ -171,6 +176,7 @@ async function collectForWorkflow(config, pool, { runKey, session, app, signal }
       pool, appId: app.id, framework: app.framework, sessionId, succeeded: unit.state === 'succeeded',
       stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
       exitCode: unit.exitCode, graduated, tracker: unitTracker, timings: unit.timings || null,
+      shardKilled: unit.shardKilled || null,
     });
   }
   // A suite that blocks merges and cannot be read is one only a fresh run

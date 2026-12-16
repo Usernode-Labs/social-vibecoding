@@ -86,6 +86,7 @@ function notRunDetail(r) {
 const NOT_RUN_LEAD = Object.freeze({
   start: 'The unit suite could not start',
   run: 'The unit suite could not run',
+  finish: 'The unit suite could not finish',
   setup: 'The unit suite stopped before any test ran',
 });
 
