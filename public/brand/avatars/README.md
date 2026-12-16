@@ -3,7 +3,9 @@
 "Make your avatar" in Edit profile (#7525,
 `frontend/src/features/profile/avatar-builder.ts`) offers these 70 portraits,
 each on a brand colour the person picks. They are Homeroom's illustrated
-people: flat colour, a dark inked outline, head and shoulders.
+people: flat colour, a dark inked outline, head and shoulders. The
+signed-out Home's How it works demo (`frontend/src/features/guest/guest-demo.tsx`)
+draws three of them, on their grounds, as the faces of made-up members.
 
 HAND-MADE and hand-committed, like the rest of `public/brand` (its README
 says why): nothing in the repository regenerates them.

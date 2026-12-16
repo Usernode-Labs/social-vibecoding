@@ -9,8 +9,8 @@
  *      change goes, the words, Post; the bot builds it and it goes to a vote.
  *   3. Vote on it: the change before and after with its checks, the votes
  *      coming in, approved.
- *   4. It goes live: the app turns dark for everyone and the members talk
- *      about it.
+ *   4. It goes live: picking a color bursts confetti, for everyone, and the
+ *      members talk about it.
  *
  * THE WINDOW IS TODAY'S SHELL (16 Dec 2026). It was drawn from the shell
  * before the sidebar of rows: a blue column of words with a yellow lit row,
@@ -22,7 +22,14 @@
  * page on one white sheet beside it. Part 1 is a new chat in All projects'
  * Workshop, its list on the left; the app it makes opens in its App place;
  * part 3 is the change open beside its community's Workshop list, its votes
- * on the cream band with the yellow Vote, as a change page's are.
+ * on the cream band with the yellow Vote, as a change page's are. Vote opens
+ * the three answers Needs you gives (Yes, filled; No, bordered; Skip, quiet
+ * words), and the visitor's Yes goes in.
+ *
+ * THE CHANGE IS ONE THE APP CAN SHOW IN THE LIGHT (16 Dec 2026). It was dark
+ * mode, which turned the app dark inside a light window: dark mode that
+ * follows the phone would not, and the dark ran behind the cards beside it.
+ * Now it is confetti when you pick a colour, burst from the Ultraviolet tile.
  *
  * FROM 768PX (GuestDemoStage) a 960 by 540 window scaled to the column, a
  * caption strip under it (the step's number and its sentence), then ‹, the
@@ -38,8 +45,13 @@
  * moving on by itself: the part picked still plays its steps. Under reduced
  * motion nothing plays on its own: each part shows its last step, and the
  * tabs, arrows, dots and a swipe still move between them. The window is a picture (aria-hidden); the
- * caption and the part's name are the words a screen reader meets. The
- * people in it are drawn, not anybody's picture.
+ * caption and the part's name are the words a screen reader meets.
+ *
+ * THE PEOPLE IN IT are made up, and wear faces the way people on Homeroom
+ * do: most a brand portrait on one of its grounds (the ones Make your avatar
+ * offers, ../profile/avatar-builder.ts), two a photograph (the faces of
+ * made-up members on the page about private communities, public/brand/
+ * README.md), and one an initial on the colour a person's is drawn in.
  */
 import { type CSSProperties, type FocusEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -73,9 +85,11 @@ import {
   XIcon,
 } from '@/components/ui/icons';
 
+import { swatchFor } from '../../lib/community-color';
 import { useMessages } from '../../lib/i18n/react';
 import { getDateLocale } from '../../lib/i18n/runtime';
 import { reducedMotion } from '../../lib/reduced-motion';
+import { type BackgroundId, backgroundFill, portraitSrc } from '../profile/avatar-builder';
 
 /** A message id of the auth namespace (each one a whole literal below, for the language inventory). */
 type Id = string;
@@ -106,7 +120,7 @@ const PARTS: ReadonlyArray<{ label: Id; steps: ReadonlyArray<{ cap: Id; ms: numb
     label: 'auth:guest.h.demo.part3',
     steps: [
       { cap: 'auth:guest.h.demo.cap3a', ms: 2600 },
-      { cap: 'auth:guest.h.demo.cap3b', ms: 1600 },
+      { cap: 'auth:guest.h.demo.cap3b', ms: 2800 },
       { cap: 'auth:guest.h.demo.cap3c', ms: 1900 },
       { cap: 'auth:guest.h.demo.cap3d', ms: 2800 },
     ],
@@ -127,33 +141,65 @@ const total = (p: number) => PARTS[p].steps.reduce((n, s) => n + s.ms, 0);
 const STAGE_W = 960;
 const STAGE_H = 540;
 
-/** Four drawn people (app.css .gh-face): ground, skin, hair, shirt. */
+/**
+ * The people in it (app.css .gh-av), and the face each wears: a brand
+ * portrait on its ground, a photograph, or the initial of its name. `you`
+ * is the visitor, whose Yes joins the voters in part 3.
+ */
+type Look = { portrait: number; ground: BackgroundId } | { photo: string } | { initial: string };
 const PEOPLE = {
-  maya: { bg: '#3c7bd8', skin: '#f1c7a1', hair: '#3a2418', shirt: '#ffee6f' },
-  jon: { bg: '#a9cf97', skin: '#8d5a3b', hair: '#15140f', shirt: '#fffeea' },
-  ari: { bg: '#f6b8cf', skin: '#f6d5b8', hair: '#c4672f', shirt: '#3c7bd8' },
-  kai: { bg: '#ffee6f', skin: '#c48a62', hair: '#4a3020', shirt: '#e86a4a' },
-} as const;
+  maya: { portrait: 5, ground: 'yellow' },
+  jon: { initial: 'J' },
+  ari: { portrait: 46, ground: 'terracotta' },
+  zoe: { photo: '/brand/groups/avatar-zoe.webp' },
+  kai: { photo: '/brand/groups/avatar-kai.webp' },
+  you: { portrait: 55, ground: 'blue' },
+} satisfies Record<string, Look>;
 type Person = keyof typeof PEOPLE;
-/** Their names, the catalog's. */
-const NAMES: Record<Person, Id> = {
+/** The names of those who talk in #general, the catalog's. */
+const NAMES: Partial<Record<Person, Id>> = {
   maya: 'auth:guest.h.demo.maya',
   jon: 'auth:guest.h.demo.jon',
-  ari: 'auth:guest.h.demo.ari',
   kai: 'auth:guest.h.demo.kai',
 };
 /** A share, as the language writes a percentage. */
 const percent = (n: number) => new Intl.NumberFormat(getDateLocale() || undefined, { style: 'percent', maximumFractionDigits: 0 }).format(n / 100);
 function Face({ who, className = '' }: { who: Person; className?: string }) {
-  const f = PEOPLE[who];
-  return <span className={`gh-face ${className}`} style={{ '--face-bg': f.bg, '--face-skin': f.skin, '--face-hair': f.hair, '--face-shirt': f.shirt } as CSSProperties} />;
+  const look: Look = PEOPLE[who];
+  if ('initial' in look) return <span className={`gh-av ${className}`} style={{ background: swatchFor(who) }}>{look.initial}</span>;
+  const src = 'photo' in look ? look.photo : portraitSrc(look.portrait, 'thumb');
+  return (
+    <span className={`gh-av ${className}`} style={'ground' in look ? { background: backgroundFill(look.ground) } : undefined}>
+      <img src={src} alt="" loading="lazy" decoding="async" draggable={false} />
+    </span>
+  );
+}
+
+/**
+ * Confetti, in the app's four colours, burst from the middle of the tile
+ * picked (app.css .gh-cf). Each piece is where it lands, in percent of that
+ * tile (most land outside it), and its turn. `k` draws the burst smaller
+ * around the middle, as the change's After and the phone's card do.
+ */
+const PIECES: ReadonlyArray<[number, number, number]> = [
+  [-22, -18, 30], [-6, -44, -40], [10, -62, 75], [26, -34, -15], [40, -70, 120], [54, -46, -70],
+  [68, -64, 20], [82, -36, 95], [96, -58, -55], [110, -22, 40], [-26, 24, -80], [-18, 62, 15],
+  [112, 18, -30], [108, 58, 70], [22, 24, 50], [72, 30, -100], [40, 70, 10], [88, 84, -45],
+  [-4, 96, 85], [60, -14, -20], [30, -8, 140], [100, -84, 25],
+];
+function Confetti({ k = 1 }: { k?: number }) {
+  return (
+    <span className="gh-cf" style={{ '--k': k } as CSSProperties}>
+      {PIECES.map(([x, y, r]) => <i key={`${x},${y}`} style={{ '--x': x, '--y': y, '--r': `${r}deg` } as CSSProperties} />)}
+    </span>
+  );
 }
 
 /**
  * "The Internet's Favorite Color", the app the demo builds, as its own page
  * in the community's App place: two colours face off over a leaderboard.
  */
-function BestColor({ dark = false, picked = false, uv = 31 }: { dark?: boolean; picked?: boolean; uv?: number }) {
+function BestColor({ picked = false, burst = false, uv = 31 }: { picked?: boolean; burst?: boolean; uv?: number }) {
   const t = useMessages('auth');
   const rows: Array<[string, Id, number]> = [
     ['#6c4bff', 'auth:guest.h.demo.uv', uv],
@@ -162,13 +208,13 @@ function BestColor({ dark = false, picked = false, uv = 31 }: { dark?: boolean; 
     ['#1fa2ff', 'auth:guest.h.demo.ocean', 15],
   ];
   return (
-    <div className={`gh-bc${dark ? ' is-dark' : ''}`}>
+    <div className="gh-bc">
       <div className="gh-bc-head"><span className="gh-bc-logo" /><b>{t('auth:guest.h.demo.app')}</b></div>
       <div className="gh-bc-h">{t('auth:guest.h.demo.appAsk')}</div>
       <div className="gh-bc-sub">{t('auth:guest.h.demo.appSub')}</div>
       <div className="gh-bc-tiles">
         <span className="gh-bc-tile gh-bc-lime"><b>{t('auth:guest.h.demo.lime')}</b><i>#B8EF2A</i></span>
-        <span className={`gh-bc-tile gh-bc-uv${picked ? ' is-on' : ''}`}><b>{t('auth:guest.h.demo.uv')}</b><i>#6C4BFF</i></span>
+        <span className={`gh-bc-tile gh-bc-uv${picked ? ' is-on' : ''}`}><b>{t('auth:guest.h.demo.uv')}</b><i>#6C4BFF</i>{burst ? <Confetti /> : null}</span>
         <span className="gh-bc-vs">{t('auth:guest.h.demo.vs')}</span>
       </div>
       <div className="gh-bc-lb"><b>{t('auth:guest.h.demo.board')}</b><span>{t('auth:guest.h.demo.today')}</span></div>
@@ -369,7 +415,7 @@ function Scene({ part, k }: { part: number; k: number }) {
             <p>{t('auth:guest.h.demo.changeDesc')}</p>
             <div className="gh-ds-ba">
               <span><small>{t('auth:guest.h.demo.before')}</small><span className="gh-ds-thumb"><i /><i /></span></span>
-              <span><small className="is-after">{t('auth:guest.h.demo.after')}</small><span className="gh-ds-thumb is-dark"><i /><i /></span></span>
+              <span><small className="is-after">{t('auth:guest.h.demo.after')}</small><span className="gh-ds-thumb"><i /><i><Confetti k={0.45} /></i></span></span>
             </div>
             <div className="gh-ds-checks">
               <small>{t('auth:guest.h.demo.checks')}</small>
@@ -383,12 +429,17 @@ function Scene({ part, k }: { part: number; k: number }) {
                 <span>{t(approved ? 'auth:guest.h.demo.approvedLine' : 'auth:guest.h.demo.passes')}</span>
               </span>
               <span className="gh-ds-band-act">
-                <span className={`gh-ds-vote-btn${k === 1 ? ' is-hit' : ''}${k >= 2 ? ' is-off' : ''}`}>{t('auth:guest.h.demo.voteWord')}</span>
+                <span className={`gh-ds-vote-btn${k === 1 ? ' is-hit is-off' : ''}${k >= 2 ? ' is-off' : ''}`}>{t('auth:guest.h.demo.voteWord')}<ChevronDownIcon className="h-3 w-3" aria-hidden="true" /></span>
+                <span className={`gh-ds-choices${k === 1 ? ' is-on' : ''}`}>
+                  <span className="gh-ds-choice is-yes">{t('auth:guest.h.demo.yes')}</span>
+                  <span className="gh-ds-choice is-no">{t('auth:guest.h.demo.no')}</span>
+                  <span className="gh-ds-skip">{t('auth:guest.h.demo.skip')}</span>
+                </span>
                 <span className={`gh-ds-voted${on(k, 2)}`}><CheckIcon className="h-3 w-3" aria-hidden="true" />{t('auth:guest.h.demo.youVoted')}</span>
               </span>
               <span className="gh-ds-bar"><span style={{ width: `${yes * 10}%` }} /></span>
               <span className="gh-ds-voters">
-                <Face who="maya" /><Face who="jon" /><Face who="ari" /><Face who="kai" className={`gh-ds-pop${on(k, 2)}`} />
+                <Face who="maya" /><Face who="jon" /><Face who="zoe" /><Face who="ari" /><Face who="kai" /><Face who="you" className={`gh-ds-pop${on(k, 2)}`} />
                 <span>{t('auth:guest.h.demo.votedYes', { count: yes })}</span>
               </span>
             </div>
@@ -400,22 +451,22 @@ function Scene({ part, k }: { part: number; k: number }) {
   const talk: Array<[Person, Id, number]> = [
     ['maya', 'auth:guest.h.demo.msg1', 2],
     ['jon', 'auth:guest.h.demo.msg2', 2],
-    ['ari', 'auth:guest.h.demo.msg3', 3],
+    ['kai', 'auth:guest.h.demo.msg3', 3],
   ];
   return (
     <>
-      <div className={`gh-ds-page${k >= 1 ? ' is-dark' : ''}`}><BestColor dark={k >= 1} picked={k >= 2} uv={k >= 3 ? 32 : 31} /></div>
+      <div className="gh-ds-page"><BestColor picked={k >= 2} burst={k >= 2} uv={k >= 3 ? 32 : 31} /></div>
       <div className={`gh-ds-card gh-ds-live gh-ds-fx${on(k, 1)}`}>
         <span className="gh-ds-live-ico"><CheckIcon className="h-4 w-4" aria-hidden="true" /></span>
         <small>{t('auth:guest.h.demo.liveNow')}</small>
         <b>{t('auth:guest.h.demo.isLive')}</b>
         <span>{t('auth:guest.h.demo.votedIn')}</span>
-        <span className="gh-ds-faces"><Face who="maya" /><Face who="jon" /><Face who="ari" /><Face who="kai" /></span>
+        <span className="gh-ds-faces"><Face who="maya" /><Face who="jon" /><Face who="zoe" /><Face who="ari" /><Face who="kai" /></span>
       </div>
       <div className={`gh-ds-card gh-ds-talk gh-ds-fx${on(k, 2)}`}>
         <div className="gh-ds-talk-head"><HashIcon className="h-3.5 w-3.5" aria-hidden="true" /><b>{t('auth:guest.h.demo.navGeneral')}</b><small>{app}</small></div>
         {talk.map(([who, line, at]) => (
-          <span key={who} className={`gh-ds-msg gh-ds-fx${on(k, at)}`}><Face who={who} /><span><b>{t(NAMES[who])}</b>{t(line)}</span></span>
+          <span key={who} className={`gh-ds-msg gh-ds-fx${on(k, at)}`}><Face who={who} /><span><b>{t(NAMES[who] as Id)}</b>{t(line)}</span></span>
         ))}
         <span className="gh-ds-talk-box">{t('auth:guest.h.demo.messageGeneral')}</span>
       </div>
@@ -672,16 +723,20 @@ function GuestDemoCards() {
                   <>
                     <small className="gh-dc-kind">{t('auth:guest.h.demo.changeNo')}<em>{t('auth:guest.h.demo.votePill', { yes: 7 })}</em></small>
                     <b className="gh-dc-ask">{t('auth:guest.h.demo.changeTitle')}</b>
-                    <span className="gh-ds-thumb is-dark"><i /><i /></span>
+                    <span className="gh-ds-thumb"><i /><i><Confetti k={0.45} /></i></span>
                     <span className="gh-dc-band">
                       <span><b>{t('auth:guest.h.demo.yesOf', { yes: 7 })}</b><span className="gh-ds-bar"><span style={{ width: '70%' }} /></span></span>
-                      <span className="gh-ds-vote-btn">{t('auth:guest.h.demo.voteWord')}</span>
+                      <span className="gh-ds-choices is-on">
+                        <span className="gh-ds-choice is-yes">{t('auth:guest.h.demo.yes')}</span>
+                        <span className="gh-ds-choice is-no">{t('auth:guest.h.demo.no')}</span>
+                        <span className="gh-ds-skip">{t('auth:guest.h.demo.skip')}</span>
+                      </span>
                     </span>
                   </>
                 ) : (
                   <>
                     <b className="gh-dc-ask">{t('auth:guest.h.demo.appAsk')}</b>
-                    <span className="gh-dc-tiles"><span className="gh-bc-lime" /><span className="gh-bc-uv" /></span>
+                    <span className="gh-dc-tiles"><span className="gh-bc-lime" /><span className="gh-bc-uv is-on"><Confetti k={0.55} /></span></span>
                     <span className="gh-dc-toast"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.isLiveAll')}</span>
                   </>
                 )}
