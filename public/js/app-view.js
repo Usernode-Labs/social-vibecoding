@@ -1077,11 +1077,9 @@ const AppView = {
       // fetches trigger (each dismisses an open menu by design), bounded, and
       // ended by a human's first real gesture so a person following one of
       // these links does not get a menu put back under them.
-      // `?shot=plus-menu-settings` goes one step further (#4045): the menu,
-      // then its "Settings & rules" row, so the settings it now folds away
-      // are URL-reachable for the checks and the shots.
-      const plusMenuSettings = shot === 'plus-menu-settings';
-      if (shot === 'plus-menu' || plusMenuSettings) {
+      // The settings the menu's last row opens are a place with an address
+      // of their own (`?ws=settings`), so they need no tap here.
+      if (shot === 'plus-menu') {
         let tries = 0;
         const done = () => {
           clearInterval(tick);
@@ -1096,12 +1094,7 @@ const AppView = {
           const menu = document.getElementById('dev-plus-menu');
           // Already up: nothing to do this tick, but keep the window open so a
           // repaint that dismisses it gets it back.
-          if (menu && !menu.classList.contains('hidden')) {
-            if (plusMenuSettings && menu.getAttribute('data-plus-view') !== 'settings') {
-              menu.querySelector('[data-plus="settings"]')?.click();
-            }
-            return;
-          }
+          if (menu && !menu.classList.contains('hidden')) return;
           document.getElementById('dev-plus-btn')?.click();
         }, 300);
       }
@@ -4936,7 +4929,7 @@ const AppView = {
       AppView._saveFeedScroll(
         outgoingPage ? outgoingPage.getAttribute('data-ws-slug') : App.currentApp,
         outgoingScroll.scrollTop,
-        outgoingPage ? outgoingPage.getAttribute('data-ws-tab') : null,
+        outgoingPage ? (outgoingPage.getAttribute('data-ws-place') || outgoingPage.getAttribute('data-ws-tab')) : null,
       );
     }
 
@@ -10675,10 +10668,8 @@ const AppView = {
     if (runs.length) return runs.join(' · ');
     return (titleEl?.textContent || node.textContent).replace(/\s+/g, ' ').trim();
   },
-  // A Settings & rules sheet's rows, in DOM order, so a group heading arrives
-  // between the rows it heads. A method, not a closure of _wirePlusMenu,
-  // because the head's pencil (actions-row.tsx `direct`) presents the same
-  // panel as the same sheet without the ⋯ being on the page.
+  // A second sheet's rows ("Pin to…"), in DOM order, so a group heading
+  // arrives between the rows it heads.
   _plusSheetActions(nodes) {
     return nodes.map((node) => {
       if (!node.hasAttribute('data-plus')) {
@@ -10705,19 +10696,21 @@ const AppView = {
     const ac = new AbortController();
     AppView._plusMenuAbort = ac;
     const { signal } = ac;
-    // #4045: "Settings & rules" is one row that opens the project's
-    // settings on top of the menu (actions-row.tsx #dev-plus-settings). On
-    // desktop the dropdown turns to that panel (`data-plus-view`, app.css)
-    // and its back row turns it back; closing always returns it to the menu.
-    const settingsPanel = document.getElementById('dev-plus-settings');
-    const showSettings = (on) => {
-      if (on) menu.setAttribute?.('data-plus-view', 'settings');
+    // "Pin to…" is one row that opens the three pins under itself
+    // (actions-row.tsx #dev-plus-pins). On desktop the menu shows them in
+    // place (`data-plus-view`, app.css) and the row folds them again;
+    // closing always folds them.
+    const pinsPanel = document.getElementById('dev-plus-pins');
+    const pinsBtn = menu.querySelector('[data-plus="pin-to"]');
+    const showPins = (on) => {
+      if (on) menu.setAttribute?.('data-plus-view', 'pins');
       else menu.removeAttribute?.('data-plus-view');
+      pinsBtn?.setAttribute('aria-expanded', on ? 'true' : 'false');
     };
     const close = () => {
       menu.classList.add('hidden');
       btn.setAttribute('aria-expanded', 'false');
-      showSettings(false);
+      showPins(false);
     };
     // A sheet's rows, in DOM order, so a group heading arrives between the
     // rows it heads (see below).
@@ -10736,7 +10729,6 @@ const AppView = {
       // sheet action delegates to the hidden menu row's own click
       // handler, so both idioms share one wiring path.
       if (PlatformUI.isTouch()) {
-        AppView.refreshDevChatSecretsState();
         // Comment mode's picture takes about a third of a second to draw,
         // so draw it while the sheet is open; otherwise "Suggest an
         // improvement" looks dead until it is ready. The Homeroom menu
@@ -10753,10 +10745,10 @@ const AppView = {
         // actions around it, and tappable, so the dashes were the only thing
         // saying it was not a choice.
         //
-        // The settings panel's rows are not this sheet's: its "Settings &
-        // rules" row presents them as a sheet of their own (below).
+        // The pins are not this sheet's: "Pin to…" presents them as a sheet
+        // of their own (below).
         const nodes = Array.from(menu.querySelectorAll('button[data-plus], [data-plus-group]'))
-          .filter((node) => !(settingsPanel && settingsPanel.contains(node)));
+          .filter((node) => !(pinsPanel && pinsPanel.contains(node)));
         PlatformUI.actionSheet({
           actions: nodes.map((node) => {
             if (!node.hasAttribute('data-plus')) {
@@ -10794,13 +10786,10 @@ const AppView = {
         });
         return;
       }
-      // Every open starts on the menu itself, never on the settings panel.
-      showSettings(false);
+      // Every open starts with the pins folded.
+      showPins(false);
       const open = menu.classList.toggle('hidden') === false;
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      // Refresh the App secrets item's "N required missing" state only
-      // when the menu actually opens — no fetch on every card-list mount.
-      if (open) AppView.refreshDevChatSecretsState();
       // And get comment mode's picture ready while the menu is open, as the
       // Homeroom menu does, so "Suggest an improvement" opens it at once
       // rather than after the drawing.
@@ -10854,77 +10843,22 @@ const AppView = {
         App.openFeedbackModal({ fromDev: true, intent: 'issue' });
       }, { signal });
     }
-    const settingsBtn = menu.querySelector('[data-plus="settings"]');
-    settingsBtn?.addEventListener('click', (e) => {
+    pinsBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
       if (PlatformUI.isTouch()) {
-        // On touch the first sheet has gone by now: the settings come up as
-        // a sheet of their own, headed with the row's name.
-        // The owner, 7 Oct: a second sheet of the same kind, titled, whose
-        // last card is Back rather than Cancel. Back brings the menu back.
-        // S17: with its group labels, which sheetActions makes headings.
-        const rows = settingsPanel
-          ? Array.from(settingsPanel.querySelectorAll('button[data-plus], div[data-plus-group]')) : [];
+        // On touch the first sheet has gone by now: the pins come up as a
+        // sheet of the same kind, headed with the row's name, whose last
+        // card is Back rather than Cancel. Back brings the menu back.
+        const rows = pinsPanel ? Array.from(pinsPanel.querySelectorAll('button[data-plus]')) : [];
         Promise.resolve(PlatformUI.actionSheet({
-          title: PlatformI18n.t('changes:board.plusMenu.settingsTitle'), cancelLabel: PlatformI18n.t('core:common.back'), actions: sheetActions(rows),
+          title: rowLabel(pinsBtn.querySelector('[data-plus-title]'), pinsBtn), cancelLabel: PlatformI18n.t('core:common.back'), actions: sheetActions(rows),
         })).then((picked) => { if (!picked && btn.isConnected) btn.click(); });
         return;
       }
-      showSettings(true);
-      const first = settingsPanel && Array.from(settingsPanel.querySelectorAll('button[data-plus]'))
-        .find((el) => !el.disabled && el.getClientRects().length > 0);
-      if (first) first.focus({ preventScroll: true });
+      showPins(menu.getAttribute('data-plus-view') !== 'pins');
     }, { signal });
-    settingsPanel?.querySelector('[data-plus-back]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      showSettings(false);
-      if (settingsBtn) settingsBtn.focus({ preventScroll: true });
-    }, { signal });
-    const importPrBtn = menu.querySelector('[data-plus="import-pr"]');
-    if (importPrBtn) {
-      importPrBtn.addEventListener('click', () => {
-        close();
-        AppView.openImportPrModal();
-      }, { signal });
-    }
-    const appSettingsBtn = menu.querySelector('[data-plus="app-settings"]');
-    appSettingsBtn?.addEventListener('click', () => {
-      close();
-      window.UsernodeReact?.dialogs?.appSettings?.open({ slug: AppView.appData?.slug });
-    }, { signal });
-    // #4405: the project's custom domain (features/dialogs/app-domain.tsx).
-    const domainBtn = menu.querySelector('[data-plus="domain"]');
-    domainBtn?.addEventListener('click', () => {
-      close();
-      window.UsernodeReact?.dialogs?.appDomain?.open({ slug: AppView.appData?.slug });
-    }, { signal });
-    const membersBtn = menu.querySelector('[data-plus="members"]');
-    if (membersBtn) {
-      membersBtn.addEventListener('click', () => {
-        close();
-        AppView.openMembersModal();
-      }, { signal });
-    }
-    const illustrationBtn = menu.querySelector('[data-plus="featured-illustration"]');
-    if (illustrationBtn) illustrationBtn.addEventListener('click', close, { signal });
-    const renameBtn = menu.querySelector('[data-plus="rename"]');
-    if (renameBtn) {
-      renameBtn.addEventListener('click', () => {
-        close();
-        AppView.promptRename();
-      }, { signal });
-    }
-    const secretsBtn = menu.querySelector('[data-plus="secrets"]');
-    if (secretsBtn) {
-      secretsBtn.addEventListener('click', () => {
-        close();
-        if (window.Secrets) Secrets.openForCurrentApp();
-      }, { signal });
-    }
-    // "Who can see & change it" (the hub's ⋯, #4666) renders once the
-    // community read answers, which can be after this wiring ran, so there is
-    // no node to bind here: its own click closes the menu through this.
-    // What it does is React's (features/dialogs/who-decides.tsx).
+    // The other rows act for themselves (actions-row.tsx), and some render
+    // after this ran, so each closes the menu through this.
     AppView._closePlusMenu = close;
     const forkBtn = menu.querySelector('[data-plus="fork"]');
     if (forkBtn) {
@@ -13530,7 +13464,7 @@ const AppView = {
   // `discussion` and `posts` (26 Nov 2026, and the Discussion whole under
   // the hub) are accepted keys that _canonicalPlace draws as the Hub now
   // (6 Dec 2026): the hub's Discussion card shows the whole of it.
-  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot'],
+  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'settings', 'posts', 'bot'],
   // #4417: the page is navigated by its PLACES now — the three pages, then
   // its channels — and a topic's channel is a place too: `c:<handle>`
   // (frontend/src/features/dev-board/workshop/places.ts). It is remembered,
@@ -13571,6 +13505,8 @@ const AppView = {
   },
 
   WORKSHOP_TAB_KEY: 'devWorkshopTab',
+  // The project whose settings are up on its hub, until another place is.
+  _settingsUpFor: null,
   // `?ws=` resolved once and cached, mirroring `?group=` above — and for the
   // same reason: a declared check runs against an empty localStorage and
   // would otherwise always land on the default tab and assert nothing.
@@ -13622,12 +13558,14 @@ const AppView = {
   _workshopTab(slug) {
     const url = AppView._workshopTabParam();
     if (url) return url;
+    const at = slug || (typeof App !== 'undefined' && App && App.currentApp) || null;
+    if (at && AppView._settingsUpFor === at) return 'settings';
     try {
       const key = AppView._workshopTabStoreKey(slug);
       const stored = key ? window.localStorage.getItem(key) : null;
       // A remembered page (Needs you, All items) reopens as itself, with its
       // way back to the tab it hangs off above it.
-      if (AppView._isWorkshopPlace(stored) && stored !== 'plan') return AppView._canonicalPlace(stored);
+      if (AppView._isWorkshopPlace(stored) && stored !== 'plan' && stored !== 'settings') return AppView._canonicalPlace(stored);
       // A viewer who last left the Dev screen on the Board gets the tab those
       // columns live in: migrating the retired mode without carrying what it
       // MEANT would hand them a digest where they had chosen a worklist.
@@ -13990,7 +13928,10 @@ const AppView = {
 
   _setWorkshopTab(key, slug) {
     // The plan is gone once it is built, so the page reopens on the hub.
-    const next = AppView._isWorkshopPlace(key) && key !== 'plan' ? AppView._canonicalPlace(key) : 'status';
+    // Settings (16 Dec 2026) are held for this load only (_workshopTab): a
+    // project opened tomorrow opens on its hub, not on its settings.
+    const next = AppView._isWorkshopPlace(key) && key !== 'plan' && key !== 'settings' ? AppView._canonicalPlace(key) : 'status';
+    AppView._settingsUpFor = key === 'settings' ? (slug || (typeof App !== 'undefined' && App && App.currentApp) || null) : null;
     // An explicit tap retires the URL override, exactly as `_setViewMode`
     // does — otherwise `?ws=` would keep winning over every later press.
     AppView._workshopTabUrlOverride = null;

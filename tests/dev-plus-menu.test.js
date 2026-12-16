@@ -1,17 +1,9 @@
-// Frontend tests for issue #645: the Dev "+" menu absorbs the hamburger
-// drawer's "Members & visibility" entry, and the intermediate "App
-// settings" sub-page is dissolved into direct "App display name" /
-// "App secrets" items.
+// Frontend tests for the hub's ⋯ (the Dev "+" menu), issue #645 on.
 //
-// We load the real app-view.js / app.js into a vm context (so the tests
-// can't drift from shipped code), render the dev card list against stub
-// DOM elements, and assert on the produced header markup:
-//   - data-plus="members" renders exactly when the old drawer-row gate
-//     held (creator/admin, or collaborator of an invite-only app; never
-//     for the self-app).
-//   - data-plus="rename" / data-plus="secrets" render for every
-//     non-read-only viewer; the App settings nesting is gone (#645), and
-//     "Settings & rules" is one row that opens them on top (#4045).
+// 16 Dec 2026: the menu is one short list, and what a project is set to
+// (members, name, topics, secrets, ...) is on its hub's Settings
+// (workshop/hub-settings.tsx, tests/hub-settings.test.js). What stays here:
+//   - the members predicate, which renderDevView still evaluates.
 //   - Read-only viewers still get only the fork row ("Make your own"), when
 //     the server's can_copy says they may copy it (#7801).
 //   - Old #app/<slug>/dev/settings deep links normalize to the card list.
@@ -119,24 +111,6 @@ const FRAME_SRC = fs.readFileSync(
   'utf8'
 );
 
-// The `showsMembers ? … : null` block, so a test can assert on the members row
-// without matching text that happens to appear elsewhere in the file.
-function membersBlock() {
-  const start = FRAME_SRC.indexOf('{showsMembers ? (');
-  assert.ok(start !== -1, 'the members row is still gated on the showsMembers prop');
-  const end = FRAME_SRC.indexOf('data-plus="rename"', start);
-  assert.ok(end !== -1, 'the rename row still follows the members row');
-  return FRAME_SRC.slice(start, end);
-}
-
-// Which of the two label pairs a `selfHosted` branch renders.
-function selfHostedBranch(block) {
-  const start = block.indexOf('{selfHosted ? (');
-  assert.ok(start !== -1, 'the members row still branches on selfHosted');
-  const split = block.indexOf(') : (', start);
-  return { whenSelfHosted: block.slice(start, split), otherwise: block.slice(split) };
-}
-
 const BASE_APP = {
   slug: 'x',
   name: 'X',
@@ -150,62 +124,13 @@ const BASE_APP = {
 
 // ── the members item obeys the old drawer-row gate ───────────────────────
 
-test('the members item is gated on the predicate, and only on the predicate', () => {
-  const block = membersBlock();
-  assert.ok(block.includes('data-plus="members"'), 'members item lives inside the gate');
-  // The gate is the prop, not a re-derivation of the rule inside the component.
-  assert.ok(!block.includes('can_manage'), 'members row does not re-derive the manage rule');
-  assert.ok(!FRAME_SRC.includes('collab_visibility'), 'component does not re-derive visibility');
-  assert.ok(!FRAME_SRC.includes('approver_policy'), 'component does not re-derive the policy');
-  // …and renderDevView is what evaluates it and hands the answer over.
-  assert.match(
-    VIEW_SRC,
-    /showsMembers:\s*AppView\._plusMenuShowsMembers\(\)/,
-    'renderDevView passes the predicate result as the showsMembers prop'
-  );
+test('renderDevView evaluates the members predicate and hands the answer down', () => {
+  assert.match(VIEW_SRC, /showsMembers:\s*AppView\._plusMenuShowsMembers\(\)/);
+  assert.match(VIEW_SRC, /selfHosted:\s*!!AppView\.appData\?\.self_hosted/);
+  assert.ok(!FRAME_SRC.includes('collab_visibility'), 'the menu does not re-derive visibility');
 });
 
-test('the members item keeps both label pairs, branched on self_hosted', () => {
-  const { whenSelfHosted, otherwise } = selfHostedBranch(membersBlock());
-  // The labels are catalog entries: each branch wires its own pair of ids.
-  assert.ok(whenSelfHosted.includes("title={t('project:menu.approvals.title')}"), 'self-app label is Proposal approvals');
-  assert.equal(message('project:menu.approvals.title'), 'Proposal approvals');
-  assert.ok(
-    whenSelfHosted.includes("sub={t('project:menu.approvals.sub')}"),
-    'self-app sublabel unchanged'
-  );
-  assert.equal(message('project:menu.approvals.sub'), 'Who approves proposals and how many approvals are needed');
-  assert.ok(!whenSelfHosted.includes('project:menu.members.title'),
-    'self-app does not use the Members label');
-  assert.ok(otherwise.includes("title={t('project:menu.members.title')}"), 'other apps keep the Members label');
-  assert.equal(message('project:menu.members.title'), 'Members & approvals');
-  assert.ok(otherwise.includes("sub={t('project:menu.members.sub')}"),
-    'other apps describe the remaining member and approval controls');
-  assert.equal(message('project:menu.members.sub'), 'Manage members, admins and proposal approvals');
-  // The prop feeding that branch is appData.self_hosted, read in the module.
-  assert.match(
-    VIEW_SRC,
-    /selfHosted:\s*!!AppView\.appData\?\.self_hosted/,
-    'renderDevView passes appData.self_hosted as the selfHosted prop'
-  );
-});
 
-test('rename and secrets are ungated — they render for every writeable viewer', () => {
-  // Both sit in the `readOnly ? null : (…)` block alongside members, and
-  // neither is wrapped in a further condition. The rename row's only
-  // conditional is its top border, which depends on whether members rendered
-  // above it.
-  const start = FRAME_SRC.indexOf('data-plus="rename"');
-  const end = FRAME_SRC.indexOf('data-plus="fork"');
-  assert.ok(start !== -1 && end !== -1 && start < end, 'rename precedes fork');
-  const tail = FRAME_SRC.slice(start, end);
-  assert.ok(tail.includes('data-plus="secrets"'), 'secrets renders between rename and fork');
-  // Phone review S17: rename opens the Look group, under its own label, so
-  // it draws no divider of its own whatever the members gate says.
-  assert.doesNotMatch(tail.slice(0, 300), /dividerCls/, 'rename has no conditional at all');
-  assert.ok(FRAME_SRC.lastIndexOf('data-plus-group="look"', start) > FRAME_SRC.lastIndexOf('data-plus="topics"', start),
-    'the Look label heads it');
-});
 
 test('_plusMenuShowsMembers mirrors the old drawer-row predicate', () => {
   const AppView = makeViewHarness();
@@ -228,34 +153,6 @@ test('_plusMenuShowsMembers mirrors the old drawer-row predicate', () => {
 
 // ── the App settings nesting is gone; rename/secrets are direct items ────
 
-test('"+" menu has rename and secrets items in its Settings & rules panel, no App settings entry', () => {
-  // #645 took the App settings nesting out. #4045 (the owner, 7 Oct) folds
-  // the settings behind ONE "Settings & rules" row that opens them on top of
-  // the menu; the rows themselves are still the menu's own.
-  assert.match(FRAME_SRC, /<PlusRow\s+data-plus="settings"\s+group="settings"[\s\S]{0,120}title=\{t\('project:menu\.settings\.title'\)\}/);
-  assert.equal(message('project:menu.settings.title'), 'Settings & rules');
-  assert.ok(FRAME_SRC.indexOf('id="dev-plus-settings"') < FRAME_SRC.indexOf('data-plus="rename"')
-    && FRAME_SRC.indexOf('data-plus="secrets"') < FRAME_SRC.indexOf('data-plus="suggest-back"'),
-    'rename and secrets are inside the settings panel, and Suggest to <original> and Make your own end it (the owner, 7 Oct)');
-  assert.ok(FRAME_SRC.includes('data-plus="rename"'), 'rename item present');
-  assert.match(FRAME_SRC, /data-plus="rename"[\s\S]{0,160}title=\{t\('project:menu\.rename\.title'\)\}/, 'rename label present');
-  // Phone review S17: one name for the thing, the project.
-  assert.equal(message('project:menu.rename.title'), 'Project name');
-  assert.ok(FRAME_SRC.includes('data-plus="secrets"'), 'secrets item present');
-  assert.ok(FRAME_SRC.includes('id="dc-secrets-state"'),
-    'secrets item carries the missing-required state slot for refreshDevChatSecretsState');
-  // Fork stays last in the menu.
-  assert.ok(FRAME_SRC.indexOf('data-plus="secrets"') < FRAME_SRC.indexOf('data-plus="fork"'),
-    'fork renders after secrets');
-  // The slot is an EMPTY leaf: refreshDevChatSecretsState writes its
-  // textContent, so React must not render a text child there or a re-render
-  // would clobber it.
-  assert.match(
-    FRAME_SRC,
-    /id="dc-secrets-state"[\s\S]{0,140}?><\/span>/,
-    'the secrets-state slot renders empty for the module to fill'
-  );
-});
 
 test('read-only viewers get only Fork in the "+" menu, when they may copy', () => {
   // Everything except Fork sits inside `readOnly ? null : (…)`, and Fork
@@ -266,7 +163,7 @@ test('read-only viewers get only Fork in the "+" menu, when they may copy', () =
     'the writeable block is gated on readOnly and closes before the fork row'
   );
   const gated = FRAME_SRC.slice(start, end);
-  for (const item of ['issue', 'import-pr', 'members', 'rename', 'secrets']) {
+  for (const item of ['issue', 'share', 'pin-to']) {
     assert.ok(gated.includes(`data-plus="${item}"`), `${item} item is inside the readOnly gate`);
   }
   assert.ok(!gated.includes('data-plus="fork"'), 'fork is NOT inside the readOnly gate');
@@ -353,8 +250,7 @@ test('the ?shot=plus-menu hook waits for a button that now arrives late', () => 
   // found". That is how this reached a gate rather than a test.
   const src = fs.readFileSync(
     path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
-  // #4045: `?shot=plus-menu-settings` shares the hook, and opens the settings too.
-  const i = src.indexOf("if (shot === 'plus-menu' || plusMenuSettings)");
+  const i = src.indexOf("if (shot === 'plus-menu')");
   assert.ok(i > 0, 'the hook exists');
   const block = src.slice(i, src.indexOf("if (shot === 'card-menu')", i));
   assert.match(block, /setInterval\(/, 'it retries rather than firing once');
@@ -378,13 +274,12 @@ test('"+" menu: no row is drawn as the current choice (phone review #129), and L
   // now; a row can still be (`lit`), and the sheet still carries it.
   assert.doesNotMatch(FRAME_SRC, /<PlusRow\s+data-plus="issue"\s+lit\s/);
   assert.equal((FRAME_SRC.match(/^\s+lit$/gm) || []).length, 0, 'no row is lit');
-  // #115: Leave, last in Settings & rules, is destructive in both idioms.
+  // #115: Leave, last in the menu, is destructive in both idioms.
   assert.match(FRAME_SRC, /data-plus="leave"[\s\S]{0,400}\n\s+destructive\n/);
   assert.match(FRAME_SRC, /data-plus-destructive=\{destructive \? '' : undefined\}/);
   assert.match(VIEW_SRC, /destructive: node\.hasAttribute\('data-plus-destructive'\),/);
-  const panel = FRAME_SRC.slice(FRAME_SRC.indexOf('id="dev-plus-settings"'));
-  const rows = [...panel.matchAll(/data-plus="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.equal(rows.filter((r) => r !== 'fork').at(-1), 'leave', 'Leave is the last row of the settings');
+  const rows = [...FRAME_SRC.matchAll(/data-plus="([a-z-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(rows.slice(-2), ['settings', 'leave'], 'Leave is the last row, after Settings');
   assert.match(FRAME_SRC, /const PLUS_ROW_LIT_CLS =[\s\S]*?bg-violet-50 hover:bg-violet-100 dark:bg-violet-900\/30/);
   assert.match(FRAME_SRC, /const PLUS_TITLE_LIT_CLS = 'block text-sm font-bold /);
   assert.match(FRAME_SRC, /data-plus-lit=\{lit \? '' : undefined\}/);
@@ -395,25 +290,4 @@ test('"+" menu: no row is drawn as the current choice (phone review #129), and L
   assert.match(kit, /\(action\.highlighted \? ' un-highlighted' : ''\)/);
   const kitCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'usernode-native', 'v1', 'native.css'), 'utf8');
   assert.match(kitCss, /\.un-action-btn\.un-highlighted \{\s*font-weight: 700;\s*background: color-mix\(in srgb, var\(--un-accent\) 12%, transparent\);/);
-});
-
-// ── #4417: Topics, in Settings & rules ────────────────────────────────
-
-test('Settings & rules has a Topics row that opens the Topics dialog', () => {
-  const settings = FRAME_SRC.indexOf('id="dev-plus-settings"');
-  const at = FRAME_SRC.indexOf('data-plus="topics"');
-  assert.ok(settings > -1 && at > settings, 'the row is inside the Settings & rules panel');
-  // Phone review S17: in People and rules, after the members row, before the Look group.
-  assert.ok(at > FRAME_SRC.indexOf('data-plus-group="people"') && at < FRAME_SRC.indexOf('data-plus-group="look"'),
-    'in the People and rules group');
-  const row = FRAME_SRC.slice(at, FRAME_SRC.indexOf('/>', FRAME_SRC.indexOf('onClick', at)));
-  assert.match(row, /title=\{t\('project:menu\.topics\.title'\)\}/);
-  assert.equal(message('project:menu.topics.title'), 'Topics');
-  // Its own onClick, so it works however the menu was wired (a row the menu
-  // wired before it rendered would otherwise be dead), and it closes the menu
-  // before the dialog goes up.
-  assert.match(row, /callAppView\('_closePlusMenu'\);\s*window\.UsernodeReact\?\.dialogs\?\.topics\?\.open\(\{ slug: window\.AppView\?\.appData\?\.slug \}\)/);
-  const dialog = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dialogs', 'topics.tsx'), 'utf8');
-  assert.match(dialog, /useDialog<\{ slug\?: string \}>\('topics'/, 'the dialog answers to that name');
-  assert.match(dialog, /fetch\(`\/api\/apps\/\$\{encodeURIComponent\(slug\)\}\/topics-pr`/, 'and each change it makes is a topics PR');
 });

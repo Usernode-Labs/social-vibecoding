@@ -1016,7 +1016,7 @@ export function AiLists({
           (../dev-board/list/list-pane.tsx). Its title line is the project
           picker where the Workshop names its project; under it New chat
           across the pane, the search, and Filters (with this project's
-          Settings & rules where one is picked), in the Workshop's order.
+          Settings where one is picked), in the Workshop's order.
           Under 768px the title line is not drawn and the picker is a pill
           on the controls' line, as the Workshop's switch is. */}
       <ListPane
@@ -1030,10 +1030,10 @@ export function AiLists({
               {search}
               <FiltersButton kind={historyKind} onKind={pickKind} who={assignee} onWho={setAssignee} />
             </div>
-            {/* 1 Dec 2026: with one project picked, its Settings & rules at
-                once (../dev-board/settings-pencil.tsx). 15 Dec 2026: this is
+            {/* 1 Dec 2026: with one project picked, the way to its
+                settings (../dev-board/settings-pencil.tsx). 15 Dec 2026: this is
                 now the pencil's only home (request 7809). */}
-            {onlyPicked ? <SettingsPencil slug={onlyPicked.slug} name={onlyPicked.name || onlyPicked.slug} showName cog /> : null}
+            {onlyPicked ? <SettingsPencil slug={onlyPicked.slug} name={onlyPicked.name || onlyPicked.slug} /> : null}
           </>
         )}
       >

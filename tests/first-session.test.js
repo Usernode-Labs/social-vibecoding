@@ -1203,8 +1203,8 @@ test('onboarding run two: the hub draws once, holding its skeleton while its com
   assert.match(workshop, /return <div ref=\{hostRef\}><CardSkeleton n=\{4\} label=\{t\('project:page\.loading'\)\} \/><\/div>;/);
   // Polish board #3: the hub holds its OWN shape, under the page's bar, and
   // draws its cards only once the record and the board are in.
-  assert.match(workshop, /\{tab === 'status' && pending \? <HubSkeleton others=\{hubSkeletonOthers\(slug\)\} \/> : null\}/);
-  assert.match(workshop, /\{tab === 'status' \? \(pending \? null : \(/);
+  assert.match(workshop, /\{hubUp && pending \? <HubSkeleton others=\{hubSkeletonOthers\(slug\)\} \/> : null\}/);
+  assert.match(workshop, /\{hubUp \? \(pending \? null : \(/);
 });
 
 test('#4900: what a waiting step waits for: a tile a tap opens, and an app past its loading screens', () => {

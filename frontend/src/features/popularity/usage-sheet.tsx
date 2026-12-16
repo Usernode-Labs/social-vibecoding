@@ -1,6 +1,6 @@
 /**
  * USAGE (#5624): how much a project's app was used over the last 7 or 30
- * days, for its members. The small sheet a project's Settings & rules opens
+ * days, for its members. The small sheet a project's Settings opens
  * (../dev-board/actions-row.tsx DevPlusMenu, the `data-plus="usage"` row).
  *
  * Read only, and made from what hearts and plays already keep

@@ -3426,12 +3426,12 @@ function replanNote(replan) {
 
 /**
  * #4666: how a project's changes are approved, and who can see it, are set
- * in its Who can see & change it sheet by whoever may manage it, as one
+ * in its Settings (Access and approvals) by whoever may manage it, as one
  * proposal; a request to change them is never built (Homeroom Maps #30 was
  * read five times to "the group decides"). `who` says who can, by name.
  */
 function rulesLine(who) {
-  return `- A request to change how this project's changes are approved (who says yes, how many yeses) or who can see it is not code: ${who} change it on the project's page, under ⋯, Settings & rules, Who can see & change it, as one proposal for the group. It is \`person\`, and \`reason\` says where and who.`;
+  return `- A request to change how this project's changes are approved (who says yes, how many yeses) or who can see it is not code: ${who} change it on the project's page, under ⋯, Settings, Access and approvals, as one proposal for the group. It is \`person\`, and \`reason\` says where and who.`;
 }
 
 /** "a", "a and b", "a, b and c". */

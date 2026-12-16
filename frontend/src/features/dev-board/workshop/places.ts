@@ -29,7 +29,7 @@ import { t as translate } from '../../../lib/i18n/runtime';
 import type { PlaceChannel, PlacesPayload } from './community-card';
 
 /** Every key the page can be on, places and the pages under them. */
-export type PlaceKey = 'status' | 'discussion' | 'workshop' | 'needs' | 'all' | 'plan' | 'charter' | 'posts' | 'bot' | `c:${string}`;
+export type PlaceKey = 'status' | 'discussion' | 'workshop' | 'needs' | 'all' | 'plan' | 'charter' | 'settings' | 'posts' | 'bot' | `c:${string}`;
 
 /**
  * The three pages at the head of the list, in order. `label` is a message id
@@ -45,7 +45,9 @@ export const PAGE_PLACES: ReadonlyArray<{ key: 'status' | 'needs' | 'workshop'; 
 // `discussion` (#general) and `posts`, its first address, are still accepted
 // so an old link parses; both are drawn as the Hub (litPlace), where the
 // Discussion card is.
-const PAGE_KEYS = new Set(['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot']);
+// `settings` (16 Dec 2026): the project's settings, drawn on the Hub itself in
+// place of its cards (./hub-settings.tsx); Hub stays lit.
+const PAGE_KEYS = new Set(['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'settings', 'posts', 'bot']);
 /** A topic channel's handle, as dapp.json allows it (a letter first). */
 const HANDLE_RE = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -95,7 +97,7 @@ export function isChannelPlace(key: string | null | undefined): boolean {
  */
 export function litPlace(key: PlaceKey): PlaceKey {
   if (key === 'all' || key === 'bot') return 'workshop';
-  if (key === 'plan' || key === 'charter' || key === 'discussion' || key === 'posts') return 'status';
+  if (key === 'plan' || key === 'charter' || key === 'settings' || key === 'discussion' || key === 'posts') return 'status';
   return key;
 }
 
@@ -134,7 +136,7 @@ export function mergedInto(places: PlacesPayload | null | undefined, topic: Plac
 
 /** What a place is called on its own bar: the page's name, or the channel's handle. */
 export function placeName(key: PlaceKey): string {
-  if (key === 'status' || key === 'plan' || key === 'charter' || key === 'posts' || key === 'discussion') return translate('project:places.bar.hub');
+  if (key === 'status' || key === 'plan' || key === 'charter' || key === 'settings' || key === 'posts' || key === 'discussion') return translate('project:places.bar.hub');
   if (key === 'needs') return translate('project:places.bar.needsYou');
   if (key === 'workshop' || key === 'all' || key === 'bot') return translate('project:places.bar.workshop');
   return placeHandle(key) || 'general';

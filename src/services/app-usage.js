@@ -1,7 +1,7 @@
 'use strict';
 
 // A project's usage (#5624): how much its app was used over the last 7 or
-// 30 days, for the Usage sheet its members open from Settings & rules
+// 30 days, for the Usage sheet its members open from the project's Settings
 // (frontend/src/features/popularity/usage-sheet.tsx).
 //
 // Every figure is read from what hearts and plays already keep

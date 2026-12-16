@@ -35,7 +35,7 @@ const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 const MIGRATE_SRC = read('src/db/migrate.js');
 const VISUALS_SRC = read('src/services/visuals.js');
 const APPS_ROUTE_SRC = read('src/routes/apps.js');
-const ACTIONS_ROW_SRC = read('frontend/src/features/dev-board/actions-row.tsx');
+const SETTINGS_SRC = read('frontend/src/features/dev-board/workshop/hub-settings.tsx');
 const DAPP = JSON.parse(read('dapp.json'));
 
 const SEED = 'seedStagingCustomDomains';
@@ -63,11 +63,12 @@ test('a view-only admin does not manage an app it is not an app admin of', () =>
     /can_manage: canAdminWrite \|\| \(user\?\.id != null && app\.created_by === user\.id\) \|\| isAppAdmin,/);
 });
 
-test('the Custom domain row is drawn only for whoever manages the project', () => {
-  const at = ACTIONS_ROW_SRC.indexOf('data-plus="domain"');
-  assert.ok(at > 0, 'the ⋯ menu has a Custom domain row');
-  const gate = ACTIONS_ROW_SRC.slice(ACTIONS_ROW_SRC.lastIndexOf('{typeof window', at), at);
-  assert.match(gate, /appData\?\.can_manage && !selfHosted/);
+test('the Web address row of the hub\'s Settings is drawn only for whoever manages the project', () => {
+  const at = SETTINGS_SRC.indexOf('row="domain"');
+  assert.ok(at > 0, 'the Settings have the row');
+  assert.match(SETTINGS_SRC.slice(at - 80, at), /\{canManage \? \(/);
+  assert.match(SETTINGS_SRC, /const canManage = !!app\?\.can_manage && !selfHosted;/);
+  assert.match(SETTINGS_SRC.slice(at, at + 400), /dialogs\?\.appDomain\?\.open\(\{ slug \}\)/);
 });
 
 test(`${SEED} makes the checks identity an app admin of ${FIXTURE_SLUG}`, () => {
@@ -92,7 +93,7 @@ test(`${SEED} runs after the seed that creates ${CHECKS_IDENTITY}`, () => {
 });
 
 test('the declared Custom domain check still asserts the row on the fixture', () => {
-  const check = DAPP.tests.find((t) => t.expectSelector === "#dev-plus-menu [data-plus='domain']");
+  const check = DAPP.tests.find((t) => t.expectSelector === '#dev-workshop [data-ws-hub-settings] [data-ws-setting="domain"]');
   assert.ok(check, 'the check is declared');
-  assert.ok(check.path.includes(`#app/${FIXTURE_SLUG}/dev`), 'it opens the fixture project');
+  assert.ok(check.path.includes(`#app/${FIXTURE_SLUG}/workshop`), 'it opens the fixture project');
 });

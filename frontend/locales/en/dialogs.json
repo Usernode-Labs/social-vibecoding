@@ -2773,7 +2773,7 @@
   },
   "topics.title": {
     "text": "Topics",
-    "description": "Title of the Topics dialog, opened from a project's Settings & rules. A topic is one of the lasting conversations a project is organised by: a channel and a category of requests at once."
+    "description": "Title of the Topics dialog, opened from a project's Settings. A topic is one of the lasting conversations a project is organised by: a channel and a category of requests at once."
   },
   "topics.intro": {
     "text": "Each change is a proposal the group votes on. It applies once voted in.",

@@ -768,7 +768,7 @@ test('the route: same-origin only, membership-gated, 201 with the proposal', asy
 
 // ── 5. The dialog and the ⋯ row ───────────────────────────────────────
 
-test('the ⋯ offers "Suggest to <original>" to the version\'s owner only', () => {
+test('the hub\'s Settings offer "Suggest to <original>" to the version\'s owner only', () => {
   const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
   const { suggestBackTarget, changeLines, versionOfApp, pickableChanges } = loadTsx('frontend/src/features/dev-board/suggest-back-dialog.tsx');
   const resolved = { ...COPY, forked_from: { appId: 3, slug: 'book-club', name: 'Book Club', linkable: true } };
@@ -793,20 +793,21 @@ test('the ⋯ offers "Suggest to <original>" to the version\'s owner only', () =
   assert.deepEqual(changeLines({ commits: [], commitCount: 0, fileCount: 1 }), ['1 file changed']);
   assert.deepEqual(changeLines({ commits: [], commitCount: 0, fileCount: 4 }), ['4 files changed']);
 
-  const { DevPlusMenu } = loadTsx('frontend/src/features/dev-board/actions-row.tsx');
-  const props = { selfHosted: false, readOnly: false, canCollaborate: true, showsMembers: true, illustrationApp: resolved };
+  // The hub's Settings, General (16 Dec 2026; the ⋯ before).
+  const { HubSettings } = loadTsx('frontend/src/features/dev-board/workshop/hub-settings.tsx');
+  const props = { slug: resolved.slug, name: 'Copy', app: resolved, data: null, selfHosted: false, showsMembers: true, canManageIllustration: false, onClose() {} };
   const saved = globalThis.window;
   try {
     globalThis.window = { App: { user: { id: 5 } } };
-    const html = renderToHtml(createElement(DevPlusMenu, props));
-    assert.match(html, /data-plus="suggest-back"/);
+    const html = renderToHtml(createElement(HubSettings, props));
+    assert.match(html, /data-ws-setting="suggest-back"/);
     assert.match(html, />Suggest to Book Club</);
     assert.match(html, />Pick which of your changes to send</);
-    assert.match(html, /data-plus="updates"/, 'and Updates from <original>');
+    assert.match(html, /data-ws-setting="updates"/, 'and Updates from <original>');
     assert.match(html, />Updates from Book Club</);
     assert.match(html, />Doesn’t get its updates</);
     globalThis.window = { App: { user: { id: 6 } } };
-    assert.doesNotMatch(renderToHtml(createElement(DevPlusMenu, props)), /suggest-back/);
+    assert.doesNotMatch(renderToHtml(createElement(HubSettings, props)), /suggest-back/);
   } finally {
     if (saved === undefined) delete globalThis.window;
     else globalThis.window = saved;

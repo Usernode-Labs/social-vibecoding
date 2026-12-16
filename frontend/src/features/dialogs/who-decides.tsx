@@ -3,7 +3,7 @@
  *
  * One sheet for the two things that decide a project: who can see it, and how
  * its changes are approved. It replaces the approval controls of Members &
- * approvals, App settings' Access and the Settings & rules sheet's "Make it
+ * approvals, App settings' Access and the Settings' "Make it
  * public" / "Make it private", and whatever is changed here goes up as ONE
  * proposal (POST /api/apps/:slug/who-decides-pr):
  *
@@ -26,7 +26,7 @@
  * Ships hidden and EMPTY but for its root and card, like #topics-modal:
  * everything is drawn from the community record once it is open, so the
  * prerender and the first client render agree. Opened from the Workshop's
- * rule line (Rules), the Settings & rules sheet, App settings and Members, by
+ * rule line (Rules), the hub's Settings (rules of its own), App settings and Members, by
  * name: `window.UsernodeReact.dialogs.whoDecides.open({ slug, screen })`.
  */
 
@@ -270,6 +270,12 @@ export function WhoDecidesDialog() {
     setDraft({ preset: null, groups: from.groups.map((g) => ({ ...g, people: [...g.people] })), rules: from.rules.map((r) => ({ ...r })) });
     setScreen('own');
   }
+
+  // OPENED ON "Make your own" (the hub's settings, its row of that name): the
+  // draft starts from the rule in force once the project has been read.
+  useEffect(() => {
+    if (dialog.isOpen && screen === 'own' && !draft && community) startOwn();
+  }, [dialog.isOpen, screen, !!draft, !!community]);
 
   function useDraft() {
     if (!draft || valueProblem(draft)) return;

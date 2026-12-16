@@ -1,7 +1,5 @@
-// #687 — frontend tests for the "Import Feature from a PR" "+" menu entry:
-// the item renders only when can_collaborate && !readOnly, and the prop that
-// gates it is fed from appData.can_collaborate by the module that still
-// evaluates it. Loads the real public/js/app-view.js into a vm context (so
+// #687 — frontend tests for the way in to importing a pull request: a start
+// of the Workshop's New chat, offered to whoever may build the open project. Loads the real public/js/app-view.js into a vm context (so
 // the tests can't drift from shipped code) for that derivation, and asserts
 // the markup against the component source.
 //
@@ -16,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { message } = require('./lib/platform-i18n');
+const { loadTsx } = require('./lib/render-tsx');
 
 const VIEW_SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app-view.js'),
@@ -110,57 +109,31 @@ const FRAME_SRC = fs.readFileSync(
   'utf8'
 );
 
-test('import-pr item renders for a collaborator', () => {
-  const start = FRAME_SRC.indexOf('{canCollaborate ? (');
-  assert.ok(start !== -1, 'the import-pr row is gated on the canCollaborate prop');
-  const end = FRAME_SRC.indexOf(') : null}', start);
-  const gated = FRAME_SRC.slice(start, end);
-  assert.ok(gated.includes('data-plus="import-pr"'), 'import-pr item present');
-  assert.ok(gated.includes("title={t('project:menu.importPr.title')}"), 'label present');
-  assert.equal(message('project:menu.importPr.title'), 'Import a feature from a PR');
-  // The group heading is NOT the row's to hide. #1490 gated heading and row
-  // together, because import was the group's only action once New change
-  // started in Improve; #1900 put File an issue back beside it, ungated, so
-  // the group stays populated for every writeable viewer and only the import
-  // row is conditional.
-  assert.ok(!gated.includes('<PlusMenuHeading'), 'the heading is outside the row gate');
-  assert.ok(FRAME_SRC.indexOf('label="Add to the board"') < start,
-    'the group heading renders above the gate');
-  assert.ok(FRAME_SRC.indexOf('data-plus="issue"') < start,
-    'File an issue leads the group, outside the gate');
-  assert.ok(FRAME_SRC.indexOf('data-plus="import-pr"') < FRAME_SRC.indexOf('data-plus="settings"'),
-    'import-pr renders before the settings group');
-  // …and the prop is fed from appData.can_collaborate, read in the module.
-  assert.match(
-    VIEW_SRC,
-    /canCollaborate:\s*!!AppView\.appData\?\.can_collaborate/,
-    'renderDevView passes appData.can_collaborate as the canCollaborate prop'
-  );
+test('Import a PR is a start of the Workshop\'s New chat, for whoever may build the open project', () => {
+  // 16 Dec 2026: it was a row of the hub's ⋯.
+  assert.doesNotMatch(FRAME_SRC, /import-pr/);
+  const { canImportPr } = loadTsx('frontend/src/features/messages/new-thread.tsx');
+  const saved = globalThis.window;
+  try {
+    globalThis.window = { AppView: { appData: { slug: 'x', can_collaborate: true } } };
+    assert.equal(canImportPr('x'), true);
+    assert.equal(canImportPr('y'), false, 'the dialog reads the open project, so no other');
+    assert.equal(canImportPr(null), false);
+    globalThis.window = { AppView: { appData: { slug: 'x', can_collaborate: false } } };
+    assert.equal(canImportPr('x'), false);
+  } finally {
+    if (saved === undefined) delete globalThis.window; else globalThis.window = saved;
+  }
+  const src = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/messages/new-thread.tsx'), 'utf8');
+  assert.match(src, /\{canImportPr\(project\) \? \([\s\S]{0,400}?data-bot-new-thread-import-pr=""[\s\S]{0,300}?AppView\?\.openImportPrModal\?\.\(\)/);
+  assert.equal(message('messages:newThread.workshop.starts.importPr'), 'Import a PR');
 });
 
-test('import-pr item hidden for a non-collaborator', () => {
-  // The row exists ONLY inside the canCollaborate branch — nowhere else in the
-  // component — so a falsey prop is the whole gate.
-  const hits = FRAME_SRC.split('data-plus="import-pr"').length - 1;
-  assert.equal(hits, 1, 'exactly one import-pr row, inside the gate');
-});
 
-test('import-pr item hidden in read-only mode (can_collaborate === false)', async () => {
-  // AppView.readOnly is derived: !!appData && can_collaborate === false. The
-  // import-pr item sits inside the !readOnly block AND is gated on
-  // can_collaborate, so a read-only viewer never sees it — only Fork. The
-  // derivation is still the module's, so it is still checked there.
+test('a viewer who may not collaborate is read-only', () => {
   const { AppView } = makeRenderHarness();
   AppView.appData = { ...BASE_APP, can_collaborate: false };
   assert.equal(AppView.readOnly, true, 'viewer is read-only');
-
-  const roStart = FRAME_SRC.indexOf('{readOnly ? null : (');
-  const roEnd = FRAME_SRC.indexOf('{selfHosted ? null : (', roStart);
-  assert.ok(roStart !== -1 && roEnd !== -1, 'the writeable block is gated on readOnly');
-  const gated = FRAME_SRC.slice(roStart, roEnd);
-  assert.ok(gated.includes('data-plus="import-pr"'), 'read-only hides import-pr');
-  assert.ok(FRAME_SRC.slice(roEnd).includes('data-plus="fork"'),
-    'read-only viewer still gets Fork');
 });
 
 // ── the dialog itself ────────────────────────────────────────────────────

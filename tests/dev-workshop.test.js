@@ -1172,16 +1172,15 @@ test('#2573: the button is offered on the gate the Improve panel offers New chan
 
 // The entry point is BORROWED, not rebuilt: two copies of "navigate to the
 // app, then create a proposal" is the duplication this reuses away.
-test('#2573: the banner presses the same Start a new change the hub\'s ⋯ does', () => {
+test('#2573: the banner\'s Start a new change opens New chat, and the hub\'s ⋯ holds no second one', () => {
   assert.match(WORKSHOP, /import \{ Improve \} from '\.\.\/\.\.\/improve\/improve-controller\.js'/);
   assert.match(WORKSHOP, /onClick=\{\(\) => Improve\.startSession\(\)\}/);
   // The other one was the Improve panel's row, then the mark menu's button;
   // the menu's left with its Agent chats section (#4729), and the hub's ⋯
   // keeps the method. Same method, which is the whole point of asserting
   // both: two controls saying "start a new change" have to mean it.
-  assert.match(read('frontend/src/features/dev-board/actions-row.tsx'),
-    /data-plus="new-change"[\s\S]{0,300}Improve\.startSession\(\)/,
-    'which is the method the hub\'s row calls');
+  // 16 Dec 2026: starting a change is New chat's, in the Workshop.
+  assert.doesNotMatch(read('frontend/src/features/dev-board/actions-row.tsx'), /data-plus="new-change"/);
   assert.doesNotMatch(SHEET_TSX, /improve-row-new-session/, 'the menu no longer carries one');
 });
 
@@ -2738,7 +2737,7 @@ test('an empty board still gets the All items pane, and the note names the ⋯ a
   assert.doesNotMatch(status, /Press <span[^>]*>⋯<\/span> on the hub/, 'so on the hub it does not say where');
 });
 
-test('bug g: the empty-board note says what the ⋯ holds, and sends "make one yourself" to its Build it now', () => {
+test('bug g: the empty-board note says what the ⋯ holds, and sends "make one yourself" to New chat', () => {
   // The second half: "Press + to propose a change or file an issue". The "+"
   // has had no propose row since New change moved to Improve (#1490) and
   // then to the Homeroom menu's New change button — an owner decision
@@ -2748,9 +2747,8 @@ test('bug g: the empty-board note says what the ⋯ holds, and sends "make one y
   // somebody who has had an agent session (first-session run-through, 5 Oct
   // 2026): the ⋯ has it for every writer the note is shown to.
   const ROW = read('frontend/src/features/dev-board/actions-row.tsx');
-  assert.match(ROW, /\{readOnly \? null : \([\s\S]*?data-plus="new-change"[\s\S]*?title=\{t\('project:menu\.build\.title'\)\}/,
-    'the ⋯ carries Build it now for every writer');
-  assert.equal(require('./lib/platform-i18n').message('project:menu.build.title'), 'Build it now');
+  // 16 Dec 2026: and then to New chat, in the Workshop, with Import a PR.
+  assert.doesNotMatch(ROW, /data-plus="(new-change|import-pr)"/);
   const empty = (over) => {
     const AppView = makeAppView();
     seed(AppView);
@@ -2762,18 +2760,17 @@ test('bug g: the empty-board note says what the ⋯ holds, and sends "make one y
     return AppView;
   };
   const NOTE = (tail) => new RegExp(`data-ws-empty=""[^>]*>Nothing on the board yet\\. Press <span[^>]*>⋯<\\/span>${tail}<\\/div>`);
-  // The ⋯'s own row, named in the same sentence as the ⋯.
-  const START = '; to make one yourself, use Build it now there\\.';
+  const START = (where, pr = '') => `; to make one yourself${pr}, use New chat ${where}\\.`;
 
   // ALL ITEMS, where no banner offers New change: the whole sentence, and
   // where the ⋯ is, since it is the hub's.
   const fresh = empty();
   const all = workshopHtml(fresh, 'all');
   assert.doesNotMatch(all, /propose a change/, 'no promise of a propose row the "+" does not have');
-  assert.match(all, NOTE(` on the hub to suggest an improvement${START}`), "a writer's note: the ⋯ suggests an improvement");
+  assert.match(all, NOTE(` on the hub to suggest an improvement${START('here')}`), "a writer's note: the ⋯ suggests an improvement");
   withDevActions({ canCollaborate: true }, () => {
-    assert.match(workshopHtml(fresh, 'all'), NOTE(` on the hub to suggest an improvement or import a PR${START}`),
-      "a collaborator's ⋯ also imports a PR, so the note says so");
+    assert.match(workshopHtml(fresh, 'all'), NOTE(` on the hub to suggest an improvement${START('here', ' or import a PR')}`),
+      "a collaborator's New chat also imports a PR, so the note says so");
   });
 
   // THE HUB of an app nobody has started: #2573's banner leads it with its
@@ -2788,7 +2785,7 @@ test('bug g: the empty-board note says what the ⋯ holds, and sends "make one y
   const finished = empty({ _mergedTotal: 3 });
   const bare = workshopHtml(finished, 'status');
   assert.ok(!bare.includes('data-ws-start-here'), 'no banner on an app that has shipped');
-  assert.match(bare, NOTE(` to suggest an improvement${START}`));
+  assert.match(bare, NOTE(` to suggest an improvement${START('in the Workshop')}`));
 
   // Nothing sends a writer to the Homeroom menu's row, which a newcomer
   // does not have.
@@ -2807,7 +2804,7 @@ test('bug g: the empty-board note says what the ⋯ holds, and sends "make one y
   assert.equal((WORKSHOP.match(/<RichMessage id=\{press\} /g) || []).length, 1);
   assert.equal((WORKSHOP.match(/'project:boardEmpty\.press\./g) || []).length, 4, 'where the ⋯ is, and what it holds');
   assert.equal(message('project:boardEmpty.press.hub.plain.full'),
-    'Nothing on the board yet. Press <0>⋯</0> to suggest an improvement; to make one yourself, use Build it now there.');
+    'Nothing on the board yet. Press <0>⋯</0> to suggest an improvement; to make one yourself, use New chat in the Workshop.');
   assert.match(WORKSHOP, /\{startHere \? <StartHereBanner slug=\{slug\} name=\{projectName\} bot=\{!!\(v\.mine && v\.mine\.bot\)\} \/> : null\}/);
   assert.match(WORKSHOP, /\{v\.emptyNote && !building && !startHere \? \(\s*<EmptyNote\s+filtered=\{!!v\.emptyNote\.filtered\}\s+loadFailed=\{v\.emptyNote\.loadFailed\}\s+start=\{emptyStart\}\s+onHub\s*\/>/);
 });
@@ -2969,8 +2966,8 @@ test('the ⋯ is the hub hero’s: once, at the end of its actions, and no page 
     /<div class="dev-ws-hero-row"><div class="dev-ws-hero-actions">[\s\S]*?data-ws-community-invite=""[^>]*>(?:<svg[\s\S]*?<\/svg>)?Invite<\/button><div class="dev-ws-plus ?"><button id="dev-plus-btn"/,
     'Invite, then the ⋯, ending the actions');
   assert.equal(html.split('id="dev-plus-btn"').length - 1, 1, 'one ⋯');
-  // The menu comes with it, leading with the ask, then Settings & rules.
-  assert.match(html, /id="dev-plus-menu"[\s\S]*?data-plus="issue"[\s\S]*?>Suggest an improvement<[\s\S]*?data-plus-group="settings"/);
+  // The menu comes with it, leading with the ask, then Settings.
+  assert.match(html, /id="dev-plus-menu"[\s\S]*?data-plus="issue"[\s\S]*?>Suggest an improvement<[\s\S]*?data-plus="settings"/);
   // #4045: no Joined across from them; Leave is a row of the ⋯.
   assert.doesNotMatch(html, /data-ws-community-leave=""/);
   assert.match(html, /id="dev-plus-menu"[\s\S]*?data-plus="leave"[^>]*>[\s\S]*?>Leave Garden</);
@@ -2981,7 +2978,7 @@ test('the ⋯ is the hub hero’s: once, at the end of its actions, and no page 
   // Share, Open editor: Round 2 of the app pages, 15 Dec 2026). One banner
   // for a member and for somebody who has not joined, so one node and one look.
   assert.match(WORKSHOP,
-    /menu=\{\(hubActs\) => \(\s*<DevPlusMenu\s+illustrationApp=\{actions\.illustrationApp\}\s+canManageIllustration=\{actions\.canManageIllustration\}\s+selfHosted=\{actions\.selfHosted\}\s+readOnly=\{actions\.readOnly\}\s+canCollaborate=\{actions\.canCollaborate\}\s+showsMembers=\{actions\.showsMembers\}\s+inHero\s+hubActs=\{hubActs\}[\s\S]*?onWhoDecides=\{community\?\.can_manage[\s\S]*?onLeave=\{canLeave\(community\)[\s\S]*?\/>\s*\)\}/);
+    /menu=\{\(hubActs\) => \(\s*<DevPlusMenu\s+illustrationApp=\{actions\.illustrationApp\}\s+selfHosted=\{actions\.selfHosted\}\s+readOnly=\{actions\.readOnly\}\s+inHero\s+onSettings=\{\(\) => openTab\('settings'\)\}\s+hubActs=\{hubActs\}/);
   assert.equal((WORKSHOP.match(/<DevPlusMenu\b/g) || []).length, 1, 'rendered in one place on this surface');
 });
 
