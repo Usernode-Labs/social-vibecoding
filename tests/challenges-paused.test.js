@@ -10,7 +10,8 @@
 //     for one (tests/home-panels-api.test.js holds the route);
 //   * the Challenges tab says "Point challenges are paused for now" in place
 //     of the cards, under the reader's standing, and opens no challenge's
-//     page;
+//     page from a card tap or a plain link; only the screenshot-only address
+//     (?shot=challenge-detail) opens one, for before/after shots;
 //   * History and Standings are untouched: what was earned is still shown.
 // Nothing is deleted. The dormant screens are still tested with the switch
 // off: the pane's suites never set the store's `paused`, and the route's
@@ -114,13 +115,18 @@ test('the pane reads the pause from its store, which the controller writes when 
 });
 
 // The controller in a vm, as tests/challenge-groups.test.js loads it.
-function loadController({ paused }) {
-  const context = { eventId: 10, select() {}, onChange() { return () => {}; } };
+function loadController({ paused, eventId = 10, search = '', hash = '' } = {}) {
+  const context = {
+    eventId,
+    select(id) { if (id != null) context.eventId = id; },
+    onChange() { return () => {}; },
+  };
+  const location = { hash, search };
   const sandbox = {
     window: { TopochainEventContext: context },
     TopochainEventContext: context,
     console, setTimeout, clearTimeout, URLSearchParams,
-    location: { hash: '', search: '' },
+    location,
     fetch: () => new Promise(() => {}),
   };
   sandbox.window.window = sandbox.window;
@@ -133,7 +139,7 @@ function loadController({ paused }) {
   const state = { mounted: false, grid: null, history: null, detail: null, paused: false };
   pane._store = { get: () => state, set: (patch) => Object.assign(state, patch) };
   if (paused !== undefined) pane.paused = paused;
-  return { pane, state };
+  return { pane, state, location, context };
 }
 
 test('paused, the controller says so to the pane and opens no challenge’s page', () => {
@@ -144,7 +150,7 @@ test('paused, the controller says so to the pane and opens no challenge’s page
   assert.equal(state.mounted, true);
   assert.equal(state.paused, true, 'published with `mounted`, before anything has loaded');
   pane.openChallengeDetail(challenge);
-  assert.equal(pane._detailChallenge, null, 'a card’s address, a deep link or the shot link opens nothing');
+  assert.equal(pane._detailChallenge, null, 'a card’s address or a plain deep link opens nothing');
   assert.equal(state.detail, null);
 
   // Off, which is also what a controller nobody planted the switch on reads.
@@ -157,6 +163,75 @@ test('paused, the controller says so to the pane and opens no challenge’s page
     dormant.pane.openChallengeDetail(challenge);
     assert.equal(dormant.pane._detailChallenge, challenge, 'not paused, the page opens as it did');
   }
+});
+
+test('paused, the screenshot address opens the challenge page it names without opening another card first', () => {
+  const challenge = { id: 990865, card_preview: { goal: 'Send a proposal', reward: '500' } };
+  const other = { id: 7, card_preview: { goal: 'Try three apps', reward: '100' } };
+  const cold = loadController({
+    paused: true,
+    eventId: 900501,
+    hash: '#leaderboard/challenges/900501/990865?shot=challenge-detail',
+  });
+  // The router handles the hash while the pane is not open yet, then the
+  // section switch's _syncHash replaces the cold hash with the tab address.
+  cold.pane._open = false;
+  cold.pane.openFromHash(900501, 990865);
+  cold.location.hash = '#leaderboard/challenges';
+  cold.pane._open = true;
+  cold.pane._challenges = [other, challenge];
+  cold.pane._challengesLoading = false;
+  cold.pane._loadedEventId = 900501;
+  cold.pane._renderGrid();
+  assert.equal(cold.pane._detailChallenge, challenge, 'the named challenge opens, not the first unfinished card');
+  assert.ok(cold.state.detail, 'the detail page is published to the pane');
+  assert.equal(cold.pane._pendingDeepLink, null, 'the deep link is spent once');
+});
+
+test('paused, the page-query screenshot flag opens the first unfinished card page', () => {
+  const challenge = { id: 7, card_preview: { goal: 'Try three apps', reward: '500' } };
+  const { pane, state } = loadController({
+    paused: true,
+    eventId: 900501,
+    search: '?shot=challenge-detail',
+  });
+  pane._open = true;
+  pane._challenges = [challenge];
+  pane._challengesLoading = false;
+  pane._loadedEventId = 900501;
+  pane._renderGrid();
+  assert.equal(pane._detailChallenge, challenge);
+  assert.ok(state.detail);
+});
+
+test('paused, a plain deep link and a card tap still open no challenge page', () => {
+  const challenge = { id: 990865, card_preview: { goal: 'Send a proposal', reward: '500' } };
+  const plain = loadController({
+    paused: true,
+    eventId: 900501,
+    hash: '#leaderboard/challenges/900501/990865',
+  });
+  plain.pane._open = false;
+  plain.pane.openFromHash(900501, 990865);
+  plain.location.hash = '#leaderboard/challenges';
+  plain.pane._open = true;
+  plain.pane._challenges = [challenge];
+  plain.pane._challengesLoading = false;
+  plain.pane._loadedEventId = 900501;
+  plain.pane._renderGrid();
+  assert.equal(plain.pane._detailChallenge, null);
+  assert.equal(plain.state.detail, null);
+
+  const tap = loadController({ paused: true, eventId: 900501 });
+  tap.pane._open = true;
+  tap.pane._challenges = [challenge];
+  tap.pane._challengesLoading = false;
+  tap.pane._loadedEventId = 900501;
+  tap.pane._renderGrid();
+  tap.pane._pushDetailHash = () => {};
+  tap.pane._openIdx(0);
+  assert.equal(tap.pane._detailChallenge, null);
+  assert.equal(tap.state.detail, null);
 });
 
 test('History and Standings do not ask whether challenges are paused', () => {

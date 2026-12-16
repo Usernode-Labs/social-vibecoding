@@ -373,6 +373,26 @@ test('a change being updated, one syncing with main and one back up for a vote a
   }
 });
 
+// #7806: point challenges are paused on both copies, so the proposal
+// challenge's own page opens only through the screenshot-only address.
+test('the proposal challenge state opens its page on the screenshot address', async () => {
+  const id = 'shots-demo-proposal-challenge-v1';
+  const ready = readyStates.READY_STATES.find((each) => each.id === id);
+  assert.ok(ready, id);
+  assert.equal(ready.name, 'a weekly proposal challenge whose page opens on the screenshot address while paused');
+  assert.deepEqual([...ready.personas], ['member', 'read_only_admin', 'full_admin']);
+  const state = demoStates.STATES.find((each) => each.id === id);
+  assert.ok(state, id);
+  const client = { query: async () => ({ rows: [], rowCount: 1 }) };
+  const result = await state.install(client, {});
+  assert.deepEqual(result.alsoFor, ['read_only_admin', 'full_admin']);
+  assert.ok(result.shows.some((show) => show.path === '/#leaderboard/challenges'),
+    'the card entry stays alongside the page entry');
+  const page = result.shows.find((show) => show.path.includes('/#leaderboard/challenges/900501/990865'));
+  assert.ok(page, 'the page entry names the fixture event and challenge');
+  assert.ok(page.path.endsWith('?shot=challenge-detail'), 'the page opens on the screenshot-only address');
+});
+
 // #7137: a signed-out visitor's project page, whose app a guest can open.
 test('a signed-out visitor\'s project page whose app opens for a guest is ready-made for the guest', () => {
   const claim = 'A signed-out visitor\'s public project page shows Open on a guest-ready app.';
