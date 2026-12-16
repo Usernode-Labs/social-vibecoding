@@ -261,7 +261,7 @@ test('For you on a project nobody else is in: Needs you, the Workshop and the Di
 });
 
 test('the hub puts the first version under the hero, and stands the start-here prompt down while the bot builds', () => {
-  const hubTab = LANDER.slice(LANDER.indexOf("{tab === 'status' ? ("), LANDER.indexOf("{tab === 'discussion' ? ("));
+  const hubTab = LANDER.slice(LANDER.indexOf("{hubUp ? ("), LANDER.indexOf("{tab === 'discussion' ? ("));
   const at = (x) => hubTab.indexOf(x);
   assert.ok(at('<CommunityCard') >= 0 && at('<CommunityCard') < at('<FirstVersionCard')
     && at('<FirstVersionCard') < at('{startHere ? <StartHereBanner ') && at('<FirstVersionCard') < at('<ForYouCard'),

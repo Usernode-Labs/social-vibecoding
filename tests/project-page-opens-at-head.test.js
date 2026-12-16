@@ -77,10 +77,10 @@ test('a tab press and a door both go through it, and a press forgets the old tab
 });
 
 test('the page says whose it is beside which tab, for AppView to save it under', () => {
-  assert.match(WORKSHOP, /className="dev-ws"\s*data-ws-tab=\{tab\}[\s\S]{0,400}?data-ws-slug=\{slug \|\| undefined\}/);
+  assert.match(WORKSHOP, /className="dev-ws"[\s\S]{0,400}?data-ws-tab=\{tab === 'settings' \? 'status' : tab\}[\s\S]{0,400}?data-ws-slug=\{slug \|\| undefined\}\s*data-ws-place=\{tab\}/);
   // Saved under the OUTGOING page's project and tab, read off the page.
   assert.match(APP_VIEW, /const outgoingPage = outgoingFeed\?\.querySelector\?\.\('\.dev-ws\[data-ws-slug\]'\) \|\| null;/);
-  assert.match(APP_VIEW, /AppView\._saveFeedScroll\(\s*outgoingPage \? outgoingPage\.getAttribute\('data-ws-slug'\) : App\.currentApp,\s*outgoingScroll\.scrollTop,\s*outgoingPage \? outgoingPage\.getAttribute\('data-ws-tab'\) : null,\s*\);/);
+  assert.match(APP_VIEW, /AppView\._saveFeedScroll\(\s*outgoingPage \? outgoingPage\.getAttribute\('data-ws-slug'\) : App\.currentApp,\s*outgoingScroll\.scrollTop,\s*outgoingPage \? \(outgoingPage\.getAttribute\('data-ws-place'\) \|\| outgoingPage\.getAttribute\('data-ws-tab'\)\) : null,\s*\);/);
   // Put back only onto the tab the page opens on.
   assert.match(APP_VIEW, /const savedScroll = AppView\._getFeedScroll\(App\.currentApp, AppView\._workshopTab\(\)\);/);
 });

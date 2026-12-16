@@ -95,10 +95,10 @@ test('the route: signed in, able to see the project, and a member of it', () => 
   assert.match(read('server.js'), /app\.use\(appUsageRoutes\(config\)\);/);
 });
 
-test('the sheet: one row of Settings & rules opens it, never on the platform’s own project', () => {
-  const frame = read('frontend/src/features/dev-board/actions-row.tsx');
-  assert.match(frame, /\{selfHosted \? null : \(\s*<PlusRow\s+data-plus="usage"\s+icon=\{<ChartBarIcon className=\{PLUS_ICON_CLS\} aria-hidden="true" \/>\}\s+title=\{t\('project:menu\.usage\.title'\)\}\s+sub=\{t\('project:menu\.usage\.sub'\)\}\s+onClick=\{\(\) => \{ callAppView\('_closePlusMenu'\); setUsageOpen\(true\); \}\}/);
-  assert.match(frame, /usageOpen && appData\?\.slug && !selfHosted \? createPortal\(<UsageSheet /);
+test('the sheet: one row of the hub\'s Settings opens it, never on the platform’s own project', () => {
+  const settings = read('frontend/src/features/dev-board/workshop/hub-settings.tsx');
+  assert.match(settings, /\{selfHosted \? null : \(\s*<Card name="activity"[\s\S]{0,200}?<DoorRow row="usage"[\s\S]{0,200}?title=\{t\('project:menu\.usage\.title'\)\} sub=\{t\('project:menu\.usage\.sub'\)\} onClick=\{\(\) => setSheet\('usage'\)\}/);
+  assert.match(settings, /sheet === 'usage' \? <UsageSheet key=\{slug\} slug=\{slug\}/);
   assert.deepEqual([message('project:menu.usage.title'), message('project:menu.usage.sub')], ['Usage', 'How much it was used, day by day']);
 });
 

@@ -185,7 +185,7 @@ test('the channel is a hub card at its old address; Join asks under its button a
 
 test('the hero leads the hub, above what is for you and what went live; who is around is the hero\'s (#3268)', () => {
   const lander = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  const tab = lander.indexOf("{tab === 'status' ? (");
+  const tab = lander.indexOf("{hubUp ? (");
   const hero = lander.indexOf('<CommunityCard\n          slug={slug}');
   const forYou = lander.indexOf('<ForYouCard');
   const recent = lander.indexOf('<RecentlyLive');
@@ -199,31 +199,17 @@ test('the hero leads the hub, above what is for you and what went live; who is a
     'its tile and name are the header chip\'s');
 });
 
-test('6 Dec 2026: Open editor opens the Workshop with a live start; Round 2: it is a row of the banner\'s ⋯', () => {
+test('the banner\'s row ends in the ⋯, which is handed Invite and Share alone', () => {
   const src = read(CARD);
-  // The banner's row: Join, Open, Invite, Make it public, then the ⋯, which
-  // is handed Open editor to lead with (it was an outlined pill in the row).
   const row = src.slice(src.indexOf('<div className="dev-ws-hero-actions">'), src.indexOf('</BannerFrame>'));
   const at = (s) => row.indexOf(s);
   assert.ok(at('{joinButton}') >= 0 && at('{joinButton}') < at('{appButton}') && at('{appButton}') < at('{inviteButton}')
     && at('{inviteButton}') < at('<WipHeroPublic') && at('<WipHeroPublic') < at('{menuFor(acts)}'),
     'Join, Open, Invite, Make it public, the ⋯ last');
-  assert.doesNotMatch(src, /data-ws-community-open-editor|editorButton/, 'no Open editor button in the row');
-  assert.match(src, /editor: offersHubEditor\(\{ member, appLive, canOpenApp: !!canOpenApp, platform: !!platform, isAdmin \}\)\s*\? \(\) => openEditor\(slug\)\s*: null,/,
-    'the ⋯ is handed it, for whoever is offered it');
-  const catalog = JSON.parse(read('frontend/locales/en/project.json'));
-  assert.equal(catalog['communityCard.openEditor'].text, 'Open editor');
-
-  // Who is offered it. A member of a live app may change it; nobody else;
-  // and Homeroom's own hub offers it to an admin only, as the live start is.
-  const { offersHubEditor, hubAppLive } = loadTsx(CARD);
-  assert.equal(offersHubEditor({ member: false, appLive: true, canOpenApp: true, platform: false, isAdmin: true }), false, 'not an outsider');
-  assert.equal(offersHubEditor({ member: true, appLive: false, canOpenApp: true, platform: false, isAdmin: false }), false, 'nothing to open until it is live');
-  assert.equal(offersHubEditor({ member: true, appLive: true, canOpenApp: false, platform: false, isAdmin: true }), false, 'a self-hosted app is never offered');
-  assert.equal(offersHubEditor({ member: true, appLive: true, canOpenApp: true, platform: false, isAdmin: false }), true);
-  assert.equal(offersHubEditor({ member: true, appLive: true, canOpenApp: false, platform: true, isAdmin: true }), true, 'Homeroom itself, to an admin');
-  assert.equal(offersHubEditor({ member: true, appLive: true, canOpenApp: false, platform: true, isAdmin: false }), false, 'not to anyone else there');
-  assert.equal(hubAppLive({ first_version: { line: 'building' } }), false);
+  // 16 Dec 2026: Open editor left the hub; a live preview is a start of New chat.
+  assert.doesNotMatch(src, /openEditor|offersHubEditor/);
+  assert.equal(JSON.parse(read('frontend/locales/en/project.json'))['communityCard.openEditor'], undefined);
+  assert.match(read('frontend/src/features/messages/new-thread.tsx'), /messages:newThread\.starts\.live\.text/);
 
   // The pending hero draws only what needs no read: its ⋯ is handed no acts.
   let handed = 'never called';
@@ -231,27 +217,9 @@ test('6 Dec 2026: Open editor opens the Workshop with a live start; Round 2: it 
     slug: 'notes', name: 'Notes', canOpenApp: true, menu: (acts) => { handed = acts; return null; },
   }));
   assert.match(pending, /data-ws-community-open-app=""/);
-  assert.deepEqual({ ...handed }, { invite: null, share: null, editor: null });
+  assert.deepEqual({ ...handed }, { invite: null, share: null });
 });
 
-test('6 Dec 2026: openEditor carries a live start, then lands on the project\'s Workshop', () => {
-  const calls = [];
-  const { openEditor } = loadTsx(CARD, {
-    stubs: { '../../messages/new-chat-carry': { carryLiveStartToNewChat: (project) => calls.push(`carry:${project}`) } },
-  });
-  const prev = globalThis.window;
-  globalThis.window = {
-    location: { hash: '' },
-    AppView: { _landOnTab: (slug, place) => calls.push(`${slug}:${place}`) },
-  };
-  try {
-    openEditor('garden');
-    assert.deepEqual(calls, ['carry:garden', 'garden:workshop'], 'the request names the project, then the address opens the chat');
-    assert.equal(globalThis.window.location.hash, '#app/garden/workshop', 'a door to the Workshop place');
-  } finally {
-    if (prev === undefined) delete globalThis.window; else globalThis.window = prev;
-  }
-});
 
 test('6 Dec 2026: liveStartWaiting reports a held live start without taking it', () => {
   const carry = loadTsx('frontend/src/features/messages/new-chat-carry.ts');

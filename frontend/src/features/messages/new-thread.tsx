@@ -63,7 +63,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 
 import { Button } from '@/components/ui/button';
 import { ChatComposerBar } from '@/components/ui/chat';
-import { AppWindowIcon, ArrowTopRightOnSquareIcon, ArrowUpIcon, ChatIcon, FlagIcon, ListBulletIcon, PaperClipIcon, PencilSquareIcon, PlayIcon, PlusIcon, SparklesIcon, XIcon } from '@/components/ui/icons';
+import { AppWindowIcon, ArrowTopRightOnSquareIcon, ArrowUpIcon, ChatIcon, FlagIcon, GitHubIcon, ListBulletIcon, PaperClipIcon, PencilSquareIcon, PlayIcon, PlusIcon, SparklesIcon, XIcon } from '@/components/ui/icons';
 import { useListButton } from '../ai/list-closed';
 import { useMenu } from '../../lib/menu';
 import { ThreadHeader } from '../dev-board/topic/thread-head';
@@ -139,6 +139,16 @@ export function offersLive(
   if (!project) return false;
   if (platformSlug && project === platformSlug) return !!isAdmin;
   return !info[project]?.selfHosted;
+}
+
+/**
+ * Whether the Workshop's New chat offers Import a PR: for the project that
+ * is open (the dialog reads AppView.appData), to somebody who may build it.
+ */
+export function canImportPr(project: string | null | undefined): boolean {
+  if (typeof window === 'undefined' || !project) return false;
+  const open = (window as unknown as { AppView?: { appData?: { slug?: string; can_collaborate?: boolean } | null } }).AppView?.appData;
+  return !!open && open.slug === project && !!open.can_collaborate;
 }
 
 /**
@@ -1067,6 +1077,22 @@ export function NewThreadPanel({ conversationId }: { conversationId: number | nu
                   </button>
                 ), button] : button;
               })}
+              {/* A change already built as a pull request (#687): no chat is
+                  started, so it opens its own dialog (../dialogs/import-pr.tsx).
+                  It was a row of the hub's ⋯ until 16 Dec 2026. */}
+              {canImportPr(project) ? (
+                <button
+                  type="button"
+                  className="messages-ws-start"
+                  data-bot-new-thread-import-pr=""
+                  disabled={holding}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => { (window as any).AppView?.openImportPrModal?.(); }}
+                >
+                  <GitHubIcon aria-hidden="true" />
+                  <span>{t('messages:newThread.workshop.starts.importPr')}</span>
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
