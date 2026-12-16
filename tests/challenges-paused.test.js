@@ -114,13 +114,13 @@ test('the pane reads the pause from its store, which the controller writes when 
 });
 
 // The controller in a vm, as tests/challenge-groups.test.js loads it.
-function loadController({ paused }) {
+function loadController({ paused, search = '' }) {
   const context = { eventId: 10, select() {}, onChange() { return () => {}; } };
   const sandbox = {
     window: { TopochainEventContext: context },
     TopochainEventContext: context,
     console, setTimeout, clearTimeout, URLSearchParams,
-    location: { hash: '', search: '' },
+    location: { hash: '', search },
     fetch: () => new Promise(() => {}),
   };
   sandbox.window.window = sandbox.window;
@@ -144,7 +144,7 @@ test('paused, the controller says so to the pane and opens no challenge’s page
   assert.equal(state.mounted, true);
   assert.equal(state.paused, true, 'published with `mounted`, before anything has loaded');
   pane.openChallengeDetail(challenge);
-  assert.equal(pane._detailChallenge, null, 'a card’s address, a deep link or the shot link opens nothing');
+  assert.equal(pane._detailChallenge, null, 'paused without the screenshot address, nothing opens a page');
   assert.equal(state.detail, null);
 
   // Off, which is also what a controller nobody planted the switch on reads.
@@ -157,6 +157,35 @@ test('paused, the controller says so to the pane and opens no challenge’s page
     dormant.pane.openChallengeDetail(challenge);
     assert.equal(dormant.pane._detailChallenge, challenge, 'not paused, the page opens as it did');
   }
+});
+
+test('paused, only the screenshot address opens a challenge’s page', () => {
+  const challenge = { id: 7, card_preview: { goal: 'Send a proposal', reward: '500' } };
+
+  const opened = loadController({ paused: true, search: '?shot=challenge-detail' });
+  opened.pane.openChallengeDetail(challenge);
+  assert.equal(opened.pane._detailChallenge, challenge, 'the exact screenshot address lets the page open');
+  assert.ok(opened.state.detail, 'and the page descriptor is published to the pane');
+
+  const other = loadController({ paused: true, search: '?shot=other' });
+  other.pane.openChallengeDetail(challenge);
+  assert.equal(other.pane._detailChallenge, null, 'any other shot value opens nothing');
+  assert.equal(other.state.detail, null);
+
+  // The address names a challenge: that challenge opens, not the first
+  // unfinished card the shot hook would otherwise pick.
+  const ch3 = { id: 3, card_preview: { goal: 'Try three apps', reward: '500' } };
+  const ch7 = { id: 7, card_preview: { goal: 'Send a proposal', reward: '500' } };
+  const named = loadController({ paused: true, search: '?shot=challenge-detail' });
+  named.pane._challenges = [ch3, ch7];
+  named.pane._loadedEventId = 10;
+  named.pane.openFromHash(10, 7);
+  named.pane._open = true;
+  named.pane._renderGrid();
+  assert.equal(named.pane._detailChallenge, ch7, 'the named challenge opens');
+  assert.ok(named.state.detail);
+  named.pane._renderGrid();
+  assert.equal(named.pane._detailChallenge, ch7, 'a later render does not replace it with the first card');
 });
 
 test('History and Standings do not ask whether challenges are paused', () => {

@@ -395,3 +395,18 @@ test('?shot=challenge-detail opens the first unfinished card', () => {
   plain.pane._renderGrid();
   assert.deepEqual(none, [], 'without the param a real user’s grid opens nothing');
 });
+
+test('the screenshot hook yields to a named challenge', () => {
+  const opened = [];
+  const { pane } = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(1, 'PERSISTENT'), ch(2, 'WEEKLY')],
+  });
+  pane.openChallengeDetail = (c) => opened.push(c.id);
+  pane._pendingDeepLink = { eventId: 10, challengeId: 2 };
+  pane._renderGrid();
+  assert.deepEqual(opened, [2], 'the named challenge opens, not the first unfinished card');
+  assert.equal(pane._shotFired, true, 'the hook marks itself fired so it cannot fire later');
+  pane._renderGrid();
+  assert.deepEqual(opened, [2], 'a second render does not open the first card over it');
+});
