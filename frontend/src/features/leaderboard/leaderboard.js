@@ -89,6 +89,9 @@ const Leaderboard = {
   // SSG prerender pass and until the bundle mounts, so every write goes
   // through `?.set(...)`.
   _store: null,
+  // ./my-standing.js, planted by ./mount.ts rather than imported — see that
+  // module's header for why this file takes no import.
+  _myStanding: null,
   _open: false,
   // Top-level section of the Leaderboard screen. 'kudos' is everything
   // this module renders itself; 'topochain' and 'challenges' defer to the
@@ -121,6 +124,11 @@ const Leaderboard = {
   _cache: new Map(),
   _loadingKey: null,
   _moreLoading: false,
+  // Quiet re-check cadence while an event tab is open and the live socket is
+  // down: the open pane re-reads every 20 seconds so numbers still catch up
+  // when the live connection is unavailable.
+  STANDINGS_FALLBACK_MS: 20_000,
+  _standingsFallbackTimer: null,
 
   isOpen() { return Leaderboard._open; },
 
@@ -129,6 +137,7 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    Leaderboard._syncStandingsFallback();
     if (Leaderboard.section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -142,6 +151,7 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopStandingsFallback();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -187,6 +197,7 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    Leaderboard._syncStandingsFallback();
     if (section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -309,6 +320,59 @@ const Leaderboard = {
     if (Leaderboard._open && Leaderboard.sub === 'history') Leaderboard._load();
   },
 
+  // Refresh the open Topochain-domain pane in place when rebuilt standings
+  // land (`standings_update` WS event). A silent in-place read keeps the
+  // current rows and cards on screen; `eventIds` lets a board scoped to one
+  // specific event skip a rebuild that touched other events only.
+  refreshStandings(data) {
+    if (typeof window === 'undefined') return;
+    if (!Leaderboard._open || !Leaderboard.EVENT_SECTIONS.includes(Leaderboard.section)) return;
+    if (Leaderboard.section === 'topochain') {
+      const eventIds = Array.isArray(data?.eventIds) ? data.eventIds : null;
+      if (eventIds && eventIds.length > 0) {
+        const isSeason = window.TopochainLeaderboard?._isSeasonBoard?.();
+        const activeId = window.TopochainEventContext?.eventId;
+        if (!isSeason && activeId != null && !eventIds.includes(activeId)) return;
+      }
+      return window.TopochainLeaderboard?.loadLeaderboard?.({ fresh: true, silent: true });
+    }
+    if (Leaderboard.section === 'challenges') {
+      Leaderboard._myStanding?.load?.({ fresh: true, silent: true });
+      return window.TopochainChallenges?.loadChallenges?.({ fresh: true });
+    }
+    if (Leaderboard.section === 'challenge-history') {
+      return window.TopochainChallenges?.loadChallenges?.({ fresh: true });
+    }
+  },
+
+  _isEventsSocketOpen() {
+    return typeof window !== 'undefined' && window.App?.eventsWs?.readyState === 1;
+  },
+
+  // Start, keep or stop the quiet fallback re-check for the active section.
+  _syncStandingsFallback() {
+    const active = Leaderboard._open
+      && Leaderboard.EVENT_SECTIONS.includes(Leaderboard.section);
+    if (!active) {
+      Leaderboard._stopStandingsFallback();
+      return;
+    }
+    if (Leaderboard._standingsFallbackTimer != null) return;
+    Leaderboard._standingsFallbackTimer = setInterval(() => {
+      if (!Leaderboard._open) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (Leaderboard._isEventsSocketOpen()) return;
+      Leaderboard.refreshStandings();
+    }, Leaderboard.STANDINGS_FALLBACK_MS);
+  },
+
+  _stopStandingsFallback() {
+    if (Leaderboard._standingsFallbackTimer != null) {
+      clearInterval(Leaderboard._standingsFallbackTimer);
+      Leaderboard._standingsFallbackTimer = null;
+    }
+  },
+
   _key(sub, win) {
     // Profile view supersedes the tab panes while it's open.
     if (Leaderboard.profileUser) return `user|${Leaderboard.profileUser}`;
@@ -335,6 +399,7 @@ const Leaderboard = {
     // #leaderboard/history must not land on a Topochain tab left over
     // from earlier in the session.
     Leaderboard.section = 'kudos';
+    Leaderboard._stopStandingsFallback();
     // Any plain tab navigation leaves the profile drill-in.
     Leaderboard.profileUser = null;
     Leaderboard._syncHash();
@@ -358,6 +423,7 @@ const Leaderboard = {
     // The profile is users-tab territory — back lands on Top users.
     Leaderboard.sub = 'users';
     Leaderboard.section = 'kudos';
+    Leaderboard._stopStandingsFallback();
     Leaderboard._syncHash();
     if (!Leaderboard._open) return;
     Leaderboard._renderSectionTabs();

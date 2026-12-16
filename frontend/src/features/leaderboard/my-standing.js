@@ -40,8 +40,8 @@ function readRevealed() {
   try { return localStorage.getItem(REVEAL_KEY) === '1'; } catch (_) { return false; }
 }
 
-async function fetchData(path) {
-  const res = await fetch(path, { credentials: 'same-origin' });
+async function fetchData(path, init) {
+  const res = await fetch(path, { credentials: 'same-origin', ...(init || {}) });
   if (!res.ok) {
     const err = new Error(`HTTP ${res.status}`);
     err.status = res.status;
@@ -134,11 +134,12 @@ export function standingView(state) {
 const MyStanding = {
   _token: 0,
 
-  async load() {
+  async load({ fresh = false, silent = false } = {}) {
     const token = ++MyStanding._token;
+    const init = fresh ? { cache: 'no-cache' } : undefined;
     if (myStandingStore.get().status === 'idle') myStandingStore.set({ status: 'loading' });
     try {
-      const ranking = await fetchData('/challenges-api/me/ranking?season_id=active');
+      const ranking = await fetchData('/challenges-api/me/ranking?season_id=active', init);
       // #6735: always ask the ledger how far ahead of the standings the
       // viewer's own points are — the profile and challenge cards read the
       // same figure, so a ranked viewer's new points show as pending here
@@ -146,14 +147,24 @@ const MyStanding = {
       let pending = 0;
       if (ranking && ranking.season_id) {
         const challenges = await fetchData(
-          `/challenges-api/challenges?season_id=${encodeURIComponent(ranking.season_id)}`
+          `/challenges-api/challenges?season_id=${encodeURIComponent(ranking.season_id)}`, init
         ).catch(() => null);
-        pending = Math.max(0, ledgerPoints(challenges) - Number(ranking.total_points || 0));
+        if (challenges == null && silent && myStandingStore.get().status === 'ready') {
+          pending = Number(myStandingStore.get().pending || 0);
+        } else {
+          pending = Math.max(0, ledgerPoints(challenges) - Number(ranking.total_points || 0));
+        }
       }
       if (token !== MyStanding._token) return;
       myStandingStore.set({ status: 'ready', ranking, pending, revealed: readRevealed() });
-    } catch (_) {
+    } catch (err) {
       if (token !== MyStanding._token) return;
+      // A silent refresh over a rendered card keeps what is on screen on a
+      // transient fault; only signed-out/forbidden answers clear it.
+      if (silent && myStandingStore.get().status === 'ready'
+          && err?.status !== 401 && err?.status !== 403) {
+        return;
+      }
       // Signed out (401), no season, or a network fault: the card is an
       // addition to the tab, so it simply is not drawn.
       myStandingStore.set({ status: 'none', ranking: null, pending: 0 });

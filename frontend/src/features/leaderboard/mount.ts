@@ -28,6 +28,7 @@ import './topochain-challenges.js';
 import { kudosPaneStore } from './kudos-pane-store.js';
 import { topochainStandingsStore } from './topochain-standings-store.js';
 import { topochainChallengesStore } from './topochain-challenges-store.js';
+import { MyStanding } from './my-standing.js';
 import { CHALLENGES_PAUSED } from './challenges-paused';
 
 kudosPaneStore.setFlush(flushSync);
@@ -43,7 +44,10 @@ if (typeof window !== 'undefined') {
     TopochainChallenges?: Record<string, unknown>;
     UsernodeReact?: Record<string, unknown>;
   };
-  if (host.Leaderboard) host.Leaderboard._store = kudosPaneStore;
+  if (host.Leaderboard) {
+    host.Leaderboard._store = kudosPaneStore;
+    host.Leaderboard._myStanding = MyStanding;
+  }
   if (host.TopochainLeaderboard) host.TopochainLeaderboard._store = topochainStandingsStore;
   if (host.TopochainChallenges) {
     host.TopochainChallenges._store = topochainChallengesStore;
@@ -55,4 +59,5 @@ if (typeof window !== 'undefined') {
   bridge.kudosPane = host.Leaderboard;
   bridge.topochainStandings = host.TopochainLeaderboard;
   bridge.topochainChallenges = host.TopochainChallenges;
+  bridge.myStanding = MyStanding;
 }

@@ -595,6 +595,21 @@ test('current WebSocket authority against the full PostgreSQL schema', {
     assert.deepEqual(sock.frames.find(frame => frame.type === 'resync_hint'), { type: 'resync_hint' });
   });
 
+  await t.test('standings_update crosses the global bus narrowly projected', async () => {
+    const f = await fixture();
+    const sock = await open(1, f.stranger.token);
+    const ws = instances[1].ws;
+    const standingsFrames = () => sock.frames.filter(frame => frame.type === 'standings_update');
+    ws.pushStandingsUpdate({ eventIds: [4, '5', 0, -1, 1.5, 7], extra: 'must be projected away' });
+    await waitFor(() => standingsFrames().length >= 1, { label: 'standings_update delivered' });
+    assert.deepEqual(standingsFrames()[0], { type: 'standings_update', eventIds: [4, 7] });
+    assert.equal('extra' in standingsFrames()[0], false);
+
+    ws._onBusMessage({ kind: 'global', data: { type: 'standings_update', eventIds: [9, 0, 'x', null], secret: 'must be projected away' } });
+    await waitFor(() => standingsFrames().length >= 2, { label: 'relayed standings_update delivered' });
+    assert.deepEqual(standingsFrames()[1], { type: 'standings_update', eventIds: [9] });
+  });
+
   await t.test('listener recovery revalidates idle sockets after a missed revocation', async () => {
     const f = await fixture();
     const sock = await open(1, f.member.token);

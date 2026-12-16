@@ -233,7 +233,7 @@ test('TopochainLeaderboard defines the expected surface', () => {
   // builders are named here so the split between "decides" and "renders"
   // cannot quietly collapse back.
   for (const member of [
-    'open()', 'close()', 'str(', 'fetchJson(', '_eventId()', 'loadLeaderboard()',
+    'open()', 'close()', 'str(', 'fetchJson(', '_eventId()', 'loadLeaderboard(',
     '_renderShell()', '_renderBody()', 'bodyView()', '_openDrill(',
     '_renderDrill()', 'drillView()',
   ]) {

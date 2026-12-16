@@ -140,6 +140,75 @@ test('a failure is logged, never thrown', async (t) => {
   assert.deepEqual(pool.unlocks, [[CHALLENGE_SCORER_LOCK, 0]], 'the lock is still given back');
 });
 
+test('a rebuilt snapshot broadcasts standings_update with the non-skipped event ids', async (t) => {
+  const builderPath = require.resolve('../src/services/topochain/snapshot-builder');
+  const builder = require(builderPath);
+  const realBuild = builder.buildSnapshots;
+  t.after(() => { builder.buildSnapshots = realBuild; });
+  const wsPath = require.resolve('../src/services/ws');
+  const oldWs = require.cache[wsPath];
+  t.after(() => {
+    if (oldWs) require.cache[wsPath] = oldWs;
+    else delete require.cache[wsPath];
+  });
+  const calls = [];
+  let fail = false;
+  require.cache[wsPath] = {
+    id: wsPath,
+    filename: wsPath,
+    loaded: true,
+    exports: {
+      pushStandingsUpdate(data) {
+        if (fail) throw new Error('socket down');
+        calls.push(data);
+      },
+    },
+  };
+
+  const events = [
+    { season_event_id: 4, skipped: null },
+    { season_event_id: 5, skipped: 'window has closed' },
+    { season_event_id: 7 },
+  ];
+  builder.buildSnapshots = async () => ({ events });
+
+  const poolFor = ({ at = null, fresh = at, newer = false, ahead = false } = {}) => ({
+    async query(sql) {
+      if (sql === scorer.LAST_AGGREGATE_SQL) {
+        return { rows: at ? [{ at: new Date(at), fresh: new Date(fresh) }] : [] };
+      }
+      if (sql === scorer.LEDGER_NEWER_SQL) return { rows: [{ newer }] };
+      if (sql === scorer.LEDGER_AHEAD_SQL) return { rows: [{ ahead }] };
+      return { rows: [] };
+    },
+  });
+  const now = Date.now();
+
+  await scorer.maybeAggregate(poolFor(), { hours: 6, now });
+  assert.deepEqual(calls, [{ eventIds: [4, 7] }], 'new-snapshot branch names the rebuilt events, not the skipped one');
+
+  await scorer.maybeAggregate(poolFor({ at: now - 10 * 60000, newer: true }), { hours: 6, now });
+  assert.equal(calls.length, 2, 'in-place newer-ledger rebuild broadcasts too');
+  assert.deepEqual(calls[1], { eventIds: [4, 7] });
+
+  await scorer.maybeAggregate(poolFor({ at: now - 10 * 60000, newer: false, ahead: true }), { hours: 6, now });
+  assert.equal(calls.length, 3, 'ledger-ahead rebuild broadcasts too');
+  assert.deepEqual(calls[2], { eventIds: [4, 7] });
+
+  builder.buildSnapshots = async () => ({ events: [{ season_event_id: 4, skipped: 'window has closed' }] });
+  await scorer.maybeAggregate(poolFor(), { hours: 6, now });
+  assert.equal(calls.length, 3, 'all events skipped: nothing to announce');
+
+  builder.buildSnapshots = async () => ({ events });
+  assert.equal(await scorer.maybeAggregate(poolFor({ at: now - 10 * 60000, newer: false, ahead: false }), { hours: 6, now }), null);
+  assert.equal(calls.length, 3, 'nothing rebuilt: no broadcast');
+
+  fail = true;
+  builder.buildSnapshots = async () => ({ events: [{ season_event_id: 4, skipped: null }] });
+  assert.deepEqual(await scorer.maybeAggregate(poolFor(), { hours: 6, now }), { events: 1 },
+    'a failing broadcast never fails the aggregation');
+});
+
 test('every ledger writer outside a scheduled pass asks for the standings after it writes', () => {
   const src = read('src/services/topochain/challenge-scorer.js');
   const scoreOn = src.slice(src.indexOf('async function scoreOn('), src.indexOf('const scoreOnJoin'));

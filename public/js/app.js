@@ -2984,12 +2984,19 @@ const App = {
     if (!window.Leaderboard) return Promise.resolve();
     if (Leaderboard.section === 'topochain') {
       if (!window.TopochainLeaderboard) return Promise.resolve();
-      return TopochainLeaderboard.loadLeaderboard();
+      return TopochainLeaderboard.loadLeaderboard({ fresh: true });
     }
     if (Leaderboard.section === 'challenges') {
+      if (window.Leaderboard._myStanding?.load) {
+        Leaderboard._myStanding.load({ fresh: true, silent: true });
+      }
       if (!window.TopochainChallenges) return Promise.resolve();
       // A pull or a correction wants the current numbers, read in place
       // rather than from the worker's saved copy (#3985).
+      return TopochainChallenges.loadChallenges({ fresh: true });
+    }
+    if (Leaderboard.section === 'challenge-history') {
+      if (!window.TopochainChallenges) return Promise.resolve();
       return TopochainChallenges.loadChallenges({ fresh: true });
     }
     Leaderboard._cache.clear();
@@ -3545,6 +3552,11 @@ const App = {
             // any visible buttons + the leaderboard if open. Delegated
             // to Kudos so app.js stays thin.
             if (window.Kudos) Kudos.applyLiveUpdate(data);
+            break;
+          case 'standings_update':
+            // Topochain standings were rebuilt; refresh the open
+            // Leaderboard pane in place.
+            window.Leaderboard?.refreshStandings?.(data);
             break;
           case 'session_event':
             App.handleSessionEvent(data);

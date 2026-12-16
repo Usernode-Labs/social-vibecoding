@@ -595,7 +595,7 @@ test('pull-to-refresh dispatches on the active section', () => {
   const fn = appJs.slice(appJs.indexOf('  _refreshLeaderboard() {'));
   const body = fn.slice(0, fn.indexOf('\n  },') + 1);
   assert.match(body, /Leaderboard\.section === 'topochain'/, 'the handler branches on the section');
-  assert.match(body, /TopochainLeaderboard\.loadLeaderboard\(\)/,
+  assert.match(body, /TopochainLeaderboard\.loadLeaderboard\(\{ fresh: true \}\)/,
     'a pull on the Topochain tab reloads Topochain standings, not kudos panes');
   assert.match(body, /Leaderboard\.section === 'challenges'/, 'and on the challenges section');
   assert.match(body, /TopochainChallenges\.loadChallenges\(\{ fresh: true \}\)/,
@@ -693,7 +693,7 @@ test('the challenges grid summarises and groups the completed set', () => {
 
 test('the standings pane cross-links to the challenges tab without ever painting an error', () => {
   const load = topoJs.slice(
-    topoJs.indexOf('  async _loadChallengeCounts(eventId) {'),
+    topoJs.indexOf('  async _loadChallengeCounts('),
     topoJs.indexOf('  // ── Rendering'));
   assert.ok(load.length > 0, '_loadChallengeCounts located');
   assert.ok(!/_error/.test(load),

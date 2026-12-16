@@ -90,8 +90,14 @@ export function YourStanding(): ReactNode {
   // Subscribed before the view is built: its lines are read as it is.
   const t = useMessages('leaderboard');
   // Every open of the tab re-reads: one small me-scoped read, and a figure
-  // that moves with every snapshot.
-  useEffect(() => { void MyStanding.load(); }, []);
+  // that moves with every snapshot. While mounted, live reads (reconnect,
+  // resync, return from a hidden tab) refresh the card in place too.
+  useEffect(() => {
+    void MyStanding.load();
+    const live = window.UsernodeReact?.liveReads;
+    if (!live || typeof live.watch !== 'function') return undefined;
+    return live.watch(() => MyStanding.load({ fresh: true, silent: true }));
+  }, []);
   const view = standingView(state) as StandingView | null;
   if (!view) return null;
   return (
