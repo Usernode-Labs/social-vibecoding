@@ -91,6 +91,17 @@ const CONNECTOR_ALLOWED_ROUTES = Object.freeze([
   // POST, PATCH and DELETE stay off the list: the tool needs none of them.
   { method: 'GET', pattern: '/api/apps/:slug/featured-illustration' },
   { method: 'PUT', pattern: '/api/apps/:slug/featured-illustration' },
+  // Who can see & change a project (#4666): get_who_decides and
+  // propose_who_decides. The read is the project page's own community read,
+  // view-checked, whose pending change it shows only to the project's
+  // managers. The POST decides nothing either: it opens a PR on dapp.json's
+  // visibility and governance blocks that the group votes on, by the
+  // who-decides rule (the creator's yes or the group's majority of votes
+  // cast; proposing is not a yes), behind the route's own gates: a member,
+  // the creator or an admin, a verified owner to go public. The single-block
+  // routes it replaced (visibility-pr, governance-pr) stay off the list.
+  { method: 'GET', pattern: '/api/apps/:slug/community' },
+  { method: 'POST', pattern: '/api/apps/:slug/who-decides-pr' },
   // Specs on a request (routes/request-specs.js): post_spec, get_spec and
   // get_request. A post decides nothing either: it stores the caller's own
   // plan on the caller's own planning record, behind the same membership and
