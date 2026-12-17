@@ -24,7 +24,11 @@
 import { flushSync } from 'react-dom';
 
 import './notifications.js';
+// The one-project list (request 7884) plants itself on window.Notifications,
+// so it is evaluated after the controller and before anything opens the sheet.
+import './notifications-project.js';
 import { notificationsStore } from './notifications-store.js';
+import { notificationsProjectStore } from './notifications-project-store.js';
 import { notificationsSheetStore } from './notifications-sheet-store.js';
 import { NotificationsSheet } from './notifications-sheet-controller.js';
 
@@ -33,15 +37,17 @@ notificationsStore.setFlush(flushSync);
 // is presented (lib/sheet.ts `useSheet`) before it returns, so its `onOpen`
 // and a caller's next line find it up.
 notificationsSheetStore.setFlush(flushSync);
+notificationsProjectStore.setFlush(flushSync);
 
 export { notificationsStore, notificationsSheetStore, NotificationsSheet };
 
 if (typeof window !== 'undefined') {
   const host = window as unknown as {
-    Notifications?: Record<string, unknown>;
+    Notifications?: Record<string, unknown> & { _project?: Record<string, unknown> | null };
     UsernodeReact?: Record<string, unknown>;
   };
   if (host.Notifications) host.Notifications._store = notificationsStore;
+  if (host.Notifications?._project) host.Notifications._project._store = notificationsProjectStore;
   const bridge = (host.UsernodeReact ||= {});
   bridge.notifications = host.Notifications;
   bridge.notificationsSheet = NotificationsSheet;

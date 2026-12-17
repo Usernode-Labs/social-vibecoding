@@ -123,7 +123,8 @@ test('the signed-out shell and the side panel report nothing', async () => {
 
 test('notification taps, invite links and arriving addresses say how the person got there', () => {
   assert.match(read('frontend/src/features/notifications/notifications.js'),
-    /_onItemClick\(id\) \{[\s\S]{0,400}markNextVia\?\.\('nudged'\)/,
+    // 460: the row is also looked up in one project's list (#7884).
+    /_onItemClick\(id\) \{[\s\S]{0,460}markNextVia\?\.\('nudged'\)/,
     'every notification tap, in-app or push, marks the next step as nudged');
   assert.match(appSource, /async _followInvite\(token\) \{\s*App\._markNavigationVia\?\.\('handed'\);/);
   assert.match(appSource, /if \(rawHash \|\| pathRoute\) App\._markNavigationVia\?\.\('address'\);/);

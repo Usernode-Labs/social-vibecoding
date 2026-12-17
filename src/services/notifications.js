@@ -335,6 +335,18 @@ const STORY_COLUMNS_SQL = `${STORY_SESSION_SQL} AS story_session_id,
 // project (homeroom-bot-dm.js storyAppId), files under it, and counts.
 const PLAIN_MESSAGE_SQL = `(n.kind = 'channel_message' OR (n.kind = 'conversation_message' AND n.app_id IS NULL))`;
 
+// #7884: "this row belongs to project <param>", as the bell's sheet files it:
+// serialize()'s `appId`, which the sheet groups by. A row of any kind but a
+// conversation's belongs to its app_id; a conversation row belongs to one only
+// when the Homeroom bot sent it about that project (#5580). The ONE definition
+// the project's list, its unread counts and its mark-read all read, so the
+// three cannot disagree about which rows are the project's.
+function projectSql(param) {
+  return `(n.app_id = ${param} AND (n.kind NOT IN (${CONVERSATION_KIND_SQL}) OR EXISTS (
+    SELECT 1 FROM users project_sender
+     WHERE project_sender.id = n.source_user_id AND project_sender.username = '${HOMEROOM_BOT_USERNAME}')))`;
+}
+
 const FILED_MESSAGE_JOIN_SQL = `LEFT JOIN chat_bot_requests bot_request
        ON n.kind IN ('first_message', 'channel_message') AND bot_request.chat_message_id = n.chat_message_id
       AND bot_request.kind IN ('filed', 'group', 'revise') AND bot_request.issue_number IS NOT NULL`;
@@ -1757,7 +1769,12 @@ async function markApproverInviteNotificationsRead(pool, userId, appId) {
 // (CONVERSATION_ACCESS_SQL, CHAT_SENDER_ACCESS_SQL, PARKED_KINDS_SQL and
 // the merged-hidden rule), which is why the clause here is only the read
 // state and the settled decided-ask read.
-async function listForUser(pool, userId, { limit = 100, before = null, kinds = null, savedOnly = false, unreadOnly = false } = {}) {
+//
+// #7884: `appId` keeps the feed to ONE project's rows (projectSql), in the
+// query and so before the keyset paging: a page of a project's notifications
+// is a page of them, and the cursor never leaves the project. Without it the
+// statement and its parameters are what they were.
+async function listForUser(pool, userId, { limit = 100, before = null, kinds = null, savedOnly = false, unreadOnly = false, appId = null } = {}) {
   const params = [userId];
   let cursorClause = '';
   if (before && before.createdAt && before.id != null) {
@@ -1801,6 +1818,12 @@ async function listForUser(pool, userId, { limit = 100, before = null, kinds = n
   if (!savedOnly) {
     params.push(MERGED_HIDDEN_KINDS);
     mergedHiddenClause = `AND NOT (n.kind = ANY($${params.length}::text[]) AND cs.status IS NOT DISTINCT FROM 'merged')`;
+  }
+  let projectClause = '';
+  if (appId != null) {
+    params.push(appId);
+    projectClause = `
+     AND ${projectSql(`$${params.length}`)}`;
   }
   params.push(limit);
   const limitIdx = params.length; // last param is the limit
@@ -1866,7 +1889,7 @@ async function listForUser(pool, userId, { limit = 100, before = null, kinds = n
      ${mergedHiddenClause}
      ${cursorClause}
      ${kindClause}
-     ${unreadClause}
+     ${unreadClause}${projectClause}
      ${orderClause}
      LIMIT $${limitIdx}`,
     params
@@ -1983,7 +2006,17 @@ async function countUnread(pool, userId) {
 // listForUser's `unreadOnly` clause spells the same two kinds as literals.
 const MESSAGE_KINDS = ['conversation_message', 'channel_message'];
 
-async function countUnreadSplit(pool, userId) {
+// #7884: with `appId`, the same two figures for ONE project's rows
+// (projectSql): what the sheet prints while it shows that project alone.
+// Never the bell's number, which stays the account's.
+async function countUnreadSplit(pool, userId, { appId = null } = {}) {
+  const params = [userId, MERGED_HIDDEN_KINDS];
+  let projectClause = '';
+  if (appId != null) {
+    params.push(appId);
+    projectClause = `
+        AND ${projectSql('$3')}`;
+  }
   const { rows } = await pool.query(
     `SELECT (COUNT(*) FILTER (WHERE ${PLAIN_MESSAGE_SQL}))::int AS m,
             COUNT(*)::int AS c FROM notifications AS n
@@ -1993,8 +2026,8 @@ async function countUnreadSplit(pool, userId) {
         AND ${PARKED_KINDS_SQL}
         AND NOT (n.kind = ANY($2::text[]) AND EXISTS (
               SELECT 1 FROM chat_sessions s
-               WHERE s.id = n.session_id AND s.status = 'merged'))`,
-    [userId, MERGED_HIDDEN_KINDS]
+               WHERE s.id = n.session_id AND s.status = 'merged'))${projectClause}`,
+    params
   );
   return { unread: rows[0]?.c || 0, messageUnread: rows[0]?.m || 0 };
 }
@@ -2215,6 +2248,31 @@ async function markReadForApp(pool, userId, appId) {
         SET read_at = NOW()
       WHERE user_id = $1 AND app_id = $2 AND read_at IS NULL`,
     [userId, appId]
+  );
+  return rowCount || 0;
+}
+
+// #7884: "Mark all read" while the sheet shows ONE project. It clears exactly
+// the rows that view lists as unread: countUnreadSplit's own WHERE with the
+// same project predicate, so the number the view printed is the number of
+// rows this clears, rows not paged in included. Deliberately not
+// markReadForApp above, which reads the raw app_id with no other filter and
+// so also clears rows the sheet never files under the project (another
+// person's conversation row that carries it, a row the feed hides).
+async function markReadForProject(pool, userId, appId) {
+  if (!userId || appId == null) return 0;
+  const { rowCount } = await pool.query(
+    `UPDATE notifications AS n
+        SET read_at = NOW()
+      WHERE n.user_id = $1 AND n.read_at IS NULL
+        AND NOT ${DECIDED_ASK_SETTLED_SQL}
+        AND ${CONVERSATION_ACCESS_SQL} AND ${CHAT_SENDER_ACCESS_SQL} AND ${APP_ACCESS_SQL}
+        AND ${PARKED_KINDS_SQL}
+        AND NOT (n.kind = ANY($2::text[]) AND EXISTS (
+              SELECT 1 FROM chat_sessions s
+               WHERE s.id = n.session_id AND s.status = 'merged'))
+        AND ${projectSql('$3')}`,
+    [userId, MERGED_HIDDEN_KINDS, appId]
   );
   return rowCount || 0;
 }
@@ -2583,6 +2641,7 @@ module.exports = {
   markReadForAction,
   markReadForApp,
   markReadForNoApp,
+  markReadForProject,
   markReadForConversation,
   markReadForMessage,
   unreadMessageIdsForUser,

@@ -116,7 +116,9 @@ test('the sheet lists the held rows, counts the unread ones, and dims what was r
   assert.match(body, /disabled=\{!unreadNow\.length\}/, 'Mark all read has nothing to do once all of it is read');
   assert.match(body, /held=\{tab === 'unread' && !entry\.view\.unread && !olderShown\}/,
     'dim only on collapsed Unread: on All and in the older rows a read row is an ordinary row');
-  assert.match(body, /held\.release\(unread\.map\(\(view\) => view\.id\)\);\s*void controller\(\)\?\.markAllRead\(\);/);
+  // #7884: `list()` is the feed's controller, or one project's list while
+  // the sheet is showing one (tests/notifications-project-view.test.js).
+  assert.match(body, /held\.release\(unread\.map\(\(view\) => view\.id\)\);\s*void list\(\)\?\.markAllRead\(\);/);
   // #6579: a project's Mark read still clears that app; the app-less group's
   // ("Across Homeroom") reaches the controller's project-less clear.
   assert.match(SHEET_SRC, /onRead\?\.\(\);\s*Promise\.resolve\(appId != null\s*\?\s*controller\(\)\?\.markAppRead\(appId\)\s*:\s*controller\(\)\?\.markNoAppRead\(\)\)/);

@@ -166,7 +166,8 @@ test('the field has a clear button while it holds text (#21)', () => {
 
 test('while searching the headings, pinned sections and pager step aside', () => {
   assert.ok(
-    SHEET_SRC.includes('{searching || kindOn || isThreads ? null : <NotificationsPinnedSections />}'),
+    // `filtered` (#7884): one project's view has no pinned sections either.
+    SHEET_SRC.includes('{searching || kindOn || isThreads || filtered ? null : <NotificationsPinnedSections />}'),
     'the pinned sections are skipped while searching'
   );
   // The merged Unread grouping (#5406) folds the flat list's Today/Earlier
@@ -186,7 +187,9 @@ test('while searching the headings, pinned sections and pager step aside', () =>
     'none of the pager footers render while searching'
   );
   assert.ok(
-    SHEET_SRC.includes('{!searching && !isThreads && !entries.length ? ('),
+    // The last clause (#7884): one project's list says it is empty only
+    // once it has been read.
+    SHEET_SRC.includes('{!searching && !isThreads && !entries.length && !(filtered && !projectSnap.loaded) ? ('),
     'the ordinary empty state is replaced while searching'
   );
   assert.ok(

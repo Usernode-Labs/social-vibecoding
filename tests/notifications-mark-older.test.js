@@ -443,7 +443,9 @@ test('pressing it lets the old rows go and asks the controller for a week\'s cle
   const sheet = SHEET_SRC.slice(SHEET_SRC.indexOf('export function NotificationsSheetView('));
   assert.match(sheet, /const olderUnread = unreadNow\.filter\(\(view\) => olderThanWeek\(view\)\);/,
     'the offer follows what is unread now, not what is held');
-  assert.match(sheet, /\{!searching && groupedUnread && olderUnread\.length \? \(\s*<MarkOlderRead\s*onRead=\{\(\) => held\.release\(olderUnread\.flatMap\(\(view\) => view\.groupIds \|\| \[view\.id\]\)\)\}/,
+  // `!filtered` (#7884): the clear is the account's, so one project's view
+  // does not offer it.
+  assert.match(sheet, /\{!searching && !filtered && groupedUnread && olderUnread\.length \? \(\s*<MarkOlderRead\s*onRead=\{\(\) => held\.release\(olderUnread\.flatMap\(\(view\) => view\.groupIds \|\| \[view\.id\]\)\)\}/,
     'collapsed Unread only, and the rows are released before the clear so they leave the tab');
   const { olderThanWeek } = loadTsx(SHEET_PATH);
   const now = Date.parse('2026-11-04T12:00:00Z');
