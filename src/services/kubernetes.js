@@ -1353,8 +1353,20 @@ function ingressWithGateRoute(ingress, mode) {
     });
     return changed ? { ...rule, http: { ...rule.http, paths } } : rule;
   });
-  if (!changed) return null;
-  return { ...ingress, spec: { ...ingress.spec, rules } };
+  // A custom domain keeps plain http open only while the gate is in front
+  // to send it to https (customDomainForceHttps); without the gate, Cilium's
+  // forcing comes back, and the certificate waits for the gate to renew.
+  const annotations = ingress?.metadata?.annotations || {};
+  const force = annotations[CUSTOM_DOMAIN_SERVICE_ANNOTATION] ? customDomainForceHttps(mode === 'on') : null;
+  const forceChanged = force !== null && annotations[CILIUM_FORCE_HTTPS] !== force;
+  if (!changed && !forceChanged) return null;
+  return {
+    ...ingress,
+    metadata: forceChanged
+      ? { ...ingress.metadata, annotations: { ...annotations, [CILIUM_FORCE_HTTPS]: force } }
+      : ingress.metadata,
+    spec: changed ? { ...ingress.spec, rules } : ingress.spec,
+  };
 }
 
 // Point every managed app/preview Ingress at the mode's backend. `on` brings
@@ -3144,16 +3156,27 @@ async function getDebugLogs(config, runtimeName, { tailLines = 200, maxBytes = 2
 // this Ingress make that possible:
 //   * `cert-manager.io/issuer`, never `cluster-issuer`: cert-manager refuses
 //     an Ingress that names both.
-//   * `ingress.cilium.io/force-https: disabled`. Cilium's forced https drops
-//     every plain-http route of a host that has TLS, the solver's included,
-//     so the challenge never answered. Plain http still never reaches the
-//     app: the gate sends it to https (scripts/app-gate.js, "Plain http"),
-//     and the solver's exact path is the only one that answers it.
+//   * `ingress.cilium.io/force-https: disabled`, while the gate fronts the
+//     host. Cilium's forced https drops every plain-http route of a host
+//     that has TLS, the solver's included, so the challenge never answered.
+//     Plain http still never reaches the app: the gate sends it to https
+//     (scripts/app-gate.js, "Plain http"), and the solver's exact path is
+//     the only one that answers it. With no gate in front, the forcing stays
+//     on (customDomainForceHttps), and the gate switch flips it with the
+//     route (ingressWithGateRoute).
 const CUSTOM_DOMAIN_SERVICE_ANNOTATION = 'social.usernode.io/app-service';
 const CUSTOM_DOMAIN_ID_LABEL = 'social.usernode.io/domain-id';
 // The namespaced HTTP-01 Issuer the infra foundation chart puts in the apps'
 // namespace (tenantNetworkPolicy.acmeHttp01).
 const CUSTOM_DOMAIN_ISSUER = 'letsencrypt-custom-domains';
+const CILIUM_FORCE_HTTPS = 'ingress.cilium.io/force-https';
+// Plain http is let through only when the gate fronts the host, because the
+// gate is what sends it to https (scripts/app-gate.js, "Plain http"). With
+// the gate off, Cilium keeps forcing https: the app never sees plain http,
+// and the challenge, which needs it, waits until the gate is back.
+function customDomainForceHttps(gated) {
+  return gated ? 'disabled' : 'enabled';
+}
 
 function customDomainResourceName(domain) {
   return dnsName(`sv-domain-${domain.id}`);
@@ -3171,7 +3194,7 @@ function customDomainIngressManifest({ domain, app, namespace, cfg, assetBackend
       labels: { ...labels({ appId: app.id, environment: 'production' }), [CUSTOM_DOMAIN_ID_LABEL]: String(domain.id) },
       annotations: {
         'cert-manager.io/issuer': cfg.customDomainIssuer || CUSTOM_DOMAIN_ISSUER,
-        'ingress.cilium.io/force-https': 'disabled',
+        [CILIUM_FORCE_HTTPS]: customDomainForceHttps(!!gateBackend),
         [CUSTOM_DOMAIN_SERVICE_ANNOTATION]: service,
       },
     },
