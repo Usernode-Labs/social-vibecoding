@@ -135,6 +135,7 @@ async function render(block, {
   noShadow = false,
   appHost,
   bars = null,
+  ground = null,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -183,6 +184,11 @@ async function render(block, {
   window.window = window;
 
   if (bars) layOut({ window, document, body, bars });
+  // `ground`: the app's body background, as getComputedStyle reports it.
+  if (ground) {
+    const prev = window.getComputedStyle;
+    window.getComputedStyle = (node) => ({ ...(prev ? prev(node) : {}), backgroundColor: node === body ? ground : 'rgba(0, 0, 0, 0)' });
+  }
 
   const sandbox = { window, document, location: window.location, URL, console, Promise, setTimeout: () => 0 };
   vm.createContext(sandbox);
@@ -565,6 +571,99 @@ test('the copy carries no em dash', () => {
     .filter((line) => !/^\s*\/\//.test(line))
     .join('\n');
   assert.doesNotMatch(strings, /—|\\u2014/);
+});
+
+// ---------------------------------------------------------------------------
+// The page footer (17 Dec 2026): the page ends with the H, one line about
+// Homeroom and the same Privacy and Report links, after the app's content.
+
+function pageFoot(r) {
+  const host = r.document.getElementById('__un-homeroom-foot');
+  const shadow = host ? host._shadow : null;
+  const all = shadow ? shadow.children.flatMap((c) => [c, ...descendants(c)]) : [];
+  return { host, shadow, all, box: all.find((el) => /^pf\b/.test(el.className)) || null };
+}
+
+for (const [name, file] of [['versioned', versioned], ['legacy flat', unversioned]]) {
+  test(`${name} bridge: the page ends with a Homeroom footer after the app's content`, async () => {
+    const r = await render(platformLinkBlock(file), SHARED_APP);
+    const f = pageFoot(r);
+    assert.ok(f.host, 'the footer host is in the document');
+    assert.equal(f.host.parentNode, r.body, 'in the page, not inside the button');
+    assert.equal(r.body.children[r.body.children.length - 1], f.host, 'last, after the app');
+    assert.equal(f.host.shadowMode, 'closed', 'in a CLOSED shadow root');
+    assert.equal(f.box.tagName, 'FOOTER');
+    assert.equal(f.box.getAttribute('aria-label'), 'Built on Homeroom');
+  });
+}
+
+test('the page footer: the H, "Built and voted on by its community on Homeroom", Privacy and Report', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const { all } = pageFoot(r);
+  const img = all.find((el) => el.tagName === 'IMG');
+  assert.equal(img.src, '/usernode-bridge/v1/homeroom-mark.png', 'the same H as the button');
+  assert.equal(img.alt, '', 'decorative: the words say it');
+  const line = all.find((el) => el.className === 'line');
+  assert.deepEqual(line.children.map((el) => el.textContent),
+    ['', 'Built and voted on by its community on ', 'Homeroom']);
+  const links = all.filter((el) => el.tagName === 'A');
+  assert.deepEqual(links.map((a) => [a.textContent, a.href]), [
+    ['Homeroom', 'https://onhomeroom.com/'],
+    ['Privacy', 'https://onhomeroom.com/legal/privacy-notice'],
+    ['Report', 'https://app.onhomeroom.com/?report=app#app/bread-bot-3e3f5c'],
+  ]);
+  for (const a of links) {
+    assert.equal(a.target, '_blank', `${a.textContent}: the app stays where it was`);
+    assert.equal(a.rel, 'noopener');
+  }
+  const dot = all.find((el) => el.textContent === '·');
+  assert.equal(dot.getAttribute('aria-hidden'), 'true');
+});
+
+test('the page footer keeps its words when the H cannot load', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const { all, host } = pageFoot(r);
+  const img = all.find((el) => el.tagName === 'IMG');
+  img.onerror();
+  const after = pageFoot(r);
+  assert.ok(after.host === host && host.parentNode === r.body, 'the footer stays');
+  assert.equal(after.all.some((el) => el.tagName === 'IMG'), false, 'no torn-image box');
+  assert.ok(after.all.some((el) => el.textContent === 'Built and voted on by its community on '));
+});
+
+test('the page footer is drawn where the button is, and nowhere else', async () => {
+  const block = platformLinkBlock(versioned);
+  for (const opts of [{ inIframe: true }, { hasNativeChannel: true }, { platformShell: true },
+    { legacyUsernodeGlobal: true }, { noShadow: true }, { config: 404 },
+    { host: 'bread-bot-3e3f5c--s12.onhomeroom.com' }]) {
+    const r = await render(block, { ...SHARED_APP, ...opts });
+    assert.equal(pageFoot(r).host, null, JSON.stringify(opts));
+  }
+  const custom = await render(block, {
+    host: 'bread.example.org', appHost: { slug: 'bread-bot-3e3f5c' },
+  });
+  assert.ok(pageFoot(custom).host, 'an app at its custom domain gets it too');
+});
+
+test('the page footer takes the app’s own ground, light or dark, not the phone’s setting', async () => {
+  const block = platformLinkBlock(versioned);
+  const cls = async (ground) => pageFoot(await render(block, { ...SHARED_APP, ground })).box.className;
+  assert.equal(await cls(null), 'pf', 'no background read: the browser’s white');
+  assert.equal(await cls('rgb(255, 247, 237)'), 'pf', 'a cream app');
+  assert.equal(await cls('rgb(17, 24, 39)'), 'pf dark', 'a dark app');
+  assert.equal(await cls('rgba(17, 24, 39, 0.2)'), 'pf', 'a see-through body says nothing');
+});
+
+test('the page footer is drawn once, however often the block runs', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, runs: 2 });
+  assert.equal(r.body.children.filter((el) => el.id === '__un-homeroom-foot').length, 1);
+});
+
+test('the page footer leaves room under it for a bar the app pins to the bottom', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [{ top: 788, bottom: 844 }] });
+  assert.equal(pageFoot(r).box.style.getPropertyValue('--un-lift'), '52px', 'the button’s lift');
+  assert.match(platformLinkBlock(versioned), /calc\(60px \+ env\(safe-area-inset-bottom,0px\) \+ var\(--un-lift,0px\)\)/,
+    'its bottom padding adds the lift');
 });
 
 // ---------------------------------------------------------------------------
