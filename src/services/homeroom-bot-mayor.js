@@ -1469,6 +1469,7 @@ const TOOLS = [
           },
           named: { type: 'string', description: 'The project\'s name exactly as they wrote it, when they named one. A name that is not exactly the project\'s is asked about on the card ("Did you mean ...?").' },
           title: { type: 'string', description: 'A short title for the request, in their words.' },
+          language: { type: 'string', description: 'The language tag (BCP 47, like fr, pt-BR, id) of the reply you are writing now. The plan card\'s buttons are worded in it.' },
           details: { type: 'string', description: 'The request on its own, for somebody who never saw this chat: what is asked and why it matters, in their words where they gave them, and how it fits what the project already does, all told by what people see and do in the app, never by file, line or function names unless they used them. At most 8,000 characters. Past one paragraph, put a short heading over each part (in English these are ### What is asked and ### How it fits; write them in the language of the rest of the request) and never open a paragraph with a label. What is still undecided goes in undecided, not here. Never refer to, compare with, or say it replaces or revises an earlier draft. When what they want is a picture (someone shown wearing the pieces, a room with new furniture), say what the picture shows, never how it is put together (cut out and drag each piece) unless they asked for exactly that.' },
           undecided: {
             type: 'array', maxItems: 3,
@@ -6317,11 +6318,13 @@ async function offerSingle(pool, { ctx, user, deps, args, title, details, extras
   // filed with the plan the card showed; whether the editor is offered; and
   // the plan it takes the place of (replacesPlan, or their message quoting it).
   const where = builds ? await planPlace(pool, { ctx, app, user, deps, join, replaces: args.replacesPlan === true }) : null;
+  const labels = builds ? await planLabels(pool, args.language) : null;
   const planOffer = builds
     ? {
       ...(join ? { join: true } : {}), ...(where.editor ? { editor: true } : {}), ...(where.replaces ? { replaces: where.replaces } : {}),
       // The thread's own project, which they chose: no Change project on the card.
       ...(where.chosen && !guess ? { chosen: true } : {}),
+      ...(labels ? { labels } : {}),
     }
     : null;
   if (planOffer && plan.length) allExtras.plan = plan;
@@ -6334,7 +6337,7 @@ async function offerSingle(pool, { ctx, user, deps, args, title, details, extras
   return {
     ok: true,
     shown: planOffer
-      ? planShown({ name: app.name || app.slug, join, editor: !!where.editor, guess: !!guess, chosen: !!planOffer.chosen, replaced: !!where.replaces, steps: plan.length })
+      ? planShown({ name: app.name || app.slug, join, editor: !!where.editor, guess: !!guess, chosen: !!planOffer.chosen, replaced: !!where.replaces, steps: plan.length, labels: planOffer.labels })
       : guess
       ? `The card asks "Did you mean ${app.name || app.slug}?" with Yes, file it, No, another app and Open ${app.name || app.slug}. Nothing is filed until they tap Yes. Never say it is the closest match and carry on.`
       : 'They see it under your reply with File it and Not now. Nothing is filed until they tap File it.',
@@ -6478,13 +6481,52 @@ async function threadChangesNote(pool, { user, rootId, message = null, deps = {}
  */
 const BOT_PICKED_THREAD_KINDS = new Set(['draft_request', 'draft_reply']);
 
+/**
+ * The plan card's answer words in the chat's language, from the platform's
+ * existing translations. Null when the tag is missing, malformed, a language
+ * Homeroom does not ship, or anything goes wrong. Never throws.
+ */
+async function planLabels(pool, tag) {
+  if (typeof tag !== 'string' || !tag.trim()) return null;
+  try {
+    const language = tag.trim().replace(/_/g, '-');
+    const { translator } = require('./push-language');
+    let t = await translator(pool, language, { namespace: 'messages' });
+    if (!t) {
+      if (language.split('-')[0].toLowerCase() !== 'en') return null;
+      const pushText = require('./push-text');
+      t = pushText.englishFrom(pushText.englishTexts(undefined, 'messages'));
+    }
+    const labels = { language };
+    for (const key of ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow']) {
+      const text = t(`messages:planOffer.${key}`);
+      if (typeof text === 'string' && text) labels[key] = text;
+    }
+    return labels;
+  } catch {
+    return null;
+  }
+}
+
 /** Pure: what the model is told a plan card shows. */
-function planShown({ name, join = false, editor = false, guess = false, chosen = false, replaced = false, steps = 0 }) {
+function planShown({ name, join = false, editor = false, guess = false, chosen = false, replaced = false, steps = 0, labels = null }) {
+  const label = (key, fallback) => (labels && labels[key]) || fallback;
+  const quoted = (text) => (labels ? `"${text}"` : text);
+  const joinBuild = quoted(label('joinBuild', JOIN_AND_BUILD));
+  const joinPost = quoted(label('joinPost', JOIN_AND_POST));
+  const notNow = quoted(label('notNow', NOT_NOW));
+  const build = quoted(label('build', BUILD_IT));
+  const change = quoted(label('change', 'Change something'));
+  const post = quoted(label('post', JUST_POST));
+  const editorLabel = quoted(label('editor', 'Work on it in the editor first'));
+  const postedBuild = labels ? (join ? joinBuild : build) : BUILD_IT;
+  const postedPost = labels ? (join ? joinPost : post) : JUST_POST;
   return [
     join
-      ? `They see your plan under your reply, "Here is what I would build", with Join and build it, Join and just post it and Not now: they are not a member of ${name} yet, and the tap joins them first.`
-      : `They see your plan under your reply, "Here is what I would build", with Build it, Change something and Just post it${editor ? ', and Work on it in the editor first' : ''}.`,
-    'Nothing is posted until they tap: Build it posts the request and starts the work, Just post it posts it and nobody builds it until they say.',
+      ? `They see your plan under your reply, "Here is what I would build", with ${joinBuild}, ${joinPost} and ${notNow}: they are not a member of ${name} yet, and the tap joins them first.`
+      : `They see your plan under your reply, "Here is what I would build", with ${build}, ${change} and ${post}${editor ? `, and ${editorLabel}` : ''}.`,
+    labels ? 'Name the buttons exactly as the card shows them.' : '',
+    `Nothing is posted until they tap: ${postedBuild} posts the request and starts the work, ${postedPost} posts it and nobody builds it until they say.`,
     steps ? '' : 'It has no steps: pass plan next time, one to five short lines.',
     guess ? `${name} is your guess at the project they named, and the card has a Change project link. Never say it is the closest match and carry on.` : '',
     chosen ? `${name} is the project this thread is about, so the card has no Change project link.` : '',
@@ -6519,7 +6561,7 @@ function guessMeta({ app, name, actionId }) {
  * steps, its own buttons); the question and `actions` are what a client that
  * does not know it shows instead.
  */
-function planMeta({ app, name, actionId, title, steps = [], join = false, editor = false, guess = false, chosen = false }) {
+function planMeta({ app, name, actionId, title, steps = [], join = false, editor = false, guess = false, chosen = false, labels = null }) {
   const [yes, , post] = planAnswers(join);
   return {
     kind: 'confirm', appSlug: app.slug, appName: name, actionId, question: `Build this on ${name}?`,
@@ -6532,6 +6574,7 @@ function planMeta({ app, name, actionId, title, steps = [], join = false, editor
       ...(guess ? { guess: true } : {}),
       // 10 Dec 2026: the thread's own project, which they chose (planPlace).
       ...(chosen && !guess ? { chosen: true } : {}),
+      ...(labels ? { labels } : {}),
     },
   };
 }
@@ -6847,7 +6890,7 @@ async function offer(pool, { bot, user, conversationId, message, text, offer: o,
         : close ? closeOfferMeta({ app: o.app, name, actionId: null, issueNumber: o.issueNumber })
         : plan ? planMeta({
           app: o.app, name, actionId: null, title: o.title, steps, join: !!plan.join, editor: !!plan.editor, guess: !!o.guess,
-          chosen: !!plan.chosen,
+          chosen: !!plan.chosen, labels: plan.labels,
         })
         : o.guess ? guessMeta({ app: o.app, name, actionId: null })
         : confirmMeta(kind, {
@@ -10451,6 +10494,7 @@ module.exports = {
   planSteps,
   planMeta,
   planShown,
+  planLabels,
   planCardLines,
   planHistoryLine,
   settleOffer,

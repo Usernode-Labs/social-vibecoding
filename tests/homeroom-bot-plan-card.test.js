@@ -152,3 +152,20 @@ test('#7044: the plan card\'s Build it wears the sun pill', () => {
     'a reader who asked for less motion keeps it still');
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /\[data-skin/, 'one look: nothing is drawn under another');
 });
+
+test('#7797: the plan card reads its answer buttons from the chat\'s language labels first', () => {
+  const card = read('frontend/src/features/messages/bot-plan-offer.tsx');
+  // Each answer button prefers plan.labels and carries the chat's language on its word.
+  for (const key of ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow']) {
+    assert.match(card, new RegExp(`label\\('${key}', 'messages:planOffer\\.${key}'\\)`), `the ${key} button reads plan.labels`);
+  }
+  assert.doesNotMatch(card, /<span>\{t\('messages:planOffer\.(build|change|post|editor|joinBuild|joinPost|notNow)'\)\}<\/span>/, 'no answer button ignores labels');
+  assert.match(card, /const label = \(key: .*?, id: string\) => plan\?\.labels\?\.\[key\] \|\| t\(id\);/);
+  assert.match(card, /<span lang=\{plan\.labels\?\.language\}>\{plan\.join \? label\('joinBuild', 'messages:planOffer\.joinBuild'\) : label\('build', 'messages:planOffer\.build'\)\}<\/span>/);
+  // The heading, project line and other card parts keep their existing words.
+  assert.match(card, /const heading = t\('messages:planOffer\.heading'\);/);
+  const api = read('frontend/src/features/messages/api.ts');
+  assert.match(api, /pick\(row, 'labels'\)/, 'normalizing a card keeps the chat labels');
+  const types = read('frontend/src/features/messages/types.ts');
+  assert.match(types, /labels\?: \{[\s\S]*?language\?: string;/, 'the plan offer type carries labels');
+});

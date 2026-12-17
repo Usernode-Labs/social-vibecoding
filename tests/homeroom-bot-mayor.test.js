@@ -1179,7 +1179,7 @@ test('#6251: offer_request carries pictures, related requests, where it happened
   const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.deepEqual(Object.keys(tool.parameters.properties).sort(),
     // 4 Dec 2026 (one thread, every step): and its plan, and whether it takes an earlier plan's place.
-    ['attachmentIds', 'context', 'details', 'doneWhen', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
+    ['attachmentIds', 'context', 'details', 'doneWhen', 'language', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
   assert.ok(tool.parameters.required.includes('doneWhen'), 'a draft always says what done looks like');
   assert.deepEqual(tool.parameters.properties.related.items.properties.relation.enum,
     ['same', 'part_of', 'depends_on', 'build_together']);
@@ -1851,6 +1851,60 @@ test('the plan card: its buttons, its steps and what its message carries', () =>
   assert.match(mayor.planShown({ name: 'Note board', chosen: true, steps: 1 }),
     /Note board is the project this thread is about, so the card has no Change project link\./);
   assert.doesNotMatch(mayor.planShown({ name: 'Note board', steps: 1 }), /Change project|Wrong project/);
+});
+
+test('the plan card words its answer buttons in the chat\'s language, from the existing translations', async () => {
+  const labels = {
+    language: 'fr', build: 'Construire', change: 'Modifier quelque chose', post: 'Juste le publier',
+    editor: "Y travailler d'abord dans l'éditeur", joinBuild: 'Rejoindre et construire',
+    joinPost: 'Rejoindre et juste publier', notNow: 'Pas maintenant',
+  };
+  // planShown names the localized buttons and asks the model to match them.
+  const shown = mayor.planShown({ name: 'Note board', editor: true, steps: 2, labels });
+  assert.match(shown, /with "Construire", "Modifier quelque chose" and "Juste le publier", and "Y travailler d'abord dans l'éditeur"\./);
+  assert.match(shown, /Name the buttons exactly as the card shows them\./);
+  assert.match(shown, /Nothing is posted until they tap: "Construire" posts the request and starts the work, "Juste le publier" posts it/);
+  assert.doesNotMatch(shown, /with Build it, Change something/);
+  const joined = mayor.planShown({ name: 'Note board', join: true, steps: 1, labels });
+  assert.match(joined, /with "Rejoindre et construire", "Rejoindre et juste publier" and "Pas maintenant"/);
+  // Without labels, today's sentence is unchanged and has no extra line.
+  const plain = mayor.planShown({ name: 'Note board', editor: true, steps: 2 });
+  assert.match(plain, /with Build it, Change something and Just post it, and Work on it in the editor first\./);
+  assert.doesNotMatch(plain, /Name the buttons exactly/);
+
+  // planMeta carries the labels and keeps the stored answers/actions English.
+  const app = { slug: 'note-board' };
+  const meta = mayor.planMeta({ app, name: 'Note board', actionId: 7, title: 'Fiche candidat', steps: ['Une étape'], editor: true, labels });
+  assert.deepEqual(meta.planOffer.labels, labels);
+  assert.deepEqual(meta.answers, ['Build it', 'Just post it']);
+  assert.deepEqual(meta.actions, mayor.planActions(false));
+
+  // planLabels: null for no tag, English for an English tag, translated words
+  // otherwise, and null when Homeroom has no translation for the language.
+  assert.equal(await mayor.planLabels({}, null), null);
+  assert.equal(await mayor.planLabels({}, '   '), null);
+  const english = await mayor.planLabels({}, 'en');
+  assert.equal(english.language, 'en');
+  assert.equal(english.build, 'Build it');
+  assert.equal(english.joinBuild, 'Join and build it');
+  assert.equal(english.notNow, 'Not now');
+  assert.equal((await mayor.planLabels({}, 'en-GB')).build, 'Build it');
+
+  const pushLanguage = require('../src/services/push-language');
+  const original = pushLanguage.translator;
+  try {
+    pushLanguage.translator = async (pool, tag, opts) => {
+      assert.equal(tag, 'fr');
+      assert.deepEqual(opts, { namespace: 'messages' });
+      return (id) => (id === 'messages:planOffer.build' ? 'Construire' : id === 'messages:planOffer.post' ? 'Juste le publier' : '');
+    };
+    const french = await mayor.planLabels({}, 'fr');
+    assert.deepEqual(french, { language: 'fr', build: 'Construire', post: 'Juste le publier' });
+    pushLanguage.translator = async () => null;
+    assert.equal(await mayor.planLabels({}, 'xx'), null);
+  } finally {
+    pushLanguage.translator = original;
+  }
 });
 
 test('a filed request carries its plan as a numbered list, after its Done when checks', () => {

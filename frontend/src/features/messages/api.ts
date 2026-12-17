@@ -445,6 +445,16 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  let labels: BotPlanOffer['labels'] | undefined;
+  const rawLabels = pick(row, 'labels');
+  if (rawLabels && typeof rawLabels === 'object' && !Array.isArray(rawLabels)) {
+    const source = record(rawLabels);
+    const language = text(pick(source, 'language')).trim().slice(0, 35);
+    const word = (key: string) => text(pick(source, key)).trim().slice(0, 120);
+    const words = Object.fromEntries(['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow']
+      .map((key) => [key, word(key)]).filter(([, value]) => !!value));
+    if (language || Object.keys(words).length) labels = { ...(language ? { language } : {}), ...words };
+  }
   return {
     title,
     ...(steps.length ? { steps } : {}),
@@ -452,6 +462,7 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),
     ...(pick(row, 'chosen') === true && pick(row, 'guess') !== true ? { chosen: true } : {}),
+    ...(labels ? { labels } : {}),
   };
 }
 

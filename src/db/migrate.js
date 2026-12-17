@@ -379,6 +379,10 @@ const STAGING_SEEDS = Object.freeze([
   // person chose, so it offers no Change project. Staging has no model, so
   // the card is stored. Obviously fake, staging only.
   stagingSeed('seedStagingPlanOnThreadProject', async (pool, config) => { await seedStagingPlanOnThreadProject(pool); }),
+  // 18 Dec 2026 (#7797): a plan card whose buttons are worded in the chat's
+  // language (French), with the bot's own sentence naming the French button.
+  // Staging has no model, so the card is stored. Obviously fake, staging only.
+  stagingSeed('seedStagingBotPlanLanguage', async (pool, config) => { await seedStagingBotPlanLanguage(pool); }),
   // #6901's shots: while the server is full, Admin → Limits says how many
   // people were turned away, and the bell has a refusal notice. A fresh
   // staging copy has no run of refusals at all, and staging notifies nobody,
@@ -7118,6 +7122,94 @@ async function seedStagingPlanOnThreadProject(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging plan on a thread\'s project seeding failed', { message: err.message });
+  }
+}
+
+// 18 Dec 2026 (#7797): a plan card whose answer buttons are worded in the
+// chat's language, even when the interface is set to English. Staging has no
+// model, so the bot's reply is stored. Obviously fake, staging only.
+async function seedStagingBotPlanLanguage(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const app = (await pool.query("SELECT id, name, slug FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
+    if (!app) return seedSkipped('no project staging-demo-recipe-box');
+    const name = app.name || app.slug;
+    const people = await pool.query(
+      "SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')",
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    if (!member || !bot || member.id === bot.id) return seedSkipped('no user usernode-capture or Homeroom bot');
+    const conversationId = (await pool.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [Math.min(member.id, bot.id), Math.max(member.id, bot.id)],
+    )).rows[0]?.conversation_id;
+    if (!conversationId) return seedSkipped('no chat between usernode-capture and Homeroom bot');
+    const key = 'staging-demo-bot-plan-language';
+    const title = 'Staging demo: French plan buttons';
+    let rootId = (await pool.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, bot.id, key],
+    )).rows[0]?.id;
+    if (!rootId) {
+      rootId = (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, metadata, idempotency_key, created_at)
+         VALUES ($1, $2, $3, $4::jsonb, $5, NOW() - INTERVAL '4 minutes') RETURNING id`,
+        [conversationId, bot.id, `New thread, about ${name}.`,
+          JSON.stringify({ homeroomBot: { kind: 'opened_thread', changeKind: 'any', appSlug: app.slug, appName: name } }), key],
+      )).rows[0].id;
+      await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, created_at)
+         VALUES ($1, $2, 'Staging demo: make a candidate profile page, in French please.', $3, NOW() - INTERVAL '3 minutes')`,
+        [conversationId, member.id, rootId],
+      );
+      const planTitle = 'Staging demo: une fiche par candidat';
+      const details = 'Staging demo: chaque candidat a une fiche avec ses idées rangées par thème.';
+      const steps = ['Staging demo: taper sur un candidat ouvre sa fiche', 'Staging demo: ses idées sont listées thème par thème'];
+      const card = (await pool.query(
+        `INSERT INTO bot_cards (place, user_id, conversation_id, app_id, kind, title, details, status, created_at, expires_at)
+         VALUES ('dm', $1, $2, $3, 'file_request', $4, $5, 'open', NOW() - INTERVAL '2 minutes', NOW() + INTERVAL '14 days')
+         RETURNING id`,
+        [member.id, conversationId, app.id, planTitle, details],
+      )).rows[0];
+      const message = (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, NOW() - INTERVAL '2 minutes') RETURNING id`,
+        [conversationId, bot.id,
+          `Voici le plan pour la fiche candidat. Tape sur Construire pour que je la construise.\n\n**${name}** · new request: ${planTitle}\n\n${details}`,
+          rootId,
+          JSON.stringify({
+            homeroomBot: {
+              kind: 'confirm', appSlug: app.slug, appName: name, actionId: Number(card.id),
+              question: `Build this on ${name}?`, answers: ['Build it', 'Just post it'],
+              actions: [
+                { id: 'yes', label: 'Build it', style: 'primary', type: 'server' },
+                { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
+              ],
+              status: 'open', mirrors: false,
+              planOffer: {
+                title: planTitle, steps, editor: true,
+                labels: {
+                  language: 'fr', build: 'Construire', change: 'Modifier quelque chose', post: 'Juste le publier',
+                  editor: "Y travailler d'abord dans l'éditeur", joinBuild: 'Rejoindre et construire',
+                  joinPost: 'Rejoindre et juste publier', notNow: 'Pas maintenant',
+                },
+              },
+            },
+          })],
+      )).rows[0];
+      await pool.query('UPDATE bot_cards SET message_id = $2 WHERE id = $1', [card.id, message.id]);
+    }
+    await pool.query(
+      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, title, title_source,
+                                    last_read_message_id)
+       VALUES ($1, $2, $3, $4, 'ask', 'open', $5, 'person',
+               (SELECT MAX(id) FROM conversation_messages WHERE id = $3 OR thread_root_id = $3))
+       ON CONFLICT (root_message_id) DO NOTHING`,
+      [member.id, conversationId, rootId, app.id, title],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging bot plan language seeding failed', { message: err.message });
   }
 }
 
@@ -22750,6 +22842,7 @@ module.exports = {
   seedStagingVoteRowThreads,
   seedStagingThreadLive,
   seedStagingPlanOnThreadProject,
+  seedStagingBotPlanLanguage,
   migrateAppDbsToPerRole,
   markChangesWithoutWorkState,
   seedStagingTranslations,
