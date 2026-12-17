@@ -9400,6 +9400,10 @@
   // app's background is unknown), and room on both sides so the button
   // never covers it, plus room under it for a bar the app pins to the bottom.
   //
+  // The panel also carries a "Suggest a change" link (#7887): it opens the
+  // app in Homeroom on the current page with its menu up, a link only,
+  // pathname only, with nothing filed, captured or pre-filled.
+  //
   // Shown ONLY when ALL of these hold:
   //   * top frame         : inside the platform an app renders in an
   //                         iframe and the shell draws its own chrome, so a
@@ -9473,6 +9477,7 @@
     // name it (src/services/marketing-links.js PRIVACY_NOTICE_PATH).
     var PRIVACY_PATH = "/legal/privacy-notice";
     var SHOW_HEADER = "Show the Homeroom header";
+    var SUGGEST = "Suggest a change";
     var MOVE = "Move the Homeroom button";
     var HIDE_HEADER = "Hide the Homeroom header";
 
@@ -9547,6 +9552,7 @@
       return {
         slug: slug,
         openHref: origin + "/#app/" + slug,
+        suggestBase: origin + "/?do=suggest",
         siteHref: site ? site.href : origin + "/",
         privacyHref: privacyHref,
         reportHref: origin + "/?report=app#app/" + slug,
@@ -9622,6 +9628,19 @@
       if (title.length > 60) title = title.slice(0, 59).trim() + "…";
       if (title) return title;
       return slug.replace(/-[0-9a-f]{6}$/, "").replace(/-/g, " ");
+    }
+
+    // The page's pathname for the "Suggest a change" link (#7887), or null
+    // when it looks unusual and is left out. Only location.pathname is read:
+    // never the query, fragment or full href.
+    function suggestPath() {
+      var p;
+      try { p = location.pathname; } catch (_) { return null; }
+      if (typeof p !== "string" || p.charAt(0) !== "/") return null;
+      if (p.charAt(1) === "/") return null;
+      if (p.length > 512) return null;
+      if (/[\\\u0000-\u001f\u007f]/.test(p)) return null;
+      return p;
     }
 
     var CSS = [
@@ -9724,6 +9743,10 @@
       var about = el("p", "about", ABOUT_LINE);
       var open = el("a", "row", "Open in Homeroom");
       open.href = t.openHref;
+      var suggest = el("a", "row", SUGGEST);
+      suggest.href = t.suggestBase + "#app/" + t.slug;
+      suggest.target = "_blank";
+      suggest.rel = "noopener noreferrer";
       var toggle = el("button", "row", SHOW_HEADER);
       toggle.type = "button";
       toggle.setAttribute("aria-pressed", "false");
@@ -9752,6 +9775,7 @@
       panel.appendChild(name);
       panel.appendChild(about);
       panel.appendChild(open);
+      panel.appendChild(suggest);
       panel.appendChild(toggle);
       panel.appendChild(foot);
 
@@ -9834,6 +9858,10 @@
 
       function setPanel(open) {
         if (open) name.textContent = appName(t.slug);
+        if (open) {
+          var p = suggestPath();
+          suggest.href = t.suggestBase + (p ? "&path=" + encodeURIComponent(p) : "") + "#app/" + t.slug;
+        }
         if (open) placePanel();
         panel.hidden = !open;
         fab.setAttribute("aria-expanded", open ? "true" : "false");

@@ -139,6 +139,7 @@ async function render(block, {
   runs = 1,
   noShadow = false,
   appHost,
+  path = '/',
   bars = null,
   ground = null,
 } = {}) {
@@ -183,7 +184,18 @@ async function render(block, {
   };
 
   const hostname = host.replace(/:\d+$/, '');
-  const window = { document, location: { host, hostname, href: `${origin}/` }, URL, fetch };
+  const hashAt = path.indexOf('#');
+  const beforeHash = hashAt === -1 ? path : path.slice(0, hashAt);
+  const hash = hashAt === -1 ? '' : path.slice(hashAt);
+  const queryAt = beforeHash.indexOf('?');
+  const pathname = queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt);
+  const search = queryAt === -1 ? '' : beforeHash.slice(queryAt);
+  const window = {
+    document,
+    location: { host, hostname, href: `${origin}${path}`, pathname, search, hash },
+    URL,
+    fetch,
+  };
   if (platformShell) window.__usernodePlatformShell = true;
   if (legacyUsernodeGlobal) window.Usernode = {};
   window.window = window;
@@ -218,6 +230,7 @@ async function render(block, {
   const footLinks = foot ? foot.children.filter((el) => el.tagName === 'A') : [];
   return {
     host: hostEl, shadow, all, byClass, rows, foot, footLinks, body, head, document, listeners, fetched,
+    location: window.location,
     fab: byClass('fab'), panel: all.find((el) => /^panel\b/.test(el.className)) || null, bar: byClass('bar'),
     grip: byClass('grip'), dock: all.find((el) => /^dock\b/.test(el.className)) || null,
   };
@@ -247,7 +260,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
   });
 }
 
-test('the panel: the app’s name, one line about Homeroom, two rows and the footer', async () => {
+test('the panel: the app’s name, one line about Homeroom, three rows and the footer', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   assert.equal(r.panel.hidden, true, 'closed until asked for');
 
@@ -257,18 +270,93 @@ test('the panel: the app’s name, one line about Homeroom, two rows and the foo
   assert.equal(r.byClass('name').textContent, 'Bread Bot', 'the app’s name');
   assert.equal(r.byClass('about').textContent, 'A Homeroom app, built and voted on by its community.');
 
-  assert.equal(r.rows.length, 2);
-  const [open, toggle] = r.rows;
+  assert.equal(r.rows.length, 3);
+  const [open, suggest, toggle] = r.rows;
   assert.equal(open.tagName, 'A');
   assert.equal(open.textContent, 'Open in Homeroom');
   assert.equal(open.href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c',
     'the app inside the platform, on the PLATFORM host');
+  assert.equal(suggest.tagName, 'A');
+  assert.equal(suggest.textContent, 'Suggest a change');
+  assert.equal(suggest.href,
+    'https://app.onhomeroom.com/?do=suggest&path=%2F#app/bread-bot-3e3f5c',
+    'the app inside Homeroom on this page, ready for a suggestion');
+  assert.equal(suggest.target, '_blank');
+  assert.equal(suggest.rel, 'noopener noreferrer');
   assert.equal(toggle.tagName, 'BUTTON');
   assert.equal(toggle.textContent, 'Show the Homeroom header');
 
   r.fab.click();
   assert.equal(r.panel.hidden, true, 'the button closes it again');
 });
+
+// #7887: "Suggest a change" opens the app inside Homeroom on the current
+// page with its menu up, in a new tab. A link only: pathname only, never the
+// query or fragment, and a refused path is left out.
+for (const [name, file] of [['versioned', versioned], ['legacy flat', unversioned]]) {
+  test(`${name} bridge: Suggest a change opens Homeroom on the current pathname in a new tab`, async () => {
+    const r = await render(platformLinkBlock(file), { ...SHARED_APP, path: '/menu/rye?token=abc#secret' });
+    r.fab.click();
+    const suggest = r.rows[1];
+    assert.equal(suggest.tagName, 'A');
+    assert.equal(suggest.textContent, 'Suggest a change');
+    assert.equal(suggest.href,
+      'https://app.onhomeroom.com/?do=suggest&path=%2Fmenu%2Frye#app/bread-bot-3e3f5c');
+    assert.ok(!suggest.href.includes('token'), 'the query is never carried');
+    assert.ok(!suggest.href.includes('secret'), 'the fragment is never carried');
+    assert.equal(suggest.target, '_blank');
+    assert.equal(suggest.rel, 'noopener noreferrer');
+  });
+
+  test(`${name} bridge: Suggest a change on a custom domain`, async () => {
+    const r = await render(platformLinkBlock(file), {
+      host: 'app.example.com',
+      path: '/bakes?x=1#top',
+      appHost: { slug: 'bread-bot-3e3f5c', name: 'Bread Bot' },
+    });
+    r.fab.click();
+    const suggest = r.rows[1];
+    assert.equal(suggest.href,
+      'https://app.onhomeroom.com/?do=suggest&path=%2Fbakes#app/bread-bot-3e3f5c');
+  });
+
+  test(`${name} bridge: Suggest a change reads the path each time the panel opens`, async () => {
+    const r = await render(platformLinkBlock(file), { ...SHARED_APP, path: '/first' });
+    r.fab.click();
+    const suggest = r.rows[1];
+    assert.equal(suggest.href,
+      'https://app.onhomeroom.com/?do=suggest&path=%2Ffirst#app/bread-bot-3e3f5c');
+    r.fab.click();
+    r.location.pathname = '/second';
+    r.fab.click();
+    assert.equal(suggest.href,
+      'https://app.onhomeroom.com/?do=suggest&path=%2Fsecond#app/bread-bot-3e3f5c');
+  });
+
+  test(`${name} bridge: Suggest a change leaves out a refused path`, async () => {
+    const block = platformLinkBlock(file);
+    const refused = [
+      '/' + 'a'.repeat(512),
+      '//evil.example',
+      '/bad\\path',
+      '/bad\u0001path',
+    ];
+    for (const path of refused) {
+      const r = await render(block, { ...SHARED_APP, path });
+      r.fab.click();
+      assert.equal(r.rows[1].href,
+        'https://app.onhomeroom.com/?do=suggest#app/bread-bot-3e3f5c',
+        `omits ${JSON.stringify(path)}`);
+    }
+  });
+
+  test(`${name} bridge: the start page counts as an ordinary path`, async () => {
+    const r = await render(platformLinkBlock(file), { ...SHARED_APP, path: '/' });
+    r.fab.click();
+    assert.equal(r.rows[1].href,
+      'https://app.onhomeroom.com/?do=suggest&path=%2F#app/bread-bot-3e3f5c');
+  });
+}
 
 // #5116: "Built on Homeroom · Privacy · Report", so a person using the app at
 // its own address can find the notice and report the app.
@@ -321,7 +409,7 @@ test('the footer is never drawn inside the platform’s frame or the native app'
 
 test('the header row toggles a slim bar with the wordmark and the app’s name', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
-  const toggle = r.rows[1];
+  const toggle = r.rows[2];
   assert.equal(r.bar.hidden, true);
 
   r.fab.click();
