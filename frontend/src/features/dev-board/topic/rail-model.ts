@@ -466,7 +466,9 @@ export function changeRail(input: ChangeRailInput): RailStep[] {
       if (testing.done && testing.tone !== 'bad') tested();
       voted();
       now({
-        icon: 'goingLive', title: { id: 'core:work.stage.goingLive' }, busy: true,
+        // Not busy: the going-live glyph is an arrow out of a tray, and only
+        // a round glyph reads right while it turns (it once spun, sideways).
+        icon: 'goingLive', title: { id: 'core:work.stage.goingLive' },
         note: input.merge && input.merge.note.length ? sentence(input.merge.note) : { id: 'project:topic.rail.note.goingLive' },
         open: ballot,
       });

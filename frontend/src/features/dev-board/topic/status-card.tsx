@@ -206,7 +206,8 @@ export function StatusCard({ view, buttons, note = null, places = null }: {
     >
       <div className="dev-status-top">
         <span className="dev-status-icon" data-icon={view.icon} aria-hidden="true">
-          <Glyph className={view.icon === 'working' || view.icon === 'goingLive' ? 'motion-safe:animate-spin [animation-duration:2.4s]' : undefined} aria-hidden="true" />
+          {/* Only the round Working glyph turns; Going live's arrow out of a tray stays still. */}
+          <Glyph className={view.icon === 'working' ? 'motion-safe:animate-spin [animation-duration:2.4s]' : undefined} aria-hidden="true" />
         </span>
         <div className="dev-status-words" role="status">
           <StatusTitle view={view} />
