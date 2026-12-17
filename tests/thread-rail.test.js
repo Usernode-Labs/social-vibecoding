@@ -327,6 +327,8 @@ test('the rail draws its steps, the folded pile, and the links by what they open
   assert.match(rail, /bare=\{i < early\.length - 1\}/, 'only the newest marker in the pile wears its glyph');
   assert.match(rail, /data-rail-open=\{s\.link\.open\.kind\}/);
   assert.match(rail, /t\('project:topic\.rail\.showEarlier', \{ count: early\.length \}\)/);
+  assert.match(rail, /working:\s*ReloadIcon,/, '#7862: the Working step shows the fuller circular arrow');
+  assert.doesNotMatch(rail, /ArrowPathIcon/, 'the thin open arrow does not come back');
   assert.equal(message('project:topic.rail.title'), 'How it got here');
   assert.equal(message('project:topic.rail.showEarlier', { count: 4 }), 'Show 4 earlier steps');
   assert.equal(message('project:topic.rail.showEarlier', { count: 1 }), 'Show 1 earlier step');
