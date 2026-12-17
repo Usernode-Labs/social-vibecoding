@@ -8,8 +8,8 @@
  *
  *   Plays    how many times the app was played, one per person per day,
  *            signed in or not. An app that is not a game is opened, so its
- *            label is Opens. Under MIN_PLAYS the cell is left out: a new app
- *            does not look unused.
+ *            label is Opens. With none yet the cell is left out, and the
+ *            card is the hearts alone.
  *   Hearts   the heart, then how many accounts gave one. The heart is the
  *            panel's one button: a tinted circle before it is given, and,
  *            given, a red heart on a quiet circle (a state that is done gets

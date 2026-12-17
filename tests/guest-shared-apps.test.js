@@ -116,7 +116,7 @@ test('Discover more shared apps shows two rows less one and a Build tile from 76
   }
 });
 
-test('a shared card: its picture, the icon beside the name over its members, what went live as a tag, and who built it', () => {
+test('a shared card: its picture, the icon beside the name over its use and members, what went live as a tag, and who built it', () => {
   const pictured = app('garden', {
     name: 'Garden', icon_emoji: '🌱', illustration_url: '/brand/communities/club.webp', merged_week: 3, member_count: 1204,
     contributors: Array.from({ length: 39 }, () => ({})), description: 'Plan a shared plot',
@@ -125,7 +125,13 @@ test('a shared card: its picture, the icon beside the name over its members, wha
   assert.match(html, /^(?:<link rel="preload"[^>]*\/>)*<article data-guest-card="garden" data-cm-size="shared" data-cm-lift="" class="cm-card group/);
   assert.match(html, /<span class="cm-card-pic" data-guest-card-cover=""><img src="\/brand\/communities\/club\.webp/);
   assert.match(html, /<span class="cm-card-body"><span class="cm-card-head"><span class="cm-card-face"><span class="cm-card-icon" data-icon="emoji" aria-hidden="true">/);
-  assert.match(html, /<a href="\/app\/garden" data-guest-card-link="" class="cm-card-name[^"]*">Garden<\/a><span class="cm-card-members" data-cm-members="">1,204 members<\/span>/);
+  assert.match(html, /<a href="\/app\/garden" data-guest-card-link="" class="cm-card-name[^"]*">Garden<\/a><span class="cm-card-members gh-shared-facts" data-cm-members=""><span>1,204 members<\/span><\/span>/);
+  // Its use leads the line, plays for a game and opens for anything else, as
+  // every other card says it (17 Dec 2026), and a few are said too.
+  const used = renderComponent(SHARED, 'SharedCard', { app: { ...pictured, plays: 175, category: 'tools' }, phone: false });
+  assert.match(used, /<span class="cm-card-members gh-shared-facts" data-cm-members=""><span data-cm-plays="175">175 opens<\/span><span>1,204 members<\/span><\/span>/);
+  assert.match(renderComponent(SHARED, 'SharedCard', { app: { ...pictured, plays: 9, category: 'games', member_count: 0 }, phone: false }),
+    /data-cm-members=""><span data-cm-plays="9">9 plays<\/span><\/span>/);
   assert.match(html, /<span class="gh-shared-foot"><span class="gh-shared-live" data-cm-live=""><i aria-hidden="true"><\/i>3 changes live this week<\/span><span class="cm-card-crew" data-cm-crew="39">/);
   assert.match(html, /<span class="cm-crew-count">39 collaborators<\/span>/);
   assert.doesNotMatch(html, /Plan a shared plot/, 'no sentence from 768px: the card is smaller');
@@ -138,8 +144,17 @@ test('a shared card: its picture, the icon beside the name over its members, wha
   // A phone: the name, one line (what it is) and who built it.
   const phone = renderComponent(SHARED, 'SharedCard', { app: pictured, phone: true });
   assert.match(phone, /<span class="cm-card-id"><a [^>]*>Garden<\/a><span class="gh-shared-line" data-guest-card-about="">Plan a shared plot<\/span><\/span>/);
-  assert.doesNotMatch(phone, /cm-card-face|cm-card-members|gh-shared-live/);
+  assert.doesNotMatch(phone, /cm-card-face|cm-card-members|gh-shared-live|data-cm-plays/);
   assert.match(phone, /data-cm-crew="39"/);
+  // Its use on a line of its own under what it is; with no sentence and no
+  // plays, who was active this week, and with plays and no sentence, the plays.
+  assert.match(renderComponent(SHARED, 'SharedCard', { app: { ...pictured, plays: 1500, category: 'games' }, phone: true }),
+    /<span class="gh-shared-line" data-guest-card-about="">Plan a shared plot<\/span><span class="gh-shared-uses" data-cm-plays="1500">1,500 plays<\/span><\/span>/);
+  const quiet = { ...pictured, description: '', active_users: 4 };
+  assert.match(renderComponent(SHARED, 'SharedCard', { app: quiet, phone: true }), /data-guest-card-about="">4 active this week<\/span><\/span>/);
+  const played = renderComponent(SHARED, 'SharedCard', { app: { ...quiet, plays: 12 }, phone: true });
+  assert.match(played, /<span class="cm-card-id"><a [^>]*>Garden<\/a><span class="gh-shared-uses" data-cm-plays="12">12 opens<\/span><\/span>/);
+  assert.doesNotMatch(played, /active this week/, 'one thing about use, not two');
 });
 
 test('the pill beside Featured apps opens sign in and says where it came from; the Browse menu\'s kinds bring Discover more shared apps up', () => {

@@ -31,14 +31,16 @@ const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 const panel = (props) => renderComponent(PANEL, 'HeartsPlays', { name: 'Game Corner', played: true, onHeart() {}, ...props });
 
-test('a count too small to read as busy says nothing: plays from 20, a card\'s hearts from 10', () => {
+test('any play is shown (17 Dec 2026: from 20 before); a card\'s hearts from 10', () => {
   const { shownPlays, shownCardHearts, MIN_PLAYS, MIN_CARD_HEARTS } = loadTsx(LOGIC);
-  assert.equal(MIN_PLAYS, 20);
+  assert.equal(MIN_PLAYS, 1);
   assert.equal(MIN_CARD_HEARTS, 10);
-  assert.equal(shownPlays(19), 0);
-  assert.equal(shownPlays(20), 20);
+  assert.equal(shownPlays(1), 1);
+  assert.equal(shownPlays(9), 9, 'a few plays are said, as a busy app\'s are');
+  assert.equal(shownPlays(0), 0);
   assert.equal(shownPlays('6930'), 6930);
   assert.equal(shownPlays(undefined), 0);
+  assert.equal(shownPlays(-4), 0);
   assert.equal(shownCardHearts(9), 0);
   assert.equal(shownCardHearts(10), 10);
   assert.equal(shownCardHearts(-3), 0);
@@ -74,8 +76,10 @@ test('the panel for an app that is not a game says Opens; a new app says Be the 
   assert.match(tool, new RegExp(`>${message('home:popularity.opens')}</span><span[^>]*>2,180</span>`));
   assert.doesNotMatch(tool, />Plays</);
 
-  const fresh = panel({ plays: 7, heart: { hearted: false, hearts: 0 } });
-  assert.doesNotMatch(fresh, /data-hearts-plays-used/, 'a plays figure under the minimum is left out');
+  // A few plays are shown, as the card that opened the page shows them.
+  assert.match(panel({ plays: 7, heart: { hearted: false, hearts: 3 } }), /data-hearts-plays-used="7"/);
+  const fresh = panel({ plays: 0, heart: { hearted: false, hearts: 0 } });
+  assert.doesNotMatch(fresh, /data-hearts-plays-used/, 'no plays yet: the cell is left out');
   assert.match(fresh, new RegExp(`data-hearts-plays-first="">${message('home:popularity.beFirst')}</span>`));
   assert.doesNotMatch(fresh, />0</, 'a zero says nothing');
   assert.doesNotMatch(fresh, /shadow-\[inset_1px_0_0/, 'one cell, no hairline beside it');
@@ -106,10 +110,14 @@ test('a card\'s foot: a heart and its count, then the plays where "N active" sto
   // Not a game: opens. Under ten hearts: no heart on the card.
   assert.match(draw({ active: 5, live: 3, plays: 310, hearts: 4, played: false }),
     /<span class="cm-week-in"><span data-cm-plays="310">310 opens<\/span><span class="cm-week-live">3 changes live this week<\/span>/);
-  // No plays to show: the card keeps its active count, and its hearts lead it.
-  assert.match(draw({ active: 6, live: 0, plays: 12, hearts: 0 }), /<span class="cm-week-in"><span>6 active this week<\/span><\/span>/);
+  // A few plays still stand where the active count stood (17 Dec 2026: under
+  // 20 a card said "6 active this week" beside a neighbour's plays).
+  assert.match(draw({ active: 6, live: 0, plays: 12, hearts: 0 }), /<span class="cm-week-in"><span data-cm-plays="12">12 plays<\/span><\/span>/);
+  assert.match(draw({ active: 0, live: 0, plays: 3, hearts: 2 }), /<span data-cm-plays="3">3 plays<\/span>/);
+  // No plays yet: the card keeps its active count, and its hearts lead it.
+  assert.match(draw({ active: 6, live: 0, plays: 0, hearts: 0 }), /<span class="cm-week-in"><span>6 active this week<\/span><\/span>/);
   assert.match(draw({ active: 6, live: 2, plays: 0, hearts: 12 }), /data-cm-hearts="12".*<span>6 active<\/span><span class="cm-week-live">2 changes live this week<\/span>/);
-  assert.equal(draw({ active: 0, live: 0, plays: 3, hearts: 2 }), '', 'nothing worth a line');
+  assert.equal(draw({ active: 0, live: 0, plays: 0, hearts: 2 }), '', 'nothing worth a line');
   // The directory's row carries them to the card, a game played and anything else opened.
   const { communityFromDirectory } = loadTsx(CARD);
   const row = { slug: 'g', name: 'G', plays: 40, hearts: 11, category: 'games' };
