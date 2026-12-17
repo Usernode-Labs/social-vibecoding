@@ -792,8 +792,8 @@
     "description": "On the \"Your standing\" card, under the viewer's rank: what the rank is based on."
   },
   "standing.updateNote": {
-    "text": "Your place updates within a minute of new points being counted, so it can move even when you did nothing.",
-    "description": "On the \"Your standing\" card at the top of the Challenges tab, under the note on points: why the viewer's place can change without them doing anything, and how soon the standings catch up."
+    "text": "Your place updates live as new points are counted, so it can move even when you did nothing.",
+    "description": "On the \"Your standing\" card at the top of the Challenges tab, under the note on points: why the viewer's place can change without them doing anything, and that updates are live as new points are counted."
   },
   "standing.pending_one": {
     "text": "{{points}} pts earned, not in the standings yet",

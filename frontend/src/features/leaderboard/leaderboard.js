@@ -83,6 +83,10 @@ function leaderboardSectionStore() {
   return store;
 }
 
+// While the screen is open and the events socket is not, quietly re-check the
+// active pane every 20 seconds so numbers still catch up.
+const LIVE_RECHECK_MS = 20000;
+
 const Leaderboard = {
   // ./kudos-pane-store.js, planted by ./mount.ts rather than imported — see
   // that store's header for why this file takes no import. Null during the
@@ -121,6 +125,7 @@ const Leaderboard = {
   _cache: new Map(),
   _loadingKey: null,
   _moreLoading: false,
+  _liveTimer: null,
 
   isOpen() { return Leaderboard._open; },
 
@@ -129,6 +134,9 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    if (!Leaderboard._liveTimer) {
+      Leaderboard._liveTimer = setInterval(() => Leaderboard._liveRecheck(), LIVE_RECHECK_MS);
+    }
     if (Leaderboard.section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -142,6 +150,10 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    if (Leaderboard._liveTimer) {
+      clearInterval(Leaderboard._liveTimer);
+      Leaderboard._liveTimer = null;
+    }
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +309,47 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // A standings rebuild event: re-read the open Topochain pane in place. The
+  // standings table, challenge cards and standing card keep their layout and
+  // update their numbers from the fresh reads.
+  applyLiveUpdate() {
+    if (!Leaderboard._open) return;
+    if (Leaderboard.section === 'topochain') {
+      if (window.TopochainLeaderboard?.isOpen?.()) {
+        window.TopochainLeaderboard.loadLeaderboard();
+      }
+      return;
+    }
+    if (Leaderboard.section === 'challenges' || Leaderboard.section === 'challenge-history') {
+      if (window.TopochainChallenges?._open) {
+        window.TopochainChallenges.loadChallenges({ fresh: true });
+      }
+      window.UsernodeReact?.myStanding?.load?.();
+    }
+  },
+
+  // Fallback while the events socket is down: re-read the active pane unless
+  // the screen is closed, the tab hidden, the socket is open, or a read for
+  // that pane is already in flight.
+  _liveRecheck() {
+    if (!Leaderboard._open) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const section = Leaderboard.section;
+    if (section !== 'topochain' && section !== 'challenges' && section !== 'challenge-history') return;
+    if (window.App?.eventsWs?.readyState === 1) return;
+    if (section === 'topochain') {
+      if (window.TopochainLeaderboard?._loading) return;
+      if (!window.TopochainLeaderboard?.isOpen?.()) return;
+      window.TopochainLeaderboard.loadLeaderboard();
+      return;
+    }
+    const challenges = window.TopochainChallenges;
+    if (!challenges?._open) return;
+    if (challenges._challengesLoading || challenges._mineState === 'loading') return;
+    challenges.loadChallenges({ fresh: true });
+    window.UsernodeReact?.myStanding?.load?.();
   },
 
   // Drop the cached history panes so the next look at the tab reflects

@@ -1610,3 +1610,150 @@ test('the Kudos ranked lists say ranks move when other people act (#4782)', () =
     more: null,
   }).includes(note), 'My history is not a ranking and carries no note');
 });
+
+// ─── Live standings updates (#7803) ──────────────────────────────────────
+
+test('app.js routes standings_update to Leaderboard.applyLiveUpdate', () => {
+  const branch = appJs.slice(
+    appJs.indexOf("case 'standings_update':"),
+    appJs.indexOf("case 'session_event':", appJs.indexOf("case 'standings_update':"))
+  );
+  assert.match(branch, /window\.Leaderboard\?\.applyLiveUpdate\?\.\(\)/,
+    'the event re-reads the open leaderboard pane and does nothing else');
+});
+
+test('applyLiveUpdate re-reads only the open Topochain pane, and the 20-second fallback respects its guards', () => {
+  const vm = require('node:vm');
+  const calls = { topo: 0, challenges: [], standing: 0 };
+  const intervals = [];
+  let cleared = null;
+  const sandbox = {
+    console,
+    PlatformI18n: englishPlatformI18n(),
+    location: { hash: '#leaderboard/challenges' },
+    history: { replaceState: () => {}, pushState: () => {} },
+    setInterval: (fn, ms) => { intervals.push({ fn, ms }); return 77; },
+    clearInterval: (id) => { cleared = id; },
+    document: {
+      hidden: false,
+      getElementById: () => ({ classList: { toggle() {} } }),
+      addEventListener: () => {},
+    },
+    TopochainLeaderboard: {
+      _open: true,
+      _loading: false,
+      isOpen() { return this._open; },
+      loadLeaderboard() { calls.topo += 1; },
+    },
+    TopochainChallenges: {
+      _open: true,
+      _challengesLoading: false,
+      _mineState: 'ready',
+      loadChallenges(args) { calls.challenges.push(args); },
+    },
+    UsernodeReact: { myStanding: { load() { calls.standing += 1; } } },
+    App: { eventsWs: { readyState: 3 } },
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(lbJs, sandbox);
+  const L = sandbox.Leaderboard;
+
+  // Closed: nothing happens.
+  L._open = false;
+  L.applyLiveUpdate();
+  assert.deepEqual(calls, { topo: 0, challenges: [], standing: 0 });
+
+  // Open on Standings: only the standings pane re-reads.
+  L._open = true;
+  L.section = 'topochain';
+  L.applyLiveUpdate();
+  assert.equal(calls.topo, 1);
+  assert.deepEqual(calls.challenges, []);
+  assert.equal(calls.standing, 0);
+
+  // A standings pane that is not open is not called.
+  sandbox.TopochainLeaderboard._open = false;
+  L.applyLiveUpdate();
+  assert.equal(calls.topo, 1);
+  sandbox.TopochainLeaderboard._open = true;
+
+  // Challenges re-reads the grid and the standing card.
+  L.section = 'challenges';
+  L.applyLiveUpdate();
+  assert.equal(calls.topo, 1, 'Standings is not re-read from Challenges');
+  assert.equal(calls.challenges[0].fresh, true, 'fresh re-read of the challenge list');
+  assert.equal(calls.standing, 1);
+
+  // History re-reads as well.
+  L.section = 'challenge-history';
+  L.applyLiveUpdate();
+  assert.equal(calls.challenges.length, 2);
+  assert.equal(calls.challenges[1].fresh, true);
+  assert.equal(calls.standing, 2);
+
+  // Kudos does nothing new.
+  L.section = 'kudos';
+  L.applyLiveUpdate();
+  assert.equal(calls.challenges.length, 2);
+  assert.equal(calls.challenges[1].fresh, true);
+  assert.equal(calls.standing, 2);
+
+  // The timer starts once on open, at 20 seconds, and close clears it.
+  L._open = false;
+  L.section = 'topochain';
+  L.open();
+  L.open();
+  assert.equal(intervals.length, 1, 'one interval while the screen is open');
+  assert.equal(intervals[0].ms, 20000);
+  assert.equal(L._liveTimer, 77);
+  L.close();
+  assert.equal(cleared, 77, 'close clears the interval');
+  assert.equal(L._liveTimer, null);
+
+  // Fallback tick guards.
+  L._open = true;
+  L._closing = false;
+  L.section = 'topochain';
+  sandbox.TopochainLeaderboard._loading = false;
+  sandbox.App.eventsWs.readyState = 1;
+  L._liveRecheck();
+  assert.equal(calls.topo, 1, 'socket open: no fallback read');
+
+  sandbox.App.eventsWs.readyState = 3;
+  sandbox.document.hidden = true;
+  L._liveRecheck();
+  assert.equal(calls.topo, 1, 'tab hidden: no fallback read');
+  sandbox.document.hidden = false;
+
+  sandbox.TopochainLeaderboard._loading = true;
+  L._liveRecheck();
+  assert.equal(calls.topo, 1, 'read in flight: no fallback read');
+  sandbox.TopochainLeaderboard._loading = false;
+
+  L._liveRecheck();
+  assert.equal(calls.topo, 2, 'socket down: re-reads the active pane');
+
+  L.section = 'challenges';
+  sandbox.TopochainChallenges._challengesLoading = true;
+  L._liveRecheck();
+  assert.equal(calls.challenges.length, 2, 'challenges read in flight: skipped');
+  sandbox.TopochainChallenges._challengesLoading = false;
+  sandbox.TopochainChallenges._mineState = 'loading';
+  L._liveRecheck();
+  assert.equal(calls.challenges.length, 2, 'personal read in flight: skipped');
+  sandbox.TopochainChallenges._mineState = 'ready';
+  L._liveRecheck();
+  assert.equal(calls.challenges.at(-1).fresh, true);
+  assert.equal(calls.standing, 3);
+
+  L.section = 'kudos';
+  L._liveRecheck();
+  assert.equal(calls.topo, 2);
+  assert.equal(calls.standing, 3, 'Kudos: no fallback read');
+
+  const mount = fs.readFileSync(path.join(root, 'frontend/src/features/leaderboard/mount.ts'), 'utf8');
+  assert.match(mount, /import \{ MyStanding \} from '\.\/my-standing\.js';/);
+  assert.match(mount, /bridge\.myStanding = MyStanding;/);
+});

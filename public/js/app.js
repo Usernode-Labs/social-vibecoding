@@ -3546,6 +3546,11 @@ const App = {
             // to Kudos so app.js stays thin.
             if (window.Kudos) Kudos.applyLiveUpdate(data);
             break;
+          case 'standings_update':
+            // Standings were rebuilt after points were counted. Re-read the
+            // open Topochain pane in place, if any.
+            window.Leaderboard?.applyLiveUpdate?.();
+            break;
           case 'session_event':
             App.handleSessionEvent(data);
             break;

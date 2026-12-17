@@ -74,10 +74,10 @@ test('the card reads "#3 of 12 ranked", inside the grid (polish N11: ranked, bes
   assert.ok(html.indexOf(pointsNote) > html.indexOf('of 12 ranked'), 'after the rank');
   assert.ok(html.indexOf(pointsNote) < html.indexOf('Token allocation'), 'before the token block');
   // #5473: under the points note, why the place can move with no activity,
-  // and how soon the standings catch up.
+  // and that updates are live as new points are counted.
   const updateNote = message('leaderboard:standing.updateNote');
   assert.equal(updateNote,
-    'Your place updates within a minute of new points being counted, so it can move even when you did nothing.');
+    'Your place updates live as new points are counted, so it can move even when you did nothing.');
   assert.ok(html.indexOf(updateNote) > html.indexOf(pointsNote), 'after the points note');
   assert.ok(html.indexOf(updateNote) < html.indexOf('Token allocation'), 'before the token block');
   assert.doesNotMatch(html, /Season 3|taking part|pts · you|Standings update|Points by event|<details/,
