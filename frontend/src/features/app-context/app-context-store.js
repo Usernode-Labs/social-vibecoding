@@ -42,4 +42,12 @@ export const appContextStore = createStore({
    * back disc: there is no menu behind it (audit D07). Reset with `view`.
    */
   back: 'menu',
+  /**
+   * Whether the sheet was opened by the one-shot suggest link
+   * (`?do=suggest`, `AppContext.openForSuggest`). Then nothing is prepared
+   * before the person's own tap: no page picture for Suggest is drawn just
+   * because the menu opened, and the tap prepares it as usual. Reset on
+   * every close, like the pane.
+   */
+  fromLink: false,
 });

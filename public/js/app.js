@@ -4782,10 +4782,29 @@ const App = {
   // path is encoded as ONE query value so its own `?`, `&`, and `=` survive.
   _routeSearch(innerPath) {
     const raw = String(location.search || '').replace(/^\?/, '');
-    const kept = raw ? raw.split('&').filter((part) => {
+    const parts = raw ? raw.split('&') : [];
+    // A one-shot `?do=suggest&path=...` link (AppView._openSuggestFromLink)
+    // carries its inner path beside `do=suggest` in the query rather than in
+    // the chromeless fragment: the pair travels together until AppView reads
+    // and strips both. Every other query still drops `path` as before.
+    let suggestsPath = false;
+    for (const part of parts) {
+      const eq = part.indexOf('=');
+      const key = (eq === -1 ? part : part.slice(0, eq)).replace(/\+/g, ' ');
+      const value = (eq === -1 ? '' : part.slice(eq + 1)).replace(/\+/g, ' ');
+      try {
+        if (decodeURIComponent(key) === 'do' && decodeURIComponent(value) === 'suggest') {
+          suggestsPath = true;
+          break;
+        }
+      } catch (_) { /* malformed pair: treated as not suggest */ }
+    }
+    const kept = parts.filter((part) => {
       const key = part.split('=', 1)[0].replace(/\+/g, ' ');
-      try { return decodeURIComponent(key) !== 'path'; } catch (_) { return true; }
-    }) : [];
+      try {
+        return decodeURIComponent(key) !== 'path' || (suggestsPath && !innerPath);
+      } catch (_) { return true; }
+    });
     if (innerPath) kept.push(`path=${encodeURIComponent(innerPath)}`);
     return kept.length ? `?${kept.join('&')}` : '';
   },
@@ -6131,6 +6150,23 @@ const App = {
         if (App._inProfile) App._exitProfile();
         if (App._inAdmin) App._exitAdminConsole();
         if (App._inSettings) App._exitSettings();
+        // A one-shot "Suggest an improvement" link from an app's own
+        // address: /?do=suggest&path=<inner path>#app/<slug>. Only the
+        // top-level signed-in shell's App tab, with its header, honours it;
+        // the validated inner path rides pendingInnerPath into the launch,
+        // and AppView reads and strips do/path once the app opens. Demos,
+        // viewers who may not suggest and other tabs still open the app
+        // normally (AppView applies the permission gate).
+        if (!fullRoute && tab === 'app' && App.user
+            && !App.embeddedPanel
+            && (typeof window === 'undefined' ? true : !window.top || window.top === window)) {
+          try {
+            const suggestParams = new URLSearchParams(location.search);
+            if (suggestParams.get('do') === 'suggest') {
+              innerPath = App._validateInnerPath(suggestParams.get('path') || '');
+            }
+          } catch (_) { /* malformed query — app root is the safe fallback */ }
+        }
             App.setChromeless(chromeless);
         // Stash the validated inner path where renderAppTab / the token
         // refresh read it. Set on EVERY pass (null when absent) so

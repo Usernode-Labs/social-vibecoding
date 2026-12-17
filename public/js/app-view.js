@@ -1013,6 +1013,13 @@ const AppView = {
     // and slug-guarded for the reasons the `?shot=` links below give.
     AppView._openReportFromLink(slug, appData);
 
+    // One-shot "Suggest an improvement" link from an app's own address:
+    // /?do=suggest&path=<inner path>#app/<slug>. It only opens things: the
+    // app's menu, with Suggest focused, once the app is on screen. Nothing
+    // is captured, sent or uploaded until the person taps. The parameters
+    // are taken off the address first, so a reload or Back cannot repeat it.
+    AppView._openSuggestFromLink(slug, appData);
+
     // Screenshot-state deep link (`?shot=secrets`): the secrets panel —
     // "Platform variables" on the platform's own row — is a modal reached
     // from the "+" menu, so plain navigation can't render it and the
@@ -1465,6 +1472,97 @@ const AppView = {
       window.UsernodeReact?.dialogs?.report?.open({ targetType: 'app', target: slug, label });
     }, 300);
     return true;
+  },
+
+  // One-shot "Suggest an improvement" link from an app's own address
+  // (/?do=suggest&path=<inner path>#app/<slug>). Returns true when the menu
+  // was scheduled. `do` is an allowlist of one value: anything else is
+  // ignored, and `do`/`path` are always taken off the address once read.
+  // The link never files, votes, sends or uploads anything; it only opens
+  // the app's menu once the app itself has launched and revealed.
+  _openSuggestFromLink(slug, appData) {
+    let params;
+    try { params = new URLSearchParams(location.search); } catch { return false; }
+    if (!params.has('do')) return false;
+    const action = params.get('do');
+    const demoParam = params.get('demo') === '1';
+    params.delete('do');
+    params.delete('path');
+    try {
+      const query = params.toString();
+      history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}${location.hash}`);
+    } catch { /* the address keeps it; the menu still opens once */ }
+    if (action !== 'suggest') return false;
+    const app = typeof App !== 'undefined' ? App
+      : (typeof window !== 'undefined' ? window.App : null);
+    if (!app || !appData || appData.slug !== slug) return false;
+    if (app.currentTab !== 'app' || app.chromeless) return false;
+    if (app.embeddedPanel) return false;
+    if (typeof window === 'undefined') return false;
+    if (window.top && window.top !== window) return false;
+    if (!app.user || app.user.hasPlatformAccess === false) return false;
+    if (demoParam || appData.demo) return false;
+    if (appData.moderation_suspended_at) return false;
+    if (appData.can_collaborate === false) return false;
+    if (appData.self_hosted) return false;
+    const launch = AppView._launchId;
+    AppView._whenAppRevealed(slug, launch, () => {
+      if (AppView.appData?.slug !== slug) return;
+      const liveApp = typeof App !== 'undefined' ? App
+        : (typeof window !== 'undefined' ? window.App : null);
+      if (liveApp && liveApp.currentApp !== slug) return;
+      window.AppContext?.openForSuggest?.();
+    });
+    return true;
+  },
+
+  // Run `cb` once the App tab's frame for `slug` has launched and revealed.
+  // Already on screen with no cover, it fires on the next frame; otherwise
+  // it waits for `_revealLaunch` of the launch it was registered for. No
+  // timer opens the menu: a superseded generation, a failed launch or a
+  // navigation away drops it.
+  _whenAppRevealed(slug, launch, cb) {
+    if (typeof launch === 'function' && cb === undefined) { cb = launch; launch = AppView._launchId; }
+    if (launch == null) launch = AppView._launchId;
+    if (!slug || typeof cb !== 'function') return false;
+    const frame = typeof AppView._appFrame === 'function' ? AppView._appFrame() : null;
+    const iframe = frame && typeof frame.frame === 'function' ? frame.frame() : null;
+    const hold = iframe && AppView._launchHolds && AppView._launchHolds.get(iframe);
+    const live = frame && typeof frame.hasFrame === 'function' && frame.hasFrame()
+      && (typeof frame.slug !== 'function' || frame.slug() === slug)
+      && ((typeof frame.hasCover === 'function' && !frame.hasCover())
+        || !!(hold && hold.revealed));
+    if (live) {
+      const fire = () => {
+        if (AppView.appData?.slug !== slug) return;
+        const liveApp = typeof App !== 'undefined' ? App
+          : (typeof window !== 'undefined' ? window.App : null);
+        if (liveApp && liveApp.currentApp !== slug) return;
+        cb();
+      };
+      try {
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fire);
+        else if (typeof queueMicrotask === 'function') queueMicrotask(fire);
+        else Promise.resolve().then(fire);
+      } catch { /* the menu is a convenience; never break the reveal */ }
+      return true;
+    }
+    AppView._pendingSuggestReveal = { slug, launchId: launch, cb };
+    return true;
+  },
+
+  // The reveal rung: a pending suggest-link menu fires only if its launch is
+  // still the current generation and the same app is on screen.
+  _fireSuggestReveal() {
+    const pending = AppView._pendingSuggestReveal;
+    if (!pending) return;
+    AppView._pendingSuggestReveal = null;
+    if (pending.launchId !== AppView._launchId) return;
+    if (pending.slug !== AppView.appData?.slug) return;
+    const app = typeof App !== 'undefined' ? App
+      : (typeof window !== 'undefined' ? window.App : null);
+    if (app && app.currentApp !== pending.slug) return;
+    try { pending.cb(); } catch (_) { /* never let a menu break the reveal */ }
   },
 
   // #816: paint one staging-preview loader state with no preview behind it.
@@ -2265,6 +2363,10 @@ const AppView = {
   // its launchId is still the current one, so a superseded launch's retry
   // goes inert on its own.
   _launchRetry: null,
+  // One-shot "Suggest an improvement" menu opener waiting for the app's
+  // launch to reveal (see _whenAppRevealed). Dropped by any generation bump
+  // or a failed launch.
+  _pendingSuggestReveal: null,
 
   // The device's reduced motion, or Settings › Accessibility › Reduce motion
   // (#6510): the head module's one answer, with the media query alone where
@@ -2330,6 +2432,7 @@ const AppView = {
   _teardownLaunch() {
     AppView._launchId += 1;
     AppView._launchAdopt = null;
+    AppView._pendingSuggestReveal = null;
     AppView._clearLaunchTimers();
   },
 
@@ -2923,6 +3026,7 @@ const AppView = {
     const launchId = AppView._launchId;
     AppView._clearLaunchTimers();
     AppView._launchAdopt = null;
+    AppView._pendingSuggestReveal = null;
     // #685: a new frame invalidates any prior issue-state announcement,
     // same reason renderAppTab clears it.
     AppView._issueStateSource = null;
@@ -3011,6 +3115,7 @@ const AppView = {
   // cover; the frame's load handler stays installed, so an app that does
   // finish loading after all still reveals as usual.
   _failLaunch() {
+    AppView._pendingSuggestReveal = null;
     AppView._clearLaunchTimers();
     AppView._appFrame().coverFailed(true);
   },
@@ -3033,6 +3138,7 @@ const AppView = {
     const launchId = AppView._launchId;
     AppView._clearLaunchTimers();
     AppView._launchAdopt = null;
+    AppView._pendingSuggestReveal = null;
     AppView._launchRetry = { launchId, slug: retry.slug };
     frame.coverFailed(false);
     AppView._pointLaunch(retry.slug, frame, iframe, launchId);
@@ -3154,6 +3260,9 @@ const AppView = {
     const timers = opts.timers || AppView._launchTimers;
     timers.forEach((t) => clearTimeout(t));
     timers.length = 0;
+
+    // The app is on screen now: a pending suggest-link menu opens once.
+    if (iframeId === 'app-iframe') AppView._fireSuggestReveal();
 
     // #1085 chunk H: the App tab's frame and cover are React-owned, so the
     // cross-fade is a pair of store writes rather than a style write and a

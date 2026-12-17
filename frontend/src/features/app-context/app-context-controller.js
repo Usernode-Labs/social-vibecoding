@@ -95,6 +95,31 @@ export const AppContext = Object.assign(
         openAt('invite');
       });
     },
+    /**
+     * Open the app's menu from the one-shot suggest link, with Suggest an
+     * improvement focused. `fromLink` tells the sheet not to prepare the
+     * page picture until the person's own tap: opening the link captures
+     * nothing. A refused open (no sheet in the document) resets it.
+     */
+    openForSuggest() {
+      appContextStore.set({ view: 'menu', back: 'menu', fromLink: true });
+      AppContext.open();
+      if (!AppContext.isOpen()) {
+        appContextStore.set({ fromLink: false });
+        return false;
+      }
+      const focus = () => {
+        if (!appContextStore.get().open) return;
+        if (typeof document === 'undefined' || !document.getElementById) return;
+        const el = document.getElementById('improve-row-feedback');
+        if (el && typeof el.focus === 'function') el.focus({ preventScroll: true });
+      };
+      try {
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(focus);
+        else if (typeof setTimeout === 'function') setTimeout(focus, 0);
+      } catch (_) { /* focus is a convenience; the menu is still open */ }
+      return true;
+    },
     /** Back to the app's options. */
     showMenu() {
       appContextStore.set({ view: 'menu', back: 'menu' });
@@ -145,7 +170,7 @@ function openAt(view) {
 let wasOpen = appContextStore.get().open;
 appContextStore.subscribe(() => {
   const { open } = appContextStore.get();
-  if (wasOpen && !open) appContextStore.set({ view: 'menu', back: 'menu' });
+  if (wasOpen && !open) appContextStore.set({ view: 'menu', back: 'menu', fromLink: false });
   wasOpen = open;
 });
 

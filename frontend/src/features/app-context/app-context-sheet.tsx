@@ -482,7 +482,7 @@ export function AppsSwitcherSheet({ sheet }: {
   sheet?: Pick<SheetResult, 'panelRef' | 'adopted' | 'scrimProps'>;
 } = {}): ReactNode {
   const t = useMessages('agent');
-  const { open, view, back } = useStoreState(appContextStore);
+  const { open, view, back, fromLink } = useStoreState(appContextStore);
   // Held by the kit (a phone): its backdrop dims, and the web overlay stays down.
   const adopted = !!sheet?.adopted;
   // Everything this sheet says about the app comes from ONE store, published
@@ -759,8 +759,8 @@ export function AppsSwitcherSheet({ sheet }: {
   // so the mode opens on it the moment the menu has gone
   // (../comment-pin/comment-pin.tsx `prepareCommentView`).
   useEffect(() => {
-    if (open) prepareComment();
-  }, [open]);
+    if (open && !fromLink) prepareComment();
+  }, [open, fromLink]);
 
 
   return (
