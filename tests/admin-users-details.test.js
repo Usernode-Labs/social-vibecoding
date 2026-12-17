@@ -80,7 +80,7 @@ test('the list keeps its hooks, pages by 50, and moves bulk quota to the footer'
 });
 
 test('the list row carries a Podium column with the switch inline (#3938)', () => {
-  assert.match(USERS, /<span>Podium<\/span>/, 'the header names the column');
+  assert.match(USERS, /data-users-sort="podium"[\s\S]{0,220}Podium/, 'the header names the column');
   assert.match(USERS, /data-user-podium=\{user\.id\}/, 'every row says podium yes or no');
   assert.match(USERS, /PodiumCell user=\{user\} canWrite=\{canWrite\} onReload=\{onReload\}/);
   const cell = USERS.slice(USERS.indexOf('function PodiumCell'), USERS.indexOf('function UserListRow'));
@@ -163,4 +163,43 @@ test('the Access card shows whether the account is invalid, and a full admin can
   assert.match(src, /Mark valid/);
   assert.match(src, /canWrite && \(user\.invalid_at \|\| !user\.is_self\)/, 'no switch for a view-only admin; on yourself only Mark valid');
   assert.match(src, /data-user-invalid=\{user\.id\}/, 'the list row tags an invalid account');
+});
+
+// #7875: sort the Accounts list by any column and filter it by role, tier,
+// validity, podium and apps, all client-side over the one-shot list.
+test('the Accounts list sorts by its columns and filters by role, tier and status', () => {
+  const src = code(USERS);
+  for (const id of ['admin-users-role', 'admin-users-tier', 'admin-users-validity',
+    'admin-users-podium', 'admin-users-apps', 'admin-users-sort']) {
+    assert.ok(src.includes(`id="${id}"`), `adds #${id}`);
+  }
+  for (const key of ['user', 'spend', 'tier', 'apps', 'points', 'podium']) {
+    assert.ok(src.includes(`data-users-sort="${key}"`), `header sorts by ${key}`);
+  }
+  assert.match(src, /id="admin-users-points-header"[^>]*aria-sort=\{ariaSort\('points'\)\}/,
+    'the points header keeps its id and carries aria-sort');
+  assert.match(src, /const TIER_RANK: Record<string, number> = \{ unverified: 0, exempt: 1, phone: 2, social: 3, zkpassport: 4 \};/,
+    'tier sorts least to most verified, with exempt between unverified and phone');
+  assert.match(src, /if \(u\.identity_tier === 'phone' && !u\.has_phone\) return 'exempt';/,
+    'the tier filter has its own exempt choice');
+  assert.match(src, /const week = Number\(a\.cost_week_cents \|\| 0\) - Number\(b\.cost_week_cents \|\| 0\);/,
+    'spend sorts by this week');
+  assert.match(src, /return Number\(a\.cost_today_cents \|\| 0\) - Number\(b\.cost_today_cents \|\| 0\);/,
+    'today breaks spend ties');
+  assert.match(src, /const SORT_FIRST_DIR: Record<SortKey, SortDir> = \{\s*user: 'asc', spend: 'desc', tier: 'asc', apps: 'desc', points: 'desc', podium: 'asc',\s*\};/,
+    'number columns start largest first, User and Tier A to Z');
+  assert.match(src, /return directed !== 0 \? directed : a\.index - b\.index;/,
+    'ties fall back to the original API index');
+  assert.match(src, /const shown = \(users \|\| \[\]\)\s*\.map\(\(u, index\) => \(\{ u, index \}\)\)/,
+    'the list carries the API index for the stable tie-break');
+  assert.match(src, /No user matches these filters\./);
+  assert.match(src, /'No pending app slot requests match this filter\.'/);
+  assert.match(src, /setRoleFilter\('all'\); setTierFilter\('all'\); setValidFilter\('all'\);/,
+    'the Accounts figure clears the new filters too');
+  assert.match(src, /\[filter, requestsOnly, roleFilter, tierFilter, validFilter, podiumFilter, appsFilter, sort\]/,
+    'a new filter or order starts back at the first page');
+  const toolbar = src.slice(src.indexOf('<Toolbar>'), src.indexOf('</Toolbar>'));
+  assert.ok(!/canWrite/.test(toolbar), 'view-only admins get the same sort and filters');
+  assert.match(toolbar, /id="admin-users-sort"[\s\S]*?className="md:hidden"/,
+    'the phone sort menu is hidden from md up');
 });
