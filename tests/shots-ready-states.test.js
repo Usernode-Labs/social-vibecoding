@@ -34,6 +34,28 @@ test('every demo state is a ready-made state with a name, in the same order, for
   }
 });
 
+test('the proposal challenge state opens its page through the screenshot address while paused', async () => {
+  const id = 'shots-demo-proposal-challenge-v1';
+  const state = demoStates.STATES.find((each) => each.id === id);
+  assert.ok(state, 'the state is listed');
+  assert.equal(state.persona, 'member');
+  // install() only inserts its fixture rows before returning the shows, so a
+  // recording client that accepts every query exercises the real install.
+  const result = await state.install({ query: async () => ({ rows: [], rowCount: 1 }) }, {});
+  assert.deepEqual(result.alsoFor, ['read_only_admin', 'full_admin']);
+  assert.equal(result.shows.length, 2);
+  assert.equal(result.shows[0].path, '/#leaderboard/challenges');
+  const page = result.shows[1];
+  assert.equal(page.path, '/#leaderboard/challenges/900501/990865?shot=challenge-detail');
+  assert.match(page.state, /screenshot address/);
+  assert.match(page.state, /paused/);
+
+  const ready = readyStates.READY_STATES.find((each) => each.id === id);
+  assert.ok(ready, 'the state is listed as ready-made');
+  assert.equal(ready.name, 'a weekly challenge scored on sending a proposal, with its page open for shots');
+  assert.deepEqual([...ready.personas], ['member', 'read_only_admin', 'full_admin']);
+});
+
 // #7512: Home's list of communities failing to load is not a demo row (a
 // broken directory would break every change's Home shots) but a read the
 // shots agent fails itself, on a change that declares it.

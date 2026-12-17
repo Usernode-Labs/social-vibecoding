@@ -114,13 +114,13 @@ test('the pane reads the pause from its store, which the controller writes when 
 });
 
 // The controller in a vm, as tests/challenge-groups.test.js loads it.
-function loadController({ paused }) {
-  const context = { eventId: 10, select() {}, onChange() { return () => {}; } };
+function loadController({ paused, search = '', hash = '', eventId = 10 } = {}) {
+  const context = { eventId, select() {}, onChange() { return () => {}; } };
   const sandbox = {
     window: { TopochainEventContext: context },
     TopochainEventContext: context,
     console, setTimeout, clearTimeout, URLSearchParams,
-    location: { hash: '', search: '' },
+    location: { hash, search },
     fetch: () => new Promise(() => {}),
   };
   sandbox.window.window = sandbox.window;
@@ -133,7 +133,7 @@ function loadController({ paused }) {
   const state = { mounted: false, grid: null, history: null, detail: null, paused: false };
   pane._store = { get: () => state, set: (patch) => Object.assign(state, patch) };
   if (paused !== undefined) pane.paused = paused;
-  return { pane, state };
+  return { pane, state, sandbox };
 }
 
 test('paused, the controller says so to the pane and opens no challenge’s page', () => {
@@ -157,6 +157,115 @@ test('paused, the controller says so to the pane and opens no challenge’s page
     dormant.pane.openChallengeDetail(challenge);
     assert.equal(dormant.pane._detailChallenge, challenge, 'not paused, the page opens as it did');
   }
+});
+
+test('paused, only the screenshot addresses open a challenge page', () => {
+  const done = { id: 900508, card_preview: { goal: 'Done', reward: '50' }, progress: { done: true } };
+  const first = { id: 900507, card_preview: { goal: 'First unfinished', reward: '100' } };
+  const proposal = { id: 990865, card_preview: { goal: 'Send a proposal', reward: '500' } };
+
+  // ?shot=challenge-detail still opens the first unfinished card's page.
+  const shot = loadController({ paused: true, search: '?shot=challenge-detail', eventId: 900501 });
+  shot.pane._open = true;
+  shot.pane._challenges = [done, first, proposal];
+  shot.pane._loadedEventId = 900501;
+  shot.pane._renderGrid();
+  assert.equal(shot.pane._detailChallenge, first, 'the general screenshot address opens its page while paused');
+  assert.ok(shot.state.detail, 'the detail page is published');
+
+  // The demo state's address carries the flag after the hash's route.
+  const deep = loadController({
+    paused: true,
+    hash: '#leaderboard/challenges/900501/990865?shot=challenge-detail',
+    eventId: 900501,
+  });
+  deep.pane._open = true;
+  deep.pane._challenges = [done, first, proposal];
+  deep.pane._loadedEventId = 900501;
+  deep.pane.openFromHash(900501, 990865);
+  assert.equal(deep.pane._detailChallenge, proposal, 'the proposal challenge address opens 990865 while paused');
+  assert.ok(deep.state.detail, 'the detail page is published');
+
+  // On a cold arrival the section switch heals the hash before the pane
+  // resolves the pending link, so the flag is kept from the arrival address.
+  const cold = loadController({
+    paused: true,
+    hash: '#leaderboard/challenges/900501/990865?shot=challenge-detail',
+    eventId: 900501,
+  });
+  cold.pane._challenges = [done, first, proposal];
+  cold.pane._loadedEventId = 900501;
+  cold.pane.openFromHash(900501, 990865);
+  cold.sandbox.location.hash = '#leaderboard/challenges';
+  cold.pane._open = true;
+  cold.pane._renderGrid();
+  assert.equal(cold.pane._detailChallenge, proposal, 'the flag survives the hash healing before mount');
+  assert.ok(cold.state.detail, 'the detail page is published');
+
+  // A plain deep link stays on the paused tab.
+  const plain = loadController({
+    paused: true,
+    hash: '#leaderboard/challenges/900501/990865',
+    eventId: 900501,
+  });
+  plain.pane._open = true;
+  plain.pane._challenges = [done, first, proposal];
+  plain.pane._loadedEventId = 900501;
+  plain.pane.openFromHash(900501, 990865);
+  assert.equal(plain.pane._detailChallenge, null, 'a plain deep link opens nothing while paused');
+  assert.equal(plain.state.detail, null);
+
+  // Any other shot value is treated like a plain address.
+  const other = loadController({
+    paused: true,
+    hash: '#leaderboard/challenges/900501/990865?shot=something-else',
+    eventId: 900501,
+  });
+  other.pane._open = true;
+  other.pane._challenges = [done, first, proposal];
+  other.pane._loadedEventId = 900501;
+  other.pane.openFromHash(900501, 990865);
+  assert.equal(other.pane._detailChallenge, null, 'only the exact challenge-detail value bypasses the pause');
+
+  // A card tap passes no screenshot option, so it stays blocked even when the
+  // address carries the flag.
+  const tap = loadController({
+    paused: true,
+    search: '?shot=challenge-detail',
+    hash: '#leaderboard/challenges/900501/990865?shot=challenge-detail',
+    eventId: 900501,
+  });
+  tap.pane._open = true;
+  tap.pane._challenges = [done, first, proposal];
+  tap.pane._loadedEventId = 900501;
+  tap.pane._openIdx(1);
+  assert.equal(tap.pane._detailChallenge, null, 'a card tap opens nothing while paused');
+  assert.equal(tap.state.detail, null);
+
+  // A deep link with an unknown challenge id still consumes it and opens nothing.
+  const unknown = loadController({
+    paused: true,
+    hash: '#leaderboard/challenges/900501/123456?shot=challenge-detail',
+    eventId: 900501,
+  });
+  unknown.pane._open = true;
+  unknown.pane._challenges = [done, first, proposal];
+  unknown.pane._loadedEventId = 900501;
+  unknown.pane.openFromHash(900501, 123456);
+  assert.equal(unknown.pane._pendingDeepLink, null, 'the link is consumed');
+  assert.equal(unknown.pane._detailChallenge, null, 'and opens nothing');
+
+  // Unpaused, the plain deep link opens its page as before.
+  const open = loadController({
+    paused: false,
+    hash: '#leaderboard/challenges/900501/990865',
+    eventId: 900501,
+  });
+  open.pane._open = true;
+  open.pane._challenges = [done, first, proposal];
+  open.pane._loadedEventId = 900501;
+  open.pane.openFromHash(900501, 990865);
+  assert.equal(open.pane._detailChallenge, proposal, 'unpaused, the page opens as before');
 });
 
 test('History and Standings do not ask whether challenges are paused', () => {
