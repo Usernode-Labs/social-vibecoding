@@ -1965,13 +1965,19 @@ const TopochainChallenges = {
       : null;
 
     // The Semi design (2026-10-16): the title, the points, the artwork, the
-    // rail, the action and "What counts" — no category eyebrow, deadline,
-    // description, Scoring or participants. The organiser's task line is back
-    // on the page (#6592): it is the one sentence saying what to do to start
-    // and finish, which the page left people guessing at. Cards keep it out.
+    // rail, the action and the requirements — no category eyebrow, deadline,
+    // Scoring or participants. The organiser's task line is back on the page
+    // (#6592): it is the one sentence saying what to do to start and finish,
+    // which the page left people guessing at. The description is back above
+    // it as the organiser's stored instructions. Cards keep both out.
+    const description = dm.description != null ? str(dm.description).trim() : '';
+    const requirements = dm.requirements != null ? str(dm.requirements).trim() : '';
     return {
       key: str(challenge.id),
       goal: str(cp.goal || ''),
+      // The organiser's stored instructions, keeping inner line breaks. Null
+      // when blank, so a challenge without one draws no extra paragraph.
+      description: description || null,
       // The organiser's own what-to-do line, as stored (an override already
       // resolved server-side into card_preview.task). Null when blank, so a
       // challenge without one draws no extra line.
@@ -2049,7 +2055,7 @@ const TopochainChallenges = {
       // an href: the pane builds the one address a change has.
       credits: TopochainChallenges._creditsOf(mine),
       creditsWeekly: TopochainChallenges._isWeekly(challenge),
-      requirements: dm.requirements ? str(dm.requirements) : null,
+      requirements: requirements || null,
     };
   },
 };

@@ -882,7 +882,7 @@ test('without an event id there is no address to push, and the page still opens'
   assert.equal(pane._detailHash, null);
 });
 
-test('the page descriptor: title, points, artwork, a clean rail, the action and What counts', () => {
+test('the page descriptor: title, points, artwork, a clean rail, the action and What completes the challenge', () => {
   const ch = {
     id: 5, completed: false,
     effective: { schedule_end: inHours(71) },
@@ -893,10 +893,11 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane.openChallengeDetail(ch);
   const d = store.get().detail;
   assert.equal(d.goal, 'Join block production');
-  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What counts');
+  assert.equal(d.description, 'Run a node.', 'the organiser\'s stored description');
+  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What completes the challenge');
   assert.deepEqual([d.state, d.stateLabel, d.fill, d.counted], ['new', 'Not started', 0, false]);
   assert.deepEqual({ ...d.amount }, { text: '2000 pts', earned: false }, 'nothing scored yet: the reward on offer');
-  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'description', 'scoring', 'participants',
+  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'scoring', 'participants',
     'pointsTotal', 'moreLabel', 'entries', 'label', 'mineNote', 'rewardLogic', 'totals', 'chip']) {
     assert.equal(retired in d, false, `${retired} retired from the descriptor`);
   }
@@ -910,6 +911,31 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane._renderDetailOverlay();
   assert.deepEqual({ ...store.get().detail.amount }, { text: '720 pts', earned: true },
     'finished: what was earned, drawn in emerald, without the word');
+});
+
+test('blank or whitespace-only description and requirements become null', () => {
+  const { pane } = loadPane({ challenges: CH, eventId: 900500 });
+  const withDetail = (detail_modal) => ({
+    id: 1, completed: false, card_preview: { goal: 'Try apps' }, detail_modal,
+  });
+  const pageOf = (c) => { pane._detailChallenge = c; return pane.detailView(); };
+
+  for (const detail_modal of [
+    undefined,
+    {},
+    { description: '', requirements: '' },
+    { description: '   \n  ', requirements: '\t  ' },
+    { description: null, requirements: null },
+  ]) {
+    const view = pageOf(withDetail(detail_modal));
+    assert.equal(view.description, null, `${JSON.stringify(detail_modal)}: no description`);
+    assert.equal(view.requirements, null, `${JSON.stringify(detail_modal)}: no requirements`);
+  }
+
+  const trimmed = pageOf(withDetail({ description: '  Run a node.\n2. Keep it up.  ', requirements: '  A node all week.  ' }));
+  assert.equal(trimmed.description, 'Run a node.\n2. Keep it up.', 'trimmed, inner line breaks kept');
+  assert.equal(trimmed.requirements, 'A node all week.', 'trimmed');
+  pane._detailChallenge = null;
 });
 
 test('opening a page reads no participants and no profile', () => {
