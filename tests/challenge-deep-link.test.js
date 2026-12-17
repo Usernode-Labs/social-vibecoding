@@ -893,10 +893,11 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane.openChallengeDetail(ch);
   const d = store.get().detail;
   assert.equal(d.goal, 'Join block production');
-  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What counts');
+  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under To complete this challenge');
+  assert.equal(d.description, 'Run a node.', 'the organiser’s description (#7802)');
   assert.deepEqual([d.state, d.stateLabel, d.fill, d.counted], ['new', 'Not started', 0, false]);
   assert.deepEqual({ ...d.amount }, { text: '2000 pts', earned: false }, 'nothing scored yet: the reward on offer');
-  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'description', 'scoring', 'participants',
+  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'scoring', 'participants',
     'pointsTotal', 'moreLabel', 'entries', 'label', 'mineNote', 'rewardLogic', 'totals', 'chip']) {
     assert.equal(retired in d, false, `${retired} retired from the descriptor`);
   }
@@ -910,6 +911,26 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane._renderDetailOverlay();
   assert.deepEqual({ ...store.get().detail.amount }, { text: '720 pts', earned: true },
     'finished: what was earned, drawn in emerald, without the word');
+});
+
+test('#7802: a description that repeats the task, or is blank, gives null', () => {
+  const ch = {
+    id: 5, completed: false,
+    card_preview: { goal: 'Join block production', task: '  Open a node.  ' },
+    detail_modal: { description: 'Open a node.', requirements: 'A node reachable all week.' },
+  };
+  const { pane, store } = loadPane({ challenges: [ch], eventId: 900500 });
+  pane.openChallengeDetail(ch);
+  assert.equal(store.get().detail.description, null, 'same as the task: not drawn twice');
+  assert.equal(store.get().detail.task, 'Open a node.');
+
+  ch.detail_modal.description = '   \n  ';
+  pane._renderDetailOverlay();
+  assert.equal(store.get().detail.description, null, 'blank: null');
+
+  ch.detail_modal.description = 'Step one.\nStep two.';
+  pane._renderDetailOverlay();
+  assert.equal(store.get().detail.description, 'Step one.\nStep two.', 'line breaks kept');
 });
 
 test('opening a page reads no participants and no profile', () => {

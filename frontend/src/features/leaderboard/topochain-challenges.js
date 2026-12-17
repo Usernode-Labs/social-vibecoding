@@ -1965,17 +1965,26 @@ const TopochainChallenges = {
       : null;
 
     // The Semi design (2026-10-16): the title, the points, the artwork, the
-    // rail, the action and "What counts" — no category eyebrow, deadline,
-    // description, Scoring or participants. The organiser's task line is back
-    // on the page (#6592): it is the one sentence saying what to do to start
-    // and finish, which the page left people guessing at. Cards keep it out.
+    // rail, the action and the completion section — no category eyebrow,
+    // deadline, Scoring or participants. The organiser's task line is back on
+    // the page (#6592), and the description above it (#7802): the full steps
+    // the organiser wrote, so the page says what to do and when the challenge
+    // is done. Cards keep both out.
+    const task = cp.task && str(cp.task).trim() ? str(cp.task).trim() : null;
+    // #7802: the organiser's full description, line breaks kept by the page.
+    // Null when blank, and when it says exactly what the task line already
+    // says, so the same sentence is not drawn twice.
+    const description = dm.description ? str(dm.description).trim() : '';
     return {
       key: str(challenge.id),
       goal: str(cp.goal || ''),
       // The organiser's own what-to-do line, as stored (an override already
       // resolved server-side into card_preview.task). Null when blank, so a
       // challenge without one draws no extra line.
-      task: cp.task && str(cp.task).trim() ? str(cp.task).trim() : null,
+      task,
+      // #7802: the organiser's description, as stored (override resolved
+      // server-side into detail_modal.description).
+      description: description && description !== task ? description : null,
       amount,
       // Under the points: what the rule counts, when the requirements cannot
       // say it (a proposal counts once it is put to the vote; nothing past a
