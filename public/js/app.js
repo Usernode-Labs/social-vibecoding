@@ -5522,6 +5522,12 @@ const App = {
         return;
       }
 
+      // #7881: a one-shot link's `?do=` comes off the address here, with the
+      // `path` beside it, whatever route this is and whatever the route then
+      // does (_takeDoLink). An app's App tab is the one route that uses it,
+      // below. Signed out it is left alone: nothing has read it yet.
+      const doLink = App.user ? App._takeDoLink() : null;
+
       if (!hash) {
         App.setChromeless(false);
         // Every screen that sets an `_inX` flag on entry is listed here: one
@@ -6132,6 +6138,17 @@ const App = {
         if (App._inAdmin) App._exitAdminConsole();
         if (App._inSettings) App._exitSettings();
             App.setChromeless(chromeless);
+        // #7881: the Suggest link (/?do=suggest&path=<inner path>#app/<slug>)
+        // opens the app on that page of its own, under the header: the App
+        // tab, never the chromeless route. Its inner path rides the stash
+        // below for this one pass, as a chromeless link's does on every pass,
+        // so the frame is built on it (beginLaunch, renderAppTab); the address
+        // never carries it. Only as the app is opened: one already on screen
+        // stays where the person has it, and so does the side panel's
+        // document, which runs no app.
+        const suggestLink = !!doLink && tab === 'app' && !fullRoute
+          && App.currentApp !== slug && !App.embeddedPanel;
+        if (suggestLink) innerPath = doLink.innerPath;
         // Stash the validated inner path where renderAppTab / the token
         // refresh read it. Set on EVERY pass (null when absent) so
         // leaving chromeless — e.g. via the pill — clears it without a
@@ -6167,6 +6184,11 @@ const App = {
           // after the call (renderAppTab only runs once the awaited
           // open() inside it resolves, so this always lands in time).
           if (typeof AppView !== 'undefined') AppView.pendingInnerPath = innerPath;
+          // …and the Suggest link is held for that open, which opens the
+          // app's menu once the app is on screen (#7881,
+          // AppView._openSuggestFromLink). After the call for the same
+          // reason: close() drops one held for the app being left.
+          if (suggestLink && typeof AppView !== 'undefined') AppView._suggestLink = { slug, innerPath };
         } else if (App.currentTab !== tab
             || (tab === 'dev' && App.currentSubTab !== subTab)
             // Same tab + sub-tab but a (possibly different) deep-link
@@ -6209,6 +6231,39 @@ const App = {
         setTimeout(() => AppView.restorePreviewFromAddress(), 0);
       }
     }
+  },
+
+  // #7881: a one-shot link's action, `?do=<action>` in the platform's own
+  // query. There is one: /?do=suggest&path=<inner path>#app/<slug> opens the
+  // app on that page of its own with the app's menu up, so "Suggest an
+  // improvement" is the person's next tap (AppView._openSuggestFromLink).
+  // The link only OPENS things: nothing here or behind it sends, files,
+  // votes, uploads or captures anything.
+  //
+  // `do` and the `path` beside it are taken off the address as they are
+  // read, before the route does anything else, so a reload, Back or a later
+  // address write (_routeSearch keeps the query) never repeats it. Every
+  // other parameter stays byte for byte, as _routeSearch keeps them. `do` is
+  // an allowlist of one value: any other is taken off and ignored. `path`
+  // goes with it on every route, the chromeless one included (#743): an
+  // address that carries `do` is this link's, and opens the app's root there.
+  //
+  // Returns `{ innerPath }` for a Suggest link (the validated inner path, or
+  // null for the app's root), else null.
+  _takeDoLink() {
+    let params;
+    try { params = new URLSearchParams(location.search); } catch (_) { return null; }
+    if (!params.has('do')) return null;
+    const kept = String(location.search || '').replace(/^\?/, '').split('&').filter((part) => {
+      const key = part.split('=', 1)[0].replace(/\+/g, ' ');
+      try { return !['do', 'path'].includes(decodeURIComponent(key)); } catch (_) { return true; }
+    });
+    try {
+      history.replaceState(history.state, '',
+        `${location.pathname}${kept.length ? `?${kept.join('&')}` : ''}${location.hash}`);
+    } catch (_) { /* the address keeps them; the link still opens once */ }
+    if (params.get('do') !== 'suggest') return null;
+    return { innerPath: App._validateInnerPath(params.get('path') || '') };
   },
 
   // Client-side mirror of testing-notes.validatePath (see

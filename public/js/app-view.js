@@ -38,6 +38,13 @@ const AppView = {
   // every pass (null when the route carries none),
   // consumed by buildAppIframeSrc, cleared by close().
   pendingInnerPath: null,
+  // #7881: the one-shot Suggest link (/?do=suggest&path=<inner path>#app/<slug>,
+  // App._takeDoLink), held by the router for the open it started:
+  // `{ slug, innerPath }`. Taken by that open (_openSuggestFromLink), dropped
+  // by close().
+  _suggestLink: null,
+  // What that link runs once the app's frame is on screen (_appShown), once.
+  _afterAppShown: null,
 
   // #621: true when the viewer may see the app (view access) but is not
   // a collaborator on an invite-only-build app. The Dev tab renders,
@@ -1012,6 +1019,8 @@ const AppView = {
     // the address first, so a reload or Back does not ask again. Deferred
     // and slug-guarded for the reasons the `?shot=` links below give.
     AppView._openReportFromLink(slug, appData);
+    // #7881: the Suggest link, held by the router for this open.
+    AppView._openSuggestFromLink(slug, appData);
 
     // Screenshot-state deep link (`?shot=secrets`): the secrets panel —
     // "Platform variables" on the platform's own row — is a modal reached
@@ -1446,6 +1455,67 @@ const AppView = {
     } catch { /* malformed query string — nothing to open */ }
   },
 
+  // #7881: the one-shot Suggest link, /?do=suggest&path=<inner path>#app/<slug>.
+  // The router read it, took it off the address and started this open on its
+  // inner page (App._takeDoLink, restoreFromHash). Once the app is on screen
+  // the app's menu opens, so "Suggest an improvement" is the person's next
+  // tap. Returns true when that is waited for.
+  //
+  // IT ONLY OPENS THE MENU. Nothing is sent, filed or captured by the link:
+  // the menu opened this way does not even draw comment mode's picture of the
+  // page until the person presses something in it (AppContext.openFromLink,
+  // features/app-context/app-context-sheet.tsx).
+  //
+  // WHO: the menu shows that button to everybody signed in, so there is no
+  // flag to read as `can_report` is read below. A signed-out visitor never
+  // gets here (the router asks them to sign in first), and Homeroom's own row
+  // has no App tab for the menu to open over.
+  //
+  // WHEN: the frame's own lifecycle says (_appShown): the launch cover has
+  // lifted, a frame mounted without one has loaded, or the render kept a
+  // frame that was already up. Then a moment later, as the report dialog
+  // below waits, so the menu is not presented into a navigation that is
+  // still rendering. Not after the person has gone somewhere else, and not
+  // over a cover or a status page: SUGGEST_LINK_CAP_MS on, the wait ends, and
+  // the menu opens then only if the frame is up without having said so.
+  SUGGEST_LINK_CAP_MS: 8000,
+  _openSuggestFromLink(slug, appData) {
+    const link = AppView._suggestLink;
+    AppView._suggestLink = null;
+    if (!link || link.slug !== slug) return false;
+    if (!App.user || !appData || appData.slug !== slug || appData.self_hosted) return false;
+    // A route pass since the link was read wrote the stash again without it
+    // (restoreFromHash writes it on every pass); the frame is built after
+    // this, so it still starts on the link's page.
+    if (link.innerPath) AppView.pendingInnerPath = link.innerPath;
+    const openId = AppView._openId;
+    const here = () => AppView._openId === openId && App.currentApp === slug && App.currentTab === 'app';
+    let cap = null;
+    const shown = () => {
+      if (AppView._afterAppShown !== shown) return;
+      AppView._afterAppShown = null;
+      clearTimeout(cap);
+      setTimeout(() => {
+        if (!here()) return;
+        const frame = AppView._appFrame();
+        if (!frame.showing(slug) || frame.hasCover()) return;
+        window.AppContext?.openFromLink?.(slug);
+      }, 300);
+    };
+    AppView._afterAppShown = shown;
+    cap = setTimeout(shown, AppView.SUGGEST_LINK_CAP_MS);
+    return true;
+  },
+
+  // The app's frame is on screen with its document in: the launch cover has
+  // lifted (_revealLaunch), a frame mounted without one has loaded, or
+  // renderAppTab kept a frame that was already up. For whoever waits on that
+  // (_afterAppShown: the Suggest link, #7881).
+  _appShown() {
+    const run = AppView._afterAppShown;
+    if (run) run();
+  },
+
   // #5116: the `?report=app` link (see the call in open()). Returns true when
   // a report dialog was scheduled. A viewer who may not report this app (not
   // signed in, its maker, a demo) gets the app and nothing else.
@@ -1532,6 +1602,8 @@ const AppView = {
     }
     if (window.Secrets) Secrets.hide();
     AppView.pendingInnerPath = null;
+    AppView._suggestLink = null;
+    AppView._afterAppShown = null;
     if (window.App?.ImproveStatus) App.ImproveStatus.setAppOpen(false);
   },
 
@@ -3167,7 +3239,13 @@ const AppView = {
       const frame = AppView._appFrame();
       if (frame.hasFrame() || frame.hasCover()) {
         if (frame.reveal({ reduceMotion: AppView._reduceMotion() })) {
-          setTimeout(() => frame.dropCover(), AppView.LAUNCH_FADE_MS + 40);
+          setTimeout(() => {
+            frame.dropCover();
+            AppView._appShown();
+          }, AppView.LAUNCH_FADE_MS + 40);
+        } else {
+          // No cover left to fade (reduced motion, a second call): up already.
+          AppView._appShown();
         }
         return;
       }
@@ -4665,6 +4743,7 @@ const AppView = {
     if (!AppView.pendingInnerPath && frame.slug() !== appData.slug
         && AppView._resumeAppFrame(appData.slug)) {
       frame.activate();
+      AppView._appShown();
       return;
     }
     const resumed = !AppView.pendingInnerPath && frame.resumed(appData.slug);
@@ -4689,6 +4768,9 @@ const AppView = {
       // carry a stale flag over from the Dev surface it just left.
       frame.activate();
       AppView._setSurface('app');
+      // Up already, unless its launch cover is still over it (the reveal says
+      // so then).
+      if (!frame.hasCover()) AppView._appShown();
       return;
     }
     AppView._teardownLaunch();
@@ -4704,6 +4786,8 @@ const AppView = {
     // reveal ladder writes, and the two are alternative paths over one frame.
     frame.setOnLoad(() => {
       AppView.iframeFocused = true;
+      // The app is up, for whoever waits on that (_appShown).
+      AppView._appShown();
       // #970: the app's document is up — hand it the insets that apply to
       // this frame's rect. Also covers the token-refresh re-src, which
       // reloads the frame without re-rendering.

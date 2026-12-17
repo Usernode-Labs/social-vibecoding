@@ -1191,3 +1191,230 @@ test('the landing viewer still reveals on error — its cover has no failed stat
   clock.advance(AppView.LAUNCH_FADE_MS + 40);
   assert.equal(cover.isConnected, false);
 });
+
+// ── 8. The Suggest link waits for the app to be on screen (#7881) ─────────
+//
+// /?do=suggest&path=<inner path>#app/<slug> opens the app and then its menu
+// (tests/suggest-link.test.js has the router's half and the menu's). The
+// menu must not go up over a launch cover or a frame that is still loading,
+// so it waits on this file's lifecycle: the cover has lifted, a frame mounted
+// without one has loaded, or the render kept a frame that was already up.
+// Then 300ms later, and only if the person is still on that app's App tab.
+
+function suggestLink({ fetchImpl = okToken(), warm = true, innerPath = '/week/3' } = {}) {
+  const opened = [];
+  const h = makeAppView({
+    fetchImpl,
+    globals: { AppContext: { openFromLink: (slug) => opened.push(slug) } },
+  });
+  h.sandbox.App.currentApp = 'notes';
+  h.sandbox.App.currentTab = 'app';
+  if (warm) h.AppView._tokenFresh = { slug: 'notes', token: 'tok-1', at: 0 };
+  // What the router leaves: the stash for the frame, and the link for the open.
+  h.AppView.pendingInnerPath = innerPath;
+  const hold = () => { h.AppView._suggestLink = { slug: 'notes', innerPath }; };
+  // The tail of AppView.open, with the app's own record in hand.
+  const record = (overrides = {}) => {
+    h.AppView.appData = { ...RUNNING, ...overrides };
+    return h.AppView._openSuggestFromLink('notes', h.AppView.appData);
+  };
+  return { ...h, opened, hold, record, WAIT: 300 };
+}
+
+test('the Suggest link opens the app\'s menu once the launch cover has lifted, and not before', () => {
+  const s = suggestLink();
+  s.hold();
+  s.AppView.beginLaunch('notes');
+  const iframe = s.dom.els.get('app-iframe');
+  assert.match(iframe.src, /^https:\/\/notes\.apps\.example\/week\/3\?token=tok-1/,
+    'the launch is on the link\'s inner page');
+  assert.equal(s.record(), true);
+  s.AppView.renderAppTab();
+  assert.equal(s.dom.els.get('app-iframe'), iframe, 'the render adopts that frame: one document load');
+
+  s.clock.advance(1000);
+  assert.deepEqual(s.opened, [], 'nothing while the cover is up');
+  iframe.onload();
+  s.clock.advance(s.AppView.LAUNCH_FADE_MS);
+  assert.deepEqual(s.opened, [], 'nor while it fades');
+  s.clock.advance(40 + s.WAIT - 1);
+  assert.deepEqual(s.opened, []);
+  s.clock.advance(1);
+  assert.deepEqual(s.opened, ['notes'], 'the menu, for this app, once the app is on screen');
+
+  // Once: a later load of the same frame (a token refresh) is not the link's.
+  iframe.onload();
+  s.AppView.renderAppTab();
+  s.clock.advance(60_000);
+  assert.deepEqual(s.opened, ['notes']);
+});
+
+test('AppView.open takes the link the router held, beside the report link', async () => {
+  const s = suggestLink();
+  ['startActivityTracking', 'startTokenRefresh', 'renderForkBadge']
+    .forEach((m) => { s.AppView[m] = () => {}; });
+  s.AppView.beginLaunch('notes');
+  const p = s.AppView.open('notes');
+  // The router writes it after navigateToApp returns, while the read is out.
+  s.hold();
+  // …and a later pass over the same address wrote the stash without it.
+  s.AppView.pendingInnerPath = null;
+  await p;
+  assert.equal(s.AppView._suggestLink, null, 'taken');
+  assert.equal(typeof s.AppView._afterAppShown, 'function', 'and waiting on the frame');
+  assert.equal(s.AppView.pendingInnerPath, '/week/3', 'the frame still starts on the link\'s page');
+
+  s.AppView.renderAppTab();
+  s.dom.els.get('app-iframe').onload();
+  s.clock.advance(s.AppView.LAUNCH_FADE_MS + 40 + s.WAIT);
+  assert.deepEqual(s.opened, ['notes']);
+
+  const open = SRC.slice(SRC.indexOf('  async open(slug, { needsToken = true } = {}) {'));
+  const report = open.indexOf('AppView._openReportFromLink(slug, appData);');
+  const suggest = open.indexOf('AppView._openSuggestFromLink(slug, appData);');
+  assert.ok(report > 0 && suggest > report && suggest < open.indexOf("get('shot');"),
+    'read with the app\'s own record in hand, after the token wait');
+});
+
+test('a frame mounted without a cover is waited for until it has loaded', () => {
+  const s = suggestLink();
+  s.hold();
+  s.AppView.iframeToken = 'tok-1';
+  s.AppView.iframeTokenSlug = 'notes';
+  assert.equal(s.record(), true);
+  s.AppView.renderAppTab();
+  const iframe = s.dom.els.get('app-iframe');
+  assert.equal(s.dom.els.get('app-launch-cover'), undefined, 'no cover on this path');
+  assert.match(iframe.src, /\/week\/3\?token=tok-1/);
+
+  s.clock.advance(2000);
+  assert.deepEqual(s.opened, [], 'mounted is not loaded');
+  iframe.onload();
+  s.clock.advance(s.WAIT);
+  assert.deepEqual(s.opened, ['notes']);
+});
+
+test('a frame that was up before the app\'s record came is not waited for again', () => {
+  const s = suggestLink();
+  s.hold();
+  s.AppView.beginLaunch('notes');
+  s.dom.els.get('app-iframe').onload();
+  s.clock.advance(s.AppView.LAUNCH_FADE_MS + 40);
+  assert.equal(s.dom.els.get('app-launch-cover'), undefined, 'revealed while the record was still out');
+
+  assert.equal(s.record(), true);
+  s.clock.advance(1000);
+  assert.deepEqual(s.opened, [], 'not until the render has decided the frame');
+  s.AppView.renderAppTab();
+  s.clock.advance(s.WAIT);
+  assert.deepEqual(s.opened, ['notes'], 'kept, and already on screen');
+});
+
+test('the link does nothing once the person has gone somewhere else', () => {
+  // Another app, before this one showed.
+  const away = suggestLink();
+  away.hold();
+  away.AppView.beginLaunch('notes');
+  away.record();
+  away.AppView.renderAppTab();
+  away.sandbox.App.currentApp = 'other';
+  away.dom.els.get('app-iframe').onload();
+  away.clock.advance(60_000);
+  assert.deepEqual(away.opened, []);
+
+  // The project's Workshop, in the moment before the menu.
+  const tab = suggestLink();
+  tab.hold();
+  tab.AppView.beginLaunch('notes');
+  tab.record();
+  tab.AppView.renderAppTab();
+  tab.dom.els.get('app-iframe').onload();
+  tab.clock.advance(tab.AppView.LAUNCH_FADE_MS + 40);
+  tab.sandbox.App.currentTab = 'dev';
+  tab.clock.advance(60_000);
+  assert.deepEqual(tab.opened, []);
+
+  // Home and back to the same app inside the wait: close() ended that open.
+  const back = suggestLink();
+  back.hold();
+  back.AppView.iframeToken = 'tok-1';
+  back.AppView.iframeTokenSlug = 'notes';
+  back.record();
+  ['stopActivityTracking', 'stopTokenRefresh', '_stopStatusPolling', '_stopFirstVersionWatch']
+    .forEach((m) => { back.AppView[m] = () => {}; });
+  back.sandbox.GroupChat = { disconnect() {} };
+  back.sandbox.PlatformUI = { detachScreenFx() {} };
+  back.AppView.close();
+  assert.equal(back.AppView._afterAppShown, null, 'close() drops the wait');
+  assert.equal(back.AppView._suggestLink, null, 'and a link not yet taken');
+  back.AppView.appData = { ...RUNNING };
+  back.AppView.iframeToken = 'tok-1';
+  back.AppView.iframeTokenSlug = 'notes';
+  back.AppView.renderAppTab();
+  back.dom.els.get('app-iframe').onload();
+  back.clock.advance(60_000);
+  assert.deepEqual(back.opened, []);
+});
+
+test('the link is for the app it named, signed in, and never Homeroom\'s own row', () => {
+  const none = suggestLink();
+  assert.equal(none.record(), false, 'no link held: an ordinary open');
+  assert.equal(none.AppView._afterAppShown, null);
+
+  const other = suggestLink();
+  other.AppView._suggestLink = { slug: 'other', innerPath: null };
+  assert.equal(other.record(), false, 'held for another app');
+  assert.equal(other.AppView._suggestLink, null, 'and spent: it cannot fire on a later open');
+
+  const platform = suggestLink();
+  platform.hold();
+  assert.equal(platform.record({ self_hosted: true }), false);
+
+  const visitor = suggestLink();
+  visitor.hold();
+  visitor.sandbox.App.user = null;
+  assert.equal(visitor.record(), false);
+
+  for (const s of [none, other, platform, visitor]) {
+    s.clock.advance(60_000);
+    assert.deepEqual(s.opened, []);
+  }
+});
+
+test('the wait is bounded: past it the menu opens only over a frame that is up', () => {
+  // A frame that never fires load.
+  const silent = suggestLink();
+  silent.hold();
+  silent.AppView.iframeToken = 'tok-1';
+  silent.AppView.iframeTokenSlug = 'notes';
+  silent.record();
+  silent.AppView.renderAppTab();
+  silent.clock.advance(silent.AppView.SUGGEST_LINK_CAP_MS + silent.WAIT - 1);
+  assert.deepEqual(silent.opened, []);
+  silent.clock.advance(1);
+  assert.deepEqual(silent.opened, ['notes']);
+  silent.dom.els.get('app-iframe').onload();
+  silent.clock.advance(60_000);
+  assert.deepEqual(silent.opened, ['notes'], 'once');
+
+  // A launch whose cover never lifted (the mint never settled).
+  const { impl } = deferredToken();
+  const covered = suggestLink({ fetchImpl: impl, warm: false });
+  covered.hold();
+  covered.AppView.beginLaunch('notes');
+  covered.record();
+  covered.clock.advance(covered.AppView.SUGGEST_LINK_CAP_MS + covered.WAIT);
+  assert.ok(covered.dom.els.get('app-launch-cover'), 'the cover is still up');
+  assert.deepEqual(covered.opened, [], 'no menu over a cover');
+
+  // An app that is not running: its status page, not the app.
+  const down = suggestLink();
+  down.hold();
+  down.record({ status: 'error' });
+  down.AppView.renderAppTab();
+  down.clock.advance(down.AppView.SUGGEST_LINK_CAP_MS + down.WAIT);
+  assert.deepEqual(down.opened, [], 'no menu over a status page');
+
+  assert.ok(silent.AppView.SUGGEST_LINK_CAP_MS > silent.AppView.LAUNCH_READY_CAP_MS + silent.AppView.LAUNCH_FADE_MS + 40,
+    'longer than the launch\'s own last rung, so a cover the launch lifts is never given up on');
+});
