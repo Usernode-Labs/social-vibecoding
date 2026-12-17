@@ -53,16 +53,15 @@ const USE_DIALOG = read('frontend/src/features/dialogs/use-dialog.ts');
 
 // The roots. This list was read out of platform-ui.js's STATIC_MODAL_IDS
 // until chunk I retired it; it is spelled out here now, and the first test
-// below is what keeps it honest against the components. #board-filters-modal
-// is the Streamlined Concept's Filters dialog, NEW markup on the same
-// useDialog contract as the nine converted ones, and #wallet-recovery-modal
+// below is what keeps it honest against the components. The Board Filters
+// dialog is retired with the stage board. #wallet-recovery-modal
 // is native-only legacy-wallet recovery. #create-modal, the first of the
 // nine, is retired: Create opens "What do you want to make?"
 // (tests/create-front-door.test.js).
 const DIALOG_IDS = [
   'rename-modal', 'close-issue-modal', 'fork-modal',
   'import-pr-modal', 'members-modal', 'feedback-modal', 'share-modal',
-  'app-secrets-modal', 'board-filters-modal', 'wallet-recovery-modal', 'app-settings-modal',
+  'app-secrets-modal', 'wallet-recovery-modal', 'app-settings-modal',
   // #1374: per-app notification settings. Its own dialog rather than a
   // section of app-settings-modal, because that one is offered only to
   // admins and the creator while these switches belong to everybody who
@@ -170,11 +169,12 @@ function rootTag(src, id) {
 test('every dialog root is rendered by exactly one dialog component', () => {
   // 13 → 14 with #2721's shared report dialog, 14 → 13 with the create
   // dialog's retirement, 13 → 14 with #4405's Custom domain dialog, and
-  // 14 → 15 with #4417's Topics dialog. #6000's reopen-issue dialog brings
-  // the list to 17. The count guards the list above against being trimmed to
+  // 14 → 15 with #4417's Topics dialog, #6000's reopen-issue dialog took it to
+  // 17, and the Board Filters dialog leaving brings it to 16. The count guards
+  // the list above against being trimmed to
   // make this test pass; the per-id assertions below are what actually check
   // the 1:1 mapping.
-  assert.equal(DIALOG_IDS.length, 17);
+  assert.equal(DIALOG_IDS.length, 16);
   for (const id of DIALOG_IDS) {
     const owners = [...componentSrc].filter(([, src]) => src.includes(`id="${id}"`));
     assert.equal(owners.length, 1, `#${id} should be rendered by exactly one features/dialogs/* component, got ${owners.map((o) => o[0])}`);

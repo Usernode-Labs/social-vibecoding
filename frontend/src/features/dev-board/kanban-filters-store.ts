@@ -4,9 +4,8 @@
  * Streamlined Concept: the bar is search + a `Filters (n)` chip + one
  * dismissable chip per active filter. The priority / category / assignee
  * selects and the needs-vote toggle live in the Filters dialog
- * (features/dialogs/board-filters.tsx) now, and the option vocabularies ride
- * that dialog's open() payload — so this store carries no option lists, just
- * the search text, the dialog-owned filter count and the active-chip rows.
+ * was removed with the stage board; this store carries the search text, the
+ * Yours toggle and the (empty) legacy chip fields kept for compatibility.
  *
  * ── `seq` is what empties the search box ──────────────────────────────
  *

@@ -306,7 +306,7 @@ export function ForkAppDialog() {
           {/*
               GET ITS UPDATES (docs/plans/versions.md): a row of its own under
               the box, the box's hairline round it, its words first and the
-              switch at its end, as the board filters dialog draws a switch
+              switch at its end, as a settings dialog draws a switch
               with a line under it. On by default. The whole row is the
               label, so a tap anywhere on it turns the switch.
           */}

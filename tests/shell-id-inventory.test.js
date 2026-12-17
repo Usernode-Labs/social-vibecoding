@@ -514,7 +514,6 @@ const ADDED_IDS = {
   'ai-filters-btn': 'All workshop threads\' Filters button, the twin of #dev-kanban-filters-btn (features/ai/filters-menu.tsx).',
   'ai-board-list': 'All workshop threads\' list, the twin of #dev-board-list that the Workshop\'s List card rules are written against (features/ai/lists.tsx).',
   // ── The old Workshop retired (9 Dec 2026) ───────────────────────────
-  'board-filters-kind': 'The board Filters dialog\'s Kind select (features/dialogs/board-filters.tsx): drawn only once the new Workshop\'s switch was read, so absent from the prerendered document; with the switch gone it is always drawn.',
   // ── The signed-out Home, version H (8 Dec 2026) ─────────────────────
   'gh-hero-title': 'The signed-out Home\'s hero headline, "Apps the internet builds together", which its section is labelled by (features/guest/guest-home.tsx).',
   'guest-open-apps': 'Open apps on the signed-out Home: the signed-in Home\'s section under its own id, so the two never share one (features/home/open-apps.tsx sectionId).',
@@ -1261,18 +1260,6 @@ const ADDED_IDS = {
   // #1383's Sort control moved into the Filters sheet, which is mounted on
   // reveal and never ships in the prerender, so its ids left this map with
   // it: 'browse-sort-bar' and 'browse-sort-select' are retired.
-  // ── Streamlined Concept: the Board Filters dialog ────────────────
-  // The Figma board (Streamlined Concept / Dev Sessions and Navigation)
-  // moves the Board's filter selects and the needs-vote toggle off the
-  // filter bar into a dialog; the bar keeps search and gains a
-  // `Filters (n)` chip plus dismissable active-filter chips (those are
-  // runtime-injected, so only the dialog's ids land in the shell).
-  'board-filters-modal': 'The Filters dialog root — tenth shell dialog, same useDialog/static-modal contract as the nine.',
-  'board-filters-priority': 'Priority select inside the Filters dialog (was #dev-kanban-priority on the bar).',
-  'board-filters-category': 'Category select inside the Filters dialog (was #dev-kanban-category on the bar).',
-  'board-filters-assignee': 'Assignee select inside the Filters dialog (was #dev-kanban-assignee on the bar).',
-  'board-filters-needsvote': 'The "Needs my vote" switch inside the Filters dialog (was the bar chip #dev-kanban-needsvote).',
-  'board-filters-done': 'The dialog\'s Done button — applies the staged filters via AppView.applyKanbanFilters.',
   // ── Streamlined Concept: the app-context sheet ───────────────────
   // The surface behind the header's "app name ⌄" tab: the app's three
   // views, its changes in progress/elsewhere, and the reference footer

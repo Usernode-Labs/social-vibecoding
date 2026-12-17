@@ -76,27 +76,19 @@ function workshopHtml(AppView, tab, m = mod()) {
     AppView._workshopTabParam = () => tab;
     try { return workshopHtml(AppView, null, m); } finally { AppView._workshopTabParam = prev; }
   }
-  // Mirrors `AppView._rerenderWorkshop()`, including its ORDER: the grouping
-  // is seeded from the stored preference, and the board's view model is
-  // published only for the stage pane and only BEFORE the Workshop's own
-  // publish. So a test that seeds localStorage `devWorkshopGroup` gets the
-  // pane a viewer with that preference would see, built the same way.
-  const group = AppView._getWorkshopGroup();
-  m.publishWorkshopGroup(group);
-  if (group === 'stage') m.devKanbanStore.set(AppView._kanbanView());
+  // Mirrors `AppView._rerenderWorkshop()`: publish All items' list model,
+  // then the Workshop's own view model.
+  m.devKanbanStore.set(AppView._kanbanView());
   m.devWorkshopStore.set(AppView._workshopView());
   return renderToHtml(createElement(m.DevWorkshop));
 }
 
 /**
- * Render the whole kanban board from `AppView._kanbanView()`: the stage
- * strip, then the columns, as All items draws them (#4486: the strip is the
- * columns' heads and the phone's tabs, drawn in the pinned head above them).
+ * All items as the one list. The stage board is gone; this renders the same
+ * Workshop list the product draws.
  */
 function kanbanHtml(AppView) {
-  const m = mod();
-  m.devKanbanStore.set(AppView._kanbanView());
-  return renderToHtml(createElement(m.StageStrip)) + renderToHtml(createElement(m.DevKanban));
+  return workshopHtml(AppView, 'all');
 }
 
 // ── The topic head's body blocks ────────────────────────────────────────

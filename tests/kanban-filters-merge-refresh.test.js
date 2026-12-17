@@ -68,25 +68,20 @@ const proposal = id => ({
   status: 'promoted', my_vote: null, first_version: false, votes_in: false, vote_open: true,
 });
 
-test('a null-project refresh keeps the saved Needs vote set, and returning to the project restores it', () => {
+test('a null-project refresh leaves the legacy Needs vote key untouched, and returning keeps only live filters', () => {
   const { av, sandbox, store } = fixture({ needsVote: true });
   const raw = store.getItem(FILTERS_KEY);
 
-  // A refresh while no project is open. Memory may hold defaults, but it must
-  // not write them anywhere.
   sandbox.App.currentApp = null;
   av._kanbanFilters = av._defaultKanbanFilters();
   av._kanbanFiltersSlug = null;
   av._repaintBoardSurface();
-  assert.equal(store.getItem(FILTERS_KEY), raw, 'the saved set is untouched');
+  assert.equal(store.getItem(FILTERS_KEY), raw, 'the stored set is untouched');
 
-  // Back on the project, with the defaults still in memory from that refresh.
   sandbox.App.currentApp = 'demo';
   av._repaintBoardSurface();
-  assert.equal(av._kanbanFilters.needsVote, true, 'the saved filter is restored');
-  const kept = store.getItem(FILTERS_KEY);
-  assert.ok(kept, 'and remains stored');
-  assert.equal(JSON.parse(kept).needsVote, true, 'the stored set still says Needs vote');
+  assert.equal(av._kanbanFilters.needsVote, true, 'the retired filter still loads from storage');
+  assert.equal(store.getItem(FILTERS_KEY), null, 'but is not an active list filter any more, so nothing is saved');
 });
 
 test('the merged proposal leaves a Needs vote view and the other matching proposal stays', () => {
@@ -112,27 +107,14 @@ test('the merged proposal leaves a Needs vote view and the other matching propos
     'the next one waiting on a vote still lists');
 });
 
-test('an Up for a vote stage survives the same refresh and drops only the merged row', () => {
+test('a retired Up for a vote stage is ignored by the list filter and is not persisted as active', () => {
   const { av, sandbox, store } = fixture({ stage: 'votes' });
   sandbox.App.currentApp = 'demo';
   av._kanbanFilters = av._defaultKanbanFilters();
   av._kanbanFiltersSlug = null;
   av._repaintBoardSurface();
-  assert.equal(av._kanbanFilters.stage, 'votes', 'the saved stage is restored');
-
-  const one = proposal(1);
-  const two = proposal(2);
-  assert.equal(av._devCardInStage('votes', 'review', 'proposal', one), true);
-  assert.equal(av._devCardInStage('votes', 'review', 'proposal', two), true);
-
-  av._devDataSlug = 'demo';
-  av._devDataReady = false;
-  av._proposals = [one, two];
-  av.noteSessionMerged(1, 'demo', {});
-  assert.equal(av._devCardInStage('votes', 'done', 'proposal', one), false);
-  assert.equal(av._devCardInStage('votes', 'review', 'proposal', two), true);
-  assert.equal(store.getItem(FILTERS_KEY), JSON.stringify({ ...av._defaultKanbanFilters(), stage: 'votes' }),
-    'the stored set is kept');
+  assert.equal(av._kanbanFilters.stage, 'votes', 'the saved stage still loads');
+  assert.equal(store.getItem(FILTERS_KEY), null, 'stage is not an active list filter, so nothing is saved');
 });
 
 test('clearing the last filter on its own project still removes the key', () => {

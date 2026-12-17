@@ -339,7 +339,7 @@ test('rules 8 to 14: the heads, the search, one Filters, one note, a failed read
   assert.equal(lists.passesFilters({ past: 'change', by: null }, null, 'you'), false);
   const view = read('public/js/app-view.js');
   assert.match(view, /if \(f\.kind && AppView\.KANBAN_KINDS\.includes\(f\.kind\) && AppView\._devCardKind\(kind, it\) !== f\.kind\) return false;/);
-  assert.match(read('frontend/src/features/dialogs/board-filters.tsx'), /<Select\s+id="board-filters-kind"/);
+  assert.equal(require('node:fs').existsSync(require('node:path').join(__dirname, '..', 'frontend/src/features/dialogs/board-filters.tsx')), false);
   // 12, 13. One note for a search with no match anywhere; the tab's failed card in the Workshop's cards too.
   const board = read('frontend/src/features/dev-board/list/board-list.tsx');
   const ws = board.slice(board.indexOf('// ── The board\'s rows, a card a section'));

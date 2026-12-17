@@ -1679,7 +1679,10 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // 668 → 665: −3 (#7686): the whole-platform Database export section is
   // gone, and the three checks that read its panel, its warning and its
   // restore instructions went with it. 665 leaves 215 slots.
-  checkCap.assertPinned(DAPP.tests.length, 665);
+  // 665 → 602: −63 (#7798): the stage board and its Filters dialog were
+  // removed, taking their 66 checks; three checks now cover old /board and
+  // ?view=kanban links landing on All items as the one list.
+  checkCap.assertPinned(DAPP.tests.length, 602);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".

@@ -177,27 +177,6 @@ test('code and governance proposals share qualifying shortfalls and newest tie b
   assert.equal(a._reviewVotesNeeded({ kind: 'gov', item: { up_count: 2, votes_required: 5 } }), 3);
 });
 
-test('changing review order leaves filters, every other column, feed and category data unchanged', () => {
-  const a = reviewBoard();
-  a._proposals = [prop({ id: 1, votes_required: 5, yes_count: 4, promoted_at: '2026-09-01' }),
-    prop({ id: 2, votes_required: 5, yes_count: 1, promoted_at: '2026-09-20' })];
-  const others = () => JSON.stringify(a._kanbanView().cols.filter(c => c.key !== 'inreview'));
-  const feed = JSON.stringify(a._feedItems());
-  const categories = JSON.stringify(a._bucketDevItems({ proposals: a._proposals }));
-  const before = others();
-  assert.deepEqual(reviewKeys(a), ['proposal:2', 'proposal:1']);
-  a._setReviewSort('priority');
-  assert.deepEqual(reviewKeys(a), ['proposal:1', 'proposal:2']);
-  assert.equal(others(), before);
-  assert.equal(JSON.stringify(a._feedItems()), feed);
-  assert.equal(JSON.stringify(a._bucketDevItems({ proposals: a._proposals })), categories);
-  assert.equal(a._kanbanFiltersActive(), false);
-  assert.equal(a._kanbanFilterCount(), 0);
-  a._kanbanFilters = { ...none, q: 'no such proposal' };
-  assert.equal(reviewColumn(a).count, 0);
-  assert.equal(reviewColumn(a).empty, 'No matching cards');
-  assert.equal(reviewColumn(a).reviewSort, 'priority', 'empty filtered columns still offer the toggle');
-});
 
 test('review sort persists per app, survives reload, validates values and repaints once per change', () => {
   const a = reviewBoard();
@@ -222,33 +201,6 @@ test('review sort persists per app, survives reload, validates values and repain
   assert.equal(a._reviewSort(), 'newest');
 });
 
-test('selecting either sort immediately republishes the visible column in Workshop and standalone board', () => {
-  for (const mode of ['workshop', 'kanban']) {
-    const a = reviewBoard({ livePaint: true });
-    a._proposals = [prop({ id: 1, votes_required: 5, yes_count: 4, promoted_at: '2026-09-01' }),
-      prop({ id: 2, votes_required: 5, yes_count: 1, promoted_at: '2026-09-20' })];
-    const hostId = mode === 'workshop' ? 'dev-workshop' : 'dev-kanban-board';
-    a.__sandbox.document.getElementById = id => id === hostId ? {} : null;
-    a._getViewMode = () => mode;
-    a._getWorkshopGroup = () => 'stage';
-    a._workshopView = () => ({});
-    for (const fn of ['_fillKudosHosts', '_refreshAiAvailability',
-      '_startMergeCountdownTimer', '_reanchorCardMenu']) a[fn] = () => {};
-    const published = [];
-    a._reactDevBoard = () => ({
-      mountWorkshop() {}, publishWorkshop() {}, publishWorkshopGroup() {}, mountKanban() {},
-      publishKanban(view) { published.push(view.cols.find(c => c.key === 'inreview')); },
-    });
-    a._setReviewSort('priority');
-    assert.equal(published.length, 1, `${mode} must update without a reload`);
-    assert.equal(published[0].reviewSort, 'priority');
-    assert.deepEqual(Array.from(published[0].rows, r => r.key), ['proposal:1', 'proposal:2']);
-    a._setReviewSort('newest');
-    assert.equal(published.length, 2);
-    assert.equal(published[1].reviewSort, 'newest');
-    assert.deepEqual(Array.from(published[1].rows, r => r.key), ['proposal:2', 'proposal:1']);
-  }
-});
 
 test('review sort still works with unavailable storage and when signed out', () => {
   const a = reviewBoard();
@@ -266,26 +218,6 @@ test('review sort still works with unavailable storage and when signed out', () 
   assert.equal(a._reviewSort(), 'newest');
 });
 
-test('only Waiting for approval renders one sort button naming the current mode and the next action', () => {
-  const a = reviewBoard();
-  let html = kanbanHtml(a);
-  const control = h => h.match(/<button[^>]*aria-label="Sort Waiting for approval:[\s\S]*?<\/button>/g) || [];
-  assert.equal(control(html).length, 1);
-  assert.match(control(html)[0], /aria-label="Sort Waiting for approval: Newest\. Switch to Vote priority\."/);
-  assert.match(control(html)[0], /title="Most recently submitted for review first\. Click to switch to Vote priority\."/);
-  assert.match(control(html)[0], /Newest<\/button>/);
-  assert.doesNotMatch(control(html)[0], /aria-pressed|aria-haspopup/);
-  assert.ok(html.indexOf('id="dev-kanban-col-inreview"') < html.indexOf('aria-label="Sort Waiting for approval:'));
-  assert.doesNotMatch(html, /Most recently submitted for review first\.<\/p>/);
-  a._setReviewSort('priority');
-  html = kanbanHtml(a);
-  assert.equal(control(html).length, 1);
-  assert.match(control(html)[0], /aria-label="Sort Waiting for approval: Vote priority\. Switch to Newest\."/);
-  assert.match(control(html)[0], /Vote priority<\/button>/);
-  assert.doesNotMatch(html, /Unvoted first, then fewest qualifying votes still needed\.<\/p>/);
-  const dialog = renderComponent('frontend/src/features/dialogs/board-filters.tsx', 'BoardFiltersDialog', {});
-  assert.doesNotMatch(dialog, /Already voted|Proposal order|Fewest votes needed/);
-});
 
 test('default filters match every kind', () => {
   const AppView = makeAppView();
@@ -415,100 +347,17 @@ test('category filter matches a CUSTOM category slug like a built-in', () => {
 // Concept moved the select into the Filters dialog, so the vocabulary is
 // DATA now (_kanbanCategoryChoices feeds the dialog's payload); the "Any
 // category" default is the dialog's own leading option, not an entry here.
-test('category choices list built-ins then the app custom categories', () => {
-  const AppView = makeAppView();
-  AppView._kanbanFilters = { ...none };
-  AppView._appCategories = [
-    ...AppView.ATTR_CATEGORY_VALUES.map((v) => ({ value: v, label: v, custom: false })),
-    { value: 'dev experience', label: 'Dev Experience', custom: true },
-    { value: 'performance', label: 'Performance', custom: true },
-  ];
-  const choices = Array.from(AppView._kanbanCategoryChoices());
-  assert.deepEqual(
-    Array.from(choices, (c) => c.value),
-    [...Array.from(AppView.ATTR_CATEGORY_VALUES), 'dev experience', 'performance'],
-    'built-ins precede the customs, in registry order'
-  );
-  assert.equal(
-    choices.find((c) => c.value === 'dev experience').label,
-    'Dev Experience',
-    'a custom choice shows its registered label'
-  );
-
-  // With no vocabulary loaded it degrades to built-ins only (pre-#780 view).
-  AppView._appCategories = null;
-  assert.deepEqual(
-    Array.from(AppView._kanbanCategoryChoices(), (c) => c.value),
-    Array.from(AppView.ATTR_CATEGORY_VALUES)
-  );
-});
 
 // Mirrors the assignee list's rule: an active selection is never dropped
 // from the vocabulary, so a filter can't silently self-clear on a refresh.
-test('category choices keep an active selection that left the vocabulary', () => {
-  const AppView = makeAppView();
-  AppView._appCategories = null;
-  AppView._kanbanFilters = { ...none, category: 'retired category' };
-  const values = Array.from(AppView._kanbanCategoryChoices(), (c) => c.value);
-  assert.ok(values.includes('retired category'), 'the active filter survives');
-});
 
 // The Filters dialog's write-back merges the dialog-owned keys over the
 // current set — search stays the bar's own — and repaints through the
 // normal surface path.
-test('applyKanbanFilters merges dialog keys and preserves the search text', () => {
-  const AppView = makeAppView();
-  let repainted = 0;
-  AppView._repaintBoardSurface = () => { repainted += 1; };
-  AppView._kanbanFilters = { ...none, q: 'ripple', priority: 'low' };
-  AppView.applyKanbanFilters({ priority: 'high', category: 'bug', assignee: null, needsVote: true });
-  // Field-by-field (the object comes from the vm realm, so deepEqual would
-  // trip on its foreign Object prototype rather than its contents).
-  const f = AppView._kanbanFilters;
-  assert.equal(f.q, 'ripple', 'search text is preserved');
-  assert.equal(f.priority, 'high');
-  assert.equal(f.category, 'bug');
-  assert.equal(f.assignee, null);
-  assert.equal(f.needsVote, true);
-  assert.equal(repainted, 1, 'one repaint per apply');
-});
 
 // The bar itself is features/dev-board/kanban-filters.tsx's — search, the
 // `Filters (n)` chip that opens the dialog, and one dismissable chip per
 // active filter. The selects it used to render live in the dialog now.
-test('the bar renders search, the Filters chip, and dismissable active chips', () => {
-  const html = renderComponent(
-    'frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
-    {
-      mounted: true,
-      q: '',
-      seq: 0,
-      count: 2,
-      chips: [
-        { key: 'priority', label: 'High priority' },
-        { key: 'needsVote', label: 'Waiting on you' },
-      ],
-    },
-  );
-  assert.match(html, /id="dev-kanban-search"[^>]*placeholder="Search requests, changes, comments or #"/);
-  // #4486: the chips are one group, so All items' one-row head can lay the
-  // search, the grouping and the chips out in that order; `contents` here.
-  assert.match(html, /<span id="dev-filter-chips" class="contents"><button id="dev-kanban-filters-btn"/);
-  assert.match(html, /id="dev-kanban-filters-btn"[^>]*aria-haspopup="dialog"/);
-  assert.match(html, />Filters \(2\)</, 'the chip counts the dialog-owned filters');
-  // #5820: the word is sr-only on a phone and a visible label from 700px up
-  // (app.css `.sr-only.dev-chip-word`); `title` and `aria-label` stay.
-  assert.match(html, /id="dev-kanban-filters-btn"[^>]*aria-label="Filters \(2\)"[^>]*title="Filters \(2\)"/);
-  assert.match(html, /<span class="dev-chip-count" aria-hidden="true">2<\/span><span class="sr-only dev-chip-word">Filters \(2\)<\/span>/,
-    'the separate number and the labelled word');
-  // The chip reads as SET while any dialog filter is on — the filled tonal state.
-  assert.match(html, /id="dev-kanban-filters-btn"[^>]*bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900/);
-  assert.match(html, /data-filter-chip="priority"/);
-  assert.match(html, /aria-label="Remove filter: High priority"/);
-  assert.match(html, /data-filter-chip="needsVote"/);
-  // No select survives in the strip.
-  assert.ok(!/<select/.test(html), 'the selects moved into the Filters dialog');
-});
 
 test('person filter matches either the top-voted assignee or the author', () => {
   const AppView = makeAppView();
@@ -593,23 +442,6 @@ test('filters AND together', () => {
   );
 });
 
-test('_kanbanFiltersActive reflects any non-default filter', () => {
-  const AppView = makeAppView();
-  AppView._kanbanFilters = { q: '', priority: null, assignee: null, needsVote: false };
-  assert.equal(AppView._kanbanFiltersActive(), false);
-  AppView._kanbanFilters = { q: '   ', priority: null, assignee: null, needsVote: false };
-  assert.equal(AppView._kanbanFiltersActive(), false, 'whitespace-only search is not active');
-  AppView._kanbanFilters = { q: 'x', priority: null, assignee: null, needsVote: false };
-  assert.equal(AppView._kanbanFiltersActive(), true);
-  AppView._kanbanFilters = { q: '', priority: 'high', assignee: null, needsVote: false };
-  assert.equal(AppView._kanbanFiltersActive(), true);
-  AppView._kanbanFilters = { q: '', priority: null, assignee: 'sam', needsVote: false };
-  assert.equal(AppView._kanbanFiltersActive(), true);
-  AppView._kanbanFilters = { q: '', priority: null, assignee: null, category: 'bug', needsVote: false };
-  assert.equal(AppView._kanbanFiltersActive(), true, 'an active category filter counts');
-  AppView._kanbanFilters = { q: '', priority: null, assignee: null, needsVote: true };
-  assert.equal(AppView._kanbanFiltersActive(), true);
-});
 
 test('_kanbanAssigneeOptions unions assignees and authors and keeps the current selection', () => {
   const AppView = makeAppView();
@@ -820,99 +652,8 @@ test('?q= seeds the search on the first load, and only the first (#2090)', () =>
 // other users' shared sessions (bottom). The filter bar's vocabulary
 // Priority/category do not apply to sessions; text and the person filter do.
 
-test('a text filter now applies to session cards too (they used to be exempt)', () => {
-  const AppView = makeAppView();
-  AppView._ghIssues = [
-    issue({ number: 5, title: 'beta bug', in_progress: { count: 1, users: ['them'], claims: [] } }),
-  ];
-  AppView._envIssueNumbers = new Set();
-  AppView._proposals = [];
-  AppView._govProposals = [];
-  AppView._merged = [];
-  AppView._mergedCtx = { majority: 1, activeUsers: 1 };
-  AppView._mergedTotal = 0;
-  AppView._mergedHasMore = false;
-  AppView._mySessions = [
-    { id: 51, session_title: 'My pinned session', status: 'active',
-      created_at: '2026-06-01T01:00:00Z', last_activity_at: '2026-06-01T01:00:00Z' },
-  ];
-  AppView._sharedSessions = [
-    { id: 71, session_title: 'Shared by them', status: 'paused', username: 'them',
-      user_id: 9, shared_at: '2026-06-01T01:00:00Z', created_at: '2026-06-01T01:00:00Z',
-      chat_count: 2 },
-  ];
-  AppView._archivedSessions = [];
-  AppView._kanbanFilters = { q: 'zzz-no-match', priority: null, assignee: null, needsVote: false };
-  const html = kanbanHtml(AppView);
-  // Session cards used to be EXEMPT from the filter bar entirely — type a
-  // search term and they just sat there unexplained. Now they filter on
-  // their displayed label like every other card.
-  assert.doesNotMatch(html, /My pinned session/, 'a non-matching own session is filtered out');
-  assert.doesNotMatch(html, /Shared by them/, 'a non-matching shared session is filtered out');
-  assert.doesNotMatch(html, /beta bug/, 'non-matching issue card is filtered out');
-  // Every card gone, so the column reads as filtered rather than empty.
-  assert.match(html, /No matching cards/);
-});
 
-test('a session matches on its LABEL and on the issue numbers it links', () => {
-  const AppView = makeAppView();
-  AppView._ghIssues = [];
-  AppView._envIssueNumbers = new Set();
-  AppView._proposals = [];
-  AppView._govProposals = [];
-  AppView._merged = [];
-  AppView._mergedCtx = { majority: 1, activeUsers: 1 };
-  AppView._mergedTotal = 0;
-  AppView._mergedHasMore = false;
-  AppView._archivedSessions = [];
-  AppView._sharedSessions = [];
-  AppView._mySessions = [
-    { id: 51, session_title: 'Dark mode work', status: 'active', linked_issues: [900002],
-      created_at: '2026-06-01T01:00:00Z', last_activity_at: '2026-06-01T01:00:00Z' },
-  ];
 
-  const byTitle = { q: 'dark', priority: null, category: null, assignee: null, needsVote: false };
-  AppView._kanbanFilters = byTitle;
-  assert.match(kanbanHtml(AppView), /Dark mode work/, 'matches its displayed label');
-
-  AppView._kanbanFilters = { ...byTitle, q: '#900002' };
-  assert.match(kanbanHtml(AppView), /Dark mode work/, 'matches a linked issue number');
-
-  AppView._kanbanFilters = { ...byTitle, q: '#900999' };
-  assert.doesNotMatch(kanbanHtml(AppView), /Dark mode work/, 'an unrelated number does not');
-});
-
-test('priority / category are a VISIBLE no-op on session cards', () => {
-  const AppView = makeAppView();
-  AppView._ghIssues = [];
-  AppView._envIssueNumbers = new Set();
-  AppView._proposals = [];
-  AppView._govProposals = [];
-  AppView._merged = [];
-  AppView._mergedCtx = { majority: 1, activeUsers: 1 };
-  AppView._mergedTotal = 0;
-  AppView._mergedHasMore = false;
-  AppView._archivedSessions = [];
-  AppView._sharedSessions = [];
-  AppView._mySessions = [
-    { id: 51, session_title: 'Dark mode work', status: 'active',
-      created_at: '2026-06-01T01:00:00Z', last_activity_at: '2026-06-01T01:00:00Z' },
-  ];
-  AppView._kanbanFilters = { q: '', priority: 'high', category: null, assignee: null, needsVote: false };
-  const html = kanbanHtml(AppView);
-  // A dev session carries no such metadata, so hiding it would be silently
-  // wrong — it stays, and the column SAYS why the filter didn't apply.
-  assert.match(html, /Dark mode work/, 'the session survives an inapplicable filter');
-  assert.match(html, /Changes in progress don&#x27;t carry priority, category or assignee/);
-  assert.match(html, /not filtered by priority/);
-
-  // The predicate itself keeps the attribute filters as an explicit no-op.
-  assert.equal(
-    AppView._devCardMatches('session', { session_title: 'x' },
-      { priority: 'high', category: 'bug' }),
-    true
-  );
-});
 
 test('a named person filters sessions by author while Unassigned stays a no-op', () => {
   const AppView = makeAppView();
@@ -944,28 +685,6 @@ test('an imported Underway PR uses proposal attributes, not regular-session exem
     { ...none, needsVote: true }), false, 'voting has not started yet');
 });
 
-test('imported Underway cards do not trigger the regular-session filter exception note', () => {
-  const AppView = makeAppView();
-  AppView._ghIssues = [];
-  AppView._envIssueNumbers = new Set();
-  AppView._proposals = [];
-  AppView._govProposals = [];
-  AppView._merged = [];
-  AppView._mergedCtx = { majority: 1, activeUsers: 1 };
-  AppView._mergedTotal = 0;
-  AppView._mergedHasMore = false;
-  AppView._archivedSessions = [];
-  AppView._sharedSessions = [];
-  AppView._mySessions = [{
-    id: 88, source: 'imported', session_title: 'Imported checks work', status: 'active',
-    priority: { top: 'high', count: 1 },
-    created_at: '2026-06-01T01:00:00Z', last_activity_at: '2026-06-01T01:00:00Z',
-  }];
-  AppView._kanbanFilters = { ...none, priority: 'high' };
-  const html = kanbanHtml(AppView);
-  assert.match(html, /Imported checks work/);
-  assert.doesNotMatch(html, /Changes in progress don&#x27;t carry/);
-});
 
 // ── #1112: the column is titled "Underway", keyed `inprogress` ─────────────
 // "In progress" was the column title, the chip on every card in it, and the
@@ -973,45 +692,6 @@ test('imported Underway cards do not trigger the regular-session filter exceptio
 // phrase. The title changed; the KEY did not, because it is the stored kanban
 // column_key, the element id and the `?col=` deep-link value.
 
-test('the second column reads "Underway" but keeps its inprogress key and id', () => {
-  const AppView = makeAppView();
-  AppView._ghIssues = [
-    issue({ number: 5, title: 'beta bug', in_progress: { count: 1, users: ['them'], claims: [] } }),
-  ];
-  AppView._envIssueNumbers = new Set();
-  AppView._proposals = [];
-  AppView._govProposals = [];
-  AppView._merged = [];
-  AppView._mergedCtx = { majority: 1, activeUsers: 1 };
-  AppView._mergedTotal = 0;
-  AppView._mergedHasMore = false;
-  AppView._mySessions = [];
-  AppView._sharedSessions = [];
-  AppView._archivedSessions = [];
-  AppView._kanbanFilters = { q: '', priority: null, category: null, assignee: null, needsVote: false };
-  const html = kanbanHtml(AppView);
-
-  assert.match(html, /<span class="dev-kanban-step-name">Underway<\/span><span class="dev-kanban-step-n">1<\/span>/, 'its step retitled (#4486: the steps are the column heads)');
-  assert.ok(!/In progress</.test(html), 'the old title is gone');
-  // Load-bearing and unchanged: the key, the id and the tab wiring.
-  assert.match(html, /id="dev-kanban-col-inprogress"/);
-  assert.match(html, /data-kanban-col="inprogress"/);
-  assert.match(html, /aria-controls="dev-kanban-col-inprogress"/);
-  // The tab strip reads the same title, so the two surfaces cannot drift.
-  const tab = html.match(/id="dev-kanban-tab-inprogress"[\s\S]*?<\/button>/);
-  assert.ok(tab && /Underway/.test(tab[0]), 'the mobile tab is retitled too');
-  // One-line hover explanation on the column's step (#4486: the steps are
-  // the column heads) — the name alone still cannot say what the five
-  // underway states have in common: a person or an agent is on each (#5210
-  // shortened it; the card's chip names the state).
-  const head = html.match(/id="dev-kanban-tab-inprogress"[^>]*class="dev-kanban-step" title="([^"]+)"/);
-  assert.ok(head, 'the column head carries a title attribute');
-  assert.equal(head[1], message('changes:board.column.underwayHint'));
-  assert.match(head[1], /person/i);
-  assert.match(head[1], /agent/i);
-  // …and only that column has one, so the other three heads are unchanged.
-  assert.equal((html.match(/class="dev-kanban-step" title="/g) || []).length, 1);
-});
 
 // ── The bar itself (#1191, then Streamlined Concept) ────────────────────
 //
@@ -1027,57 +707,7 @@ test('the second column reads "Underway" but keeps its inprogress key and id', (
 //   is the one path allowed to replace it (through a `seq` that is its React
 //   key).
 
-test('the search box survives a repaint; only its chip dismissal replaces it', () => {
-  // Uncontrolled: the typed text is the DOM's, seeded once. A `value` prop
-  // here would re-render the box on every repaint and move the caret.
-  const html = renderComponent(
-    'frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
-    { mounted: true, q: 'photo', seq: 0, count: 0, chips: [] },
-  );
-  assert.match(html, /id="dev-kanban-search"[^>]*value="photo"/);
-  const tsx = read('frontend/src/features/dev-board/kanban-filters.tsx');
-  assert.match(tsx, /defaultValue=\{q\}/, 'the search field is uncontrolled');
-  assert.doesNotMatch(tsx, /\bvalue=\{q\}/, 'a controlled one would move the caret on every repaint');
-  assert.match(tsx, /key=\{`q\$\{seq\}`\}/, 'and its identity is the seq the dismissal bumps');
 
-  // Dismissing the Search chip bumps that seq — the one write that empties
-  // the box. The dialog-owned keys just null out, seq untouched.
-  const AppView = makeAppView();
-  AppView._repaintBoardSurface = () => {};
-  AppView._kanbanFilters = { ...none, q: 'photo', priority: 'high' };
-  const seq0 = AppView._kanbanFilterSeq;
-  AppView._dismissKanbanFilter('priority');
-  assert.equal(AppView._kanbanFilters.priority, null);
-  assert.equal(AppView._kanbanFilterSeq, seq0, 'a non-search dismissal leaves the box alone');
-  AppView._dismissKanbanFilter('q');
-  assert.equal(AppView._kanbanFilters.q, '');
-  assert.equal(AppView._kanbanFilterSeq, seq0 + 1, 'the Search dismissal re-keys the field');
-});
-
-test('a repaint republishes the whole strip: count and chips track the filters', () => {
-  const AppView = makeAppView();
-  AppView._kanbanFilters = {
-    ...none, q: ' ripple ', priority: 'high', assignee: AppView.KANBAN_ASSIGNEE_UNASSIGNED, needsVote: true,
-  };
-  const seen = [];
-  AppView._reactDevBoard = () => ({ publishKanbanFilters: (p) => seen.push(p) });
-  // `_updateKanbanFilterBarUI` bails when the host is absent, so give it one.
-  AppView.__sandbox.document.getElementById =
-    (id) => (id === 'dev-kanban-filterbar' ? { id } : null);
-  AppView._updateKanbanFilterBarUI();
-  const view = seen[0];
-  assert.equal(view.count, 3, 'search stays out of the Filters (n) count');
-  // One chip per active filter, in the module's fixed order, labels resolved.
-  assert.deepEqual(
-    Array.from(view.chips, (c) => ({ ...c })),
-    [
-      { key: 'q', label: 'Search: ripple' },
-      { key: 'priority', label: 'High priority' },
-      { key: 'assignee', label: 'Nobody yet' },
-      { key: 'needsVote', label: 'Waiting on you' },
-    ],
-  );
-});
 
 // #2089: the search reads past the title — the bodies the board payload
 // already carries, and the discussion under a card, which the server
@@ -1241,38 +871,6 @@ test('10 Dec 2026: a project\'s list opens on Yours only the first time, and nev
   assert.equal(AppView._loadKanbanFilters('other-app').yours, true);
 });
 
-test('10 Dec 2026: the first-visit Yours is not given signed out, over stored filters, or to a Board', () => {
-  const signedOut = makeCtx({ localStorage: makeMemoryStore() });
-  signedOut.App.user = null;
-  assert.equal(signedOut.__AppView._loadKanbanFilters('my-app').yours, false);
-  assert.equal(signedOut.localStorage.getItem('devKanbanYoursGiven:my-app'), null, 'and not used up: signing in still gets it');
-
-  const kept = makeMemoryStore();
-  kept.setItem('devKanbanFilters:my-app', JSON.stringify({ q: 'dark mode' }));
-  const stored = makeCtx({ localStorage: kept });
-  stored.App.user = { id: 1, username: 'evan' };
-  assert.equal(stored.__AppView._loadKanbanFilters('my-app').yours, false, 'a set the viewer already made is theirs');
-
-  const board = makeMemoryStore();
-  board.setItem('devBoardView', 'board');
-  const onBoard = makeCtx({ localStorage: board });
-  onBoard.App.user = { id: 1, username: 'evan' };
-  assert.equal(onBoard.__AppView._loadKanbanFilters('my-app').yours, false, 'the Board shows everyone\'s work until it is narrowed');
-  assert.equal(board.getItem('devKanbanYoursGiven:my-app'), null);
-  const visit = makeCtx({ localStorage: makeMemoryStore() });
-  visit.App.user = { id: 1, username: 'evan' };
-  visit.__AppView._boardViewForVisit = 'board';
-  assert.equal(visit.__AppView._loadKanbanFilters('my-app').yours, false, 'a board link, for this visit');
-  // The board's addresses and the staging demo, read off the page's own address.
-  for (const search of ['?view=kanban', '?demo=1&ws=all', '?board=board', '?demo=1']) {
-    const store = makeMemoryStore();
-    const linked = makeCtx({ localStorage: store });
-    linked.App.user = { id: 1, username: 'evan' };
-    linked.location = { search };
-    assert.equal(linked.__AppView._loadKanbanFilters('my-app').yours, false, search);
-    assert.equal(store.getItem('devKanbanYoursGiven:my-app'), null, `${search} does not use the once up`);
-  }
-});
 
 test('signed out, a persisted quick toggle matches nothing and the strip hides both (#1935)', () => {
   const AppView = makeAppView();
@@ -1334,123 +932,10 @@ test('the strip draws the quick toggle, Yours, as a pressed chip, only with a vi
 // browser and was driven in one (a 300-width sweep, ten passes each, no
 // oscillation) rather than asserted here.
 
-test('the dialog owns the two quick filters only when the strip hands them over', () => {
-  const AppView = makeAppView();
-  AppView.__sandbox.App.user = { id: 1, username: 'evan' };
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: true };
 
-  // Strip's, by default: the bar draws the toggles and the dialog offers none.
-  assert.equal(AppView._quickFiltersInDialog, false);
-  assert.deepEqual(plain(AppView._kanbanFilterView().quick),
-    { yours: true });
-  assert.equal(AppView._kanbanFilterCount(), 0,
-    'the count does not report a filter whose own toggle is on screen');
-  assert.equal(AppView._kanbanActiveChips().map((c) => c.key).join(','), '',
-    'and nor does the chip row');
 
-  // Handed over: the bar stops drawing them, and the count and the chip row
-  // pick them up — which is how every other dialog-owned filter surfaces.
-  let published = 0;
-  AppView._reactDevBoard = () => ({ publishKanbanFilters: () => { published += 1; } });
-  AppView._setQuickFiltersInDialog(true);
-  assert.equal(published, 1, 'reporting republishes the bar');
-  assert.equal(AppView._kanbanFilterView().quick, null);
-  assert.equal(AppView._kanbanFilterCount(), 1);
-  assert.equal(AppView._kanbanActiveChips().map((c) => c.key).join(','),
-    'yours');
-  // Idempotent: a re-measure that reaches the same answer publishes nothing,
-  // which is what keeps the report out of a loop with the render that made it.
-  AppView._setQuickFiltersInDialog(true);
-  assert.equal(published, 1);
-});
 
-test('a dismissable chip for a quick filter clears it, rather than nulling it', () => {
-  const AppView = makeAppView();
-  AppView.__sandbox.App.user = { id: 1, username: 'evan' };
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: true };
-  AppView._quickFiltersInDialog = true;
-  let repaints = 0;
-  AppView._repaintBoardSurface = () => { repaints += 1; };
-  AppView._dismissKanbanFilter('yours');
-  assert.equal(AppView._kanbanFilters.yours, false,
-    'false, not null — every reader of it treats it as a boolean');
-  assert.equal(repaints, 1);
-});
 
-test('the dialog payload offers the switches only when it owns them, and Done respects that', () => {
-  const AppView = makeAppView();
-  AppView.__sandbox.App.user = { id: 1, username: 'evan' };
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: true };
-  let opened = null;
-  AppView.__sandbox.window.UsernodeReact = {
-    dialogs: { boardFilters: { open: (p) => { opened = p; } } },
-  };
-  AppView._repaintBoardSurface = () => {};
-
-  AppView._openKanbanFiltersDialog();
-  assert.equal(opened.quick, false, 'the strip has them, so the dialog does not offer them');
-  assert.equal(opened.filters.yours, true, 'but the snapshot still carries its state');
-
-  // WHILE THE STRIP OWNS THEM, Done must not write its snapshot back: it was
-  // taken at open, and the reader may have flipped a toggle since.
-  AppView.applyKanbanFilters({ priority: 'high', yours: false });
-  assert.equal(AppView._kanbanFilters.priority, 'high');
-  assert.equal(AppView._kanbanFilters.yours, true, 'untouched');
-
-  // Once it owns them, the same call is authoritative.
-  AppView._quickFiltersInDialog = true;
-  AppView._openKanbanFiltersDialog();
-  assert.equal(opened.quick, true);
-  AppView.applyKanbanFilters({ priority: null, yours: false });
-  assert.equal(AppView._kanbanFilters.yours, false);
-
-  // Signed out there is no "you", so neither surface offers them however the
-  // measurement came out.
-  AppView.__sandbox.App.user = null;
-  AppView._openKanbanFiltersDialog();
-  assert.equal(opened.quick, false);
-});
-
-test('the strip measures its own row, and cannot be read as a breakpoint', () => {
-  const SRC = read('frontend/src/features/dev-board/kanban-filters.tsx');
-  // The search field counts as its MINIMUM, not the width it happens to have:
-  // it is `flex-1`, so its current width says nothing about whether the row
-  // fits. Both numbers are the literals in the class strings.
-  assert.match(SRC, /const ROW_GAP_PX = 8;/);
-  assert.match(SRC, /const SEARCH_MIN_PX = 160;/);
-  assert.match(SRC, /className="flex flex-wrap items-center gap-2"/, 'and the row that gap');
-  // The full one-line requirement is computed every time, INCLUDING the two
-  // chips when they are not rendered — which is what stops the decision
-  // feeding back into itself. `pairRef` is that cache.
-  assert.match(SRC, /if \(!quickShownNow\) needed \+= pairRef\.current \?\? 0;/);
-  // `#dev-kanban-active-chips` is `display: contents`, so its chips are the
-  // row's own flex items and the span itself has no box to measure.
-  assert.match(SRC, /child\.id === 'dev-kanban-active-chips'/);
-  assert.match(SRC, /className="contents"/);
-  // A LAYOUT effect, so the correction lands before the browser paints rather
-  // than as a visible flicker on a narrow window. 11 Dec 2026: skipped on the
-  // List, whose strip has no Filters dialog to hand Yours to.
-  assert.ok(!/useEffect\(/.test(SRC), 'no passive effect decides what is drawn');
-  assert.match(SRC, /useLayoutEffect\(\(\) => \{\s*if \(!mounted \|\| listView\) return;/);
-  // And no media query anywhere near it.
-  assert.ok(!/matchMedia|min-width/.test(SRC), 'the decision is measured, never a breakpoint');
-});
-
-test('the Filters dialog draws the Yours switch only when the payload says so', () => {
-  const SRC = read('frontend/src/features/dialogs/board-filters.tsx');
-  assert.match(SRC, /\{quick \? \(/, 'gated on the payload');
-  assert.ok(!SRC.includes('board-filters-assignedtome'), 'Assigned to you went with the old Workshop');
-  // Switches, like the dialog's other boolean — not a copy of the strip's
-  // chips. One kind of control reads as one list of conditions, which is what
-  // the subtitle at the top of the card promises.
-  assert.match(SRC, /<Switch\s+id="board-filters-createdbyme"/);
-  // They are absent from the prerender (`quick` starts false), so they are
-  // deliberately NOT in the shell's id inventory — see
-  // tests/shell-id-inventory.test.js, which requires every ADDED_IDS entry to
-  // be present in the shipped document.
-  const SHELL = read('public/index.html');
-  assert.ok(!SHELL.includes('board-filters-createdbyme'));
-});
 
 // ── #5369: the Overview figures' stage filter ──────────────────────────
 //
@@ -1479,49 +964,8 @@ test('the defaults carry stage: null, and an unknown value is not a filter', () 
   assert.equal(AppView._kanbanStageValue(undefined), null);
 });
 
-test('a set stage is an active filter, and the chip names the figure', () => {
-  const AppView = makeAppView();
-  AppView._kanbanFilters = { ...none, stage: 'open' };
-  assert.equal(AppView._kanbanFiltersActive(), true, 'stage alone is active');
-  assert.equal(AppView._kanbanBackfillWorthIt(), true, 'it is worth back-filling Done history for');
-  const chips = AppView._kanbanActiveChips();
-  assert.equal(chips.length, 1);
-  assert.equal(chips[0].key, 'stage');
-  assert.equal(chips[0].label, message('changes:board.filterChip.stageOpen'));
-  AppView._kanbanFilters = { ...none, stage: 'unclaimed' };
-  assert.equal(AppView._kanbanActiveChips()[0].label, message('changes:board.filterChip.stageUnclaimed'));
-  AppView._kanbanFilters = { ...none, stage: 'shipped' };
-  assert.equal(AppView._kanbanActiveChips()[0].label, message('changes:board.filterChip.stageShipped'));
-  AppView._kanbanFilters = { ...none, stage: 'asked' };
-  assert.equal(AppView._kanbanActiveChips()[0].label, message('changes:board.filterChip.stageAsked'));
-  AppView._kanbanFilters = { ...none, stage: 'votes' };
-  assert.equal(AppView._kanbanActiveChips()[0].label, message('changes:board.filterChip.stageVotes'));
-  assert.equal(message('changes:board.filterChip.stageVotes'), 'Up for a vote');
-  AppView._kanbanFilters = { ...none, stage: 'bogus' };
-  assert.equal(AppView._kanbanFiltersActive(), false);
-  assert.equal(AppView._kanbanActiveChips().length, 0, 'an unknown stage draws no chip');
-  // Not the dialog's to count, the way a search is not.
-  assert.equal(AppView._kanbanFilterCount(), 0, 'stage never counts on Filters (n)');
-});
 
-test('the stage chip\'s × clears it like any other filter', () => {
-  const AppView = makeAppView();
-  let repainted = 0;
-  AppView._repaintBoardSurface = () => { repainted += 1; };
-  AppView._kanbanFilters = { ...none, stage: 'shipped' };
-  AppView._dismissKanbanFilter('stage');
-  assert.equal(AppView._kanbanFilters.stage, null);
-  assert.equal(repainted, 1);
-});
 
-test('applyKanbanFilters keeps the stage through the dialog\'s Done', () => {
-  const AppView = makeAppView();
-  AppView._repaintBoardSurface = () => {};
-  AppView._kanbanFilters = { ...none, stage: 'unclaimed' };
-  AppView.applyKanbanFilters({ priority: 'low', category: null, assignee: null, needsVote: false });
-  assert.equal(AppView._kanbanFilters.stage, 'unclaimed', 'stage is not the dialog\'s to clear');
-  assert.equal(AppView._kanbanFilters.priority, 'low');
-});
 
 test('_devCardInStage answers the figures\' own predicates', () => {
   const AppView = makeAppView();
@@ -1569,39 +1013,6 @@ test('_devCardInStage answers the figures\' own predicates', () => {
   assert.equal(AppView._devCardInStage('bogus', 'done', 'merged', liveBeforeMonday), true);
 });
 
-test('a stage filter narrows every kanban column by its own lane', () => {
-  const a = makeAppView();
-  a.appData = { slug: 'first-app' };
-  const ws = a._weekStart(Date.now());
-  a._ghIssues = [issue({ number: 1, title: 'Untouched request' }), issue({ number: 2, title: 'Taken request', assignee: { top: 'sam' } })];
-  a._envIssueNumbers = new Set();
-  a._proposals = [prop({ id: 91, pr_title: 'Waiting change' })];
-  a._govProposals = [];
-  // #6482: two different changes, so two different pull request numbers —
-  // the same one now means one change.
-  a._merged = [merged({ id: 80, pr_number: 800101, pr_title: 'Landed Monday', merged_at: new Date(ws + 3600000).toISOString(), live_at: new Date(ws + 3600000).toISOString() }), merged({ id: 81, pr_number: 800102, pr_title: 'Landed long ago', created_at: '2026-09-01' })];
-  a._mySessions = [];
-  a._sharedSessions = [];
-  a._kanbanFilters = { ...none, stage: 'open' };
-  let view = a._kanbanView();
-  const titles = (key) => view.cols.find((c) => c.key === key).rows.map((r) => r.key);
-  assert.equal(view.cols.find((c) => c.key === 'issues').count, 2, 'both requests are open');
-  assert.equal(view.cols.find((c) => c.key === 'inprogress').count, 0, 'nothing is underway on this board');
-  assert.equal(view.cols.find((c) => c.key === 'inreview').count, 1, 'the waiting change is open');
-  assert.equal(view.cols.find((c) => c.key === 'done').count, 0, 'nothing already live is open');
-  assert.ok(!titles('done').length);
-
-  a._kanbanFilters = { ...none, stage: 'shipped' };
-  view = a._kanbanView();
-  assert.equal(view.cols.find((c) => c.key === 'issues').count, 0);
-  assert.equal(view.cols.find((c) => c.key === 'inreview').count, 0);
-  assert.equal(view.cols.find((c) => c.key === 'done').count, 1, 'only this week\'s live merge');
-
-  a._kanbanFilters = { ...none, stage: 'unclaimed' };
-  view = a._kanbanView();
-  assert.equal(view.cols.find((c) => c.key === 'issues').count, 1, 'only the untouched request');
-  assert.equal(view.cols.find((c) => c.key === 'inreview').count, 0);
-});
 
 // ── The Workshop's List (11 Dec 2026) ─────────────────────────────────
 //
@@ -1609,26 +1020,6 @@ test('a stage filter narrows every kanban column by its own lane', () => {
 // and Yours, and the Board's own filters are neither published nor applied.
 // They stay saved, so the Board gets them back unchanged.
 
-test('on the List the strip draws the search and Yours, with no Filters button or chips', () => {
-  const base = { mounted: true, q: '', seq: 0, quick: { yours: false } };
-  const list = renderComponent('frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
-    { ...base, count: 0, chips: [], listView: true });
-  assert.match(list, /id="dev-kanban-search"/, 'the search stays');
-  assert.match(list, /data-quick-filter="yours"/, 'Yours stays');
-  assert.doesNotMatch(list, /id="dev-kanban-filters-btn"/, 'no Filters button on the List');
-  assert.doesNotMatch(list, /data-filter-chip=/, 'no active-filter chips on the List');
-
-  // The Board is unchanged: the button, its count and the chips are all there.
-  const board = renderComponent('frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
-    {
-      ...base,
-      count: 1,
-      chips: [{ key: 'priority', label: 'High priority' }],
-      listView: false,
-    });
-  assert.match(board, /id="dev-kanban-filters-btn"/);
-  assert.match(board, /data-filter-chip="priority"/);
-});
 
 test('on the List the bar publishes no count, no chips, and Yours even when the dialog held it', () => {
   const AppView = makeAppView();
@@ -1644,42 +1035,4 @@ test('on the List the bar publishes no count, no chips, and Yours even when the 
   assert.deepEqual(plain(view.quick), { yours: true }, 'Yours stays on the List, whatever the dialog said');
 });
 
-test('on the List only the search and Yours match and count as active; the Board keeps every filter', () => {
-  const AppView = makeAppView();
-  AppView._kanbanFilters = {
-    ...none, q: 'witch', priority: 'high', assignee: 'sam', needsVote: true, stage: 'open', yours: true,
-  };
-  AppView._kanbanListView = true;
 
-  const f = plain(AppView._kanbanMatchFilters());
-  assert.equal(f.q, 'witch');
-  assert.equal(f.yours, true);
-  assert.equal(f.priority, undefined, 'a Board filter is not applied to the List');
-  assert.equal(f.assignee, undefined);
-  assert.equal(f.needsVote, undefined);
-  assert.equal(f.stage, undefined);
-  assert.equal(AppView._kanbanFiltersActive(), true, 'the search is active');
-
-  // A Board-only filter alone is not active on the List...
-  AppView._kanbanFilters = { ...none, priority: 'high', stage: 'open' };
-  assert.equal(AppView._kanbanFiltersActive(), false);
-  // ...and it is on the Board, with everything else, as before.
-  AppView._kanbanListView = false;
-  assert.equal(AppView._kanbanFiltersActive(), true);
-  assert.equal(plain(AppView._kanbanMatchFilters()).priority, 'high');
-});
-
-test('_setKanbanListView repaints once per change and remembers the view', () => {
-  const AppView = makeAppView();
-  let repaints = 0;
-  AppView._repaintBoardSurface = () => { repaints += 1; };
-  assert.equal(AppView._kanbanListView, false, 'the Board is the default');
-  AppView._setKanbanListView(true);
-  assert.equal(AppView._kanbanListView, true);
-  assert.equal(repaints, 1);
-  AppView._setKanbanListView(true);
-  assert.equal(repaints, 1, 'setting the same view repaints nothing');
-  AppView._setKanbanListView(false);
-  assert.equal(AppView._kanbanListView, false);
-  assert.equal(repaints, 2);
-});

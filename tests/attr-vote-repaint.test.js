@@ -117,9 +117,8 @@ function workshopSandbox(stored) {
     'dev-kanban-filterbar': fakeEl(),
     'dev-workshop': fakeEl(),
   });
-  const counts = { workshop: 0, board: 0 };
+  const counts = { workshop: 0 };
   AppView._rerenderWorkshop = () => { counts.workshop += 1; };
-  AppView._repaintKanbanBoard = () => { counts.board += 1; };
   AppView._renderKanbanFilterBar = () => {};
   AppView._rewirePlusMenu = () => {};
   AppView._reanchorCardMenu = () => {};
@@ -137,7 +136,7 @@ test('a stored kanban preference migrates, and the vote repaint reaches the Work
   assert.equal(AppView._getViewMode(), 'workshop', 'the stored Board preference migrates');
   AppView._refreshAttrCards();
   assert.equal(counts.workshop, 1);
-  assert.equal(counts.board, 0, 'nothing routes to the standalone board surface now');
+  assert.equal(AppView._repaintKanbanBoard, undefined, 'the standalone stage board repaint is gone');
 });
 
 test('a stored PM preference resolves to the Workshop, and repaints it', () => {
@@ -149,7 +148,7 @@ test('a stored PM preference resolves to the Workshop, and repaints it', () => {
   assert.equal(AppView._getViewMode(), 'workshop');
   AppView._refreshAttrCards();
   assert.equal(counts.workshop, 1);
-  assert.equal(counts.board, 0);
+  assert.equal(AppView._repaintKanbanBoard, undefined);
 });
 
 test('re-anchor: the open popover snaps under its chip\'s new position', () => {

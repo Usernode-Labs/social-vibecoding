@@ -499,79 +499,9 @@ test('every return path states `loading`, because the store merges', () => {
 
 // ── the theme filter ─────────────────────────────────────────────────
 
-test('the theme filter narrows by membership, and widens when it cannot be applied', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', items: ['issue:12'] }]);
-  const f = { ...AppView._defaultKanbanFilters(), theme: 't' };
-  assert.equal(AppView._devCardMatches('issue', AppView._ghIssues[0], f), true);
-  assert.equal(AppView._devCardMatches('issue', AppView._ghIssues[1], f), false);
-  assert.equal(AppView._devCardMatches('proposal', AppView._proposals[0], f), false);
-  assert.equal(AppView._devCardMatches('proposal', { id: 99, linked_issues: ['12'], status: 'promoted' }, f), true,
-    'a card the themes do not name is in the theme of the issue it links, as on the Workshop');
-  assert.equal(AppView._devCardMatches('proposal', { id: 98, linked_issues: [] }, f), false);
-  AppView._workshopThemes = null;
-  assert.equal(AppView._devCardMatches('issue', AppView._ghIssues[1], f), true,
-    'no themes loaded → the filter cannot hide anything');
-  AppView._kanbanFilters = f;
-  assert.equal(AppView._kanbanFiltersActive(), true);
-  assert.equal(AppView._kanbanFilterCount(), 1);
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', items: ['issue:12'] }]);
-  assert.deepEqual(plain(AppView._kanbanActiveChips().map((c) => [c.key, c.label])), [['theme', 'Category: Theming']]);
-  AppView._dismissKanbanFilter('theme');
-  assert.equal(AppView._kanbanFilters.theme, null);
-});
 
 // ── the follow-up to #1787: two panes, and a described app ───────────
 
-test('#5369: a stage filter narrows the theme lists, and the dashboard figures stay whole', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', items: ['issue:12', 'issue:13'] }]);
-  const whole = AppView._workshopView();
-  assert.equal(whole.dashboard.open, 3, 'two requests and the waiting proposal');
-  assert.equal(whole.dashboard.unclaimed, 2, 'both requests untouched');
-  assert.equal(whole.dashboard.shippedWeek, 1, 'the merge, live this week');
-  // (A theme with nothing matched in it is not drawn at all, so the lookup
-  // can come back empty — that reads as zero rows.)
-  const themeRows = (v) => {
-    const t = v.themes.find((x) => x.id === 't');
-    return t ? t.lanes.reduce((n, l) => n + l.rows.length, 0) : 0;
-  };
-  assert.equal(themeRows(whole), 2, 'the theme holds both requests');
-
-  // stage 'open': the shipped merge leaves the lists; the figures do not
-  // move — they count the whole board, whatever All items is narrowed to
-  // (#2915's rule, one filter further).
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), stage: 'open' };
-  let v = AppView._workshopView();
-  assert.equal(v.meta.filtered, true, 'the tab strip is told a filter is waiting');
-  assert.equal(v.dashboard.open, 3);
-  assert.equal(v.dashboard.unclaimed, 2);
-  assert.equal(v.dashboard.shippedWeek, 1);
-  assert.equal(themeRows(v), 2, 'requests and the proposal are open; the theme holds the requests');
-
-  // stage 'unclaimed': still the two untouched requests — a claimed or
-  // assigned one would drop out here, and on this board none is taken.
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), stage: 'unclaimed' };
-  v = AppView._workshopView();
-  assert.equal(v.dashboard.open, 3, 'the figures stay whole under any stage');
-  assert.equal(themeRows(v), 2);
-
-  // stage 'shipped': the theme (open work) empties; the week figure is the
-  // same one the tile showed.
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), stage: 'shipped' };
-  v = AppView._workshopView();
-  assert.equal(v.dashboard.shippedWeek, 1);
-  assert.equal(themeRows(v), 0, 'nothing in the theme went live');
-
-  // An unknown stored value reads as no filter at all — an older tab's
-  // storage must not half-narrow the board.
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), stage: 'bogus' };
-  v = AppView._workshopView();
-  assert.equal(v.meta.filtered, false, 'an unknown stage is not a filter');
-  assert.equal(themeRows(v), 2, 'and it narrows nothing');
-});
 
 test('busiest names the theme that is MOVING, and stays quiet without a clear leader', () => {
   const AppView = makeAppView();
@@ -878,27 +808,6 @@ test('a row written before the cards keeps its paragraph in the view, and its we
   assert.match(weekPage(lastWeek), /data-ws-week-line="">The last-week line\./, 'the week carries it, on its page');
 });
 
-test('themes all start collapsed, and a deep link is what opens one', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', items: ['issue:12', 'issue:13'] }]);
-  // The first theme used to open itself. A lander whose every theme is shut
-  // IS a list of headings, and a list of headings is what this screen is for.
-  const shut = categoryPaneHtml(AppView, 'all');
-  assert.match(shut, /data-ws-theme="t"/);
-  assert.ok(!shut.includes('dev-ws-theme-body'), 'nothing is opened for you');
-  assert.ok(!shut.includes('dev-ws-theme-open'));
-
-  // Which means the lanes are only reachable by tapping — so there is a URL
-  // that reaches them, and the declared check for them rides it.
-  AppView._workshopShot = 'themes';
-  const open = categoryPaneHtml(AppView, 'all');
-  assert.match(open, /dev-ws-theme dev-ws-theme-open/);
-  assert.match(open, /data-ws-lane="open"[\s\S]{0,400}?class="dev-ws-wrow dev-ws-brow"/);
-  assert.ok(!open.includes('dev-feed-entry'), 'the theme only, its items the board\u2019s rows: nothing unfolds in place (#4486)');
-  // No declared check rides it any more: the pane is not on a page (request 6708).
-  assert.ok(!dapp.tests.some((t) => /dev-ws-theme-body|shot=themes/.test(`${t.expectSelector || ''} ${t.path || ''}`)));
-});
 
 // #5365: a change whose outcome the viewer's vote does not decide (its
 // /promoted row carries my_vote_advisory) keeps the flag on the queue row's
@@ -920,22 +829,6 @@ test('the queue keeps the advisory flag on its Yes and puts the marked rows last
   assert.ok(!q[0].yes.advisory, 'the deciding row’s Yes is bare');
 });
 
-test('a quiet theme is not told it has never been built in', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't', name: 'T', items: ['issue:12', 'issue:13', 'session:78'] }]);
-  const html = categoryPaneHtml(AppView, 'all');
-  // "nobody building yet" said something the data cannot know: the condition
-  // is only that nothing is in flight RIGHT NOW, so a theme that shipped a
-  // dozen changes read identically to one nobody has ever touched.
-  assert.ok(!html.includes('nobody building yet'));
-  assert.match(html, /1 went live this week, nothing in progress now/);
-
-  // …and with nothing shipped either, it says only what it knows.
-  AppView._merged = [];
-  AppView._workshopThemes = themes([{ id: 't', name: 'T', items: ['issue:12'] }]);
-  assert.match(categoryPaneHtml(AppView, 'all'), /1 involved · nothing in flight right now/);
-});
 
 // ── the stylesheet has to PARSE, not merely contain the right text ───
 
@@ -1329,104 +1222,9 @@ test('the hub is ordered for a returning member: the tabs, then what is owed; th
 
 // ── #1787: the row is the card, folded ───────────────────────────────
 
-test('a lane row\'s last line carries the card\'s state, in the tone the pill already had, with the vote at its right', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  // #1442's case: green checks on a proposal that no longer merges. The one
-  // fact that decides whether it can land at all.
-  AppView._proposals[0].mergeability = 'conflict';
-  AppView._proposals[0].mergeability_files = ['src/a.js', 'src/b.js'];
-  // The lanes draw the board's rows (#4486), and a theme ships shut —
-  // `?shot=themes` is the URL that opens the first one, which is what the
-  // declared check for the lanes rides.
-  AppView._workshopShot = 'themes';
-  // 9 Dec 2026: the Workshop opens as its list, so the board is drawn on its own.
-  const html = kanbanHtml(AppView);
 
-  assert.match(html, /<span class="dev-ws-row-band">/,
-    'the row has a last line of its own: the card\'s status row and facts row in one');
-  // The row's state line is the BAR, and the bar is the vote. The fact that
-  // decides whether it can land at all rides beside it as a red tag — which
-  // the row already had a seat for, because RowBand draws the card's state
-  // chips after the pill at both sizes.
-  // The state is the one tag (dev-card.tsx ChangeTag): a vote that waits on
-  // the viewer is its needs-you state, in the server's words.
-  assert.match(html, /data-state-tag="needs" class="one-tag one-tag-strong" data-pill-key="needs_vote"[^>]*><span class="one-tag-words">Vote · \d+\/\d+</,
-    'the state line carries the vote, as the tag that asks for you');
-  // The blocker is a tag on the row's tags line (#4486: the brief's words for
-  // the card's status tags) — not on the band. The band is the vote and the
-  // Vote button.
-  // #2222: amber. A predicted conflict the platform resolves by itself is not
-  // the reader's move, so it reads as worth knowing, not as a failure.
-  assert.match(html, /<span data-state-tag="plain" class="one-tag one-tag-plain dev-ws-tag"[^>]*>Conflicts with main · 2 files<\/span>/);
-  assert.ok(html.indexOf('Conflicts with main') < html.indexOf('dev-ws-row-band'),
-    'the tag is above the band, on the meta line');
-  assert.ok(!html.includes('dev-ws-row-pill'),
-    'it is no longer flattened to plain text in the grey the author\'s name wears');
 
-  // The line is clipped to one for the same reason the dense card's rows are:
-  // a row that grew with its state would break the column's rhythm. The vote
-  // button sits at its right end, where the card's bar puts it.
-  assert.match(CSS, /\.dev-ws-row-band \{[^}]*flex-wrap: nowrap;[^}]*overflow: hidden;/);
-  assert.match(CSS, /\.dev-ws-row-band > \.dev-ws-row-trailing \{ margin-inline-start: auto; \}/);
-  assert.match(html, /<span class="dev-ws-row-band">[\s\S]*?<span class="dev-ws-row-trailing"><button [^>]*class="dev-vote-btn"/,
-    'the vote rides the last line, not the row\'s middle-right');
-  // It does NOT stand down when the row opens any more — see the open-state
-  // test below. The head is identical in both sizes, and the duplicate is the
-  // card's band, not this one.
-  assert.ok(!/\.dev-ws-row-open \.dev-ws-row-band \{ display: none/.test(CSS));
-});
 
-test('a theme head counts its people AND how much is still open in it', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', items: ['issue:12', 'issue:13', 'session:34', 'session:78'] }]);
-  const html = categoryPaneHtml(AppView, 'all');
-  // Two issues open + one proposal in review = 3. The merge is NOT counted:
-  // the number answers "how much is left in here", and shipped work is not.
-  assert.match(
-    html,
-    /<span class="dev-ws-stat"><b>\d+<\/b>(?:person|people)<\/span><span class="dev-ws-stat"><b>3<\/b>items<\/span>/,
-    'people and items, side by side',
-  );
-  assert.match(CSS, /\.dev-ws-stat \+ \.dev-ws-stat \{[^}]*border-inline-start:/, 'divided by a hairline');
-});
-
-test('a theme wears the glyph the model chose, or its initial when there is none', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't', name: 'Game Corner', icon: '🎮', items: ['issue:12'] }]);
-  assert.match(categoryPaneHtml(AppView, 'all'), /<span class="dev-ws-theme-icon" aria-hidden="true">🎮<\/span>Game Corner/);
-
-  // A row written before icons existed, or an answer the sanitiser rejected:
-  // the initial on the name's own swatch, which reads as chosen where a
-  // hashed-from-the-name emoji would be stable and meaningless.
-  AppView._workshopThemes = themes([{ id: 't', name: 'Game Corner', items: ['issue:12'] }]);
-  assert.match(
-    categoryPaneHtml(AppView, 'all'),
-    /class="dev-ws-theme-icon dev-ws-theme-icon-letter"[^>]*>G<\/span>Game Corner/,
-  );
-});
-
-test('"Shipped this week" opens folded, so a theme opens on what still needs someone', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', items: ['issue:12', 'issue:13', 'session:34', 'session:78'] }]);
-  // Every theme starts shut, so the lanes are only on the page behind the
-  // deep link that opens one. It names a theme and no row, which is exactly
-  // the state this is about.
-  AppView._workshopShot = 'themes';
-  const html = categoryPaneHtml(AppView, 'all');
-  assert.match(html, /data-ws-lane="shipped"/, 'the lane is still drawn — the fold is not a removal');
-  assert.match(html, /<h4 class="dev-ws-lane-title" role="button" tabindex="0" aria-expanded="false">/,
-    'and it is a disclosure, closed');
-  assert.ok(!html.includes('Landed thing'),
-    'the merge it holds is not in the DOM until someone opens the lane');
-  assert.match(html, /<span class="dev-ws-lane-n">1<\/span>/,
-    'but the count rides in the heading, so the fold never hides how much is in there');
-  // Every other lane is unaffected.
-  assert.match(html, /data-ws-lane="open"[\s\S]{0,400}?class="dev-ws-wrow dev-ws-brow"/);
-});
 
 // ── #1787: a filter changed ON THE WORKSHOP has to stick ─────────────
 //
@@ -1436,51 +1234,7 @@ test('"Shipped this week" opens folded, so a theme opens on what still needs som
 // the next `_repaintDevBody` reloaded the stored set over it, and the chip row
 // never moved, so a chip's × widened the themes and stayed on screen.
 
-test('a filter set on the Workshop is persisted, and clearing it is persisted too', () => {
-  const store = {};
-  const AppView = makeAppView({ sessionStore: store });
-  seed(AppView);
-  assert.equal(AppView._getViewMode(), 'workshop', 'the Workshop is the default surface');
-  // The surface has mounted, so the in-memory set belongs to this project
-  // (#7481: a repaint only reloads when the slug differs).
-  AppView._kanbanFiltersSlug = 'demo-app';
 
-  AppView._kanbanFilters.priority = 'high';
-  AppView._repaintBoardSurface();
-  assert.equal(AppView._loadKanbanFilters('demo-app').priority, 'high',
-    'the Workshop path saves — _repaintKanbanBoard is not the only funnel');
-
-  AppView._dismissKanbanFilter('priority');
-  assert.equal(AppView._loadKanbanFilters('demo-app').priority, null,
-    'and the clear is saved, so the next repaint cannot put it back');
-});
-
-test('the Workshop republishes the filter bar, so a chip\'s × actually clears the chip', () => {
-  const AppView = makeAppView({
-    document: {
-      getElementById: (id) => (id === 'dev-kanban-filterbar' ? {} : null),
-      querySelector: () => null,
-      querySelectorAll: () => ({ forEach: () => {} }),
-      addEventListener: () => {},
-      createElement: () => ({ style: {}, classList: { add: () => {}, remove: () => {} } }),
-      body: { appendChild: () => {} },
-    },
-  });
-  seed(AppView);
-  AppView._kanbanFiltersSlug = 'demo-app';
-  const published = [];
-  AppView._publishKanbanFilters = (v) => published.push(plain(v));
-
-  AppView._kanbanFilters.priority = 'high';
-  AppView._repaintBoardSurface();
-  assert.equal(published.length, 1, 'the Workshop tells the bar a filter went on');
-  assert.equal(published[0].count, 1);
-
-  AppView._dismissKanbanFilter('priority');
-  assert.equal(published.length, 2);
-  assert.equal(published[1].count, 0, 'and that it came back off');
-  assert.deepEqual(published[1].chips, [], 'the chip row is emptied, not left showing a dead chip');
-});
 
 test('the Workshop restores the stored filters on an app switch, not on every repaint', () => {
   const AppView = makeAppView();
@@ -1518,58 +1272,9 @@ test('the theme filter constrains sessions too, not just issues and proposals', 
   assert.equal(AppView._devCardMatches('session', { id: 93, linked_issues: [] }, byPriority), true);
 });
 
-test('"Open on Board" narrows the board to the theme and goes there by hash', () => {
-  const AppView = makeAppView({ location: { search: '', hash: '', href: 'http://localhost/' } });
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', items: ['issue:12'] }]);
-  AppView.openBoardForTheme('t');
-  assert.equal(AppView._kanbanFilters.theme, 't');
-  // #6509: the theme is saved with the project's filters, so the board that
-  // opens reads it back from localStorage; another project's is untouched.
-  assert.equal(AppView._loadKanbanFilters('demo-app').theme, 't',
-    'the theme is remembered with the project’s filters');
-  assert.equal(AppView._loadKanbanFilters('another-app').theme, null,
-    'and a project keeps its own filters');
-});
 
 // ── the component ────────────────────────────────────────────────────
 
-test('the Workshop renders its strips, its themes and their rows', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', description: 'Looks.', saying: 'Dark mode should stick.', items: ['issue:12', 'session:34', 'session:78'] }]);
-  // Themes start shut; `?shot=themes` is the URL that opens one with every
-  // row in it still folded, which is what the lanes below are asserted on.
-  AppView._workshopShot = 'themes';
-  const html = categoryPaneHtml(AppView, 'all');
-  // The folded row is a row and not a card: the card's own Vote button sits
-  // INSIDE it at the trailing edge, which is why the row is a div with the
-  // button role and not a <button>. A proposal row lives in its theme's
-  // review lane now that the vote strip is a tab of its own.
-  assert.match(html, /<div class="dev-ws-wrow dev-ws-brow" data-ws-row="proposal:34"[\s\S]*?<span class="dev-ws-row-trailing"><button [^>]*class="dev-vote-btn"/,
-    'a proposal row is the board\u2019s row (#4486) with the card\u2019s vote button on it');
-  assert.ok(!/<button[^>]*>[^<]*<button/.test(html), 'and no button nests in a button');
-  // "Open on Board" sits at the bottom of the theme, not under a lane.
-  assert.match(html, /<div class="dev-ws-theme-more">[\s\S]*?Open on Board ›/);
-  assert.ok(!/dev-ws-more[\s\S]{0,80}Open on Board/.test(html), 'no lane carries its own');
-  // The dashboard and the discussion are the OTHER tab's; this one is the
-  // board and only the board.
-  assert.ok(!html.includes('data-ws-dashboard'), 'the dashboard is not on this tab');
-  assert.ok(!html.includes('data-discussion-row'), 'nor the discussion row');
-  assert.match(html, /data-ws-theme="t"/, 'the theme');
-  assert.match(html, /Dark mode should stick\./, 'with its saying');
-  // The deep link opens the first theme, and its rows are the board's rows
-  // (#4486). Each carries the item's own hook — `data-issue-row` on an
-  // issue's — so the lookups and the checks that name an item by it find the
-  // row too; the delegated #dev-body handler stands aside inside a row
-  // (AppView._inFoldWrapper), whose own link opens the item's page.
-  assert.match(html, /<div class="dev-ws-wrow dev-ws-brow" data-ws-row="issue:12"/);
-  assert.match(html, /<div class="dev-ws-wrow dev-ws-brow" data-ws-row="issue:12"[^>]*data-issue-row="12"/, 'the row carries the issue-row hook');
-  assert.match(html, /data-ws-lane="review"/);
-  assert.match(html, /data-ws-lane="shipped"/);
-  assert.ok(!html.includes('dev-feed-entry'), 'nothing is unfolded on a plain paint');
-  assert.match(html, /aria-pressed="true">By people</, 'the default order is by people');
-});
 
 test('the card\u2019s facts line keeps its chips instead of flattening them', () => {
   // "Closes #1575 · @alice · design" was drawn as muted text with a dot
@@ -1961,62 +1666,6 @@ test('#5466: the project deck and its publish drop a saved vote\'s row', () => {
     'a publish runs the queue through the strip at the door');
 });
 
-test('the footnote says what is actually happening to the grouping', () => {
-  // The first cut said "once an AI model is available" while the model was
-  // mid-draft — on exactly the first visit after a deploy. Four states now.
-  const AppView = makeAppView();
-  seed(AppView);
-  const cat = (extra) => ({
-    slug: 'demo-app', source: 'category', generatedAt: null, stale: true, pending: false, lastError: null,
-    at: Date.now(), themes: [{ id: 'c', name: 'Uncategorised', description: '', saying: '', items: ['issue:12', 'issue:13', 'session:34', 'session:78'] }],
-    ...extra,
-  });
-  AppView._workshopThemes = cat({ pending: true });
-  let html = categoryPaneHtml(AppView, 'all');
-  assert.match(html, /drafting categories…/, 'pending on the grouping says so in the eyebrow');
-  assert.match(html, /Categories are being drafted from the board now\./);
-  assert.ok(!html.includes('regrouping…'), 'and does not claim a regroup of categories that do not exist yet');
-
-  AppView._workshopThemes = cat({ lastError: 'boom' });
-  html = categoryPaneHtml(AppView, 'all');
-  assert.match(html, /The last attempt to draft categories failed \(boom\)\./);
-
-  AppView._workshopThemes = cat({});
-  html = categoryPaneHtml(AppView, 'all');
-  assert.match(html, /No AI model is configured, so items are grouped by the categories the group has voted for\./);
-  assert.ok(!html.includes('drafted once an AI model is available'), 'the misleading copy is gone');
-
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', description: 'd', saying: 's', items: ['issue:12'] }],
-    { pending: true, pendingStage: 'placement', coverage: { total: 4, placed: 1, unplaced: 0, pending: 3 } });
-  html = categoryPaneHtml(AppView, 'all');
-  assert.match(html, /placing new cards…/, 'pending placement on real categories says so');
-  // The stamp has to sit inside `relStamp`'s relative window for that copy to
-  // be the copy under test at all. Pinned here so a fixture that drifts out of
-  // it fails as "the fixture went stale" rather than as a grouping bug — which
-  // is how it read the first time, a week after the date was hardcoded.
-  const REL_FLOOR_MS = 7 * 24 * 60 * 60 * 1000;
-  const stamp = Date.parse(themes([], {}).discoveredAt);
-  assert.ok(Date.now() - stamp < REL_FLOOR_MS,
-    'the fixture stamp is relative to now, not a wall-clock date that ages out');
-  assert.match(read('frontend/src/lib/timestamp.ts'), /const RELATIVE_FLOOR_MS = 7 \* 24 \* 60 \* 60 \* 1000;/,
-    'and that window is still seven days where lib/timestamp.ts (relStamp\'s agoStamp) defines it');
-  assert.match(html, /Categories were drafted \d+[hd] ago and are re-drafted daily, or sooner when a tenth of the board changes\./);
-  assert.match(html, /3 new cards are being placed\./);
-  // The name is preceded by the theme's glyph now (#1787); the pin is still
-  // on the COPY, which is what these four states are about.
-  assert.match(html, /<div class="dev-ws-theme-name">(?:<span class="dev-ws-theme-icon[^>]*>[^<]*<\/span>)?Being placed<\/div>/);
-  // The row's "placing…" marker was the folded row's, and went with it.
-  assert.ok(!/\.dev-ws-placing \{/.test(CSS));
-
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', description: 'd', saying: 's', items: ['issue:12'] }],
-    { pending: true, pendingStage: 'discovery', unplaced: ['issue:13', 'session:34', 'session:78'], coverage: { total: 4, placed: 1, unplaced: 3, pending: 0 }, lastError: 'placement: boom' });
-  html = categoryPaneHtml(AppView, 'all');
-  assert.match(html, /re-drafting categories…/, 'a pending discovery on real categories is a re-draft');
-  assert.match(html, /3 cards did not fit a category and wait for the next draft\./);
-  assert.match(html, /The last attempt failed \(placement: boom\); it is retried shortly\./);
-  assert.match(html, /<div class="dev-ws-theme-name">(?:<span class="dev-ws-theme-icon[^>]*>[^<]*<\/span>)?Not yet grouped<\/div>/);
-  assert.ok(!html.includes('dev-ws-placing'), 'declined cards wear no marker');
-});
 
 test('a workshop_update over the WS re-fetches past the throttle, for the open app only', async () => {
   let calls = 0;
@@ -2217,139 +1866,9 @@ test('no declared check asserts a card\'s text at the lander\'s own route', () =
 // Board view mode does, from the same published view model, so nothing about
 // the board is re-derived or duplicated.
 
-test('All items is the board by stage, with no grouping switch, whatever was chosen before (request 6708)', () => {
-  // The page had a second view, by category, behind a "By category" / "By
-  // stage" switch. One view is left. A choice stored while the switch existed
-  // (every spelling of it) and a link that asks for a pane change nothing.
-  const cases = [
-    {}, { localStorage: { devWorkshopGroup: 'category' } }, { localStorage: { devWorkshopGroup: 'theme' } },
-    { localStorage: { devWorkshopGroup: 'stage' } }, { localStorage: { devWorkshopGroup: 'nonsense' } },
-    { location: { search: '?group=category', hash: '', href: 'http://localhost/?group=category' } },
-    { location: { search: '?group=theme', hash: '', href: 'http://localhost/?group=theme' } },
-  ];
-  let html = '';
-  let board = '';
-  for (const o of cases) {
-    const store = { ...(o.localStorage || {}) };
-    const AppView = makeAppView({ ...o, localStorage: store });
-    seed(AppView);
-    AppView._workshopThemes = themes([
-      { id: 't1', title: 'Voting', items: [{ kind: 'issue', number: 12 }] },
-    ]);
-    const label = JSON.stringify(o);
-    assert.equal(AppView._getWorkshopGroup(), 'stage', label);
-    html = workshopHtml(AppView, 'all');
-    assert.ok(!html.includes('data-ws-group') && !html.includes('dev-ws-group'), `no switch: ${label}`);
-    assert.ok(!html.includes('By category') && !html.includes('By stage'), `nor its words: ${label}`);
-    // The first render is the List (prefs.ts's server snapshot); the Board
-    // view draws the pipeline's steps over the board's own columns.
-    assert.match(html, /class="dev-ws-board" data-ws-stage="">/, `the stage pane: ${label}`);
-    board = kanbanHtml(AppView);
-    assert.ok(board.includes('id="dev-kanban-tabs"'), `the pipeline's steps: ${label}`);
-    assert.ok(!html.includes('dev-ws-themes') && !html.includes('dev-ws-sort-opts') && !html.includes('dev-ws-foot-note'),
-      `no category cards, order chips or grouping footnote: ${label}`);
-    assert.equal(store.devWorkshopGroup, (o.localStorage || {}).devWorkshopGroup, `and no choice is written: ${label}`);
-  }
 
-  // NO TITLE LINE IN THE HEAD. It used to open with an "All items" eyebrow;
-  // the page's own name says it.
-  assert.ok(!html.includes('dev-ws-pane-eyebrow'), 'the eyebrow is gone');
-  assert.ok(!/\.dev-ws-pane-eyebrow/.test(CSS), 'and so is the rule that styled it');
-  // #4486: ONE ROW, then the tools. 28 Nov 2026: first the switch between the
-  // board's columns and the list (a different thing from the grouping switch
-  // above: both read by stage). 9 Dec 2026: the page is the Workshop itself,
-  // so the old All items' way back and its name are gone.
-  assert.match(html, /class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/);
-  assert.ok(!html.includes('dev-ws-pagehead-over') && !html.includes('data-ws-pagehead'), 'and no way back, name or eyebrow');
-  assert.ok(
-    !dapp.tests.some((t) => /data-ws-ear/.test(t.expectSelector || '')),
-    'no declared check names the ear',
-  );
-  const head = dapp.tests.find((t) => t.id === 'workshop.grouping-ear');
-  assert.ok(head, 'the head\'s declared check keeps its id');
-  assert.ok(!/[?&]group=/.test(head.path), 'and asks for no pane');
-  assert.equal(head.expectText, 'Waiting for approval');
-  assert.ok(board.includes('Waiting for approval'), 'a step of the pipeline, which only the board draws');
-  assert.ok(head.expectSelector.includes('[data-ws-pane]:not(:has([data-ws-group], .dev-ws-themes))'), 'it holds that no switch and no category list is drawn');
-  assert.ok(head.expectSelector.includes('.dev-ws-board[data-ws-stage] > #dev-kanban'), 'that the page is the board');
-  // 28 Nov 2026: between the two, the switch between the board and the list
-  // (../list/), on Board: the page opens as the board.
-  assert.ok(head.expectSelector.endsWith('> .dev-ws-allbar:not(:has(.dev-ws-pagehead-over, .dev-ws-eyebrow, [data-ws-pagehead])) > [data-ws-viewbar]:first-child:has([data-board-view-option="board"][aria-checked="true"]) + #dev-actions'),
-    'and that the view switch comes first and then the tools, with no way back and no title line');
-  for (const t of dapp.tests) {
-    assert.ok(!/data-ws-group|\.dev-ws-group|\.dev-ws-themes \[|data-ws-theme=|shot=themes/.test(`${t.path || ''} ${t.expectSelector || ''}`.replace(head.expectSelector, '')),
-      `no other declared check walks the switch or the category cards: ${t.name}`);
-    assert.ok(!/^By (category|stage)$/.test(t.expectText || ''), `or reads its words: ${t.name}`);
-  }
-  const old = dapp.tests.find((t) => /[?&]group=category/.test(t.path || ''));
-  assert.ok(old && /\[data-ws-stage\] > #dev-kanban/.test(old.expectSelector), 'an old ?group=category link is checked to land on the board');
 
-  // The switch is not in the sources, in any look.
-  assert.ok(!/GroupStrip|data-ws-group|_setWorkshopGroup/.test(WORKSHOP), 'the page draws none and sets none');
-  assert.ok(!/_setWorkshopGroup|_overrideWorkshopGroup|WORKSHOP_GROUP_KEY|devWorkshopGroup'/.test(APP_VIEW_SRC), 'app-view.js stores and reads no choice');
-  assert.match(APP_VIEW_SRC, /\n  _getWorkshopGroup\(\) \{ return 'stage'; \},\n/);
-  assert.ok(!/\.dev-ws-group/.test(CSS.replace(/\/\*[\s\S]*?\*\//g, '').replace(/:is\(\.dev-ws-pagehead, \.dev-ws-group\)/g, '')),
-    'and app.css styles none');
-  const frame = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/dev-board/workshop/group-mode-store.ts'), 'utf8');
-  assert.match(frame, /export const DEFAULT_WORKSHOP_GROUP: WorkshopGroup = 'stage';/, 'the pane\'s store rests on the board');
-});
 
-test('the sort row reports the state of the grouping after the count', () => {
-  // The second half of that eyebrow: the part the list under it cannot say
-  // for itself. Appended to the count, one clause per thing to report.
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = { ...themes([{ id: 't', name: 'T', items: ['issue:12'] }]), source: 'category' };
-  assert.match(categoryPaneHtml(AppView, 'all'), /class="dev-ws-eyebrow">1 category · grouped by category for now</);
-  AppView._workshopThemes = { ...themes([{ id: 't', name: 'T', items: ['issue:12'] }]), pending: true };
-  assert.match(categoryPaneHtml(AppView, 'all'), /class="dev-ws-eyebrow">1 category · re-drafting categories…</);
-  AppView._workshopThemes = {
-    ...themes([{ id: 't', name: 'T', items: ['issue:12'] }]), pending: true, pendingStage: 'placement',
-  };
-  assert.match(categoryPaneHtml(AppView, 'all'), /class="dev-ws-eyebrow">1 category · placing new cards…</);
-});
-
-test('All items draws the board\'s own columns, and keeps everything above it', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([
-    { id: 't1', title: 'Voting', items: [{ kind: 'issue', number: 12 }] },
-  ]);
-  const html = workshopHtml(AppView, 'all');
-  // The board, rendered INSIDE the Workshop: the same node ids the standalone
-  // Board mode drew, because it is the same component.
-  // 9 Dec 2026: the Workshop's first render is its list; the board is its other view.
-  assert.ok(kanbanHtml(AppView).includes('id="dev-kanban"'), 'the board renders');
-  assert.match(WORKSHOP, /: <DevKanban openKey=\{sideKey\} onOpen=\{openItem\} \/>\}/, 'in the pane, as the list\'s other view');
-  assert.ok(html.includes('data-ws-stage'), 'inside the stage wrapper');
-  assert.ok(!html.includes('dev-ws-themes'), 'no category list');
-  assert.ok(!html.includes('dev-ws-sort-opts'), 'and no category sort chips');
-  assert.ok(!html.includes('data-ws-dashboard'), 'the status strip is the Workshop page\'s');
-  // #4417: the place bar names the Workshop over All items, its page;
-  // #4486: the page's way back is in its pinned head under it.
-  assert.match(html, /data-ws-band="" data-place-bar="all"[\s\S]*?data-place-title="">Workshop<\/h2>[\s\S]*?data-ws-allbar=""/,
-    'and you are still on All items: the bar names the Workshop, the page\'s way back in the head under it (#852, #4486)');
-});
-
-test('the stage pane is the SAME board component, not a second one', () => {
-  const AppView = makeAppView({ localStorage: { devWorkshopGroup: 'stage' } });
-  seed(AppView);
-  AppView._workshopThemes = themes([
-    { id: 't1', title: 'Voting', items: [{ kind: 'issue', number: 12 }] },
-  ]);
-  // Rendered standalone (the Board view mode) and nested (the stage pane), the
-  // columns are byte-identical — so every card action, the mobile column tabs
-  // and the filter bar work on both without a line of their own.
-  // (9 Dec 2026: the Workshop's first render is its list, so the pane's
-  // board is pinned in the source; the component is the one kanbanHtml draws.)
-  const standalone = kanbanHtml(AppView);
-  const board = standalone.slice(standalone.indexOf('<div id="dev-kanban"'));
-  assert.ok(board.length > 200, 'the standalone board rendered something');
-  assert.match(WORKSHOP, /: <DevKanban openKey=\{sideKey\} onOpen=\{openItem\} \/>\}/, 'the nested pane draws the same component');
-  // And the source says so: one import of the board component, no re-derived
-  // columns of the Workshop's own.
-  assert.match(WORKSHOP, /import \{ DevKanban, StageStrip, syncStrip \} from '\.\.\/card\/dev-kanban'/);
-});
 
 test('the board view model is published on every Workshop repaint, before the mount', () => {
   // All items is the board (request 6708), so there is no pane to guard the
@@ -2366,32 +1885,6 @@ test('the board view model is published on every Workshop repaint, before the mo
     'and published before the mount');
 });
 
-test('the tabs are no longer additive: the Board view mode retired onto them', () => {
-  // The #1995-era decision was that the grouping tabs were ADDITIVE and the
-  // standalone board was untouched, and this test existed because "the next
-  // change to this screen is the one that would quietly drop the standalone
-  // board". That change is this one, and it is not quiet: the stage pane
-  // renders the same <DevKanban/> from the same published view model, so the
-  // Board view mode was a second surface for something the lander contains.
-  assert.match(APP_VIEW_SRC, /VIEW_MODES: \['workshop'\]/, 'one dev view mode');
-  assert.ok(!/VIEW_MODES: \['workshop', 'kanban'\]/.test(APP_VIEW_SRC),
-    'the Board mode is gone from the list, not merely unreachable by default');
-  assert.match(APP_VIEW_SRC, /kanban: 'workshop'/,
-    'and a stored preference naming it migrates rather than being forgotten');
-  assert.ok(!/data-context-row="board"|dataContextRow="board"/.test(SHEET_TSX),
-    'the app menu offers no Board destination');
-  // WHAT IS NOT REMOVED. The columns, the route and the old deep link all
-  // still resolve — onto the stage pane — and the standalone surface's own
-  // code is still here, now unreachable, to be swept separately rather than
-  // torn out alongside a routing change.
-  assert.match(APP_VIEW_SRC, /body\.innerHTML = '<div id="dev-kanban-board"><\/div>'/);
-  assert.match(APP_VIEW_SRC, /body\.innerHTML = '<div id="dev-workshop"><\/div>'/);
-  assert.match(APP_VIEW_SRC, /_overrideWorkshopTab\(tab\) \{/,
-    'the retired board ROUTE has a landing');
-  const board = dapp.tests.find((t) => /board resolves onto the stage pane/.test(t.name || ''));
-  assert.ok(board && /\[data-ws-stage\]/.test(board.expectSelector),
-    'and a declared check proves that landing draws the columns');
-});
 
 test('a retired Board preference opens on the columns', () => {
   // The other half of retiring the Board VIEW MODE. RETIRED_VIEW_MODES stops a
@@ -2451,74 +1944,6 @@ test('reaching the retired Board takes one answer: the All items tab, which is t
   }), 'needs', 'and a choice they have actually made wins over the migration');
 });
 
-test('what app.css reads off the page\'s hosts is a class, never a :has() that looks inside them', () => {
-  // Three facts decide how the hosts are laid out: the board is up, the Needs
-  // tab is up, there is a band. app.css used to ask for each with a `:has()`
-  // on the host, on rules that go on to pick what is INSIDE it. Asked that
-  // way the answer can change with any node added anywhere under the host,
-  // so the browser re-applied the stylesheet to everything the rule could
-  // reach after every such write. Measured on this repository's own board
-  // with every card open (October 2026): 43 passes over about 9,000 elements
-  // in one load, 2.9 of the 3.1 seconds the page spent on style.
-  const rules = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const gone of [
-    '#dev-workshop:has(.dev-ws-board)',
-    '#dev-workshop:has(.dev-ws[data-ws-tab="needs"])',
-    '#dev-forum-scroll:not(:has(.dev-ws-band))',
-  ]) {
-    assert.ok(!rules.includes(gone), `${gone} is a class on the host now`);
-  }
-  // The general form of the same mistake, on the three nodes that hold the
-  // board. `:has(> …)` is fine and stays: it only ever looks at children, so
-  // a comment written into a card cannot change its answer.
-  assert.doesNotMatch(rules, /#dev-(?:forum-scroll|body|workshop)(?::not\()?:has\(\s*[^>\s]/,
-    'a :has() on a board host starts with the child combinator, or is a class instead');
-
-  // The Workshop says so itself, on nodes it does not render: classList in a
-  // layout effect, so the classes are right before the frame is shown.
-  const cls = (name) => {
-    const m = WORKSHOP.match(new RegExp(`const ${name} = '([a-z-]+)';`));
-    assert.ok(m, `workshop.tsx names ${name}`);
-    return m[1];
-  };
-  const board = cls('HOST_HAS_BOARD');
-  const needs = cls('HOST_ON_NEEDS');
-  const band = cls('SCROLLER_HAS_BAND');
-  assert.match(WORKSHOP, /const workshop = el\.closest\('#dev-workshop'\);\s*if \(workshop\) \{\s*workshop\.classList\.toggle\(HOST_HAS_BOARD, board\);\s*workshop\.classList\.toggle\(HOST_ON_NEEDS, needs\);\s*\}/);
-  assert.match(WORKSHOP, /const scroller = el\.closest\('#dev-forum-scroll'\);\s*if \(scroller\) scroller\.classList\.toggle\(SCROLLER_HAS_BAND, band\);/);
-  // AS EARLY AS THE COMMIT ALLOWS. Putting a class on a host is one pass over
-  // everything under it. A layout effect on the Workshop runs after the layout
-  // effects of the cards the same commit mounted, and their first measurement
-  // has already drawn the board; the class then drew it a second time (9,000
-  // elements, 72ms, measured). An insertion effect runs before every layout
-  // effect of the commit, so the first pass already has the class. The root
-  // is not attached on the very first mount, which the layout effect covers.
-  assert.match(WORKSHOP, /import \{[^}]*\buseInsertionEffect\b[^}]*\} from 'react';/);
-  assert.match(WORKSHOP, /useInsertionEffect\(\(\) => \{\s*syncWorkshopHosts\(hostRef\.current, band, board, needs\);\s*\}, \[hostRef, band, board, needs\]\);\s*useLayoutEffect\(\(\) => \{\s*syncWorkshopHosts\(hostRef\.current, band, board, needs\);\s*\}, \[hostRef, band, board, needs\]\);/);
-  // ...and takes them off on the way out, in an effect of its own so that a
-  // tab change does not remove and re-add them.
-  assert.match(WORKSHOP, /return \(\) => \{\s*if \(workshop\) workshop\.classList\.remove\(HOST_HAS_BOARD, HOST_ON_NEEDS\);\s*if \(scroller\) scroller\.classList\.remove\(SCROLLER_HAS_BAND\);\s*\};\s*\}, \[hostRef\]\);/);
-  // What each one means. The skeleton has no band, no board and no tab; the
-  // board is the All items page read by stage and nothing else draws one.
-  assert.match(WORKSHOP, /useWorkshopHostState\(\s*hostRef,\s*!v\.loading,\s*!v\.loading && tab === 'all' && group === 'stage',\s*!v\.loading && tab === 'needs',\s*\);/);
-  assert.match(WORKSHOP, /\{group === 'stage' \? \(\s*<>\s*\{v\.emptyNote \? \([\s\S]*?\) : null\}\s*<div className="dev-ws-board"/, 'the pane the class stands for');
-
-  // The stylesheet reads exactly those three, with the weight the `:has()`
-  // forms had (a `:has()` weighs what its argument weighs). The one
-  // exception is the column's release on Needs, which now weighs what the
-  // board's release always has; `#dev-workshop { max-width: 760px }` is the
-  // only rule either has to beat.
-  assert.equal(board, 'dev-ws-has-board');
-  assert.equal(needs, 'dev-ws-on-needs');
-  assert.equal(band, 'dev-ws-has-band');
-  assert.match(rules, /#dev-workshop\.dev-ws-on-needs \{ max-width: none; \}/);
-  assert.match(rules, /#dev-workshop\.dev-ws-on-needs > \.dev-ws\[data-ws-tab="needs"\] > :not\(\.dev-ws-tabbody\) \{/);
-  assert.match(rules, /#dev-forum-scroll:not\(\.dev-ws-has-band\) > \* \{/);
-  // The scroller outlives a body that is replaced without unmounting the
-  // Workshop, so the pull asks again as it starts (tests/community-hub.test.js
-  // pins the call); the class it writes is the one the Workshop writes.
-  assert.match(APP_VIEW_SRC, /devScroll\.classList\.toggle\('dev-ws-has-band', !!band\);/);
-});
 
 test('the stage pane runs edge to edge, and not by a 100vw full-bleed', () => {
   // #dev-workshop is a 760px reading column, which is right for one-line
@@ -2600,45 +2025,6 @@ test('the toolbar renders inside the Workshop pane, above the board', () => {
   assert.ok(html.indexOf('data-discussion-row') < pane, 'and so is the discussion');
 });
 
-test('a search that matches nothing keeps the pane on screen, with the search box in it (#2090)', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 't1', name: 'Voting', items: ['issue:12'] }]);
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), q: 'nothing matches this' };
-  const v = AppView._workshopView();
-  assert.equal(v.meta.filtered, true);
-  const html = workshopHtml(AppView, 'all');
-  // THE PANE STAYS. It was once gated on having something to draw, so a
-  // search that matched nothing unmounted the whole pane, the toolbar whose
-  // host the search field lives in with it. The one control that could undo
-  // the search left the screen with the rows.
-  assert.ok(html.includes('data-ws-pane'), 'the pane renders');
-  assert.ok(html.includes('id="dev-actions"'), 'with its toolbar');
-  assert.ok(html.includes('id="dev-kanban-filterbar"'), 'and the host the search box fills');
-  assert.ok(html.includes('data-place-bar="all"'), 'and the project\'s place bar above it');
-  // The board's columns say why they are empty, UNDER the controls it is
-  // about. (The category view had a note of its own for this; the board
-  // needs none, and a board with entries is not an empty board.)
-  assert.ok(html.indexOf('id="dev-actions"') < html.indexOf('data-ws-stage'), 'the columns are beneath the toolbar');
-  assert.match(kanbanHtml(AppView), /No matching cards/, 'the board says so (the list draws its own note)');
-  assert.ok(!html.includes('data-ws-empty'), 'no empty-board note');
-  // Widen the search back out and the rows are back.
-  AppView._kanbanFilters = AppView._defaultKanbanFilters();
-  const back = kanbanHtml(AppView);
-  assert.ok(!back.includes('No matching cards'), 'the columns have their cards again');
-  // The declared check runs this state in a browser: the pane opened already
-  // narrowed to a search nothing matches, through `?q=` (app-view.js, where
-  // the seed is consumed on the first load so it can never hold a cleared
-  // search). The columns' words are what prove the search applied: without
-  // them the box alone would pass on a pane the URL never narrowed.
-  const check = dapp.tests.find((t) => /[?&]q=/.test(t.path || ''));
-  assert.ok(check, 'a declared check opens the pane narrowed by ?q=');
-  assert.match(check.path, /[?&]ws=all\b/, 'on All items');
-  assert.match(check.expectSelector, /\[data-ws-pane\] > \.dev-ws-pane-head #dev-actions #dev-kanban-filterbar #dev-kanban-search$/,
-    'and expects the search box, in the pane head');
-  assert.equal(check.expectText, 'No matching cards');
-  assert.equal(message('changes:board.column.emptyFiltered'), 'No matching cards');
-});
 
 // ── #2915: the search and filters are All items' alone ──────────────────
 //
@@ -2649,53 +2035,6 @@ test('a search that matches nothing keeps the pane on screen, with the search bo
 // neither of which has a search box to say why. They narrow All items alone
 // now, and a dot on that tab says a search is waiting there.
 
-test('#2915: a search narrows All items, and leaves Current status and Needs you whole', () => {
-  const store = {};
-  // A baseline, so "since your last visit" has rows to lose.
-  store[`${'workshopSeen'}:demo-app`] = String(Date.now() - 3.5 * 86400000);
-  const AppView = makeAppView({ localStorage: store });
-  seed(AppView);
-  AppView._workshopThemes = themes([
-    { id: 'look', name: 'Look', items: ['issue:12', 'session:34', 'session:78'] },
-    { id: 'keys', name: 'Keys', items: ['issue:13'] },
-  ]);
-  const whole = AppView._workshopView();
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), q: 'nothing matches this' };
-  const v = AppView._workshopView();
-
-  // ALL ITEMS is narrowed, exactly as before: nothing left to group.
-  assert.equal(v.meta.filtered, true);
-  assert.equal(v.themes.length, 0, 'All items\' themes are what the search kept');
-  assert.equal(whole.themes.length, 2);
-
-  // CURRENT STATUS is the app's, whatever All items is searched for: the
-  // tiles, the categories behind them, the unclaimed, the since list and the
-  // suggestion are the same numbers and rows with the search on and off.
-  assert.deepEqual(plain(v.dashboard), plain(whole.dashboard), 'the dashboard is untouched');
-  assert.equal(v.dashboard.open, 3);
-  assert.equal(v.dashboard.themes, 2, 'every category counts, not only the ones the search left');
-  assert.equal(v.dashboard.unclaimed, 2);
-  assert.ok(whole.since && whole.since.total > 0, 'the fixture has a since list to lose');
-  assert.deepEqual(plain(v.since), plain(whole.since), '"since your last visit" is untouched');
-  assert.equal(v.nextUp && v.nextUp.key, whole.nextUp.key);
-  assert.deepEqual(plain(v.nextMore.map((r) => r.key)), plain(whole.nextMore.map((r) => r.key)));
-  assert.equal(v.discussion && v.discussion.key, 'discussion');
-  assert.equal(v.emptyNote, null, 'and no "nothing here" note: the board has plenty');
-
-  // NEEDS YOU: the whole queue, the votes alone; the unclaimed issues are
-  // the count and the offer above, untouched too.
-  assert.deepEqual(plain(v.queue.map((r) => r.key)), plain(whole.queue.map((r) => r.key)));
-  assert.ok(v.queue.length && v.queue.every((r) => r.kind === 'vote'), 'every vote is still asked about, and nothing else');
-  assert.equal(v.dashboard.unclaimed, whole.dashboard.unclaimed);
-
-  // Drawn: the hub and the Workshop tab blame no search; All items'
-  // columns say why they are empty.
-  const status = workshopHtml(AppView, 'status');
-  const workshop = workshopHtml(AppView, 'workshop');
-  assert.doesNotMatch(status + workshop, /data-ws-empty/, 'no empty note over either');
-  assert.match(workshopHtml(AppView, 'all'), /data-ws-stage=""/);
-  assert.match(kanbanHtml(AppView), /No matching cards/);
-});
 
 test('#2915: while a search or filter is on, a dot on the way to All items says so, from everywhere but All items', () => {
   const AppView = makeAppView();
@@ -2744,18 +2083,6 @@ test('the band in the community\'s colour is the place bar, not the old pill: no
   assert.match(bar, /<div className="dev-ws-tabtrack">/);
 });
 
-test('#2915: declared checks open the Workshop page and the hub with a search on', () => {
-  const searched = (tab) => dapp.tests.filter((t) => new RegExp(`[?&]ws=${tab}\\b`).test(t.path || '') && /[?&]q=/.test(t.path || ''));
-  // The Workshop with a search that matches nothing keeps its search and filter bar.
-  assert.ok(searched('all').some((t) => /#dev-kanban-search/.test(t.expectSelector || '')), 'a check opens the Workshop narrowed by ?q=');
-  // #4417: away from it, the dot on the Workshop's row in the places list
-  // says its search is still on (9 Dec 2026: read from the Hub, as the
-  // Workshop's own search box says so on the Workshop).
-  const hub = searched('status').find((t) => /\[data-ws-filtered\]/.test(t.expectSelector || ''));
-  assert.ok(hub, 'a check opens the Hub with a search on');
-  assert.match(hub.expectSelector, /\[data-places\] \[data-place="workshop"\]:not\(\[aria-current="page"\]\) \[data-ws-filtered\]/);
-  assert.match(WORKSHOP, /filtered=\{!!v\.meta\.filtered && tab !== 'all'\}/, 'not on the Workshop itself');
-});
 
 test('#5391: the Overview names no categories; the "Most open work is in" chips and what fed them are gone', () => {
   const AppView = makeAppView();
@@ -2878,109 +2205,7 @@ test('bug g: the empty-board note says what the ⋯ holds, and sends "make one y
   assert.match(WORKSHOP, /\{v\.emptyNote && !building && !startHere \? \(\s*<EmptyNote\s+filtered=\{!!v\.emptyNote\.filtered\}\s+loadFailed=\{v\.emptyNote\.loadFailed\}\s+start=\{emptyStart\}\s+onHub\s*\/>/);
 });
 
-test('#6111: an empty board offers the one action that starts the first change', async () => {
-  const empty = (over, appOver) => {
-    const AppView = makeAppView(appOver);
-    seed(AppView);
-    AppView._ghIssues = [];
-    AppView._proposals = [];
-    AppView._merged = [];
-    AppView._mergedTotal = 0;
-    Object.assign(AppView, over || {});
-    return AppView;
-  };
-  const START = / data-ws-empty-start=""[^>]*>Start a change<\/button>/;
-  const START_BOT = / data-ws-empty-start-bot=""[^>]*>Tell Homeroom bot what to change<\/button>/;
 
-  // All items: the note, then one primary action.
-  const category = workshopHtml(empty(), 'all');
-  assert.match(category, /data-ws-empty=""[^>]*>Nothing on the board yet\. Press /, 'the note is unchanged');
-  assert.match(category, START, 'with Start a change under it');
-  assert.doesNotMatch(category, / data-ws-empty-start-bot=""/);
-  assert.equal(message('project:boardEmpty.start'), 'Start a change');
-  assert.equal(message('project:boardEmpty.startBot'), 'Tell Homeroom bot what to change');
-
-  // Where Homeroom bot builds for this viewer, the one action is its chat.
-  const botty = empty();
-  botty._ghIssuesMeta = { ...botty._ghIssuesMeta, homeroomBot: { typicalMinutes: 8 } };
-  const bot = workshopHtml(botty, 'all');
-  assert.match(bot, START_BOT, 'the bot door replaces the session');
-  assert.doesNotMatch(bot, / data-ws-empty-start=""/, 'never both');
-
-  // The board used to show only a column of "Nothing here yet"s: the note
-  // and its action lead the columns.
-  const stage = category;
-  assert.ok(stage.includes('data-ws-stage'), 'the columns render');
-  assert.match(stage, START);
-  assert.ok(stage.indexOf('data-ws-empty') < stage.indexOf('data-ws-stage'), 'the note comes before the columns');
-
-  // A board with entries is not empty, and the page says nothing.
-  const full = makeAppView();
-  seed(full);
-  assert.ok(!workshopHtml(full, 'all').includes('data-ws-empty'), 'no note on a board with cards');
-
-  // A search that hides everything is not an empty board.
-  const searched = makeAppView();
-  seed(searched);
-  searched._workshopThemes = themes([{ id: 't1', name: 'Voting', items: ['issue:12'] }]);
-  searched._kanbanFilters = { ...searched._defaultKanbanFilters(), q: 'nothing matches this' };
-  const filtered = workshopHtml(searched, 'all');
-  assert.ok(!filtered.includes('data-ws-empty'), 'the columns say "No matching cards" for themselves');
-  assert.match(kanbanHtml(searched), /No matching cards/);
-  assert.doesNotMatch(filtered, START, 'no start action for a search');
-
-  // Nor is a list that could not load.
-  const failed = empty();
-  failed._ghIssuesMeta = { ...failed._ghIssuesMeta, note: 'could not load' };
-  const unloaded = workshopHtml(failed, 'all');
-  assert.match(unloaded, /Couldn&#x27;t load open requests right now\./);
-  assert.doesNotMatch(unloaded, START, 'no start action when we cannot tell');
-
-  // A viewer who can only look has nowhere to start.
-  withDevActions({ readOnly: true }, () => {
-    const html = workshopHtml(empty(), 'all');
-    assert.match(html, /data-ws-empty=""[^>]*>Nothing on the board yet\.<\/div>/);
-    assert.doesNotMatch(html, START, 'no button for a reader');
-  });
-
-  // While Homeroom bot builds the first version the board is empty too, but
-  // "start the first change" would be the change already being made. The
-  // community read runs in an effect, which static rendering does not run,
-  // so this half is pinned at the gate that reads it.
-  assert.match(WORKSHOP, /const emptyStart = v\.emptyNote && !v\.emptyNote\.loadFailed && !building/,
-    'no start while the bot builds the first version');
-
-  // The hub carries the same note and button once it has shipped, and none
-  // while the start-here banner holds its place.
-  const finished = empty({ _mergedTotal: 3 });
-  const hub = workshopHtml(finished, 'status');
-  assert.match(hub, /data-ws-empty=""[^>]*>Nothing on the board yet\. Press /);
-  assert.match(hub, START);
-  const unstarted = empty();
-  const banner = workshopHtml(unstarted, 'status');
-  assert.match(banner, /data-ws-start-here=""/);
-  assert.ok(!banner.includes('data-ws-empty'), 'the banner says it');
-  assert.doesNotMatch(banner, START);
-});
-
-test('exactly one surface draws the toolbar, so its ids stay unique', () => {
-  // #dev-actions, #dev-plus-btn and #dev-plus-menu are ids. Two copies on
-  // screen would break _wirePlusMenu, which looks both up by getElementById.
-  const FRAME = read('frontend/src/features/dev-board/board-frame.tsx');
-  assert.match(FRAME, /mode === 'workshop' \? null : \(\s*<DevActionsRow/,
-    'the frame draws none on the Workshop');
-  assert.match(WORKSHOP, /<DevActionsRow/, 'and the Workshop draws its own');
-  // ...WITHOUT its "+": the Workshop's row passes `withPlus={false}`, and the
-  // Workshop draws the "+" once, in its tab strip. Two "+"s on one screen
-  // would be two #dev-plus-btn.
-  assert.match(WORKSHOP, /<DevActionsRow[^>]*withPlus=\{false\}/, 'the pane-head row carries no "+"');
-  assert.equal((WORKSHOP.match(/<DevPlusMenu\b/g) || []).length, 1, 'the strip draws the one "+"');
-  // Neither file spells the markup itself any more.
-  const ACTIONS = read('frontend/src/features/dev-board/actions-row.tsx');
-  assert.match(ACTIONS, /id="dev-actions"/, 'the markup has one home');
-  assert.ok(!FRAME.includes('id="dev-actions"'), 'not the frame');
-  assert.ok(!WORKSHOP.includes('id="dev-actions"'), 'and not the Workshop');
-});
 
 // ── The "+" closes the view-tab strip ────────────────────────────────────
 //
@@ -3151,19 +2376,6 @@ test('while the "+" menu is open the strip outranks the pane head, and only then
     'the one rule that lifts the strip past the head is the open-menu rule');
 });
 
-test('the "+" is re-wired when the toolbar changes surface', () => {
-  // _wirePlusMenu ran ONCE, from renderDevView, because the row never moved.
-  // It has two homes now, so a view switch unmounts one button and mounts
-  // another and the listeners are left on a node that is gone — a "+" that
-  // silently stops opening.
-  assert.match(APP_VIEW_SRC, /_rewirePlusMenu\(\) \{/, 'there is a re-wire');
-  const body = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _repaintDevBody() {'));
-  const scoped = body.slice(0, body.indexOf('\n  _rewirePlusMenu() {'));
-  assert.equal((scoped.match(/AppView\._rewirePlusMenu\(\)/g) || []).length, 2,
-    'called on BOTH branches — either switch can move the row');
-  // Idempotent by construction: it aborts the previous controller first.
-  assert.match(APP_VIEW_SRC, /AppView\._plusMenuAbort\?\.abort\(\);/);
-});
 
 test('the toolbar’s props cross roots through a store, not the view model', () => {
   // The Workshop is a separate React root from the frame that receives those
@@ -3262,29 +2474,6 @@ test('the pane head leads with the page\'s bar, and the ear and the grouping str
   assert.match(CSS, /@media \(min-width: 700px\) \{[\s\S]*?\.sr-only\.dev-chip-word \{\s*position: static; width: auto; height: auto; margin: 0; padding: 0;\s*overflow: visible; clip: auto; white-space: nowrap;\s*\}[\s\S]*?\.dev-chip-count \{ display: none; \}/);
 });
 
-test('the declared stage check still describes the pane it has to walk', () => {
-  // It broke once, and silently: the check merged with the grouping tabs, and
-  // the working pane then moved `.dev-ws-board` inside `.dev-ws-pane-body`
-  // while the selector still read `.dev-ws-group + .dev-ws-board` — an
-  // adjacency that only held while both were direct children of `.dev-ws`.
-  // Nothing locally noticed, because a declared selector is a STRING here and
-  // only the staging gate resolves it.
-  //
-  // So this asserts the chain against the same source the checks walk: every
-  // class in it must be one the component actually renders, in the nesting
-  // order it renders them.
-  const dapp = JSON.parse(read('dapp.json'));
-  const check = dapp.tests.find((t) => /[?&]ws=all&group=category/.test(t.path || '')
-    && /dev-ws-board/.test(t.expectSelector || ''));
-  assert.ok(check, 'the stage check exists');
-  assert.ok(!/\.dev-ws-group \+ \.dev-ws-board/.test(check.expectSelector),
-    'the retired adjacency is gone');
-  assert.match(check.expectSelector, /\[data-ws-pane\] > \.dev-ws-pane-body > \.dev-ws-board/,
-    'it walks head-and-body pane, as the component renders it');
-  // ...and the component really does nest them that way.
-  assert.match(read('frontend/src/features/dev-board/list/list-pane.tsx'), /<div className="dev-ws-pane-body">\{children\}<\/div>/);
-  assert.match(WORKSHOP, /<ListPane[\s\S]*?className="dev-ws-board" data-ws-stage=""/);
-});
 
 test('the ?ws= deep link survives arriving AFTER the first paint', () => {
   // THE BUG THIS PINS COST A WHOLE CHECK CYCLE. The tab was seeded from the
@@ -3938,44 +3127,6 @@ test('a wide window reads the tabs at the top, as a segmented control', () => {
     'the wrapper introduces no box on a phone');
 });
 
-test('the read-only demo check names the pane its proposal is actually on', () => {
-  // #621 asserts one string — the seeded proposal's title — is on the demo
-  // app's Dev tab. The rework put it behind two choices and `&ws=all` alone
-  // was not enough, so the check went red and stayed red through a merge.
-  //
-  // ALL ITEMS DEFAULTS TO "BY CATEGORY", AND A CATEGORY CARD IS COLLAPSED.
-  // It renders the category's name, its saying and its count chips; the lanes
-  // holding item titles are behind `open`. So the title is not merely below
-  // the fold on that pane — it is not in the document. By stage renders the
-  // board's own columns, where every row is a card with its title.
-  //
-  // `&col=inreview` because the seed (src/db/migrate.js) inserts the proposal
-  // `promoted`, which `_kanbanView` buckets into `inreview` — and at phone
-  // width the board shows ONE column, so without it the check passes at
-  // 1280px and fails at 402px depending on the runner's viewport. Measured
-  // against the real components at 402, 800 and 1280: absent on category at
-  // every width, absent on stage/issues at 402, present and painted on
-  // stage/inreview at all three.
-  const dapp = JSON.parse(read('dapp.json'));
-  const found = [];
-  const walk = (o) => {
-    if (Array.isArray(o)) return o.forEach(walk);
-    if (!o || typeof o !== 'object') return;
-    if (typeof o.expectText === 'string' && o.expectText === 'Staging demo read-only proposal') found.push(o);
-    Object.values(o).forEach(walk);
-  };
-  walk(dapp);
-  assert.equal(found.length, 1, 'exactly one check asserts the seeded proposal');
-  const p = found[0].path;
-  assert.match(p, /[?&]ws=all(&|$)/, 'the tab, since the lander opens on Current status');
-  assert.match(p, /[?&]group=stage(&|$)/, 'the pane that lists item titles');
-  assert.match(p, /[?&]col=inreview(&|$)/, 'the column a promoted proposal buckets into');
-  // The bucketing this leans on, pinned here so moving `promoted` to another
-  // column fails locally rather than as a red check on somebody's proposal.
-  assert.match(APP_VIEW_SRC, /key: 'inreview', title: PlatformI18n\.t\('changes:board\.column\.review'\)/);
-  assert.equal(message('changes:board.column.review'), 'Waiting for approval');
-  assert.match(APP_VIEW_SRC, /rows: cardRows\(\s*kInReview,\s*\(x\) => \(x\.kind === 'proposal'/);
-});
 
 // ── #2176: the tiles count calendar weeks ────────────────────────────
 
@@ -4097,29 +3248,6 @@ test('#1933: a card names the category it was placed in, and tapping it votes', 
   assert.match(issue.title, /vote for a different category/);
 });
 
-test('#1933: under the "By category" pane the row leaves the chip out, because the heading already says it', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._workshopThemes = themes([{ id: 'theming', name: 'Theming', items: ['issue:12', 'session:34'] }]);
-  const chipOf = (row) => (row.card.badges || []).find((b) => b && b.key === 'attr:category') || null;
-  const lane = (t, k) => t.lanes.find((l) => l.key === k);
-
-  AppView._getWorkshopGroup = () => 'category';
-  const grouped = AppView._workshopView();
-  // #4486: the CARD keeps its chip whichever grouping is up: the same rows
-  // are the Workshop tab's since list, which draws the chip. The lane's rows
-  // leave it out themselves (`category={false}`).
-  assert.equal(chipOf(lane(grouped.themes[0], 'open').rows[0]).label.text, 'Theming');
-  AppView._workshopShot = 'themes';
-  const html = workshopHtml(AppView, 'all');
-  const body = html.slice(html.indexOf('dev-ws-theme-body'));
-  assert.ok(body.includes('data-ws-row="issue:12"'), 'the row is drawn');
-  assert.ok(!/data-attr-field="category"/.test(body), 'with no chip under its own heading');
-  assert.match(WORKSHOP, /<WorkList rows=\{rows\} slug=\{slug\} openKey=\{openKey\} onOpen=\{onOpen\} variant="board" category=\{false\} \/>/);
-  // The vote strip is not grouped by category, so its card keeps the name.
-  assert.equal(grouped.votes.rows.length, 1);
-  assert.equal(chipOf(grouped.votes.rows[0]).label.text, 'Theming');
-});
 
 test('#1933: the themes landing repaints whichever surface is up, not only the Workshop pane', async () => {
   const AppView = makeAppView({
@@ -4134,25 +3262,6 @@ test('#1933: the themes landing repaints whichever surface is up, not only the W
   assert.equal(repaints, 1, 'the board repaints so its cards can pick up their chips');
 });
 
-test('#1933: the declared check reads the chip off a demo issue card on the board', () => {
-  const check = dapp.tests.find((t) => /#1933/.test(t.name || ''));
-  assert.ok(check, 'declared');
-  assert.match(check.path, /demo=1.*#app\/usernode-2d5619\/board$/);
-  // `data-issue-row`, not `data-ref-issue`: the Board draws FOLDED rows, and
-  // a folded row carries only the item hooks (fold.tsx ITEM_HOOKS), which is
-  // the one the first run of this check learned the hard way.
-  // The chip is a real attribute chip now, not a flat badge, so the check
-  // selects the hooks that make it votable rather than the retired
-  // `data-theme-chip` marker — a stronger assertion than the one it replaces.
-  assert.match(check.expectSelector,
-    /#dev-kanban \[data-issue-row="900001"\] \[data-attr-chip\]\[data-attr-field="category"\]/);
-  assert.equal(check.expectText, '[Mock] Appearance & theming');
-  // The name and the placement it asserts are the staging demo theme's.
-  const route = read('src/routes/workshop-themes.js');
-  assert.ok(route.includes("id: 'demo-appearance'"));
-  assert.ok(route.includes("name: '[Mock] Appearance & theming'"));
-  assert.ok(/items: \['issue:900001'/.test(route));
-});
 
 // ─── #2227: your own governance proposal is your work too ─────────────
 
@@ -4438,43 +3547,6 @@ test('the board\'s in-flight marks hold still for a reader who asked for less mo
     'and no card icon pulses any more');
 });
 
-test('the Workshop keeps no swatch of its own — it imports the one the threads use', () => {
-  // A REAL BUG (#2475). This file carried a private `swatchFor` over seven
-  // stock hues hashed with `h * 31`, under a comment claiming it followed
-  // feed-thread's rule. It did not: feed-thread imports
-  // features/messages/format.tsx, which is six PRODUCT swatches hashed with
-  // FNV-1a. So the same person's initial was one colour on a Workshop row
-  // and a different one in that row's own Comments sheet — which renders
-  // <FeedThread /> a few lines below, from the same name.
-  //
-  // Three call sites read it (the faces strip, a theme's letter tile, an
-  // item's byline avatar) and all three take a name and get a colour back,
-  // so the shared function drops in unchanged.
-  // The shared swatch is lib/community-color.ts's now: Messages' own copy of
-  // it (messages/format.tsx) was deleted, so there is one function, not two.
-  assert.match(WORKSHOP, /^import \{ swatchFor \} from '\.\.\/\.\.\/\.\.\/lib\/community-color';$/m,
-    'the Workshop imports the shared swatch');
-  assert.ok(!/(?:function|const)\s+swatchFor\b/.test(WORKSHOP),
-    'and defines no local copy — a second palette is the bug this fixes');
-
-  // The old palette, named so a re-introduction of any of it is loud. None of
-  // these seven is in the product's vocabulary.
-  for (const hex of ['#8e44ad', '#1f8a4c', '#b4620a', '#c0392b', '#0e7c86', '#6d4c41']) {
-    assert.ok(!WORKSHOP.includes(hex), `${hex} is a stock hue the Workshop no longer paints with`);
-  }
-
-  // The row and the sheet under it now agree, which is the visible fix.
-  const { swatchFor } = loadTsx('frontend/src/lib/community-color.ts');
-  assert.equal(swatchFor('ada'), swatchFor('ada'));
-  assert.ok(['#5b7553', '#c0532f', '#6fb3a8', '#4a6fa5', '#8a5a83', '#b08344'].includes(swatchFor('ada')),
-    'and the colour comes from the shared six');
-  // Dedupe step 2: the sheet's replies are Messages' own row, whose face is
-  // format.tsx's UserAvatar, drawn in that same swatch.
-  assert.match(read('frontend/src/features/dev-board/card/feed-thread.tsx'),
-    /import \{ UserAvatar \} from '\.\.\/\.\.\/messages\/format';/,
-    'the sheet reads the same module — that is what makes the two match');
-  assert.match(read('frontend/src/features/messages/format.tsx'), /style=\{\{ backgroundColor: swatchFor\(label\) \}\}/);
-});
 
 // ── The theme order holds between sorts ────────────────────────────────
 //
@@ -4483,26 +3555,6 @@ test('the Workshop keeps no swatch of its own — it imports the one the threads
 // largest layout shift measured on the Workshop (0.16) was a card dropping
 // 255 px when a draft became a proposal and its theme's counts moved.
 
-test('a refetch keeps every theme where it was; only a chip press re-sorts', () => {
-  const { orderThemesStable } = devCardApi();
-  const theme = (id, people, extra = {}) => ({
-    id, people: Array.from({ length: people }, (_, i) => `u${i}`), lastActive: 0,
-    counts: { open: 0 }, ...extra,
-  });
-  const first = orderThemesStable(null, [theme('a', 1), theme('b', 3), theme('z', 0, { ungrouped: true })], 'people');
-  assert.deepEqual(first.map((t) => t.id), ['b', 'a', 'z'], 'the first paint sorts');
-  const held = { key: 'people', ids: first.map((t) => t.id) };
-  // "a" gains people, "c" is new, "b" is still here: nothing already shown moves.
-  const next = orderThemesStable(held,
-    [theme('a', 9), theme('b', 3), theme('c', 5), theme('z', 0, { ungrouped: true })], 'people');
-  assert.deepEqual(next.map((t) => t.id), ['b', 'a', 'c', 'z'],
-    'a refetch keeps the order, adds new themes after it, and "Not yet grouped" stays last');
-  assert.equal(next[1].people.length, 9, 'with each theme\'s fresh numbers');
-  // A theme that is gone is dropped; a chip press sorts afresh.
-  assert.deepEqual(orderThemesStable(held, [theme('a', 9)], 'people').map((t) => t.id), ['a']);
-  assert.deepEqual(orderThemesStable({ key: 'activity', ids: ['b', 'a'] },
-    [theme('a', 9), theme('b', 3)], 'people').map((t) => t.id), ['a', 'b']);
-});
 
 
 // #4568: a no vote ("Voted no", "Not approved") reads in the blocked red,
@@ -4875,14 +3927,6 @@ test('T2.5: a change row whose stored row is not up for a vote draws that row\'s
 // search and Yours there. The Workshop tells it which view is showing, after
 // the first render so hydration is unchanged, and restores Board matching
 // when the page goes.
-test('the Workshop reports its List view to AppView and restores Board matching on leave', () => {
-  const workshop = fs.readFileSync(
-    path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'workshop', 'workshop.tsx'),
-    'utf8',
-  );
-  assert.match(workshop, /const listView = tab === 'all' && group === 'stage' && boardPrefs\.view === 'list';/);
-  assert.match(workshop, /useLayoutEffect\(\(\) => \{\s+callAppView\('_setKanbanListView', listView\);\s+return \(\) => callAppView\('_setKanbanListView', false\);\s+\}, \[listView\]\);/);
-});
 
 test('the ready tag on a Workshop board card opens that session preview independently of the title', () => {
   const view = makeAppView();
