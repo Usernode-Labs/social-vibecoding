@@ -32056,6 +32056,11 @@ html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="
 @keyframes dev-rail-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .dev-rail-mark[data-rail-busy] .dev-rail-glyph { animation: none; } }
 :where(html[data-motion="reduce"]) .dev-rail-mark[data-rail-busy] .dev-rail-glyph { animation: none; }
+.dev-rail-step[data-rail-now] .dev-rail-mark[data-rail-pulse] { background: var(--rail-done-tint); color: var(--rail-done); box-shadow: 0 0 0 4px var(--rail-done-tint); }
+.dev-rail-mark[data-rail-pulse] .dev-rail-glyph { animation: dev-rail-breathe 2.8s ease-in-out infinite; }
+@keyframes dev-rail-breathe { 50% { opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .dev-rail-mark[data-rail-pulse] .dev-rail-glyph { animation: none; } }
+:where(html[data-motion="reduce"]) .dev-rail-mark[data-rail-pulse] .dev-rail-glyph { animation: none; }
 .dev-rail-body { flex: 1 1 auto; min-width: 0; padding-top: 2px; }
 .dev-rail-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; line-height: 22px; }
 .dev-rail-name { font-size: 15px; font-weight: 650; color: var(--rail-ink); overflow-wrap: anywhere; }

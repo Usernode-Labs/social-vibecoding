@@ -57,6 +57,8 @@ export interface RailStep {
   tone: RailTone | null;
   /** Something is at work on it right now. */
   busy: boolean;
+  /** Approved and waiting to go live: a calm, slow pulse, never a spin. */
+  pulse: boolean;
   /** The now step's second line. */
   note: Phrase | string | null;
   /**
@@ -74,7 +76,7 @@ export interface RailStep {
 }
 
 const step = (s: Partial<RailStep> & Pick<RailStep, 'key' | 'icon' | 'title'>): RailStep => ({
-  at: null, since: false, desc: null, link: null, open: null, now: false, tone: null, busy: false, note: null, noteTone: 'plain', ...s,
+  at: null, since: false, desc: null, link: null, open: null, now: false, tone: null, busy: false, pulse: false, note: null, noteTone: 'plain', ...s,
 });
 
 /** The newest plan still standing: the highest version, else the last posted. */
@@ -90,6 +92,8 @@ export function newestPlan(specs: RequestSpecCard[]): RequestSpecCard | null {
  * the table (lib/work-stages.ts), so a new stage is drawn on purpose. Whether
  * the step spins, how it is tinted and whether its note asks somebody are
  * the stage's look (STAGE_LOOK), which the foot (./card-model.ts) reads too.
+ * Approved and waiting to go live wears the calm approved check mark, not an
+ * upload arrow: storedLook gives that stage its slow pulse.
  */
 export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
   reading: 'working',
@@ -98,7 +102,7 @@ export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
   building: 'working',
   checking: 'working',
   up_for_vote: 'vote',
-  going_live: 'goingLive',
+  going_live: 'approved',
   live: 'live',
   stopped: 'stopped',
   closed: 'closed',
@@ -109,13 +113,16 @@ export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
  * tint and spin. 11 Dec 2026: a change whose tests fail (or whose preview
  * never started: the row says both alike) is not running them, so its step
  * wears the failed mark, red, and does not spin, whatever its stage word.
+ * Approved and waiting to go live wears the approved check mark with a calm
+ * slow pulse, never a spin, while its title and note stay the row's.
  */
-function storedLook(standing: WorkState): Pick<RailStep, 'icon' | 'tone' | 'busy'> {
+function storedLook(standing: WorkState): Pick<RailStep, 'icon' | 'tone' | 'busy' | 'pulse'> {
   const stage = standing.stage;
   const look = lookOf(stage);
-  if (stage === 'checking' && testsFailing(standing)) return { icon: 'failed', tone: 'bad', busy: false };
+  if (stage === 'checking' && testsFailing(standing)) return { icon: 'failed', tone: 'bad', busy: false, pulse: false };
+  if (stage === 'going_live') return { icon: 'approved', tone: null, busy: false, pulse: true };
   const shots = stage === 'checking' && standing.line?.code === 'shots';
-  return { icon: shots ? 'shots' : STAGE_ICON[stage] || 'working', tone: look.tone, busy: look.busy };
+  return { icon: shots ? 'shots' : STAGE_ICON[stage] || 'working', tone: look.tone, busy: look.busy, pulse: false };
 }
 
 function planStep(plan: RequestSpecCard): RailStep {

@@ -141,13 +141,15 @@ test('up for a vote, approved and going live, live, and closed', () => {
   const going = requestRail({ ...base, changes: [change()], standing: standing({ stage: 'going_live', change: lead({ votes: { yes: 2, no: 0 } }) }) });
   assert.deepEqual(names(going), ['Asked', 'Built', 'Tested', 'Approved', 'Going live']);
   assert.equal(words(going[3].desc), '2 yes votes.');
-  assert.equal(going[4].icon, 'goingLive', 'going live wears its own publish mark');
-  assert.equal(going[4].busy, true, 'and keeps turning');
+  assert.equal(going[4].icon, 'approved', 'waiting to go live wears the calm approved check mark');
+  assert.equal(going[4].busy, false, 'nothing spins');
+  assert.equal(going[4].pulse, true, 'it pulses slowly instead');
 
   const live = requestRail({ ...base, changes: [change({ state: 'merged', status: 'merged' })], standing: standing({ stage: 'live', change: lead({ status: 'merged', votes: { yes: 1, no: 0 } }) }) });
   assert.deepEqual(names(live), ['Asked', 'Built', 'Tested', 'Approved', 'Live']);
   assert.equal(words(live[3].desc), '1 yes vote.');
   assert.equal(live[4].tone, 'ok');
+  assert.equal(live[4].pulse, false, 'once live, nothing pulses');
   assert.equal(live[4].since, false, 'a settled step gives its date, not "since"');
 
   const closed = requestRail({ ...base, standing: standing({ stage: 'closed' }) });
@@ -327,6 +329,28 @@ test('the rail draws its steps, the folded pile, and the links by what they open
   assert.equal(message('project:topic.rail.showEarlier', { count: 1 }), 'Show 1 earlier step');
   assert.equal(message('project:topic.rail.showLess'), 'Show less');
   assert.equal(message('project:topic.rail.since', { when: 'Nov 13' }), 'since Nov 13');
+});
+
+// #7859: the Approved step waiting to go live shows a calm green check mark
+// with a slow, soft pulse, never the spinning upload arrow, and stops moving
+// once live or when motion is reduced.
+test('the approved step pulses calmly instead of spinning', () => {
+  const rail = read(RAIL);
+  assert.match(rail, /data-rail-pulse=\{step\.pulse \? '' : undefined\}/, 'the mark carries the pulse attribute separately from busy');
+
+  const css = read('public/css/app.css');
+  const at = css.indexOf("THE THREAD'S RAIL: \"How it got here\"");
+  const next = css.indexOf('/* ── THE FACES THE PAGES NAME');
+  assert.ok(at > 0 && next > at, 'the rail stylesheet block exists');
+  const block = css.slice(at, next);
+  assert.match(block, /\.dev-rail-step\[data-rail-now\] \.dev-rail-mark\[data-rail-pulse\] \{[^}]*background: var\(--rail-done-tint\); color: var\(--rail-done\); box-shadow: 0 0 0 4px var\(--rail-done-tint\);/);
+  assert.match(block, /\.dev-rail-mark\[data-rail-pulse\] \.dev-rail-glyph \{ animation: dev-rail-breathe 2\.8s ease-in-out infinite; \}/);
+  const breathe = /@keyframes dev-rail-breathe \{([^}]*)\}/.exec(block);
+  assert.ok(breathe, 'the breathe keyframes are defined');
+  assert.match(breathe[1], /opacity: 0\.5;/, 'the pulse fades opacity only');
+  assert.doesNotMatch(breathe[1], /rotate|transform/, 'nothing rotates');
+  assert.match(block, /@media \(prefers-reduced-motion: reduce\) \{ \.dev-rail-mark\[data-rail-pulse\] \.dev-rail-glyph \{ animation: none; \} \}/);
+  assert.match(block, /:where\(html\[data-motion="reduce"\]\) \.dev-rail-mark\[data-rail-pulse\] \.dev-rail-glyph \{ animation: none; \}/);
 });
 
 test('the stylesheet: beside the card on a wide page, a folded pile on a narrow one', () => {
@@ -520,7 +544,9 @@ test('T2.3: a change\'s timeline ends on its stored row\'s words while it is not
   assert.equal(words(update[update.length - 1].note), 'An update is on its way');
   const held = changeRail({ ...input, work: standing({ stage: 'going_live', line: { code: 'github_checks' } }) });
   assert.equal(names(held).pop(), 'Approved');
-  assert.equal(held[held.length - 1].icon, 'goingLive', 'still the going-live stage, so the publish mark');
+  assert.equal(held[held.length - 1].icon, 'approved', 'waiting to go live wears the calm approved check mark');
+  assert.equal(held[held.length - 1].busy, false, 'nothing spins');
+  assert.equal(held[held.length - 1].pulse, true, 'it pulses slowly instead');
   // GitHub holding its merge (the Merging card, AppView._changeMergeView):
   // the note stays the card's own account. Under the card look the card
   // itself sits in the shut step layer, so this note is the only place the
@@ -534,6 +560,9 @@ test('T2.3: a change\'s timeline ends on its stored row\'s words while it is not
     work: standing({ stage: 'going_live', line: { code: 'github_checks' } }),
   });
   assert.equal(names(github).pop(), 'Approved');
+  assert.equal(github[github.length - 1].icon, 'approved');
+  assert.equal(github[github.length - 1].busy, false);
+  assert.equal(github[github.length - 1].pulse, true);
   assert.match(words(github[github.length - 1].note), /building and scanning the release images/);
   assert.match(words(github[github.length - 1].note), /^Waiting on GitHub's checks\./);
   const fixing = changeRail({
