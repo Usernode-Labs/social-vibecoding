@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
-const { createServer, HTML, NONCE } = require('../shots/hosted-app-fixture');
+const { createServer, HTML, INNER_HTML, INNER_PATH, NONCE } = require('../shots/hosted-app-fixture');
 
 test('the shots hosted app is self-contained, healthy, and does not reflect launch credentials', async () => {
   const server = createServer();
@@ -35,8 +35,29 @@ test('the shots hosted app is self-contained, healthy, and does not reflect laun
     assert.match(body, /__usernode_locale/);
     assert.match(body, /__usernode_safe_area/);
     assert.match(body, /event\.source !== parent/);
+    assert.match(body, /data-testid="shots-hosted-app-inner-link"/);
+    assert.match(body, /href="\/inner"/);
     assert.doesNotMatch(body, /must-not-appear|paired-platform|private\/path/);
+
+    const inner = await fetch(`${origin}${INNER_PATH}?token=must-not-appear`, {
+      headers: { referer: 'https://paired-platform.example.invalid/private/path?token=secret' },
+    });
+    const innerBody = await inner.text();
+    assert.equal(inner.status, 200);
+    assert.equal(inner.headers.get('content-security-policy'), csp);
+    assert.equal(inner.headers.get('referrer-policy'), 'origin');
+    assert.equal(inner.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(innerBody, /Inner page/);
+    assert.match(innerBody, /data-testid="shots-hosted-app-inner"/);
+    assert.match(innerBody, /href="\/"/);
+    assert.match(innerBody, /\/usernode-bridge\/v1\/bridge\.js/);
+    assert.doesNotMatch(innerBody, /must-not-appear|paired-platform|private\/path/);
+
+    const other = await fetch(`${origin}/other`);
+    assert.equal(other.status, 404);
+
     assert.doesNotMatch(HTML, /https?:\/\//);
+    assert.doesNotMatch(INNER_HTML, /https?:\/\//);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

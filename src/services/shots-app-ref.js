@@ -22,13 +22,54 @@ const SHOTS_APP_NAME = 'Homeroom shots app';
 // signs in; the others' sign-in and catalog are not checked against it.
 const SHOTS_APP_PERSONAS = new Set(['member']);
 
-// `/app/@shots-app`, alone or with a query. Nothing after it: a deeper path
-// can normalise to another app (`/app/@shots-app/../other`) and a hash wins
-// over the path in Homeroom's router (`#settings` opens Settings), so either
-// would open something other than the run's app.
+// `/app/@shots-app`, alone or with a query; or `/app/@shots-app/full` with a
+// plain inner path made of safe segments, with a query at most. Nothing else
+// after it: a deeper path can normalise to another app
+// (`/app/@shots-app/../other`) and a hash wins over the path in Homeroom's
+// router (`#settings` opens Settings), so either would open something other
+// than the run's app. The inner form opens the same app on one of its pages.
 const REF_RE = /^\/app\/@shots-app(?:\?[^#]*)?$/;
+const SHOTS_APP_FULL = `${SHOTS_APP_REF}/full`;
+const INNER_REF_RE = /^\/app\/@shots-app\/full((?:\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*)(?:\?([^#]*))?$/;
+const INNER_PATH_MAX = 512;
+const INNER_SEGMENT_RE = /^[A-Za-z0-9_~-][A-Za-z0-9._~-]*$/;
+const SHOTS_APP_REF_REASON = `Only "${SHOTS_APP_REF}", or "${SHOTS_APP_FULL}/<page>" for one of its pages, `
+  + 'with a query at most, opens the shots app.';
+
+// Parses a valid reserved path: `{ inner, query, innerForm }`, where `inner`
+// is '' for the app's home page and starts with '/' otherwise. Returns null
+// for anything else.
+function parseShotsAppRef(path) {
+  if (typeof path !== 'string') return null;
+  if (REF_RE.test(path)) {
+    return { inner: '', query: path.slice(SHOTS_APP_REF.length), innerForm: false };
+  }
+  const match = INNER_REF_RE.exec(path);
+  if (!match) return null;
+  const inner = match[1] || '';
+  if (inner.length > INNER_PATH_MAX) return null;
+  for (const segment of inner.split('/').slice(1)) {
+    if (segment === '.' || segment === '..' || !INNER_SEGMENT_RE.test(segment)) return null;
+  }
+  const query = match[2] === undefined ? null : match[2];
+  if (query !== null && new URLSearchParams(query).has('path')) return null;
+  return { inner, query, innerForm: true };
+}
+
 function isShotsAppRef(path) {
-  return typeof path === 'string' && REF_RE.test(path);
+  return parseShotsAppRef(path) !== null;
+}
+
+// The suffix to put after the fixture's path: unchanged for the bare form,
+// and the router's `/full?path=<inner>` form for an inner page.
+function refTarget(declared) {
+  const parsed = parseShotsAppRef(declared);
+  if (!parsed) return null;
+  if (!parsed.innerForm) return parsed.query;
+  const parts = [];
+  if (parsed.query) parts.push(parsed.query);
+  if (parsed.inner) parts.push(`path=${encodeURIComponent(parsed.inner)}`);
+  return `/full${parts.length ? `?${parts.join('&')}` : ''}`;
 }
 
 // Anything that starts like the reserved path, valid or not: an author who
@@ -66,11 +107,11 @@ function resolveIntent(intent, availableFixtures, runId) {
     stories: intent.stories.map((story) => {
       const declared = story?.intent?.startPath;
       if (!namesShotsApp(declared)) return story;
-      if (!isShotsAppRef(declared)) {
+      const target = refTarget(declared);
+      if (target === null) {
         return {
           ...story,
-          shotsApp: unavailable(declared,
-            `Only "${SHOTS_APP_REF}" itself, with a query at most, opens the shots app.`),
+          shotsApp: unavailable(declared, SHOTS_APP_REF_REASON),
         };
       }
       if (!fixture) {
@@ -87,7 +128,7 @@ function resolveIntent(intent, availableFixtures, runId) {
             `The shots app is set up for the member only, not for ${story.persona}.`),
         };
       }
-      const path = `${fixture.path}${declared.slice(SHOTS_APP_REF.length)}`;
+      const path = `${fixture.path}${target}`;
       return {
         ...story,
         intent: { ...story.intent, startPath: path },
@@ -139,8 +180,8 @@ function namedAppWarnings(intent, { selfApp = false, selfAppSlug = null } = {}) 
     if (namesShotsApp(startPath)) {
       const id = String(story.id || 'change');
       if (!isShotsAppRef(startPath)) {
-        warnings.push(`Declared change "${id}" starts at ${startPath}: only "${SHOTS_APP_REF}" itself, with a query `
-          + 'at most, opens the shots app. It will be skipped.');
+        warnings.push(`Declared change "${id}" starts at ${startPath}: ${SHOTS_APP_REF_REASON} `
+          + 'It will be skipped.');
       } else if (story.persona && !SHOTS_APP_PERSONAS.has(story.persona)) {
         warnings.push(`Declared change "${id}" opens ${SHOTS_APP_REF} as ${story.persona}: the shots app is set up `
           + 'for the member only, so it will be skipped. Declare persona "member".');
@@ -175,6 +216,7 @@ module.exports = {
   SHOTS_APP_REF,
   SHOTS_APP_NAME,
   isShotsAppRef,
+  refTarget,
   namesShotsApp,
   hostedFixture,
   resolveIntent,

@@ -1329,8 +1329,15 @@ side menu beside it) declares `startPath: "/app/@shots-app"` and persona
 `member`. `services/shots-app-ref.js` turns that into this run's path
 before the agent starts and marks the change with `shotsApp` in the brief,
 so the agent opens the same app on both sides and never chooses one itself.
-A change that names it on an app built on Homeroom, or for another persona,
-carries `shotsApp.unavailable` and is skipped at once with that reason.
+The shots app has an inner page at `/inner`, linked from its home page. A
+change seen on an inner page declares
+`startPath: "/app/@shots-app/full/inner"` (persona `member`); any other
+inner path `/app/@shots-app/full/<page>` works, as long as it is a plain
+path: no hash, no `.` or `..` parts, and no empty or encoded parts. A menu
+state such as Suggest is a click step in the declared change, not a demo
+state. A change that names it on an app built on Homeroom, or for another
+persona, carries `shotsApp.unavailable` and is skipped at once with that
+reason.
 
 Two warnings say it while the author can still declare again: the declare
 route and `submit_work` warn when a Homeroom change opens another project's
