@@ -151,6 +151,12 @@ const Notifications = {
   // on the store — the Unread tab's auto-fill arms on sheet-open and fires
   // when this changes while the sheet is open (see the store field's note).
   refreshTick: 0,
+  // The one-project view (`#notifications?app=<slug>`). Null for the ordinary
+  // account-wide sheet. Its own rows, cursor, counts and loading state are
+  // never written into the fields above, so closing it restores the feed,
+  // the badge and the Messages tab untouched.
+  project: null,  // { slug, app, items, nextBefore, hasMore, loading, unread, messageUnread, settled, generation } | null
+  _projectGeneration: 0,
   // Only the newest first-page refresh may replace the authoritative feed.
   // This prevents an older boot/bell request from completing after a native
   // network-only invalidation and overwriting its fresher result.
@@ -353,7 +359,9 @@ const Notifications = {
   // WebView bridge.
   async refreshAfterInvalidation() {
     if (!window.App || !App.user) return false;
-    return Notifications.refresh({ networkOnly: true });
+    const global = Notifications.refresh({ networkOnly: true });
+    if (Notifications.project) await Notifications.refreshProject();
+    return global;
   },
 
   // Resolve a native push's opaque id through the current Social session,
@@ -427,6 +435,182 @@ const Notifications = {
       console.warn('[notifications] loadMore failed', err);
     } finally {
       Notifications.loading = false;
+    }
+  },
+
+  // --- one-project view -------------------------------------------------
+  //
+  // Its own list, cursor, counts and refresh, keyed by slug. Every reply is
+  // checked against the current generation and slug before it is adopted, so
+  // opening another project (or closing) while a page is in flight drops the
+  // stale answer whole.
+
+  _projectFetch(slug, generation, before) {
+    const params = new URLSearchParams({ app: slug, limit: '50' });
+    if (before) {
+      params.set('before', String(before.createdAt));
+      params.set('before_id', String(before.id));
+    }
+    return fetch(`/api/notifications?${params.toString()}`, { credentials: 'same-origin' })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data) return null;
+        return data;
+      })
+      .catch((err) => {
+        console.warn('[notifications] project fetch failed', err);
+        return null;
+      });
+  },
+
+  _projectCurrent(slug, generation) {
+    const p = Notifications.project;
+    return !!p && p.slug === slug && p.generation === generation ? p : null;
+  },
+
+  async openProject(slug) {
+    if (!slug) return false;
+    const generation = (Notifications._projectGeneration || 0) + 1;
+    Notifications._projectGeneration = generation;
+    Notifications.project = {
+      slug,
+      app: null,
+      items: [],
+      nextBefore: null,
+      hasMore: false,
+      loading: true,
+      unread: 0,
+      messageUnread: 0,
+      settled: false,
+      generation,
+    };
+    Notifications._renderList();
+    const data = await Notifications._projectFetch(slug, generation, null);
+    const p = Notifications._projectCurrent(slug, generation);
+    if (!p) return false;
+    if (!data) {
+      p.loading = false;
+      Notifications._renderList();
+      return false;
+    }
+    p.app = data.project || null;
+    p.items = Array.isArray(data.notifications) ? data.notifications.filter((n) => Notifications._shown(n)) : [];
+    p.hasMore = !!data.hasMore;
+    p.nextBefore = data.nextBefore || null;
+    p.unread = Number(data.unread) || 0;
+    p.messageUnread = Number(data.messageUnread) || 0;
+    p.loading = false;
+    p.settled = true;
+    Notifications._renderList();
+    return true;
+  },
+
+  async loadMoreProject() {
+    const p = Notifications.project;
+    if (!p || p.loading || !p.hasMore || !p.nextBefore) return false;
+    const { slug, generation, nextBefore } = p;
+    p.loading = true;
+    Notifications._renderList();
+    const data = await Notifications._projectFetch(slug, generation, nextBefore);
+    const current = Notifications._projectCurrent(slug, generation);
+    if (!current) return false;
+    if (!data) {
+      current.loading = false;
+      Notifications._renderList();
+      return false;
+    }
+    const incoming = Array.isArray(data.notifications) ? data.notifications.filter((n) => Notifications._shown(n)) : [];
+    const seen = new Set(current.items.map((n) => n.id));
+    for (const n of incoming) {
+      if (!seen.has(n.id)) {
+        current.items.push(n);
+        seen.add(n.id);
+      }
+    }
+    current.hasMore = !!data.hasMore;
+    current.nextBefore = data.nextBefore || null;
+    current.loading = false;
+    Notifications._renderList();
+    return true;
+  },
+
+  async refreshProject() {
+    const p = Notifications.project;
+    if (!p) return false;
+    const slug = p.slug;
+    const generation = (Notifications._projectGeneration || 0) + 1;
+    Notifications._projectGeneration = generation;
+    p.generation = generation;
+    p.loading = true;
+    Notifications._renderList();
+    const data = await Notifications._projectFetch(slug, generation, null);
+    const current = Notifications._projectCurrent(slug, generation);
+    if (!current) return false;
+    if (!data) {
+      current.loading = false;
+      Notifications._renderList();
+      return false;
+    }
+    current.app = data.project || null;
+    current.items = Array.isArray(data.notifications) ? data.notifications.filter((n) => Notifications._shown(n)) : [];
+    current.hasMore = !!data.hasMore;
+    current.nextBefore = data.nextBefore || null;
+    current.unread = Number(data.unread) || 0;
+    current.messageUnread = Number(data.messageUnread) || 0;
+    current.loading = false;
+    current.settled = true;
+    Notifications._renderList();
+    return true;
+  },
+
+  closeProject() {
+    if (!Notifications.project) return;
+    Notifications._projectGeneration = (Notifications._projectGeneration || 0) + 1;
+    Notifications.project = null;
+    Notifications._renderList();
+  },
+
+  // The one-project view's Mark read: POST `{ app_slug }` and adopt both the
+  // account-wide counts (the bell) and the project's. Nothing flips until the
+  // server answers, as markAppRead does.
+  async markProjectRead() {
+    const p = Notifications.project;
+    if (!p || !p.app) return false;
+    const failed = () => window.PlatformUI?.toast?.(t('notifications:toast.markAppFailed'));
+    try {
+      const res = await fetch('/api/notifications/read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ app_slug: p.slug }),
+      });
+      if (!res.ok) { failed(); return false; }
+      const data = await res.json();
+      Notifications.unread = data.unread || 0;
+      Notifications.messageUnread = Number(data.messageUnread) || 0;
+      const now = new Date().toISOString();
+      const answer = data.project || {};
+      if (Notifications.project === p) {
+        p.unread = Math.max(0, (Number(answer.unread) || 0) - (Number(answer.messageUnread) || 0));
+        p.messageUnread = Number(answer.messageUnread) || 0;
+        for (const n of p.items) {
+          if (n && !n.readAt) n.readAt = now;
+        }
+      }
+      const appId = p.app.id;
+      for (const n of Notifications.items) {
+        if (n && n.appId === appId && !n.readAt && !isPlainMessageNotification(n)) {
+          n.readAt = now;
+        }
+      }
+      Notifications._renderBadge();
+      Notifications._renderList();
+      window.GroupChat?.reconcileDotsFromNotifications?.();
+      return true;
+    } catch (err) {
+      console.warn('[notifications] markProjectRead failed', err);
+      failed();
+      return false;
     }
   },
 
@@ -545,6 +729,25 @@ const Notifications = {
       if (/^(conversation|channel)_message$/.test(notif.kind)) {
         Notifications.messageUnread = (Notifications.messageUnread || 0) + 1;
       }
+    }
+    // The one-project view keeps its own list and count.
+    const project = Notifications.project;
+    if (project && project.app && notif.appId === project.app.id && !isPlainMessageNotification(notif)) {
+      const at = project.items.findIndex((n) => n.id === notif.id);
+      const projectWasUnread = at >= 0 && !project.items[at].readAt;
+      if (at >= 0) {
+        const before = Date.parse(project.items[at].createdAt) || 0;
+        const after = Date.parse(notif.createdAt) || 0;
+        if (after > before) {
+          project.items.splice(at, 1);
+          project.items.unshift(notif);
+        } else {
+          project.items[at] = notif;
+        }
+      } else {
+        project.items.unshift(notif);
+      }
+      if (!notif.readAt && !projectWasUnread) project.unread += 1;
     }
     // A live collab invite needs the authoritative pendingInvites list
     // (the notification row alone can't drive the actionable section) —
@@ -895,7 +1098,9 @@ const Notifications = {
     // right away: the unread dot disappears and unread-first sorting
     // updates live, instead of waiting for the network round-trip (which
     // is why a clicked item used to stay unread until close/reopen).
-    const item = Notifications.items.find((n) => n.id === id);
+    const project = Notifications.project;
+    const inProject = project?.items?.find((n) => n.id === id);
+    const item = inProject || Notifications.items.find((n) => n.id === id);
     // Already read here: whatever read it (a clear, a conversation read, the
     // server's own rows) has told the server, and a second request would only
     // race it for the count (21 Oct 2026: opening a folded row sent the row's
@@ -905,8 +1110,14 @@ const Notifications = {
     // this read (see refresh()). Bracketed so a failure still settles it.
     Notifications._beginLocalRead();
     if (item) {
-      item.readAt = new Date().toISOString();
-      if (Notifications.unread > 0) Notifications.unread -= 1;
+      const globalItem = Notifications.items.find((n) => n.id === id);
+      const projectItem = project?.items?.find((n) => n.id === id);
+      const wasUnread = !!((globalItem && !globalItem.readAt) || (projectItem && !projectItem.readAt));
+      const stamp = new Date().toISOString();
+      if (globalItem) globalItem.readAt = stamp;
+      if (projectItem) projectItem.readAt = stamp;
+      if (wasUnread && Notifications.unread > 0) Notifications.unread -= 1;
+      if (wasUnread && projectItem && project && project.unread > 0) project.unread -= 1;
       Notifications._renderBadge();
       Notifications._renderList();
     }
@@ -985,7 +1196,21 @@ const Notifications = {
     // back. Runs until the request below settles, refused or taken.
     Notifications._beginLocalRead();
     const stamp = new Date().toISOString();
+    const memberIds = new Set(members.map((n) => n.id));
+    const project = Notifications.project;
+    const projectBefore = project
+      ? new Set(project.items.filter((n) => memberIds.has(n.id) && !n.readAt).map((n) => n.id)).size
+      : 0;
     for (const n of members) n.readAt = stamp;
+    for (const n of Notifications.items) {
+      if (n && memberIds.has(n.id)) n.readAt = stamp;
+    }
+    if (project) {
+      for (const n of project.items) {
+        if (n && memberIds.has(n.id)) n.readAt = stamp;
+      }
+      project.unread = Math.max(0, project.unread - projectBefore);
+    }
     Notifications.unread = Math.max(0, Notifications.unread - members.length);
     Notifications.messageUnread = Math.max(0, (Notifications.messageUnread || 0)
       - members.filter((n) => /^(conversation|channel)_message$/.test(n.kind)).length);
@@ -1005,9 +1230,18 @@ const Notifications = {
       // rows, which already say what is true. Only a notification still in
       // hand, still carrying this clear's stamp, is this clear's to put back,
       // and the count goes back up by what was put back.
-      const refused = members.filter((n) => n.readAt === stamp && Notifications.items.includes(n));
-      for (const n of refused) n.readAt = null;
-      Notifications.unread += refused.length;
+      const refused = members.filter((n) => n.readAt === stamp);
+      const restoredIds = new Set();
+      for (const n of Notifications.items) {
+        if (n && memberIds.has(n.id) && n.readAt === stamp) { n.readAt = null; restoredIds.add(n.id); }
+      }
+      if (project) {
+        for (const n of project.items) {
+          if (n && memberIds.has(n.id) && n.readAt === stamp) { n.readAt = null; restoredIds.add(n.id); }
+        }
+        project.unread += projectBefore;
+      }
+      Notifications.unread += restoredIds.size;
       Notifications._renderBadge();
       Notifications._renderList();
       window.GroupChat?.reconcileDotsFromNotifications?.();
@@ -1060,7 +1294,9 @@ const Notifications = {
   // as its newest member's row, with that member's id). Walks the same rule
   // the sheet drew with, so the two cannot disagree about what a row is.
   _rowMembers(id) {
-    const items = Notifications.items;
+    const projectItems = Notifications.project?.items || [];
+    const inProject = projectItems.some((n) => n && n.id === id);
+    const items = inProject ? projectItems : Notifications.items;
     const at = items.findIndex((n) => n && n.id === id);
     if (at < 0) return [];
     const [run] = collapseConversationRuns(items.slice(at));
@@ -1173,7 +1409,8 @@ const Notifications = {
   // re-confirm ask names — the server carries the earlier line along, and
   // the vote's auto-dismiss clears the row. Anything else opens the row.
   async _onRowAction(id, key) {
-    const item = Notifications.items.find((n) => n.id === id);
+    const item = Notifications.items.find((n) => n.id === id)
+      || Notifications.project?.items?.find((n) => n.id === id);
     if (!item) return false;
     if ((key === 'friend_accept' || key === 'friend_decline') && item.kind === 'friend_request') {
       return Notifications._answerFriendRequest(item, key === 'friend_accept');
@@ -1293,7 +1530,8 @@ const Notifications = {
   _onItemClick(id) {
     // #4769: saved rows route the same.
     const item = Notifications.items.find((n) => n.id === id)
-      || Notifications.savedNotifications.find((n) => n.id === id);
+      || Notifications.savedNotifications.find((n) => n.id === id)
+      || Notifications.project?.items?.find((n) => n.id === id);
     if (!item) return false;
     // Every notification tap, in-app or a native push (openById), comes
     // through here: the screen it opens was reached by a nudge (#3369).
@@ -2277,6 +2515,16 @@ const Notifications = {
     const store = Notifications._store;
     if (!store) return;
     const touch = isTouchNow();
+    const project = Notifications.project;
+    const projectView = project ? {
+      slug: project.slug,
+      name: project.app ? project.app.name : null,
+      list: screenViews(project.items || []),
+      canLoadMore: !!project.hasMore,
+      loading: !!project.loading,
+      unread: project.unread || 0,
+      settled: !!project.settled,
+    } : null;
 
     // How many read notifications the older view would add. Drives the footer
     // button's presence AND its count, and separates the two empty states
@@ -2322,6 +2570,7 @@ const Notifications = {
         unreadCanLoadMore: Notifications.unreadHasMore && Notifications._unreadShort(),
         loadingUnread: Notifications.unreadLoading,
         refreshTick: Notifications.refreshTick,
+        projectView,
         touch,
       });
       return;
@@ -2349,6 +2598,7 @@ const Notifications = {
       unreadCanLoadMore: Notifications.unreadHasMore && Notifications._unreadShort(),
       loadingUnread: Notifications.unreadLoading,
       refreshTick: Notifications.refreshTick,
+      projectView,
       touch,
     });
   },

@@ -23,4 +23,10 @@ export const notificationsSheetStore = createStore({
    * is a request for this opening, not a setting; null is nothing asked.
    */
   tab: null,
+  /**
+   * The project slug the sheet was opened for (`#notifications?app=<slug>`),
+   * or null for the ordinary account-wide sheet. Cleared on close and on
+   * "See all notifications".
+   */
+  project: null,
 });

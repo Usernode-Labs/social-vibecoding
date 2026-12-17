@@ -1715,10 +1715,12 @@ export function NotificationsSheetView({ sheet }: {
   /** Its presentation (./index.tsx `useSheet`); left out where it is only rendered. */
   sheet?: Pick<SheetResult, 'panelRef' | 'adopted' | 'scrimProps'>;
 } = {}) {
-  const { open, tab: wantedTab } = useStoreState(notificationsSheetStore) as {
+  const { open, tab: wantedTab, project: projectSlug } = useStoreState(notificationsSheetStore) as {
     open: boolean;
     /** The tab a caller outside the sheet asked for (`#6816`: Home's card). */
     tab?: Tab | null;
+    /** The project slug `#notifications?app=<slug>` opened the sheet for. */
+    project?: string | null;
   };
   // Held by the kit (a phone): its backdrop dims, and the web overlay stays down.
   const adopted = !!sheet?.adopted;
@@ -1741,7 +1743,19 @@ export function NotificationsSheetView({ sheet }: {
     refreshTick?: number;
     /** #3538: the rows' clear is a swipe on touch and a × everywhere else. */
     touch?: boolean;
+    /** The one-project view's own list and counts (`#notifications?app=<slug>`). */
+    projectView?: {
+      slug: string;
+      name: string | null;
+      list: ScreenRowView[];
+      canLoadMore: boolean;
+      loading: boolean;
+      unread: number;
+      settled: boolean;
+    } | null;
   };
+  const projectMode = !!projectSlug;
+  const projectView = snap.projectView || null;
   // Unread, not All: the bell is tapped because it has a count.
   const [tab, setTab] = useState<Tab>('unread');
   // A door straight to this tab: Home's Recent threads card asks for it by
@@ -1856,6 +1870,11 @@ export function NotificationsSheetView({ sheet }: {
     setThreadsError(false);
     setThreadsHasMore(false);
     setThreadsNext(null);
+    // Closing forgets the project, so the bell opens the full sheet next.
+    if (notificationsSheetStore.get().project != null) {
+      notificationsSheetStore.set({ project: null });
+    }
+    controller()?.closeProject?.();
   }, [open]);
 
   // `?shot=notifications-all` lands on All, so the capture pipeline and the
@@ -2113,6 +2132,14 @@ export function NotificationsSheetView({ sheet }: {
   // Older sections as Unread's older rows, each naming its project; a
   // search's matches are those cards too.
   const allSections = tab === 'all' && !searching ? groupOlderByTime(rows, t) : [];
+  const projectSections = projectMode && projectView ? groupOlderByTime(projectView.list, t) : [];
+  const projectName = projectView?.name || null;
+  const projectUnread = projectView?.unread || 0;
+  const leaveProject = () => {
+    controller()?.closeProject?.();
+    notificationsSheetStore.set({ project: null });
+    setTab('unread');
+  };
   const renderEntry = (entry: Entry): ReactNode => (
     <ScreenRow
       key={entry.key}
@@ -2191,8 +2218,21 @@ export function NotificationsSheetView({ sheet }: {
           {t('notifications:sheet.title')}
         </h2>
         {/* Phone review #118: on All too, whose cards carry the same unread
-            dots, so the pill does not come and go as the tabs change. */}
-        {tab !== 'threads' ? (
+            dots, so the pill does not come and go as the tabs change. In the
+            one-project view the pill clears that project only. */}
+        {projectMode ? (
+          <button
+            id="notifications-project-mark-read"
+            type="button"
+            className={'inline-flex items-center h-8 px-3 rounded-full text-xs font-semibold '
+              + 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 '
+              + 'disabled:opacity-40 disabled:hover:bg-zinc-100 dark:disabled:hover:bg-zinc-800 un-touch-target'}
+            disabled={projectUnread === 0}
+            onClick={() => { void controller()?.markProjectRead?.(); }}
+          >
+            {t('notifications:sheet.markAppRead')}
+          </button>
+        ) : tab !== 'threads' ? (
           <button
             id="notifications-screen-mark-all"
             type="button"
@@ -2220,6 +2260,46 @@ export function NotificationsSheetView({ sheet }: {
           <XIcon className="w-5 h-5" />
         </button>
       </div>
+      {projectMode ? (
+        <>
+          <div className="px-4 pt-1 pb-2 shrink-0">
+            <p id="notifications-project-line" className="text-xs text-zinc-500 dark:text-zinc-400">
+              {projectName
+                ? (projectUnread > 0
+                  ? (
+                    <RichMessage
+                      id="notifications:sheet.project.showingUnread"
+                      values={{ project: projectName, count: projectUnread }}
+                      components={[<strong className="text-zinc-900 dark:text-zinc-100" />]}
+                    />
+                  ) : (
+                    <RichMessage
+                      id="notifications:sheet.project.showing"
+                      values={{ project: projectName }}
+                      components={[<strong className="text-zinc-900 dark:text-zinc-100" />]}
+                    />
+                  ))
+                : t('notifications:sheet.project.unknown')}
+            </p>
+          </div>
+          <div className="px-4 pb-2 shrink-0">
+            <button
+              id="notifications-project-all"
+              type="button"
+              className={'inline-flex items-center h-8 px-3 rounded-full text-xs font-semibold '
+                + 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 '
+                + 'un-touch-target'}
+              onClick={(event) => {
+                event.stopPropagation();
+                leaveProject();
+              }}
+            >
+              {t('notifications:sheet.project.seeAll')}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
       {/*
           The platform limits area (./platform-limits.tsx): full admins only,
           under the title and above the search and the tabs, so it shows on
@@ -2328,10 +2408,41 @@ export function NotificationsSheetView({ sheet }: {
           ))}
         </ChipRail>
       ) : null}
+        </>
+      )}
       {/* The sheet's own scroller. The screen root used to be the scroller;
           a sheet's head has to stay put while its rows move, so the rows get
           a box of their own. */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain platform-safe-scroll" data-notif-scroller="">
+      {projectMode ? (
+        <>
+          {projectSections.map(renderOlderSection)}
+          {projectView && projectView.settled && !projectView.list.length ? (
+            <p id="notifications-project-empty" className="px-4 py-8 text-sm text-zinc-500 text-center">
+              {t('notifications:sheet.project.empty')}
+            </p>
+          ) : null}
+          {projectView && projectView.canLoadMore ? (
+            <div className="px-4 py-3">
+              <LoadAtEnd
+                active={!!open}
+                rows={projectView.list.length}
+                onReach={() => controller()?.loadMoreProject?.()}
+              />
+              <button
+                id="notifications-load-more-project"
+                type="button"
+                className="w-full text-center text-sm font-semibold text-violet-700 dark:text-violet-400 hover:underline disabled:opacity-40"
+                disabled={!!projectView.loading}
+                onClick={() => controller()?.loadMoreProject?.()}
+              >
+                {projectView.loading ? t('notifications:sheet.older.loading') : t('notifications:sheet.older.load')}
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <>
       {/*
           Saved messages + collaborator invites, pinned above the rows — they
           moved here with the list from the drawer's notifications block.
@@ -2555,6 +2666,8 @@ export function NotificationsSheetView({ sheet }: {
           </button>
         </div>
       ) : null)}
+        </>
+      )}
       </div>
       </div>
       <OverlayScrim panelId="notifications-sheet" backdropId="notifications-sheet-overlay" />

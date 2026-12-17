@@ -335,6 +335,21 @@ const STORY_COLUMNS_SQL = `${STORY_SESSION_SQL} AS story_session_id,
 // project (homeroom-bot-dm.js storyAppId), files under it, and counts.
 const PLAIN_MESSAGE_SQL = `(n.kind = 'channel_message' OR (n.kind = 'conversation_message' AND n.app_id IS NULL))`;
 
+// One project's rows, as the bell files them: exactly serialize()'s `appId`
+// rule — a conversation row belongs to its project only when the source user
+// is the Homeroom bot — minus the plain messages the bell leaves to the
+// Messages tab. The filtered list, its unread counts and its Mark read all
+// use this one predicate, so they can never disagree; serialize() must move
+// with it.
+function projectRowsSql(paramRef) {
+  return `(n.app_id = ${paramRef}
+  AND (n.kind NOT IN (${CONVERSATION_KIND_SQL})
+       OR EXISTS (SELECT 1 FROM users project_bot
+                   WHERE project_bot.id = n.source_user_id
+                     AND project_bot.username = '${HOMEROOM_BOT_USERNAME}'))
+  AND NOT ${PLAIN_MESSAGE_SQL})`;
+}
+
 const FILED_MESSAGE_JOIN_SQL = `LEFT JOIN chat_bot_requests bot_request
        ON n.kind IN ('first_message', 'channel_message') AND bot_request.chat_message_id = n.chat_message_id
       AND bot_request.kind IN ('filed', 'group', 'revise') AND bot_request.issue_number IS NOT NULL`;
@@ -1757,7 +1772,7 @@ async function markApproverInviteNotificationsRead(pool, userId, appId) {
 // (CONVERSATION_ACCESS_SQL, CHAT_SENDER_ACCESS_SQL, PARKED_KINDS_SQL and
 // the merged-hidden rule), which is why the clause here is only the read
 // state and the settled decided-ask read.
-async function listForUser(pool, userId, { limit = 100, before = null, kinds = null, savedOnly = false, unreadOnly = false } = {}) {
+async function listForUser(pool, userId, { limit = 100, before = null, kinds = null, savedOnly = false, unreadOnly = false, appId = null } = {}) {
   const params = [userId];
   let cursorClause = '';
   if (before && before.createdAt && before.id != null) {
@@ -1769,6 +1784,13 @@ async function listForUser(pool, userId, { limit = 100, before = null, kinds = n
   if (Array.isArray(kinds) && kinds.length) {
     params.push(kinds);
     kindClause = `AND n.kind = ANY($${params.length})`;
+  }
+  // The one-project view filters in SQL, before the cursor and limit, so a
+  // project with a few rows among thousands fills its first page.
+  let appClause = '';
+  if (appId != null) {
+    params.push(appId);
+    appClause = `AND ${projectRowsSql(`$${params.length}`)}`;
   }
   // #5527: see the note above the function. No parameters — both halves are
   // interpolated constants, so every caller's parameter numbering is
@@ -1866,6 +1888,7 @@ async function listForUser(pool, userId, { limit = 100, before = null, kinds = n
      ${mergedHiddenClause}
      ${cursorClause}
      ${kindClause}
+     ${appClause}
      ${unreadClause}
      ${orderClause}
      LIMIT $${limitIdx}`,
@@ -1983,7 +2006,13 @@ async function countUnread(pool, userId) {
 // listForUser's `unreadOnly` clause spells the same two kinds as literals.
 const MESSAGE_KINDS = ['conversation_message', 'channel_message'];
 
-async function countUnreadSplit(pool, userId) {
+async function countUnreadSplit(pool, userId, { appId = null } = {}) {
+  const params = [userId, MERGED_HIDDEN_KINDS];
+  let appClause = '';
+  if (appId != null) {
+    params.push(appId);
+    appClause = `AND ${projectRowsSql(`$${params.length}`)}`;
+  }
   const { rows } = await pool.query(
     `SELECT (COUNT(*) FILTER (WHERE ${PLAIN_MESSAGE_SQL}))::int AS m,
             COUNT(*)::int AS c FROM notifications AS n
@@ -1993,8 +2022,9 @@ async function countUnreadSplit(pool, userId) {
         AND ${PARKED_KINDS_SQL}
         AND NOT (n.kind = ANY($2::text[]) AND EXISTS (
               SELECT 1 FROM chat_sessions s
-               WHERE s.id = n.session_id AND s.status = 'merged'))`,
-    [userId, MERGED_HIDDEN_KINDS]
+               WHERE s.id = n.session_id AND s.status = 'merged'))
+        ${appClause}`,
+    params
   );
   return { unread: rows[0]?.c || 0, messageUnread: rows[0]?.m || 0 };
 }
@@ -2211,9 +2241,9 @@ async function unreadMessageIdsForUser(pool, userId, messageIds) {
 async function markReadForApp(pool, userId, appId) {
   if (!userId || !appId) return 0;
   const { rowCount } = await pool.query(
-    `UPDATE notifications
+    `UPDATE notifications AS n
         SET read_at = NOW()
-      WHERE user_id = $1 AND app_id = $2 AND read_at IS NULL`,
+      WHERE n.user_id = $1 AND n.read_at IS NULL AND ${projectRowsSql('$2')}`,
     [userId, appId]
   );
   return rowCount || 0;

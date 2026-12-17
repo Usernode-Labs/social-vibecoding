@@ -18,6 +18,7 @@ const storyHistory = require('../services/story-history');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
 
 const IS_STAGING = process.env.USERNODE_ENV === 'staging';
+const APP_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 // The most notification ids one `{ ids }` mark-read takes: what the sheet can
 // hold (the first page and the five Unread batches it fills itself with).
 const MAX_MARK_READ_IDS = 600;
@@ -1021,6 +1022,48 @@ function notificationsRoutes(config) {
         };
       }
 
+      // `?app=<slug>`: the one-project view. It ignores kind and unread, and
+      // resolves the slug to a project the viewer may see. A malformed,
+      // unknown or forbidden slug answers the same empty payload, never an
+      // error that would disclose whether the project exists. Counts are the
+      // project's, not the account's, so none of the account-wide first-page
+      // aggregates or mocks are added here.
+      if (req.query.app !== undefined) {
+        const rawSlug = String(req.query.app || '');
+        const app = APP_SLUG_RE.test(rawSlug) ? await resolveApp(rawSlug, req.user) : null;
+        if (!app) {
+          return res.json({
+            notifications: [],
+            hasMore: false,
+            nextBefore: null,
+            project: null,
+            unread: 0,
+            messageUnread: 0,
+          });
+        }
+        const appRows = await notifications.listForUser(pool, req.user.id, {
+          limit, before, appId: app.id,
+        });
+        const appSerialized = appRows.map(notifications.serialize);
+        const appHasMore = appRows.length === limit;
+        const appLast = appRows[appRows.length - 1];
+        const appNextBefore = appHasMore && appLast
+          ? { createdAt: appLast.created_at, id: appLast.id }
+          : null;
+        const appPayload = {
+          notifications: appSerialized,
+          hasMore: appHasMore,
+          nextBefore: appNextBefore,
+          project: { id: app.id, slug: app.slug, name: app.name },
+        };
+        if (!before) {
+          Object.assign(appPayload, await notifications.countUnreadSplit(
+            pool, req.user.id, { appId: app.id }
+          ));
+        }
+        return res.json(appPayload);
+      }
+
       // `?kind=conversation` narrows the page to the conversation kinds — the
       // bell's Messages tab. That tab filters the shared feed client-side, so
       // its pager used to walk the WHOLE feed 100 rows at a time looking for
@@ -1279,6 +1322,7 @@ function notificationsRoutes(config) {
     res.set('Cache-Control', 'private, no-store');
     const {
       id, ids, all, chat_message_id: chatMessageId, app_id: appId,
+      app_slug: appSlug,
       conversation_id: conversationId, session_id: sessionId,
       no_app: noApp,
       kinds, exclude_kinds: excludeKinds, older_than_days: olderThanDays,
@@ -1296,6 +1340,7 @@ function notificationsRoutes(config) {
     if (olderThanDays != null) {
       const windowOk = Number.isInteger(olderThanDays) && olderThanDays >= 1 && olderThanDays <= 365;
       if (!windowOk || !all || id != null || ids != null || chatMessageId != null || appId != null
+        || appSlug != null
         || conversationId != null || sessionId != null || noApp != null
         || kinds != null || excludeKinds != null
         || keepPlainMessages != null) {
@@ -1325,7 +1370,7 @@ function notificationsRoutes(config) {
       // around it. It sits before the scoped branches so that a combination
       // is refused here rather than cleared by the branch below it.
       if (noApp === true) {
-        if (id != null || idList != null || appId != null || conversationId != null
+        if (id != null || idList != null || appId != null || appSlug != null || conversationId != null
           || sessionId != null || chatMessageId != null) {
           return res.status(400).json({ error: 'Invalid no_app' });
         }
@@ -1392,6 +1437,32 @@ function notificationsRoutes(config) {
           }
         }
         return res.json({ unread, messageUnread, cleared });
+      }
+
+      // `{ app_slug }` is the one-project view's Mark read. It resolves the
+      // slug the same way the `?app=` list does; a malformed, unknown or
+      // forbidden slug clears nothing and answers the same shape. The reply
+      // carries the account-wide counts (the bell adopts them) and the
+      // project's own counts.
+      if (appSlug != null) {
+        const rawSlug = typeof appSlug === 'string' ? appSlug : '';
+        const app = APP_SLUG_RE.test(rawSlug) ? await resolveApp(rawSlug, req.user) : null;
+        let cleared = 0;
+        let project = { unread: 0, messageUnread: 0 };
+        if (app) {
+          cleared = await notifications.markReadForApp(pool, req.user.id, app.id);
+          project = await notifications.countUnreadSplit(pool, req.user.id, { appId: app.id });
+        }
+        const { unread, messageUnread } = await notifications.countUnreadSplit(pool, req.user.id);
+        if (cleared > 0) {
+          try {
+            const { pushNotificationToUser } = require('../services/ws');
+            pushNotificationToUser(req.user.id, { type: 'notifications_changed' });
+          } catch (err) {
+            log.warn('notifications', 'cross-tab push failed', { message: err.message });
+          }
+        }
+        return res.json({ unread, messageUnread, cleared, project });
       }
 
       // `{ app_id }` is the per-group "Mark read" path (#84 grouping):

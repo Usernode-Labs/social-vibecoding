@@ -45,4 +45,8 @@ if (typeof window !== 'undefined') {
   const bridge = (host.UsernodeReact ||= {});
   bridge.notifications = host.Notifications;
   bridge.notificationsSheet = NotificationsSheet;
+  // The router is a classic script and opens the sheet with a project slug;
+  // it writes the request onto the sheet's own store before presenting it.
+  (window as unknown as { notificationsSheetStore?: unknown }).notificationsSheetStore =
+    notificationsSheetStore;
 }

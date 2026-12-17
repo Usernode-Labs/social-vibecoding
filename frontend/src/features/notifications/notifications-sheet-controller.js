@@ -37,7 +37,15 @@ export const NotificationsSheet = createStandingSheet({
   // Opening the sheet only refreshes it (#6527): the rows that arrived while
   // it was closed land on screen, and nothing is marked read. Reading is
   // explicit — Mark all read, a row's clear, or opening a row.
-  onOpen: () => Promise.resolve(window.Notifications?.refresh?.()),
+  onOpen: () => {
+    const opened = Promise.resolve(window.Notifications?.refresh?.());
+    const store = typeof notificationsSheetStore !== 'undefined'
+      ? notificationsSheetStore
+      : window.notificationsSheetStore;
+    const project = store?.get?.()?.project;
+    if (!project) return opened;
+    return Promise.all([opened, Promise.resolve(window.Notifications?.openProject?.(project))]);
+  },
 });
 
 if (typeof window !== 'undefined') {

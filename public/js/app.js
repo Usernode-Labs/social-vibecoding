@@ -5793,7 +5793,8 @@ const App = {
         // screen underneath rather than the overlay — which is what keeps a
         // dismiss from having to rewrite history to put the address right.
         App.setChromeless(false);
-        App.openNotificationsSheet();
+        const wantedApp = new URLSearchParams(fragQuery).get('app');
+        App.openNotificationsSheet({ app: wantedApp && /^[a-z0-9][a-z0-9-]{0,62}$/.test(wantedApp) ? wantedApp : null });
         return;
       }
       if (parts[0] === 'messages') {
@@ -8700,7 +8701,9 @@ const App = {
     }, 0);
   },
 
-  openNotificationsSheet() {
+  openNotificationsSheet(opts) {
+    const sheetStore = window.notificationsSheetStore;
+    if (sheetStore && typeof sheetStore.set === 'function') sheetStore.set({ project: (opts && opts.app) || null });
     App._restoreAddressUnderSheet(() => App.openNotifications());
   },
 

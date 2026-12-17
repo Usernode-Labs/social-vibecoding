@@ -3,6 +3,30 @@
     "text": "Notifications",
     "description": "Title at the top of the notifications sheet, and the sheet's accessible name."
   },
+  "sheet.project.showing": {
+    "text": "Showing <0>{{project}}</0>",
+    "description": "Line under the notifications sheet's title when it is showing one project and nothing there is unread. Keep the <0></0> tags around the project's name."
+  },
+  "sheet.project.showingUnread_one": {
+    "text": "Showing <0>{{project}}</0> · {{count}} unread",
+    "description": "Line under the notifications sheet's title when it is showing one project with one unread notification. Keep the <0></0> tags around the project's name."
+  },
+  "sheet.project.showingUnread_other": {
+    "text": "Showing <0>{{project}}</0> · {{count}} unread",
+    "description": "Line under the notifications sheet's title when it is showing one project with unread notifications. Keep the <0></0> tags around the project's name."
+  },
+  "sheet.project.unknown": {
+    "text": "Showing one project",
+    "description": "Line under the notifications sheet's title when the linked project is unknown or not visible to the viewer."
+  },
+  "sheet.project.seeAll": {
+    "text": "See all notifications",
+    "description": "Button under the project line in the notifications sheet: leaves the one-project view and shows every notification again."
+  },
+  "sheet.project.empty": {
+    "text": "Nothing here for this project yet.",
+    "description": "Shown in the notifications sheet's one-project view when the project has no notifications (or the project is unknown or not visible)."
+  },
   "sheet.markAllRead": {
     "text": "Mark all read",
     "description": "Button at the top of the notifications sheet, on the Unread filter: marks every notification as read."

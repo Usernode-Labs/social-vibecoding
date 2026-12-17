@@ -214,7 +214,7 @@ test('reaching the end of the list makes the pager\'s own request, on a phone, o
   const block = listBlock();
   const marks = [...block.matchAll(/<LoadAtEnd\b[\s\S]*?\/>\s*<button\s+id="([a-z-]+)"/g)];
   assert.deepEqual(marks.map((hit) => hit[1]),
-    ['notifications-load-older', 'notifications-load-older', 'notifications-load-more-threads'],
+    ['notifications-load-more-project', 'notifications-load-older', 'notifications-load-older', 'notifications-load-more-threads'],
     'beside each pager that fetches, and its button stays');
   assert.equal((block.match(/<LoadAtEnd active=\{!!open\} rows=\{shown\.length\} onReach=\{\(\) => controller\(\)\?\.loadOlder\(\)\} \/>/g) || []).length, 2,
     'the same loadOlder the button calls, counted by the rows this filter draws');

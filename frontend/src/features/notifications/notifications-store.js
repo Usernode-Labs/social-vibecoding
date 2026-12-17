@@ -116,4 +116,11 @@ export const notificationsStore = createStore({
    * sheet's change rows read it to draw their unread dot.
    */
   sessionUnreadIds: [],
+  /**
+   * The one-project view's presentation state (`#notifications?app=<slug>`),
+   * published separately from the account-wide list so its rows, cursor and
+   * counts never touch the feed, the bell or the Messages tab. Null when the
+   * ordinary sheet is showing.
+   */
+  projectView: null,
 });
