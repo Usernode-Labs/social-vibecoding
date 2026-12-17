@@ -1099,18 +1099,15 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/communities']);
   assert.match(read(HOME), /onClick=\{\(\) => scrollToPart\(GUEST_APPS_ID\)\}/);
   assert.doesNotMatch(html, /data-landing-story-month/, 'no figures until the read brings them');
-  // THIS MONTH, once the read has it: one pill over the headline. Its
-  // people are everyone who ever built here, as the menu's people box says
-  // (../home/open-apps.tsx PeopleBox), not the month's; "this month" is the
-  // changes' alone.
+  // THIS MONTH, once the read has it: one pill over the headline, the
+  // month's changes alone. The people are counted once on the page, by the
+  // menu's people box (../home/open-apps.tsx PeopleBox).
   const lived = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1409, contributors: 87, allTimeContributors: 512 }, onStart() {} });
-  assert.match(lived, /<span class="gh-stat" data-landing-story-month=""><i aria-hidden="true"><\/i><span><strong>1,409<\/strong> changes this month · <strong>512<\/strong> contributors<\/span><\/span>/);
-  assert.equal(message('auth:guest.h.stat', { count: 1409, changes: '1,409', contributors: '512' }), '<0>1,409</0> changes this month · <1>512</1> contributors');
+  assert.match(lived, /<span class="gh-stat" data-landing-story-month=""><i aria-hidden="true"><\/i><span><strong>1,409<\/strong> changes this month<\/span><\/span>/);
+  assert.doesNotMatch(lived.match(/<span class="gh-stat"[^]*?<\/span><\/span>/)[0], /contributor|512|87/, 'no count of people in the pill');
+  assert.equal(message('auth:guest.h.stat', { count: 1409, changes: '1,409' }), '<0>1,409</0> changes this month');
   const one = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1, contributors: 1, allTimeContributors: 30 }, onStart() {} });
-  assert.match(one, /<strong>1<\/strong> change this month · <strong>30<\/strong> contributors/);
-  // From a server that does not count everyone (allTimeContributors 0), the month's people stand in rather than a zero.
-  const older = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1409, contributors: 87, allTimeContributors: 0 }, onStart() {} });
-  assert.match(older, /<strong>1,409<\/strong> changes this month · <strong>87<\/strong> contributors/);
+  assert.match(one, /<span><strong>1<\/strong> change this month<\/span>/);
   // The wheel of apps beside the words, from five apps: the featured ones
   // first; one with no picture is a pastel card with its icon. For the eye only.
   const four = ['a', 'b', 'c', 'd'].map((slug, i) => ({ slug, name: slug.toUpperCase(), featured: true, featured_order: i + 1, illustration_url: i ? null : '/p.webp' }));
@@ -1180,7 +1177,8 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal(message('auth:guest.h.wiki'), 'The app library anyone can edit.');
   assert.doesNotMatch(read('public/css/app.css'), /gh-wiki-app|--gh-wiki-mark/, 'the highlight it had is gone with it');
   assert.match(how, /<section id="guest-how" class="gh-how" aria-labelledby="gh-how-title"/);
-  assert.match(how, /<a href="\/communities" class="gh-how-link">Private communities work the same way →<\/a>/);
+  assert.match(how, /<a href="\/communities" class="gh-how-link">See how this works for private communities →<\/a>/);
+  assert.equal(message('auth:guest.h.how.private'), 'See how this works for private communities');
   assert.match(how, /<div class="gh-demo" data-guest-h-demo="">/);
   assert.equal([...how.matchAll(/class="gh-demo-part"/g)].length, 4);
   assert.equal([...how.matchAll(/<figure class="gh-dc gh-dc-\d"/g)].length, 4);
@@ -1525,6 +1523,26 @@ test('the Browse menu is held in place, folds its kinds behind More and ends on 
   assert.deepEqual(menuKinds(kinds, null, true), kinds);
   // More folds at least two rows away, or it is not drawn: five kinds are five rows.
   assert.deepEqual(menuKinds(kinds.slice(0, 5), null, false), kinds.slice(0, 5));
+  // Where the menu has room under its last part for every folded kind, More
+  // starts open; short of a single row, it stays folded.
+  const { roomForMore } = loadTsx(HOME);
+  assert.equal(roomForMore(400, 5, 40), true, 'a tall window');
+  assert.equal(roomForMore(200, 5, 40), true, 'exactly room enough');
+  assert.equal(roomForMore(199, 5, 40), false, 'a row short');
+  assert.equal(roomForMore(400, 0, 40), false, 'nothing folded');
+  assert.equal(roomForMore(400, 5, 0), false, 'a hidden menu (under 860px) measures no row');
+  const src = read(HOME);
+  // The first render is folded, as the prerender is; room opens it before
+  // paint, and a window that shrinks under it folds it again, until the
+  // visitor presses More or Less, which makes the fold theirs.
+  assert.match(src, /const \[more, setMore\] = useState\(false\);/);
+  assert.match(src, /const choose = \(open: boolean\) => \{ chosen\.current = true; setMore\(open\); \};/);
+  assert.match(src, /aria-expanded="true" data-guest-h-more="" onClick=\{\(\) => choose\(false\)\}/);
+  assert.match(src, /data-guest-h-more=""\s+onClick=\{\(\) => choose\(true\)\}/);
+  assert.match(src, /useLayoutEffect\(\(\) => \{\s+const box = inner\.current;\s+if \(!box \|\| chosen\.current \|\| \(!more && !folded\)\) return undefined;/);
+  assert.match(src, /if \(more\) \{\s+if \(box\.scrollHeight > box\.clientHeight\) setMore\(false\);/);
+  assert.match(src, /if \(row && roomForMore\(menuRoom\(box\), folded, row\.offsetHeight \+ gap\)\) setMore\(true\);/);
+  assert.match(src, /<div ref=\{inner\} className="gh-menu-in">/);
 
   const apps = kinds.map((category, i) => ({ slug: `kind-${i}`, name: `App ${i}`, category, active_users: 9 - i, member_count: 3 }));
   const month = { contributors: 12, changes: 948, allTimeContributors: 40 };
