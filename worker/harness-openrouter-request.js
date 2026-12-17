@@ -574,8 +574,19 @@ function piThinking(facts) {
   return facts.effort;
 }
 
+/**
+ * Pure: the --tools entries for the turn's MCP servers, one pattern a
+ * server. pi declares an MCP tool to the model only when a --tools entry
+ * names or matches it, so a plain list of built-in names alone hides every
+ * MCP tool (the browser, visible changes, Homeroom's read tools). The
+ * namespace is pi's own: `mcp__<server>`, with `-` read as `_`.
+ */
+function piMcpToolPatterns(servers) {
+  return (servers || []).map(server => `mcp__${String(server.name).replace(/-/g, '_')}__*`);
+}
+
 /** Pure: pi's command line for one turn. The prompt arrives on stdin. */
-function piArgs({ facts, mode, sessionId, sessionDir }) {
+function piArgs({ facts, mode, sessionId, sessionDir, servers = [] }) {
   const args = ['--mode', 'json', '--provider', 'openrouter', '--model', facts.id, '--session-dir', sessionDir];
   const thinking = piThinking(facts);
   if (thinking) args.push('--thinking', thinking);
@@ -584,7 +595,9 @@ function piArgs({ facts, mode, sessionId, sessionDir }) {
   // pi's default set is read, bash, edit and write. Its search tools (grep,
   // find, ls) are built in but off unless named: a build gets them too, so
   // it searches the repository with a tool rather than through bash.
-  args.push('--tools', mode === 'scout' ? 'read,bash,grep,find,ls' : 'read,bash,edit,write,grep,find,ls');
+  // Every MCP server the turn is given is named too: see piMcpToolPatterns.
+  const builtIn = mode === 'scout' ? ['read', 'bash', 'grep', 'find', 'ls'] : ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'];
+  args.push('--tools', [...builtIn, ...piMcpToolPatterns(servers)].join(','));
   if (sessionId) args.push('--session', sessionId);
   return args;
 }
@@ -1045,7 +1058,7 @@ async function runHarness(env = process.env, {
       writePrivateFile(path.join(home, 'agent', 'mcp.json'),
         `${JSON.stringify(piMcpConfig(servers), null, 2)}\n`, secrets);
       fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-      args = piArgs({ facts, mode: env.MODE, sessionId, sessionDir });
+      args = piArgs({ facts, mode: env.MODE, sessionId, sessionDir, servers });
       normalizer = createPiNormalizer();
     } else {
       childEnv = dshEnvironment(env, { home, localToken });
@@ -1133,7 +1146,7 @@ if (require.main === module) {
 module.exports = {
   HARNESSES, HARNESS_CONTEXT_WINDOW_CAP, MISSING_CONVERSATION_EXIT,
   startChatAdapter, usageFromChat, modelFactsFromEnvironment, mcpServersFor,
-  piModelsConfig, piMcpConfig, piArgs, piEnvironment, createPiNormalizer,
+  piModelsConfig, piMcpConfig, piMcpToolPatterns, piArgs, piEnvironment, createPiNormalizer,
   dshProfilePatch, dshArgs, dshEnvironment, createDshNormalizer,
   journalItem, yamlFlow, runHarness,
 };
