@@ -134,7 +134,7 @@ export function standingView(state) {
 const MyStanding = {
   _token: 0,
 
-  async load() {
+  async load({ quiet = false } = {}) {
     const token = ++MyStanding._token;
     if (myStandingStore.get().status === 'idle') myStandingStore.set({ status: 'loading' });
     try {
@@ -156,6 +156,7 @@ const MyStanding = {
       if (token !== MyStanding._token) return;
       // Signed out (401), no season, or a network fault: the card is an
       // addition to the tab, so it simply is not drawn.
+      if (quiet) return;
       myStandingStore.set({ status: 'none', ranking: null, pending: 0 });
     }
   },
@@ -173,5 +174,7 @@ const MyStanding = {
     }
   },
 };
+
+if (typeof window !== 'undefined') window.MyStanding = MyStanding;
 
 export { MyStanding };

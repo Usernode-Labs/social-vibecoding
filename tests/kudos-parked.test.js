@@ -127,7 +127,9 @@ test('the Leaderboard strip has no Kudos tab, and the Kudos addresses land on Ch
 });
 
 test('the controller sends every Kudos sub-view to Challenges and keeps a person’s page, without its kudos', () => {
-  const src = read('frontend/src/features/leaderboard/leaderboard.js');
+  // leaderboard.js exports STANDINGS_RECHECK_MS; strip export syntax as the
+  // other raw-vm loaders of this controller do.
+  const src = read('frontend/src/features/leaderboard/leaderboard.js').replace(/^export .*$/gm, '');
   const sandbox = {
     console,
     PlatformI18n: require('./lib/platform-i18n').englishPlatformI18n(),

@@ -63,6 +63,10 @@
 // through `window` rather than importing it.
 const LEADERBOARD_SECTION_STORE_KEY = '__usernodeLeaderboardSection';
 
+// Fallback re-check cadence while the screen is open and the live socket is
+// not connected. Exported for the test that pins it.
+const STANDINGS_RECHECK_MS = 20000;
+
 // #5249: whether kudos is parked. ./kudos.js publishes `window.Kudos` only
 // while it is not (./kudos-parked.ts), and this file takes no import (see
 // ./kudos-pane-store.js), so it reads the switch the way the classic scripts
@@ -90,6 +94,8 @@ const Leaderboard = {
   // through `?.set(...)`.
   _store: null,
   _open: false,
+  _standingsUpdating: false,
+  _standingsRecheckTimer: null,
   // Top-level section of the Leaderboard screen. 'kudos' is everything
   // this module renders itself; 'topochain' and 'challenges' defer to the
   // TopochainLeaderboard / TopochainChallenges modules in the sibling
@@ -138,10 +144,12 @@ const Leaderboard = {
     // want to give kudos, so refresh on mount so the badge tone is
     // up-to-date next time they open the menu.
     if (window.Kudos?.Budget?.refresh) Kudos.Budget.refresh();
+    Leaderboard._startStandingsRecheck();
   },
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopStandingsRecheck();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -159,6 +167,53 @@ const Leaderboard = {
     Leaderboard._topoMounted = false;
     Leaderboard._challengesMounted = false;
     Leaderboard._eventBarMounted = false;
+  },
+
+  // While the screen is open with no live connection, re-check the panes
+  // every 20 seconds so points still catch up. Hidden tabs wait.
+  _startStandingsRecheck() {
+    if (Leaderboard._standingsRecheckTimer != null) return;
+    if (typeof setInterval !== 'function') return;
+    Leaderboard._standingsRecheckTimer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      if (window.App?.eventsWs?.readyState === 1) return;
+      void Leaderboard.applyStandingsUpdate();
+    }, STANDINGS_RECHECK_MS);
+  },
+
+  _stopStandingsRecheck() {
+    if (Leaderboard._standingsRecheckTimer == null) return;
+    if (typeof clearInterval === 'function') clearInterval(Leaderboard._standingsRecheckTimer);
+    Leaderboard._standingsRecheckTimer = null;
+  },
+
+  // The standings were rebuilt: re-read the open pane in place. A message or
+  // fallback tick that arrives while a re-check is running is dropped.
+  async applyStandingsUpdate() {
+    if (!Leaderboard._open || Leaderboard._standingsUpdating) return;
+    const section = Leaderboard.section;
+    if (section !== 'topochain' && section !== 'challenges' && section !== 'challenge-history') return;
+    Leaderboard._standingsUpdating = true;
+    try {
+      if (section === 'topochain') {
+        const TL = (typeof window !== 'undefined' && window.TopochainLeaderboard)
+          || (typeof TopochainLeaderboard !== 'undefined' ? TopochainLeaderboard : null);
+        if (TL?.loadLeaderboard) await TL.loadLeaderboard({ quiet: true });
+        return;
+      }
+      const standing = (typeof window !== 'undefined' && window.MyStanding)
+        || (typeof MyStanding !== 'undefined' ? MyStanding : null);
+      const challenges = (typeof window !== 'undefined' && window.TopochainChallenges)
+        || (typeof TopochainChallenges !== 'undefined' ? TopochainChallenges : null);
+      await Promise.all([
+        standing?.load ? standing.load({ quiet: true }) : null,
+        challenges?.loadChallenges ? challenges.loadChallenges({ fresh: true }) : null,
+      ]);
+    } catch (_) {
+      // A failed re-check keeps the numbers already on screen.
+    } finally {
+      Leaderboard._standingsUpdating = false;
+    }
   },
 
   // ── Section (Kudos | Topochain | Challenges) ─────────────────────
@@ -965,6 +1020,8 @@ const Leaderboard = {
 // frontend/scripts/build-shell.mjs evaluates the island's whole module graph
 // in Node, where there is no window.
 if (typeof window !== 'undefined') window.Leaderboard = Leaderboard;
+
+export { STANDINGS_RECHECK_MS };
 
 // The Kudos tab's views hold their words, so a new language builds them again
 // from what is already loaded.
