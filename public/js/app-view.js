@@ -42,7 +42,8 @@ const AppView = {
   // App._holdDoLink) is two things here, started together by the navigation
   // that opens its app (_startSuggestLink) and ended apart.
   //
-  // The page of the app's own it STARTS on: `{ slug, innerPath, launched }`.
+  // The page of the app's own it STARTS on: `{ slug, innerPath, generation,
+  // ok, launched }`. It outlives the menu's cap, and not an open that fails.
   // Never in pendingInnerPath, which the router writes on every pass. Until
   // this open's first frame is settled it is where the app is being sent
   // (_sendingInnerPath); after that it only says which document that frame
@@ -1508,8 +1509,11 @@ const AppView = {
   // earlier link's menu all the same.
   _startSuggestLink(slug, link, generation) {
     AppView._dropSuggestLink();
+    // A page no frame was settled on goes with the navigation that brought it.
+    if (AppView._linkStart && !AppView._linkStart.launched) AppView._linkStart = null;
     if (!link || !slug) return;
-    AppView._linkStart = link.innerPath ? { slug, innerPath: link.innerPath, launched: false } : null;
+    AppView._linkStart = link.innerPath
+      ? { slug, innerPath: link.innerPath, generation, ok: false, launched: false } : null;
     const intent = { slug, generation, ok: false, rendered: false, loaded: false, cap: null, timer: null };
     intent.cap = setTimeout(() => {
       if (AppView._suggest === intent) AppView._dropSuggestLink();
@@ -1528,21 +1532,29 @@ const AppView = {
   // The open behind that navigation has settled (App.navigateToApp, whatever
   // came of it). One that did not confirm the app (unknown, not this
   // viewer's to open, superseded) owes nothing, and leaves no page for a
-  // later open of the same app to start on.
+  // later open of the same app to start on: the menu and the page are asked
+  // apart, since the cap may have ended the menu long before a slow open
+  // fails.
   _settleSuggestLink(generation) {
     const intent = AppView._suggest;
-    if (!intent || intent.generation !== generation || intent.ok) return;
-    AppView._dropSuggestLink();
-    if (AppView._linkStart && !AppView._linkStart.launched) AppView._linkStart = null;
+    if (intent && intent.generation === generation && !intent.ok) AppView._dropSuggestLink();
+    const start = AppView._linkStart;
+    if (start && start.generation === generation && !start.ok && !start.launched) AppView._linkStart = null;
   },
 
   // The tail of open(), with the app's own record in hand. Returns true when
   // the menu is still owed.
   _openSuggestFromLink(slug, appData) {
+    const mine = !!App.user && !!appData && appData.slug === slug && !appData.self_hosted;
+    const start = AppView._linkStart;
+    if (start && start.slug === slug) {
+      if (mine) start.ok = true;
+      else if (!start.launched) AppView._linkStart = null;
+    }
     const intent = AppView._suggest;
     if (!intent || intent.slug !== slug) return false;
-    if (!App.user || !appData || appData.slug !== slug || appData.self_hosted) {
-      AppView._settleSuggestLink(intent.generation);
+    if (!mine) {
+      AppView._dropSuggestLink();
       return false;
     }
     intent.ok = true;

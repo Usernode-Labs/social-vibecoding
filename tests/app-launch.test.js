@@ -1445,6 +1445,21 @@ test('the menu is owed to the navigation that asked: leaving it drops it for goo
   full.clock.advance(60_000);
   assert.deepEqual(full.opened, []);
 
+  // …and that route in an installed app, which keeps the header there.
+  const installed = makeShell(LINK);
+  installed.sandbox.navigator.standalone = true;
+  assert.equal(installed.App._installedDisplay(), true);
+  await installed.route();
+  assert.notEqual(installed.AppView._suggest, null);
+  await installed.route({ pathname: '/app/notes/full' });
+  assert.equal(installed.App.chromeless, false, 'under the header still');
+  assert.equal(installed.App.currentApp, 'notes');
+  assert.equal(installed.AppView._suggest, null, 'the /full route owes no menu, with the header or without');
+  await installed.route({ pathname: '/app/notes' });
+  installed.load();
+  installed.clock.advance(60_000);
+  assert.deepEqual(installed.opened, []);
+
   // Another navigation to the same app (a notification's, a tile's).
   const again = makeShell(LINK);
   await again.route();
@@ -1495,6 +1510,38 @@ test('an open that fails owes nothing, and a later open of the same app is an or
   assert.deepEqual(s.opened, [], 'with no menu');
 });
 
+test('an open that fails after the menu\'s cap drops the link\'s page too', async () => {
+  const detail = { notes: false };
+  const s = makeShell({ ...LINK, detail, holdDetail: true });
+  await s.route();
+  s.clock.advance(s.AppView.SUGGEST_LINK_CAP_MS);
+  assert.equal(s.AppView._suggest, null, 'the cap ended the menu');
+  assert.equal(s.AppView._linkStart.innerPath, '/week/3', 'the open is still out: the app still starts on the link\'s page');
+  s.release();
+  await settle();
+  assert.equal(s.AppView.appData, null, 'and then the server would not confirm the app');
+  assert.equal(s.AppView._linkStart, null, 'so the page goes, with no menu left to carry it');
+
+  // The app answers now, and is opened again.
+  detail.notes = RUNNING;
+  assert.equal(s.AppView._sendingInnerPath('notes'), null);
+  assert.equal(s.AppView._innerPath('notes'), null, 'no frame is built on the link\'s page from here on');
+  await s.App.navigateToApp('notes');
+  await settle();
+  assert.equal(pathOf(s.frame().src), '/', 'an ordinary open, at the app\'s root');
+  s.load();
+  s.clock.advance(60_000);
+  assert.deepEqual(s.opened, []);
+
+  // A page no open ever settled (it never answered) goes with the next navigation.
+  const hung = makeShell({ ...LINK, holdDetail: true });
+  await hung.route();
+  hung.clock.advance(hung.AppView.SUGGEST_LINK_CAP_MS);
+  assert.notEqual(hung.AppView._linkStart, null);
+  hung.AppView._startSuggestLink('notes', undefined, hung.App._appNavigationGeneration + 1);
+  assert.equal(hung.AppView._linkStart, null);
+});
+
 test('the link is for a signed-in viewer of an app that has an App tab', async () => {
   const own = makeShell({ ...LINK, detail: { notes: { ...RUNNING, self_hosted: true } } });
   await own.route();
@@ -1539,7 +1586,8 @@ test('the link\'s page is the first launch only: nothing navigates the frame the
   s.load();
   const first = s.frame().src;
   assert.equal(pathOf(first), '/week/3');
-  assert.deepEqual({ ...s.AppView._linkStart }, { slug: 'notes', innerPath: '/week/3', launched: true });
+  assert.deepEqual({ ...s.AppView._linkStart },
+    { slug: 'notes', innerPath: '/week/3', generation: s.App._appNavigationGeneration, ok: true, launched: true });
   assert.equal(s.AppView._sendingInnerPath('notes'), null, 'the app is not being sent anywhere any more');
   assert.equal(s.AppView.pendingInnerPath, null, 'and the chromeless route\'s stash never held it');
   // What a later render and the token hand-over ask the frame about is still

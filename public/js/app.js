@@ -288,6 +288,12 @@ const App = {
     // …and the Workshop view the tab returns to (#2776), which names the
     // previous account's app and card in the same way.
     App._forgetWorkshopView();
+    // …and a one-shot Suggest link this account was holding (#7881,
+    // _bindDoLink): it must not open for the next account on this tab. One
+    // held signed out, for the sign-in it is waiting through, stays, and so
+    // does one under a session whose token merely changed (_syncViewer says
+    // whose that turns out to be).
+    if (!keepUnsent && App._rawDoLink()?.user != null) App._dropDoLink();
     // …and Discover's recent searches (#6197): what this account looked for,
     // which the next account on this device must not be offered. Unlike unsent
     // messages they carry no owner to check, and a changed session token is not
@@ -6146,6 +6152,10 @@ const App = {
         if (App._inAdmin) App._exitAdminConsole();
         if (App._inSettings) App._exitSettings();
             App.setChromeless(chromeless);
+        // #7881: a Suggest link's menu is not owed on the /full route, with
+        // the header (an installed app keeps it, above) or without, and
+        // leaving the route again does not bring it back.
+        if (fullRoute && typeof AppView !== 'undefined') AppView._dropSuggestLink?.();
         // #7881: the Suggest link (/?do=suggest&path=<inner path>#app/<slug>)
         // opens the app on that page of its own, under the header: the App
         // tab of the app it named, never the chromeless route. It goes to
@@ -6263,7 +6273,8 @@ const App = {
   // document and in sessionStorage, which a reload onto the live build
   // (_moveToLiveShell) and a provider's round trip in the same tab both keep.
   // The first pass that routes signed in takes it (_takeHeldDoLink), once;
-  // one nobody takes lapses after DO_LINK_TTL_MS.
+  // one nobody takes lapses after DO_LINK_TTL_MS, and one an account has
+  // seen goes with that account's session (_bindDoLink).
   DO_LINK_KEY: 'usernode:do-link',
   DO_LINK_TTL_MS: 30 * 60 * 1000,
   _doLink: null,
@@ -6285,7 +6296,8 @@ const App = {
         `${location.pathname}${kept.length ? `?${kept.join('&')}` : ''}${location.hash}`);
     } catch (_) {
       // Still on the address, so a reload would read it again: it is not
-      // acted on at all.
+      // acted on at all, and neither is a link held from before it.
+      App._dropDoLink();
       return;
     }
     // The newest link is the one held: an older one goes whatever this is.
@@ -6299,21 +6311,50 @@ const App = {
       slug: parts[1],
       innerPath: App._validateInnerPath(params.get('path') || ''),
       at: Date.now(),
+      user: App.user ? String(App.user.id) : null,
     };
+    App._keepDoLink(held);
+  },
+
+  _keepDoLink(held) {
     App._doLink = held;
     try { sessionStorage.setItem(App.DO_LINK_KEY, JSON.stringify(held)); } catch (_) { /* this document only */ }
+  },
+
+  _rawDoLink() {
+    let held = App._doLink;
+    if (!held) {
+      try { held = JSON.parse(sessionStorage.getItem(App.DO_LINK_KEY) || 'null'); } catch (_) { held = null; }
+    }
+    return held && typeof held === 'object' ? held : null;
+  },
+
+  // WHOSE IT IS. A link held signed out waits for the sign-in it was opened
+  // before, and the first account this tab is signed in as takes it for its
+  // own (`user`). From then it goes with that account: another account
+  // signed in here, or that one's session ending, drops it. Asked wherever
+  // App.user is assigned (_syncViewer); a sign-out drops it at once
+  // (_dropCachedSession).
+  _bindDoLink() {
+    const held = App._rawDoLink();
+    if (!held) return;
+    const viewer = App.user ? String(App.user.id) : null;
+    if (held.user == null) {
+      if (viewer) App._keepDoLink({ ...held, user: viewer });
+      return;
+    }
+    if (String(held.user) !== viewer) App._dropDoLink();
   },
 
   // The link held, or null: read back through the same checks it was held
   // with, since sessionStorage is anybody's on this origin to write.
   _heldDoLink() {
-    let held = App._doLink;
-    if (!held) {
-      try { held = JSON.parse(sessionStorage.getItem(App.DO_LINK_KEY) || 'null'); } catch (_) { held = null; }
-    }
-    if (!held || typeof held !== 'object' || typeof held.slug !== 'string' || !held.slug) return null;
+    const held = App._rawDoLink();
+    if (!held || typeof held.slug !== 'string' || !held.slug) return null;
     const age = Date.now() - Number(held.at);
     if (!(age >= 0 && age < App.DO_LINK_TTL_MS)) return null;
+    // An account's own (_bindDoLink) is nobody else's to read.
+    if (held.user != null && String(held.user) !== (App.user ? String(App.user.id) : null)) return null;
     return {
       slug: held.slug,
       innerPath: typeof held.innerPath === 'string' ? App._validateInnerPath(held.innerPath) : null,
@@ -7121,6 +7162,9 @@ const App = {
   // than on the next load. All of those run after hydration: the tab's first
   // render is the prerender's "Me", and the name arrives as an update.
   _syncViewer() {
+    // #7881: a held Suggest link is the first account's to see it, and no
+    // other's.
+    App._bindDoLink();
     window.UsernodeReact?.nav?.setViewer?.(App.user?.username || null);
     // A private member's mark menu and Home differ (features/nav/nav-store.js).
     window.UsernodeReact?.nav?.setPrivateMember?.(!!App.user?.privateMember);

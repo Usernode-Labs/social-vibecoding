@@ -338,6 +338,20 @@ test('an address that cannot be rewritten is not acted on', () => {
   assert.equal(r.held(), null, 'the link is still on the address, so a reload would read it again: no menu');
   assert.deepEqual(launches(r.calls), [null], 'and the app opens at its root');
   assert.equal(r.App._heldDoLink(), null, 'nothing is held either');
+
+  // With a link held from before it: that one is not acted on either.
+  const storage = tabStorage();
+  const earlier = loadApp({ search: '?do=suggest&path=%2Fold', hash: '#app/notes-ab12', storage, user: null });
+  earlier.App.embeddedPanel = false;
+  earlier.App._holdDoLink('app/notes-ab12');
+  assert.deepEqual({ ...earlier.App._heldDoLink() }, { slug: 'notes-ab12', innerPath: '/old' });
+  earlier.location.search = '?do=suggest&path=%2Fnew';
+  earlier.history.replaceState = () => { throw new Error('SecurityError'); };
+  earlier.App._holdDoLink('app/notes-ab12');
+  assert.equal(earlier.App._heldDoLink(), null, 'neither the new link nor the one held before it');
+  assert.equal(storage.getItem('usernode:do-link'), null);
+  earlier.App.user = { id: 7, username: 'evan' };
+  assert.equal(earlier.App._takeHeldDoLink(), null, 'so the signed-in pass has nothing to take');
 });
 
 // ── through a sign-in ────────────────────────────────────────────────────
@@ -392,8 +406,8 @@ test('signed out, the link is read at once, taken off the address and held for t
   assert.deepEqual(launches(v.calls), [], 'nothing is opened');
   assert.equal(v.held(), null);
   assert.deepEqual(JSON.parse(v.storage.getItem('usernode:do-link')),
-    { slug: 'notes-ab12', innerPath: '/x', at: 1_000_000 },
-    'held for this tab: the app, the validated inner path, and when');
+    { slug: 'notes-ab12', innerPath: '/x', at: 1_000_000, user: null },
+    'held for this tab: the app, the validated inner path, when, and no account\'s yet');
   assert.deepEqual({ ...v.App._heldDoLink() }, { slug: 'notes-ab12', innerPath: '/x' });
 });
 
@@ -538,6 +552,75 @@ test('a held link is for the app it named, for the first signed-in route, and no
   twice.App.restoreFromHash();
   assert.equal(twice.App._heldDoLink(), null);
   assert.equal(twice.address(), '/#app/notes-ab12');
+});
+
+test('a held link goes with the account that saw it: a sign-out, or another account on the tab, ends it', () => {
+  const evan = { id: 7, username: 'evan' };
+  const other = { id: 8, username: 'someone-else' };
+  // Held signed out, then an account the platform has not let in yet signs
+  // in: the link waits, as that account's.
+  const start = (user = null) => {
+    const storage = tabStorage();
+    const r = loadApp({ search: '?do=suggest&path=%2Fx', hash: '#app/notes-ab12', storage, user });
+    r.App._holdDoLink('app/notes-ab12');
+    return { ...r, storage, stored: () => JSON.parse(storage.getItem('usernode:do-link') || 'null') };
+  };
+  const signIn = (r, user) => { r.App.user = user; r.App._syncViewer(); };
+
+  const waiting = start();
+  assert.equal(waiting.stored().user, null, 'nobody\'s yet');
+  waiting.App._syncViewer();
+  assert.equal(waiting.stored().user, null, 'a signed-out pass (a reload of the sign-in page) leaves it waiting');
+  signIn(waiting, evan);
+  assert.equal(waiting.stored().user, '7', 'the first account the tab is signed in as takes it for its own');
+  signIn(waiting, evan);
+  assert.deepEqual({ ...waiting.App._heldDoLink() }, { slug: 'notes-ab12', innerPath: '/x' }, 'and keeps it, pass after pass');
+
+  // That account signs out (Settings and the waiting room both run this sweep).
+  waiting.App._dropCachedSession();
+  assert.equal(waiting.stored(), null, 'gone from the tab');
+  assert.equal(waiting.App._doLink, null, 'and from the document');
+  signIn(waiting, other);
+  assert.equal(waiting.App._takeHeldDoLink(), null, 'the next account to sign in here is handed nothing');
+
+  // The session ends some other way (the cookie lapsed; the boot says signed out).
+  const lapsed = start();
+  signIn(lapsed, evan);
+  signIn(lapsed, null);
+  assert.equal(lapsed.stored(), null);
+
+  // Another account without a sign-out in between (credentials typed over a stale session).
+  const swapped = start();
+  signIn(swapped, evan);
+  signIn(swapped, other);
+  assert.equal(swapped.stored(), null);
+  assert.equal(swapped.App._takeHeldDoLink(), null);
+
+  // …and after a reload, which only the tab's storage survives.
+  const reloaded = start();
+  signIn(reloaded, evan);
+  const next = loadApp({ hash: '#app/notes-ab12', storage: reloaded.storage, user: other });
+  assert.equal(next.App._heldDoLink(), null, 'not readable as another account');
+  next.App.restoreFromHash();
+  assert.deepEqual(launches(next.calls), [null], 'the app opens for them as any app does');
+  assert.equal(next.held(), null);
+  const same = loadApp({ hash: '#app/notes-ab12', storage: start(evan).storage, user: evan });
+  same.App._syncViewer();
+  same.App.restoreFromHash();
+  assert.deepEqual(launches(same.calls), ['/x'], 'the same account, reloaded, still has its link');
+
+  // A signed-out boot's sweep (the server answered "no session") is not a
+  // sign-out of anybody: the link waiting for a sign-in stays.
+  const fresh = start();
+  fresh.App._dropCachedSession();
+  assert.equal(fresh.stored().user, null);
+  // A session whose token merely changed keeps it until the account is known.
+  const restored = start(evan);
+  assert.equal(restored.stored().user, '7', 'held signed in: that account\'s from the start');
+  restored.App._dropCachedSession({ keepUnsent: true });
+  assert.notEqual(restored.stored(), null);
+  signIn(restored, other);
+  assert.equal(restored.stored(), null);
 });
 
 test('what the tab holds is read back through the same checks', () => {
