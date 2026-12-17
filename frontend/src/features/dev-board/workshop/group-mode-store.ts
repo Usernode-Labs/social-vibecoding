@@ -1,17 +1,12 @@
 /**
- * Which pane All items draws: the board's own STAGES, the kanban columns
- * rendered in place. It was a choice between that and the model's drafted
- * CATEGORIES until request 6708 made the stage board the one view.
+ * Which pane All items draws: the stage list, the one view it has had since
+ * request 6708. It was a choice against the model's drafted CATEGORIES until
+ * then, and the Board/List switch that replaced the choice has retired too.
  *
- * The stage pane is not a second board: `DevWorkshop` reads
- * `devWorkshopStore`, `DevKanban` reads `devKanbanStore`
- * (../card/cards-store.ts), and the pane is the SAME `<DevKanban/>` nested in
- * the Workshop's tree, so the mobile column tabs, the filter bar and every
- * card action work unchanged. `#dev-kanban` and `#dev-kanban-tabs` are
- * rendered by that component and are unique.
- *
- * The value lives in a module-global store, as ../view-mode-store.ts does,
- * from when app-view.js chose the pane and had to know which was up.
+ * `DevWorkshop` reads `devWorkshopStore`, and `BoardList` draws the rows from
+ * the `devKanbanStore` view model (../card/cards-store.ts). The value lives
+ * in a module-global store, as ../view-mode-store.ts does, from when
+ * app-view.js chose the pane and had to know which was up.
  */
 
 import { useSyncExternalStore } from 'react';

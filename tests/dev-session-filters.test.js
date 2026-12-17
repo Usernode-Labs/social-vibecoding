@@ -20,7 +20,6 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml } = require('./lib/dev-card-html');
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
@@ -167,13 +166,10 @@ test('the note is silent when there is nothing to explain', () => {
   assert.equal(AppView._sessionFilterNoteRow(2), null);
 });
 
-// ── End to end through the column ───────────────────────────────────────
+// ── End to end through the view model ───────────────────────────────────
 
 function board(AppView, filters, over) {
   const o = over || {};
-  // A seeded board is a LOADED board. `_kanbanView()` reports `loading` until
-  // this is set and the columns draw placeholders instead of cards — see
-  // frontend/src/features/dev-board/card/skeleton.tsx.
   AppView._devDataReady = true;
   AppView._ghIssues = o.issues || [];
   AppView._envIssueNumbers = new Set();
@@ -184,53 +180,56 @@ function board(AppView, filters, over) {
   AppView._mySessions = o.mine || [];
   AppView._sharedSessions = o.shared || [];
   AppView._kanbanFilters = filters;
-  return kanbanHtml(AppView);
+  return AppView._kanbanView();
 }
+const rows = (v) => v.cols.flatMap((c) => c.rows);
+const keys = (v) => rows(v).map((r) => r.key);
+const note = (v) => (rows(v).find((r) => r.key === 'note:session-filter') || {}).text || '';
 
 test('a text filter drops a non-matching session and keeps a matching one', () => {
   const AppView = makeAppView();
-  const html = board(AppView, F({ q: 'dark' }), {
+  const view = board(AppView, F({ q: 'dark' }), {
     mine: [SESS(), SESS({ id: 52, session_title: 'Unrelated refactor' })],
   });
-  assert.match(html, /Dark mode work/);
-  assert.doesNotMatch(html, /Unrelated refactor/);
+  assert.ok(keys(view).includes('my-session:51'));
+  assert.ok(!keys(view).includes('my-session:52'));
 });
 
-test('an inapplicable filter keeps every session AND renders the note', () => {
+test('an inapplicable filter keeps every session AND says so', () => {
   const AppView = makeAppView();
-  const html = board(AppView, F({ priority: 'high' }), {
+  const view = board(AppView, F({ priority: 'high' }), {
     mine: [SESS()],
     shared: [{ id: 71, session_title: 'Theirs', username: 'them', user_id: 9,
       shared_at: '2026-06-01T00:00:00Z', created_at: '2026-06-01T00:00:00Z', chat_count: 0 }],
   });
-  assert.match(html, /Dark mode work/);
-  assert.match(html, /Theirs/);
-  assert.match(html, /The 2 such cards below are not filtered by priority/);
+  assert.ok(keys(view).includes('my-session:51'));
+  assert.ok(keys(view).includes('shared-session:71'));
+  assert.match(note(view), /The 2 such cards below are not filtered by priority/);
 });
 
 test('a named person keeps sessions by that author and drops other sessions', () => {
   const AppView = makeAppView();
-  const html = board(AppView, F({ assignee: 'maya' }), {
+  const view = board(AppView, F({ assignee: 'maya' }), {
     mine: [SESS({ username: 'maya' })],
     shared: [{ id: 71, session_title: 'Theirs', username: 'them', user_id: 9,
       shared_at: '2026-06-01T00:00:00Z', created_at: '2026-06-01T00:00:00Z', chat_count: 0 }],
   });
-  assert.match(html, /Dark mode work/);
-  assert.doesNotMatch(html, /Theirs/);
-  assert.doesNotMatch(html, /not filtered by assignee/);
+  assert.ok(keys(view).includes('my-session:51'));
+  assert.ok(!keys(view).includes('shared-session:71'));
+  assert.doesNotMatch(note(view), /not filtered by assignee/);
 });
 
 test('the note counts only the sessions that SURVIVED the text filter', () => {
   const AppView = makeAppView();
-  const html = board(AppView, F({ q: 'dark', priority: 'high' }), {
+  const view = board(AppView, F({ q: 'dark', priority: 'high' }), {
     mine: [SESS(), SESS({ id: 52, session_title: 'Unrelated refactor' })],
   });
-  assert.match(html, /The 1 such card below is not filtered by priority/);
-  assert.doesNotMatch(html, /Unrelated refactor/);
+  assert.match(note(view), /The 1 such card below is not filtered by priority/);
+  assert.ok(!keys(view).includes('my-session:52'));
 });
 
 test('no note on an unfiltered board', () => {
   const AppView = makeAppView();
-  const html = board(AppView, F(), { mine: [SESS()] });
-  assert.doesNotMatch(html, /Changes in progress don&#x27;t carry/);
+  const view = board(AppView, F(), { mine: [SESS()] });
+  assert.equal(note(view), '');
 });

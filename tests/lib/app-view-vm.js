@@ -15,7 +15,7 @@ const vm = require('node:vm');
 
 const APP_VIEW_SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'app-view.js'), 'utf8');
 
-function loadAppView() {
+function loadAppView(over = {}) {
   const sandbox = {
     console,
     Date,
@@ -40,6 +40,7 @@ function loadAppView() {
     sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     location: { search: '', hash: '', href: 'http://localhost/' },
     URLSearchParams,
+    ...over,
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;

@@ -82,21 +82,15 @@ function workshopHtml(AppView, tab, m = mod()) {
   // publish. So a test that seeds localStorage `devWorkshopGroup` gets the
   // pane a viewer with that preference would see, built the same way.
   const group = AppView._getWorkshopGroup();
+  const f = AppView._kanbanFilters || {};
   m.publishWorkshopGroup(group);
   if (group === 'stage') m.devKanbanStore.set(AppView._kanbanView());
+  m.kanbanFiltersStore.set({
+    mounted: true, q: f.q || '', count: 0, chips: [], seq: 0, quick: null,
+    yours: !!f.yours, listView: true,
+  });
   m.devWorkshopStore.set(AppView._workshopView());
   return renderToHtml(createElement(m.DevWorkshop));
-}
-
-/**
- * Render the whole kanban board from `AppView._kanbanView()`: the stage
- * strip, then the columns, as All items draws them (#4486: the strip is the
- * columns' heads and the phone's tabs, drawn in the pinned head above them).
- */
-function kanbanHtml(AppView) {
-  const m = mod();
-  m.devKanbanStore.set(AppView._kanbanView());
-  return renderToHtml(createElement(m.StageStrip)) + renderToHtml(createElement(m.DevKanban));
 }
 
 // ── The topic head's body blocks ────────────────────────────────────────
@@ -281,7 +275,6 @@ module.exports = {
   closeIssueCardHtml,
   mergedRowHtml,
   workshopHtml,
-  kanbanHtml,
   listRowHtml,
   columnHtml,
   setCardNow,
