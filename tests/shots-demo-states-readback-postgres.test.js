@@ -756,7 +756,7 @@ test('Your work and change progress read back', { timeout: 180000 }, async (t) =
   assert.equal(voteReady.syncStand(await factsOf(demoStates.IDS.voteAfterUpdateProposal)), null);
   await workState.refresh(pool, [
     { sessionId: demoStates.IDS.updateRunningProposal }, { sessionId: demoStates.IDS.approvedSyncingProposal },
-    { sessionId: demoStates.IDS.voteAfterUpdateProposal },
+    { sessionId: demoStates.IDS.voteAfterUpdateProposal }, { sessionId: demoStates.IDS.approvedLiveProposal },
   ]);
   const stateOf = async (id) => {
     const row = (await pool.query(
@@ -768,6 +768,8 @@ test('Your work and change progress read back', { timeout: 180000 }, async (t) =
   assert.deepEqual(await stateOf(demoStates.IDS.approvedSyncingProposal), ['checking', 'syncing', false]);
   assert.deepEqual(await stateOf(demoStates.IDS.voteAfterUpdateProposal), ['up_for_vote', null, true],
     'its update landed: the vote is open again');
+  assert.deepEqual(await stateOf(demoStates.IDS.approvedLiveProposal), ['going_live', null, false],
+    'approved, checks passed, merges clean: waiting to go live');
 
   // 22 Nov 2026 (#6989): a request with an open vote to close it, on the
   // staging mock request the close offer also names. lin proposed it and
