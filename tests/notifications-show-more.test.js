@@ -212,7 +212,7 @@ test('reaching the end of the list makes the pager\'s own request, on a phone, o
   assert.match(LIST_CODE, /overflow-y-auto overscroll-contain platform-safe-scroll" data-notif-scroller=""/);
 
   const block = listBlock();
-  const marks = [...block.matchAll(/<LoadAtEnd\b[\s\S]*?\/>\s*<button\s+id="([a-z-]+)"/g)];
+  const marks = [...block.matchAll(/<LoadAtEnd\b[\s\S]*?\/>\s*<(?:button|Button)\s+id="([a-z-]+)"/g)];
   assert.deepEqual(marks.map((hit) => hit[1]),
     ['notifications-load-more-project', 'notifications-load-older', 'notifications-load-older', 'notifications-load-more-threads'],
     'beside each pager that fetches, and its button stays');

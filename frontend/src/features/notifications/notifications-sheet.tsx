@@ -2221,17 +2221,19 @@ export function NotificationsSheetView({ sheet }: {
             dots, so the pill does not come and go as the tabs change. In the
             one-project view the pill clears that project only. */}
         {projectMode ? (
-          <button
+          <Button
             id="notifications-project-mark-read"
             type="button"
-            className={'inline-flex items-center h-8 px-3 rounded-full text-xs font-semibold '
-              + 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 '
+            variant="pillNeutral"
+            size="none"
+            ink="neutral"
+            className={'inline-flex items-center h-8 px-3 text-xs font-semibold '
               + 'disabled:opacity-40 disabled:hover:bg-zinc-100 dark:disabled:hover:bg-zinc-800 un-touch-target'}
             disabled={projectUnread === 0}
             onClick={() => { void controller()?.markProjectRead?.(); }}
           >
             {t('notifications:sheet.markAppRead')}
-          </button>
+          </Button>
         ) : tab !== 'threads' ? (
           <button
             id="notifications-screen-mark-all"
@@ -2283,19 +2285,20 @@ export function NotificationsSheetView({ sheet }: {
             </p>
           </div>
           <div className="px-4 pb-2 shrink-0">
-            <button
+            <Button
               id="notifications-project-all"
               type="button"
-              className={'inline-flex items-center h-8 px-3 rounded-full text-xs font-semibold '
-                + 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 '
-                + 'un-touch-target'}
+              variant="pillNeutral"
+              size="none"
+              ink="neutral"
+              className="inline-flex items-center h-8 px-3 text-xs font-semibold un-touch-target"
               onClick={(event) => {
                 event.stopPropagation();
                 leaveProject();
               }}
             >
               {t('notifications:sheet.project.seeAll')}
-            </button>
+            </Button>
           </div>
         </>
       ) : (
@@ -2429,15 +2432,18 @@ export function NotificationsSheetView({ sheet }: {
                 rows={projectView.list.length}
                 onReach={() => controller()?.loadMoreProject?.()}
               />
-              <button
+              <Button
                 id="notifications-load-more-project"
                 type="button"
+                variant="unstyled"
+                size="none"
+                ink="none"
                 className="w-full text-center text-sm font-semibold text-violet-700 dark:text-violet-400 hover:underline disabled:opacity-40"
                 disabled={!!projectView.loading}
                 onClick={() => controller()?.loadMoreProject?.()}
               >
                 {projectView.loading ? t('notifications:sheet.older.loading') : t('notifications:sheet.older.load')}
-              </button>
+              </Button>
             </div>
           ) : null}
         </>

@@ -2133,14 +2133,21 @@
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "7739a212a9142292815f",
+      "fingerprint": "5c21ec87a245efc80e1c",
+      "count": 1,
+      "preview": "`UPDATE notifications AS n SET read_at = NOW() WHERE n.user_id = $1 AND n.read_at IS NULL AND ${projectRowsSql('$2')}`"
+    },
+    {
+      "source": "src/services/notifications.js",
+      "kind": "structural-template",
+      "fingerprint": "7e0af46bf2f91ae0b754",
       "count": 1,
       "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
     },
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "7e0af46bf2f91ae0b754",
+      "fingerprint": "8715a6dfaec4a5ffc386",
       "count": 1,
       "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
     },
@@ -2154,7 +2161,7 @@
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "8e93c851e1c9586cfcda",
+      "fingerprint": "a0e1f4f60878b5fcbdda",
       "count": 1,
       "preview": "`SELECT (COUNT(*) FILTER (WHERE ${PLAIN_MESSAGE_SQL}))::int AS m, COUNT(*)::int AS c FROM notifications AS n WHERE n.user_id = $1 AND n.read_at IS NULL AND NOT "
     },

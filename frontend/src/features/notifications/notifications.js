@@ -1527,11 +1527,16 @@ const Notifications = {
     }
   },
 
-  _onItemClick(id) {
-    // #4769: saved rows route the same.
-    const item = Notifications.items.find((n) => n.id === id)
+  // The row with this id, in the account feed, saved rows, or the project view.
+  _itemById(id) {
+    return Notifications.items.find((n) => n.id === id)
       || Notifications.savedNotifications.find((n) => n.id === id)
       || Notifications.project?.items?.find((n) => n.id === id);
+  },
+
+  _onItemClick(id) {
+    // #4769: saved rows route the same.
+    const item = Notifications._itemById(id);
     if (!item) return false;
     // Every notification tap, in-app or a native push (openById), comes
     // through here: the screen it opens was reached by a nudge (#3369).
