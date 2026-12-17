@@ -92,9 +92,11 @@ const TopochainChallenges = {
 
   // Whether point challenges are paused (./challenges-paused.ts), planted by
   // ./mount.ts with the store. Paused, the tab draws its one "paused" card
-  // (./challenges-pane.tsx) and no challenge's page opens: not from a deep
-  // link, not from the screenshot address. The season still loads, because
-  // History lists what earned the viewer's points from the same rows.
+  // (./challenges-pane.tsx) and no challenge's page opens: not from a card
+  // tap, not from a plain deep link; only the screenshot address
+  // (?shot=challenge-detail) opens one, so before & after shots can still
+  // show a challenge's page. The season still loads, because History lists
+  // what earned the viewer's points from the same rows.
   paused: false,
 
   _open: false,
@@ -1121,6 +1123,16 @@ const TopochainChallenges = {
     TopochainChallenges._pushDetailHash(challenge);
   },
 
+  // The screenshot address's flag: `?shot=challenge-detail` in the query
+  // (before the `#`). While paused only this address may open a page.
+  _shotAddress() {
+    try {
+      return new URLSearchParams(location.search).get('shot') === 'challenge-detail';
+    } catch (err) {
+      return false;
+    }
+  },
+
   // Screenshot-state deep link (`?shot=challenge-detail`): the detail page
   // is interaction-gated, so before/after captures and the declared dapp.json
   // check can't reach it by URL alone. Opens one card once, right after the
@@ -1128,17 +1140,17 @@ const TopochainChallenges = {
   // (#981), which is the better capture either way. Done sorts last, so the
   // first unfinished card is `ordered[0]` whenever there is one; it is still
   // looked up rather than assumed. Scoped to that one param value so a real
-  // user's grid never auto-opens a page. Pure UI state — no writes, no env
-  // gate.
+  // user's grid never auto-opens a page. A challenge named by the hash is
+  // left to _maybeDeepLink, so that one opens and the first card is never
+  // opened and then replaced. Paused, the screenshot address still opens a
+  // page (openChallengeDetail lets it through); the tab itself shows the
+  // paused card. Pure UI state — no writes, no env gate.
   _maybeShot(ordered) {
     if (TopochainChallenges._shotFired) return;
     if (!ordered.length) return;
-    let shot = null;
-    try {
-      shot = new URLSearchParams(location.search).get('shot');
-    } catch (err) { /* ignore */ }
-    if (shot !== 'challenge-detail') return;
+    if (!TopochainChallenges._shotAddress()) return;
     TopochainChallenges._shotFired = true;
+    if (TopochainChallenges._pendingDeepLink) return;
     TopochainChallenges.openChallengeDetail(
       ordered.find((c) => !TopochainChallenges._isDone(c)) || ordered[0]
     );
@@ -1214,7 +1226,8 @@ const TopochainChallenges = {
   openChallengeDetail(challenge) {
     if (!challenge) return;
     // Paused: the tab has no cards, so there is no page behind one either.
-    if (TopochainChallenges.paused) return;
+    // Only the screenshot address may open a page while paused.
+    if (TopochainChallenges.paused && !TopochainChallenges._shotAddress()) return;
     // Already the open page. A card tap opens the page and then pushes its
     // address, and the router answers that push (twice: popstate and
     // hashchange) by resolving the same challenge again; without this each

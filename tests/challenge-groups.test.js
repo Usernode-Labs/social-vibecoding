@@ -395,3 +395,48 @@ test('?shot=challenge-detail opens the first unfinished card', () => {
   plain.pane._renderGrid();
   assert.deepEqual(none, [], 'without the param a real user’s grid opens nothing');
 });
+
+// #7806: point challenges are paused, but the screenshot address still opens
+// a challenge's page so before & after shots can show it. Card taps and plain
+// deep links stay blocked by the paused guard.
+test('paused, the screenshot address opens the challenge page and nothing else does', () => {
+  const shot = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')],
+  });
+  shot.pane.paused = true;
+  shot.pane._renderGrid();
+  assert.ok(shot.store.get().detail, 'the real openChallengeDetail opened the page');
+  assert.equal(shot.store.get().detail.key, '3', 'the first unfinished card, as unpaused');
+  assert.equal(shot.pane._detailChallenge?.id, 3);
+
+  const deep = loadPane({ challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')] });
+  deep.pane.paused = true;
+  deep.pane.openFromHash(10, 4);
+  deep.pane._renderGrid();
+  assert.equal(deep.store.get().detail, null, 'a plain deep link opens no page while paused');
+  assert.equal(deep.pane._detailChallenge, null);
+
+  const tap = loadPane({ challenges: [ch(3, 'PERSISTENT')] });
+  tap.pane.paused = true;
+  tap.pane._openIdx(0);
+  assert.equal(tap.store.get().detail, null, 'a card tap opens no page while paused');
+  assert.equal(tap.pane._detailChallenge, null);
+
+  // The screenshot address with a challenge in the hash opens that named
+  // challenge, once: the first unfinished card is never opened then replaced.
+  const named = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')],
+  });
+  named.pane.paused = true;
+  named.pane._open = false;
+  named.pane.openFromHash(10, 4);
+  named.pane._open = true;
+  const opened = [];
+  const realOpen = named.pane.openChallengeDetail.bind(named.pane);
+  named.pane.openChallengeDetail = (c) => { opened.push(c.id); return realOpen(c); };
+  named.pane._renderGrid();
+  assert.deepEqual(opened, [4], 'only the named challenge opens');
+  assert.equal(named.store.get().detail?.key, '4');
+});

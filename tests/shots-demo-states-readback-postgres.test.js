@@ -65,7 +65,7 @@ function installedOnce(copies) {
 test('proposals, challenges, remix and project room read back', { timeout: 180000 }, async (t) => {
   const copies = await pairOfCopies(t, { reset: false });
   if (!copies) return;
-  const { pool, ids, member } = await installedOnce(copies);
+  const { result, pool, ids, member } = await installedOnce(copies);
 
   // A proposal whose only vote is the member's, on an earlier version.
   const { rows: [votes] } = await pool.query(
@@ -189,6 +189,17 @@ test('proposals, challenges, remix and project room read back', { timeout: 18000
   const { rows: [proposalRule] } = await pool.query(
     `SELECT measure, enabled FROM challenge_scoring_rules WHERE challenge_id = $1`, [demoStates.IDS.proposalChallenge]);
   assert.deepEqual(proposalRule, { measure: 'PROPOSAL_SENT', enabled: true });
+  // #7806: point challenges are paused, so the proposal challenge's page is
+  // reached through the screenshot address (the flag before the `#`).
+  const proposalState = result.installed.find((state) => state.id === 'shots-demo-proposal-challenge-v1');
+  const proposalPage = proposalState.shows.find((item) => item.path.includes('leaderboard/challenges/'));
+  assert.ok(proposalPage, 'the state offers the challenge page');
+  assert.ok(proposalPage.path.startsWith('/?shot=challenge-detail#leaderboard/challenges/'), proposalPage.path);
+  assert.equal(proposalPage.path,
+    `/?shot=challenge-detail#leaderboard/challenges/900501/${demoStates.IDS.proposalChallenge}`);
+  assert.match(proposalPage.state, /screenshot address while point challenges are paused/);
+  const proposalTab = proposalState.shows.find((item) => item.path === '/#leaderboard/challenges');
+  assert.match(proposalTab.state, /paused card/);
 
   // A remix of the member's: its ⋯ offers them "Suggest this back", read
   // through the app payload's lineage and the dialog's own condition, and

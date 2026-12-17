@@ -1400,11 +1400,14 @@ test('both #981 checks are declared and the reader keeps them', () => {
 });
 
 test('the challenge-detail screenshot deep link is scoped to its one param', () => {
-  const fn = chJs.slice(chJs.indexOf('  _maybeShot(ordered) {'), chJs.indexOf('  // ── Challenge detail overlay'));
+  const fn = chJs.slice(chJs.indexOf('  _maybeShot(ordered) {'), chJs.indexOf('  // ── Challenge deep link'));
   assert.ok(fn.length > 0, '_maybeShot located');
-  assert.match(fn, /shot !== 'challenge-detail'/,
-    "a real user's grid never auto-opens an overlay");
+  assert.match(fn, /_shotAddress\(\)/, '_maybeShot fires only on the screenshot address');
   assert.match(fn, /_shotFired/, 'and it fires at most once per page load');
+  const address = chJs.slice(chJs.indexOf('  _shotAddress() {'), chJs.indexOf('  // Screenshot-state deep link'));
+  assert.ok(address.length > 0, '_shotAddress located');
+  assert.match(address, /get\('shot'\) === 'challenge-detail'/,
+    "a real user's grid never auto-opens an overlay");
 });
 
 // ─── dapp.json ───────────────────────────────────────────────────────────
