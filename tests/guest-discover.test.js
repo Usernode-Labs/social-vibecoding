@@ -1099,18 +1099,15 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/communities']);
   assert.match(read(HOME), /onClick=\{\(\) => scrollToPart\(GUEST_APPS_ID\)\}/);
   assert.doesNotMatch(html, /data-landing-story-month/, 'no figures until the read brings them');
-  // THIS MONTH, once the read has it: one pill over the headline. Its
-  // people are everyone who ever built here, as the menu's people box says
-  // (../home/open-apps.tsx PeopleBox), not the month's; "this month" is the
-  // changes' alone.
+  // THIS MONTH, once the read has it: one pill over the headline, the
+  // month's changes alone. The people are counted once on the page, by the
+  // menu's people box (../home/open-apps.tsx PeopleBox).
   const lived = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1409, contributors: 87, allTimeContributors: 512 }, onStart() {} });
-  assert.match(lived, /<span class="gh-stat" data-landing-story-month=""><i aria-hidden="true"><\/i><span><strong>1,409<\/strong> changes this month · <strong>512<\/strong> contributors<\/span><\/span>/);
-  assert.equal(message('auth:guest.h.stat', { count: 1409, changes: '1,409', contributors: '512' }), '<0>1,409</0> changes this month · <1>512</1> contributors');
+  assert.match(lived, /<span class="gh-stat" data-landing-story-month=""><i aria-hidden="true"><\/i><span><strong>1,409<\/strong> changes this month<\/span><\/span>/);
+  assert.doesNotMatch(lived.match(/<span class="gh-stat"[^]*?<\/span><\/span>/)[0], /contributor|512|87/, 'no count of people in the pill');
+  assert.equal(message('auth:guest.h.stat', { count: 1409, changes: '1,409' }), '<0>1,409</0> changes this month');
   const one = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1, contributors: 1, allTimeContributors: 30 }, onStart() {} });
-  assert.match(one, /<strong>1<\/strong> change this month · <strong>30<\/strong> contributors/);
-  // From a server that does not count everyone (allTimeContributors 0), the month's people stand in rather than a zero.
-  const older = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1409, contributors: 87, allTimeContributors: 0 }, onStart() {} });
-  assert.match(older, /<strong>1,409<\/strong> changes this month · <strong>87<\/strong> contributors/);
+  assert.match(one, /<span><strong>1<\/strong> change this month<\/span>/);
   // The wheel of apps beside the words, from five apps: the featured ones
   // first; one with no picture is a pastel card with its icon. For the eye only.
   const four = ['a', 'b', 'c', 'd'].map((slug, i) => ({ slug, name: slug.toUpperCase(), featured: true, featured_order: i + 1, illustration_url: i ? null : '/p.webp' }));
