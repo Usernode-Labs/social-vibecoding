@@ -117,6 +117,10 @@ const IDS = Object.freeze({
   personWaitingApp: 990896,
   // A request number on that project (a number, not a row id).
   personWaitingRequest: 990897,
+  // 17 Dec 2026 (#7861): a change of the member's on the work-status family's
+  // project whose yes is in, checks passed and merges clean, waiting to go
+  // live (Approved, then Going live).
+  approvedLiveProposal: 990898,
 
   // 7 Dec 2026 (#7502): a chat state's thread is opened at an address built
   // from its root message's id, and the shots agent opens the base copy's
@@ -249,6 +253,7 @@ const WORK_STATUS_HEADS = Object.freeze({
   syncing: 'c'.repeat(40),
   updated: 'd'.repeat(40),
   landed: 'e'.repeat(40),
+  approved: 'f'.repeat(40),
 });
 // 2 Dec 2026 (#7380): a project of the maker's the member is in, whose one
 // request Homeroom bot filed and then handed back to a person to decide. It
@@ -2768,6 +2773,61 @@ const STATES = [
           { state: 'Your change "[shots fixture] Keep time on the second verse", approved: its Votes card says it is syncing with main, and that Homeroom asks for votes again once it is caught up and its checks pass.',
             path: `/#app/${WORK_STATUS_APP_SLUG}/dev/proposals/${IDS.approvedSyncingProposal}` },
           { state: 'The same change on Homeroom bot\'s tab, under Waiting & in progress: its line says it is syncing with main.',
+            path: '/#workshop' },
+        ],
+      };
+    },
+  },
+  {
+    // 17 Dec 2026 (#7861): an approved change waiting to go live (PR #7859):
+    // a change of the member's whose yes is in, checks passed on its head and
+    // merges clean, so work-state derives it as going_live. Nothing on a copy
+    // merges it: copies run no background merge work and the Songbook project
+    // has no repository, and the shots never vote.
+    id: 'shots-demo-member-approved-going-live-v1',
+    persona: 'member',
+    needs: {
+      users: ['id', 'username'],
+      apps: ['id', 'name', 'slug', 'status', 'created_by', 'collab_visibility', 'view_visibility', 'icon_emoji',
+        'approver_policy', 'approvals_required', 'governance_rules', 'created_at'],
+      app_collaborators: ['app_id', 'user_id', 'status', 'accepted_at'],
+      chat_sessions: ['id', 'app_id', 'user_id', 'branch_name', 'pr_number', 'pr_title', 'pr_summary_md',
+        'status', 'promoted_at', 'staging_url', 'check_state', 'check_phase', 'reviewed_head_sha',
+        'checks_commit_sha', 'integration_merges_clean', 'is_headless', 'created_at', 'last_activity_at'],
+      pr_votes: ['session_id', 'user_id', 'vote', 'created_at'],
+      work_states: ['app_id', 'item_kind', 'item_ref', 'issue_number', 'session_id', 'stage', 'vote_open', 'since'],
+    },
+    free: async (client) => workStatusFree(client, IDS.approvedLiveProposal),
+    async install(client, ctx) {
+      const maker = await workStatusApp(client, ctx);
+      await client.query(
+        `INSERT INTO chat_sessions
+           (id, app_id, user_id, branch_name, pr_number, pr_title, pr_summary_md, status, promoted_at,
+            staging_url, check_state, check_phase, reviewed_head_sha, checks_commit_sha,
+            integration_merges_clean, is_headless, created_at, last_activity_at)
+         VALUES ($1, $2, $3, 'shots-fixture/approved-going-live', $1,
+                 '[shots fixture] Sing the last chorus twice',
+                 'A demo change of yours: approved, its checks passed, and waiting to go live.',
+                 'promoted', NOW() - INTERVAL '25 minutes', $4, 'passing', 'done', $5, $5, TRUE, FALSE,
+                 NOW() - INTERVAL '3 hours', NOW() - INTERVAL '1 minute')`,
+        [IDS.approvedLiveProposal, IDS.workStatusApp, maker.id, PREVIEW_URL, WORK_STATUS_HEADS.approved]
+      );
+      await client.query(
+        `INSERT INTO pr_votes (session_id, user_id, vote, created_at)
+         VALUES ($1, $2, 'yes', NOW() - INTERVAL '8 minutes')`,
+        [IDS.approvedLiveProposal, maker.id]
+      );
+      await client.query(
+        `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, session_id, stage, vote_open, since)
+         VALUES ($1, 'change', $2, $2, $2, 'going_live', FALSE, NOW() - INTERVAL '25 minutes')
+         ON CONFLICT DO NOTHING`,
+        [IDS.workStatusApp, IDS.approvedLiveProposal]
+      );
+      return {
+        shows: [
+          { state: 'Your change "[shots fixture] Sing the last chorus twice", approved by the maker\'s yes with its checks passed: its "How it got here" rail reads Approved then Going live.',
+            path: `/#app/${WORK_STATUS_APP_SLUG}/dev/proposals/${IDS.approvedLiveProposal}` },
+          { state: 'The same change on Homeroom bot\'s tab, under Waiting & in progress: its line says Going live.',
             path: '/#workshop' },
         ],
       };

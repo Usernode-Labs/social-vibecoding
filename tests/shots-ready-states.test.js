@@ -373,6 +373,26 @@ test('a change being updated, one syncing with main and one back up for a vote a
   }
 });
 
+// 17 Dec 2026 (#7861): a change that is approved, checks passed, merges clean
+// and waits to go live. The state holds it for the member, and the words are
+// pointed at it without catching the voted-live claim.
+test('an approved change waiting to go live is ready-made for the member', () => {
+  const id = 'shots-demo-member-approved-going-live-v1';
+  const claim = 'An approved change waiting to go live shows the calm check mark on the Approved step.';
+  const own = readyStates.declarationAdvice(declare(story('calm-check', claim)), { selfApp: true });
+  assert.deepEqual(own.warnings, [], 'the state holds it for the member');
+  const state = readyStates.READY_STATES.find((each) => each.id === id);
+  assert.ok(state, 'the state is listed');
+  assert.deepEqual([...state.personas], ['member']);
+  assert.ok(own.availableStates.some((each) => each.name === state.name), 'its name is in availableStates');
+  // The voted-live claim still resolves only to its own state.
+  const voted = readyStates.NEEDS.find((need) => need.needs === 'a change you voted on that went live');
+  assert.deepEqual(voted.states, ['shots-demo-member-voted-change-live-v1']);
+  assert.equal(voted.test.test('When a change you voted on goes live, your bell now has one new row for it.'), true);
+  const live = readyStates.NEEDS.find((need) => need.needs === 'an approved change waiting to go live');
+  assert.equal(live.test.test('When a change you voted on goes live, your bell now has one new row for it.'), false);
+});
+
 // #7137: a signed-out visitor's project page, whose app a guest can open.
 test('a signed-out visitor\'s project page whose app opens for a guest is ready-made for the guest', () => {
   const claim = 'A signed-out visitor\'s public project page shows Open on a guest-ready app.';

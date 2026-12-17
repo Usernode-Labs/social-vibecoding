@@ -117,6 +117,8 @@ const READY_STATES = Object.freeze([
   ['shots-demo-member-vote-update-running-v1', 'a change you can vote on while Homeroom bot is updating it',
     ['member']],
   ['shots-demo-member-approved-syncing-v1', 'an approved change catching up with main', ['member']],
+  // 17 Dec 2026 (#7861): an approved change waiting to go live.
+  ['shots-demo-member-approved-going-live-v1', 'an approved change of yours waiting to go live', ['member']],
   ['shots-demo-member-vote-after-update-v1', 'a change back up for a vote once its update has landed', ['member']],
   ['shots-demo-member-close-vote-v1', 'a request with an open vote to close it, one yes and one no in, yours still owed',
     ['member']],
@@ -254,6 +256,13 @@ const NEEDS = Object.freeze([
     needs: 'a change syncing with main',
     test: /\bsync(?:s|ed|ing)? (?:with|to) main\b|\bcatch(?:es|ing)? up with main\b|\bsyncing with main\b/i,
     states: ['shots-demo-member-approved-syncing-v1'],
+  },
+  {
+    // 17 Dec 2026 (#7861): an approved change waiting to go live. It does not
+    // match "goes live" on its own, so the voted-live state keeps its claim.
+    needs: 'an approved change waiting to go live',
+    test: /\bapproved\b[^.]{0,60}\b(?:waiting to go|about to go|going) live\b|\bwaiting to go live\b/i,
+    states: ['shots-demo-member-approved-going-live-v1'],
   },
   {
     // 22 Nov 2026 (#6989): a request's own vote to close it, not a change's
