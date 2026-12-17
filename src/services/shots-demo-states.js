@@ -1006,10 +1006,10 @@ const STATES = [
       );
       return {
         shows: [
-          { state: 'A weekly challenge scored on sending a proposal ("Sent a proposal"), open and counted hourly: its card in "This week" with its next count time.',
+          { state: 'A weekly challenge scored on sending a proposal ("Sent a proposal"), open and counted hourly: its card in "This week" with its next count time. While point challenges are paused, the tab itself shows the paused card instead.',
             path: '/#leaderboard/challenges' },
-          { state: 'The same challenge\'s own page.',
-            path: `/#leaderboard/challenges/${FIXTURE_EVENT_ID}/${IDS.proposalChallenge}` },
+          { state: 'The same challenge\'s own page, which opens through the screenshot address while point challenges are paused.',
+            path: `/?shot=challenge-detail#leaderboard/challenges/${FIXTURE_EVENT_ID}/${IDS.proposalChallenge}` },
         ],
         alsoFor: ['read_only_admin', 'full_admin'],
       };

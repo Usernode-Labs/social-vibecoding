@@ -65,7 +65,7 @@ function installedOnce(copies) {
 test('proposals, challenges, remix and project room read back', { timeout: 180000 }, async (t) => {
   const copies = await pairOfCopies(t, { reset: false });
   if (!copies) return;
-  const { pool, ids, member } = await installedOnce(copies);
+  const { result, pool, ids, member } = await installedOnce(copies);
 
   // A proposal whose only vote is the member's, on an earlier version.
   const { rows: [votes] } = await pool.query(
@@ -189,6 +189,13 @@ test('proposals, challenges, remix and project room read back', { timeout: 18000
   const { rows: [proposalRule] } = await pool.query(
     `SELECT measure, enabled FROM challenge_scoring_rules WHERE challenge_id = $1`, [demoStates.IDS.proposalChallenge]);
   assert.deepEqual(proposalRule, { measure: 'PROPOSAL_SENT', enabled: true });
+  // While challenges are paused, its own page opens through the screenshot
+  // address: the flag goes before the "#", where the app reads it.
+  const proposalShows = result.installed.find((state) => state.id === 'shots-demo-proposal-challenge-v1').shows;
+  const proposalPage = proposalShows.find((show) => show.path.includes(String(demoStates.IDS.proposalChallenge)));
+  assert.ok(proposalPage, 'the proposal challenge state names its own page');
+  assert.ok(proposalPage.path.startsWith('/?shot=challenge-detail#leaderboard/challenges/'),
+    'the page opens through the screenshot address while paused');
 
   // A remix of the member's: its ⋯ offers them "Suggest this back", read
   // through the app payload's lineage and the dialog's own condition, and
@@ -644,7 +651,7 @@ test('requests, standings and the bell read back', { timeout: 180000 }, async (t
 test('Your work and change progress read back', { timeout: 180000 }, async (t) => {
   const copies = await pairOfCopies(t, { reset: false });
   if (!copies) return;
-  const { result, pool, ids, member } = await installedOnce(copies);
+  const { pool, ids, member } = await installedOnce(copies);
 
   // A change Homeroom bot built from the member's request, up for a vote:
   // the bot's account made it, from the request it links, and the shared

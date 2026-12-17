@@ -395,3 +395,44 @@ test('?shot=challenge-detail opens the first unfinished card', () => {
   plain.pane._renderGrid();
   assert.deepEqual(none, [], 'without the param a real user’s grid opens nothing');
 });
+
+test('paused, the screenshot address still opens a challenge’s page and nothing else does', () => {
+  // The shot address opens the first unfinished card through the real
+  // openChallengeDetail (not stubbed), even while paused.
+  const shot = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(1, 'WEEKLY', DONE), ch(2, 'WEEKLY'), ch(3, 'PERSISTENT')],
+  });
+  shot.pane.paused = true;
+  shot.pane._renderGrid();
+  assert.equal(shot.store.get().detail && shot.store.get().detail.key, '2',
+    'the first unfinished card’s page opens while paused');
+
+  // A plain deep link stays shut under the paused card.
+  const linked = loadPane({ challenges: [ch(1, 'WEEKLY'), ch(2, 'PERSISTENT')] });
+  linked.pane.paused = true;
+  linked.pane.openFromHash(10, 1);
+  linked.pane._renderGrid();
+  assert.equal(linked.store.get().detail, null, 'a deep link opens nothing while paused');
+
+  // A card tap stays shut under the paused card.
+  const tapped = loadPane({ challenges: [ch(1, 'WEEKLY')] });
+  tapped.pane.paused = true;
+  tapped.pane._openIdx(0);
+  assert.equal(tapped.store.get().detail, null, 'a card tap opens nothing while paused');
+
+  // The shot address naming a challenge opens that one, never the first
+  // unfinished card first.
+  const named = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'WEEKLY'), ch(4, 'PERSISTENT')],
+  });
+  named.pane.paused = true;
+  const opened = [];
+  const realOpen = named.pane.openChallengeDetail;
+  named.pane.openChallengeDetail = (c) => { opened.push(c.id); return realOpen(c); };
+  named.pane.openFromHash(10, 4);
+  named.pane._renderGrid();
+  assert.deepEqual(opened, [4], 'only the named challenge opens');
+  assert.equal(named.store.get().detail && named.store.get().detail.key, '4');
+});

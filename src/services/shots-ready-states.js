@@ -64,7 +64,7 @@ const READY_STATES = Object.freeze([
     'two challenge credits written by the scorer, one timed, one day-only', ['member']],
   ['shots-demo-member-friend-request-v1', 'a friend request waiting for you', ['member']],
   ['shots-demo-weekly-challenges-v1', 'a "This week" group of weekly challenges', ['member', 'read_only_admin', 'full_admin']],
-  ['shots-demo-proposal-challenge-v1', 'a weekly challenge scored on sending a proposal, with its page',
+  ['shots-demo-proposal-challenge-v1', 'a weekly proposal challenge with its page (opens on the shots address while paused)',
     ['member', 'read_only_admin', 'full_admin']],
   ['shots-demo-member-remix-v1', 'a remix of yours that offers Suggest this back', ['member']],
   ['shots-demo-member-request-awaiting-approval-v1', 'a request whose change (yours) waits for approval',
