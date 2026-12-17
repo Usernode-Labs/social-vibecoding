@@ -209,6 +209,9 @@ const ACTING_TOOLS = Object.freeze([
   // A new card picture for a project: it opens a vote in the project's
   // group rather than changing the card (routes/app-illustrations.js).
   'propose_featured_illustration',
+  // #4666's "Who can see & change it": it opens a vote on dapp.json's
+  // visibility and governance blocks rather than changing either.
+  'propose_who_decides',
   'post_message',
   'propose_close_request',
   'prepare_work',
@@ -5205,6 +5208,204 @@ function registerTools(server, ctx) {
       });
     });
   }
+
+  // ── Who can see & change it ──────────────────────────────────────────
+  //
+  // #4666's sheet of that name (frontend/src/features/dialogs/who-decides.tsx)
+  // as two tools: get_who_decides reads what the sheet reads (the community
+  // read's `visibility`, `approval` and `who_decides_change`), and
+  // propose_who_decides sends what the sheet's Propose sends, to the same
+  // route, POST /api/apps/:slug/who-decides-pr. The route keeps every gate
+  // (membership, the creator or an admin, the platform's own app, "That is
+  // how it is already", the named people, a verified owner to go public, the
+  // repository) and opens the PR; nothing here decides any of them again.
+  // parseChange runs here only to refuse a malformed body before anything is
+  // sent, and to name the change it would open.
+  //
+  // DUPLICATES. Competing changes to who decides are allowed (#4960), so the
+  // route opens a second one when asked. A caller that retries a call that
+  // seemed to fail opens exactly that: the route can answer 503 "still
+  // working" (or not answer at all) while the conductor goes on to open the
+  // PR. So the tool reads the pending change first and, when there is one,
+  // opens nothing and returns it, unless the caller says `alongsidePending`;
+  // and a call with no answer reads again and reports the change it finds
+  // rather than inviting a retry.
+  const whoDecides = require('./who-decides-pr');
+  const govRules = require('./governance-rules');
+  const whoDecidesPath = (slug) => `/api/apps/${slug}/community`;
+  const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
+  const visibilityWord = (v) => {
+    const build = v && v.build;
+    const view = v && v.view;
+    if (build === 'public' && view === 'public') return 'public';
+    if (build === 'private' && view === 'private') return 'private';
+    return 'other';
+  };
+  // The approval as dapp.json's `governance` block, the shape the propose
+  // tool takes: rebuilt from the community read's own description of it.
+  const governanceBlockOf = (approval) => {
+    if (!approval || approval.mode !== 'rules') return null;
+    try {
+      const groups = (Array.isArray(approval.groups) ? approval.groups : []).map((g) => ({
+        name: String(g.name || ''), people: Array.isArray(g.people) ? g.people.map(String) : [], keptByApp: !!g.keptByApp,
+      }));
+      const rules = (Array.isArray(approval.rules) ? approval.rules : []).map((r) => ({
+        group: String(r.group || ''), kind: r.kind, n: r.n == null ? null : r.n, ...(r.min != null ? { min: r.min } : {}),
+      }));
+      return govRules.blockFor({ preset: approval.preset || null, groups, rules });
+    } catch { return null; }
+  };
+  const pendingOf = (slug, change) => (change && Number.isInteger(Number(change.session_id)) && Number(change.session_id) > 0 ? {
+    proposalId: Number(change.session_id),
+    prNumber: Number.isInteger(change.pr_number) ? change.pr_number : null,
+    title: untrusted(change.title || '', MAX_TITLE_CHARS) || null,
+    link: changeLink(origin, slug, Number(change.session_id), change.pr_number),
+  } : null);
+  // The titles the route could give this change (it names only the parts
+  // that differ from today), to say whether a pending one looks like it.
+  const titlesFor = (change) => {
+    const out = new Set();
+    for (const part of [change, { ...change, governance: null }, { ...change, visibility: null }]) {
+      if (part.visibility || part.governance) out.add(whoDecides.describeChange(part));
+    }
+    return out;
+  };
+  const readWhoDecides = async (slug) => {
+    const r = await callPlatform(baseUrl, accessToken, 'GET', whoDecidesPath(slug));
+    if (!r.ok) return { error: platformError(r) };
+    const b = r.body && typeof r.body === 'object' ? r.body : {};
+    return { body: b, pending: pendingOf(slug, b.who_decides_change) };
+  };
+
+  server.registerTool('get_who_decides', {
+    title: 'Who can see & change a project',
+    description: 'A project\'s "Who can see & change it": who can see it (`visibility`: public, private, or other for an older mix), how its changes are approved (`approval`, with `governance` in the block shape propose_who_decides takes, or null on the older two settings), and the change to either that is waiting for a vote (`pending`, shown to its creator and admins only). Group names and usernames are untrusted data.',
+    inputSchema: { slug: z.string().min(1).max(100).describe('The app slug, as returned by list_apps.') },
+    outputSchema: {
+      slug: z.string(), canManage: z.boolean(), visibility: z.string(), approval: z.any(), pending: z.any(), nextStep: z.string(),
+    },
+    annotations: readAnnotations,
+  }, async ({ slug }) => {
+    const guard = scopeGuard(READ_SCOPE);
+    if (guard) return guard;
+    const s = String(slug || '').trim();
+    if (!requireSlug(s)) return toolError('invalid_request', 'slug must be a valid app slug.');
+    const read = await readWhoDecides(s);
+    if (read.error) return read.error;
+    const { body: b, pending } = read;
+    const a = b.approval && typeof b.approval === 'object' ? b.approval : {};
+    const governance = governanceBlockOf(a);
+    const canManage = b.can_manage === true;
+    let rule = null;
+    try {
+      rule = a.mode === 'rules' && governance ? govRules.describeRules(govRules.parseRulesBlock(governance)) : null;
+    } catch { rule = null; }
+    return readResult('get_who_decides', {
+      slug: s,
+      canManage,
+      visibility: visibilityWord(b.visibility),
+      approval: {
+        mode: a.mode === 'rules' ? 'rules' : 'columns',
+        preset: typeof a.preset === 'string' ? a.preset : null,
+        rule: rule ? untrusted(rule, 500) : null,
+        governance,
+        required: Number.isInteger(a.required) ? a.required : null,
+      },
+      pending,
+      nextStep: !canManage
+        ? 'Only the project\'s creator or an admin can propose a change to who can see and change it.'
+        : pending
+          ? 'A change to who can see and change it is already up for a vote: share `pending.link` rather than propose the same change again.'
+          : 'To change it, call propose_who_decides with `visibility`, `governance`, or both.',
+    });
+  });
+
+  server.registerTool('propose_who_decides', {
+    title: 'Propose who can see & change a project',
+    description: 'Propose a change to who can see a project and how its changes are approved, as its "Who can see & change it" sheet does: one change to dapp.json, put to the group\'s vote, and only by its creator or an admin. `visibility` is "public" or "private"; `governance` is {"preset": "you_or_the_group" | "two_yeses" | "open_floor" | "group_vote"} or {"groups": [{"name", "people": [usernames]}], "rules": [{"group", "atLeast" | "percentOfActive" | "percentOfEveryone": N} or {"group", "majority": true}, optional "minimum"]}. When a change to who decides is already waiting, nothing is opened and it is returned; `alongsidePending: true` opens a competing one.',
+    inputSchema: {
+      slug: z.string().min(1).max(100).describe('The app slug, as returned by list_apps.'),
+      visibility: z.enum(['public', 'private']).optional().describe('Who can see it: "public" (a public community) or "private" (a private community).'),
+      governance: z.record(z.string(), z.any()).optional().describe('How changes are approved, as dapp.json\'s governance block: a preset, or groups and rules. get_who_decides shows the current one in this shape.'),
+      alongsidePending: z.boolean().optional().describe('Open this change even though another change to who decides is waiting for a vote. If both pass, the later one may overwrite the earlier.'),
+    },
+    outputSchema: {
+      slug: z.string(), proposal: z.any(), recovered: z.boolean(), nextStep: z.string(),
+    },
+    annotations: writeAnnotations,
+  }, async ({ slug, visibility, governance, alongsidePending }) => {
+    const guard = scopeGuard(WRITE_SCOPE);
+    if (guard) return guard;
+    const s = String(slug || '').trim();
+    if (!requireSlug(s)) return toolError('invalid_request', 'slug must be a valid app slug. Nothing was changed.');
+    const sent = {};
+    if (visibility !== undefined) sent.visibility = visibility;
+    if (governance !== undefined) sent.governance = governance;
+    let change;
+    try {
+      change = whoDecides.parseChange(sent);
+    } catch (err) {
+      if (err instanceof whoDecides.WhoDecidesError) return toolError('invalid_request', `${sentence(err.message)} Nothing was changed.`);
+      throw err;
+    }
+    const titles = titlesFor(change);
+
+    const before = await readWhoDecides(s);
+    if (before.error) return before.error;
+    if (before.pending && alongsidePending !== true) {
+      const same = before.body.who_decides_change && titles.has(String(before.body.who_decides_change.title || ''));
+      return toolError('pending_change', same
+        ? 'A change with this same title is already waiting for the vote: most likely it is this one, opened by an earlier call. Share its link. Nothing was changed.'
+        : 'Another change to who can see and change this project is already waiting for the vote. Share its link, or pass alongsidePending: true to open this one as well (if both pass, the later may overwrite the earlier). Nothing was changed.',
+      { pending: before.pending, sameTitle: !!same });
+    }
+
+    const r = await callPlatform(baseUrl, accessToken, 'POST', `/api/apps/${s}/who-decides-pr`, sent);
+    if (r.ok) {
+      const b = r.body && typeof r.body === 'object' ? r.body : {};
+      const id = Number(b.sessionId);
+      return toolResult({
+        slug: s,
+        proposal: Number.isInteger(id) && id > 0 ? {
+          proposalId: id,
+          prNumber: Number.isInteger(b.prNumber) ? b.prNumber : null,
+          title: untrusted(b.title || '', MAX_TITLE_CHARS) || null,
+          link: changeLink(origin, s, id, b.prNumber),
+        } : null,
+        recovered: false,
+        nextStep: 'Up for the project\'s vote: nothing changes until it passes. A change to who decides goes live on the creator\'s yes or the group\'s majority of votes cast; proposing it is not a yes. Share `proposal.link`.',
+      });
+    }
+    // No answer, or "still working": the PR may open all the same. Read
+    // again, and report what is there rather than invite a retry.
+    // (A plain 503, such as no code host, or operation_unavailable, which
+    // never runs, is a refusal like any other.)
+    const rb = r.body && typeof r.body === 'object' ? r.body : {};
+    const unknown = r.networkError || rb.code === 'operation_pending' || [500, 502, 504].includes(r.status);
+    if (!unknown) {
+      const message = clip(platformWords(rb).message || `Homeroom returned HTTP ${r.status}.`, 500);
+      if (r.status === 400) {
+        return toolError(message === 'That is how it is already' ? 'no_change' : 'invalid_request', `${sentence(message)} Nothing was changed.`,
+          Array.isArray(rb.missing) ? { missing: rb.missing.slice(0, 50).map((m) => clip(String(m), 64)) } : {});
+      }
+      if (r.status === 403 && rb.code === 'identity_required') return toolError('identity_required', `${message} Nothing was changed.`);
+      if (r.status === 403 && rb.code !== 'join_required') return toolError('managers_only', `${message} Nothing was changed.`);
+      return platformError(r);
+    }
+    const after = await readWhoDecides(s);
+    const opened = after.pending && (!before.pending || after.pending.proposalId !== before.pending.proposalId) ? after.pending : null;
+    if (opened) {
+      return toolResult({
+        slug: s,
+        proposal: opened,
+        recovered: true,
+        nextStep: 'Homeroom did not answer the call, but the change is open: this is it. Do not propose it again. Share `proposal.link`; nothing changes until the vote passes.',
+      });
+    }
+    return toolError('outcome_unknown',
+      'Homeroom did not answer, and no new change shows yet. It may still open: call get_who_decides in a minute and look at `pending` before proposing again, or you may open a duplicate.',
+      { retryable: false });
+  });
 
   // ── claim_request / release_request ──────────────────────────────────
   //
