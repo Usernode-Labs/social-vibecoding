@@ -77,7 +77,7 @@ import { GuestDiscussion } from './guest-discussion';
 import { HeartsPlays, useHeart } from '../popularity/hearts-plays';
 import { readHeart, type HeartState } from '../popularity/popularity';
 import { crewFaces } from '../communities/card';
-import { BannerMore, BannerPeople, CARD_MAIN_BTN, CARD_ROUND_BTN, CARD_SECOND_BTN, PEOPLE_CARD, ProjectCard } from './project-card';
+import { BACK_CHIP, BannerMore, BannerPeople, CARD_MAIN_BTN, CARD_ROUND_BTN, CARD_SECOND_BTN, PEOPLE_CARD, ProjectCard } from './project-card';
 import {
   type GuestApp, type GuestMerged, type GuestOverview, type GuestTopContributors, type GuestVote, MIN_ACTIVE,
   buildersOf, canTryHere, fetchOverview, howPoints, inHomeroomApp,
@@ -96,18 +96,13 @@ export type GuestIntent =
 /** The changes each list shows before its "N more" row opens the rest. */
 export const VOTES_SHOWN = 2;
 export const LIVE_SHOWN = 3;
+/** The page's way back; it lives beside the banner it sits over (./project-card.tsx). */
+export { BACK_CHIP };
 /** How many other projects the page's last row names. */
 export const MORE_APPS = 3;
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 
 const SECTION = 'mt-8 md:mt-9';
-/**
- * The page's way back, a white sticker chip (27 Nov 2026): the surface's
- * white on the ink outline with the hard edge under it, drawn at 36px and
- * 44px to a finger (`un-touch-target`). It was a 44px pill in the header's
- * periwinkle tint, the header's own ink on a page that is not the header.
- */
-export const BACK_CHIP = 'un-touch-target inline-flex h-9 items-center gap-1 self-start rounded-full bg-[var(--one-surface)] ps-2.5 pe-3.5 text-[14px] font-semibold text-[color:var(--one-ink)] shadow-[inset_0_0_0_1px_var(--one-edge-line),1.5px_1.5px_0_0_var(--one-edge-shade)]';
 const ROW_LINE = 'shadow-[inset_0_-1px_0_var(--app-sheet-line)]';
 /** A list's closing row ("10 more up for a vote"): the plane under the rows. */
 const MORE_ROW = 'flex min-h-[56px] w-full items-center gap-3 bg-zinc-50 px-3.5 py-2 text-start dark:bg-zinc-800/60';

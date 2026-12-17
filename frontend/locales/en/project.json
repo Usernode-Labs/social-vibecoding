@@ -475,6 +475,14 @@
     "text": "Nothing on the board yet. Press <0>⋯</0> on the hub to suggest an improvement; to make one yourself, use New chat here.",
     "description": "Note on a project's All items page when the project has no requests or proposals. <0>⋯</0> is the More button on the project's Hub, shown as its three-dot sign. \"Suggest an improvement\" is a row of that menu; \"New chat\" is the Workshop's button."
   },
+  "hub.homeChip.text": {
+    "text": "Home",
+    "description": "The chip above the banner at the top of a project's Hub on a computer, after a back chevron: returns to Home, where the viewer's communities are."
+  },
+  "hub.homeChip.label": {
+    "text": "Back to Home",
+    "description": "Accessible name and tooltip of the Home chip above a project's Hub banner on a computer: returns to Home, where the viewer's communities are."
+  },
   "hub.startHere.title": {
     "text": "Start working on this app",
     "description": "Heading of the prompt at the top of a project's Hub when nothing is open and nothing has ever been merged, for a person Homeroom bot does not build changes for on this project."

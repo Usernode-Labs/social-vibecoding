@@ -85,6 +85,7 @@ import { firstUnseenIndex, markNeedsSeen, needsRowKey, unseenNeeds, useNeedsSeen
 import {
   CommunityCard, HubCardClose, canLeave, communityPending, leaveCommunity, useCommunity,
 } from './community-card';
+import { HubHomeChip } from './hub-home-chip';
 import {
   FirstVersionCard, ForYouCard, FromVersionsCard, HubSkeleton, PopularityCard, RecentlyLive, TopicsCard, UpdateCard, CharterCard, hubAlone, owesVote,
 } from './hub-cards';
@@ -2577,6 +2578,9 @@ export function DevWorkshop(): ReactNode {
           which is what keeps `#dev-plus-btn` / `#dev-plus-menu` unique for
           `_wirePlusMenu`; it wires itself on mount, so arriving after the
           hero's read is no problem. */}
+      {/* From 768px, "‹ Home" over the banner: a computer's way back to
+          Home, which a phone's header disc is (./hub-home-chip.tsx). */}
+      {slug && tab === 'status' ? <HubHomeChip /> : null}
       {slug ? (
         <CommunityCard
           slug={slug}
