@@ -1224,6 +1224,123 @@ test('closing the preview ends the wait: a late staging_ready or recheck opens n
   assert.equal(statusCalls().length, 1);
 });
 
+// ── #7889: Try it signs in to the change's project, not the page's ───────
+//
+// Try it on a request in All workshop threads (or a chat) runs with no
+// project on screen (AppView.appData is null), or with another one. The
+// ready answer names the change's project; the preview signs in with that
+// project instead of failing at "Could not sign in to the preview".
+
+const PUZZLE = 'puzzlechain-6cf8ff';
+const PUZZLE_MINT = `/api/iframe-token?app=${PUZZLE}&preview=1`;
+
+const puzzleReady = (over = {}) => ({
+  status: 'ready', verified: true, url: 'https://puzzle--s572.example',
+  appSlug: PUZZLE, appName: 'Game Corner', selfHosted: false, ...over,
+});
+
+test('#7889 with no project on the page, a ready answer naming the project opens the preview signed in', async () => {
+  const asked = [];
+  const { AppView, dom } = authHarness(async (url) => {
+    asked.push(url);
+    if (url.includes('/iframe-token')) return tokenResponse('puzzle-token');
+    if (url.includes('/promoted')) return { ok: true, json: async () => ({ promoted: [] }) };
+    return { ok: true, json: async () => puzzleReady() };
+  });
+  AppView.appData = null;
+  await AppView.ensureStaging(572, null, null, {});
+
+  assert.ok(asked.includes(PUZZLE_MINT), 'mints a preview identity for the answer\'s project');
+  assert.equal(asked.some((url) => url.includes('/iframe-token') && url !== PUZZLE_MINT), false,
+    'no mint for any other project');
+  assert.equal(dom.els['staging-iframe'].src,
+    'https://puzzle--s572.example/?token=puzzle-token&un-theme=light');
+  assert.equal(dom.els['staging-retry-btn'].classList._hidden, true, 'signed in: no retry button');
+  assert.equal(AppView._stagingPreview.slug, PUZZLE, 'the preview names the change\'s project');
+  assert.equal(AppView._stagingPreview.name, 'Game Corner');
+});
+
+test('#7889 when the page holds another project, the preview signs in to the answer\'s project', async () => {
+  const asked = [];
+  const { AppView, dom } = authHarness(async (url) => {
+    asked.push(url);
+    if (url.includes('/iframe-token')) {
+      return url.includes(PUZZLE) ? tokenResponse('puzzle-token') : tokenResponse('other-token');
+    }
+    if (url.includes('/promoted')) return { ok: true, json: async () => ({ promoted: [] }) };
+    return { ok: true, json: async () => puzzleReady() };
+  });
+  AppView.appData = { slug: 'other-project', name: 'Other', self_hosted: false };
+  await AppView.ensureStaging(572, null, null, {});
+
+  assert.ok(asked.includes(PUZZLE_MINT), 'mints for the answer\'s project');
+  assert.equal(dom.els['staging-iframe'].src,
+    'https://puzzle--s572.example/?token=puzzle-token&un-theme=light',
+    'the frame carries the answer\'s project token, never the one on screen');
+  assert.equal(AppView._previewTokenFresh.slug, PUZZLE, 'the preview identity is the answer\'s project');
+  assert.equal(AppView._stagingPreview.slug, PUZZLE, 'the preview names the change\'s project');
+});
+
+test('#7889 a failed mint for the answer\'s project keeps Retry sign-in, and Retry uses that project', async () => {
+  let mints = 0;
+  const asked = [];
+  const { AppView, dom } = authHarness(async (url) => {
+    asked.push(url);
+    if (url.includes('/iframe-token')) {
+      mints += 1;
+      return mints === 1 ? { ok: false } : tokenResponse('retry-token');
+    }
+    if (url.includes('/promoted')) return { ok: true, json: async () => ({ promoted: [] }) };
+    return { ok: true, json: async () => puzzleReady() };
+  });
+  AppView.appData = null;
+  await AppView.ensureStaging(572, null, null, {});
+
+  assert.equal(dom.els['staging-iframe'].src, '', 'no tokenless navigation');
+  assert.equal(dom.els['staging-loader-title'].textContent, message('changes:frame.loader.signInFailed'));
+  assert.equal(dom.els['staging-retry-btn'].classList._hidden, false, 'Retry sign-in is offered');
+  assert.equal(dom.els['staging-retry-btn'].textContent, 'Retry sign-in');
+
+  await AppView._staging()._handlers.onRetry();
+  assert.equal(mints, 2, 'Retry asks for a new token');
+  assert.deepEqual(asked.filter((url) => url.includes('/iframe-token')), [PUZZLE_MINT, PUZZLE_MINT],
+    'both mints are for the answer\'s project');
+  assert.equal(dom.els['staging-iframe'].src,
+    'https://puzzle--s572.example/?token=retry-token&un-theme=light');
+  assert.equal(dom.els['staging-retry-btn'].classList._hidden, true);
+});
+
+test('#7889 selfHosted in the answer opens the self-app path when the page holds no project', async () => {
+  const { AppView, dom } = authHarness(async (url) => {
+    if (url.includes('/iframe-token')) return tokenResponse('self-token');
+    if (url.includes('/promoted')) return { ok: true, json: async () => ({ promoted: [] }) };
+    return { ok: true, json: async () => puzzleReady({
+      appSlug: 'usernode-2d5619', appName: 'Homeroom', selfHosted: true,
+    }) };
+  });
+  AppView.appData = null;
+  await AppView.ensureStaging(572, null, null, {});
+
+  assert.equal(dom.els['staging-iframe'].src,
+    'https://puzzle--s572.example/?demo=1&token=self-token&un-theme=light');
+  assert.equal(AppView._stagingPreview.self_hosted, true);
+});
+
+test('#7889 an answer without appSlug keeps using the project on screen', async () => {
+  const asked = [];
+  const { AppView, dom } = authHarness(async (url) => {
+    asked.push(url);
+    if (url.includes('/iframe-token')) return tokenResponse('test-token');
+    if (url.includes('/promoted')) return { ok: true, json: async () => ({ promoted: [] }) };
+    return readyResponse();
+  });
+  await AppView.ensureStaging(7, null, null, {});
+
+  assert.ok(asked.includes(PREVIEW_MINT), 'the open app\'s slug is still used');
+  assert.equal(dom.els['staging-iframe'].src,
+    'https://live.example/?demo=1&token=test-token&un-theme=light');
+});
+
 test('a Hub click rechecks the offered release without rebuilding or accepting a replacement', async () => {
   const hubPreview = { sessionId: 7, sha: 'a'.repeat(40), release: 3 };
   for (const replacement of [null, { sessionId: 8 }, { sha: 'b'.repeat(40) }, { release: 4 }, { verified: false }]) {

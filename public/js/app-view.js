@@ -29936,6 +29936,37 @@ const AppView = {
       if (typeof readyUrl === 'string' && readyUrl.startsWith('/') && !readyUrl.startsWith('//')) {
         try { readyUrl = new URL(readyUrl, location.origin).href; } catch { /* keep it as it came */ }
       }
+      // The project the change belongs to, from the server's answer. Try it
+      // can be pressed on a page that holds no project (All workshop threads,
+      // a chat) or a different one; sign in to the answer's project instead
+      // of the one on screen. A caller that named this same project keeps its
+      // record, and an answer with no appSlug keeps today's behaviour.
+      const answerSlug = typeof data.appSlug === 'string' && data.appSlug ? data.appSlug : null;
+      const named = opts && opts.app && opts.app.slug ? opts.app : null;
+      let previewApp = null;
+      if (named && (!answerSlug || named.slug === answerSlug)) {
+        previewApp = named;
+      } else if (answerSlug) {
+        previewApp = AppView.appData && AppView.appData.slug === answerSlug
+          ? AppView.appData
+          : {
+            slug: answerSlug,
+            name: typeof data.appName === 'string' && data.appName ? data.appName : null,
+            self_hosted: data.selfHosted === true,
+          };
+      }
+      // Keep the preview's own record (the Vote button, comment files) on the
+      // same project the frame opens.
+      if (previewApp && previewApp.slug
+          && (!AppView._stagingPreview || AppView._stagingPreview.slug !== previewApp.slug)) {
+        const sameApp = !!(AppView.appData && AppView.appData.slug === previewApp.slug);
+        AppView._stagingPreview = {
+          sessionId,
+          slug: previewApp.slug,
+          name: previewApp.name || (sameApp ? AppView.appData.name : null) || null,
+          self_hosted: sameApp ? !!AppView.appData.self_hosted : !!previewApp.self_hosted,
+        };
+      }
       return AppView.swapToStaging(readyUrl, testing, {
         verified: !!data.verified,
         ...(data.observation ? { observation: data.observation } : {}),
@@ -29949,7 +29980,7 @@ const AppView = {
         // The page the change is about (services/preview-start.js);
         // swapToStaging opens the preview there instead of the first screen.
         ...(typeof data.startPath === 'string' ? { startPath: data.startPath } : {}),
-        ...(opts && opts.app ? { app: opts.app } : {}),
+        ...(previewApp && previewApp.slug ? { app: previewApp } : {}),
       });
     }
     // A live draft's preview that is still starting: the server answers
