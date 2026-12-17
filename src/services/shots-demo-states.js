@@ -1849,7 +1849,7 @@ const STATES = [
       );
       return {
         shows: [{
-          state: 'A project of yours (Just you) with a GitHub repository: on its page, ⋯ then App settings shows Access with the levels you can pick, Propose access change and the hint under it (these copies have no GitHub, so do not press Propose access change).',
+          state: 'A project of yours (Just you) with a GitHub repository: on its page, ⋯ then Settings shows Access and approvals with the levels you can pick, Propose access change and the hint under it (these copies have no GitHub, so do not press Propose access change).',
           path: `/#app/${ACCESS_APP_SLUG}/dev`,
         }],
       };

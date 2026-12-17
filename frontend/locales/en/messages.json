@@ -4283,6 +4283,10 @@
     "text": "Edit a live preview",
     "description": "A small start under the message box of the new chat beside a project's Workshop list, with a play icon, shown only where the project can be changed live: opens a live draft of the app to edit, with Homeroom bot in a new chat about it."
   },
+  "newThread.workshop.starts.importPr": {
+    "text": "Import a PR",
+    "description": "A button under the message box of a new chat in a project's Workshop, beside the other ways to start, shown to people who may build the project: opens the dialog that brings in a feature already built as a GitHub pull request (PR), so it becomes a proposal here. No chat is started."
+  },
   "newThread.workshop.starts.ask": {
     "text": "Ask a question",
     "description": "A small start under the message box of the new chat beside a project's Workshop list, with a speech bubble icon: writes \"I have a question about\" into the box for the person to finish."

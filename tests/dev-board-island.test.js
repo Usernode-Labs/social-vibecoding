@@ -309,7 +309,7 @@ test('the other legacy-owned leaves render empty or constant, never live', () =>
   // and #2786 removed the banner altogether (see its test below).
   assert.ok(!FRAME.includes('dev-locked-notice'));
   // #dc-secrets-state — refreshDevChatSecretsState writes its textContent.
-  assert.match(FRAME, /id="dc-secrets-state"[\s\S]{0,140}?><\/span>/,
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/dev-board/workshop/hub-settings.tsx'), 'utf8'), /id="dc-secrets-state"[\s\S]{0,140}?><\/span>/,
     'the secrets-state slot is an empty leaf');
   // #dev-chat-body — the host renderGroupChatTab fills.
   assert.match(CHAT_FRAME, /<div id="dev-chat-body" className="flex-1 min-h-0"><\/div>/,
@@ -436,13 +436,13 @@ test('the wiring the module still owns is untouched', () => {
   assert.match(APP_VIEW, /menu\.classList\.toggle\('hidden'\)/, 'desktop dropdown still toggles hidden');
   assert.match(APP_VIEW, /menu\.querySelectorAll\('button\[data-plus\], \[data-plus-group\]'\)/,
     'the touch action sheet still collects the rows in DOM order');
-  // #4045: the settings group is ONE row now ("Settings & rules"), a real
-  // action carrying both data-plus and the group's data-plus-group, and its
-  // rows sit in a panel the touch sheet leaves out and opens as its own.
-  assert.match(FRAME, /data-plus="settings"\s+group="settings"/, 'the settings row carries the group marker');
+  // "Pin to…" is ONE row, a real action carrying both data-plus and the
+  // group's data-plus-group, and its rows sit in a panel the touch sheet
+  // leaves out and opens as its own.
+  assert.match(FRAME, /data-plus="pin-to"\s+group="pins"/, 'the Pin to… row carries the group marker');
   assert.match(FRAME, /data-plus-group=\{group\}/, 'which PlusRow writes as data-plus-group');
-  assert.match(APP_VIEW, /\.filter\(\(node\) => !\(settingsPanel && settingsPanel\.contains\(node\)\)\)/,
-    'the first sheet leaves the panel\'s rows to the settings sheet');
+  assert.match(APP_VIEW, /\.filter\(\(node\) => !\(pinsPanel && pinsPanel\.contains\(node\)\)\)/,
+    'the first sheet leaves the panel\'s rows to a sheet of their own');
   // The delegated card-open handler is still bound on the stable #dev-body.
   assert.match(APP_VIEW, /const bodyEl = document\.getElementById\('dev-body'\);/,
     'the delegated handler still binds on #dev-body');

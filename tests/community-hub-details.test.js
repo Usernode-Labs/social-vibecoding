@@ -298,7 +298,7 @@ test('#3276: the hero\'s rows wrap instead of running past a phone\'s edge', () 
   // into the hole beside it, and the ⋯'s menu opens leftward into the column.
   assert.match(CSS, /@media \(min-width: 768px\) \{\s*\.dev-ws-hero-summary \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\) auto; grid-auto-flow: row dense;/);
   assert.match(CSS, /\.dev-ws-hero-summary > \* \{ grid-column: 1 \/ -1; \}\s*\.dev-ws-hero-summary > \.dev-ws-hero-id \{ grid-column: 1; \}\s*\.dev-ws-hero-summary > \.dev-ws-hero-row \{ grid-column: 2; align-self: center; \}\s*\.dev-ws-hero-summary #dev-plus-menu \{ inset-inline-start: auto; inset-inline-end: 0; \}/);
-  assert.ok(CSS.indexOf('.dev-ws-hero-summary #dev-plus-menu') > CSS.indexOf('.dev-ws-hero #dev-plus-menu { inset-inline-start: 0; inset-inline-end: auto; }'),
+  assert.ok(CSS.indexOf('.dev-ws-hero-summary #dev-plus-menu') > CSS.indexOf('.dev-ws-hero #dev-plus-menu { inset-inline-start: auto; inset-inline-end: 0; }'),
     'after the phone\'s rule, so it wins on a wide window');
   // Who is around keeps its names to one line, cut short on a narrow phone.
   assert.match(rule('.dev-ws-hero-active'), /display: flex; align-items: center; gap: 12px; min-width: 0;/);
@@ -536,9 +536,10 @@ test('Make it public is the hero\'s on a just-you project; who can see a project
   assert.doesNotMatch(CARD_SRC, /export (async )?function (confirmMakePrivate|confirmMakePublic|canMakePrivate|canMakePublic)\(/);
   const menu = read('frontend/src/features/dev-board/actions-row.tsx');
   assert.doesNotMatch(menu, /data-plus="make-(public|private)"/);
-  assert.match(menu, /\{onWhoDecides \? \(\s*<PlusRow\s+data-plus="who-decides"[\s\S]{0,140}title=\{t\('project:menu\.whoDecides\.title'\)\}\s+sub=\{t\('project:menu\.whoDecides\.sub'\)\}[\s\S]{0,300}onClick=\{\(\) => \{ callAppView\('_closePlusMenu'\); onWhoDecides\(\); \}\}/);
-  assert.equal(message('project:menu.whoDecides.title'), 'Who can see & change it');
-  assert.ok(menu.indexOf('data-plus="who-decides"') > menu.indexOf('id="dev-plus-settings"'), 'in the Settings & rules panel');
+  assert.doesNotMatch(menu, /who-decides/, 'and that row is the Settings\' card now (16 Dec 2026)');
+  const settings = read('frontend/src/features/dev-board/workshop/hub-settings.tsx');
+  assert.match(settings, /data\.can_manage \? <AccessCard/);
+  assert.equal(message('project:settings.access.title'), 'Access and approvals');
 
   // LEAVE (#4045): the Joined pill's way out, as a row of the ⋯, for a
   // member who did not start it.
@@ -546,11 +547,11 @@ test('Make it public is the hero\'s on a just-you project; who can see a project
   assert.equal(canLeave({ is_member: true, is_creator: true }), false);
   assert.equal(canLeave({ is_member: false, is_creator: false }), false);
   assert.equal(canLeave(null), false);
-  assert.match(menu, /\{onLeave \? \(\s*<PlusRow\s+data-plus="leave"[\s\S]{0,140}title=\{appName \? t\('project:menu\.leave\.named', \{ project: appName \}\) : t\('project:menu\.leave\.plain'\)\}[\s\S]{0,200}onClick=\{\(\) => \{ callAppView\('_closePlusMenu'\); onLeave\(\); \}\}/);
-  assert.ok(menu.indexOf('data-plus="leave"') > menu.indexOf('data-plus="who-decides"'), 'Leave follows it');
+  assert.match(menu, /\{onLeave \? \(\s*<PlusRow\s+data-plus="leave"[\s\S]{0,140}title=\{appName \? t\('project:menu\.leave\.named', \{ project: appName \}\) : t\('project:menu\.leave\.plain'\)\}[\s\S]{0,300}onClick=\{act\(onLeave\)\}/);
+  assert.ok(menu.indexOf('data-plus="leave"') > menu.indexOf('data-plus="settings"'), 'Leave is the last row');
 
   const lander = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.match(lander, /onWhoDecides=\{community\?\.can_manage\s*\? \(\) => \{ window\.UsernodeReact\?\.dialogs\?\.whoDecides\?\.open\(\{ slug \}\); \}\s*: null\}/);
+  assert.match(lander, /onSettings=\{\(\) => openTab\('settings'\)\}/);
   assert.match(lander, /onLeave=\{canLeave\(community\) \? \(\) => \{ void leaveCommunity\(slug\); \} : null\}/);
   // The row appears once the read answers, after the menu was wired, so it
   // closes the menu through the close the wiring publishes.
@@ -642,12 +643,12 @@ test('signed in but not in it: the hub leads with the banner, Join, Open app and
     assert.match(empty, /<span class="wip-hub-meta-kind" data-audience="open"><svg[^>]*>[\s\S]*?<\/svg><span class="dev-ws-hero-audience" data-ws-community-audience="">Public community<\/span><\/span><\/span><\/span><\/span><\/div>/);
     assert.doesNotMatch(empty, /0 members|data-ws-active-people/);
     // A member keeps the same banner: "You're a member" leads its words, Open
-    // <name> is the main button, and the ⋯ leads with Invite people, Share
-    // and Open editor.
+    // <name> is the main button, and the ⋯ leads with Invite people and
+    // Share.
     const member = renderToHtml(createElement(CommunityCard, { slug: 'garden-member', name: 'Garden', canOpenApp: true, menu }));
     assert.match(member, /^(?:<link rel="preload" as="image" href="\/app-illustrations\/abc"\/>)?<section data-app-banner="hub" data-ws-community="" data-audience="open" class="apb dev-ws-hero dev-ws-hero-summary"/);
     assert.match(member, /<div class="apb-words" data-app-banner-words=""><span class="apb-chip" data-ws-member-chip="">/);
-    assert.match(member, /<div class="dev-ws-hero-actions"><button type="button" data-ws-community-open-app="" class="apb-btn apb-btn-sun apb-btn-grow dev-ws-open-app"><span class="truncate">Open Garden<\/span><\/button><span class="dev-ws-plus" data-acts="invite,share,editor"><\/span><\/div>/);
+    assert.match(member, /<div class="dev-ws-hero-actions"><button type="button" data-ws-community-open-app="" class="apb-btn apb-btn-sun apb-btn-grow dev-ws-open-app"><span class="truncate">Open Garden<\/span><\/button><span class="dev-ws-plus" data-acts="invite,share"><\/span><\/div>/);
     assert.equal(message('project:communityCard.openNamed', { project: 'Garden' }), 'Open Garden');
     assert.doesNotMatch(member, /data-ws-community-join|data-ws-community-invite=/, 'no Join, and Invite is the ⋯\'s');
   } finally {

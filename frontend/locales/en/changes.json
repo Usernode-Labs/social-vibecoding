@@ -451,10 +451,6 @@
     "text": "Goes live without a vote",
     "description": "Status of a proposal that is a project's first version: it is not put to a vote, and goes live once its automated checks pass."
   },
-  "board.plusMenu.settingsTitle": {
-    "text": "Settings & rules",
-    "description": "Title of the sheet, on a phone, listing a project's settings and rules, opened from the board's + menu."
-  },
   "board.filterChip.search": {
     "text": "Search: {{query}}",
     "description": "Chip above the Workshop board showing that the cards are filtered by a search. {{query}} is what the person typed. Pressing the chip removes the filter."

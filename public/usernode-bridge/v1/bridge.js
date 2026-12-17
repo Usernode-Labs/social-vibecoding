@@ -7958,7 +7958,8 @@
         reconnect = setTimeout(function () { reconnect = null; openStream(); }, ms);
       }
       window.fetch(V1 + "/live", init).then(function (res) {
-        if (s.closed) return null;
+        // Without AbortController, stop may have run before a reader existed.
+        if (s.closed) return !ctrl && res.body ? res.body.cancel() : null;
         if (!res.ok || !res.body || typeof res.body.getReader !== "function") throw new Error("live " + res.status);
         failures = 0;
         // Opened: whatever changed while it was not, each list reads again,
@@ -7998,8 +7999,10 @@
       var s = stream;
       stream = null;
       s.closed = true;
-      try { if (s.ctrl) s.ctrl.abort(); } catch (_) { /* gone */ }
-      try { if (s.reader) s.reader.cancel(); } catch (_) { /* gone */ }
+      // Aborting fetch also errors its body. A second cancel on that reader
+      // would reject with the abort reason after the subscriber has left.
+      if (s.ctrl) s.ctrl.abort();
+      else if (s.reader) s.reader.cancel().catch(function () { /* already closed */ });
     }
 
     function table(name) {
@@ -9176,7 +9179,7 @@
         dpr: 1,
         clip: { x: window.scrollX, y: window.scrollY, width: w, height: h },
         backgroundColor: ground(),
-        exclude: ["#__un-platform-link"],
+        exclude: ["#__un-platform-link", "#__un-homeroom-foot"],
       }).then(function (result) {
         return result.toCanvas();
       }).then(function (canvas) {
@@ -9324,7 +9327,7 @@
         if (img.currentSrc || img.src) copy.setAttribute("src", img.currentSrc || img.src);
         copy.removeAttribute("srcset");
       });
-      var drop = clone.querySelectorAll("script, noscript, template, object, embed, base, link, meta[http-equiv], [hidden], #__un-platform-link");
+      var drop = clone.querySelectorAll("script, noscript, template, object, embed, base, link, meta[http-equiv], [hidden], #__un-platform-link, #__un-homeroom-foot");
       for (var d = 0; d < drop.length; d++) if (drop[d].parentNode) drop[d].parentNode.removeChild(drop[d]);
       var styled = clone.querySelectorAll("style");
       for (var k = 0; k < styled.length; k++) if (styled[k].parentNode) styled[k].parentNode.removeChild(styled[k]);
@@ -9389,6 +9392,14 @@
   // a custom domain can find the notice and report it. Inside the platform
   // the app menu carries the same Privacy and Report links.
   //
+  // The page also ENDS with a slim Homeroom footer (17 Dec 2026), after the
+  // app's own content, in the page's flow: the H, "Built and voted on by its
+  // community on Homeroom" and the same Privacy and Report links. The button
+  // is easy to miss; the footer says what the app is to whoever scrolls to
+  // the end. Same conditions, same closed shadow root, its own colours (an
+  // app's background is unknown), and room on both sides so the button
+  // never covers it, plus room under it for a bar the app pins to the bottom.
+  //
   // Shown ONLY when ALL of these hold:
   //   * top frame         : inside the platform an app renders in an
   //                         iframe and the shell draws its own chrome, so a
@@ -9439,9 +9450,13 @@
     var MARK_SRC = "/usernode-bridge/v1/homeroom-mark.png";
     var CONFIG_SRC = "/usernode-bridge/v1/platform.json";
     var HOST_ID = "__un-platform-link";
+    var FOOT_ID = "__un-homeroom-foot";
 
     var ABOUT_LINE = "A Homeroom app, built and voted on by its community.";
     var BUILT_ON = "Built on Homeroom";
+    // The page footer's line. "Homeroom" is its link, to the site.
+    var FOOT_LINE = "Built and voted on by its community on";
+    var FOOT_BRAND = "Homeroom";
     var PRIVACY = "Privacy";
     var REPORT = "Report";
     // Where the privacy notice lives on the site when platform.json does not
@@ -9772,6 +9787,109 @@
       return { host: host, root: root, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close, name: name, title: title, open: open, what: what, privacy: privacy, report: report };
     }
 
+    // The page footer. A faint band on the app's own ground, light or dark
+    // as the app's background is (read off the page, never the system
+    // setting: an app may be light on a dark phone). Its text stays clear of
+    // the 36px button: the room under it is the button's corner, plus the
+    // button's --un-lift over a bar the app pins to the bottom.
+    var FOOT_CSS = [
+      ":host{all:initial;display:block}",
+      "*{box-sizing:border-box}",
+      ".pf{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 10px;margin:0;padding:16px calc(16px + env(safe-area-inset-right,0px)) calc(60px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px)) calc(16px + env(safe-area-inset-left,0px));background:rgba(0,0,0,0.035);color:#52525b;border-top:1px solid rgba(0,0,0,0.08);font:13px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center}",
+      ".pf.dark{background:rgba(255,255,255,0.05);color:#a1a1aa;border-top-color:rgba(255,255,255,0.1)}",
+      ".line{display:block;max-width:100%}",
+      ".line img{display:inline-block;width:20px;height:20px;margin:0 6px 0 0;border-radius:5px;vertical-align:-5px}",
+      ".pf a{color:inherit;text-decoration:none}",
+      ".pf a.brand{color:#18181b;font-weight:650}",
+      ".pf.dark a.brand{color:#f4f4f5}",
+      ".pf a:hover,.pf a:focus-visible{text-decoration:underline;outline:none}",
+      ".pf a:focus-visible{outline:2px solid #7C3AED;outline-offset:2px;border-radius:4px}",
+      ".links{display:inline-flex;align-items:center;gap:0 6px}",
+      ".links a{display:inline-flex;align-items:center;min-height:32px}",
+    ].join("\n");
+
+    // Is the app's ground dark? Its body's background, else the root's;
+    // none at all is the browser's white.
+    function groundIsDark() {
+      if (typeof window.getComputedStyle !== "function") return false;
+      var nodes = [document.body, document.documentElement];
+      for (var i = 0; i < nodes.length; i += 1) {
+        if (!nodes[i]) continue;
+        var bg;
+        try { bg = String(window.getComputedStyle(nodes[i]).backgroundColor || ""); } catch (_) { continue; }
+        var m = bg.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?/);
+        if (!m) continue;
+        var alpha = m[4] === undefined ? 1 : parseFloat(m[4]) / (m[4].slice(-1) === "%" ? 100 : 1);
+        if (!(alpha > 0.5)) continue;
+        var lum = 0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3];
+        return lum < 128;
+      }
+      return false;
+    }
+    function setGround(page) {
+      if (page) page.box.className = groundIsDark() ? "pf dark" : "pf";
+    }
+
+    function drawFoot(t) {
+      if (!document.body || document.getElementById(FOOT_ID)) return null;
+      var host = el("div");
+      host.id = FOOT_ID;
+      if (typeof host.attachShadow !== "function") return null;
+      var root;
+      try { root = host.attachShadow({ mode: "closed" }); } catch (_) { return null; }
+      var style = el("style");
+      style.textContent = FOOT_CSS;
+      root.appendChild(style);
+
+      var box = el("footer", "pf");
+      box.setAttribute("aria-label", BUILT_ON);
+      var icon = mark(20);
+      // A missing picture leaves the words, never a torn-image box.
+      icon.onerror = function () { if (icon.parentNode) icon.parentNode.removeChild(icon); };
+      var line = el("span", "line");
+      line.appendChild(icon);
+      line.appendChild(el("span", null, FOOT_LINE + " "));
+      var brand = el("a", "brand", FOOT_BRAND);
+      brand.href = t.siteHref;
+      brand.target = "_blank";
+      brand.rel = "noopener";
+      line.appendChild(brand);
+      box.appendChild(line);
+
+      var links = el("span", "links");
+      function link(text, href) {
+        if (!href) return null;
+        if (links.children && links.children.length) {
+          var dot = el("span", null, "·");
+          dot.setAttribute("aria-hidden", "true");
+          links.appendChild(dot);
+        }
+        var a = el("a", null, text);
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener";
+        links.appendChild(a);
+        return a;
+      }
+      var privacy = link(PRIVACY, t.privacyHref);
+      var report = link(REPORT, t.reportHref);
+      box.appendChild(links);
+      root.appendChild(box);
+
+      document.body.appendChild(host);
+      var page = { host: host, root: root, box: box, brand: brand, privacy: privacy, report: report };
+      setGround(page);
+      return page;
+    }
+
+    // The button, then the footer, both kept clear of the app's bars.
+    function drawAll(t) {
+      var ui = draw(t);
+      if (!ui) return;
+      ui.page = drawFoot(t);
+      keepClear(ui);
+    }
+
     // Keeps the button off what the app pins to the bottom-right corner: a
     // phone's tab bar, a floating action. Reads where the button would sit,
     // finds the app's fixed or sticky element there, and moves the button
@@ -9818,13 +9936,17 @@
       if (next === Math.round(lift)) return;
       ui.fab.style.setProperty("--un-lift", next + "px");
       ui.panel.style.setProperty("--un-lift", next + "px");
+      if (ui.page) ui.page.box.style.setProperty("--un-lift", next + "px");
     }
     // An app draws its bar after its data, and changes it as people move
     // around: looked at a few times after the first paint, then whenever
     // the page is tapped or its size changes. Never on a running clock.
     function keepClear(ui) {
       if (!ui || typeof window.addEventListener !== "function") return;
-      function look() { try { clearOfBars(ui); } catch (_) { /* it stays where it is */ } }
+      function look() {
+        try { clearOfBars(ui); } catch (_) { /* it stays where it is */ }
+        try { setGround(ui.page); } catch (_) { /* it keeps its colours */ }
+      }
       function soon() { setTimeout(look, 350); }
       look();
       [300, 1000, 2500, 5000].forEach(function (ms) { setTimeout(look, ms); });
@@ -9846,7 +9968,7 @@
         return res.json();
       }).then(function (config) {
         var t = slug ? targetsFrom(config, slug) : null;
-        if (t) { keepClear(draw(t)); return null; }
+        if (t) { drawAll(t); return null; }
         // Not <slug>.<apps domain>: a custom domain, if the platform says so.
         var host = customCandidateHost(config);
         if (!host) return null;
@@ -9857,7 +9979,7 @@
           return res.json();
         }).then(function (answer) {
           var ct = answer && typeof answer === "object" ? customTargetsFrom(config, answer.slug) : null;
-          if (ct) keepClear(draw(ct));
+          if (ct) drawAll(ct);
           return null;
         });
       }).catch(function () { /* no config, no button */ });

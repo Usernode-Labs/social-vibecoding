@@ -521,6 +521,70 @@ test('a preview exposes only the receipt matching the table service result', asy
   assert.equal(ordinary.headers['x-homeroom-write-proof'], undefined);
 });
 
+async function liveTable(fetch, controller) {
+  const { sdkSource } = await import('../src/framework2/dev-host/node-sdk.ts');
+  const window = { fetch };
+  require('node:vm').runInNewContext(sdkSource(), {
+    window, location: new URL('https://app.example/'), URL, URLSearchParams,
+    AbortController: controller, TextDecoder,
+    document: { querySelector: () => ({ getAttribute: () => '1' }) },
+    // Only exercise the stream, without scheduling the initial table reads.
+    setTimeout() {}, clearTimeout() {},
+  });
+  return window.homeroom.table('entries');
+}
+
+test('the last live subscriber closes the fetch once and a new route can subscribe', async () => {
+  const streams = [];
+  const table = await liveTable(async (path, { signal }) => {
+    assert.equal(path, '/_homeroom/v1/live');
+    // Like a browser fetch, abort errors the body. Cancelling its reader
+    // afterward would reject with the same abort reason.
+    const body = new ReadableStream({
+      start(controller) {
+        signal.addEventListener('abort', () => controller.error(signal.reason));
+      },
+    });
+    streams.push({ signal, body });
+    return new Response(body);
+  }, AbortController);
+  const first = table.live(() => {});
+  const second = table.live(() => {});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].body.locked, true);
+  first();
+  assert.equal(streams[0].signal.aborted, false);
+  second();
+  assert.equal(streams[0].signal.aborted, true);
+  const next = table.live(() => {});
+  assert.equal(streams.length, 2);
+  second();
+  assert.equal(streams[1].signal.aborted, false);
+  next();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(streams[1].signal.aborted, true);
+});
+
+test('without AbortController, stopping before or after headers cancels the live body', async () => {
+  let cancellations = 0;
+  const table = await liveTable(async () => new Response(new ReadableStream({
+    cancel() {
+      cancellations++;
+      return Promise.reject(new DOMException('Stream closed', 'AbortError'));
+    },
+  })), undefined);
+  const early = table.live(() => {});
+  early();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(cancellations, 1);
+  const later = table.live(() => {});
+  await new Promise(resolve => setImmediate(resolve));
+  later();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(cancellations, 2);
+});
+
 test('the preview SDK binds paint and final write outcomes to the served release', async () => {
   const source = require('node:fs').readFileSync(require.resolve('../public/usernode-bridge/v1/bridge.js'), 'utf8')
     .split('/* __USERNODE_HOMEROOM_SDK_BEGIN__ */')[1].split('/* __USERNODE_HOMEROOM_SDK_END__ */')[0];

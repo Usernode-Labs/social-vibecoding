@@ -1187,7 +1187,7 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '  changes. Asked how it decides, say that, and that inviting people makes it a group that votes; never',
     '  describe a group vote for it.',
     '- How a project\'s changes are approved (who says yes, how many yeses) and who can see it are set by its creator',
-    '  or admins on the project\'s page: ⋯, Settings & rules, Who can see & change it. What they pick goes to the group',
+    '  or admins on the project\'s page: ⋯, Settings, Access and approvals. What they pick goes to the group',
     '  as one change. A request to change them is not built: say where it is changed, and that its creator or admins',
     '  can do it.',
     '- To invite friends to a project, they open its page, tap ⋯ and choose Invite people (a project with no app to',

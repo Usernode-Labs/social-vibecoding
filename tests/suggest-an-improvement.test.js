@@ -76,8 +76,8 @@ test('every door to filing a request says Suggest an improvement', () => {
   const row = read('frontend/src/features/dev-board/actions-row.tsx');
   assert.match(row, /data-plus="issue"[\s\S]{0,200}title=\{t\('project:menu\.suggest\.title'\)\}/, 'the hub\'s ⋯ leads with it');
   assert.equal(message('project:menu.suggest.title'), 'Suggest an improvement');
-  assert.match(row, /: t\('project:menu\.button\.manage'\);/, 'and the ⋯ says so to a screen reader');
-  assert.equal(message('project:menu.button.manage'), 'Suggest an improvement, import a PR or manage this app');
+  assert.match(row, /: t\('project:menu\.button\.manage'\);/, 'and the ⋯ has a name of its own');
+  assert.equal(message('project:menu.button.manage'), 'Share, pin and settings');
   // (Me › Your requests ended on it too, until 5 Nov 2026: that screen is
   // the Homeroom bot tab's History now.)
   assert.match(read('frontend/src/features/home/tour/tour-steps.ts'),
@@ -86,7 +86,7 @@ test('every door to filing a request says Suggest an improvement', () => {
   // The hub's Your work says "No work in progress." on every project from
   // its first day (15 Oct 2026); the empty board's note names the ⋯'s row.
   assert.equal(message('project:boardEmpty.press.hub.plain.full'),
-    'Nothing on the board yet. Press <0>⋯</0> to suggest an improvement; to make one yourself, use Build it now there.');
+    'Nothing on the board yet. Press <0>⋯</0> to suggest an improvement; to make one yourself, use New chat in the Workshop.');
   assert.match(read('src/services/homeroom-bot-dm.js'),
     /tell me here or tap Suggest an improvement on its page\./, 'the bot\'s hello to somebody who joined');
 });

@@ -271,7 +271,10 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   (`features/popularity/`: how many times the app was played, one per
   person per day, and how many accounts gave it a heart, with the heart to
   give one), For you: votes owed, your work and the chat's last line, then
-  Recently live; no charts),
+  Recently live; no charts; the ⋯'s **Settings** opens on this same page,
+  `workshop/hub-settings.tsx`, `?ws=settings`: the banner stays and the
+  cards under it become General, People, Activity, Access and approvals,
+  Copies, Technical and Danger zone, with a ✕ or Back to the hub),
   **Needs you** and **Workshop**, a line, then **Channels** (**#general**)
   under its heading; a topic's channel is reached from the Hub's Topics card
   and its own address. Place keys are
@@ -331,7 +334,7 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   channel and a category at once: an entry of dapp.json's `topics`,
   reconciled into `app_category_registry` (origin `'topic'`) when a change
   merges, its channel a `'category'` thread; a new topic, a rename, a merge
-  or an archive is a proposal (Settings & rules › Topics). A project's
+  or an archive is a proposal (the hub's Settings › Topics). A project's
   channel lives on its page (what Homeroom may write there: `AGENTS.md`,
   "Communities own projects"). No screen draws the app notices since the
   Workshop's "Lately in this project" panel was removed, and
@@ -426,7 +429,8 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
 - **A project grows by two levers** (its audience is derived, never stored:
   `AGENTS.md`, "Communities own projects"): Invite makes Just you a Private
   community, and "Make it public" (the hero's, on a just-you project) or
-  "Who can see & change it" (the hero's ⋯, the rule line's Rules;
+  "Access and approvals" (the hub's Settings, `workshop/hub-settings.tsx`;
+  the rule line's Rules opens the same choices as
   `features/dialogs/who-decides.tsx`) opens the PR
   (`POST /api/apps/:slug/visibility-pr`, or `/who-decides-pr`, which also
   carries the approval rule), which applies once it merges.

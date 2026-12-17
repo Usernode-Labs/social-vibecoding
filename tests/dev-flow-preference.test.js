@@ -189,29 +189,17 @@ test('the "+" menu asks nothing about venue', () => {
     'and nothing re-opens a picker that no longer exists');
 });
 
-test('the ⋯ menu leads with its asks and names its settings group', () => {
+test('the ⋯ menu leads with its asks and ends in Settings', () => {
   const appView = read('public/js/app-view.js');
-  // #1084 chunk G converted the menu to JSX: the two headings are
-  // <PlusMenuHeading> elements in the toolbar row now (actions-row.tsx, split
-  // out of the board frame when the Workshop gained its own copy), not
-  // AppView._plusMenuHeading() calls. #1490 moved New change to Improve and
-  // left import alone in the first group; #1900 put filing an issue back
-  // beside it, under "Add to the board". The hub's ⋯ leads with that row as
-  // "Suggest an improvement", and the first group needs no heading: it is the
-  // menu's first, and "Settings & rules" says where the rest begins.
+  // One short list of one-line rows (16 Dec 2026), with no heading and no
+  // second menu: Settings is a row that opens them on the hub.
   const frame = read('frontend/src/features/dev-board/actions-row.tsx');
-  assert.doesNotMatch(frame, /label="Add to the board"/);
-  assert.ok(frame.indexOf('data-plus="issue"') < frame.indexOf('data-plus="import-pr"')
-    && frame.indexOf('data-plus="import-pr"') < frame.indexOf('data-plus="settings"'));
-  // #4045: one "Settings & rules" row now, which opens the settings on top.
-  assert.match(frame, /data-plus="settings"\s+group="settings"[\s\S]{0,120}title=\{t\('project:menu\.settings\.title'\)\}[\s\S]{0,240}dividerCls=\{PLUS_ROW_DIVIDER_CLS\}/);
-  assert.equal(require('./lib/platform-i18n').message('project:menu.settings.title'), 'Settings & rules');
-  // The menu has no heading any more (#4045): "Settings & rules" is a real
-  // row, a PlusRow, which a tap acts on, so it is a button carrying both
-  // data-plus and its group's marker.
+  assert.ok(frame.indexOf('data-plus="issue"') < frame.indexOf('data-plus="pin-to"')
+    && frame.indexOf('data-plus="pin-to"') < frame.indexOf('data-plus="settings"'));
+  assert.match(frame, /data-plus="settings"[\s\S]{0,120}title=\{t\('project:menu\.settings\.title'\)\}[\s\S]{0,240}dividerCls=\{PLUS_ROW_DIVIDER_CLS\}\s+onClick=\{openSettings\}/);
+  assert.equal(require('./lib/platform-i18n').message('project:menu.settings.title'), 'Settings');
   assert.doesNotMatch(frame, /function PlusMenuHeading\(/);
   assert.match(frame, /data-plus=\{action\}\s+data-plus-group=\{group\}/);
-  // The touch sheet renders them too, since it has no heading primitive.
   assert.match(appView, /button\[data-plus\], \[data-plus-group\]/,
-    'the action sheet walks headings and rows together, in DOM order');
+    'the action sheet walks the rows in DOM order');
 });

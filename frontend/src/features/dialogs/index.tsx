@@ -74,7 +74,7 @@ export function Dialogs() {
       <ReportDialog />
       {/* #4405: a project's custom domain. New markup, appended last. */}
       <AppDomainDialog />
-      {/* #4417: a project's topics, from Settings & rules. New markup, appended last. */}
+      {/* #4417: a project's topics, from its Settings. New markup, appended last. */}
       <TopicsDialog />
       {/* #4666: who can see a project and how its changes are approved. New markup, appended last. */}
       <WhoDecidesDialog />

@@ -1,5 +1,5 @@
 /**
- * #4417: TOPICS (#topics-modal), from Settings & rules.
+ * #4417: TOPICS (#topics-modal), from the project's Settings.
  *
  * A project's topics are the lasting conversations it is organised by: each
  * is a channel and a category at once, and they live in dapp.json's `topics`,

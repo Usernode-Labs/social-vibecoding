@@ -912,9 +912,14 @@
       "schemaSha256": "353a5a53d32e8a387e7f9b1acf550559e93fcd6c6a663a9a63d4416d90afba8e"
     },
     {
+      "id": "app-direct-visits",
+      "sha256": "dcff007afe53fc684cf69f6b98abcb0b91cac5f4be58488b270d5fe6b7db1e7a",
+      "schemaSha256": "b5eba33aede506974050398a8820b0946aa70e59848772d74e53051b6b42771b"
+    },
+    {
       "id": "onchain-account-secret-text",
       "sha256": "366a34ec860b63313657179e290a5f0184f30c3e6812f04db2a624c68e2b2382",
-      "schemaSha256": "22469d9321734bd978b4339635f2098e2d0a641a5def8fe03858312b9ea2d994"
+      "schemaSha256": "0bad4949f21f590bc7103778340b5501418823e80edfde27ae9d290a715f65c1"
     }
   ]
 }

@@ -1419,15 +1419,15 @@
       "expectText": "1 of 2 app slots used"
     },
     {
-      "name": "Import Feature from a PR entry present in the hub's ⋯ menu (#687)",
+      "name": "Re-pointed: the hub's ⋯ menu holds no code row; Import a PR is a start of the Workshop's New chat (#687)",
       "path": "/?demo=1&ws=status#app/usernode-2d5619/dev",
-      "expectSelector": ".dev-ws-hero #dev-plus-menu [data-plus=\"import-pr\"]"
+      "expectSelector": ".dev-ws-hero #dev-plus-menu:not(:has([data-plus=\"import-pr\"], [data-plus=\"new-change\"])) > [data-plus=\"issue\"]"
     },
     {
-      "name": "The hub's ⋯ menu holds the banner's own actions first where there are any (Invite people, Share, Open editor), then Suggest an improvement, then Build it now, then names its settings group (#1900, #852 review, B8; Round 2)",
+      "name": "Re-pointed: the hub's ⋯ menu is one short list: Suggest an improvement, then Pin to…, then Settings, one line each",
       "path": "/?demo=1&ws=status&shot=plus-menu#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-plus-menu > button[data-plus=\"issue\"] + button[data-plus=\"new-change\"] ~ [data-plus-group=\"settings\"]",
-      "expectText": "Suggest an improvement"
+      "expectSelector": "#dev-plus-menu > button[data-plus=\"issue\"] ~ button[data-plus=\"pin-to\"][aria-expanded=\"false\"] ~ button[data-plus=\"settings\"]",
+      "expectText": "Pin to…"
     },
     {
       "name": "Suggest an improvement is the menu's one button, in exactly one place (#1490, #2718, UI overhaul)",
@@ -1448,9 +1448,9 @@
       "expectText": "Suggest an improvement"
     },
     {
-      "name": "The hub's ⋯ menu offers Suggest an improvement directly and keeps New change in Improve (#1900)",
+      "name": "Re-pointed: the hub's ⋯ menu offers Suggest an improvement directly and holds no second menu (#1900)",
       "path": "/?demo=1&ws=status&shot=plus-menu#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-plus-menu:not(.hidden):not(:has([data-plus=\"proposal\"])) button[data-plus=\"issue\"] ~ [data-plus=\"import-pr\"]",
+      "expectSelector": "#dev-plus-menu:not(.hidden):not(:has([data-plus=\"proposal\"], [data-plus-group=\"settings\"])) button[data-plus=\"issue\"] ~ [data-plus=\"settings\"]",
       "expectText": "Suggest an improvement"
     },
     {
@@ -1552,7 +1552,7 @@
     {
       "name": "The hub's ⋯ menu still opens the anchored dropdown on desktop (#929)",
       "path": "/?ws=status&shot=plus-menu#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-plus-menu:not(.hidden) button[data-plus=\"rename\"]"
+      "expectSelector": "#dev-plus-menu:not(.hidden) button[data-plus=\"settings\"]"
     },
     {
       "name": "An old #waitlist link opens Continue on the landing, the one way to join (#5261)",
@@ -3108,14 +3108,14 @@
       "expectText": "Staging demo failed app"
     },
     {
-      "name": "The hub's ⋯ menu holds rename and secrets in its Settings & rules panel, not behind App settings (#645, #4045)",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-plus-menu [data-plus='rename']"
+      "name": "Re-pointed: rename and secrets are rows of the project's Settings, on its hub under the banner (#645)",
+      "path": "/?demo=1&ws=settings#app/usernode-2d5619/workshop",
+      "expectSelector": "#dev-workshop .dev-ws[data-ws-place=\"settings\"] .dev-ws-hero ~ [data-ws-hub-settings]:has([data-ws-setting=\"rename\"]) [data-ws-setting=\"secrets\"]"
     },
     {
-      "name": "The hub's ⋯ menu offers Custom domain in its Settings & rules panel to whoever manages the project (#4405)",
-      "path": "/?demo=1&ws=status#app/staging-demo-custom-domain/dev",
-      "expectSelector": "#dev-plus-menu [data-plus='domain']"
+      "name": "Re-pointed: Settings offers the web address to whoever manages the project (#4405)",
+      "path": "/?demo=1&ws=settings#app/staging-demo-custom-domain/workshop",
+      "expectSelector": "#dev-workshop [data-ws-hub-settings] [data-ws-setting=\"domain\"]"
     },
     {
       "name": "Custom domain: the dialog lists the CNAME and TXT records to add and says the domain is waiting for DNS (#4405)",
@@ -3136,14 +3136,14 @@
       "expectText": "demo mode"
     },
     {
-      "name": "The hub's ⋯ menu shows Members & approvals on a managed app (#2304)",
-      "path": "/app/staging-demo-readonly/dev?ws=status",
-      "expectSelector": "#dev-plus-menu [data-plus='members']"
+      "name": "Re-pointed: Settings shows Members & approvals on a managed app (#2304)",
+      "path": "/?ws=settings#app/staging-demo-readonly/workshop",
+      "expectSelector": "#dev-workshop [data-ws-hub-settings] [data-ws-setting=\"members\"]"
     },
     {
-      "name": "The hub's ⋯ menu shows the approver roster in its Settings & rules panel on an invited-approvers app (#646, #4045)",
-      "path": "/?demo=1&ws=status&shot=plus-menu-settings#app/staging-demo-invited-approvers/dev",
-      "expectSelector": "#dev-plus-menu [data-plus='members']",
+      "name": "Re-pointed: Settings shows the approver roster on an invited-approvers app (#646)",
+      "path": "/?demo=1&ws=settings#app/staging-demo-invited-approvers/workshop",
+      "expectSelector": "#dev-workshop [data-ws-hub-settings] [data-ws-setting=\"members\"]",
       "expectText": "Members & approvals"
     },
     {
