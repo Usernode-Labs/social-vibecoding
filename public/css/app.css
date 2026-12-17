@@ -31428,7 +31428,9 @@ html:root .dev-request[data-thread-head-tight] .dev-thread-head-steps .thread-ch
    editor is in its place (dev-card.tsx TitleContent). */
 html:root .dev-request:has(.dev-thread-card) .dev-thread-kicker { display: none; }
 html:root .dev-request:has(.dev-thread-card) .dev-thread-card > div > .dev-request-title:not(:has(input)) { display: none; }
-html:root .dev-request:has(.dev-thread-card) .dev-request-root.dev-thread-card { padding-top: 14px; }
+/* #7870: the words start with the card's own 20px gutter under the head's
+   steps bar, so they clear it instead of touching it. */
+html:root .dev-request:has(.dev-thread-card) .dev-request-root.dev-thread-card { padding-top: 20px; }
 html:root .dev-request:has(.dev-thread-card) .dev-thread-card > div > .dev-request-title:not(:has(input)) + .dev-request-ask { margin-top: 0; }
 
 /* The scroller starts under the pill, and everything in it that stays put
@@ -34485,7 +34487,7 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
 /* WHAT WAS ASKED: the words, then Translate (a text action) and who wrote it on one line, a hairline, and the status
    row: where it stands on the left, and "Work on this with Homeroom bot", the page's one sticker, beside it at its
    own width. Where both do not fit (a phone) the button goes under, still at its own width. */
-html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"] .dev-request-root.dev-thread-card { padding: 16px; }
+html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"] .dev-request-root.dev-thread-card { padding: 20px 16px 16px; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"] .dev-request-root.dev-thread-card > .min-w-0 {
   display: flex;
   flex-wrap: wrap;
