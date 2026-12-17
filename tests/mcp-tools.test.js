@@ -3510,7 +3510,11 @@ test('the registered tool surface is exactly this, and nothing more', () => {
     'get_shots_eval', 'get_shots_eval_pair', 'get_shots_eval_shots',
     // Specs on a request (services/request-specs.js): reading one, and the
     // platform's own format for writing one. post_spec, below, posts it.
-    'get_spec', 'get_spec_format', 'keep_bench_trial',
+    'get_spec', 'get_spec_format',
+    // #4666. A project's "Who can see & change it", and the change to it
+    // waiting for a vote; propose_who_decides, below, proposes one.
+    'get_who_decides',
+    'keep_bench_trial',
     // #3654. The Homeroom bot benchmark's judge (get_bench_item above it,
     // list_bench_grading_queue and submit_bench_grade below): registered only
     // for a full platform admin, and every route behind them refuses anybody
@@ -3551,6 +3555,9 @@ test('the registered tool surface is exactly this, and nothing more', () => {
     // opens the project's vote, as the Featured illustration editor's Save
     // does, and the card changes only when that passes.
     'propose_featured_illustration',
+    // #4666. A change to who can see a project and how its changes are
+    // approved, as its sheet's Propose does: it opens the group's vote.
+    'propose_who_decides',
     'rate_homeroom_bot_run',
     // #2779. Re-runs a change's checks on its current commit, on every
     // surface that may write.
@@ -3801,7 +3808,7 @@ test('ACTING_TOOLS names every user-directed action, and every one is a write', 
     'label_bench_task', 'launch_bench_run', 'launch_bench_studio', 'launch_shots_eval',
     'move_challenge',
     'post_message', 'post_spec', 'prepare_upload', 'prepare_work', 'propose_close_request',
-    'propose_featured_illustration',
+    'propose_featured_illustration', 'propose_who_decides',
     'rate_homeroom_bot_run', 'recheck_change', 'regrade_bench_run', 'remove_challenge', 'reorder_challenges', 'rerun_bench_trial',
     'retire_test_account',
     'run_challenge_scoring',

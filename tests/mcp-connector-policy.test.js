@@ -97,6 +97,11 @@ test('the allowlist permits exactly the routes the tools need', () => {
     // proposal already has. The handler refuses anyone but the owner or a
     // write-admin; no code or vote moves.
     ['POST', '/api/sessions/412/recheck'],
+    // #4666 — get_who_decides and propose_who_decides: the community read
+    // and the "Who can see & change it" sheet's own proposal, which opens a
+    // vote behind the route's gates (tests/mcp-who-decides.test.js).
+    ['GET', '/api/apps/recipe-box/community'],
+    ['POST', '/api/apps/recipe-box/who-decides-pr'],
   ];
   for (const [method, target] of allowed) {
     assert.equal(
@@ -150,6 +155,12 @@ test('fail-closed: anything not listed is refused', () => {
     ['PATCH', '/api/apps/recipe-box'],
     ['POST', '/api/apps/recipe-box/collaborators'],
     ['POST', '/api/apps/recipe-box/visibility-pr'],
+    // Who decides goes through the one sheet route alone: the single-block
+    // proposal it replaced, and anything else under the community read.
+    ['POST', '/api/apps/recipe-box/governance-pr'],
+    ['GET', '/api/apps/recipe-box/who-decides-pr'],
+    ['POST', '/api/apps/recipe-box/community'],
+    ['POST', '/api/apps/recipe-box/community/join'],
     ['POST', '/api/sessions/412'],
     ['GET', '/api/sessions/412/linked-issues'],
     ['POST', '/api/sessions/412/linked-issues'],
