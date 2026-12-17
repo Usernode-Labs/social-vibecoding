@@ -84,6 +84,7 @@ import { installAdultGate } from './features/auth/adult-gate';
 import { installSessionRenewalRetry } from './lib/session-renewal-retry';
 import { installApiCacheIdentity } from './lib/api-cache-identity';
 import { installReadTimeout } from './lib/read-timeout';
+import { installMetaAdPixel } from './lib/meta-ad-pixel';
 // #6233: publishes window.UsernodeReact.tabBuild at module scope. app.js's
 // /api/version poll writes the build this tab loaded and its merge boundary
 // here, and screens read it to say "Live · reload to get it".
@@ -235,6 +236,14 @@ import './features/auth/communities-first-run.js';
 // ./lib/boot-guard.ts records the failure and lets the boot continue, so a
 // step that fails costs its own feature and nothing else. Read its header for
 // why it records rather than console.error-ing.
+//
+// Request 7872: a visit from one of Homeroom's own Meta ads sends its
+// landing view, and its join if an account is then made
+// (./lib/meta-ad-pixel.ts, which says exactly what goes and for whom).
+// First, so it reads the address the ad opened before the router rewrites
+// it, and so the `sv:session` listener is in place before App.init() can
+// dispatch one.
+bootStep('installMetaAdPixel', () => installMetaAdPixel());
 bootStep('registerServiceWorker', registerServiceWorker);
 bootStep('initOffline', initOffline);
 // Innermost fetch owner: retries must obtain a new identity/cache context.
