@@ -57,8 +57,6 @@ export interface RailStep {
   tone: RailTone | null;
   /** Something is at work on it right now. */
   busy: boolean;
-  /** Approved and waiting to go live: a calm, slow pulse, never a spin. */
-  pulse: boolean;
   /** The now step's second line. */
   note: Phrase | string | null;
   /**
@@ -76,7 +74,7 @@ export interface RailStep {
 }
 
 const step = (s: Partial<RailStep> & Pick<RailStep, 'key' | 'icon' | 'title'>): RailStep => ({
-  at: null, since: false, desc: null, link: null, open: null, now: false, tone: null, busy: false, pulse: false, note: null, noteTone: 'plain', ...s,
+  at: null, since: false, desc: null, link: null, open: null, now: false, tone: null, busy: false, note: null, noteTone: 'plain', ...s,
 });
 
 /** The newest plan still standing: the highest version, else the last posted. */
@@ -92,8 +90,8 @@ export function newestPlan(specs: RequestSpecCard[]): RequestSpecCard | null {
  * the table (lib/work-stages.ts), so a new stage is drawn on purpose. Whether
  * the step spins, how it is tinted and whether its note asks somebody are
  * the stage's look (STAGE_LOOK), which the foot (./card-model.ts) reads too.
- * Approved and waiting to go live wears the calm approved check mark, not an
- * upload arrow: storedLook gives that stage its slow pulse.
+ * Approved and waiting to go live spins like any step at work: it is pending,
+ * so it wears the working spinner (ArrowPathIcon), never an upload arrow.
  */
 export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
   reading: 'working',
@@ -102,7 +100,7 @@ export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
   building: 'working',
   checking: 'working',
   up_for_vote: 'vote',
-  going_live: 'approved',
+  going_live: 'working',
   live: 'live',
   stopped: 'stopped',
   closed: 'closed',
@@ -113,16 +111,15 @@ export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
  * tint and spin. 11 Dec 2026: a change whose tests fail (or whose preview
  * never started: the row says both alike) is not running them, so its step
  * wears the failed mark, red, and does not spin, whatever its stage word.
- * Approved and waiting to go live wears the approved check mark with a calm
- * slow pulse, never a spin, while its title and note stay the row's.
+ * Approved and waiting to go live is still pending, so it wears the working
+ * spinner (busy), while its title and note stay the row's.
  */
-function storedLook(standing: WorkState): Pick<RailStep, 'icon' | 'tone' | 'busy' | 'pulse'> {
+function storedLook(standing: WorkState): Pick<RailStep, 'icon' | 'tone' | 'busy'> {
   const stage = standing.stage;
   const look = lookOf(stage);
-  if (stage === 'checking' && testsFailing(standing)) return { icon: 'failed', tone: 'bad', busy: false, pulse: false };
-  if (stage === 'going_live') return { icon: 'approved', tone: null, busy: false, pulse: true };
+  if (stage === 'checking' && testsFailing(standing)) return { icon: 'failed', tone: 'bad', busy: false };
   const shots = stage === 'checking' && standing.line?.code === 'shots';
-  return { icon: shots ? 'shots' : STAGE_ICON[stage] || 'working', tone: look.tone, busy: look.busy, pulse: false };
+  return { icon: shots ? 'shots' : STAGE_ICON[stage] || 'working', tone: look.tone, busy: look.busy };
 }
 
 function planStep(plan: RequestSpecCard): RailStep {
@@ -305,7 +302,7 @@ export function requestRail(input: RequestRailInput): RailStep[] {
       const yes = Number(lead.votes?.yes) || 0;
       steps.push(step({
         key: `voted:${item.id}`,
-        icon: 'vote',
+        icon: 'approved',
         title: { id: 'project:topic.rail.voted' },
         desc: yes > 0 ? { id: 'project:topic.rail.yesVotes', values: { count: yes } } : null,
         open: { kind: 'votes', changeId: item.id },
@@ -452,7 +449,7 @@ export function changeRail(input: ChangeRailInput): RailStep[] {
     const yes = Number(status.yes) || 0;
     steps.push(step({
       key: 'voted',
-      icon: 'vote',
+      icon: 'approved',
       title: { id: 'project:topic.rail.voted' },
       desc: yes > 0 ? { id: 'project:topic.rail.yesVotes', values: { count: yes } } : null,
       open: ballot,

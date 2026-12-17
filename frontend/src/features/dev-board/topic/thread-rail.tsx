@@ -56,7 +56,7 @@ const ICONS: Record<RailIcon, (props: { className?: string; 'aria-hidden'?: bool
 function Mark({ step, bare = false }: { step: RailStep; bare?: boolean }): ReactNode {
   const Icon = ICONS[step.icon] || CheckIcon;
   return (
-    <span className="dev-rail-mark" data-rail-tone={step.tone || undefined} data-rail-busy={step.busy ? '' : undefined} data-rail-pulse={step.pulse ? '' : undefined} aria-hidden="true">
+    <span className="dev-rail-mark" data-rail-tone={step.tone || undefined} data-rail-busy={step.busy ? '' : undefined} aria-hidden="true">
       {bare ? null : <Icon className="dev-rail-glyph" aria-hidden="true" />}
     </span>
   );
