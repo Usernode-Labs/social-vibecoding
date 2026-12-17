@@ -216,15 +216,32 @@ const TopochainLeaderboard = {
 
   // ── Data loading ─────────────────────────────────────────────────────
 
-  async loadLeaderboard() {
+  async loadLeaderboard({ quiet = false } = {}) {
     // Every call starts a new walk over the whole board. Bumping the token
     // first means an older walk still in flight can never append its rows to
     // this one's list — an event switch or a chip flip drops it mid-way.
     const seq = (TopochainLeaderboard._loadSeq += 1);
+    // A quiet re-read (live standings update, fallback re-check) leaves the
+    // rows already on screen alone if it fails; with no table yet it falls
+    // back to the normal initial loading and error states.
+    const keepOnFailure = quiet && !!TopochainLeaderboard._data;
+    const previous = keepOnFailure
+      ? { data: TopochainLeaderboard._data, meta: TopochainLeaderboard._meta }
+      : null;
+    const failQuietly = () => {
+      if (!keepOnFailure) return false;
+      TopochainLeaderboard._loading = false;
+      TopochainLeaderboard._data = previous.data;
+      TopochainLeaderboard._meta = previous.meta;
+      TopochainLeaderboard._renderBody();
+      return true;
+    };
     TopochainLeaderboard._loading = true;
-    TopochainLeaderboard._error = null;
-    TopochainLeaderboard._empty = null;
-    TopochainLeaderboard._renderBody();
+    if (!keepOnFailure) {
+      TopochainLeaderboard._error = null;
+      TopochainLeaderboard._empty = null;
+      TopochainLeaderboard._renderBody();
+    }
 
     const params = new URLSearchParams();
     const eventId = TopochainLeaderboard._eventId();
@@ -248,6 +265,7 @@ const TopochainLeaderboard = {
     if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
 
     if (!(ok && data?.success)) {
+      if (failQuietly()) return;
       TopochainLeaderboard._loading = false;
       TopochainLeaderboard._data = null;
       TopochainLeaderboard._meta = null;
@@ -296,6 +314,7 @@ const TopochainLeaderboard = {
       if (!(next.ok && next.data?.success && Array.isArray(next.data.data?.leaderboard))) {
         // A walk that breaks partway is an error, not a list that silently
         // stops short of the board.
+        if (failQuietly()) return;
         TopochainLeaderboard._loading = false;
         TopochainLeaderboard._data = null;
         TopochainLeaderboard._meta = null;

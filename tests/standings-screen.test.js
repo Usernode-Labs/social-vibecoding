@@ -506,6 +506,35 @@ test('the panes keep separate data state', () => {
   assert.match(topoJs, /_loadSeq: /, 'the standings pane keeps its own loading state');
 });
 
+test('a standings_update re-reads only the open Challenges or Standings tab', () => {
+  const onmessage = appJs.slice(
+    appJs.indexOf('App.eventsWs.onmessage ='),
+    appJs.indexOf('App.eventsWs.onclose =')
+  );
+  assert.match(onmessage,
+    /case 'standings_update':[\s\S]*?window\.Leaderboard\?\.refreshOpenPane\?\.\(\);[\s\S]*?break;/,
+    'app.js routes the event to the Leaderboard screen');
+  const pane = lbJs.slice(lbJs.indexOf('  refreshOpenPane() {'), lbJs.indexOf('  _recheckLive() {'));
+  assert.match(pane, /if \(!Leaderboard\._open\) return;/, 'a closed screen does nothing');
+  assert.match(pane, /if \(Leaderboard\.section === 'topochain'\)/);
+  assert.match(pane, /window\.TopochainLeaderboard\?\.loadLeaderboard\?\.\(\{ quiet: true \}\)/,
+    'Standings refreshes quietly');
+  assert.match(pane, /else if \(Leaderboard\.section === 'challenges'\)/);
+  assert.match(pane, /window\.TopochainChallenges\?\.loadChallenges\?\.\(\{ fresh: true \}\)/,
+    'Challenges re-reads the grid fresh');
+  assert.match(pane, /window\.MyStanding\?\.load\?\.\(\{ quiet: true \}\)/,
+    'and the viewer\'s standing card quietly');
+  assert.doesNotMatch(pane, /section === 'kudos'|section === 'challenge-history'/,
+    'kudos and history are ignored');
+  assert.match(lbJs, /const LIVE_RECHECK_MS = 20_000;/);
+  const open = lbJs.slice(lbJs.indexOf('  async open() {'), lbJs.indexOf('  close() {'));
+  assert.match(open, /setInterval\(\(\) => Leaderboard\._recheckLive\(\), LIVE_RECHECK_MS\)/,
+    'open() starts the 20-second fallback re-check');
+  const close = lbJs.slice(lbJs.indexOf('  close() {'), lbJs.indexOf('  // ── Section'));
+  assert.match(close, /clearInterval\(Leaderboard\._liveTimer\)/,
+    'close() clears it so no timer survives the screen');
+});
+
 // ─── Shared event selection ──────────────────────────────────────────────
 
 test('one module owns the event list, the picker and the hero', () => {

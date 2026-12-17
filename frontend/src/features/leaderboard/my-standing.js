@@ -134,7 +134,7 @@ export function standingView(state) {
 const MyStanding = {
   _token: 0,
 
-  async load() {
+  async load({ quiet = false } = {}) {
     const token = ++MyStanding._token;
     if (myStandingStore.get().status === 'idle') myStandingStore.set({ status: 'loading' });
     try {
@@ -154,6 +154,9 @@ const MyStanding = {
       myStandingStore.set({ status: 'ready', ranking, pending, revealed: readRevealed() });
     } catch (_) {
       if (token !== MyStanding._token) return;
+      // A quiet re-read that fails keeps the card already on screen; only
+      // an initial load (or one with no ready card) falls back to "none".
+      if (quiet && myStandingStore.get().status === 'ready') return;
       // Signed out (401), no season, or a network fault: the card is an
       // addition to the tab, so it simply is not drawn.
       myStandingStore.set({ status: 'none', ranking: null, pending: 0 });
@@ -175,3 +178,8 @@ const MyStanding = {
 };
 
 export { MyStanding };
+
+// Still published as a global so ./leaderboard.js (which takes no imports)
+// can re-read the standing card after a standings update. The guard is for
+// the SSG prerender pass, where there is no window.
+if (typeof window !== 'undefined') window.MyStanding = MyStanding;

@@ -62,6 +62,10 @@
 // ./section-store.ts — see that file's header for why this module publishes
 // through `window` rather than importing it.
 const LEADERBOARD_SECTION_STORE_KEY = '__usernodeLeaderboardSection';
+// While the Leaderboard screen is open, re-check the active tab quietly at
+// this cadence when the live events socket is not connected (signed out, or
+// the connection is down). A connected socket refreshes on standings_update.
+const LIVE_RECHECK_MS = 20_000;
 
 // #5249: whether kudos is parked. ./kudos.js publishes `window.Kudos` only
 // while it is not (./kudos-parked.ts), and this file takes no import (see
@@ -121,11 +125,16 @@ const Leaderboard = {
   _cache: new Map(),
   _loadingKey: null,
   _moreLoading: false,
+  _liveTimer: null,
 
   isOpen() { return Leaderboard._open; },
 
   async open() {
     Leaderboard._open = true;
+    if (typeof setInterval === 'function') {
+      if (Leaderboard._liveTimer != null) clearInterval(Leaderboard._liveTimer);
+      Leaderboard._liveTimer = setInterval(() => Leaderboard._recheckLive(), LIVE_RECHECK_MS);
+    }
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
@@ -142,6 +151,12 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    if (Leaderboard._liveTimer != null && typeof clearInterval === 'function') {
+      clearInterval(Leaderboard._liveTimer);
+      Leaderboard._liveTimer = null;
+    } else {
+      Leaderboard._liveTimer = null;
+    }
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +312,28 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // Re-read the active Challenges or Standings tab in place after a
+  // standings update (or the quiet fallback re-check). Kudos and History do
+  // not show standings, so they are left alone.
+  refreshOpenPane() {
+    if (!Leaderboard._open) return;
+    if (Leaderboard.section === 'topochain') {
+      window.TopochainLeaderboard?.loadLeaderboard?.({ quiet: true });
+    } else if (Leaderboard.section === 'challenges') {
+      window.TopochainChallenges?.loadChallenges?.({ fresh: true });
+      window.MyStanding?.load?.({ quiet: true });
+    }
+  },
+
+  // Fallback timer tick: skip when the screen is closed, the tab is hidden,
+  // or the live events socket is open (it delivers standings_update itself).
+  _recheckLive() {
+    if (!Leaderboard._open) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (window.App?.eventsWs?.readyState === 1) return;
+    Leaderboard.refreshOpenPane();
   },
 
   // Drop the cached history panes so the next look at the tab reflects

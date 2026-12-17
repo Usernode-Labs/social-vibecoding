@@ -77,7 +77,7 @@ test('the card reads "#3 of 12 ranked", inside the grid (polish N11: ranked, bes
   // and how soon the standings catch up.
   const updateNote = message('leaderboard:standing.updateNote');
   assert.equal(updateNote,
-    'Your place updates within a minute of new points being counted, so it can move even when you did nothing.');
+    'Your place updates live as new points are counted, so it can move even when you did nothing.');
   assert.ok(html.indexOf(updateNote) > html.indexOf(pointsNote), 'after the points note');
   assert.ok(html.indexOf(updateNote) < html.indexOf('Token allocation'), 'before the token block');
   assert.doesNotMatch(html, /Season 3|taking part|pts · you|Standings update|Points by event|<details/,
@@ -201,6 +201,36 @@ test('the ledger is read for every viewer with a season, and the gap to the rank
     const noSeason = await run({ ...RANKING, season_id: null });
     assert.deepEqual(noSeason, ['/challenges-api/me/ranking?season_id=active'],
       'no season to scope a ledger read to');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('a failed quiet re-read keeps the ready card; an initial failed load still resolves to none', async () => {
+  const { MyStanding, myStandingStore } = loadTsx(STANDING);
+  const realFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url) => {
+      let data = null;
+      if (url.includes('/me/ranking')) data = RANKING;
+      else if (url.includes('/challenges-api/challenges?')) data = [{ activities_total: 1750 }];
+      return { ok: true, status: 200, json: async () => ({ success: true, data }) };
+    };
+    await MyStanding.load();
+    assert.equal(myStandingStore.get().status, 'ready');
+    const ready = { ...myStandingStore.get() };
+
+    globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+    await MyStanding.load({ quiet: true });
+    assert.equal(myStandingStore.get().status, 'ready', 'the card on screen stays up');
+    assert.deepEqual(myStandingStore.get().ranking, ready.ranking);
+    assert.equal(myStandingStore.get().pending, ready.pending);
+
+    const fresh = loadTsx(STANDING);
+    globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
+    await fresh.MyStanding.load({ quiet: true });
+    assert.equal(fresh.myStandingStore.get().status, 'none',
+      'with no card yet, a failed read is still the normal "none" fallback');
   } finally {
     globalThis.fetch = realFetch;
   }

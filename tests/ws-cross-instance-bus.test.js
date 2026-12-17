@@ -19,8 +19,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const vm = require('node:vm');
+const { WebSocket } = require('ws');
 
 const bus = require('../src/services/ws-bus');
 
@@ -412,4 +414,135 @@ test('a workflow push over the NOTIFY budget becomes the same nudge, to the same
   const big = bus.workflowBody('scoped', { appId: 3, appSlug: 'x' }, { type: 'vote_update', pad: 'z'.repeat(9000) });
   assert.ok(Buffer.byteLength(big, 'utf8') < 8000);
   assert.deepEqual(JSON.parse(big), { i: bus.WORKFLOW_SENDER, k: 'scoped', r: { appId: 3, appSlug: 'x' }, o: 1 });
+});
+
+// ── standings_update: a public global fact over a real events socket ───
+//
+// Real sockets against ws.attach, pool stubbed via require.cache — the same
+// harness as tests/platform-version-push.test.js.
+
+const SESSION = 'standings-live-session';
+const eventsPool = {
+  async query(sql, params = []) {
+    if (/FROM jsonb_to_recordset/.test(sql)) {
+      return { rows: JSON.parse(params[0]).map((d) => ({
+        n: d.n, authenticated: d.token === SESSION, allowed: true, username: 'evan', is_admin: true,
+      })) };
+    }
+    if (/SELECT id FROM users WHERE id = \$1/.test(sql)) return { rows: [{ id: params[0] }] };
+    if (/FROM sessions s JOIN users u/.test(sql)) {
+      if (params[0] !== SESSION) return { rows: [] };
+      return {
+        rows: [{
+          user_id: 1, username: 'evan', is_admin: true,
+          expires_at: new Date(Date.now() + 3600e3).toISOString(),
+        }],
+      };
+    }
+    return { rows: [] };
+  },
+};
+const poolPath = require.resolve('../src/db/pool');
+require.cache[poolPath] = {
+  id: poolPath, filename: poolPath, loaded: true,
+  exports: { getPool: () => eventsPool },
+};
+const wsSvc = require('../src/services/ws');
+
+let liveServer = null;
+let livePort = 0;
+const openSockets = [];
+
+async function ensureEventsServer() {
+  if (liveServer) return;
+  liveServer = http.createServer();
+  wsSvc.attach(liveServer, { jwtSecret: 'test-secret' });
+  await new Promise((resolve) => liveServer.listen(0, '127.0.0.1', resolve));
+  livePort = liveServer.address().port;
+}
+
+test.after(async () => {
+  for (const sock of openSockets) sock.terminate();
+  if (liveServer) await new Promise((resolve) => liveServer.close(resolve));
+});
+
+async function openEvents() {
+  await ensureEventsServer();
+  const sock = new WebSocket(`ws://127.0.0.1:${livePort}/ws/events`, {
+    headers: { cookie: `session=${SESSION}` },
+  });
+  openSockets.push(sock);
+  sock.received = [];
+  sock.on('message', (raw) => { sock.received.push(JSON.parse(String(raw))); });
+  await new Promise((resolve, reject) => {
+    sock.on('open', resolve);
+    sock.on('error', reject);
+    sock.on('unexpected-response', (_req, res) => reject(new Error(`handshake rejected with ${res.statusCode}`)));
+  });
+  // Wait for the handshake platform_version so later frames are ours.
+  const started = Date.now();
+  while (!sock.received.some((m) => m.type === 'platform_version')) {
+    if (Date.now() - started > 2000) throw new Error('no handshake frame');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  sock.received.length = 0;
+  return sock;
+}
+
+const settle = (ms = 100) => new Promise((r) => setTimeout(r, ms));
+
+async function withPublished(run) {
+  const real = bus.publish;
+  const published = [];
+  bus.publish = (kind, routing, data) => { published.push([kind, routing, data]); };
+  try {
+    return await run(published);
+  } finally {
+    bus.publish = real;
+  }
+}
+
+test('pushStandingsUpdate is exported, delivered locally and published globally', async () => {
+  assert.equal(typeof wsSvc.pushStandingsUpdate, 'function');
+  const sock = await openEvents();
+  await withPublished(async (published) => {
+    wsSvc.pushStandingsUpdate();
+    assert.deepEqual(published, [['global', null, { type: 'standings_update' }]],
+      'published as one global fact, with no event id');
+    await settle();
+    assert.deepEqual(sock.received, [{ type: 'standings_update' }],
+      'delivered locally to an open events socket');
+  });
+  sock.received.length = 0;
+  await withPublished(async (published) => {
+    wsSvc.broadcastGlobal({ type: 'standings_update', userId: 42, secret: 'nope' });
+    assert.equal(published.length, 1);
+    await settle();
+    assert.deepEqual(sock.received, [{ type: 'standings_update' }],
+      'deliverGlobal projects the payload to exactly the type');
+  });
+  sock.received.length = 0;
+});
+
+test('a remote standings_update bus message reaches local clients, sanitized', async () => {
+  const sock = await openEvents();
+  wsSvc._onBusMessage({
+    kind: 'global', routing: null, data: { type: 'standings_update', secret: 'nope' }, oversize: false,
+  });
+  await settle();
+  assert.deepEqual(sock.received, [{ type: 'standings_update' }]);
+  sock.received.length = 0;
+});
+
+test('unknown global types stay dropped by broadcastGlobal and deliverGlobal', async () => {
+  const sock = await openEvents();
+  await withPublished(async (published) => {
+    wsSvc.broadcastGlobal({ type: 'definitely_unknown_global', x: 1 });
+    assert.equal(published.length, 0, 'nothing published');
+    wsSvc._onBusMessage({
+      kind: 'global', routing: null, data: { type: 'definitely_unknown_global' }, oversize: false,
+    });
+    await settle();
+    assert.deepEqual(sock.received, [], 'nothing delivered to the socket');
+  });
 });

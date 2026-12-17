@@ -1302,7 +1302,11 @@ async function refreshStandingsNow(pool, config) {
   const locks = require('../../db/session-locks');
   try {
     const out = await locks.ifSessionLockFree(pool, [CHALLENGE_SCORER_LOCK, 0],
-      () => maybeAggregate(pool, { hours: aggregateHours(config) }));
+      async () => {
+        const rebuilt = await maybeAggregate(pool, { hours: aggregateHours(config) });
+        if (rebuilt) announceStandingsUpdate();
+        return rebuilt;
+      });
     if (out === locks.BUSY) {
       // A tick or a counted on-the-spot pass holds the lock. Try again after
       // the gap; the tick that held it may well have rebuilt already, and
@@ -1324,6 +1328,18 @@ async function refreshStandingsNow(pool, config) {
       err: err.message,
     });
     return null;
+  }
+}
+
+// One public nudge to every open Leaderboard screen that the standings were
+// rebuilt from new points. Best-effort: a broadcast failure never changes the
+// scoring or refresh result that was already written.
+function announceStandingsUpdate() {
+  try {
+    const { pushStandingsUpdate } = require('../ws');
+    pushStandingsUpdate();
+  } catch (err) {
+    log.warn('challenge-scorer', 'Announcing the standings update failed', { err: err.message });
   }
 }
 
@@ -1361,7 +1377,10 @@ async function runOnce(pool, {
       const hours = aggregateHours(config);
       try {
         const aggregated = await maybeAggregate(pool, { hours, now });
-        if (aggregated) summary.aggregated = aggregated;
+        if (aggregated) {
+          summary.aggregated = aggregated;
+          announceStandingsUpdate();
+        }
       } catch (err) {
         summary.aggregate_error = err.message;
         log.warn('challenge-scorer', 'Aggregate after scoring failed', { err: err.message });

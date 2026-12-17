@@ -34,6 +34,43 @@ const { CHALLENGE_SCORER_LOCK } = require('../src/services/advisory-locks');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 const ON = { challengeScorer: { intervalMinutes: 10, aggregateHours: 6 } };
+const WS_PATH = require.resolve('../src/services/ws');
+
+// Replace the lazily required ws module's announce helper with a spy.
+function stubAnnounce(t, impl = () => {}) {
+  const calls = [];
+  const real = require.cache[WS_PATH];
+  require.cache[WS_PATH] = {
+    id: WS_PATH,
+    filename: WS_PATH,
+    loaded: true,
+    exports: { ...(real ? real.exports : {}), pushStandingsUpdate: () => { calls.push(Date.now()); impl(); } },
+  };
+  t.after(() => {
+    if (real) require.cache[WS_PATH] = real;
+    else delete require.cache[WS_PATH];
+  });
+  return calls;
+}
+
+function stubBuilder(t) {
+  const builderPath = require.resolve('../src/services/topochain/snapshot-builder');
+  const real = require.cache[builderPath];
+  const calls = [];
+  require.cache[builderPath] = {
+    id: builderPath,
+    filename: builderPath,
+    loaded: true,
+    exports: {
+      async buildSnapshots(pool, opts = {}) { calls.push(opts); return { events: [{}] }; },
+    },
+  };
+  t.after(() => {
+    if (real) require.cache[builderPath] = real;
+    else delete require.cache[builderPath];
+  });
+  return calls;
+}
 
 // A pool whose latest snapshot is ten minutes old and whose ledger has a
 // credit newer than it, so maybeAggregate rebuilds in place.
@@ -156,4 +193,76 @@ test('every ledger writer outside a scheduled pass asks for the standings after 
   const insert = partner.indexOf('INSERT INTO user_activities');
   assert.ok(insert > 0);
   assert.ok(partner.indexOf('refreshStandingsSoon(pool, config)', insert) > insert, 'the partner API, after its insert');
+});
+
+test('a rebuilt standings refresh announces once, and a burst of credits shares that one announce', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  const announced = stubAnnounce(t);
+  const pool = standingsPool();
+  assert.equal(scorer.refreshStandingsSoon(pool, ON, { delayMs: 0 }), true);
+  assert.equal(scorer.refreshStandingsSoon(pool, ON, { delayMs: 0 }), false);
+  assert.equal(scorer.refreshStandingsSoon(pool, ON, { delayMs: 0 }), false);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const out = await scorer.standingsRefresh.running;
+  assert.deepEqual(out, { events: 0, refreshed: true });
+  assert.equal(announced.length, 1, 'one standings_update for the one rebuild');
+});
+
+test('nothing newer, a busy lock and a dry run announce nothing', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  const announced = stubAnnounce(t);
+  assert.equal(await scorer.refreshStandingsNow(standingsPool({ newer: false }), ON), null);
+  assert.equal(announced.length, 0, 'no rebuild, no announce');
+  assert.deepEqual(await scorer.refreshStandingsNow(standingsPool({ locked: true }), ON), { busy: true });
+  assert.equal(announced.length, 0, 'busy lock, no announce');
+  clearTimeout(scorer.standingsRefresh.timer);
+  scorer.standingsRefresh.timer = null;
+  scorer.resetStandingsRefresh();
+
+  stubBuilder(t);
+  const pool = standingsPool();
+  const query = pool.query;
+  pool.query = async (sql, params) => {
+    if (sql.includes('INSERT INTO challenge_scorer_runs')) return { rows: [{ id: 1 }] };
+    if (sql.includes('FROM challenge_scoring_rules')) return { rows: [] };
+    if (sql.includes('UPDATE challenge_scorer_runs')) return { rows: [] };
+    return query(sql, params);
+  };
+  await scorer.runOnce(pool, { trigger: 'schedule', dryRun: true, now: Date.now() });
+  assert.equal(announced.length, 0, 'a dry run never aggregates or announces');
+});
+
+test('runOnce announces after a non-dry rebuild, not when there was nothing to rebuild', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  const announced = stubAnnounce(t);
+  stubBuilder(t);
+  const makePool = ({ newer }) => {
+    const pool = standingsPool({ newer });
+    const query = pool.query;
+    pool.query = async (sql, params) => {
+      if (sql.includes('INSERT INTO challenge_scorer_runs')) return { rows: [{ id: 1 }] };
+      if (sql.includes('FROM challenge_scoring_rules')) return { rows: [] };
+      if (sql.includes('UPDATE challenge_scorer_runs')) return { rows: [] };
+      return query(sql, params);
+    };
+    return pool;
+  };
+  const rebuilt = await scorer.runOnce(makePool({ newer: true }), { trigger: 'schedule', now: Date.now(), aggregate: true });
+  assert.deepEqual(rebuilt.aggregated, { events: 1, refreshed: true });
+  assert.equal(announced.length, 1, 'one announce once the rebuild lands');
+
+  const idle = await scorer.runOnce(makePool({ newer: false }), { trigger: 'schedule', now: Date.now(), aggregate: true });
+  assert.equal(idle.aggregated, undefined);
+  assert.equal(announced.length, 1, 'a null aggregate result announces nothing');
+});
+
+test('a throwing broadcast leaves the standings refresh result unchanged', async (t) => {
+  scorer.resetStandingsRefresh();
+  t.after(() => scorer.resetStandingsRefresh());
+  stubAnnounce(t, () => { throw new Error('socket registry down'); });
+  const out = await scorer.refreshStandingsNow(standingsPool(), ON);
+  assert.deepEqual(out, { events: 0, refreshed: true });
 });
