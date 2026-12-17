@@ -89,8 +89,9 @@ const CONFIG_HOSTED = {
 };
 
 // A phone screen, 390 by 844, where the app pins `bars` ({ top, bottom, left,
-// right, position }) and the button sits 12px in from the bottom-right corner,
-// higher by whatever lift it has been given.
+// right, position }) and the button sits 12px in from the top-right corner,
+// lower by whatever drop it has been given; once dragged (`moved`), at its
+// --un-y, and at its inline left while a drag is under way.
 function layOut({ window, document, body, bars }) {
   const nodes = bars.map((b) => ({
     id: '', nodeType: 1, parentElement: body, position: b.position || 'fixed',
@@ -102,12 +103,16 @@ function layOut({ window, document, body, bars }) {
     const props = {};
     el.style = { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' };
     el.getBoundingClientRect = () => {
-      const bottom = 832 - (parseFloat(props['--un-lift']) || 0);
-      return { left: 342, right: 378, top: bottom - 36, bottom, height: 36 };
+      const top = /\bmoved\b/.test(el.className)
+        ? parseFloat(props['--un-y'])
+        : 12 + (parseFloat(props['--un-drop']) || 0);
+      const left = el.style.left ? parseFloat(el.style.left) : 342;
+      return { left, right: left + 36, top, bottom: top + 36, height: 36 };
     };
     return el;
   };
   window.innerHeight = 844;
+  window.innerWidth = 390;
   window.addEventListener = () => {};
   window.getComputedStyle = (node) => ({ position: node.position || 'static' });
   document.elementsFromPoint = (x, y) => nodes.filter((n) => {
@@ -213,7 +218,8 @@ async function render(block, {
   const footLinks = foot ? foot.children.filter((el) => el.tagName === 'A') : [];
   return {
     host: hostEl, shadow, all, byClass, rows, foot, footLinks, body, head, document, listeners, fetched,
-    fab: byClass('fab'), panel: byClass('panel'), bar: byClass('bar'),
+    fab: byClass('fab'), panel: all.find((el) => /^panel\b/.test(el.className)) || null, bar: byClass('bar'),
+    grip: byClass('grip'), dock: all.find((el) => /^dock\b/.test(el.className)) || null,
   };
 }
 
@@ -364,22 +370,63 @@ test('the app’s name is text, clamped, and falls back to the slug', async () =
   assert.ok(!markup.all.some((el) => el.tagName === 'IMG' && el.src === 'x'));
 });
 
-test('the button moves above what the app pins to its corner, and only that', async () => {
-  const lift = async (bars) => {
+test('the button starts top-right and moves below what the app pins there, and only that', async () => {
+  const drop = async (bars) => {
     const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars });
-    const value = r.fab.style.getPropertyValue('--un-lift');
-    assert.equal(r.panel.style.getPropertyValue('--un-lift'), value, 'the panel moves with it');
+    const value = r.dock.style.getPropertyValue('--un-drop');
+    assert.equal(r.panel.style.getPropertyValue('--un-drop'), value, 'the panel moves with it');
     return parseFloat(value) || 0;
   };
-  const tabs = { top: 788, bottom: 844 };
-  assert.equal(await lift([]), 0, 'nothing there: the corner');
-  assert.equal(await lift([tabs]), 52, '8px above a tab bar');
-  assert.equal(await lift([tabs, { top: 590, bottom: 780 }]), 250, 'and above a card pinned over the tab bar');
-  assert.equal(await lift([{ top: 776, bottom: 832, left: 322, right: 378 }]), 64, 'a floating action');
-  assert.equal(await lift([{ top: 788, bottom: 844, left: 0, right: 200 }]), 0, 'a bar that stops short of the corner');
-  assert.equal(await lift([{ top: 0, bottom: 844 }]), 0, 'a full-screen layer is not a bar');
-  assert.equal(await lift([{ top: 788, bottom: 844, position: 'static' }]), 0, 'the page’s own content');
-  assert.ok(await lift([tabs, { top: 580, bottom: 780 }, { top: 370, bottom: 570 }]) <= 422, 'never past the middle');
+  const header = { top: 0, bottom: 56 };
+  assert.equal(await drop([]), 0, 'nothing there: the corner');
+  assert.equal(await drop([header]), 52, '8px below a header');
+  assert.equal(await drop([header, { top: 56, bottom: 240 }]), 236, 'and below a bar pinned under the header');
+  assert.equal(await drop([{ top: 12, bottom: 60, left: 330, right: 378 }]), 56, 'a menu button in the corner');
+  assert.equal(await drop([{ top: 0, bottom: 56, left: 0, right: 200 }]), 0, 'a bar that stops short of the corner');
+  assert.equal(await drop([{ top: 0, bottom: 844 }]), 0, 'a full-screen layer is not a bar');
+  assert.equal(await drop([{ top: 0, bottom: 56, position: 'static' }]), 0, 'the page’s own content');
+  assert.ok(await drop([header, { top: 56, bottom: 260 }, { top: 260, bottom: 470 }]) <= 422, 'never past the middle');
+  const css = platformLinkBlock(versioned);
+  assert.match(css, /\.dock\{position:fixed;top:calc\(12px \+ env\(safe-area-inset-top,0px\) \+ var\(--un-drop,0px\)\);right:calc\(12px/,
+    'the corner is the top right');
+});
+
+test('the grip and the H drag the button; it snaps to the nearer side and a drag never opens the panel', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [] });
+  assert.equal(r.grip.tagName, 'BUTTON');
+  assert.equal(r.grip.getAttribute('aria-label'), 'Move the Homeroom button');
+  assert.deepEqual(r.dock.children, [r.grip, r.fab], 'the grip sits beside the H');
+  const fire = (node, type, e) => { for (const fn of node.listeners[type] || []) fn({ button: 0, pointerId: 1, target: node, preventDefault() {}, ...e }); };
+
+  // From the corner (342, 12) down and to the left half.
+  fire(r.grip, 'pointerdown', { clientX: 350, clientY: 20 });
+  fire(r.grip, 'pointermove', { clientX: 120, clientY: 420 });
+  fire(r.grip, 'pointerup', { clientX: 120, clientY: 420 });
+  assert.match(r.dock.className, /\bmoved\b/);
+  assert.match(r.dock.className, /\bleft\b/, 'snapped to the left side');
+  assert.equal(r.dock.style.getPropertyValue('--un-y'), '412px');
+  assert.equal(r.dock.style.left, '', 'the side comes from the class once released');
+
+  // A drag on the H moves it too, and its closing click is swallowed.
+  fire(r.fab, 'pointerdown', { clientX: 30, clientY: 420 });
+  fire(r.fab, 'pointermove', { clientX: 300, clientY: 700 });
+  fire(r.fab, 'pointerup', { clientX: 300, clientY: 700 });
+  r.fab.click();
+  assert.equal(r.panel.hidden, true, 'the drag did not open the panel');
+  assert.doesNotMatch(r.dock.className, /\bleft\b/, 'back on the right');
+
+  // A press that does not move is a tap.
+  fire(r.fab, 'pointerdown', { clientX: 360, clientY: 700 });
+  fire(r.fab, 'pointerup', { clientX: 361, clientY: 701 });
+  r.fab.click();
+  assert.equal(r.panel.hidden, false, 'a tap opens it');
+  assert.equal(r.panel.style.bottom, `${844 - r.dock.getBoundingClientRect().top + 8}px`, 'in the bottom half it opens above the button');
+
+  // Arrow keys move it, and it never leaves the screen.
+  for (let i = 0; i < 60; i += 1) fire(r.grip, 'keydown', { key: 'ArrowDown' });
+  assert.equal(r.dock.style.getPropertyValue('--un-y'), `${844 - 36 - 12}px`);
+  fire(r.grip, 'keydown', { key: 'ArrowLeft' });
+  assert.match(r.dock.className, /\bleft\b/);
 });
 
 test('a single-domain deployment links to its own apex', async () => {
@@ -661,8 +708,8 @@ test('the page footer is drawn once, however often the block runs', async () => 
 
 test('the page footer leaves room under it for a bar the app pins to the bottom', async () => {
   const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [{ top: 788, bottom: 844 }] });
-  assert.equal(pageFoot(r).box.style.getPropertyValue('--un-lift'), '52px', 'the button’s lift');
-  assert.match(platformLinkBlock(versioned), /calc\(60px \+ env\(safe-area-inset-bottom,0px\) \+ var\(--un-lift,0px\)\)/,
+  assert.equal(pageFoot(r).box.style.getPropertyValue('--un-lift'), '56px', 'the bar’s height');
+  assert.match(platformLinkBlock(versioned), /calc\(20px \+ env\(safe-area-inset-bottom,0px\) \+ var\(--un-lift,0px\)\)/,
     'its bottom padding adds the lift');
 });
 
