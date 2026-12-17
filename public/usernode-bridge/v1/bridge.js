@@ -290,6 +290,41 @@
   var _inIframe = false;
   try { _inIframe = window !== window.parent; } catch (_) { _inIframe = false; }
 
+  // ── "This needs Homeroom" (#7883) ─────────────────────────────────────
+  //
+  // AI access, file storage, the user directory, app permissions and
+  // reporting a post are answered by the platform shell around the app:
+  // consent and a person's files stay in a Homeroom window. An app opened
+  // at its own address has no shell, so those calls are refused at once.
+  // The refusal carries ONE code, `needs_homeroom`, so an app can tell "not
+  // inside Homeroom" from any other failure (reportContent keeps its
+  // `unavailable_here`). Where the Homeroom button is drawn, the block that
+  // draws it also registers a notice: when the call was made during a tap,
+  // the person is shown where it works (see that block). Everywhere else
+  // the refusal is all there is.
+  //
+  // Only a call that ASKS for something is announced (`what`): asking for
+  // AI access or a permission, uploading a file, looking a person up,
+  // reporting a post. A call that only reads where things stand
+  // (getLlmAccess, getLlmUsage, getPermission(s), getStorageUsage,
+  // deleteFile) is refused quietly: apps make those while drawing a screen,
+  // and a tap stays "active" for seconds after it, so opening a page would
+  // otherwise raise the notice by itself.
+  var _homeroomNotice = null;
+  function _registerHomeroomNotice(fn) {
+    _homeroomNotice = typeof fn === "function" ? fn : null;
+  }
+  function _noteNeedsHomeroom(what) {
+    if (!what) return;
+    try { if (_homeroomNotice) _homeroomNotice(what); } catch (_) { /* the refusal stands by itself */ }
+  }
+  function _needsHomeroom(message, what) {
+    var err = new Error(message);
+    err.code = "needs_homeroom";
+    _noteNeedsHomeroom(what);
+    return err;
+  }
+
   // Frame-tagged log prefix: see usernode-echo-dapp's bridge for the
   // full rationale. Lets us tell parent-frame and iframe-frame logs
   // apart in the merged Flutter console output.
@@ -6135,8 +6170,9 @@
     function llmCall(type, extra) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "LLM access requires the Usernode platform shell (not available standalone)."
+          reject(_needsHomeroom(
+            "LLM access requires the Usernode platform shell (not available standalone).",
+            type === "request-access" ? "ai" : null
           ));
           return;
         }
@@ -6293,8 +6329,9 @@
     function permissionCall(type, capability, extra) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "App permissions require the Usernode platform shell (not available standalone)."
+          reject(_needsHomeroom(
+            "App permissions require the Usernode platform shell (not available standalone).",
+            type === "request" ? "permission" : null
           ));
           return;
         }
@@ -6452,8 +6489,9 @@
     function storageCall(type, payload, transfer) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "File storage requires the Usernode platform shell (not available standalone)."
+          reject(_needsHomeroom(
+            "File storage requires the Usernode platform shell (not available standalone).",
+            type === "upload" ? "files" : null
           ));
           return;
         }
@@ -6579,6 +6617,7 @@
             "reportContent expects the post's id (at most 200 characters).", "invalid_content"));
         }
         if (window === window.parent) {
+          _noteNeedsHomeroom("report");
           return Promise.reject(reportError(
             "Reporting a post needs Homeroom around the app.", "unavailable_here"));
         }
@@ -6665,8 +6704,8 @@
     function directoryCall(type, payload) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "User directory requires the Usernode platform shell (not available standalone)."
+          reject(_needsHomeroom(
+            "User directory requires the Usernode platform shell (not available standalone).", "people"
           ));
           return;
         }
@@ -9406,6 +9445,20 @@
   //   * NOTHING PERSONAL IS DRAWN HERE. No count, no badge, no name: a
   //     number on the button would be readable by the app's code.
   //
+  // "THIS NEEDS HOMEROOM" (#7883). AI access, file storage, the user
+  // directory, app permissions and reporting a post are refused at an app's
+  // own address (they are answered by the shell around the app). When the
+  // app makes such a call WHILE THE PERSON IS TAPPING, a small notice opens
+  // from the same closed root: what was asked for, in fixed words, and one
+  // link, "Continue in Homeroom", to this page inside the platform, where
+  // the person repeats what they were doing and it works. A link and
+  // nothing else: no popup, no message between windows, no state carried.
+  // Nothing the app supplies is drawn in it. Without a tap (an app checking
+  // its access while it loads) nothing is shown, one notice shows at a
+  // time, and "Not now" is kept for that kind of request until the page is
+  // loaded again (a search box asks on every key). In memory only: nothing
+  // is stored.
+  //
   // The page also ENDS with a slim Homeroom footer (17 Dec 2026), after the
   // app's own content, in the page's flow: the H, "Built and voted on by its
   // community on Homeroom" and the same Privacy and Report links. The button
@@ -9493,6 +9546,19 @@
     var SHOW_HEADER = "Show the Homeroom header";
     var MOVE = "Move the Homeroom button";
     var HIDE_HEADER = "Hide the Homeroom header";
+    var NEEDS_TITLE = "This needs Homeroom";
+    // What was asked for. Fixed words: the app chooses which line, never
+    // what it says.
+    var NEEDS_WHAT = {
+      ai: "This app is asking to use AI.",
+      files: "This app is asking to keep or open your files.",
+      people: "This app is asking to look people up on Homeroom.",
+      permission: "This app is asking for a permission.",
+      report: "Reporting a post happens on Homeroom.",
+    };
+    var NEEDS_HOW = "That works inside Homeroom. Continue this page there, then try again.";
+    var NEEDS_GO = "Continue in Homeroom";
+    var NEEDS_LATER = "Not now";
 
     // The host a tag NAMES, or null when the tag is relative (the
     // conventional form) and so names nothing at all.
@@ -9712,6 +9778,20 @@
       ".foot{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;margin:6px 10px 2px;padding-top:6px;border-top:1px solid rgba(0,0,0,0.08);font-size:12px;color:#71717a}",
       ".foot a{display:inline-flex;align-items:center;min-height:32px;color:inherit;text-decoration:none}",
       ".foot a:hover,.foot a:focus-visible{color:#18181b;text-decoration:underline;outline:none}",
+      // The notice: a small card at the foot of the screen, over the app,
+      // which stays usable behind it.
+      ".need{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:999998;width:min(360px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 16px 12px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left}",
+      ".need-title{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:15px;font-weight:650}",
+      ".need-title img{display:block;width:22px;height:22px;border-radius:6px}",
+      ".need-what{margin:0 0 2px}",
+      ".need-how{margin:0 0 12px;color:#52525b}",
+      ".need-acts{display:flex;flex-wrap:wrap;gap:8px}",
+      ".need-go,.need-later{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;margin:0;border:0;border-radius:10px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}",
+      ".need-go{flex:1;background:#18181b;color:#fff}",
+      ".need-later{background:transparent;color:#52525b}",
+      ".need-go:hover,.need-go:focus-visible{background:#27272a;outline:none}",
+      ".need-later:hover,.need-later:focus-visible{background:#f4f4f5;outline:none}",
+      ".need-go:focus-visible,.need-later:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
       ".bar{position:fixed;left:0;right:0;top:0;z-index:999998;display:flex;align-items:center;gap:8px;min-height:calc(40px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) calc(8px + env(safe-area-inset-right,0px)) 0 calc(12px + env(safe-area-inset-left,0px));background:#fff;color:#18181b;box-shadow:0 1px 0 rgba(0,0,0,0.08);font:14px/1.2 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}",
       ".bar img{display:block;width:22px;height:22px}",
       ".brand{font-weight:700}",
@@ -9719,7 +9799,7 @@
       ".title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#52525b}",
       ".close{width:32px;height:32px;padding:0;margin:0;border:0;border-radius:8px;background:transparent;color:#52525b;font:20px/1 system-ui,sans-serif;cursor:pointer}",
       ".close:hover,.close:focus-visible{background:#f4f4f5;outline:none}",
-      "@media (prefers-color-scheme: dark){.panel,.bar{background:#18181b;color:#f4f4f5;box-shadow:0 10px 30px rgba(0,0,0,0.5),0 0 0 1px rgba(255,255,255,0.08)}.about,.title,.close,.foot{color:#a1a1aa}.foot{border-top-color:rgba(255,255,255,0.1)}.foot a:hover,.foot a:focus-visible{color:#f4f4f5}.row:hover,.row:focus-visible,.close:hover,.close:focus-visible{background:#27272a}}",
+      "@media (prefers-color-scheme: dark){.panel,.bar,.need{background:#18181b;color:#f4f4f5;box-shadow:0 10px 30px rgba(0,0,0,0.5),0 0 0 1px rgba(255,255,255,0.08)}.about,.title,.close,.foot,.need-how,.need-later{color:#a1a1aa}.need-go{background:#f4f4f5;color:#18181b}.need-go:hover,.need-go:focus-visible{background:#e4e4e7}.need-later:hover,.need-later:focus-visible{background:#27272a}.foot{border-top-color:rgba(255,255,255,0.1)}.foot a:hover,.foot a:focus-visible{color:#f4f4f5}.row:hover,.row:focus-visible,.close:hover,.close:focus-visible{background:#27272a}}",
     ].join("\n");
 
     function el(tag, cls, text) {
@@ -9856,9 +9936,34 @@
       dock.appendChild(grip);
       dock.appendChild(fab);
 
+      // The notice (#7883), closed until an app's call asks for it.
+      var need = el("div", "need");
+      need.hidden = true;
+      need.setAttribute("role", "dialog");
+      need.setAttribute("aria-label", NEEDS_TITLE);
+      var needTitle = el("p", "need-title");
+      needTitle.appendChild(mark(22));
+      needTitle.appendChild(el("span", null, NEEDS_TITLE));
+      var needWhat = el("p", "need-what");
+      var needHow = el("p", "need-how", NEEDS_HOW);
+      var needGo = el("a", "need-go", NEEDS_GO);
+      needGo.href = t.continueHref();
+      needGo.target = "_blank";
+      needGo.rel = "noopener noreferrer";
+      var needLater = el("button", "need-later", NEEDS_LATER);
+      needLater.type = "button";
+      var needActs = el("div", "need-acts");
+      needActs.appendChild(needGo);
+      needActs.appendChild(needLater);
+      need.appendChild(needTitle);
+      need.appendChild(needWhat);
+      need.appendChild(needHow);
+      need.appendChild(needActs);
+
       root.appendChild(bar);
       root.appendChild(panel);
       root.appendChild(dock);
+      root.appendChild(need);
 
       // Where the dock is: null until it is dragged (the corner, from CSS),
       // then { left, y } for this load only.
@@ -10011,6 +10116,37 @@
         setPanel(false);
       });
       close.addEventListener("click", function () { setHeader(false); });
+      // The notice. `declined` is "Not now", per kind of request, for this
+      // page load. Is the person tapping? Only the browser can say
+      // (transient user activation); where it cannot, nothing is shown.
+      var declined = {};
+      var asked = null;
+      function tapping() {
+        try {
+          return typeof navigator !== "undefined" && !!navigator.userActivation
+            && navigator.userActivation.isActive === true;
+        } catch (_) { return false; }
+      }
+      function setNeed(show) {
+        need.hidden = !show;
+      }
+      function showNeed(what) {
+        if (typeof what !== "string" || !Object.prototype.hasOwnProperty.call(NEEDS_WHAT, what)) return;
+        if (!need.hidden || declined[what] === true || !tapping()) return;
+        asked = what;
+        needWhat.textContent = NEEDS_WHAT[what];
+        // The page the person is on now.
+        needGo.href = t.continueHref();
+        setPanel(false);
+        setNeed(true);
+        focusOn(needGo);
+      }
+      needGo.addEventListener("click", function () { setNeed(false); });
+      function declineNeed() {
+        if (asked) declined[asked] = true;
+        setNeed(false);
+      }
+      needLater.addEventListener("click", declineNeed);
       // A row that opened a tab leaves the panel closed behind it.
       [cont, workshop, discussion, project].forEach(function (row) {
         row.addEventListener("click", function () { setPanel(false); });
@@ -10019,6 +10155,7 @@
       // panel. composedPath() is how a listener outside a closed root tells
       // whether the event came from inside it.
       document.addEventListener("keydown", function (e) {
+        if (e && e.key === "Escape" && !need.hidden) { declineNeed(); return; }
         if (e && e.key === "Escape" && !panel.hidden) { setPanel(false); focusOn(fab); }
       });
       document.addEventListener("click", function (e) {
@@ -10033,6 +10170,7 @@
         host: host, root: root, dock: dock, grip: grip, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close,
         name: name, title: title, open: open, what: what, privacy: privacy, report: report,
         cont: cont, workshop: workshop, discussion: discussion, project: project,
+        need: need, showNeed: showNeed,
         moveTo: moveTo, moved: function () { return !!spot; },
       };
     }
@@ -10141,6 +10279,9 @@
       if (companion) {
         var ui = draw(t);
         if (!ui) return;
+        // The notice lives where the button does, and only there: a domain
+        // whose companion an admin turned off shows neither.
+        if (typeof _registerHomeroomNotice === "function") _registerHomeroomNotice(ui.showNeed);
         ui.page = footer ? drawFoot(t) : null;
         keepClear(ui);
         return;

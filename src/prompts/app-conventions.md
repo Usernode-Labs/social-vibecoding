@@ -2082,7 +2082,8 @@ The hosted bridge (see "Bridge") provides:
 
 All of these reject when there's no platform shell (standalone/dev) —
 treat a rejection like `LLM_ENABLED === false` (for `getLlmUsage`,
-"usage unavailable").
+"usage unavailable"). Opened at the app's own address the rejection's
+`code` is `needs_homeroom`: see "Outside Homeroom: `needs_homeroom`".
 
 Recommended pattern: call the proxy; on `grant_required`, have the
 frontend `await usernode.requestLlmAccess()` and retry once granted.
@@ -2289,7 +2290,8 @@ try {
 
 All three reject when there's no platform shell (standalone/dev) —
 treat a rejection as "uploads unavailable here", same stance as
-`usernode.requestLlmAccess()`. This path **works in staging
+`usernode.requestLlmAccess()` (and the same `needs_homeroom` code at the
+app's own address). This path **works in staging
 previews** (uploads are marked as staging test data and cleaned up
 automatically), so testers can exercise the full flow.
 
@@ -2716,6 +2718,36 @@ Both **reject** when the app isn't running inside the platform shell
 quietly answered "nobody" would be worse than one that says it couldn't
 ask. Catch it and **degrade open**: accept the handle the user typed and
 carry on. Never block a user's action on a lookup you couldn't perform.
+
+### Outside Homeroom: `needs_homeroom`
+
+An app opened at its own address or on a custom domain has no Homeroom
+around it. AI access (`requestLlmAccess`, `getLlmAccess`, `getLlmUsage`),
+file storage (`uploadFile`, `deleteFile`, `getStorageUsage`), the user
+directory (`lookupUser`, `searchUsers`) and app permissions
+(`requestPermission`, `getPermission`, `getPermissions`) are answered by
+Homeroom, so there they reject with an error whose `code` is
+`needs_homeroom`. (`reportContent` keeps its own `unavailable_here`.)
+
+```js
+try {
+  await usernode.requestLlmAccess();
+} catch (err) {
+  if (err.code === 'needs_homeroom') {
+    // Not inside Homeroom. Leave the feature off, or say it works on Homeroom.
+  }
+}
+```
+
+Homeroom already tells the person: when the call asks for something
+(`requestLlmAccess`, `uploadFile`, `lookupUser`, `searchUsers`,
+`requestPermission`, `reportContent`) and is made while they tap or click,
+the bridge shows "This needs Homeroom" with a link that opens the same page
+inside Homeroom. So do not build a dialog for it, do not open Homeroom
+yourself, and do not treat it as an error to report. Keep the call inside
+the tap's own handler (not after a long wait), or nothing is shown. The
+calls that only read (`getLlmAccess`, `getPermissions`, `getStorageUsage`)
+show nothing: use the code to decide what to draw.
 
 ```js
 let known = true; // assume valid unless the platform says otherwise
