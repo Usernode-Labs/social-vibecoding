@@ -65,7 +65,15 @@ function installedOnce(copies) {
 test('proposals, challenges, remix and project room read back', { timeout: 180000 }, async (t) => {
   const copies = await pairOfCopies(t, { reset: false });
   if (!copies) return;
-  const { pool, ids, member } = await installedOnce(copies);
+  const { result, pool, ids, member } = await installedOnce(copies);
+
+  // The proposal challenge's page opens only through the screenshot address
+  // while point challenges are paused.
+  const proposalChallenge = result.installed.find((state) => state.id === 'shots-demo-proposal-challenge-v1');
+  assert.ok(proposalChallenge, 'the proposal-challenge state installed');
+  assert.match(proposalChallenge.shows[1].path,
+    /^\/\?shot=challenge-detail#leaderboard\/challenges\//,
+    'its page path uses the screenshot address');
 
   // A proposal whose only vote is the member's, on an earlier version.
   const { rows: [votes] } = await pool.query(

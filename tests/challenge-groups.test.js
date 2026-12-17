@@ -395,3 +395,42 @@ test('?shot=challenge-detail opens the first unfinished card', () => {
   plain.pane._renderGrid();
   assert.deepEqual(none, [], 'without the param a real user’s grid opens nothing');
 });
+
+// Point challenges are paused (14 Dec 2026): the tab shows its paused card,
+// and only the screenshot address still opens a challenge's page so before
+// and after shots can capture it.
+test('while paused, the screenshot address opens a challenge page; a deep link and a tap stay shut', () => {
+  const { pane, store } = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')],
+  });
+  pane.paused = true;
+  pane._renderGrid();
+  assert.equal(pane._detailChallenge?.id, 3, 'the real openChallengeDetail opened the first unfinished card');
+  assert.ok(store.get().detail, 'the page descriptor is published');
+
+  const deep = loadPane({ challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')] });
+  deep.pane.paused = true;
+  deep.pane.openFromHash(10, 4);
+  deep.pane._renderGrid();
+  assert.equal(deep.pane._detailChallenge, null, 'a plain deep link opens nothing while paused');
+  assert.equal(deep.store.get().detail, null);
+
+  const tap = loadPane({ challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')] });
+  tap.pane.paused = true;
+  tap.pane._openIdx(0);
+  assert.equal(tap.pane._detailChallenge, null, 'a card tap opens nothing while paused');
+  assert.equal(tap.store.get().detail, null);
+
+  const named = loadPane({
+    search: '?shot=challenge-detail',
+    challenges: [ch(3, 'PERSISTENT'), ch(4, 'WEEKLY')],
+  });
+  named.pane.paused = true;
+  named.pane._open = false; // the router resolves the hash before the pane mounts
+  named.pane.openFromHash(10, 4);
+  named.pane._open = true;
+  named.pane._renderGrid();
+  assert.equal(named.pane._detailChallenge?.id, 4, 'the named challenge opens, not the first unfinished card');
+  assert.equal(named.store.get().detail?.key, '4', 'only the named challenge opens');
+});
