@@ -55,7 +55,13 @@ export function fitThreadHead(head: HTMLElement): () => void {
   let gone = false;
   const measure = () => {
     if (gone || tight) return;
-    const easing = typeof head.getAnimations === 'function' ? head.getAnimations({ subtree: true }) : [];
+    const all = typeof head.getAnimations === 'function' ? head.getAnimations({ subtree: true }) : [];
+    // A looping animation in the head (a status pill's spinner) never
+    // finishes, so only finite animations hold the measurement.
+    const easing = all.filter((a) => {
+      const timing = a.effect?.getComputedTiming?.();
+      return !timing || Number.isFinite(timing.endTime);
+    });
     if (easing.length) {
       if (!waiting) {
         waiting = true;
@@ -72,6 +78,7 @@ export function fitThreadHead(head: HTMLElement): () => void {
     if (next === tight) return;
     tight = next;
     page.toggleAttribute('data-thread-head-tight', tight);
+    if (!tight) measure();
     if (!reducedMotion()) {
       head.querySelector<HTMLElement>('.dev-thread-bar-text')?.animate?.(
         [{ opacity: 0, transform: 'translateY(3px)' }, { opacity: 1, transform: 'none' }],
