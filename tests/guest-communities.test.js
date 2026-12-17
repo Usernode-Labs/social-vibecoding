@@ -150,6 +150,49 @@ test('the pictures of made-up apps: one for each kind, hidden from assistive tec
   for (const k of ['timer', 'map', 'garden', 'board']) assert.match(css, new RegExp(`\\.cp-k-${k} \\{`), `.cp-k-${k}`);
 });
 
+test('the hero sticker keeps its words and loses its faces', () => {
+  const html = render();
+  const words = html.slice(html.indexOf('data-guest-groups-hero=""'), html.indexOf('<div class="gc-deck">'));
+  assert.match(words, new RegExp(`<span class="gc-hero-label">${message('auth:guest.groups.label')}</span>`));
+  assert.doesNotMatch(words, /gc-faces|cp-face/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+});
+
+test('an On Homeroom sticker links to its live public app when the directory lists it', () => {
+  const html = render({ apps: [app('homeroom-tier-list')] });
+  const tier = html.slice(html.indexOf('data-guest-groups-template="tier"'), html.indexOf('data-guest-groups-template="findTime"'));
+  assert.match(tier, /<a href="\/app\/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom" data-guest-groups-tag-app="homeroom-tier-list">On Homeroom<\/a>/);
+  const findTime = html.slice(html.indexOf('data-guest-groups-template="findTime"'), html.indexOf('data-guest-groups-template="splitBill"'));
+  assert.match(findTime, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+});
+
+test('without the public app, an On Homeroom sticker stays plain text', () => {
+  for (const apps of [null, DIRECTORY]) {
+    const html = render({ apps });
+    assert.doesNotMatch(html, /data-guest-groups-tag-app/);
+    assert.ok(html.includes('<span class="gc-tag gc-tag-onHomeroom">On Homeroom</span>'));
+    assert.doesNotMatch(html, /<a [^>]*class="gc-tag /);
+  }
+});
+
+test('every On Homeroom template maps to a live app, and every mapping is an On Homeroom template', () => {
+  const block = read(PAGE).match(/const LIVE_APP: Record<string, string> = \{([\s\S]*?)\};/);
+  assert.ok(block);
+  const keys = [...block[1].matchAll(/([A-Za-z0-9]+):\s*'([^']+)'/g)].map((m) => m[1]);
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  const onHomeroom = Object.values(TEMPLATES).flat().filter((t) => t.tag === 'onHomeroom').map((t) => t.key);
+  assert.deepEqual(keys.sort(), [...onHomeroom].sort());
+});
+
+test('the guest layout keeps the menu to the foot, and /communities ends on the brand grass', () => {
+  const css = read('public/css/app.css');
+  assert.match(css, /@media \(min-width: 860px\) \{\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto; \}\s+\.gh-lay \{ display: contents; \}\s+\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}\s+\.gh-lay > \.gh-main \{ grid-column: 2; grid-row: 1; \}\s+\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; min-width: 0; \}\s+\}/);
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill::before \{[^}]*background: var\(--ed-grass\) center bottom \/ 100% auto no-repeat;[^}]*\}/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s+@supports \(animation-timeline: view\(\)\) \{\s+html:root #guest-groups-footer \.home-h-hill::before \{\s+animation: gc-grass-rise linear both; animation-timeline: view\(\); animation-range: entry 0% entry 100%;\s+\}\s+\}\s+\}/);
+});
+
 test('Communities on Homeroom: the platform\'s first six featured communities, with their own picture, words and figures', () => {
   const { COMMUNITIES_MAX } = loadTsx(PAGE, STUBS);
   assert.equal(COMMUNITIES_MAX, 6);

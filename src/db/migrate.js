@@ -12686,6 +12686,30 @@ async function seedStagingLandingDirectory(pool) {
       );
     }
 
+    // The real public apps the On Homeroom stickers on /communities link to
+    // (frontend/src/features/guest/guest-communities.tsx LIVE_APP).
+    // Production has these apps; a fresh staging DB does not, so on staging
+    // every sticker would be plain text.
+    await pool.query(
+      `INSERT INTO apps
+         (id, name, slug, status, view_visibility, created_by,
+          last_deploy_at, anon_shell, guest_shell, anon_shell_checked_at)
+       VALUES
+         (900210, '[Mock] Tier list', 'homeroom-tier-list', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900211, '[Mock] Find a time', 'homeroom-find-a-time', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900212, '[Mock] Split bill', 'split-bill-315f1e', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900213, '[Mock] Potluck planner', 'homeroom-potluck-planner', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900214, '[Mock] Study timer', 'homeroom-study-timer', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900215, '[Mock] Sign-up sheet', 'homeroom-signup-sheet', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900216, '[Mock] Group poll', 'homeroom-group-poll', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900217, '[Mock] Group challenge', 'homeroom-group-challenge', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900218, '[Mock] Lending library', 'homeroom-lending-library', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900219, '[Mock] Notice board', 'event-board-147eb3', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900220, '[Mock] Community fund', 'kas-komunitas-6c1025', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year'),
+         (900221, '[Mock] Town poll', 'poll-kilat-12dfb0', 'running', 'public', NULL, NOW() - INTERVAL '2 days', 'gated', 'gated', NOW() + INTERVAL '1 year')
+       ON CONFLICT DO NOTHING`
+    );
+
     log.info('db', 'Staging landing-directory fixtures seeded');
   } catch (err) {
     log.warn('db', 'Staging landing-directory seeding failed', { message: err.message });
