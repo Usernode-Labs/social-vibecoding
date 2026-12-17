@@ -214,6 +214,21 @@ test('benchmark grading against the full PostgreSQL schema and its routes', { ti
     assert.ok(item.rubric.criteria.length >= 3);
   });
 
+  await t.test('a build item with hidden checks says they are the reference\'s own, and one pinning a reference-only name fails nothing alone', async (st) => {
+    const without = (await call('GET', `/api/bot-bench/items/${built.item_token}`, { connector: true })).body.item;
+    assert.doesNotMatch(without.instructions, /hiddenChecksDeclared/, 'said only when the task lists a hidden check');
+    const { rows: [was] } = await pool.query('SELECT reference FROM bench_tasks WHERE id = $1', [buildTask]);
+    await pool.query('UPDATE bench_tasks SET reference = $2::jsonb WHERE id = $1',
+      [buildTask, JSON.stringify({ ...(was.reference || {}), hidden_checks: [{ name: 'Pins list', path: '/', expectSelector: '.op-ref' }] })]);
+    st.after(() => pool.query('UPDATE bench_tasks SET reference = $2::jsonb WHERE id = $1',
+      [buildTask, was.reference == null ? null : JSON.stringify(was.reference)]));
+    const item = (await call('GET', `/api/bot-bench/items/${built.item_token}`, { connector: true })).body.item;
+    assert.equal(item.instructions.includes(grading.HIDDEN_CHECKS_INSTRUCTIONS), true);
+    assert.match(item.instructions, /does not fail a candidate on its own: record would_pass_hidden_checks false/);
+    const criterion = item.rubric.criteria.find((c) => c.id === 'would_pass_hidden_checks');
+    assert.match(criterion.text, /pins a name only the reference uses makes this false without failing the build/);
+  });
+
   await t.test('a large diff comes in parts, each as blind as the item, and what the stored diff left out is named', async (st) => {
     const file = (name) => `diff --git a/${name} b/${name}\n@@ -0,0 +1,900 @@\n${'+// written by glm-5.3-flash for the pins\n'.repeat(600)}`;
     const big = file('public/a.js') + file('public/b.js') + file('public/c.js');

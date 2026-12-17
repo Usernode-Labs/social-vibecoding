@@ -192,12 +192,12 @@ test('the empty filter host reserves the loaded search row height', () => {
   // The filter island deliberately draws nothing until its first publish.
   // The frame therefore has to reserve the space itself; relying on the "+"
   // masked the bug only until that button was hidden for a read-only viewer
-  // of the self-hosted app.
+  // who may not copy (#7801).
   assert.match(FILTERS_SRC, /if \(!mounted\) return null;/,
     'the loading filter island has no child that could hold the row open');
   assert.match(
     ACTIONS_SRC,
-    /readOnly && selfHosted \? 'hidden' : ''/,
+    /readOnly && !canCopy \? 'hidden' : ''/,
     'the add button cannot be the loading spacer for every viewer'
   );
 

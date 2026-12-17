@@ -242,8 +242,10 @@ carry most of them.
   wants (Join for somebody not in it, "Open <name>" for a member, Invite
   where there is no app to open), at most one white pill beside it, and
   everything else is a row of the ⋯: Share and Use as template signed out;
-  Invite people, Share and Open editor on the hub, ahead of the menu's own
-  rows (`HubMenuActs`, `actions-row.tsx`). A member reads "You're a member"
+  Invite people and Share on the hub, ahead of the menu's own rows
+  (`HubMenuActs`, `actions-row.tsx`). The hub's ⋯ is one short list of
+  one-line rows; what a project is set to is never a row of it but a card
+  of its Settings, on the hub under the banner (`workshop/hub-settings.tsx`). A member reads "You're a member"
   over the name; joining changes the row and nothing else. With no app to
   open (Homeroom's own community, a first version still being built) the
   banner has no picture (`data-app-banner-bare`). Do not add a third pill to

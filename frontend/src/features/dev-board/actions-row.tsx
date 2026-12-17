@@ -8,9 +8,13 @@
  * search row, then closed the view-tab strip on every tab; the strip is gone
  * (the hub is one page with doors), so it ends the banner's row of buttons
  * (workshop/community-card.tsx): the project's own menu, on the project's
- * own head. It leads with what the banner hands it (`hubActs`: Invite
- * people, Share, Open editor; Round 2 of the app pages, 15 Dec 2026), then
- * Suggest an improvement. workshop/workshop.tsx hands `DevPlusMenu` to the
+ * own head. It is a short list of one-line rows (16 Dec 2026): what the
+ * banner hands it (`hubActs`: Invite people, Share), Suggest an improvement,
+ * See what visitors see, the pins behind one "Pin to…" row, Make your own,
+ * and Settings last. The settings are not in here: the row opens them on the
+ * hub (workshop/hub-settings.tsx). The ways to start a change (the live
+ * editor, your own agent, a pull request) are New chat's, in the Workshop.
+ * workshop/workshop.tsx hands `DevPlusMenu` to the
  * banner (`inHero`) and renders this row with `withPlus={false}` in All
  * items' pane head.
  *
@@ -52,33 +56,25 @@
  * a table.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { ReactNode } from 'react';
 
 import {
-  AppWindowIcon, ArrowPathIcon, ArrowRightIcon, BookmarkIcon, BookmarkSolidIcon, ArrowUpTrayIcon, ChartBarIcon, ChevronLeftIcon, ChevronRightIcon, CogIcon, DraftEditIcon, EllipsisHorizontalIcon, EyeIcon, GitHubIcon, GlobeIcon, HashIcon, HomeIcon, KeyIcon, LightBulbIcon, LockIcon,
-  PencilSparklesIcon, PencilSquareIcon, ShareIcon, UserGroupIcon, UserPlusIcon,
+  AppWindowIcon, ArrowRightIcon, BookmarkIcon, BookmarkSolidIcon, ChevronDownIcon, ChevronRightIcon, CogIcon, EllipsisHorizontalIcon, EyeIcon, HomeIcon, LightBulbIcon,
+  PushPinIcon, ShareIcon, UserGroupIcon, UserPlusIcon,
 } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
 import { callAppView } from './card/fold';
-import { Improve } from '../improve/improve-controller.js';
-import { FeaturedIllustrationEditor } from '../apps/featured-illustration-editor';
-import { SuggestBackDialog, suggestBackTarget, versionOfApp } from './suggest-back-dialog';
-import { UpdatesSheet } from '../versions/updates-sheet';
-import { UsageSheet } from '../popularity/usage-sheet';
 import { VisitorView } from '../guest/visitor-view';
-import { isPhoneWidth } from '../../lib/layout';
 
 export interface DevActionsRowProps {
+  /** The open project's record (AppView.appData). */
   illustrationApp?: any;
-  canManageIllustration?: boolean;
   selfHosted: boolean;
   readOnly: boolean;
-  canCollaborate: boolean;
-  showsMembers: boolean;
   /**
    * Whether the row carries the ⋯ at its end. The Board frame's row does
    * (the default); the Workshop's pane-head row does not, because the
@@ -92,14 +88,11 @@ export interface DevActionsRowProps {
    */
   inHero?: boolean;
   /**
-   * #4666: "Who can see & change it", the first of Settings & rules when the
-   * page passes it, to whoever may propose it: who can see the project and
-   * how its changes are approved, in one sheet
-   * (features/dialogs/who-decides.tsx). It took in "Make it public" and
-   * "Make it private", which were rows here (and before that, hero
-   * buttons). Absent everywhere else.
+   * Settings, the menu's last row: the project's settings, drawn on its hub
+   * in place of the hub's cards (./workshop/hub-settings.tsx). Without one
+   * (the Board's row) the row lands on the project's page there.
    */
-  onWhoDecides?: (() => void) | null;
+  onSettings?: (() => void) | null;
   /**
    * #4045: Leave, for a member who did not start the project
    * (community-card.tsx canLeave / leaveCommunity). It was the hero's
@@ -130,52 +123,21 @@ export interface DevActionsRowProps {
   visitorView?: { slug: string } | null;
   /**
    * WHAT THE HUB'S BANNER HANDS THE MENU TO LEAD WITH (Round 2, 15 Dec 2026;
-   * workshop/community-card.tsx HubMenuActs): Invite people, Share and Open
-   * editor, which were buttons in the old hero's row. The banner keeps one
-   * main button and this ⋯; each act is null where it is not offered.
+   * workshop/community-card.tsx HubMenuActs): Invite people and Share, which
+   * were buttons in the old hero's row. The banner keeps one main button and
+   * this ⋯; each act is null where it is not offered.
    */
-  hubActs?: { invite: (() => void) | null; share: (() => void) | null; editor: (() => void) | null } | null;
-  /**
-   * THE HEAD'S PENCIL (1 Dec 2026, ./settings-pencil.tsx): this menu drawn
-   * as Settings & rules alone, for the project named here, from a round
-   * pencil on the first line of a list's head (the new Workshop's List, the
-   * Homeroom bot tab with one project picked). The rows are this menu's own;
-   * the first list is not drawn, and the panel's back closes it. React drives
-   * it, not `_wirePlusMenu`: the panel goes to <body> in a fixed holder under
-   * the pencil, its ids are taken off as it mounts (the hub's ⋯ keeps
-   * `#dev-plus-menu`, `#dev-plus-settings` and `#dc-secrets-state` to
-   * itself, and both can be on a page), and one listener on the panel does
-   * what `_wirePlusMenu` binds per row (`direct.run`). Null everywhere else.
-   */
-  direct?: SettingsDirect | null;
+  hubActs?: { invite: (() => void) | null; share: (() => void) | null } | null;
 }
-
-/** What the pencil's panel needs to act for its project. */
-export interface SettingsDirect {
-  slug: string;
-  name: string;
-  /** The project's record (`GET /api/apps/:slug`'s `app`), for the rows' gates. */
-  app: any;
-  /** Name the project under the panel's title (the Homeroom bot tab, which is no project's page). */
-  showName?: boolean;
-  /** Do a row's act, by its `data-plus` key, for the rows `_wirePlusMenu` binds on the ⋯. */
-  run: (key: string) => void;
-  /** Draw the button as a cog rather than the pencil (9 Dec 2026: the Workshop list's head card). */
-  cog?: boolean;
-}
-
-/** The rows the pencil's panel acts on itself (`_wirePlusMenu`'s, and Topics for its project). */
-const DIRECT_ACTS = new Set(['members', 'rename', 'app-settings', 'domain', 'secrets', 'fork', 'topics']);
 
 /**
  * The shared row shell for every `data-plus` action.
  *
  * #1615: the same shape as the app chip's menu — a leading glyph, `gap-3`,
  * `px-5`, a 44px floor and that menu's hover tint — so the two lists in this
- * shell read as one kind of thing. What it deliberately does NOT copy is the
- * chip menu's single-line row: every action here has a subtitle explaining
- * what it does ("Renames are proposals, applied once voted in"), and those
- * lines are the reason this menu is legible at all.
+ * shell read as one kind of thing. One line per row, as that menu's are
+ * (16 Dec 2026): the subtitles went with the settings they explained, and the
+ * menu fits on the screen it opens on.
  *
  * The row's title carries `data-plus-title`, and `AppView._wirePlusMenu` reads
  * THAT for its touch action sheet. It used to take `querySelector('span')` —
@@ -184,22 +146,19 @@ const DIRECT_ACTS = new Set(['members', 'rename', 'app-settings', 'domain', 'sec
  * text column) would have handed every sheet row the wrong label, or none.
  */
 const PLUS_ROW_CLS =
-  'w-full text-start flex items-start gap-3 px-5 py-2.5 min-h-[44px] '
+  'w-full text-start flex items-center gap-3 px-5 py-2.5 min-h-[44px] '
   + 'hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors';
 const PLUS_ROW_DIVIDER_CLS = ' border-t border-zinc-200 dark:border-zinc-800';
-const PLUS_ICON_CLS = 'shrink-0 mt-0.5 w-5 h-5 text-zinc-500 dark:text-zinc-400';
+const PLUS_ICON_CLS = 'shrink-0 w-5 h-5 text-zinc-500 dark:text-zinc-400';
 const PLUS_TITLE_CLS = 'block text-sm font-medium text-zinc-800 dark:text-zinc-200';
 const PLUS_TITLE_BAD_CLS = 'block text-sm font-medium text-red-600 dark:text-red-400';
-/** S17: a group's small-caps label in Settings & rules (SectionHeader's type). */
-const PLUS_GROUP_CLS = 'px-5 pt-4 pb-1 text-xs font-bold uppercase tracking-[0.06em] text-zinc-500 dark:text-zinc-400';
 /** The ⋯ in the hero: Invite's pill fill (`pillNeutral`), as a circle. */
 const HERO_BTN_CLS = 'dev-ws-plus-btn dev-ws-plus-btn-hero un-touch-target '
   + 'bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100';
-const PLUS_SUB_CLS = 'block text-xs text-zinc-500 dark:text-zinc-400';
 /** The menu's one lit row, Suggest an improvement (the owner, 8 Oct 2026):
     the accent's tint behind it and its title bold. Every other row stays plain. */
 const PLUS_ROW_LIT_CLS =
-  'w-full text-start flex items-start gap-3 px-5 py-2.5 min-h-[44px] '
+  'w-full text-start flex items-center gap-3 px-5 py-2.5 min-h-[44px] '
   + 'bg-violet-50 hover:bg-violet-100 dark:bg-violet-900/30 dark:hover:bg-violet-900/40 transition-colors';
 const PLUS_TITLE_LIT_CLS = 'block text-sm font-bold text-zinc-900 dark:text-zinc-100';
 
@@ -217,7 +176,7 @@ const PLUS_TITLE_LIT_CLS = 'block text-sm font-bold text-zinc-900 dark:text-zinc
  * interesting part.
  */
 function PlusRow({
-  'data-plus': action, icon, title, sub, dividerCls = '', titleNode, onClick, group, trailing, lit = false, destructive = false,
+  'data-plus': action, icon, title, dividerCls = '', onClick, group, trailing, lit = false, destructive = false,
 }: {
   'data-plus': string;
   /** Phone review #115: a row that takes something away (Leave), in red,
@@ -225,18 +184,14 @@ function PlusRow({
   destructive?: boolean;
   /** The highlighted row: a tint behind it and a bold title (PLUS_ROW_LIT_CLS). */
   lit?: boolean;
-  /** #4045: a row that opens a group of rows (Settings & rules) carries
-      the group's `data-plus-group` marker, and a chevron as `trailing`. */
+  /** A row that opens a group of rows (Pin to…) carries the group's
+      `data-plus-group` marker, and a chevron as `trailing`. */
   group?: string;
   trailing?: ReactNode;
   onClick?: () => void;
   icon: ReactNode;
-  title?: string;
-  /** The line under the title; a row whose title says it all has none. */
-  sub?: ReactNode;
+  title: string;
   dividerCls?: string;
-  /** For the one row whose title carries a legacy-owned leaf beside it. */
-  titleNode?: ReactNode;
 }): ReactNode {
   return (
     <button
@@ -244,16 +199,13 @@ function PlusRow({
       data-plus-group={group}
       data-plus-lit={lit ? '' : undefined}
       data-plus-destructive={destructive ? '' : undefined}
-      aria-haspopup={group ? 'true' : undefined}
+      aria-expanded={group ? 'false' : undefined}
       onClick={onClick}
       className={(lit ? PLUS_ROW_LIT_CLS : PLUS_ROW_CLS) + dividerCls}
     >
       {icon}
       <span className="min-w-0 flex-1">
-        {titleNode ?? (
-          <span data-plus-title className={lit ? PLUS_TITLE_LIT_CLS : destructive ? PLUS_TITLE_BAD_CLS : PLUS_TITLE_CLS}>{title}</span>
-        )}
-        {sub ? <span className={PLUS_SUB_CLS}>{sub}</span> : null}
+        <span data-plus-title className={lit ? PLUS_TITLE_LIT_CLS : destructive ? PLUS_TITLE_BAD_CLS : PLUS_TITLE_CLS}>{title}</span>
       </span>
       {trailing}
     </button>
@@ -298,21 +250,12 @@ function PlusRow({
  * through React, and the nodes it looks up are committed by the time any
  * effect runs — which is also before anyone can have tapped.
  */
-/** The pencil's panel goes to <body>; the ⋯'s stays where `_wirePlusMenu` finds it. */
-function portalIf(on: boolean, node: ReactNode): ReactNode {
-  if (!on) return <>{(node as any).props.children}</>;
-  return typeof document !== 'undefined' ? createPortal(node, document.body) : null;
-}
-
 export function DevPlusMenu({
   illustrationApp,
-  canManageIllustration,
   selfHosted,
   readOnly,
-  canCollaborate,
-  showsMembers,
   inHero = false,
-  onWhoDecides = null,
+  onSettings = null,
   onLeave = null,
   appName = null,
   pin = null,
@@ -320,137 +263,32 @@ export function DevPlusMenu({
   homeCommunity = null,
   visitorView = null,
   hubActs = null,
-  direct = null,
 }: DevActionsRowProps): ReactNode {
   const t = useMessages('project');
-  const tChanges = useMessages('changes');
-  const tCore = useMessages('core');
-  // The pencil's own open state: 'menu' for the dropdown, 'sheet' while the
-  // phone's sheet is up (the pencil is lit for both).
-  const [openAs, setOpenAs] = useState<null | 'menu' | 'sheet'>(null);
-  // Where the dropdown's holder stands: over the pencil, fixed.
-  const [at, setAt] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
-  const pencilRef = useRef<HTMLButtonElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const directRef = useRef(direct);
-  directRef.current = direct;
-  // The open project's record, or the pencil's project's, for the rows' gates.
-  const appData = direct ? direct.app : (typeof window !== 'undefined' ? window.AppView?.appData : null);
-  const [editingIllustration, setEditingIllustration] = useState(false);
   const [visiting, setVisiting] = useState(false);
-  const [suggesting, setSuggesting] = useState(false);
-  const [updating, setUpdating] = useState(false);
-  const [usageOpen, setUsageOpen] = useState(false);
-  // The pencil's copy, as it is attached (a ref, so before any effect can
-  // look an id up): its ids off, and its holder deciding when it shows.
-  const attachPanel = (panel: HTMLDivElement | null) => {
-    panelRef.current = panel;
-    if (!direct || !panel) return;
-    for (const el of [panel, ...Array.from(panel.querySelectorAll('[id]'))]) el.removeAttribute('id');
-    // Shown or not by its holder: the hub's look rises on `:not(.hidden)`.
-    panel.classList.remove('hidden');
-  };
   useEffect(() => {
     callAppView('_rewirePlusMenu');
   }, []);
-  // One listener for the pencil's rows: each closes it, the back hands focus
-  // back, and the rows `_wirePlusMenu` binds on the ⋯ act for its project.
+  // What the menu holds is settled after it mounts (the community's read,
+  // the pins), and "Pin to…" is bound by AppView: ask again when it arrives.
+  const hasPins = !!(homeApp || homeCommunity || pin);
   useEffect(() => {
-    const panel = panelRef.current;
-    if (!direct || !panel) return undefined;
-    const onClick = (e: MouseEvent) => {
-      const row = (e.target as Element | null)?.closest?.('button[data-plus], button[data-plus-back]');
-      if (!row || !panel.contains(row)) return;
-      setOpenAs(null);
-      if (row.hasAttribute('data-plus-back')) {
-        e.stopPropagation();
-        pencilRef.current?.focus({ preventScroll: true });
-        return;
-      }
-      const key = row.getAttribute('data-plus') || '';
-      if (DIRECT_ACTS.has(key)) {
-        e.stopPropagation();
-        directRef.current?.run(key);
-      }
-    };
-    panel.addEventListener('click', onClick, true);
-    return () => panel.removeEventListener('click', onClick, true);
-  }, [!!direct]);
-  // The dropdown open: under the pencil, Escape and a press outside close it
-  // and hand focus back, the arrows move between its rows as on the ⋯'s.
-  useEffect(() => {
-    if (!direct || openAs !== 'menu') return undefined;
-    const place = () => {
-      const r = pencilRef.current?.getBoundingClientRect();
-      if (r) setAt({ top: r.top, left: r.left, width: r.width, height: r.height });
-    };
-    place();
-    const panel = panelRef.current;
-    const first = panel && Array.from(panel.querySelectorAll<HTMLButtonElement>('button[data-plus]:not([disabled])'))
-      .find((el) => el.getClientRects().length > 0);
-    first?.focus({ preventScroll: true });
-    const back = () => { setOpenAs(null); pencilRef.current?.focus({ preventScroll: true }); };
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (target && (panelRef.current?.contains(target) || pencilRef.current?.contains(target))) return;
-      setOpenAs(null);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); back(); return; }
-      if (panelRef.current && panelRef.current.contains(e.target as Node)) {
-        callAppView('_roveMenuFocus', e, panelRef.current, 'button[data-plus]:not([disabled])', back);
-      }
-    };
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('resize', place);
-      window.removeEventListener('scroll', place, true);
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [!!direct, openAs]);
-  // The pencil pressed: the dropdown from 768px; under it (or on touch) the
-  // + menu's Settings & rules sheet, with Close for its last card: there is
-  // no first list to go back to.
-  const openDirect = () => {
-    if (openAs) { setOpenAs(null); return; }
-    const ui = (window as any).PlatformUI;
-    const narrow = isPhoneWidth();
-    const panel = panelRef.current;
-    const sheetRows = (window as any).AppView?._plusSheetActions;
-    if ((narrow || ui?.isTouch?.()) && ui?.actionSheet && panel && sheetRows) {
-      const rows = Array.from(panel.querySelectorAll('button[data-plus], div[data-plus-group]'));
-      setOpenAs('sheet');
-      Promise.resolve(ui.actionSheet({
-        title: tChanges('changes:board.plusMenu.settingsTitle'),
-        cancelLabel: tCore('core:common.close'),
-        actions: sheetRows(rows),
-      })).finally(() => setOpenAs(null));
-      return;
-    }
-    setOpenAs('menu');
-  };
-  // Whether the banner's own acts lead the menu: the row after them draws the divider.
-  const leadsWithActs = !!(hubActs && (hubActs.invite || hubActs.share || hubActs.editor));
+    if (hasPins) callAppView('_rewirePlusMenu');
+  }, [hasPins]);
   // The pin row's glyph: filled while it is pinned.
   const PinIcon = pin?.pinned ? BookmarkSolidIcon : BookmarkIcon;
-  // "Suggest to <original>": on a version (docs/plans/versions.md), for its
-  // owner, some of its own changes sent to the app it was made from, picked
-  // one by one (./suggest-back-dialog.tsx). The open app's payload is
-  // `illustrationApp` (AppView.appData), which carries the resolved
-  // `upstream_link` (or, from an older server, `forked_from`) and
-  // `created_by`.
-  const viewerId = typeof window === 'undefined'
-    ? null
-    : ((window as unknown as { App?: { user?: { id?: number } } }).App?.user?.id ?? null);
-  const suggestTarget = selfHosted ? null : suggestBackTarget(illustrationApp, viewerId);
-  // "Updates from <original>": on any version whose original is still
-  // there, whether it gets the original's updates and, on a private one,
-  // whether it shares what it makes (../versions/updates-sheet.tsx).
-  const versionOf = selfHosted ? null : versionOfApp(illustrationApp);
+  const appData = (typeof window !== 'undefined' ? window.AppView?.appData : null) ?? illustrationApp;
+  // #7801: whether this viewer may make their own version — the maker and
+  // the app's admins always may, everyone else unless the maker switched
+  // copying off. `can_copy` is the server's answer; an older payload lacks
+  // it, so the row stays hidden until the app reloads.
+  const canCopy = !selfHosted && appData?.can_copy === true;
+  const openSettings = () => {
+    callAppView('_closePlusMenu');
+    if (onSettings) onSettings();
+    else if (appData?.slug) callAppView('_landOnTab', appData.slug, 'settings');
+  };
+  const act = (run: () => void) => () => { callAppView('_closePlusMenu'); run(); };
   /*
       #2478 — ONE string for the "+" button's tooltip and its accessible
       name. The button's only child is a glyph, so a screen reader announced
@@ -473,35 +311,14 @@ export function DevPlusMenu({
   return (
     <>
   {/* The native modal reparents its card under body. Portal there too so React's delegated events stay on the card's ancestor. */}
-  {editingIllustration && illustrationApp ? createPortal(<FeaturedIllustrationEditor key={illustrationApp.slug} app={illustrationApp} onClose={() => setEditingIllustration(false)} />, document.body) : null}
-  {suggesting && suggestTarget && illustrationApp ? createPortal(<SuggestBackDialog key={illustrationApp.slug} slug={illustrationApp.slug} copyName={illustrationApp.name || illustrationApp.slug} original={suggestTarget} onClose={() => setSuggesting(false)} />, document.body) : null}
-  {updating && versionOf && illustrationApp ? createPortal(<UpdatesSheet key={illustrationApp.slug} slug={illustrationApp.slug} original={versionOf} onClose={() => setUpdating(false)} />, document.body) : null}
-  {usageOpen && appData?.slug && !selfHosted ? createPortal(<UsageSheet key={appData.slug} slug={appData.slug} name={appName || appData.name || appData.slug} onClose={() => setUsageOpen(false)} />, document.body) : null}
   {visiting && visitorView ? createPortal(<VisitorView key={visitorView.slug} slug={visitorView.slug} onClose={() => setVisiting(false)} />, document.body) : null}
     {/*
         The wrapper is the menu's containing block (`.dev-ws-plus` is
         `position: relative` in app.css). Hidden outright for a read-only
-        viewer of the self-hosted app: that viewer gets no Fork (the platform
-        is not forkable) and no board writes, so the menu would be empty.
+        viewer who may not copy: they get neither Fork nor any board write,
+        so the menu would be empty.
     */}
-    <div className={`dev-ws-plus ${readOnly && selfHosted ? 'hidden' : ''}`} data-ws-settings-pencil={direct ? '' : undefined}>
-      {direct ? (
-        <button
-          ref={pencilRef}
-          type="button"
-          aria-haspopup="true"
-          aria-expanded={openAs ? 'true' : 'false'}
-          aria-label={t('project:menu.settings.pencil', { project: direct.name })}
-          title={t('project:menu.settings.pencil', { project: direct.name })}
-          className="dev-ws-pencil un-touch-target"
-          data-ws-pencil=""
-          onClick={openDirect}
-        >
-          {direct.cog
-            ? <CogIcon className="dev-ws-pencil-glyph" aria-hidden="true" data-ws-pencil-cog="" />
-            : <DraftEditIcon className="dev-ws-pencil-glyph" aria-hidden="true" />}
-        </button>
-      ) : (
+    <div className={`dev-ws-plus ${readOnly && !canCopy ? 'hidden' : ''}`}>
       <button
         id="dev-plus-btn"
         type="button"
@@ -517,12 +334,6 @@ export function DevPlusMenu({
             name is the label above. */}
         <EllipsisHorizontalIcon className="dev-ws-plus-glyph" aria-hidden="true" />
       </button>
-      )}
-      {/* The pencil's panel: in a holder on <body> standing over the pencil
-          (fixed), so neither head's card nor a column beside it clips or
-          covers it; the panel hangs under it (app.css `.dev-ws-pencil-menu`). */}
-      {portalIf(!!direct, (
-      <div className="dev-ws-pencil-menu" hidden={openAs !== 'menu'} style={at ? { top: at.top, left: at.left, width: at.width, height: at.height } : undefined}>
       {/*
           The desktop dropdown. `end-0` hangs it off the right edge of the
           "+"'s circle (this wrapper, #2934), so it opens leftward into the
@@ -534,45 +345,18 @@ export function DevPlusMenu({
       <div
         id="dev-plus-menu"
         className="hidden absolute end-0 top-full mt-2 z-30 w-64 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-2xl overflow-hidden"
-        ref={attachPanel}
-        data-plus-direct={direct ? '' : undefined}
       >
         {readOnly ? null : (
           <>
-            {direct ? null : (<>
-            {/*
-                New change lives in Improve (#1490) — the Homeroom menu's New
-                change button now (#2740 review). Asking for a change is
-                HERE as well (#1900): #1490 folded it into Improve's Give
-                feedback beside New change, and people on the board could not
-                find "create an issue" any more. Same dialog, opened with the
-                open app preselected — the row needs nothing of the viewer
-                beyond a writeable board, so it is the one action in this group
-                that is not gated on canCollaborate.
-
-                It was "File an issue" under an "Add to the board" heading.
-                The hub's ⋯ leads with it now, in the words a member would use
-                for what they want, and the group needs no heading: it is the
-                menu's first, and "Settings & rules" below says where the
-                rest begins.
-
-                START A NEW CHANGE comes first (#852 review): it was the
-                hub's last line, a dashed button under the cards, and it is
-                the ⋯'s now. The Homeroom menu's own action
-                (Improve.startSession), which keeps its row there too.
-            */}
-            {/* THE BANNER'S OWN ACTS LEAD (Round 2, 15 Dec 2026): Invite
-                people, Share and Open editor were buttons in the hub's old
-                hero; the banner keeps one main button, and these are the
-                menu's first rows. A group of their own, closed by the
-                divider on whichever row follows. */}
+            {/* WHAT YOU DO WITH IT, one line each: the banner's own acts
+                (Round 2, 15 Dec 2026), then Suggest an improvement, then the
+                page a visitor gets. */}
             {hubActs?.invite ? (
               <PlusRow
                 data-plus="invite"
                 icon={<UserPlusIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
                 title={t('project:menu.invite.title')}
-                sub={t('project:menu.invite.sub')}
-                onClick={() => { callAppView('_closePlusMenu'); hubActs.invite?.(); }}
+                onClick={act(hubActs.invite)}
               />
             ) : null}
             {hubActs?.share ? (
@@ -580,285 +364,92 @@ export function DevPlusMenu({
                 data-plus="share"
                 icon={<ShareIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
                 title={t('project:menu.share.title')}
-                sub={t('project:menu.share.sub')}
-                onClick={() => { callAppView('_closePlusMenu'); hubActs.share?.(); }}
+                onClick={act(hubActs.share)}
               />
             ) : null}
-            {hubActs?.editor ? (
-              <PlusRow
-                data-plus="open-editor"
-                icon={<AppWindowIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={t('project:communityCard.openEditor')}
-                sub={t('project:menu.editor.sub')}
-                onClick={() => { callAppView('_closePlusMenu'); hubActs.editor?.(); }}
-              />
-            ) : null}
-            {/* SEE WHAT VISITORS SEE (the hand-off of 11 Nov 2026), first:
-                this project's signed-out page, for the member, read only,
-                with the way back to the hub on it. Plain, not lit: Suggest
-                an improvement stays the menu's one lit row. */}
+            {/* Asking for a change (#1900): the same dialog as the Homeroom
+                menu's, with the open project preselected. Bound by
+                `_wirePlusMenu`. Building one is New chat's, in the Workshop. */}
+            <PlusRow
+              data-plus="issue"
+              icon={<LightBulbIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+              title={t('project:menu.suggest.title')}
+            />
+            {/* SEE WHAT VISITORS SEE (the hand-off of 11 Nov 2026): this
+                project's signed-out page, for the member, read only, with
+                the way back to the hub on it. */}
             {visitorView ? (
               <PlusRow
                 data-plus="visitor-view"
                 icon={<EyeIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
                 title={t('project:menu.visitorView.title')}
-                sub={t('project:menu.visitorView.sub')}
-                dividerCls={leadsWithActs ? PLUS_ROW_DIVIDER_CLS : ''}
-                onClick={() => { callAppView('_closePlusMenu'); setVisiting(true); }}
+                onClick={act(() => setVisiting(true))}
               />
             ) : null}
-            {/* B8: Suggest an improvement leads (it goes to Homeroom bot,
-                or to the group as a request); building it yourself is
-                second. */}
-            {/* Phone review #129 (23 Nov 2026): no fill on it. A tinted
-                first row read as the current choice, not as an action. */}
-            <PlusRow
-              data-plus="issue"
-              icon={<LightBulbIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-              title={t('project:menu.suggest.title')}
-              sub={t('project:menu.suggest.sub')}
-              dividerCls={visitorView || leadsWithActs ? PLUS_ROW_DIVIDER_CLS : ''}
-            />
-            <PlusRow
-              data-plus="new-change"
-              icon={<PencilSparklesIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-              title={t('project:menu.build.title')}
-              sub={t('project:menu.build.sub')}
-              onClick={() => { callAppView('_closePlusMenu'); void Improve.startSession(); }}
-            />
-            {canCollaborate ? (
-              <PlusRow
-                data-plus="import-pr"
-                icon={<GitHubIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={t('project:menu.importPr.title')}
-                sub={t('project:menu.importPr.sub')}
-                dividerCls={PLUS_ROW_DIVIDER_CLS}
-              />
-            ) : null}
-            {/* ONE HOME (#6361): THE TWO HOME PINS, separate acts. The app's
-                tile opens the app; the community's opens this hub. Neither
-                joins, and neither needs you to have joined. */}
-            {homeApp ? (
-              <PlusRow
-                data-plus="home-app"
-                icon={<HomeIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={homeApp.pinned ? t('project:menu.homeApp.remove') : t('project:menu.homeApp.add')}
-                sub={homeApp.pinned ? undefined : t('project:menu.homeApp.sub')}
-                dividerCls={PLUS_ROW_DIVIDER_CLS}
-                onClick={() => { callAppView('_closePlusMenu'); homeApp.onToggle(); }}
-              />
-            ) : null}
-            {homeCommunity ? (
-              <PlusRow
-                data-plus="home-community"
-                icon={<UserGroupIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={homeCommunity.pinned ? t('project:menu.homeCommunity.remove') : t('project:menu.homeCommunity.add')}
-                sub={homeCommunity.pinned ? undefined : t('project:menu.homeCommunity.sub')}
-                onClick={() => { callAppView('_closePlusMenu'); homeCommunity.onToggle(); }}
-              />
-            ) : null}
-            {/* PIN TO SIDEBAR (18 Oct 2026): a pin is a community's, so the
-                community's own menu makes and takes it, as its row's
-                right-click menu does in the sidebar. */}
-            {pin ? (
-              <PlusRow
-                data-plus="pin"
-                icon={<PinIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={pin.pinned ? t('project:menu.pin.remove') : t('project:menu.pin.add')}
-                sub={pin.pinned ? undefined : t('project:menu.pin.sub')}
-                dividerCls={PLUS_ROW_DIVIDER_CLS}
-                onClick={() => { callAppView('_closePlusMenu'); pin.onToggle(); }}
-              />
-            ) : null}
-            {/*
-                SETTINGS & RULES IS ONE ROW (#4045, the owner, 7 Oct): the
-                menu stays short, and the project's settings open on top of
-                it. On desktop the row turns the dropdown to its settings
-                panel (#dev-plus-settings, with a way back); on touch it
-                presents them as a second action sheet. `_wirePlusMenu`
-                (public/js/app-view.js) does both, and leaves the rows inside
-                the panel out of the first sheet. It keeps
-                `data-plus-group="settings"`, the group's marker, so the
-                menu still names where its settings begin.
-            */}
-            <PlusRow
-              data-plus="settings"
-              group="settings"
-              icon={<CogIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-              title={t('project:menu.settings.title')}
-              trailing={<ChevronRightIcon className="shrink-0 mt-0.5 w-4 h-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />}
-              dividerCls={PLUS_ROW_DIVIDER_CLS}
-            />
-            </>)}
-            <div id="dev-plus-settings" data-plus-settings="" className="dev-plus-settings">
-            {/* From the pencil: the panel's title in place of the back row
-                (app.css hides that), and the project's name under it where
-                the page may be another project's. */}
-            {direct ? (
-              <div data-plus-heading="">
-                <span data-plus-heading-title="">{t('project:menu.settings.heading')}</span>
-                {direct.showName ? <span data-plus-heading-sub="">{direct.name}</span> : null}
-              </div>
-            ) : null}
-            <button
-              type="button"
-              data-plus-back=""
-              aria-label={t('project:menu.settings.back')}
-              className="w-full text-start flex items-center gap-2 px-3 py-2.5 min-h-[44px] text-[0.9375rem] font-semibold text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-            >
-              <ChevronLeftIcon className="shrink-0 w-4 h-4" aria-hidden="true" />
-              {t('project:menu.settings.heading')}
-            </button>
-            {/* Phone review S17 (23 Nov 2026): three labelled groups, the
-                everyday ones first, and one name for the thing (project).
-                It was eleven rows of one weight, Custom domain and the
-                secrets among the everyday ones. #115: Leave is last, in red;
-                it was the first row, in the same ink as the rest. */}
-            <div data-plus-group="people" className={PLUS_GROUP_CLS}>{t('project:menu.settings.group.people')}</div>
-            {onWhoDecides ? (
-              <PlusRow
-                data-plus="who-decides"
-                icon={<LockIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={t('project:menu.whoDecides.title')}
-                sub={t('project:menu.whoDecides.sub')}
-                // Rendered after the menu was wired (once the community read
-                // answers), so it closes the menu itself.
-                onClick={() => { callAppView('_closePlusMenu'); onWhoDecides(); }}
-              />
-            ) : null}
-            {showsMembers ? (
+            {/* PIN TO…, one row for the three pins: the app to Home and the
+                community to Communities (ONE HOME, #6361), and the community
+                to the sidebar (18 Oct 2026). It opens them under itself on a
+                wide window and as a sheet of their own on touch
+                (`_wirePlusMenu`); none joins, and the two Home ones need
+                nobody to have joined. */}
+            {hasPins ? (
               <>
-                {selfHosted ? (
-                  <PlusRow
-                    data-plus="members"
-                    icon={<UserGroupIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                    title={t('project:menu.approvals.title')}
-                    sub={t('project:menu.approvals.sub')}
-                  />
-                ) : (
-                  <PlusRow
-                    data-plus="members"
-                    icon={<UserGroupIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                    title={t('project:menu.members.title')}
-                    sub={t('project:menu.members.sub')}
-                  />
-                )}
+                <PlusRow
+                  data-plus="pin-to"
+                  group="pins"
+                  icon={<PushPinIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+                  title={t('project:menu.pinTo')}
+                  trailing={<ChevronDownIcon className="dev-plus-pins-chev shrink-0 w-4 h-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />}
+                  dividerCls={PLUS_ROW_DIVIDER_CLS}
+                />
+                <div id="dev-plus-pins" className="dev-plus-pins" role="group" aria-label={t('project:menu.pinTo')}>
+                  {homeApp ? (
+                    <PlusRow
+                      data-plus="home-app"
+                      icon={<HomeIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+                      title={homeApp.pinned ? t('project:menu.homeApp.remove') : t('project:menu.homeApp.add')}
+                      onClick={act(homeApp.onToggle)}
+                    />
+                  ) : null}
+                  {homeCommunity ? (
+                    <PlusRow
+                      data-plus="home-community"
+                      icon={<UserGroupIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+                      title={homeCommunity.pinned ? t('project:menu.homeCommunity.remove') : t('project:menu.homeCommunity.add')}
+                      onClick={act(homeCommunity.onToggle)}
+                    />
+                  ) : null}
+                  {pin ? (
+                    <PlusRow
+                      data-plus="pin"
+                      icon={<PinIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+                      title={pin.pinned ? t('project:menu.pin.remove') : t('project:menu.pin.add')}
+                      onClick={act(pin.onToggle)}
+                    />
+                  ) : null}
+                </div>
               </>
             ) : null}
-            {/* #4417: the project's topics, its lasting conversations: each
-                is a channel and a category. A change to them is a proposal
-                against dapp.json's `topics` (features/dialogs/topics.tsx).
-                Its own onClick, so it works however the menu was wired. */}
+          </>
+        )}
+        {/* A read-only viewer has no settings: Make your own is the menu's one row, when they may copy. */}
+        {canCopy ? (
+          <PlusRow
+            data-plus="fork"
+            icon={<AppWindowIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+            title={t('project:menu.remix.title')}
+          />
+        ) : null}
+        {readOnly ? null : (
+          <>
             <PlusRow
-              data-plus="topics"
-              icon={<HashIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-              title={t('project:menu.topics.title')}
-              sub={t('project:menu.topics.sub')}
-              onClick={() => {
-                callAppView('_closePlusMenu');
-                window.UsernodeReact?.dialogs?.topics?.open({ slug: window.AppView?.appData?.slug });
-              }}
+              data-plus="settings"
+              icon={<CogIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+              title={t('project:menu.settings.title')}
+              trailing={<ChevronRightIcon className="shrink-0 w-4 h-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />}
+              dividerCls={PLUS_ROW_DIVIDER_CLS}
+              onClick={openSettings}
             />
-            <div data-plus-group="look" className={PLUS_GROUP_CLS}>{t('project:menu.settings.group.look')}</div>
-            <PlusRow
-              data-plus="rename"
-              icon={<PencilSquareIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-              title={t('project:menu.rename.title')}
-              sub={t('project:menu.rename.sub')}
-            />
-            {canManageIllustration ? <PlusRow
-              data-plus="featured-illustration"
-              icon={<PencilSquareIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-              title={t('project:menu.illustration.title')}
-              sub={t('project:menu.illustration.sub')}
-              onClick={() => setEditingIllustration(true)}
-            /> : null}
-            <div data-plus-group="advanced" className={PLUS_GROUP_CLS}>{t('project:menu.settings.group.advanced')}</div>
-            {typeof window !== 'undefined' && ((appData?.can_manage && !selfHosted)
-              || appData?.can_delete
-              || appData?.delete_block === 'shared') ? <PlusRow
-              data-plus="app-settings"
-              icon={<KeyIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-              title={t('project:menu.appSettings.title')}
-              sub={t('project:menu.appSettings.sub')}
-            /> : null}
-            {/* #4405: a project's own web address. Owner-set, like secrets,
-                so the same people who manage the app see it; never for the
-                platform's own app, which the deploy pipeline addresses. */}
-            {typeof window !== 'undefined' && appData?.can_manage && !selfHosted ? <PlusRow
-              data-plus="domain"
-              icon={<GlobeIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-              title={t('project:menu.domain.title')}
-              sub={t('project:menu.domain.sub')}
-            /> : null}
-            <PlusRow
-              data-plus="secrets"
-              icon={<KeyIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-              titleNode={(
-                <span
-                  data-plus-title
-                  className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
-                >
-                  {selfHosted ? t('project:menu.secrets.platformTitle') : t('project:menu.secrets.appTitle')}
-                  {/* Filled by AppView.refreshDevChatSecretsState() — a
-                      legacy-owned leaf, so it renders empty and React never
-                      writes its text again. */}
-                  <span
-                    id="dc-secrets-state"
-                    className="text-xs font-normal text-zinc-500 dark:text-zinc-500"
-                  ></span>
-                </span>
-              )}
-              sub={selfHosted
-                ? t('project:menu.secrets.platformSub')
-                : t('project:menu.secrets.appSub')}
-            />
-            {/* #5624: how much the app was used over the last 7 or 30 days,
-                read only, from what hearts and plays already count
-                (../popularity/usage-sheet.tsx). Never on the platform's own
-                project, which has no app. Its own onClick, like Topics. */}
-            {selfHosted ? null : (
-              <PlusRow
-                data-plus="usage"
-                icon={<ChartBarIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={t('project:menu.usage.title')}
-                sub={t('project:menu.usage.sub')}
-                onClick={() => { callAppView('_closePlusMenu'); setUsageOpen(true); }}
-              />
-            )}
-            {/* Updates from, Suggest to and Make your own (#4045, the owner,
-                7 Oct; docs/plans/versions.md): the last rows of the Settings
-                & rules sheet, so the ⋯ itself ends at that row. The first
-                two are a version's, about the original it was made from. */}
-            {versionOf ? (
-              <PlusRow
-                data-plus="updates"
-                icon={<ArrowPathIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={t('project:menu.updates.title', { project: versionOf.name })}
-                sub={versionOf.following ? t('project:menu.updates.on') : t('project:menu.updates.off')}
-                dividerCls={PLUS_ROW_DIVIDER_CLS}
-                onClick={() => { callAppView('_closePlusMenu'); setUpdating(true); }}
-              />
-            ) : null}
-            {suggestTarget ? (
-              <PlusRow
-                data-plus="suggest-back"
-                icon={<ArrowUpTrayIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={t('project:menu.suggestBack.title', { project: suggestTarget.name })}
-                sub={t('project:menu.suggestBack.sub')}
-                dividerCls={versionOf ? '' : PLUS_ROW_DIVIDER_CLS}
-                onClick={() => { callAppView('_closePlusMenu'); setSuggesting(true); }}
-              />
-            ) : null}
-            {selfHosted ? null : (
-              <PlusRow
-                data-plus="fork"
-                icon={<AppWindowIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-                title={t('project:menu.remix.title')}
-                sub={t('project:menu.remix.sub')}
-                dividerCls={PLUS_ROW_DIVIDER_CLS}
-              />
-            )}
             {onLeave ? (
               <PlusRow
                 data-plus="leave"
@@ -867,24 +458,12 @@ export function DevPlusMenu({
                 destructive
                 dividerCls={PLUS_ROW_DIVIDER_CLS}
                 // Home.setMembership asks before it takes them out.
-                onClick={() => { callAppView('_closePlusMenu'); onLeave(); }}
+                onClick={act(onLeave)}
               />
             ) : null}
-            </div>
           </>
         )}
-        {/* A read-only viewer has no settings: Make your own is the menu's one row. */}
-        {readOnly && !selfHosted ? (
-          <PlusRow
-            data-plus="fork"
-            icon={<AppWindowIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
-            title={t('project:menu.remix.title')}
-            sub={t('project:menu.remix.sub')}
-          />
-        ) : null}
       </div>
-      </div>
-      ))}
     </div>
     </>
   );

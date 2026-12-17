@@ -772,6 +772,8 @@ const STAGING_SEEDS = Object.freeze([
   // Hearts and plays on that project, for its card, its hub and its
   // signed-out page (services/app-popularity.js).
   stagingSeed('seedStagingHeartsAndPlays', async (pool, config) => seedStagingHeartsAndPlays(pool)),
+  // Visits to an app's own address, for the Usage sheet (services/direct-visits.js).
+  stagingSeed('seedStagingDirectVisits', async (pool) => seedStagingDirectVisits(pool)),
   // The signed-out page about private communities (/communities, 10 Dec
   // 2026) draws Communities on Homeroom from the featured list, so that
   // project is featured too, at the list's end.
@@ -796,6 +798,10 @@ const STAGING_SEEDS = Object.freeze([
   // runs after every seed it reads (the capture user, the bot, the demo
   // app). Obviously fake, idempotent, staging only.
   stagingSeed('seedStagingPlanCardInChatLanguage', async (pool, config) => { await seedStagingPlanCardInChatLanguage(pool); }),
+  // #7801's shots: a fake public project whose maker switched copying off,
+  // so a visitor sees no Make your own. Obviously fake, idempotent, staging
+  // only.
+  stagingSeed('seedStagingCopyingOffApp', async (pool, config) => { await seedStagingCopyingOffApp(pool); }),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
 ]);
@@ -1030,6 +1036,35 @@ async function seedStagingBotBuiltDeleteApp(pool) {
       [APP_ID, member.id]);
   } catch (err) {
     log.warn('db', 'Staging bot-built delete seeding failed', { message: err.message });
+  }
+}
+
+// #7801's shots: an obviously fake public project made by a fake account
+// (never the shots' member) whose copying is switched off, so a visitor sees
+// no Make your own. It exists on both copies; on a build whose apps table has
+// copying_allowed (#7801) the seed turns copying off, and on main the row has
+// no such column and copies were always allowed.
+async function seedStagingCopyingOffApp(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const APP_ID = 900850;
+  const SLUG = 'staging-demo-copy-off';
+  try {
+    const owner = (await pool.query(
+      "SELECT id FROM users WHERE username = 'staging-demo-user' LIMIT 1")).rows[0];
+    if (!owner) return seedSkipped('no staging-demo-user');
+    await pool.query(
+      `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by, icon_emoji)
+       VALUES ($1, 'Staging demo copy-off app', $2, 'running', 'public', 'public', $3, '🎁')
+       ON CONFLICT (id) DO NOTHING`,
+      [APP_ID, SLUG, owner.id]);
+    const copyingColumn = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'apps' AND column_name = 'copying_allowed' LIMIT 1`);
+    if (copyingColumn.rows.length) {
+      await pool.query('UPDATE apps SET copying_allowed = FALSE WHERE id = $1', [APP_ID]);
+    }
+  } catch (err) {
+    log.warn('db', 'Staging copying-off app seed failed', { message: err.message });
   }
 }
 
@@ -3592,6 +3627,19 @@ async function seedStagingFeaturedCommunity(pool) {
 async function seedStagingHeartsAndPlays(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   try {
+  // #5624's shots: the Usage sheet of the Discussion seed's Book Club, which
+  // the shots' member fixture belongs to: five fake people's days, their
+  // time among them, over this week and, fewer, the one before.
+  await pool.query(
+    `INSERT INTO app_activity (app_id, user_id, seconds_spent, date)
+     SELECT a.id, u.id, 120 + 60 * d.ago, CURRENT_DATE - d.ago
+       FROM apps a
+       JOIN users u ON u.username IN ('staging-demo-priya', 'staging-demo-dev', 'staging-demo-ana',
+                                      'staging-demo-jo', 'staging-demo-marcus')
+      CROSS JOIN (VALUES (1), (2), (4), (9)) AS d(ago)
+      WHERE a.slug = 'staging-demo-discussion'
+     ON CONFLICT (app_id, user_id, date) DO NOTHING`
+  );
   const app = (await pool.query("SELECT id FROM apps WHERE slug = 'staging-guest-page-busy'")).rows[0];
   if (!app) return seedSkipped('no project staging-guest-page-busy');
   const members = (await pool.query(
@@ -3658,6 +3706,28 @@ async function seedStagingGuestDiscussion(pool) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging guest discussion seed failed', { message: err.message });
   } finally { tx.release(); }
+}
+
+// Visits to the app's own address, for the Usage sheet (direct-visits.js) of
+// the Discussion seed's Book Club, which the shots' member belongs to.
+async function seedStagingDirectVisits(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const app = (await pool.query("SELECT id FROM apps WHERE slug = 'staging-demo-discussion'")).rows[0];
+    if (!app) return seedSkipped('no project staging-demo-discussion');
+    for (const [kind, key, visits] of [
+      ['visit', '', 46], ['page', '/', 38], ['page', '/sample-page', 12],
+      ['from', 'social.example', 21], ['from', 'search.example', 9],
+    ]) {
+      await pool.query(
+        `INSERT INTO app_direct_visits (app_id, day, kind, key, visits)
+         VALUES ($1, CURRENT_DATE - 1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+        [app.id, kind, key, visits]
+      );
+    }
+  } catch (err) {
+    log.warn('db', 'Staging direct visits seeding failed', { message: err.message });
+  }
 }
 
 // #7170's shots: a request's header draws the project's emoji in its tile. A
@@ -23161,6 +23231,7 @@ module.exports = {
   seedStagingVisuals, seedStagingGalleryProposals,
   // #7396's shots: the closed request Needs you used to list.
   seedStagingClosedRequestWaiting,
+  seedStagingCopyingOffApp,
   // A test seam: preview-projects-source-repo.test.js counts what a preview's
   // sample apps leave room for under the limit it runs with.
   seedStagingAppCapApps,

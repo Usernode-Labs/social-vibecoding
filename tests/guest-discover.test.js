@@ -1099,11 +1099,18 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/communities']);
   assert.match(read(HOME), /onClick=\{\(\) => scrollToPart\(GUEST_APPS_ID\)\}/);
   assert.doesNotMatch(html, /data-landing-story-month/, 'no figures until the read brings them');
-  // THIS MONTH, once the read has it: one pill over the headline.
-  const lived = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1409, contributors: 87 }, onStart() {} });
-  assert.match(lived, /<span class="gh-stat" data-landing-story-month=""><i aria-hidden="true"><\/i><span><strong>1,409<\/strong> changes · <strong>87<\/strong> contributors this month<\/span><\/span>/);
-  const one = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1, contributors: 1 }, onStart() {} });
-  assert.match(one, /<strong>1<\/strong> change · <strong>1<\/strong> contributor/);
+  // THIS MONTH, once the read has it: one pill over the headline. Its
+  // people are everyone who ever built here, as the menu's people box says
+  // (../home/open-apps.tsx PeopleBox), not the month's; "this month" is the
+  // changes' alone.
+  const lived = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1409, contributors: 87, allTimeContributors: 512 }, onStart() {} });
+  assert.match(lived, /<span class="gh-stat" data-landing-story-month=""><i aria-hidden="true"><\/i><span><strong>1,409<\/strong> changes this month · <strong>512<\/strong> contributors<\/span><\/span>/);
+  assert.equal(message('auth:guest.h.stat', { count: 1409, changes: '1,409', contributors: '512' }), '<0>1,409</0> changes this month · <1>512</1> contributors');
+  const one = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1, contributors: 1, allTimeContributors: 30 }, onStart() {} });
+  assert.match(one, /<strong>1<\/strong> change this month · <strong>30<\/strong> contributors/);
+  // From a server that does not count everyone (allTimeContributors 0), the month's people stand in rather than a zero.
+  const older = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1409, contributors: 87, allTimeContributors: 0 }, onStart() {} });
+  assert.match(older, /<strong>1,409<\/strong> changes this month · <strong>87<\/strong> contributors/);
   // The wheel of apps beside the words, from five apps: the featured ones
   // first; one with no picture is a pastel card with its icon. For the eye only.
   const four = ['a', 'b', 'c', 'd'].map((slug, i) => ({ slug, name: slug.toUpperCase(), featured: true, featured_order: i + 1, illustration_url: i ? null : '/p.webp' }));
@@ -1114,7 +1121,16 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal([...deck.matchAll(/class="gh-wheel-card"/g)].length, 5);
   assert.equal([...deck.matchAll(/class="gh-wheel-plain"/g)].length, 4);
   assert.match(read(HOME), /const still = reducedMotion\(\);/, 'a still wheel under reduced motion');
-  assert.match(read('public/css/app.css'), /@media \(min-width: 860px\) \{\s+\.gh-deck \{ display: block;/, 'from 860px; under the words where the hero wraps');
+  assert.match(read('public/css/app.css'), /@media \(min-width: 860px\) \{\s+\.gh-deck \{ display: block;/, 'from 860px, beside the words or along the foot of the sky');
+  // A laptop with the menu up (17 Dec 2026): by the sky's own width, the
+  // words and the wheel stay side by side from 720px, and under that the
+  // words are centred over the wheel, which runs along the sky's foot. Never
+  // the wheel wrapped under words that keep to the left of a half-empty sky.
+  const heroCss = read('public/css/app.css');
+  assert.match(heroCss, /\.gh-hero \{[^}]*container: gh-hero \/ inline-size;/, 'the hero is measured by its own width');
+  assert.match(heroCss, /@container gh-hero \(min-width: 720px\) and \(max-width: 899\.98px\) \{\s+\.gh-hero:has\(> \.gh-deck\) \.gh-hero-words \{ flex: 0 0 384px; padding-inline: 28px; \}/, 'side by side down to 720px');
+  assert.match(heroCss, /@container gh-hero \(max-width: 719\.98px\) \{[^@]*\.gh-hero:has\(> \.gh-deck\) \.gh-hero-words \{ flex: 1 1 100%; align-items: center; text-align: center;/, 'centred under that');
+  assert.match(heroCss, /@container gh-hero \(max-width: 719\.98px\) \{[^@]*\.gh-hero:has\(> \.gh-deck\) \.gh-deck \{ flex: 1 1 100%; min-height: 0; height: 220px; \}/, 'the wheel along the foot of the sky');
   for (const file of ['sky.webp']) {
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'public/brand/bg', file)), `${file} ships with the shell`);
   }
@@ -1125,7 +1141,12 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.match(read(LANDING), /<GuestHero apps=\{apps\} month=\{month\} welcomeEmail=\{releaseEmail\} onStart=\{startFromHome\} \/>/);
   assert.match(read(LANDING), /show\.month\?\.\(monthActivityOf\(data\)\);/);
   const { monthActivityOf } = loadTsx(LANDING);
-  assert.deepEqual(monthActivityOf({ apps: [], month: { changes: 1409, contributors: 87 } }), { changes: 1409, contributors: 87 });
+  assert.deepEqual(
+    monthActivityOf({ apps: [], month: { changes: 1409, contributors: 87, all_time_contributors: 512 } }),
+    { changes: 1409, contributors: 87, allTimeContributors: 512 },
+  );
+  // Everyone who ever built here is the people box's; a server that does not count them says 0.
+  assert.deepEqual(monthActivityOf({ apps: [], month: { changes: 1409, contributors: 87 } }), { changes: 1409, contributors: 87, allTimeContributors: 0 });
   assert.equal(monthActivityOf({ apps: [], month: null }), null);
   assert.equal(monthActivityOf({ apps: [] }), null, 'an older server');
   assert.equal(monthActivityOf({ month: { changes: 0, contributors: 0 } }), null, 'a zero says nothing');
@@ -1506,7 +1527,7 @@ test('the Browse menu is held in place, folds its kinds behind More and ends on 
   assert.deepEqual(menuKinds(kinds.slice(0, 5), null, false), kinds.slice(0, 5));
 
   const apps = kinds.map((category, i) => ({ slug: `kind-${i}`, name: `App ${i}`, category, active_users: 9 - i, member_count: 3 }));
-  const month = { contributors: 40, changes: 948 };
+  const month = { contributors: 12, changes: 948, allTimeContributors: 40 };
   const account = { waitlist: true, onSignIn() {}, onSignUp() {} };
   const draw = (props) => renderComponent(HOME, 'GuestMenu', { apps, kind: null, onKind() {}, month, account, ...props });
   const html = draw({});

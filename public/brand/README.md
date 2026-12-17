@@ -210,7 +210,7 @@ draws B3's six `benefit-*` drawings or its `friends.webp`; they were removed.)
 |---|---|---|---|
 | `groups/stars.webp` | the brand green with pale stars, behind "It's not all on one person anymore." | 1200 × 675 | 71.6 KB |
 | `groups/avatar-f1.webp`, `groups/avatar-f3.webp`, `groups/avatar-f4.webp`, `groups/avatar-m3.webp`, `groups/avatar-m4.webp` | brand characters, as the faces of made-up members on the page and in its walk-through; `avatar-m3` (boy) and `avatar-f3` (girl) are also the profile picture's no-photo fallback | 96 × 96 | 1.6 to 2.3 KB each |
-| `groups/avatar-kai.webp`, `groups/avatar-zoe.webp` | photographs of two faces, for two more made-up members | 96 × 96 | 1.8 and 2.0 KB |
+| `groups/avatar-kai.webp`, `groups/avatar-zoe.webp` | photographs of two faces, for two more made-up members; also two of the made-up members in the signed-out Home's How it works demo (`guest-demo.tsx`) | 96 × 96 | 1.8 and 2.0 KB |
 
 ## `communities/` — the photographs on the page about private communities
 
@@ -251,9 +251,17 @@ The supplied `homeroom-brand-bg.json` sky and stars are byte-for-byte the
 existing `bg/sky.webp` and `bg/stars.webp`; the editorial pages reuse those
 original files without re-encoding them.
 
-`editorial/grass-cut.webp` is the unmodified `assets/pictures/grass-cut.webp`
-from the same pack. Profile and Settings show a small grassy section of it
-at the desktop rail’s foot.
+## The foot's grass and friends (16 Dec 2026)
+
+`foot-grass.webp` (2560 × 534), `foot-grass-1280.webp` (1280 × 267) and
+`foot-friends.webp` (1448 × 1086) are the two pictures onhomeroom.com ends on,
+downloaded as the site serves them (PNG, transparent ground) and encoded with
+cwebp (`-m 6`; grass `-q 80 -alpha_q 90`, friends `-q 88 -alpha_q 100`). The
+grass is 3840 × 2007 there; rows 1024 to 1824 are kept, the hill without the
+empty sky over it. Home's footer (`features/home/home-footer.tsx`) draws them,
+signed in and signed out, and so do `/communities` and a project's page. They
+replaced a hill drawn in CSS and `editorial/grass-cut.webp`, which was 1000px
+wide and stretched to the page.
 
 ## Drip email pictures (27 Nov 2026)
 

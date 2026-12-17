@@ -235,8 +235,19 @@ test('pi keeps its OpenRouter provider, moved to the listener, and is told a mod
 
   assert.deepEqual(
     harness.piArgs({ facts, mode: 'build', sessionId: '', sessionDir: '/s' }),
-    ['--mode', 'json', '--provider', 'openrouter', '--model', MODEL, '--session-dir', '/s', '--thinking', 'xhigh'],
+    ['--mode', 'json', '--provider', 'openrouter', '--model', MODEL, '--session-dir', '/s', '--thinking', 'xhigh',
+      '--tools', 'read,bash,edit,write,grep,find,ls'],
+    'a build has pi\'s search tools beside its default four',
   );
+  // pi declares an MCP tool only when a --tools entry matches it: a build
+  // that names its servers keeps the browser, visible changes and Homeroom.
+  const buildServers = harness.mcpServersFor({ MODE: 'build', HOMEROOM_MCP_TOKEN: 'grant' });
+  assert.deepEqual(
+    harness.piArgs({ facts, mode: 'build', sessionId: '', sessionDir: '/s', servers: buildServers }).slice(10),
+    ['--tools', 'read,bash,edit,write,grep,find,ls,mcp__playwright__*,mcp__visible_changes__*,mcp__homeroom__*'],
+    'every MCP server a build is given is named in --tools, so pi declares its tools',
+  );
+  assert.deepEqual(harness.piMcpToolPatterns([{ name: 'a-b' }]), ['mcp__a_b__*'], 'pi reads - in a server name as _');
   const scout = harness.piArgs({ facts: { ...facts, efforts: [], effort: null }, mode: 'scout', sessionId: 'abc-123', sessionDir: '/s' });
   assert.deepEqual(scout.slice(8), ['--thinking', 'off', '--tools', 'read,bash,grep,find,ls', '--session', 'abc-123'],
     'a scout is given no edit or write tool, and a model that does not reason is told so');
@@ -270,27 +281,41 @@ test('dsh is given a route of ours at the listener, with its uploads and its tit
   const facts = harness.modelFactsFromEnvironment(ENV);
   const patch = harness.dshProfilePatch({ baseUrl: 'http://127.0.0.1:4000/v1', facts, servers: harness.mcpServersFor({ MODE: 'build' }) });
   const lines = patch.trimEnd().split('\n');
-  assert.equal(lines.length, 5, 'one entry per line');
+  assert.equal(lines.length, 6, 'one entry per line');
   for (const line of lines) assert.match(line, /^- \{.*\}$/);
   assert.match(lines[0], /^- \{"id": "agent-default-model", "config": \{"provider": "homeroom", "model": "deepseek\/deepseek-v4\.1-flash-1214", "reasoningEffort": "xhigh"\}\}$/);
   assert.match(lines[1], /"homeroom": \{"displayName": "Homeroom", "apiKeyEnv": "HOMEROOM_HARNESS_TOKEN", "api": "openai-completions", "baseURL": "http:\/\/127\.0\.0\.1:4000\/v1", "compat": \{"thinkingFormat": "openrouter"\}/);
   assert.match(lines[1], /"contextWindow": 222222, "maxTokens": 32000, "input": \["text", "image"\], "reasoningEfforts": \{"low": "low", "medium": "medium", "high": "high", "xhigh": "xhigh"\}/);
   assert.equal(lines[2], '- {"id": "session-log-deepseek", "config": {"enabled": false}}');
   assert.equal(lines[3], '- {"id": "session-title-llm", "disabled": true}');
-  assert.match(lines[4], /^- \{"insert": \[\{"id": "mcp-playwright", "name": "@deepseek-ai\/dsh-mcp-client"/,
+  assert.equal(lines[4], '- {"id": "compaction-basic", "config": {"headroomTokens": 16384, "maxTokens": 16384}}');
+  assert.match(lines[5], /^- \{"insert": \[\{"id": "mcp-playwright", "name": "@deepseek-ai\/dsh-mcp-client"/,
     'a row the profile does not ship is inserted');
-  assert.match(lines[4], /"id": "mcp-visible-changes".*"serverName": "visible_changes", "transport": "stdio"/);
+  assert.match(lines[5], /"id": "mcp-visible-changes".*"serverName": "visible_changes", "transport": "stdio"/);
   assert.deepEqual(harness.dshArgs({ sessionId: '' }), ['headless', '--json', '-']);
   assert.deepEqual(harness.dshArgs({ sessionId: 'session-1' }), ['headless', '--json', '--session-id', 'session-1', '-']);
 
   // Every value is a JSON string: a hostile model id adds no key and no tag.
   const hostile = { ...facts, id: 'x"}}\n- {"id": "session-log-deepseek", "config": {"enabled": true}} #', name: '!!js "process.exit()"' };
   const text = harness.dshProfilePatch({ baseUrl: 'http://127.0.0.1:1/v1', facts: hostile, servers: [] });
-  assert.equal(text.trimEnd().split('\n').length, 4, 'still four entries on four lines');
+  assert.equal(text.trimEnd().split('\n').length, 5, 'still five entries on five lines');
   assert.equal((text.match(/!!js/g) || []).length, 1, 'the one !!js is inside a quoted name');
   assert.match(text, /"name": "!!js \\"process\.exit\(\)\\""/);
   assert.throws(() => harness.yamlFlow({ fromEnv: 'x; rm' }), /invalid environment name/);
   assert.equal(harness.yamlFlow({ fromEnv: 'WORKER_JWT' }), '!!js "process.env.WORKER_JWT"');
+});
+
+test('dsh compacts near where Codex and pi do, not at little more than half the window', () => {
+  // compaction-basic's trigger: floor(min(W x thresholdRatio (0.8), W - reply cap - headroom)).
+  const facts = harness.modelFactsFromEnvironment(ENV);
+  const patch = harness.dshProfilePatch({ baseUrl: 'http://127.0.0.1:4000/v1', facts, servers: [] });
+  const row = JSON.parse(/^- (\{"id": "compaction-basic".*\})$/m.exec(patch)[1]);
+  const trigger = (headroom) => Math.floor(Math.min(
+    facts.contextWindow * 0.8, facts.contextWindow - facts.maxOutputTokens - headroom,
+  ));
+  assert.equal(trigger(65_536), 124_686, 'dsh\'s own 64K headroom');
+  assert.equal(trigger(row.config.headroomTokens), 173_838);
+  assert.ok(row.config.maxTokens <= row.config.headroomTokens, 'the summary fits the headroom kept for it');
 });
 
 test('neither CLI inherits the key or another endpoint, and each has its telemetry off', () => {
@@ -503,6 +528,11 @@ process.stdin.on('end', async () => {
     else say({ type: 'final', reason: { kind: 'error', message: res.status + ': refused' }, text: '' });
     process.exit(1);
   }
+  if (which === 'dsh' && (process.env.STAND_IN_CAP_ALWAYS || (process.env.STAND_IN_CAP_ONCE && !args.includes('--session-id')))) {
+    say({ type: 'text', text: 'Writing the long file' });
+    say({ type: 'final', reason: { kind: 'max-tokens' }, text: 'Writing the long file' });
+    process.exit(1);
+  }
   const answer = 'I read: ' + prompt.trim() + ' (' + (text.includes('[DONE]') ? 'stream ended' : 'no end') + ')';
   if (which === 'pi') say({ type: 'message_end', message: { role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text: answer }] } });
   else say({ type: 'final', reason: { kind: 'completed' }, text: answer });
@@ -600,6 +630,41 @@ for (const which of ['pi', 'dsh']) {
   });
 }
 
+test('a dsh turn stopped at the reply cap is resumed once, in the same conversation', async (t) => {
+  const { code, lines, upstream, seen } = await runTurn(t, 'dsh', { env: { STAND_IN_CAP_ONCE: '1' } });
+  assert.equal(code, 0, lines.join('\n'));
+  assert.deepEqual(seen.args, ['headless', '--json', '--session-id', 'session-dsh-thread', '-'],
+    'the second run resumes the conversation the first one saved');
+  assert.equal(upstream.length, 2, 'one request from each run');
+  assert.ok(lines.includes('[dsh] a reply reached the output cap; resuming the turn once'));
+  const json = lines.filter(l => l.startsWith('{')).map(l => JSON.parse(l));
+  assert.equal(json.filter(e => e.type === 'thread.started').length, 1, 'one conversation, started once');
+  assert.equal(json.at(-1).type, 'turn.completed');
+  const state = newCodexState();
+  const events = lines.flatMap(line => normalizeCodexLine(line, state));
+  assert.match(events.filter(e => e.kind === 'agent_message').at(-1).fullText, /^I read: Your last reply was cut off/);
+});
+
+test('a dsh turn that reaches the cap again fails, and is not resumed a second time', async (t) => {
+  const { code, lines, upstream } = await runTurn(t, 'dsh', { env: { STAND_IN_CAP_ALWAYS: '1' } });
+  assert.equal(code, 1);
+  assert.equal(upstream.length, 2, 'the first run and one resume, no more');
+  assert.equal(lines.filter(l => l.startsWith('[dsh] a reply reached')).length, 1);
+  assert.deepEqual(JSON.parse(lines.filter(l => l.startsWith('{')).at(-1)),
+    { type: 'turn.failed', error: { message: 'DeepSeek Harness stopped: max-tokens' } });
+
+  const normalizer = harness.createDshNormalizer();
+  normalizer.push({ type: 'session', sessionId: 's-1' });
+  normalizer.push({ type: 'final', reason: { kind: 'max-tokens' }, text: 'x' });
+  assert.equal(normalizer.state.stopKind, 'max-tokens');
+  assert.equal(normalizer.state.failed, 'DeepSeek Harness stopped: max-tokens');
+  normalizer.resume();
+  assert.equal(normalizer.state.failed, null);
+  assert.deepEqual(normalizer.push({ type: 'session', sessionId: 's-1' }), [], 'the same conversation is not started twice');
+  normalizer.push({ type: 'final', reason: { kind: 'max-tokens' }, text: 'y' });
+  assert.equal(normalizer.state.failed, 'DeepSeek Harness stopped: max-tokens', 'a second stop is the turn\'s failure');
+});
+
 test('a saved conversation is found where each CLI keeps it, and resumed by its id', async (t) => {
   const pi = await runTurn(t, 'pi');
   fs.mkdirSync(path.join(pi.dir, 'pi-home', 'sessions'), { recursive: true });
@@ -623,7 +688,10 @@ test('a saved conversation is found where each CLI keeps it, and resumed by its 
     assert.equal(code, 0);
     const { args } = JSON.parse(fs.readFileSync(seenFile, 'utf8'));
     assert.deepEqual(args.slice(-2), which === 'pi' ? ['--session', id] : [id, '-']);
-    if (which === 'pi') assert.ok(!args.includes('--tools'), 'a build keeps every tool');
+    if (which === 'pi') {
+      assert.equal(args[args.indexOf('--tools') + 1], 'read,bash,edit,write,grep,find,ls,mcp__playwright__*,mcp__visible_changes__*',
+        'a build keeps every tool, its MCP servers\' included (pi declares only the MCP tools --tools matches)');
+    }
   }
 });
 
@@ -887,5 +955,6 @@ test('a recipe names a CLI per stage, and the choice reaches the turn', () => {
 
 test('an effort of max reaches Claude Code alone: pi and dsh run it at xhigh, as Codex does', () => {
   const source = fs.readFileSync(path.join(ROOT, 'src', 'services', 'agent-turn.js'), 'utf8');
-  assert.match(source, /const requestedReasoningEffort = asked === 'max' && agentHarness !== 'claude' \? 'xhigh' : asked;/);
+  assert.match(source, /const requestedReasoningEffort = effortOnPublishedList\(\s*asked === 'max' && agentHarness !== 'claude' \? 'xhigh' : asked,/,
+    'and then held to the model\'s published list (tests/coding-agent-reasoning-default.test.js)');
 });

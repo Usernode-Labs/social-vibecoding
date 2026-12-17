@@ -124,7 +124,7 @@ test('a project page is its places, Hub, Needs you and Workshop, and the Discuss
   // column at every width, and no metrics card or chart anywhere on it.
   // Start a new change ended it until #852's review moved it into the
   // hero's ⋯ (tests/improve-action-deduplication.test.js).
-  const hub = LANDER.slice(LANDER.indexOf("{tab === 'status' ? ("), LANDER.indexOf("{/* ── A TOPIC'S CHANNEL, whole ──"));
+  const hub = LANDER.slice(LANDER.indexOf("{hubUp ? ("), LANDER.indexOf("{/* ── A TOPIC'S CHANNEL, whole ──"));
   const order = ['<CommunityCard', '<FirstVersionCard', '<StartHereBanner', '<ForYouCard', '<RecentlyLive']
     .map((x) => hub.indexOf(x));
   assert.ok(order.every((n) => n >= 0), `all five on the hub: ${JSON.stringify(order)}`);
@@ -179,13 +179,13 @@ test('a project page is its places, Hub, Needs you and Workshop, and the Discuss
   // visited and never reopened on.
   const av = read('public/js/app-view.js');
   // 16 Oct 2026: and `?ws=bot`, Homeroom bot's slots, a page under the Workshop.
-  assert.match(av, /WORKSHOP_TABS: \['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot'\],/);
+  assert.match(av, /WORKSHOP_TABS: \['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'settings', 'posts', 'bot'\],/);
   // #4417: and so is a topic's channel, `c:<handle>`, a place like the others.
   assert.match(av, /_isWorkshopPlace\(key\) \{\n\s*return AppView\.WORKSHOP_TABS\.indexOf\(key\) !== -1\n\s*\|\| \(typeof key === 'string' && AppView\.WORKSHOP_CHANNEL_RE\.test\(key\)\);/);
   // 26 Nov 2026: the plan is not reopened on; a place is. 6 Dec 2026: the
   // Discussion is not a page at all, so its keys are canonicalised to the Hub.
-  assert.match(av, /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' \? AppView\._canonicalPlace\(key\) : 'status';/);
-  assert.match(av, /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan'\) return AppView\._canonicalPlace\(stored\);/);
+  assert.match(av, /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' && key !== 'settings' \? AppView\._canonicalPlace\(key\) : 'status';/);
+  assert.match(av, /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan' && stored !== 'settings'\) return AppView\._canonicalPlace\(stored\);/);
   const { litPlace } = loadTsx('frontend/src/features/dev-board/workshop/places.ts');
   assert.equal(litPlace('posts'), 'status', 'the Discussion\'s first address is the Hub now');
   assert.equal(av.match(/_canonicalPlace\(key\) \{\n\s*if \(key === 'discussion' \|\| key === 'posts'\) return 'status';/).length, 1,

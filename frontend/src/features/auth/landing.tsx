@@ -688,10 +688,12 @@ export const APPS_RETRY_MS = 1000;
 export interface MonthActivity {
   changes: number;
   contributors: number;
+  /** Everyone who ever made a change that went live there, for the people box; 0 from a server that does not say. */
+  allTimeContributors: number;
 }
 
 /**
- * The two figures off a directory payload, or null when it carries none or
+ * The figures off a directory payload, or null when it carries none or
  * they are not numbers. A month with no change in it is null too: "0
  * changes" under the headline says the wrong thing about the place, and a
  * zero says nothing (AGENTS.md, "let zero say nothing").
@@ -702,7 +704,12 @@ export function monthActivityOf(data: unknown): MonthActivity | null {
   const changes = Number((month as { changes?: unknown }).changes);
   const contributors = Number((month as { contributors?: unknown }).contributors);
   if (!Number.isFinite(changes) || !Number.isFinite(contributors) || changes < 1 || contributors < 1) return null;
-  return { changes: Math.floor(changes), contributors: Math.floor(contributors) };
+  const allTime = Number((month as { all_time_contributors?: unknown }).all_time_contributors);
+  return {
+    changes: Math.floor(changes),
+    contributors: Math.floor(contributors),
+    allTimeContributors: Number.isFinite(allTime) && allTime > 0 ? Math.floor(allTime) : 0,
+  };
 }
 
 /**

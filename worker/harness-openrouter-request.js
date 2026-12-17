@@ -574,14 +574,30 @@ function piThinking(facts) {
   return facts.effort;
 }
 
+/**
+ * Pure: the --tools entries for the turn's MCP servers, one pattern a
+ * server. pi declares an MCP tool to the model only when a --tools entry
+ * names or matches it, so a plain list of built-in names alone hides every
+ * MCP tool (the browser, visible changes, Homeroom's read tools). The
+ * namespace is pi's own: `mcp__<server>`, with `-` read as `_`.
+ */
+function piMcpToolPatterns(servers) {
+  return (servers || []).map(server => `mcp__${String(server.name).replace(/-/g, '_')}__*`);
+}
+
 /** Pure: pi's command line for one turn. The prompt arrives on stdin. */
-function piArgs({ facts, mode, sessionId, sessionDir }) {
+function piArgs({ facts, mode, sessionId, sessionDir, servers = [] }) {
   const args = ['--mode', 'json', '--provider', 'openrouter', '--model', facts.id, '--session-dir', sessionDir];
   const thinking = piThinking(facts);
   if (thinking) args.push('--thinking', thinking);
   // A scout reads and writes nothing: pi's edit and write tools are left
   // out. Its shell is not, so run-codex-agent.sh still puts the tree back.
-  if (mode === 'scout') args.push('--tools', 'read,bash,grep,find,ls');
+  // pi's default set is read, bash, edit and write. Its search tools (grep,
+  // find, ls) are built in but off unless named: a build gets them too, so
+  // it searches the repository with a tool rather than through bash.
+  // Every MCP server the turn is given is named too: see piMcpToolPatterns.
+  const builtIn = mode === 'scout' ? ['read', 'bash', 'grep', 'find', 'ls'] : ['read', 'bash', 'edit', 'write', 'grep', 'find', 'ls'];
+  args.push('--tools', [...builtIn, ...piMcpToolPatterns(servers)].join(','));
   if (sessionId) args.push('--session', sessionId);
   return args;
 }
@@ -748,6 +764,15 @@ function yamlFlow(value) {
   return JSON.stringify(value);
 }
 
+// dsh compacts at the smaller of 80% of the window and what is left once a
+// request's reply cap and 64K of headroom for the summary are set aside.
+// Against the window it is told (HARNESS_CONTEXT_WINDOW_CAP, ~222K) and the
+// 32K reply cap, that left ~122K: a conversation was summarized long before
+// Codex (200K) or pi (~206K) would summarize the same one. With 16K of
+// headroom, which also caps the summary itself, it compacts at ~174K, the
+// most the window leaves once a reply's cap is reserved.
+const DSH_COMPACTION = Object.freeze({ headroomTokens: 16_384, maxTokens: 16_384 });
+
 /**
  * Pure: dsh's headless profile patch, one entry per line.
  *
@@ -783,6 +808,7 @@ function dshProfilePatch({ baseUrl, facts, servers }) {
     } } } },
     { id: 'session-log-deepseek', config: { enabled: false } },
     { id: 'session-title-llm', disabled: true },
+    { id: 'compaction-basic', config: DSH_COMPACTION },
   ];
   // A row the profile does not have yet is added with `insert`; the rows
   // above change ones it ships with.
@@ -803,6 +829,9 @@ function dshProfilePatch({ baseUrl, facts, servers }) {
   }
   return `${entries.map(entry => `- ${yamlFlow(entry)}`).join('\n')}\n`;
 }
+
+// What a turn that stopped at the reply cap is told when it is resumed.
+const DSH_CONTINUE = 'Your last reply was cut off at the output limit. Continue the task from where it stopped; keep each reply shorter.\n';
 
 /** Pure: dsh's command line for one turn. The prompt arrives on stdin. */
 function dshArgs({ sessionId }) {
@@ -827,7 +856,7 @@ function createDshNormalizer() {
   const open = new Map();
   let items = 0;
   let heldText = null;
-  const state = { threadId: null, failed: null, lastText: null, sawFinal: false };
+  const state = { threadId: null, failed: null, lastText: null, sawFinal: false, stopKind: null };
   const message = (text) => {
     state.lastText = text;
     return { type: 'item.completed', item: { id: `item_${++items}`, type: 'agent_message', text } };
@@ -846,6 +875,12 @@ function createDshNormalizer() {
   };
   return {
     state,
+    /** Forget the last stop, before the same conversation is resumed. */
+    resume() {
+      state.failed = null;
+      state.sawFinal = false;
+      state.stopKind = null;
+    },
     push(event) {
       if (!isPlainObject(event)) return [];
       if (event.type === 'text' && typeof event.text === 'string') {
@@ -855,6 +890,7 @@ function createDshNormalizer() {
       }
       if (event.type === 'final') {
         state.sawFinal = true;
+        state.stopKind = typeof event.reason?.kind === 'string' ? event.reason.kind : null;
         const full = typeof event.text === 'string' ? event.text.trim() : '';
         // The full last message replaces the clipped copy still held, and
         // is not said twice when that copy was whole and already written.
@@ -867,8 +903,10 @@ function createDshNormalizer() {
       }
       const out = flush();
       if (event.type === 'session' && typeof event.sessionId === 'string') {
+        // A resumed turn (DSH_CONTINUE below) names the same conversation
+        // again; the journal starts it once.
+        if (state.threadId !== event.sessionId) out.push({ type: 'thread.started', thread_id: event.sessionId });
         state.threadId = event.sessionId;
-        out.push({ type: 'thread.started', thread_id: event.sessionId });
       } else if (event.type === 'status' && event.phase === 'turn_start') {
         out.push({ type: 'turn.started' });
       } else if (event.type === 'tool_call') {
@@ -997,9 +1035,11 @@ async function runHarness(env = process.env, {
   let child;
   let killTimer;
   let idleHeartbeat;
+  let stopping = false;
   const onTerm = () => stop('SIGTERM');
   const onInt = () => stop('SIGINT');
   function stop(signal) {
+    stopping = true;
     if (!child) return;
     child.kill(signal);
     killTimer ||= setTimeout(() => child.kill('SIGKILL'), 5000).unref();
@@ -1018,7 +1058,7 @@ async function runHarness(env = process.env, {
       writePrivateFile(path.join(home, 'agent', 'mcp.json'),
         `${JSON.stringify(piMcpConfig(servers), null, 2)}\n`, secrets);
       fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
-      args = piArgs({ facts, mode: env.MODE, sessionId, sessionDir });
+      args = piArgs({ facts, mode: env.MODE, sessionId, sessionDir, servers });
       normalizer = createPiNormalizer();
     } else {
       childEnv = dshEnvironment(env, { home, localToken });
@@ -1027,23 +1067,37 @@ async function runHarness(env = process.env, {
       args = dshArgs({ sessionId });
       normalizer = createDshNormalizer();
     }
-    child = spawn(bins[harness], args, { env: childEnv, stdio: [stdin, 'pipe', 'pipe'] });
     let lastOutputAt = performance.now();
     let lastIdleReportAt = null;
     const noteOutput = () => { lastOutputAt = performance.now(); lastIdleReportAt = null; };
-    createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
-      noteOutput();
-      let event;
-      try { event = JSON.parse(line); } catch { return; /* Only events are journal material. */ }
-      for (const out of normalizer.push(event)) emit(out);
-    });
-    // What the CLI says outside its events is kept, clipped, as plain lines:
-    // the host's parser skips them and a person reading the journal can see
-    // why a CLI would not start.
-    createInterface({ input: child.stderr, crlfDelay: Infinity }).on('line', (line) => {
-      noteOutput();
-      if (line.trim()) write(`[${harness}] ${line.slice(0, MAX_STDERR_LINE)}`);
-    });
+    // One run of the CLI. `input` is the prompt when it is not the turn's
+    // own stdin (a resume).
+    const runChild = (childArgs, input) => {
+      child = spawn(bins[harness], childArgs, {
+        env: childEnv, stdio: [input == null ? stdin : 'pipe', 'pipe', 'pipe'],
+      });
+      if (input != null) {
+        child.stdin.on('error', () => {}); // A CLI that exits at once closes it first.
+        child.stdin.end(input);
+      }
+      createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
+        noteOutput();
+        let event;
+        try { event = JSON.parse(line); } catch { return; /* Only events are journal material. */ }
+        for (const out of normalizer.push(event)) emit(out);
+      });
+      // What the CLI says outside its events is kept, clipped, as plain lines:
+      // the host's parser skips them and a person reading the journal can see
+      // why a CLI would not start.
+      createInterface({ input: child.stderr, crlfDelay: Infinity }).on('line', (line) => {
+        noteOutput();
+        if (line.trim()) write(`[${harness}] ${line.slice(0, MAX_STDERR_LINE)}`);
+      });
+      return new Promise((resolve, reject) => {
+        child.once('error', reject);
+        child.once('close', (exit, signal) => resolve(exit ?? (signals[signal] ? 128 + signals[signal] : 1)));
+      });
+    };
     idleHeartbeat = setInterval(() => {
       const idleMs = Math.max(0, Math.round(performance.now() - lastOutputAt));
       if (idleMs < 60_000 || (lastIdleReportAt != null && idleMs - lastIdleReportAt < 60_000)) return;
@@ -1055,10 +1109,15 @@ async function runHarness(env = process.env, {
     idleHeartbeat.unref();
     process.on('SIGTERM', onTerm);
     process.on('SIGINT', onInt);
-    const code = await new Promise((resolve, reject) => {
-      child.once('error', reject);
-      child.once('close', (exit, signal) => resolve(exit ?? (signals[signal] ? 128 + signals[signal] : 1)));
-    });
+    let code = await runChild(args);
+    // dsh ends the whole turn when one reply reaches its output cap (a
+    // "max-tokens" stop), where Codex and pi go on. The conversation is
+    // saved, so it is resumed once and told to carry on (DSH_CONTINUE).
+    if (harness === 'dsh' && !stopping && normalizer.state.stopKind === 'max-tokens' && normalizer.state.threadId) {
+      write('[dsh] a reply reached the output cap; resuming the turn once');
+      normalizer.resume();
+      code = await runChild(dshArgs({ sessionId: normalizer.state.threadId }), DSH_CONTINUE);
+    }
     const { state } = normalizer;
     const failed = state.failed || (code !== 0 ? `${harness} exited with status ${code}` : null)
       || (harness === 'dsh' && !state.sawFinal ? 'DeepSeek Harness ended without a final answer' : null);
@@ -1087,7 +1146,7 @@ if (require.main === module) {
 module.exports = {
   HARNESSES, HARNESS_CONTEXT_WINDOW_CAP, MISSING_CONVERSATION_EXIT,
   startChatAdapter, usageFromChat, modelFactsFromEnvironment, mcpServersFor,
-  piModelsConfig, piMcpConfig, piArgs, piEnvironment, createPiNormalizer,
+  piModelsConfig, piMcpConfig, piMcpToolPatterns, piArgs, piEnvironment, createPiNormalizer,
   dshProfilePatch, dshArgs, dshEnvironment, createDshNormalizer,
   journalItem, yamlFlow, runHarness,
 };

@@ -130,8 +130,9 @@ test('the three doors say "Make your own", and keep their ids and data attribute
   assert.equal(message('agent:appContext.about.remixSub'), 'Your own version to change');
 
   const plus = read('frontend/src/features/dev-board/actions-row.tsx');
-  assert.match(plus, /data-plus="fork"[\s\S]{0,140}title=\{t\('project:menu\.remix\.title'\)\}\s+sub=\{t\('project:menu\.remix\.sub'\)\}/);
-  assert.deepEqual([message('project:menu.remix.title'), message('project:menu.remix.sub')], ['Make your own', 'Your own version to change']);
+  assert.match(plus, /data-plus="fork"[\s\S]{0,140}title=\{t\('project:menu\.remix\.title'\)\}/);
+  // One line per row there (16 Dec 2026), so the title says what it makes.
+  assert.equal(message('project:menu.remix.title'), 'Make your own version');
 
   const home = read('frontend/src/features/home/home.js');
   assert.match(home, /key: 'fork',\s+label: message\('home:menu\.remix\.label'\),\s+sub: message\('home:menu\.remix\.sub'\),/,

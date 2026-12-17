@@ -160,8 +160,9 @@ function publicApiRoutes(config) {
 
   // GET /api/public/apps — every view-public, non-self-hosted app with its
   // contributors embedded, and beside the list `month`: the changes that
-  // went live across those apps in the last 30 days and the people who made
-  // them (publicMonthActivity), or null when that could not be read.
+  // went live across those apps in the last 30 days, the people who made
+  // them, and everyone who ever has (`all_time_contributors`;
+  // publicMonthActivity), or null when that could not be read.
   //
   // Kept for a short while (#6591): the list is the same for everyone who
   // asks, its query aggregates every app's activity, members and changes

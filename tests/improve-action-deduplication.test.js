@@ -8,9 +8,7 @@
 // issue" any more. The row opens the same dialog (App.openFeedbackModal, with
 // the open app preselected), leads the first group, and is gated only on the
 // writeable board — not on canCollaborate, which is import's gate. New change
-// stayed Improve's alone until #852's review, which moved "Start a new change"
-// off the foot of the hub and into the hub's ⋯, leading it (the Homeroom
-// menu keeps its row): the same method, Improve.startSession, from both.
+// is New chat's, in the Workshop (16 Dec 2026).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { message } = require('./lib/platform-i18n');
@@ -33,20 +31,21 @@ const { DevActionsRow, DevPlusMenu } = loadTsx('frontend/src/features/dev-board/
 const BASE = {
   selfHosted: false, readOnly: false, canCollaborate: true, showsMembers: true,
   cardCls: '', cardHoverCls: '',
+  // #7801: the app's payload says this viewer may make their own version,
+  // which is what keeps the menu's last row present for the row-count checks
+  // below. Who may copy is tested in tests/app-copying.test.js.
+  illustrationApp: { can_copy: true },
 };
 const board = (props = {}) => renderToHtml(createElement(DevActionsRow, { ...BASE, ...props }));
 const actions = (html) => [...html.matchAll(/<button data-plus="([^"]+)"/g)].map((m) => m[1]);
 
-test('the rendered + menu keeps only distinct actions, including app-management gates', () => {
-  // B8: Suggest an improvement leads; Build it now is second.
-  // #4045: "Settings & rules" is one row, its settings in the panel under it.
-  assert.deepEqual(actions(board()), ['issue', 'new-change', 'import-pr', 'settings', 'members', 'topics', 'rename', 'secrets', 'usage', 'fork']);
-  assert.deepEqual(actions(board({ showsMembers: false })), ['issue', 'new-change', 'import-pr', 'settings', 'topics', 'rename', 'secrets', 'usage', 'fork']);
-  const platform = board({ selfHosted: true });
-  assert.deepEqual(actions(platform), ['issue', 'new-change', 'import-pr', 'settings', 'members', 'topics', 'rename', 'secrets']);
-  assert.match(platform, /Proposal approvals/);
-  assert.match(platform, /Platform variables/);
-  assert.doesNotMatch(platform, /Members &amp; visibility/);
+test('the rendered + menu keeps only distinct actions', () => {
+  // 16 Dec 2026: one short list; the settings are the hub's own.
+  assert.deepEqual(actions(board()), ['issue', 'fork', 'settings']);
+  assert.deepEqual(actions(board({ selfHosted: true })), ['issue', 'settings']);
+  const pin = { pinned: false, onToggle() {} };
+  assert.deepEqual(actions(board({ homeApp: pin, homeCommunity: pin, pin, onLeave() {}, hubActs: { invite() {}, share() {} }, visitorView: { slug: 'x' } })),
+    ['invite', 'share', 'issue', 'visitor-view', 'pin-to', 'home-app', 'home-community', 'pin', 'fork', 'settings', 'leave']);
 });
 
 test('read-only viewers still get only Fork, and no + button on the platform app', () => {
@@ -65,28 +64,11 @@ test('read-only viewers still get only Fork, and no + button on the platform app
   assert.deepEqual(actions(strip), []);
 });
 
-test('hiding import leaves Suggest an improvement first, so the settings divider under it stays', () => {
-  // #1490 gated the heading with the import row so that hiding the row could
-  // not leave an empty heading. Since #1900 the group always holds the ask
-  // row, so the settings divider under it is unconditional — and import's
-  // own top border is what separates the two rows. The first group has no
-  // heading any more: it is the menu's first, and "Settings & rules" says
-  // where the rest begins.
-  const html = board({ canCollaborate: false });
-  // #4045: "Settings & rules" is one row now, its settings in a panel under it.
-  assert.deepEqual(actions(html), ['issue', 'new-change', 'settings', 'members', 'topics', 'rename', 'secrets', 'usage', 'fork']);
-  assert.doesNotMatch(html, /data-plus-group="build"/);
-  assert.doesNotMatch(html, /Add to the board/);
-  const settings = html.match(/<button data-plus="settings" data-plus-group="settings"[^>]*>/);
-  assert.ok(settings);
-  assert.match(settings[0], /border-t/);
-  const withImport = board();
-  const importRow = withImport.match(/<button data-plus="import-pr"[^>]*>/);
-  assert.match(importRow[0], /border-t/, 'import separates itself from the issue row above it');
-  const firstRow = withImport.match(/<button data-plus="new-change"[^>]*>/);
-  assert.doesNotMatch(firstRow[0], /border-t/, 'the first row of the group has no rule above it');
-  const issueRow = withImport.match(/<button data-plus="issue"[^>]*>/);
-  assert.doesNotMatch(issueRow[0], /border-t/, 'nor does Suggest an improvement, under it');
+test('Settings is set apart from the rows above it, and the first row has no rule over it', () => {
+  const html = board();
+  assert.match(html.match(/<button data-plus="settings"[^>]*>/)[0], /border-t/);
+  assert.doesNotMatch(html.match(/<button data-plus="issue"[^>]*>/)[0], /border-t/);
+  assert.doesNotMatch(html, /data-plus-group=/, 'no group without pins');
 });
 
 // Only the DOM operations _wirePlusMenu needs. The nodes and labels come
@@ -166,7 +148,6 @@ function menuHarness(touch) {
       addEventListener() {},
     },
     PlatformUI: { isTouch: () => touch, actionSheet: (sheet) => sheets.push(sheet) },
-    Secrets: { openForCurrentApp: () => calls.push('secrets') },
     // The issue row opens the shared feedback dialog by name, in its
     // dev-context mode (#226) — the same call Improve.giveFeedback() makes.
     // Field-by-field: the options object is the vm realm's.
@@ -190,8 +171,7 @@ function menuHarness(touch) {
   const { AppView } = sandbox;
   AppView.refreshDevChatSecretsState = () => {};
   for (const [method, action] of Object.entries({
-    openImportPrModal: 'import-pr', openMembersModal: 'members',
-    promptRename: 'rename', promptFork: 'fork',
+    promptFork: 'fork',
   })) AppView[method] = () => calls.push(action);
   const content = clickTarget();
   AppView._wirePlusMenu(content);
@@ -202,17 +182,14 @@ function menuHarness(touch) {
 for (const touch of [false, true]) {
   test(`${touch ? 'touch sheet' : 'desktop dropdown'} dispatches each remaining action once`, () => {
     const h = menuHarness(touch);
-    const expected = ['issue', 'import-pr', 'members', 'rename', 'secrets', 'fork'];
+    const expected = ['issue', 'fork'];
     for (const [index, action] of expected.entries()) {
       h.button.click();
       if (touch) {
         assert.equal(h.sheets.length, index + 1, 'one sheet per click after re-wiring');
         const sheet = h.sheets.at(-1);
         assert.deepEqual(Array.from(sheet.actions, (item) => item.label), [
-          // Phone review S17: the settings' group labels are headings in the sheet.
-          'Suggest an improvement', 'Build it now', 'Import a feature from a PR', 'Settings & rules',
-          'People and rules', 'Members & approvals', 'Topics', 'Look', 'Project name', 'Advanced',
-          'Project secrets', 'Usage', 'Make your own',
+          'Suggest an improvement', 'Make your own version', 'Settings',
         ]);
         // #1930: every action row carries its own glyph, class-stripped.
         for (const item of sheet.actions.filter((a) => !a.heading)) {
@@ -220,13 +197,9 @@ for (const touch of [false, true]) {
           assert.equal(item.iconEl.classRemoved, true, `${item.label}'s icon drops its Tailwind classes`);
         }
         assert.ok(h.classes.has('hidden'), 'touch never opens the desktop dropdown');
-        // Build it now is React's own onClick (the sheet's handler
-        // clicks the row), so _wirePlusMenu dispatches the rest.
-        // "Settings & rules" opens the settings as a sheet of their own
-        // (#4045); this harness has no panel, so its rows stay on this one.
-        // #4417: Topics is React's own onClick too, like Build it now, and
-        // so is Usage (#5624).
-        sheet.actions.filter((item) => !item.heading && !['Build it now', 'Settings & rules', 'Topics', 'Usage'].includes(item.label))[index].handler();
+        // Settings is React's own onClick (the sheet's handler clicks the
+        // row), so _wirePlusMenu dispatches the rest.
+        sheet.actions.filter((item) => item.label !== 'Settings')[index].handler();
       } else {
         assert.equal(h.attributes['aria-expanded'], 'true');
         assert.equal(h.classes.has('hidden'), false);
@@ -260,11 +233,8 @@ test('Suggest an improvement and Start a new change each exist once, and the rea
     'the menu does not keep a second caller of the same method');
   assert.equal(MENU.split('id="improve-row-new-session"').length - 1, 0,
     'and the menu carries no start-a-change row any more (#4729)');
-  // #852 review: the hub's ⋯ leads with it too, calling the same method, and
-  // only on a writeable board (it is inside the menu's readOnly gate).
-  const ROW = read('frontend/src/features/dev-board/actions-row.tsx');
-  assert.equal(ROW.split('data-plus="new-change"').length - 1, 1, 'one row in the ⋯');
-  assert.match(ROW, /data-plus="new-change"[\s\S]{0,300}onClick=\{\(\) => \{ callAppView\('_closePlusMenu'\); void Improve\.startSession\(\); \}\}/);
+  // 16 Dec 2026: nor does the hub's ⋯; New chat, in the Workshop, is the door.
+  assert.doesNotMatch(read('frontend/src/features/dev-board/actions-row.tsx'), /new-change/);
   assert.deepEqual(actions(board({ readOnly: true, canCollaborate: false })), ['fork'], 'and not for a read-only viewer');
   assert.doesNotMatch(VIEW, /querySelector\('\[data-plus="proposal"\]'\)/);
 });
@@ -279,14 +249,12 @@ test('Suggest an improvement is a real button[data-plus] row that leads the writ
   // touch action sheet as a tappable row — and the sheet reads its title by
   // name, which is what the marked span is for.
   assert.match(row[0], /<span data-plus-title="[^"]*"[^>]*>Suggest an improvement<\/span>/);
-  assert.match(row[0], /Report a problem or idea without building it yourself/);
   assert.match(row[0], /<svg\b[^>]*aria-hidden="true"/, 'a glyph, decorative like the others');
   // It needs nothing of the viewer beyond a writeable board: present without
   // the collaborator bit, absent for the read-only viewer, who keeps Fork —
   // and on the platform app no "+" at all, as before.
-  // B8: first, with Build it now under it, and ahead of the rest.
-  assert.deepEqual(actions(html).slice(0, 2), ['issue', 'new-change'], 'it leads, Build it now second');
-  assert.deepEqual(actions(board({ canCollaborate: false })).slice(0, 2), ['issue', 'new-change']);
+  assert.equal(actions(html)[0], 'issue', 'it leads');
+  assert.equal(actions(board({ canCollaborate: false }))[0], 'issue');
   assert.deepEqual(actions(board({ readOnly: true, canCollaborate: false })), ['fork']);
   assert.deepEqual(actions(board({ selfHosted: true, readOnly: true, canCollaborate: false })), []);
   // Nothing outside React lifts the dialog for it: the row is wired by the

@@ -668,7 +668,7 @@ function internalRoutes(_config) {
   // Kubernetes gate proxy (scripts/app-gate.js) both ask here.
   router.get('/__caddy/access', async (req, res) => {
     try {
-      return await edgeGate.handleAccess(pool, req, res);
+      return await edgeGate.handleAccess(pool, req, res, { visitKey: _config && _config.sessionSecret });
     } catch (err) {
       // Fail closed: an error must never open a private app.
       log.error('internal-api', 'App-host gate check failed', {

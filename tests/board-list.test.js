@@ -1076,3 +1076,16 @@ test('the List never counts a Board filter it cannot show', () => {
   assert.match(list, /const filtering = !!filters\.q \|\| \(!filters\.listView && filters\.count > 0\);/);
   assert.match(list, /useListPrivateRequests\(slug, filters\.q \|\| '', filters\.listView \? false : filters\.count > 0\)/);
 });
+
+test('a dashed hairline sits above Waiting on someone and Private requests (16 Dec 2026)', () => {
+  const css = read('public/css/app.css');
+  const at = css.indexOf('/* 16 Dec 2026: a dashed hairline above Waiting on someone and Private');
+  assert.ok(at > 0, 'the dashed separator rule is in the stylesheet');
+  const block = css.slice(at, css.indexOf('}', at) + 1);
+  const selector = '.ai-lists > .board-card.board-card:has(> section:is([data-board-list-group="others"], [data-board-list-group="private"]))::before';
+  assert.ok(block.includes(`#ai-board-list ${selector}`), 'the all-threads list draws it');
+  assert.ok(block.includes(`#dev-board-list ${selector}`), 'the project Workshop list draws it');
+  assert.ok(block.includes('content: ""; display: block; height: 0; margin: 0 6px 6px;\n  border-block-start: 1px dashed var(--one-hair);'), 'a 1px dashed hairline with the heading inset');
+  assert.doesNotMatch(css, /\[data-board-list-group="needs"\][^}]*::before/, 'Needs you stays flush');
+  assert.doesNotMatch(block, /data-board-list-group="needs"/);
+});

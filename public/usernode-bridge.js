@@ -7958,7 +7958,8 @@
         reconnect = setTimeout(function () { reconnect = null; openStream(); }, ms);
       }
       window.fetch(V1 + "/live", init).then(function (res) {
-        if (s.closed) return null;
+        // Without AbortController, stop may have run before a reader existed.
+        if (s.closed) return !ctrl && res.body ? res.body.cancel() : null;
         if (!res.ok || !res.body || typeof res.body.getReader !== "function") throw new Error("live " + res.status);
         failures = 0;
         // Opened: whatever changed while it was not, each list reads again,
@@ -7998,8 +7999,10 @@
       var s = stream;
       stream = null;
       s.closed = true;
-      try { if (s.ctrl) s.ctrl.abort(); } catch (_) { /* gone */ }
-      try { if (s.reader) s.reader.cancel(); } catch (_) { /* gone */ }
+      // Aborting fetch also errors its body. A second cancel on that reader
+      // would reject with the abort reason after the subscriber has left.
+      if (s.ctrl) s.ctrl.abort();
+      else if (s.reader) s.reader.cancel().catch(function () { /* already closed */ });
     }
 
     function table(name) {
@@ -9176,7 +9179,7 @@
         dpr: 1,
         clip: { x: window.scrollX, y: window.scrollY, width: w, height: h },
         backgroundColor: ground(),
-        exclude: ["#__un-platform-link"],
+        exclude: ["#__un-platform-link", "#__un-homeroom-foot"],
       }).then(function (result) {
         return result.toCanvas();
       }).then(function (canvas) {
@@ -9324,7 +9327,7 @@
         if (img.currentSrc || img.src) copy.setAttribute("src", img.currentSrc || img.src);
         copy.removeAttribute("srcset");
       });
-      var drop = clone.querySelectorAll("script, noscript, template, object, embed, base, link, meta[http-equiv], [hidden], #__un-platform-link");
+      var drop = clone.querySelectorAll("script, noscript, template, object, embed, base, link, meta[http-equiv], [hidden], #__un-platform-link, #__un-homeroom-foot");
       for (var d = 0; d < drop.length; d++) if (drop[d].parentNode) drop[d].parentNode.removeChild(drop[d]);
       var styled = clone.querySelectorAll("style");
       for (var k = 0; k < styled.length; k++) if (styled[k].parentNode) styled[k].parentNode.removeChild(styled[k]);
@@ -9389,6 +9392,14 @@
   // a custom domain can find the notice and report it. Inside the platform
   // the app menu carries the same Privacy and Report links.
   //
+  // The page also ENDS with a slim Homeroom footer (17 Dec 2026), after the
+  // app's own content, in the page's flow: the H, "Built and voted on by its
+  // community on Homeroom" and the same Privacy and Report links. The button
+  // is easy to miss; the footer says what the app is to whoever scrolls to
+  // the end. Same conditions, same closed shadow root, its own colours (an
+  // app's background is unknown), and room on both sides so the button
+  // never covers it, plus room under it for a bar the app pins to the bottom.
+  //
   // Shown ONLY when ALL of these hold:
   //   * top frame         : inside the platform an app renders in an
   //                         iframe and the shell draws its own chrome, so a
@@ -9425,27 +9436,38 @@
   // button at all rather than an unprotected one.
   //
   // NOT DISMISSIBLE, and small (36px). Apps own their corners, so an
-  // affordance that stays has to stay out of the way; the panel and the
-  // header only appear when asked for, and nothing is remembered between
-  // loads.
+  // affordance that stays has to stay out of the way: it starts in the
+  // top-right corner (17 Dec 2026; it was bottom-right, where apps keep
+  // their tab bars and sign-up prompts), moves down below whatever header
+  // the app pins there, and carries a small grip beside it: dragging the
+  // grip or the H moves it anywhere, and on release it snaps to the nearer
+  // side. The panel opens toward the middle of the screen. The panel and
+  // the header only appear when asked for, and nothing is remembered
+  // between loads: every load starts top-right.
   (function () {
     // document.currentScript is only valid during synchronous script
     // evaluation, which is exactly when this capture runs.
     var _script = document.currentScript;
 
     // Served under the centrally hosted prefix, on the app's own origin.
-    var MARK_SRC = "/usernode-bridge/v1/mark.svg";
+    // The H the platform's own header draws (public/brand/homeroom-mark.png).
+    var MARK_SRC = "/usernode-bridge/v1/homeroom-mark.png";
     var CONFIG_SRC = "/usernode-bridge/v1/platform.json";
     var HOST_ID = "__un-platform-link";
+    var FOOT_ID = "__un-homeroom-foot";
 
     var ABOUT_LINE = "A Homeroom app, built and voted on by its community.";
     var BUILT_ON = "Built on Homeroom";
+    // The page footer's line. "Homeroom" is its link, to the site.
+    var FOOT_LINE = "Built and voted on by its community on";
+    var FOOT_BRAND = "Homeroom";
     var PRIVACY = "Privacy";
     var REPORT = "Report";
     // Where the privacy notice lives on the site when platform.json does not
     // name it (src/services/marketing-links.js PRIVACY_NOTICE_PATH).
     var PRIVACY_PATH = "/legal/privacy-notice";
     var SHOW_HEADER = "Show the Homeroom header";
+    var MOVE = "Move the Homeroom button";
     var HIDE_HEADER = "Hide the Homeroom header";
 
     // The host a tag NAMES, or null when the tag is relative (the
@@ -9537,9 +9559,10 @@
       var platform = httpsUrl(config.platform_origin);
       if (!platform) return null;
       var platformHost = platform.hostname.toLowerCase();
-      // The platform and its apps belong to one deployment: one is the
-      // other's domain or sits under it.
-      if (!under(platformHost, apps) && !under(apps, platformHost)) return null;
+      // The two domains need not be related: apps can live on a site of
+      // their own (onhomeroom.app beside app.onhomeroom.com). What says they
+      // are one deployment is the document itself, which the platform's edge
+      // answers on every app host, and the exact host match above.
       // Never this app's own host, and never another single-label app.
       if (platformHost === String(location.hostname).toLowerCase()) return null;
       // A tag that names a host must name this deployment's platform.
@@ -9602,13 +9625,26 @@
       // z-index one below the QR overlay (999999) so a transaction prompt
       // still covers the button. Safe-area insets keep it clear of the
       // home indicator and rounded corners.
-      ".fab{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:999998;width:36px;height:36px;padding:0;margin:0;border:0;border-radius:9px;background:transparent;line-height:0;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,0.3);opacity:0.92;-webkit-tap-highlight-color:transparent}",
+      // The dock holds the grip and the H. Top-right until it is dragged
+      // (then `moved`: its top is set inline, its side by `left`), moved
+      // down by --un-drop below a header the app pins there, and below
+      // Homeroom's own header while that is shown (`under-bar`).
+      ".dock{position:fixed;top:calc(12px + env(safe-area-inset-top,0px) + var(--un-drop,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:999998;display:flex;flex-direction:row;align-items:center;gap:3px;touch-action:none}",
+      ".dock.under-bar{top:calc(52px + env(safe-area-inset-top,0px) + var(--un-drop,0px))}",
+      ".dock.moved{top:var(--un-y,12px)}",
+      ".dock.left{right:auto;left:calc(12px + env(safe-area-inset-left,0px));flex-direction:row-reverse}",
+      ".dock.dragging .fab,.dock.dragging .grip{cursor:grabbing}",
+      ".grip{width:14px;height:28px;padding:0;margin:0;border:0;border-radius:7px;background-color:rgba(24,24,27,0.72);background-image:radial-gradient(circle,#fff 1.2px,transparent 1.6px);background-size:7px 7px;background-position:0 3px;box-shadow:0 1px 6px rgba(0,0,0,0.25);cursor:grab;opacity:0.85;-webkit-tap-highlight-color:transparent}",
+      ".grip:hover,.grip:focus-visible{opacity:1}",
+      ".grip:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
+      ".fab{position:relative;width:36px;height:36px;padding:0;margin:0;border:0;border-radius:9px;background:transparent;line-height:0;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,0.3);opacity:0.92;-webkit-tap-highlight-color:transparent}",
       ".fab:hover,.fab:focus-visible,.fab[aria-expanded=true]{opacity:1}",
       ".fab:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
       ".fab img{display:block;width:36px;height:36px}",
-      ".panel{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(56px + env(safe-area-inset-bottom,0px));z-index:999998;width:min(280px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 6px 6px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left}",
+      ".panel{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px) + var(--un-drop,0px));z-index:999998;width:min(280px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 6px 6px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left}",
       ".name{margin:0 10px 2px;font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".about{margin:0 10px 8px;font-size:13px;color:#52525b}",
+      ".panel.left{right:auto;left:calc(12px + env(safe-area-inset-left,0px))}",
       ".row{display:flex;align-items:center;width:100%;min-height:44px;padding:0 10px;margin:0;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:550;text-align:left;text-decoration:none;cursor:pointer}",
       ".row:hover,.row:focus-visible{background:#f4f4f5;outline:none}",
       // The footer line: small, muted, wraps on a narrow panel, each link a
@@ -9730,23 +9766,152 @@
       };
       fab.appendChild(fabMark);
 
+      // The grip: drag it (or the H) to move the button; arrow keys move it
+      // too, up and down, or to the other side.
+      var grip = el("button", "grip");
+      grip.type = "button";
+      grip.title = MOVE;
+      grip.setAttribute("aria-label", MOVE);
+      var dock = el("div", "dock");
+      dock.appendChild(grip);
+      dock.appendChild(fab);
+
       root.appendChild(bar);
       root.appendChild(panel);
-      root.appendChild(fab);
+      root.appendChild(dock);
+
+      // Where the dock is: null until it is dragged (the corner, from CSS),
+      // then { left, y } for this load only.
+      var spot = null;
+      var EDGE = 12;
+      function viewport() {
+        return { w: window.innerWidth || 0, h: window.innerHeight || 0 };
+      }
+      function dockBox() {
+        return typeof dock.getBoundingClientRect === "function" ? dock.getBoundingClientRect() : null;
+      }
+      function clampY(y, height) {
+        var v = viewport();
+        return Math.max(EDGE, Math.min(y, Math.max(EDGE, v.h - (height || 36) - EDGE)));
+      }
+      function setClass(node, name, on) {
+        var list = String(node.className || "").split(" ").filter(function (c) { return c && c !== name; });
+        if (on) list.push(name);
+        node.className = list.join(" ");
+      }
+      function placeDock() {
+        setClass(dock, "moved", !!spot);
+        setClass(dock, "left", !!(spot && spot.left));
+        if (spot && dock.style) dock.style.setProperty("--un-y", Math.round(spot.y) + "px");
+      }
+      // The panel opens toward the middle of the screen: under the button
+      // when it is in the top half, over it in the bottom half, on its side.
+      function placePanel() {
+        setClass(panel, "left", !!(spot && spot.left));
+        var box = dockBox();
+        if (!spot || !box || !box.height || !panel.style) return;
+        var v = viewport();
+        if ((box.top + box.bottom) / 2 < v.h / 2) {
+          panel.style.top = Math.round(box.bottom + 8) + "px";
+          panel.style.bottom = "auto";
+        } else {
+          panel.style.top = "auto";
+          panel.style.bottom = Math.round(v.h - box.top + 8) + "px";
+        }
+      }
+      function moveTo(left, y) {
+        var box = dockBox();
+        spot = { left: !!left, y: clampY(y, box && box.height) };
+        placeDock();
+        if (!panel.hidden) placePanel();
+      }
 
       function setPanel(open) {
         if (open) name.textContent = appName(t.slug);
+        if (open) placePanel();
         panel.hidden = !open;
         fab.setAttribute("aria-expanded", open ? "true" : "false");
       }
       function setHeader(show) {
         if (show) title.textContent = appName(t.slug);
         bar.hidden = !show;
+        setClass(dock, "under-bar", show);
         toggle.textContent = show ? HIDE_HEADER : SHOW_HEADER;
         toggle.setAttribute("aria-pressed", show ? "true" : "false");
       }
 
-      fab.addEventListener("click", function () { setPanel(panel.hidden); });
+      // Dragging. A press that moves more than a few pixels is a drag, on
+      // the grip or the H; a press that does not is the H's tap. The click
+      // a drag ends with is swallowed so it does not open the panel.
+      var press = null;
+      var dragged = false;
+      function onDown(e) {
+        if (!e || (e.button !== undefined && e.button !== 0)) return;
+        var box = dockBox();
+        if (!box) return;
+        press = { x: e.clientX, y: e.clientY, dx: e.clientX - box.left, dy: e.clientY - box.top, moving: false, id: e.pointerId };
+        dragged = false;
+        // Held from the press: a quick first move already leaves the grip.
+        try { if (e.target && e.target.setPointerCapture) e.target.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ }
+      }
+      function onMove(e) {
+        if (!press || (press.id !== undefined && e.pointerId !== press.id)) return;
+        if (!press.moving) {
+          if (Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) < 6) return;
+          press.moving = true;
+          setPanel(false);
+          setClass(dock, "dragging", true);
+        }
+        if (e.preventDefault) e.preventDefault();
+        var v = viewport();
+        var x = e.clientX - press.dx;
+        // While dragging it follows the finger on both axes; the side is
+        // only decided on release.
+        moveTo(x + 18 < v.w / 2, e.clientY - press.dy);
+        if (dock.style) {
+          dock.style.left = Math.round(Math.max(0, Math.min(x, v.w - 54))) + "px";
+          dock.style.right = "auto";
+        }
+      }
+      function onUp(e) {
+        if (!press) return;
+        var moving = press.moving;
+        press = null;
+        if (!moving) return;
+        dragged = true;
+        setClass(dock, "dragging", false);
+        var box = dockBox();
+        var v = viewport();
+        if (dock.style) { dock.style.left = ""; dock.style.right = ""; }
+        var mid = box ? (box.left + box.right) / 2 : v.w;
+        moveTo(mid < v.w / 2, box ? box.top : (spot ? spot.y : EDGE));
+        if (e && e.preventDefault) e.preventDefault();
+      }
+      [grip, fab].forEach(function (node) {
+        node.addEventListener("pointerdown", onDown);
+        node.addEventListener("pointermove", onMove);
+        node.addEventListener("pointerup", onUp);
+        node.addEventListener("pointercancel", onUp);
+      });
+      grip.addEventListener("keydown", function (e) {
+        var box = dockBox();
+        var y = spot ? spot.y : (box ? box.top : EDGE);
+        var left = !!(spot && spot.left);
+        if (e.key === "ArrowUp") moveTo(left, y - 24);
+        else if (e.key === "ArrowDown") moveTo(left, y + 24);
+        else if (e.key === "ArrowLeft") moveTo(true, y);
+        else if (e.key === "ArrowRight") moveTo(false, y);
+        else return;
+        if (e.preventDefault) e.preventDefault();
+      });
+      window.addEventListener && window.addEventListener("resize", function () {
+        if (spot) moveTo(spot.left, spot.y);
+      });
+
+      fab.addEventListener("click", function () {
+        if (dragged) { dragged = false; return; }
+        setPanel(panel.hidden);
+      });
       toggle.addEventListener("click", function () {
         setHeader(bar.hidden);
         setPanel(false);
@@ -9766,7 +9931,191 @@
       }, true);
 
       document.body.appendChild(host);
-      return { host: host, root: root, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close, name: name, title: title, open: open, what: what, privacy: privacy, report: report };
+      return {
+        host: host, root: root, dock: dock, grip: grip, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close,
+        name: name, title: title, open: open, what: what, privacy: privacy, report: report,
+        moveTo: moveTo, moved: function () { return !!spot; },
+      };
+    }
+
+    // The page footer. A faint band on the app's own ground, light or dark
+    // as the app's background is (read off the page, never the system
+    // setting: an app may be light on a dark phone). --un-lift is the height
+    // of a bar the app pins to the bottom of the screen, so the footer's
+    // words end above it.
+    var FOOT_CSS = [
+      ":host{all:initial;display:block}",
+      "*{box-sizing:border-box}",
+      ".pf{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 10px;margin:0;padding:16px calc(16px + env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px)) calc(16px + env(safe-area-inset-left,0px));background:rgba(0,0,0,0.035);color:#52525b;border-top:1px solid rgba(0,0,0,0.08);font:13px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center}",
+      ".pf.dark{background:rgba(255,255,255,0.05);color:#a1a1aa;border-top-color:rgba(255,255,255,0.1)}",
+      ".line{display:block;max-width:100%}",
+      ".line img{display:inline-block;width:20px;height:20px;margin:0 6px 0 0;border-radius:5px;vertical-align:-5px}",
+      ".pf a{color:inherit;text-decoration:none}",
+      ".pf a.brand{color:#18181b;font-weight:650}",
+      ".pf.dark a.brand{color:#f4f4f5}",
+      ".pf a:hover,.pf a:focus-visible{text-decoration:underline;outline:none}",
+      ".pf a:focus-visible{outline:2px solid #7C3AED;outline-offset:2px;border-radius:4px}",
+      ".links{display:inline-flex;align-items:center;gap:0 6px}",
+      ".links a{display:inline-flex;align-items:center;min-height:32px}",
+    ].join("\n");
+
+    // Is the app's ground dark? Its body's background, else the root's;
+    // none at all is the browser's white.
+    function groundIsDark() {
+      if (typeof window.getComputedStyle !== "function") return false;
+      var nodes = [document.body, document.documentElement];
+      for (var i = 0; i < nodes.length; i += 1) {
+        if (!nodes[i]) continue;
+        var bg;
+        try { bg = String(window.getComputedStyle(nodes[i]).backgroundColor || ""); } catch (_) { continue; }
+        var m = bg.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?/);
+        if (!m) continue;
+        var alpha = m[4] === undefined ? 1 : parseFloat(m[4]) / (m[4].slice(-1) === "%" ? 100 : 1);
+        if (!(alpha > 0.5)) continue;
+        var lum = 0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3];
+        return lum < 128;
+      }
+      return false;
+    }
+    function setGround(page) {
+      if (page) page.box.className = groundIsDark() ? "pf dark" : "pf";
+    }
+
+    function drawFoot(t) {
+      if (!document.body || document.getElementById(FOOT_ID)) return null;
+      var host = el("div");
+      host.id = FOOT_ID;
+      if (typeof host.attachShadow !== "function") return null;
+      var root;
+      try { root = host.attachShadow({ mode: "closed" }); } catch (_) { return null; }
+      var style = el("style");
+      style.textContent = FOOT_CSS;
+      root.appendChild(style);
+
+      var box = el("footer", "pf");
+      box.setAttribute("aria-label", BUILT_ON);
+      var icon = mark(20);
+      // A missing picture leaves the words, never a torn-image box.
+      icon.onerror = function () { if (icon.parentNode) icon.parentNode.removeChild(icon); };
+      var line = el("span", "line");
+      line.appendChild(icon);
+      line.appendChild(el("span", null, FOOT_LINE + " "));
+      var brand = el("a", "brand", FOOT_BRAND);
+      brand.href = t.siteHref;
+      brand.target = "_blank";
+      brand.rel = "noopener";
+      line.appendChild(brand);
+      box.appendChild(line);
+
+      var links = el("span", "links");
+      function link(text, href) {
+        if (!href) return null;
+        if (links.children && links.children.length) {
+          var dot = el("span", null, "·");
+          dot.setAttribute("aria-hidden", "true");
+          links.appendChild(dot);
+        }
+        var a = el("a", null, text);
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener";
+        links.appendChild(a);
+        return a;
+      }
+      var privacy = link(PRIVACY, t.privacyHref);
+      var report = link(REPORT, t.reportHref);
+      box.appendChild(links);
+      root.appendChild(box);
+
+      document.body.appendChild(host);
+      var page = { host: host, root: root, box: box, brand: brand, privacy: privacy, report: report };
+      setGround(page);
+      return page;
+    }
+
+    // The button, then the footer, both kept clear of the app's bars.
+    function drawAll(t) {
+      var ui = draw(t);
+      if (!ui) return;
+      ui.page = drawFoot(t);
+      keepClear(ui);
+    }
+
+    // Keeps the button off what the app pins to the top-right corner: a
+    // header, its menu button. Reads where the button would sit, finds the
+    // app's fixed or sticky element there, and moves the button (and its
+    // panel) just below it. Repeated, so a bar pinned under a header is
+    // cleared too. A tall element is the app's page or a backdrop, not a
+    // bar, and is left alone; so is a stack that would carry the button past
+    // the middle of the screen. Once somebody has dragged the button, where
+    // they put it wins.
+    var BAR_MAX = 220;
+    var GAP = 8;
+    function pinnedAt(x, y, host) {
+      var found = document.elementsFromPoint(x, y);
+      for (var i = 0; i < found.length; i += 1) {
+        var node = found[i];
+        if (node === host || node.id === "__un-guest") continue;
+        for (; node && node !== document.body && node.nodeType === 1; node = node.parentElement) {
+          var position = window.getComputedStyle(node).position;
+          if (position !== "fixed" && position !== "sticky") continue;
+          var box = node.getBoundingClientRect();
+          if (box.height > 0 && box.height <= BAR_MAX) return box;
+        }
+      }
+      return null;
+    }
+    function clearOfBars(ui) {
+      if (typeof document.elementsFromPoint !== "function"
+        || typeof window.getComputedStyle !== "function") return;
+      footClear(ui);
+      if (ui.moved && ui.moved()) return;
+      var drop = parseFloat(ui.dock.style.getPropertyValue("--un-drop")) || 0;
+      var box = ui.dock.getBoundingClientRect();
+      if (!box.height) return;
+      var home = box.top - drop;
+      var next = 0;
+      for (var pass = 0; pass < 4; pass += 1) {
+        var top = home + next;
+        var bottom = top + box.height;
+        var bar = pinnedAt(box.right - 1, top + 1, ui.host)
+          || pinnedAt((box.left + box.right) / 2, (top + bottom) / 2, ui.host)
+          || pinnedAt(box.left + 1, bottom - 1, ui.host);
+        if (!bar) break;
+        var wanted = bar.bottom + GAP - home;
+        if (wanted <= next || wanted > window.innerHeight / 2) break;
+        next = wanted;
+      }
+      next = Math.round(next);
+      if (next === Math.round(drop)) return;
+      ui.dock.style.setProperty("--un-drop", next + "px");
+      ui.panel.style.setProperty("--un-drop", next + "px");
+    }
+    // The footer's room for a bar the app pins along the bottom of the
+    // screen: the bar's height, read in the middle of the bottom edge.
+    function footClear(ui) {
+      if (!ui.page || !ui.page.box.style) return;
+      var h = window.innerHeight;
+      var bar = pinnedAt((window.innerWidth || 0) / 2, h - 1, ui.host);
+      var lift = bar && bar.bottom >= h - 1 ? Math.round(h - bar.top) : 0;
+      if (lift > h / 2) lift = 0;
+      ui.page.box.style.setProperty("--un-lift", lift + "px");
+    }
+    // An app draws its bar after its data, and changes it as people move
+    // around: looked at a few times after the first paint, then whenever
+    // the page is tapped or its size changes. Never on a running clock.
+    function keepClear(ui) {
+      if (!ui || typeof window.addEventListener !== "function") return;
+      function look() {
+        try { clearOfBars(ui); } catch (_) { /* it stays where it is */ }
+        try { setGround(ui.page); } catch (_) { /* it keeps its colours */ }
+      }
+      function soon() { setTimeout(look, 350); }
+      look();
+      [300, 1000, 2500, 5000].forEach(function (ms) { setTimeout(look, ms); });
+      window.addEventListener("resize", soon);
+      window.addEventListener("popstate", soon);
+      document.addEventListener("click", soon, true);
     }
 
     function start() {
@@ -9782,7 +10131,7 @@
         return res.json();
       }).then(function (config) {
         var t = slug ? targetsFrom(config, slug) : null;
-        if (t) { draw(t); return null; }
+        if (t) { drawAll(t); return null; }
         // Not <slug>.<apps domain>: a custom domain, if the platform says so.
         var host = customCandidateHost(config);
         if (!host) return null;
@@ -9793,7 +10142,7 @@
           return res.json();
         }).then(function (answer) {
           var ct = answer && typeof answer === "object" ? customTargetsFrom(config, answer.slug) : null;
-          if (ct) draw(ct);
+          if (ct) drawAll(ct);
           return null;
         });
       }).catch(function () { /* no config, no button */ });

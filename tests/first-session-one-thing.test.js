@@ -65,7 +65,7 @@ test('the three states, and what stands under the project in each', () => {
   assert.equal(firstLookHereFor({ ...at, imported: true }), false);
   assert.equal(firstLookHereFor({ ...at, readyMade: true }), false);
   // Wired: the screen draws from the parts.
-  assert.match(CODE, /const screen = screenOf\(\{ checking, asking: !!asked && !stalled, stalled: !!stalled \}\);\s+const \{ ownLine, setupCard, firstLook \} = madeParts\(screen, firstLookHere\);/);
+  assert.match(CODE, /const screen = screenOf\(\{ checking, asking: !!asked && !stalled, stalled: !!stalled \}\);\s+const \{ ownLine, setupCard, firstLook \} = madeParts\(screen, firstLookHere && !fv\?\.planSummary\);/);
   assert.match(CODE, /const firstLookHere = firstLookHereFor\(\{ botBuilds, imported, readyMade, entry \}\);/);
   assert.match(CODE, /<SketchCard\s+made=\{made\}\s+sketch=\{sketch\}/);
   assert.match(CODE, /\{fromCreate && settingUp && setupCard \? <SetupProgress /);
@@ -230,7 +230,7 @@ test('the first look is the picture tour step 9 and the App tab show, and it is 
   assert.match(CODE, /const lookShown = look && look !== brokenLook \? look : null;/);
   // Asked for as often as tour step 9 asks while there is none, or only its
   // drawn screen (15 Oct 2026, tests/first-look-drawn.test.js).
-  assert.match(CODE, /const lookWaits = firstLookHere && \(!lookShown \|\| isDrawnLook\(lookShown\)\);/);
+  assert.match(CODE, /const lookWaits = firstLookHere && !fv\?\.planSummary && \(!lookShown \|\| isDrawnLook\(lookShown\)\);/);
   assert.match(CODE, /const t = window\.setInterval\(read, settingUp \|\| planComing \? READY_POLL_MS : lookWaits \? FIRST_LOOK_POLL_MS : 10000\);/);
   assert.equal(loadTsx(`${DIR}/first-look.tsx`).FIRST_LOOK_POLL_MS, 5000);
 });

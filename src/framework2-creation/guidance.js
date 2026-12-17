@@ -30,6 +30,19 @@ function spec(lean) {
   ];
 }
 
+const compact = [
+  'Write a compact Markdown spec for this first version. Aim for 300 to 600 words, longer only to preserve requirements. State each choice once.',
+  'Use the supplied starter facts. Inspect specific files only for unresolved details. This is read-only planning. Do not write files, save screens or run usernode-screen.',
+  'Start with a # title naming the change in at most 72 characters. Use exactly these two English H2 headings in order even when the content is in another language.',
+  '## User-facing changes',
+  'Describe screens, actions, results, key states and assumptions in plain language. Creator answers take precedence over suggestions. Keep the approved action labels exact.',
+  'Describe layout, signature detail, interaction and theme choices in words. Preserve explicit design, asset and accessibility requests. No mockups, HTML, code blocks, diagrams or screen markup.',
+  '## Technical implementation',
+  'Name the affected files, fields, types, validation, failures and acceptance checks. Start with the main action and two-member persistence tests. Include reporting where people post. Keep polish and isolated sample data for after the working action.',
+  checks, reviewSample,
+  'Return only the raw Markdown. If impossible, return only BLOCKED: followed by the reason. Never block on an open design choice.',
+];
+
 const screens = 'FIRST VERSION SCREENS: replace the before/after rules. Open the user section with a screens figure showing one or two faithful phone screens, main screen first. Use realistic examples without the staging label. Keep each screen including styles under 20,000 characters. Use consistent inline SVG icons and no external assets. Draw the light look with self-contained CSS. Set data-size="phone" and data-height to the scroll length up to 2400, omit data-focus and wrap each complete screen in <div data-side="after" data-change="N"> matching its numbered list item. No before screen.';
 const finish = [
   'Implement the primary flow with real member tables first, including the visible sharing note and project tests. Follow the approved words for behavior and the spec drawings for layout. Keep design/sketch.json as context only if present.',
@@ -39,4 +52,21 @@ const finish = [
   design,
 ];
 
-module.exports = { plan, project, design, spec, screens, finish, checks, preview, tests };
+// Validate generated output only. Saved plans accept the broader shared format.
+function compactShape(markdown) {
+  const text = markdown.trim().replace(/\r\n/g, '\n');
+  if (!/^# [^\n]+\n/.test(text) || /^ *(?:```|~~~|### Screen markup\b)|<(?:article|figure|template|svg|style)\b/im.test(text)) return false;
+  const parts = text.split(/^##[ \t]+(.+?)\s*$/gm);
+  return parts.length === 5 && parts[1] === 'User-facing changes' && !!parts[2].trim()
+    && parts[3] === 'Technical implementation' && !!parts[4].trim();
+}
+
+function buildFinish(compactSpec) {
+  if (!compactSpec) return finish;
+  return [
+    'Implement the primary flow with real member tables first, including the visible sharing note and project tests. Follow the written visual direction and explicit creator choices. Keep design/sketch.json as context only if present.',
+    ...finish.slice(1),
+  ];
+}
+
+module.exports = { compactShape, compact, buildFinish, plan, project, design, spec, screens, finish, checks, preview, tests };

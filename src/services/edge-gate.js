@@ -778,7 +778,8 @@ function anonMarked(req) {
 
 // ── The decision ──────────────────────────────────────────────────────────
 
-async function handleAccess(pool, req, res) {
+// `visitKey` keys the hash a direct visit is counted once by (direct-visits.js).
+async function handleAccess(pool, req, res, { visitKey = null } = {}) {
   const rawHost = req.headers['x-forwarded-host'] || req.headers.host;
   const method = String(req.headers['x-forwarded-method'] || 'GET').toUpperCase();
   const uri = typeof req.headers['x-forwarded-uri'] === 'string' && req.headers['x-forwarded-uri']
@@ -824,6 +825,15 @@ async function handleAccess(pool, req, res) {
   const cookie = readAccessCookie(req, app);
   const storageEnabled = secureCookies() && signin && vis.viewPrivate && framesCrossSite(host);
 
+  // Somebody opening the app at its own address, counted as a total
+  // (services/direct-visits.js). Never awaited: the page does not wait.
+  const noteVisit = (arrived) => {
+    if (!isProduction) return;
+    require('./direct-visits').note(pool, req, {
+      appId: vis.appId, host, platformHost: USERNODE_DOMAIN, uri, key: visitKey, arrived,
+    });
+  };
+
   const redirect = (location) => {
     res.set('Referrer-Policy', 'no-referrer');
     return res.redirect(302, location);
@@ -848,6 +858,7 @@ async function handleAccess(pool, req, res) {
   // marker rather than into another hop (see the callback).
   const startHop = (next, { account = null } = {}) => {
     let state = null;
+    if (topNav && !account) noteVisit(false);
     if (mayStartHop(req.headers, method)) {
       const value = newHopState();
       res.cookie(names.state, value, cookieOptions(account ? ACCOUNT_STATE_TTL_S : STATE_TTL_S));
@@ -885,6 +896,7 @@ async function handleAccess(pool, req, res) {
     // never awaited.
     // The draft clock reads only the entry document. A normal visitor
     // using the same query string still counts as activity.
+    if (topNav && !agent) noteVisit(true);
     const measuring = !isProduction && fw2 && method === 'GET' && uri === '/?un-observe=1&draft-clock=1'
       && await isCaptureIdentity(pool, person);
     if (!isProduction && !measuring) {

@@ -371,13 +371,17 @@ test('its foot: the menu spans the page and the /communities hill is the brand g
   assert.match(css, /@media \(min-width: 860px\) \{\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto; \}\s+\.gh-lay \{ display: contents; \}\s+\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}\s+\.gh-lay > \.gh-main \{ grid-column: 2; grid-row: 1; \}\s+\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; min-width: 0; \}\s+\}/);
   // The sticky menu keeps its hold under the bar.
   assert.match(css, /\.gh-menu \{\s+display: flex; flex-direction: column; flex: 0 0 264px;[^}]*position: sticky; top: 0;/);
-  // The foot's hill is the brand grass picture, full width.
-  assert.match(css, /html:root #guest-groups-footer \.home-h-hill \{ height: auto; aspect-ratio: 1000 \/ 515; margin-top: 0; \}/);
-  assert.match(css, /html:root #guest-groups-footer \.home-h-hill > img \{ display: none; \}/);
-  assert.match(css, /html:root #guest-groups-footer \.home-h-hill::before \{[^}]*background: var\(--ed-grass\) center bottom \/ 100% auto no-repeat;/);
+  // Every foot ends on the website's own grass and friends, sharp at full width.
+  const foot = read('frontend/src/features/home/home-footer.tsx');
+  assert.match(foot, /className="home-h-grass"\s+src="\/brand\/foot-grass\.webp"\s+srcSet="\/brand\/foot-grass-1280\.webp 1280w, \/brand\/foot-grass\.webp 2560w"/);
+  assert.match(foot, /className="home-h-friends" src="\/brand\/foot-friends\.webp"/);
+  for (const file of ['foot-grass', 'foot-grass-1280', 'foot-friends']) {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'public/brand', `${file}.webp`)), file);
+  }
+  assert.match(css, /\.home-h-hill > \.home-h-grass \{ bottom: 0; width: max\(100cqw, 760px\); \}/);
   // It rises as it enters view, only when motion is welcome.
-  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s+@supports \(animation-timeline: view\(\)\) \{\s+html:root #guest-groups-footer \.home-h-hill::before \{\s+animation: gc-grass-rise linear both; animation-timeline: view\(\); animation-range: entry 0% entry 100%;/);
-  assert.match(css, /@keyframes gc-grass-rise \{ from \{ transform: translateY\(80px\); opacity: 0; \} to \{ transform: none; opacity: 1; \} \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s+@supports \(animation-timeline: view\(\)\) \{\s+html:root #guest-groups-footer \.home-h-hill > img \{\s+animation: gc-grass-rise linear both; animation-timeline: view\(\); animation-range: entry 0% entry 100%;/);
+  assert.match(css, /@keyframes gc-grass-rise \{ from \{ translate: 0 80px; opacity: 0; \} to \{ translate: none; opacity: 1; \} \}/);
   // The sticker link looks like the sticker, underlined on hover, ringed for the keyboard.
   assert.match(css, /a\.gc-tag \{ text-decoration: none; \}/);
   assert.match(css, /a\.gc-tag:hover \{ text-decoration: underline; \}/);

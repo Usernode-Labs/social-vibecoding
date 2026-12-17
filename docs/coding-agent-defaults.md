@@ -492,9 +492,30 @@ differently from one CLI to another, and "1214 builds in Codex" against
   final `turn.completed`.
 - **Effort `max` is Claude Code's alone.** Any other CLI runs it at `xhigh`,
   the most OpenRouter's chat API takes (`agent-turn.js`).
+- **A turn runs at an effort the model lists.** OpenRouter publishes each
+  model's own efforts (`reasoning.supported_efforts`; 1214: max, high, low).
+  A level asked for that is not on the list, the platform default or one a
+  session stored, runs at the strongest listed level below it
+  (`agent-turn.js` `effortOnPublishedList`): a bot or bench session's
+  `xhigh` runs 1214 at `high`, its own default and what DeepSeek's API maps
+  `xhigh` to. Until December 2026 the list was never read (it moved out of
+  the parameter list), so every 1214 turn was sent `xhigh`. A model with no
+  list gets the asked level.
 - **Both are told a 222,222-token window** (`HARNESS_CONTEXT_WINDOW_CAP`), so
   their own compaction starts near the 200k where Codex's does and a long
-  build's requests cost alike.
+  build's requests cost alike. dsh sets aside its reply cap and, by default,
+  64K more for the summary before it compacts, which left ~122K; its profile
+  keeps 16K instead (`DSH_COMPACTION`), so it compacts at ~174K.
+- **dsh ends a turn when one reply reaches the output cap** (a `max-tokens`
+  stop), where Codex and pi go on. The wrapper resumes that conversation
+  once, told to continue (`DSH_CONTINUE`); a second such stop fails the turn.
+- **pi builds with its search tools.** A build names
+  `read,bash,edit,write,grep,find,ls`; pi's default is the first four, and
+  a scout has no edit or write. The list also names each MCP server the
+  turn is given (`mcp__playwright__*`, `mcp__visible_changes__*`,
+  `mcp__homeroom__*`): once `--tools` lists names, pi declares only the MCP
+  tools an entry matches. Without those entries pi's builds lost the
+  browser, and with it every screenshot (bench run 350).
 - **Pins and what is switched off.** `worker/Dockerfile` pins
   `@earendil-works/pi-coding-agent` (`PI_VERSION`); `worker/dsh/package.json`
   pins `@deepseek-ai/dsh`. Both are installed with `--ignore-scripts`. pi

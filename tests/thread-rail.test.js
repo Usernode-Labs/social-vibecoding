@@ -141,13 +141,18 @@ test('up for a vote, approved and going live, live, and closed', () => {
   const going = requestRail({ ...base, changes: [change()], standing: standing({ stage: 'going_live', change: lead({ votes: { yes: 2, no: 0 } }) }) });
   assert.deepEqual(names(going), ['Asked', 'Built', 'Tested', 'Approved', 'Going live']);
   assert.equal(words(going[3].desc), '2 yes votes.');
-  assert.equal(going[4].icon, 'goingLive', 'going live wears its own publish mark');
-  assert.equal(going[4].busy, true, 'and keeps turning');
+  assert.equal(going[3].icon, 'approved', 'the Approved step settles to a calm check mark');
+  assert.equal(going[3].busy, false, 'the Approved step does not spin');
+  assert.equal(going[4].icon, 'working', 'waiting to go live wears the spinner');
+  assert.equal(going[4].busy, true, 'the spinner keeps turning while the change is pending');
 
   const live = requestRail({ ...base, changes: [change({ state: 'merged', status: 'merged' })], standing: standing({ stage: 'live', change: lead({ status: 'merged', votes: { yes: 1, no: 0 } }) }) });
   assert.deepEqual(names(live), ['Asked', 'Built', 'Tested', 'Approved', 'Live']);
   assert.equal(words(live[3].desc), '1 yes vote.');
+  assert.equal(live[3].icon, 'approved', 'once live, the Approved step is a calm check mark');
+  assert.equal(live[3].busy, false, 'and nothing spins');
   assert.equal(live[4].tone, 'ok');
+  assert.equal(live[4].busy, false, 'once live, nothing spins');
   assert.equal(live[4].since, false, 'a settled step gives its date, not "since"');
 
   const closed = requestRail({ ...base, standing: standing({ stage: 'closed' }) });
@@ -322,11 +327,34 @@ test('the rail draws its steps, the folded pile, and the links by what they open
   assert.match(rail, /bare=\{i < early\.length - 1\}/, 'only the newest marker in the pile wears its glyph');
   assert.match(rail, /data-rail-open=\{s\.link\.open\.kind\}/);
   assert.match(rail, /t\('project:topic\.rail\.showEarlier', \{ count: early\.length \}\)/);
+  assert.match(rail, /working:\s*ReloadIcon,/, '#7862: the Working step shows the fuller circular arrow');
+  assert.doesNotMatch(rail, /ArrowPathIcon/, 'the thin open arrow does not come back');
   assert.equal(message('project:topic.rail.title'), 'How it got here');
   assert.equal(message('project:topic.rail.showEarlier', { count: 4 }), 'Show 4 earlier steps');
   assert.equal(message('project:topic.rail.showEarlier', { count: 1 }), 'Show 1 earlier step');
   assert.equal(message('project:topic.rail.showLess'), 'Show less');
   assert.equal(message('project:topic.rail.since', { when: 'Nov 13' }), 'since Nov 13');
+});
+
+// #7859 (revised): the Approved step shows a spinner while the change is
+// still pending (not yet deployed), and only shows the calm check mark once
+// it is live. Nothing pulses; the spinner stops under reduced motion.
+test('the approved step spins while pending and becomes a calm check mark once live', () => {
+  const rail = read(RAIL);
+  assert.match(rail, /data-rail-busy=\{step\.busy \? '' : undefined\}/, 'the mark carries its busy flag for the spinner');
+  assert.doesNotMatch(rail, /data-rail-pulse/, 'no pulse attribute');
+
+  const css = read('public/css/app.css');
+  const at = css.indexOf("THE THREAD'S RAIL: \"How it got here\"");
+  const next = css.indexOf('/* ── THE FACES THE PAGES NAME');
+  assert.ok(at > 0 && next > at, 'the rail stylesheet block exists');
+  const block = css.slice(at, next);
+  assert.doesNotMatch(block, /data-rail-pulse/, 'no pulse style');
+  assert.doesNotMatch(block, /dev-rail-breathe/, 'no breathe keyframes');
+  assert.match(block, /\.dev-rail-mark\[data-rail-busy\] \.dev-rail-glyph \{ animation: dev-rail-turn 1\.4s linear infinite; \}/);
+  assert.match(block, /@keyframes dev-rail-turn \{ to \{ transform: rotate\(360deg\); \} \}/);
+  assert.match(block, /@media \(prefers-reduced-motion: reduce\) \{ \.dev-rail-mark\[data-rail-busy\] \.dev-rail-glyph \{ animation: none; \} \}/);
+  assert.match(block, /:where\(html\[data-motion="reduce"\]\) \.dev-rail-mark\[data-rail-busy\] \.dev-rail-glyph \{ animation: none; \}/);
 });
 
 test('the stylesheet: beside the card on a wide page, a folded pile on a narrow one', () => {
@@ -520,7 +548,8 @@ test('T2.3: a change\'s timeline ends on its stored row\'s words while it is not
   assert.equal(words(update[update.length - 1].note), 'An update is on its way');
   const held = changeRail({ ...input, work: standing({ stage: 'going_live', line: { code: 'github_checks' } }) });
   assert.equal(names(held).pop(), 'Approved');
-  assert.equal(held[held.length - 1].icon, 'goingLive', 'still the going-live stage, so the publish mark');
+  assert.equal(held[held.length - 1].icon, 'working', 'waiting to go live wears the spinner');
+  assert.equal(held[held.length - 1].busy, true, 'the spinner keeps turning while it is pending');
   // GitHub holding its merge (the Merging card, AppView._changeMergeView):
   // the note stays the card's own account. Under the card look the card
   // itself sits in the shut step layer, so this note is the only place the
@@ -534,6 +563,8 @@ test('T2.3: a change\'s timeline ends on its stored row\'s words while it is not
     work: standing({ stage: 'going_live', line: { code: 'github_checks' } }),
   });
   assert.equal(names(github).pop(), 'Approved');
+  assert.equal(github[github.length - 1].icon, 'working');
+  assert.equal(github[github.length - 1].busy, true);
   assert.match(words(github[github.length - 1].note), /building and scanning the release images/);
   assert.match(words(github[github.length - 1].note), /^Waiting on GitHub's checks\./);
   const fixing = changeRail({

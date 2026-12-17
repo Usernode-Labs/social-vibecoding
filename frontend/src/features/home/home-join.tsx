@@ -77,7 +77,7 @@ export function HomeJoin() {
       failed={failed}
       query={query}
       // Round 1 (#7528): no column beside More apps. Most active this week
-      // is not drawn, and the month's figures are the footer's (HomeMonth).
+      // is not drawn, and the people box is the footer's (HomeMonth).
       aside={false}
       onRetry={() => { setApps(null); setAttempt((n) => n + 1); }}
     />
@@ -85,9 +85,9 @@ export function HomeJoin() {
 }
 
 /**
- * The month's figures in Home's footer (round 1, #7528): "50 people built
- * here this month" over "987 changes voted in", centred under the motto
- * (./home-footer.tsx). They ride the public directory's answer, which
+ * The people box in Home's footer: "312 people have been building here" over "987
+ * changes voted in this month", centred above the logotype
+ * (./home-footer.tsx). The figures ride the public directory's answer, which
  * HomeJoin reads the first time Home is shown; this waits on the same round
  * (readDirectory shares it), so it asks for nothing of its own. Nothing in
  * the prerender: it draws once the directory has answered.

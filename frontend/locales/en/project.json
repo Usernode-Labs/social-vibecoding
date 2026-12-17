@@ -23,6 +23,10 @@
     "text": "Project charter",
     "description": "Title of the page under a project's Hub that shows the project's charter: what it is trying to do, and how a change to it is decided."
   },
+  "page.title.settings": {
+    "text": "Settings",
+    "description": "Heading of a project's settings, drawn on its Hub under the project's banner in place of the Hub's cards."
+  },
   "page.title.bot": {
     "text": "Homeroom bot's slots",
     "description": "Title of the page under a project's Workshop that lists what holds each of Homeroom bot's slots on the project and what waits for one."
@@ -456,20 +460,20 @@
     "description": "Button under the note on a project's Hub or All items page when the project has no requests or proposals, for a person Homeroom bot builds changes for on this project. It opens their chat with Homeroom bot with this project attached. Keep \"Homeroom bot\" as it is; here \"change\" is a verb."
   },
   "boardEmpty.press.hub.collab.full": {
-    "text": "Nothing on the board yet. Press <0>⋯</0> to suggest an improvement or import a PR; to make one yourself, use Build it now there.",
-    "description": "Note on a project's Hub when the project has no requests or proposals. <0>⋯</0> is the Hub's own More button, shown as its three-dot sign. \"Suggest an improvement\", \"Import a PR\" (a GitHub pull request) and \"Build it now\" are rows of that menu."
+    "text": "Nothing on the board yet. Press <0>⋯</0> to suggest an improvement; to make one yourself or import a PR, use New chat in the Workshop.",
+    "description": "Note on a project's Hub when the project has no requests or proposals. <0>⋯</0> is the Hub's own More button, shown as its three-dot sign. \"Suggest an improvement\" is a row of that menu; \"New chat\" is the Workshop's button, and a PR is a GitHub pull request."
   },
   "boardEmpty.press.hub.plain.full": {
-    "text": "Nothing on the board yet. Press <0>⋯</0> to suggest an improvement; to make one yourself, use Build it now there.",
-    "description": "Note on a project's Hub when the project has no requests or proposals. <0>⋯</0> is the Hub's own More button, shown as its three-dot sign. \"Suggest an improvement\" and \"Build it now\" are rows of that menu."
+    "text": "Nothing on the board yet. Press <0>⋯</0> to suggest an improvement; to make one yourself, use New chat in the Workshop.",
+    "description": "Note on a project's Hub when the project has no requests or proposals. <0>⋯</0> is the Hub's own More button, shown as its three-dot sign. \"Suggest an improvement\" is a row of that menu; \"New chat\" is the Workshop's button."
   },
   "boardEmpty.press.away.collab.full": {
-    "text": "Nothing on the board yet. Press <0>⋯</0> on the hub to suggest an improvement or import a PR; to make one yourself, use Build it now there.",
-    "description": "Note on a project's All items page when the project has no requests or proposals. <0>⋯</0> is the More button on the project's Hub, shown as its three-dot sign. \"Suggest an improvement\", \"Import a PR\" (a GitHub pull request) and \"Build it now\" are rows of that menu."
+    "text": "Nothing on the board yet. Press <0>⋯</0> on the hub to suggest an improvement; to make one yourself or import a PR, use New chat here.",
+    "description": "Note on a project's All items page when the project has no requests or proposals. <0>⋯</0> is the More button on the project's Hub, shown as its three-dot sign. \"Suggest an improvement\" is a row of that menu; \"New chat\" is the Workshop's button, and a PR is a GitHub pull request."
   },
   "boardEmpty.press.away.plain.full": {
-    "text": "Nothing on the board yet. Press <0>⋯</0> on the hub to suggest an improvement; to make one yourself, use Build it now there.",
-    "description": "Note on a project's All items page when the project has no requests or proposals. <0>⋯</0> is the More button on the project's Hub, shown as its three-dot sign. \"Suggest an improvement\" and \"Build it now\" are rows of that menu."
+    "text": "Nothing on the board yet. Press <0>⋯</0> on the hub to suggest an improvement; to make one yourself, use New chat here.",
+    "description": "Note on a project's All items page when the project has no requests or proposals. <0>⋯</0> is the More button on the project's Hub, shown as its three-dot sign. \"Suggest an improvement\" is a row of that menu; \"New chat\" is the Workshop's button."
   },
   "hub.startHere.title": {
     "text": "Start working on this app",
@@ -2495,10 +2499,6 @@
     "text": "Open app",
     "description": "Button in the banner at the top of a project's Hub, beside Join, for somebody who has not joined; and the one button shown while the Hub is still loading. Open is a verb: goes to the running app."
   },
-  "communityCard.openEditor": {
-    "text": "Open editor",
-    "description": "Row near the top of a project's ⋯ menu on its Hub, for a member, after an app window icon. Opens the project's Workshop with a new private chat that starts a live preview of the app."
-  },
   "communityCard.invite.button": {
     "text": "Invite",
     "description": "The main button of the banner at the top of a project's Hub, for a member, on a project that has no app to open yet (and on Homeroom's own community). A verb: opens the pane that makes an invite link to the community."
@@ -2530,14 +2530,6 @@
   "menu.share.title": {
     "text": "Share",
     "description": "Row near the top of a project's ⋯ menu on its Hub, on a public project: shares the address of the project's page, or copies it. Share is a verb."
-  },
-  "menu.share.sub": {
-    "text": "Send this project’s page to anyone",
-    "description": "Second line of the Share row in a project's ⋯ menu. The page is the project's public page, which anybody can open."
-  },
-  "menu.editor.sub": {
-    "text": "A new chat with a live preview of the app",
-    "description": "Second line of the row Open editor in a project's ⋯ menu on its Hub: it opens the project's Workshop with a new private chat whose live preview of the app starts at once."
   },
   "topic.frame.resizeSpecPanel": {
     "text": "Resize plan panel",
@@ -4696,16 +4688,12 @@
     "description": "Tooltip and accessible name of the round ⋯ button on a project's page, for a visitor who can only read the project. Its menu then holds one action, Make your own, which makes the person their own version of the project."
   },
   "menu.button.manage": {
-    "text": "Suggest an improvement, import a PR or manage this app",
-    "description": "Tooltip and accessible name of the round ⋯ button on a project's page, for someone who can take part. It opens the project's menu of actions and settings. PR is a GitHub pull request."
+    "text": "Share, pin and settings",
+    "description": "Tooltip and accessible name of the round ⋯ button on a project's page, for someone who can take part. It opens the project's menu: invite, share, suggest an improvement, pin, and the project's settings."
   },
   "menu.visitorView.title": {
     "text": "See what visitors see",
     "description": "First row of a project hub's ⋯ menu, for a member of a public project: opens the project's page as somebody signed out sees it."
-  },
-  "menu.visitorView.sub": {
-    "text": "The page before joining: the preview, the featured illustration and what's up for a vote",
-    "description": "Line under \"See what visitors see\" in a project hub's ⋯ menu: what that page shows. The featured illustration is the picture the group voted in for the project's card."
   },
   "visitorView.title": {
     "text": "What visitors see",
@@ -4731,53 +4719,17 @@
     "text": "Suggest an improvement",
     "description": "First, highlighted row of a project's ⋯ menu. Opens the form for describing a problem or an idea for this project, without building it."
   },
-  "menu.suggest.sub": {
-    "text": "Report a problem or idea without building it yourself",
-    "description": "Second line of the 'Suggest an improvement' row in a project's ⋯ menu, explaining what the row is for."
-  },
-  "menu.build.title": {
-    "text": "Build it now",
-    "description": "Row in a project's ⋯ menu: opens a new chat on the Homeroom bot tab, set to this project, where the person says what to build and picks who builds it (Homeroom bot, or their own Claude Code or ChatGPT). 'Build' is a verb; 'it' is the improvement they have in mind."
-  },
-  "menu.build.sub": {
-    "text": "With a coding agent, then ask for approval",
-    "description": "Second line of the 'Build it now' row in a project's ⋯ menu: the person works with an AI coding agent, then puts the result up for the community's approval."
-  },
-  "menu.importPr.title": {
-    "text": "Import a feature from a PR",
-    "description": "Row in a project's ⋯ menu, shown to people who may build the project: brings in a feature that already exists as a GitHub pull request (PR), so it becomes a proposal here."
-  },
-  "menu.importPr.sub": {
-    "text": "Your computer · your own tools. You have already built it, so there is no chat for this one",
-    "description": "Second line of the 'Import a feature from a PR' row in a project's ⋯ menu. It says the work was done on the person's own machine with their own tools, so no conversation with Homeroom bot is opened. Keep the middle dot between the first two phrases."
-  },
   "menu.settings.title": {
-    "text": "Settings & rules",
-    "description": "Row in a project's ⋯ menu that opens the group of the project's settings and its approval rules. It has a chevron beside it."
+    "text": "Settings",
+    "description": "Row near the end of a project's ⋯ menu: opens the project's settings on its page. It has a chevron beside it."
   },
-  "menu.settings.heading": {
-    "text": "Settings & rules",
-    "description": "Heading at the top of the settings panel inside a project's ⋯ menu, beside a back chevron. Pressing it returns to the menu's first list."
-  },
-  "menu.settings.back": {
-    "text": "Back to the menu",
-    "description": "Accessible name of the heading button at the top of the settings panel in a project's ⋯ menu: returns from the settings rows to the menu's first list."
+  "menu.pinTo": {
+    "text": "Pin to…",
+    "description": "Row in a project's ⋯ menu that opens, under itself, the places the project can be pinned to: Home, Communities and the sidebar. The dots say there is more to choose."
   },
   "menu.settings.pencil": {
-    "text": "Settings & rules for {{project}}",
-    "description": "Tooltip and accessible name of the round pencil button on the first line of a project's task list head (the Workshop's list, or the Homeroom bot tab with one project picked). It opens that project's Settings & rules panel directly. {{project}} is the project's name."
-  },
-  "menu.settings.group.people": {
-    "text": "People and rules",
-    "description": "Small heading in a project's Settings & rules menu, over who can see and change it, its members and its topics."
-  },
-  "menu.settings.group.look": {
-    "text": "Look",
-    "description": "Small heading in a project's Settings & rules menu, over its name and its featured illustration: how it looks to others."
-  },
-  "menu.settings.group.advanced": {
-    "text": "Advanced",
-    "description": "Small heading in a project's Settings & rules menu, over the rows few people need: its settings, its web address, its secrets and its versions."
+    "text": "Settings for {{project}}",
+    "description": "Tooltip and accessible name of the round cog button at the head of the Homeroom bot tab's list, shown with one project picked. It opens that project's settings on its page. {{project}} is the project's name."
   },
   "menu.leave.named": {
     "text": "Leave {{project}}",
@@ -4791,10 +4743,6 @@
     "text": "Pin to sidebar",
     "description": "Row in a project's ⋯ menu on its hub, on a computer: keeps the project's community at the top of the desktop sidebar's Recents."
   },
-  "menu.pin.sub": {
-    "text": "Keep it at the top of your sidebar",
-    "description": "Second line under Pin to sidebar in the project's ⋯ menu, saying what pinning does."
-  },
   "menu.pin.remove": {
     "text": "Unpin from sidebar",
     "description": "The same row once the community is pinned: lets it move with the rest of the desktop sidebar's Recents again. It stays one of the person's communities."
@@ -4802,10 +4750,6 @@
   "menu.homeApp.add": {
     "text": "Pin to Home",
     "description": "Row in a project's ⋯ menu: puts the project's app on the viewer's Home as a tile. The second line says the tile opens the app; the community has its own pin, to Communities."
-  },
-  "menu.homeApp.sub": {
-    "text": "Its tile opens the app",
-    "description": "Second line under Pin app to Home in the project's ⋯ menu, saying what the pinned tile does."
   },
   "menu.homeApp.remove": {
     "text": "Unpin from Home",
@@ -4815,25 +4759,9 @@
     "text": "Pin to Communities",
     "description": "Row in a project's ⋯ menu: pins the community to the top of the viewer's Communities page. Names the place, as the Home pin's row does."
   },
-  "menu.homeCommunity.sub": {
-    "text": "Its tile opens this hub",
-    "description": "Second line under Pin community in the project's ⋯ menu, saying what the pinned tile does."
-  },
   "menu.homeCommunity.remove": {
     "text": "Unpin from Communities",
     "description": "Row in a project's ⋯ menu: takes the community off the Pinned part of the viewer's Communities page. Names the place, as the Home pin's row does."
-  },
-  "menu.appSettings.title": {
-    "text": "Project settings",
-    "description": "Row among a project's settings, shown to those who manage it: opens the dialog for who can use and build the app, and for deleting it."
-  },
-  "menu.appSettings.sub": {
-    "text": "Manage who can use and build this project",
-    "description": "Second line of the 'App settings' row in a project's settings. 'Build' is a verb, to work on the app's code."
-  },
-  "menu.domain.title": {
-    "text": "Custom domain",
-    "description": "Row among a project's settings, for the people who manage it: opens the dialog for giving the project a web address of its own, beside its Homeroom address."
   },
   "menu.domain.sub": {
     "text": "Use your own web address for this project",
@@ -4866,10 +4794,6 @@
   "menu.rename.title": {
     "text": "Project name",
     "description": "Row among a project's settings: opens the dialog for proposing a new name for the app, the name people see."
-  },
-  "menu.rename.sub": {
-    "text": "Renames are proposals, applied once voted in",
-    "description": "Second line of the 'App display name' row in a project's settings: a new name is itself a change put up for a vote, and takes effect only when the vote passes."
   },
   "menu.secrets.appTitle": {
     "text": "Project secrets",
@@ -4979,6 +4903,62 @@
     "text": "{{count}} new",
     "description": "Small line under the Hearts number in the Usage sheet a project's members open from its settings: how many hearts were given in the time span. {{count}} is that number."
   },
+  "usage.time.label": {
+    "text": "Time spent",
+    "description": "Label over a length of time in the Usage sheet a project's members open from its settings: how long a person used the app on a day they used it, on average."
+  },
+  "usage.time.minutes_one": {
+    "text": "{{count}} min",
+    "description": "The length of time under \"Time spent\" in the Usage sheet a project's members open from its settings. {{count}} is a whole number of minutes; \"min\" is short for minutes."
+  },
+  "usage.time.minutes_other": {
+    "text": "{{count}} min",
+    "description": "The length of time under \"Time spent\" in the Usage sheet a project's members open from its settings. {{count}} is a whole number of minutes; \"min\" is short for minutes."
+  },
+  "usage.time.short": {
+    "text": "Under a minute",
+    "description": "Shown under \"Time spent\" in the Usage sheet a project's members open from its settings in place of a number of minutes when the average is less than half a minute."
+  },
+  "usage.time.note": {
+    "text": "Average for a signed-in person, per day",
+    "description": "Small line under the Time spent figure in the Usage sheet a project's members open from its settings, saying how it is counted."
+  },
+  "usage.time.few": {
+    "text": "Shown once 5 signed-in people have used it",
+    "description": "Small line under \"Time spent\" in the Usage sheet a project's members open from its settings when too few people used the app to show an average without pointing at one person."
+  },
+  "usage.trend.up_one": {
+    "text": "Up from {{count}} play in the {{days}} days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had more plays in this time span than in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.up_other": {
+    "text": "Up from {{count}} plays in the {{days}} days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had more plays in this time span than in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.down_one": {
+    "text": "Down from {{count}} play in the {{days}} days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had fewer plays in this time span than in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.down_other": {
+    "text": "Down from {{count}} plays in the {{days}} days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had fewer plays in this time span than in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.same_one": {
+    "text": "The same as the {{days}} days before: {{count}} play.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had as many plays in this time span as in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.same_other": {
+    "text": "The same as the {{days}} days before: {{count}} plays.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: the app had as many plays in this time span as in the one just before it, of the same length. {{count}} is how many plays that earlier span had and {{days}} its length, 7 or 30."
+  },
+  "usage.trend.first.week": {
+    "text": "No plays in the 7 days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: nobody used the app in the 7 days before the last 7 days."
+  },
+  "usage.trend.first.month": {
+    "text": "No plays in the 30 days before.",
+    "description": "Sentence over the row of bars in the Usage sheet a project's members open from its settings: nobody used the app in the 30 days before the last 30 days."
+  },
   "usage.days.title": {
     "text": "Plays each day",
     "description": "Heading over the row of bars in the Usage sheet a project's members open from its settings, one bar for each day of the time span."
@@ -4999,6 +4979,22 @@
     "text": "Busiest day: {{count}} plays",
     "description": "Line under the row of bars in the Usage sheet a project's members open from its settings, between its first and last date: how many plays the day with the most had."
   },
+  "usage.direct.title": {
+    "text": "New visitors from the app's own link",
+    "description": "Heading over a number in the Usage sheet a project's members open from its settings: people who opened the app by its own web address instead of inside Homeroom."
+  },
+  "usage.direct.note": {
+    "text": "One per person per day. Somebody who comes back within 30 days is usually not counted again.",
+    "description": "Small line under the number of visitors from the app's own link in the Usage sheet a project's members open from its settings, saying how they are counted."
+  },
+  "usage.direct.pages": {
+    "text": "Pages they opened",
+    "description": "Heading over a short list of page addresses, each with how many people opened it, in the Usage sheet a project's members open from its settings."
+  },
+  "usage.direct.from": {
+    "text": "Sites they came from",
+    "description": "Heading over a short list of website names, each with how many people followed a link there to the app, in the Usage sheet a project's members open from its settings."
+  },
   "usage.none.week": {
     "text": "Nobody used it in the last 7 days.",
     "description": "Shown in the Usage sheet a project's members open from its settings in place of the row of bars when the app had no plays in the last 7 days."
@@ -5008,12 +5004,8 @@
     "description": "Shown in the Usage sheet a project's members open from its settings in place of the row of bars when the app had no plays in the last 30 days."
   },
   "menu.remix.title": {
-    "text": "Make your own",
+    "text": "Make your own version",
     "description": "Row in a project's ⋯ menu: makes the person their own version of this project, a project of their own made from it, to change freely."
-  },
-  "menu.remix.sub": {
-    "text": "Your own version to change",
-    "description": "Second line of the 'Make your own' row in a project's ⋯ menu."
   },
   "updates.title": {
     "text": "Updates from {{project}}",
@@ -6255,10 +6247,6 @@
     "text": "Topics",
     "description": "Row in a project's + menu that opens its topics: its lasting conversations, each a channel and a category requests are filed under."
   },
-  "menu.topics.sub": {
-    "text": "The project's channels, and the categories requests are filed under",
-    "description": "Second line of the Topics row in a project's + menu, saying what topics are."
-  },
   "discussion.topic.none": {
     "text": "This project has no #{{handle}} channel.",
     "description": "Shown on a project's page when a link names a topic channel the project does not have. {{handle}} is the channel's short name, shown after #."
@@ -6434,14 +6422,6 @@
   "communityCard.lineShort.own": {
     "text": "Goes live when its checks pass and one of its rules passes.",
     "description": "Workshop Overview rule line for a project with rules of its own. The narrow card's wording."
-  },
-  "menu.whoDecides.title": {
-    "text": "Who can see & change it",
-    "description": "Row among a project's settings: opens the sheet that sets who can see the project and how its changes are approved."
-  },
-  "menu.whoDecides.sub": {
-    "text": "Private or public, and how changes are approved",
-    "description": "Second line of the 'Who can see & change it' row."
   },
   "topic.thread.ballot.label": {
     "text": "Pick one",
@@ -7918,5 +7898,85 @@
   "suggestBack.error.loadTitle": {
     "text": "Couldn't load the changes",
     "description": "Title of the warning block in the Suggest back sheet when the list of changes from the original could not be read."
+  },
+  "settings.close": {
+    "text": "Close settings",
+    "description": "Accessible name and tooltip of the ✕ beside the Settings heading on a project's Hub: closes the settings and brings the Hub's cards back."
+  },
+  "settings.when.vote": {
+    "text": "Goes to a vote",
+    "description": "Short note beside a heading in a project's settings: changes made in this card are proposals, applied only once the members vote them in."
+  },
+  "settings.when.now": {
+    "text": "Applies now",
+    "description": "Short note beside a heading in a project's settings: a change made in this card takes effect at once, with no vote."
+  },
+  "settings.general.title": {
+    "text": "General",
+    "description": "Heading of the first card in a project's settings: its name, its picture and, on a version, its link to the original."
+  },
+  "settings.people.title": {
+    "text": "People",
+    "description": "Heading of a card in a project's settings: its members, inviting people, and its topics."
+  },
+  "settings.activity.title": {
+    "text": "Activity",
+    "description": "Heading of a card in a project's settings: how much the app is used."
+  },
+  "settings.access.title": {
+    "text": "Access and approvals",
+    "description": "Heading of a card in a project's settings: who can see the project and how its changes are approved."
+  },
+  "settings.technical.title": {
+    "text": "Technical",
+    "description": "Heading of a card in a project's settings: its web address and its secret values."
+  },
+  "settings.name.note": {
+    "text": "The new name goes to a vote, and applies once it passes.",
+    "description": "Line under the box for a new project name in a project's settings."
+  },
+  "settings.name.propose": {
+    "text": "Propose name",
+    "description": "Button under the box for a new project name in a project's settings: puts the new name up for a vote. 'Propose' is a verb."
+  },
+  "settings.name.waiting": {
+    "text": "“{{name}}” is up for a vote",
+    "description": "Second line of the Project name row in a project's settings, right after the person proposed a new name. {{name}} is the name they proposed."
+  },
+  "settings.topics.sub": {
+    "text": "Channels and request categories. Changes go to a vote.",
+    "description": "Second line of the Topics row in a project's settings. Topics are the project's channels, and the categories its requests are filed under."
+  },
+  "settings.access.waiting": {
+    "text": "A change to who can see it or how changes are approved is up for a vote.",
+    "description": "Line at the foot of the Access and approvals card in a project's settings while such a change waits for votes. A link reading 'Open it' follows."
+  },
+  "settings.access.own": {
+    "text": "Make your own rules",
+    "description": "Row under the four ready-made approval rules in a project's settings: opens the editor for groups and rules of the project's own."
+  },
+  "settings.access.undo": {
+    "text": "Undo",
+    "description": "Button in a project's settings, beside 'Propose this change': puts the choices in the Access and approvals card back as they were. Nothing has been sent yet."
+  },
+  "settings.access.propose": {
+    "text": "Propose this change",
+    "description": "Button at the foot of the Access and approvals card in a project's settings: puts the choices made in the card up for a vote. 'Propose' is a verb."
+  },
+  "settings.copying.title": {
+    "text": "Let others make their own version",
+    "description": "Name of the switch in a project's settings for whether other people may make their own version of the project."
+  },
+  "settings.domain.title": {
+    "text": "Web address",
+    "description": "Row in a project's settings, for the people who manage it: opens the dialog for giving the project a web address of its own, beside its Homeroom address."
+  },
+  "settings.delete.title": {
+    "text": "Delete project",
+    "description": "Row in the Danger zone of a project's settings: opens the form for deleting the project. 'Delete' is a verb."
+  },
+  "settings.delete.sub": {
+    "text": "Deletes the app and its data. Asks you to type its name first.",
+    "description": "Second line of the Delete project row in a project's settings."
   }
 }

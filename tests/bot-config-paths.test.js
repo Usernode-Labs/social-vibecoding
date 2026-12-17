@@ -554,6 +554,6 @@ test('a bench trial may move only its own branch back, for a review\'s rollback'
 
 test('a max effort reaches a Claude Code turn, and runs at xhigh in Codex, whose scale stops there', () => {
   const src = require('node:fs').readFileSync(require.resolve('../src/services/agent-turn'), 'utf8');
-  assert.match(src, /const requestedReasoningEffort = asked === 'max' && agentHarness !== 'claude' \? 'xhigh' : asked;/);
+  assert.match(src, /const requestedReasoningEffort = effortOnPublishedList\(\s*asked === 'max' && agentHarness !== 'claude' \? 'xhigh' : asked,/);
   assert.ok(require('../src/services/bot-configs').EFFORTS.includes('max'));
 });

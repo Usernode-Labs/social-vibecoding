@@ -275,15 +275,24 @@ async function listPublicApps(pool, { includeWallets = true, slug = null } = {})
 // counts, so the hero cannot count a change the cards under it would not.
 // A person is counted once however many changes they made or apps they made
 // them in; an account that is not a person (users.is_synthetic) is not.
+//
+// Beside them, `all_time_contributors`: everyone who has ever made a change
+// that went live there, by the same rules with no window. The people box
+// (frontend/src/features/home/open-apps.tsx PeopleBox) leads with it, "312
+// people have been building here", over the month's changes: a month's people was a
+// small number that undersold the place. The signed-out Home's pill
+// (frontend/src/features/guest/guest-home.tsx GuestHero) puts it beside the
+// month's changes too, so the page counts its builders one way.
 async function publicMonthActivity(pool) {
   const { rows } = await pool.query(
-    `SELECT COUNT(*)::int AS changes,
-            COUNT(DISTINCT cs.user_id) FILTER (WHERE u.is_synthetic IS NOT TRUE)::int AS contributors
+    `SELECT COUNT(*) FILTER (WHERE COALESCE(cs.merged_at, cs.created_at) >= NOW() - INTERVAL '30 days')::int AS changes,
+            COUNT(DISTINCT cs.user_id) FILTER (WHERE u.is_synthetic IS NOT TRUE
+                                                 AND COALESCE(cs.merged_at, cs.created_at) >= NOW() - INTERVAL '30 days')::int AS contributors,
+            COUNT(DISTINCT cs.user_id) FILTER (WHERE u.is_synthetic IS NOT TRUE)::int AS all_time_contributors
        FROM chat_sessions cs
        JOIN apps a ON a.id = cs.app_id
        LEFT JOIN users u ON u.id = cs.user_id
       WHERE cs.status = 'merged' AND cs.live_at IS NOT NULL
-        AND COALESCE(cs.merged_at, cs.created_at) >= NOW() - INTERVAL '30 days'
         AND NOT a.self_hosted
         AND a.moderation_suspended_at IS NULL
         AND a.view_visibility = 'public'
@@ -295,6 +304,7 @@ async function publicMonthActivity(pool) {
   return {
     changes: Number(row.changes) || 0,
     contributors: Number(row.contributors) || 0,
+    all_time_contributors: Number(row.all_time_contributors) || 0,
   };
 }
 

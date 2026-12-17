@@ -88,6 +88,39 @@ const CONFIG_HOSTED = {
   privacy_url: 'https://onhomeroom.com/legal/privacy-notice',
 };
 
+// A phone screen, 390 by 844, where the app pins `bars` ({ top, bottom, left,
+// right, position }) and the button sits 12px in from the top-right corner,
+// lower by whatever drop it has been given; once dragged (`moved`), at its
+// --un-y, and at its inline left while a drag is under way.
+function layOut({ window, document, body, bars }) {
+  const nodes = bars.map((b) => ({
+    id: '', nodeType: 1, parentElement: body, position: b.position || 'fixed',
+    getBoundingClientRect: () => ({ left: 0, right: 390, ...b, height: b.bottom - b.top }),
+  }));
+  const create = document.createElement;
+  document.createElement = (tag) => {
+    const el = create(tag);
+    const props = {};
+    el.style = { setProperty: (k, v) => { props[k] = v; }, getPropertyValue: (k) => props[k] || '' };
+    el.getBoundingClientRect = () => {
+      const top = /\bmoved\b/.test(el.className)
+        ? parseFloat(props['--un-y'])
+        : 12 + (parseFloat(props['--un-drop']) || 0);
+      const left = el.style.left ? parseFloat(el.style.left) : 342;
+      return { left, right: left + 36, top, bottom: top + 36, height: 36 };
+    };
+    return el;
+  };
+  window.innerHeight = 844;
+  window.innerWidth = 390;
+  window.addEventListener = () => {};
+  window.getComputedStyle = (node) => ({ position: node.position || 'static' });
+  document.elementsFromPoint = (x, y) => nodes.filter((n) => {
+    const r = n.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+}
+
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 // `host` is the document's hostname; `scriptSrc` is what the app wrote in its
@@ -106,6 +139,8 @@ async function render(block, {
   runs = 1,
   noShadow = false,
   appHost,
+  bars = null,
+  ground = null,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -153,7 +188,14 @@ async function render(block, {
   if (legacyUsernodeGlobal) window.Usernode = {};
   window.window = window;
 
-  const sandbox = { window, document, location: window.location, URL, console, Promise };
+  if (bars) layOut({ window, document, body, bars });
+  // `ground`: the app's body background, as getComputedStyle reports it.
+  if (ground) {
+    const prev = window.getComputedStyle;
+    window.getComputedStyle = (node) => ({ ...(prev ? prev(node) : {}), backgroundColor: node === body ? ground : 'rgba(0, 0, 0, 0)' });
+  }
+
+  const sandbox = { window, document, location: window.location, URL, console, Promise, setTimeout: () => 0 };
   vm.createContext(sandbox);
   for (let i = 0; i < runs; i += 1) {
     vm.runInContext(
@@ -176,7 +218,8 @@ async function render(block, {
   const footLinks = foot ? foot.children.filter((el) => el.tagName === 'A') : [];
   return {
     host: hostEl, shadow, all, byClass, rows, foot, footLinks, body, head, document, listeners, fetched,
-    fab: byClass('fab'), panel: byClass('panel'), bar: byClass('bar'),
+    fab: byClass('fab'), panel: all.find((el) => /^panel\b/.test(el.className)) || null, bar: byClass('bar'),
+    grip: byClass('grip'), dock: all.find((el) => /^dock\b/.test(el.className)) || null,
   };
 }
 
@@ -194,7 +237,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
     assert.equal(r.fab.getAttribute('aria-expanded'), 'false');
     const img = r.fab.children[0];
     assert.equal(img.tagName, 'IMG');
-    assert.equal(img.src, '/usernode-bridge/v1/mark.svg', 'relative: the app carries no hostname');
+    assert.equal(img.src, '/usernode-bridge/v1/homeroom-mark.png', 'relative: the app carries no hostname');
     assert.equal(img.alt, '', 'the button already carries the accessible name');
 
     // The config is read from this origin, with no credentials.
@@ -327,6 +370,65 @@ test('the app’s name is text, clamped, and falls back to the slug', async () =
   assert.ok(!markup.all.some((el) => el.tagName === 'IMG' && el.src === 'x'));
 });
 
+test('the button starts top-right and moves below what the app pins there, and only that', async () => {
+  const drop = async (bars) => {
+    const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars });
+    const value = r.dock.style.getPropertyValue('--un-drop');
+    assert.equal(r.panel.style.getPropertyValue('--un-drop'), value, 'the panel moves with it');
+    return parseFloat(value) || 0;
+  };
+  const header = { top: 0, bottom: 56 };
+  assert.equal(await drop([]), 0, 'nothing there: the corner');
+  assert.equal(await drop([header]), 52, '8px below a header');
+  assert.equal(await drop([header, { top: 56, bottom: 240 }]), 236, 'and below a bar pinned under the header');
+  assert.equal(await drop([{ top: 12, bottom: 60, left: 330, right: 378 }]), 56, 'a menu button in the corner');
+  assert.equal(await drop([{ top: 0, bottom: 56, left: 0, right: 200 }]), 0, 'a bar that stops short of the corner');
+  assert.equal(await drop([{ top: 0, bottom: 844 }]), 0, 'a full-screen layer is not a bar');
+  assert.equal(await drop([{ top: 0, bottom: 56, position: 'static' }]), 0, 'the page’s own content');
+  assert.ok(await drop([header, { top: 56, bottom: 260 }, { top: 260, bottom: 470 }]) <= 422, 'never past the middle');
+  const css = platformLinkBlock(versioned);
+  assert.match(css, /\.dock\{position:fixed;top:calc\(12px \+ env\(safe-area-inset-top,0px\) \+ var\(--un-drop,0px\)\);right:calc\(12px/,
+    'the corner is the top right');
+});
+
+test('the grip and the H drag the button; it snaps to the nearer side and a drag never opens the panel', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [] });
+  assert.equal(r.grip.tagName, 'BUTTON');
+  assert.equal(r.grip.getAttribute('aria-label'), 'Move the Homeroom button');
+  assert.deepEqual(r.dock.children, [r.grip, r.fab], 'the grip sits beside the H');
+  const fire = (node, type, e) => { for (const fn of node.listeners[type] || []) fn({ button: 0, pointerId: 1, target: node, preventDefault() {}, ...e }); };
+
+  // From the corner (342, 12) down and to the left half.
+  fire(r.grip, 'pointerdown', { clientX: 350, clientY: 20 });
+  fire(r.grip, 'pointermove', { clientX: 120, clientY: 420 });
+  fire(r.grip, 'pointerup', { clientX: 120, clientY: 420 });
+  assert.match(r.dock.className, /\bmoved\b/);
+  assert.match(r.dock.className, /\bleft\b/, 'snapped to the left side');
+  assert.equal(r.dock.style.getPropertyValue('--un-y'), '412px');
+  assert.equal(r.dock.style.left, '', 'the side comes from the class once released');
+
+  // A drag on the H moves it too, and its closing click is swallowed.
+  fire(r.fab, 'pointerdown', { clientX: 30, clientY: 420 });
+  fire(r.fab, 'pointermove', { clientX: 300, clientY: 700 });
+  fire(r.fab, 'pointerup', { clientX: 300, clientY: 700 });
+  r.fab.click();
+  assert.equal(r.panel.hidden, true, 'the drag did not open the panel');
+  assert.doesNotMatch(r.dock.className, /\bleft\b/, 'back on the right');
+
+  // A press that does not move is a tap.
+  fire(r.fab, 'pointerdown', { clientX: 360, clientY: 700 });
+  fire(r.fab, 'pointerup', { clientX: 361, clientY: 701 });
+  r.fab.click();
+  assert.equal(r.panel.hidden, false, 'a tap opens it');
+  assert.equal(r.panel.style.bottom, `${844 - r.dock.getBoundingClientRect().top + 8}px`, 'in the bottom half it opens above the button');
+
+  // Arrow keys move it, and it never leaves the screen.
+  for (let i = 0; i < 60; i += 1) fire(r.grip, 'keydown', { key: 'ArrowDown' });
+  assert.equal(r.dock.style.getPropertyValue('--un-y'), `${844 - 36 - 12}px`);
+  fire(r.grip, 'keydown', { key: 'ArrowLeft' });
+  assert.match(r.dock.className, /\bleft\b/);
+});
+
 test('a single-domain deployment links to its own apex', async () => {
   const r = await render(platformLinkBlock(versioned), {
     host: 'bread-bot.social-vibecoding.usernodelabs.org',
@@ -341,6 +443,32 @@ test('a single-domain deployment links to its own apex', async () => {
   assert.equal(r.rows[0].href, 'https://social-vibecoding.usernodelabs.org/#app/bread-bot');
 });
 
+// Production since November 2026: apps moved to a site of their own, so the
+// platform's domain and the apps domain share nothing. The button once
+// required one to sit under the other, and vanished from every app.
+for (const [name, file] of [['versioned', versioned], ['legacy flat', unversioned]]) {
+  test(`${name} bridge: apps on another site than the platform still get the button`, async () => {
+    const config = { ...CONFIG_HOSTED, apps_domain: 'onhomeroom.app' };
+    const block = platformLinkBlock(file);
+    const r = await render(block, { host: 'bread-bot-3e3f5c.onhomeroom.app', config });
+    assert.ok(r.host, 'drawn');
+    assert.equal(r.rows[0].href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c');
+    assert.deepEqual(r.footLinks.map((a) => a.href), [
+      'https://onhomeroom.com/',
+      'https://onhomeroom.com/legal/privacy-notice',
+      'https://app.onhomeroom.com/?report=app#app/bread-bot-3e3f5c',
+    ]);
+    assert.equal(r.fetched.length, 1, 'never asked about as a custom domain');
+
+    const drawn = async (host, opts = {}) => !!(await render(block, { host, config, ...opts })).host;
+    assert.ok(!(await drawn('bread-bot--s42.onhomeroom.dev')), 'a preview on the previews domain');
+    assert.ok(!(await drawn('bread-bot--s42.onhomeroom.app')), 'a preview on the apps domain');
+    assert.ok(!(await drawn('onhomeroom.app')), 'the apps domain itself');
+    assert.ok(!(await drawn('bread-bot-3e3f5c.onhomeroom.com')), 'the old address, which only redirects');
+    assert.ok(!(await drawn('bread-bot-3e3f5c.onhomeroom.app', { inIframe: true })), 'inside Homeroom');
+  });
+}
+
 test('no config, or a config that disagrees with this host, draws nothing', async () => {
   const block = platformLinkBlock(versioned);
   const drawn = async (opts) => !!(await render(block, { ...SHARED_APP, ...opts })).host;
@@ -349,8 +477,6 @@ test('no config, or a config that disagrees with this host, draws nothing', asyn
   assert.ok(!(await drawn({ config: null })), 'an empty answer');
   assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, apps_domain: 'example.com' } })),
     'this host is not under the apps domain');
-  assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, platform_origin: 'https://evil.example' } })),
-    'a platform outside this deployment');
   assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, platform_origin: 'http://app.onhomeroom.com' } })),
     'not https');
   assert.ok(!(await drawn({ config: { ...CONFIG_HOSTED, platform_origin: 'https://user:pw@app.onhomeroom.com' } })),
@@ -495,6 +621,99 @@ test('the copy carries no em dash', () => {
 });
 
 // ---------------------------------------------------------------------------
+// The page footer (17 Dec 2026): the page ends with the H, one line about
+// Homeroom and the same Privacy and Report links, after the app's content.
+
+function pageFoot(r) {
+  const host = r.document.getElementById('__un-homeroom-foot');
+  const shadow = host ? host._shadow : null;
+  const all = shadow ? shadow.children.flatMap((c) => [c, ...descendants(c)]) : [];
+  return { host, shadow, all, box: all.find((el) => /^pf\b/.test(el.className)) || null };
+}
+
+for (const [name, file] of [['versioned', versioned], ['legacy flat', unversioned]]) {
+  test(`${name} bridge: the page ends with a Homeroom footer after the app's content`, async () => {
+    const r = await render(platformLinkBlock(file), SHARED_APP);
+    const f = pageFoot(r);
+    assert.ok(f.host, 'the footer host is in the document');
+    assert.equal(f.host.parentNode, r.body, 'in the page, not inside the button');
+    assert.equal(r.body.children[r.body.children.length - 1], f.host, 'last, after the app');
+    assert.equal(f.host.shadowMode, 'closed', 'in a CLOSED shadow root');
+    assert.equal(f.box.tagName, 'FOOTER');
+    assert.equal(f.box.getAttribute('aria-label'), 'Built on Homeroom');
+  });
+}
+
+test('the page footer: the H, "Built and voted on by its community on Homeroom", Privacy and Report', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const { all } = pageFoot(r);
+  const img = all.find((el) => el.tagName === 'IMG');
+  assert.equal(img.src, '/usernode-bridge/v1/homeroom-mark.png', 'the same H as the button');
+  assert.equal(img.alt, '', 'decorative: the words say it');
+  const line = all.find((el) => el.className === 'line');
+  assert.deepEqual(line.children.map((el) => el.textContent),
+    ['', 'Built and voted on by its community on ', 'Homeroom']);
+  const links = all.filter((el) => el.tagName === 'A');
+  assert.deepEqual(links.map((a) => [a.textContent, a.href]), [
+    ['Homeroom', 'https://onhomeroom.com/'],
+    ['Privacy', 'https://onhomeroom.com/legal/privacy-notice'],
+    ['Report', 'https://app.onhomeroom.com/?report=app#app/bread-bot-3e3f5c'],
+  ]);
+  for (const a of links) {
+    assert.equal(a.target, '_blank', `${a.textContent}: the app stays where it was`);
+    assert.equal(a.rel, 'noopener');
+  }
+  const dot = all.find((el) => el.textContent === '·');
+  assert.equal(dot.getAttribute('aria-hidden'), 'true');
+});
+
+test('the page footer keeps its words when the H cannot load', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const { all, host } = pageFoot(r);
+  const img = all.find((el) => el.tagName === 'IMG');
+  img.onerror();
+  const after = pageFoot(r);
+  assert.ok(after.host === host && host.parentNode === r.body, 'the footer stays');
+  assert.equal(after.all.some((el) => el.tagName === 'IMG'), false, 'no torn-image box');
+  assert.ok(after.all.some((el) => el.textContent === 'Built and voted on by its community on '));
+});
+
+test('the page footer is drawn where the button is, and nowhere else', async () => {
+  const block = platformLinkBlock(versioned);
+  for (const opts of [{ inIframe: true }, { hasNativeChannel: true }, { platformShell: true },
+    { legacyUsernodeGlobal: true }, { noShadow: true }, { config: 404 },
+    { host: 'bread-bot-3e3f5c--s12.onhomeroom.com' }]) {
+    const r = await render(block, { ...SHARED_APP, ...opts });
+    assert.equal(pageFoot(r).host, null, JSON.stringify(opts));
+  }
+  const custom = await render(block, {
+    host: 'bread.example.org', appHost: { slug: 'bread-bot-3e3f5c' },
+  });
+  assert.ok(pageFoot(custom).host, 'an app at its custom domain gets it too');
+});
+
+test('the page footer takes the app’s own ground, light or dark, not the phone’s setting', async () => {
+  const block = platformLinkBlock(versioned);
+  const cls = async (ground) => pageFoot(await render(block, { ...SHARED_APP, ground })).box.className;
+  assert.equal(await cls(null), 'pf', 'no background read: the browser’s white');
+  assert.equal(await cls('rgb(255, 247, 237)'), 'pf', 'a cream app');
+  assert.equal(await cls('rgb(17, 24, 39)'), 'pf dark', 'a dark app');
+  assert.equal(await cls('rgba(17, 24, 39, 0.2)'), 'pf', 'a see-through body says nothing');
+});
+
+test('the page footer is drawn once, however often the block runs', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, runs: 2 });
+  assert.equal(r.body.children.filter((el) => el.id === '__un-homeroom-foot').length, 1);
+});
+
+test('the page footer leaves room under it for a bar the app pins to the bottom', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [{ top: 788, bottom: 844 }] });
+  assert.equal(pageFoot(r).box.style.getPropertyValue('--un-lift'), '56px', 'the bar’s height');
+  assert.match(platformLinkBlock(versioned), /calc\(20px \+ env\(safe-area-inset-bottom,0px\) \+ var\(--un-lift,0px\)\)/,
+    'its bottom padding adds the lift');
+});
+
+// ---------------------------------------------------------------------------
 // The document it reads, and the asset itself.
 
 test('both servers answer platform.json from deployment settings', () => {
@@ -573,6 +792,14 @@ test('the asset server answers platform.json and still nothing else outside the 
   }
 });
 
+test('the button draws the H the platform’s own header draws', () => {
+  const served = '/usernode-bridge/v1/homeroom-mark.png';
+  const copy = fs.readFileSync(path.join(root, 'public', served));
+  assert.ok(copy.equals(fs.readFileSync(path.join(root, 'public', 'brand', 'homeroom-mark.png'))), 'the same file');
+  assert.ok(require('../scripts/serve-platform-assets.js').resolveAsset(served), 'the Kubernetes asset sidecar resolves it');
+});
+
+// mark.svg is what bridges loaded before the H still ask for.
 test('the mark is served under a centrally hosted prefix, as a real SVG', () => {
   const svg = fs.readFileSync(markFile, 'utf8');
   assert.match(svg, /^<svg /, 'an SVG document');

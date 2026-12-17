@@ -397,6 +397,38 @@ test('anonymous reads of a public app are asked once per few seconds; nothing el
   }
 });
 
+test('plain http from outside goes to https before anyone is asked: a custom domain whose forcing is off', async () => {
+  const outside = { 'x-forwarded-for': '203.0.113.9', 'x-forwarded-proto': 'http' };
+  const r = await through('/lesson/3?x=1', { headers: { host: 'www.class-jump.example:80', ...outside } });
+  assert.equal(r.status, 308, 'keeps a write’s method and body');
+  assert.equal(r.headers.location, 'https://www.class-jump.example/lesson/3?x=1');
+  assert.equal(r.headers['cache-control'], 'no-store');
+  const write = await through('/api/save', { method: 'POST', headers: { host: 'www.class-jump.example', ...outside }, body: '{}' });
+  assert.equal(write.status, 308);
+  assert.equal(asked.length, 0, 'the platform is not asked');
+  assert.equal(appRequests.length, 0, 'the app never sees plain http');
+
+  const socket = await upgrade('/ws', outside);
+  assert.match(socket, /^HTTP\/1\.1 308 /);
+  assert.match(socket, /location: https:\/\/a\.onhomeroom\.com\/ws\r\n/);
+  assert.equal(asked.length, 0);
+});
+
+test('https, an in-cluster call and an odd host are never redirected', async () => {
+  const secure = await through('/ident', { headers: { 'x-forwarded-for': '203.0.113.9', 'x-forwarded-proto': 'https' } });
+  assert.notEqual(secure.status, 308, 'what the visitor asked for over https');
+  const inside = await through('/ident', { headers: { 'x-forwarded-proto': 'http' } });
+  assert.notEqual(inside.status, 308, 'Cilium’s lone x-forwarded-proto: http on an in-cluster call');
+  const { plainHttpRedirect } = require('../scripts/app-gate');
+  const req = (host, url = '/') => ({ url, headers: { host, 'x-forwarded-for': '203.0.113.9', 'x-forwarded-proto': 'http' } });
+  assert.equal(plainHttpRedirect(req('evil.example\r\nx: y')), null, 'a host that is not a host');
+  assert.equal(plainHttpRedirect(req('localhost')), null, 'a single label');
+  assert.equal(plainHttpRedirect(req('a.example', '//evil.example/')), null, 'a path that would be another site');
+  assert.equal(plainHttpRedirect(req('A.Example', '/')), 'https://a.example/');
+  assert.equal(plainHttpRedirect({ url: '/', headers: { host: 'a.example', 'x-forwarded-for': '1.2.3.4', 'x-forwarded-proto': 'http, https' } }), 'https://a.example/',
+    'the first hop’s scheme counts');
+});
+
 test('its own health path answers without asking anyone', async () => {
   const r = await through(HEALTH_PATH);
   assert.equal(r.status, 200);

@@ -7454,7 +7454,7 @@ async function recordFirstVersion(db, pool, config, request) {
   return !!recorded;
 }
 
-async function recordFirstBrief(db, { app, user, brief }) {
+async function recordFirstBrief(db, { app, user, brief, design }) {
   const text = normalizeBrief(brief);
   if (!text || !app?.id || !user?.id) return false;
   // Read on the caller's transaction connection, never another from the pool
@@ -7463,11 +7463,12 @@ async function recordFirstBrief(db, { app, user, brief }) {
   const botBuilds = await botWorksFor(db, settings, user);
   const variant = botBuilds ? creation.assignment(app) : null;
   const { rows } = await db.query(
-    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version, spec_format_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (app_id) DO NOTHING
      RETURNING app_id, bot_builds`,
-    [app.id, user.id, text, botBuilds, variant, variant ? creation.VERSION : null, variant ? creation.RECOVERY_GUIDE : null],
+    [app.id, user.id, text, botBuilds, variant, variant ? creation.VERSION : null,
+      variant ? creation.RECOVERY_GUIDE : null, variant && !design?.design ? creation.COMPACT_SPEC : null],
   );
   return rows[0];
 }
@@ -7760,10 +7761,11 @@ async function startFirstVersion(pool, config, { app, user, brief, earlyPlan = f
   const bot = (await botWorksFor(pool, settings, user)) ? await settingsModule().ensureBotUser(pool, config) : null;
   const variant = bot ? creation.assignment(app) : null;
   await pool.query(
-    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, creation_variant, creation_contract_version, guidance_version, spec_format_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (app_id) DO NOTHING`,
-    [app.id, user.id, text, !!bot, variant, variant ? creation.VERSION : null, variant ? creation.RECOVERY_GUIDE : null],
+    [app.id, user.id, text, !!bot, variant, variant ? creation.VERSION : null,
+      variant ? creation.RECOVERY_GUIDE : null, variant && !fromDesign ? creation.COMPACT_SPEC : null],
   );
   if (bot && earlyPlan) await require('./first-version-plan').startEarlyPlan(pool, { app, user, brief: text, config, bot });
   if (!bot) {
@@ -8203,7 +8205,7 @@ async function firstVersionRows(pool, appIds) {
   const ids = [...new Set(appIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
   if (!ids.length) return new Map();
   const { rows } = await pool.query(
-    `SELECT f.app_id, f.user_id, f.status, f.issue_number, f.created_at, f.creation_variant, f.creation_contract_version, a.framework, a.tables_starter,
+    `SELECT f.app_id, f.user_id, f.status, f.issue_number, f.created_at, f.creation_variant, f.creation_contract_version, f.guidance_version, f.spec_format_version, a.framework, a.tables_starter,
             f.early_plan, f.early_plan_status, f.answers, f.answered_at,
             a.slug, a.name, a.status AS app_status, a.created_at AS app_created_at,
             u.username,
@@ -8240,6 +8242,7 @@ async function firstVersionStateOf(pool, row, deps = {}) {
   // built from here, not planned, whatever the setup and the request's
   // first look are doing.
   const decidedEarly = fvPlan.decided(row);
+  const compactSpec = creation.usesCompactSpec(row);
   // The step, for Homeroom bot's chat, and the build line its thumbnail
   // shows this reader (#4053): "Your plan is ready to review" to the person
   // who started it, "Planning it" to everyone else, while the plan waits.
@@ -8268,9 +8271,12 @@ async function firstVersionStateOf(pool, row, deps = {}) {
     steps: progress.firstVersionSteps(
       phase || (decidedEarly ? { key: 'drawing', since: row.answered_at ? new Date(row.answered_at).toISOString() : null } : null),
       { made: row.created_at, decided: row.answered_at, ...times },
-    ),
+    ).map(step => compactSpec && step.key === 'screens' ? { ...step, compactSpec: true } : step),
   });
-  const base = { userId: Number(row.user_id), creator: row.username || null, conversationId: Number(row.conversation_id) || null };
+  const base = {
+    userId: Number(row.user_id), creator: row.username || null, conversationId: Number(row.conversation_id) || null,
+    ...(forCreator && compactSpec ? { compactSpec: true } : {}),
+  };
   // Run five: decided, and its build not picked up yet: the build starting,
   // named so on every screen, never "Drawing the screens" before any are.
   const starting = decidedEarly

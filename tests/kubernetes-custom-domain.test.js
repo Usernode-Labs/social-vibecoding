@@ -59,9 +59,10 @@ test('the manifest: the custom host, the asset prefixes, the app’s Service, an
   assert.equal(ingress.metadata.labels['social.usernode.io/app-id'], '10');
   assert.equal(ingress.metadata.labels['social.usernode.io/domain-id'], '7');
   assert.deepEqual(ingress.metadata.annotations, {
-    'cert-manager.io/cluster-issuer': 'letsencrypt-public',
+    'cert-manager.io/issuer': 'letsencrypt-custom-domains',
+    'ingress.cilium.io/force-https': 'enabled',
     [kubernetes.CUSTOM_DOMAIN_SERVICE_ANNOTATION]: 'sv-app-10-bread-bot-3e3f5c',
-  });
+  }, 'the namespaced HTTP-01 Issuer, never the cluster one (cert-manager refuses both); no gate in front, so https stays forced');
   assert.equal(ingress.spec.ingressClassName, 'cilium');
   assert.deepEqual(ingress.spec.rules.map((r) => r.host), ['app.example.com']);
   const paths = ingress.spec.rules[0].http.paths;
@@ -86,6 +87,26 @@ test('with the gate on, the catch-all goes through it; the Service name stays in
   assert.equal(kubernetes._ingressWithGateRouteForTest(on, 'on'), null, 'nothing to change');
 });
 
+test('the Issuer is configurable; plain http is open only while the gate is in front to redirect it', () => {
+  const named = kubernetes.customDomainIngressManifest({
+    domain: DOMAIN, app: APP, namespace: 'apps', cfg: { ...CFG, customDomainIssuer: 'acme-staging' }, assetBackend: null,
+  });
+  assert.equal(named.metadata.annotations['cert-manager.io/issuer'], 'acme-staging');
+  const gated = kubernetes.customDomainIngressManifest({
+    domain: DOMAIN, app: APP, namespace: 'apps', cfg: CFG, assetBackend: null, gateBackend: kubernetes.APP_GATE_NAME,
+  });
+  assert.equal(gated.metadata.annotations['ingress.cilium.io/force-https'], 'disabled', 'the challenge needs plain http; the gate redirects the rest');
+  const off = kubernetes._ingressWithGateRouteForTest(gated, 'off');
+  assert.equal(off.metadata.annotations['ingress.cilium.io/force-https'], 'enabled', 'gate off: Cilium forces https again');
+  assert.equal(off.metadata.annotations['cert-manager.io/issuer'], 'letsencrypt-custom-domains', 'the rest of the annotations stay');
+  const on = kubernetes._ingressWithGateRouteForTest(off, 'on');
+  assert.equal(on.metadata.annotations['ingress.cilium.io/force-https'], 'disabled');
+  // An Ingress written before this change (no forcing annotation) gets one on the next switch.
+  const { ['ingress.cilium.io/force-https']: _old, ...older } = gated.metadata.annotations;
+  const upgraded = kubernetes._ingressWithGateRouteForTest({ ...gated, metadata: { ...gated.metadata, annotations: older } }, 'on');
+  assert.equal(upgraded.metadata.annotations['ingress.cilium.io/force-https'], 'disabled');
+});
+
 test('an app without a stored runtime name is routed to the name it would be given', () => {
   const ingress = kubernetes.customDomainIngressManifest({
     domain: DOMAIN, app: { id: 10, slug: 'bread-bot-3e3f5c' }, namespace: 'apps', cfg: CFG, assetBackend: null,
@@ -105,7 +126,8 @@ test('deploying a domain writes its Ingress and leaves the app’s Ingress and t
   const ingress = objects.get('Ingress/sv-domain-7');
   assert.ok(ingress, 'the domain Ingress');
   assert.equal(ingress.spec.rules[0].host, 'app.example.com');
-  assert.equal(ingress.metadata.annotations['cert-manager.io/cluster-issuer'], 'letsencrypt-public');
+  assert.equal(ingress.metadata.annotations['cert-manager.io/issuer'], 'letsencrypt-custom-domains');
+  assert.equal(ingress.metadata.annotations['cert-manager.io/cluster-issuer'], undefined);
   const own = objects.get('Ingress/sv-app-10-bread-bot-3e3f5c');
   assert.deepEqual(own.metadata.annotations, {}, 'the app’s own Ingress still asks for no certificate');
   assert.deepEqual(own.spec.tls, [{ hosts: ['bread-bot-3e3f5c.onhomeroom.com'], secretName: 'social-apps-wildcard-tls' }]);

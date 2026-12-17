@@ -1536,7 +1536,7 @@ function systemPrompt({ app, place, tools, today = new Date(), platformRules = n
     '- Answer questions about the project, its requests and your work on it. When something asked for already exists,',
     '  say where people find it, in the words they see on screen (the screen or tab, and the button to tap).',
     '- How the project\'s changes are approved, and who can see it, are set by its creator or admins on its page: ⋯,',
-    '  Settings & rules, Who can see & change it, as one proposal for the group. A request to change them is not built:',
+    '  Settings, Access and approvals, as one proposal for the group. A request to change them is not built:',
     '  say so, and where.',
     ...can,
     'Finish every turn by calling reply exactly once, or stay_quiet when the newest messages are people talking to each',

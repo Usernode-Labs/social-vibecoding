@@ -126,9 +126,18 @@ function sanitizeModel(m, compatibility, { recommended = false } = {}) {
   const supportsReasoning = Array.isArray(params)
     ? params.includes('reasoning')
     : !!reasoningMetadata;
-  const reasoningEfforts = reasoningMetadata && typeof reasoningMetadata === 'object'
-    ? (reasoningMetadata.efforts ?? null)
+  // OpenRouter publishes a model's own effort list beside the parameter list,
+  // as `reasoning.supported_efforts` (e.g. DeepSeek v4.1 Flash 1214:
+  // max, high, low, none). The older shape put it under the parameters'
+  // `reasoning.efforts`; either is read, the published list first.
+  const publishedEfforts = Array.isArray(m?.reasoning?.supported_efforts)
+    ? m.reasoning.supported_efforts.filter((effort) => typeof effort === 'string' && effort)
     : null;
+  const reasoningEfforts = publishedEfforts && publishedEfforts.length
+    ? publishedEfforts
+    : reasoningMetadata && typeof reasoningMetadata === 'object'
+      ? (reasoningMetadata.efforts ?? null)
+      : null;
   const promptPrice = pricePerMillion(pricing.prompt);
   const completionPrice = pricePerMillion(pricing.completion);
   const averagePricePerMillion = averageTokenPrice(promptPrice, completionPrice);
