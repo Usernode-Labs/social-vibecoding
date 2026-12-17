@@ -1377,6 +1377,18 @@ test('the Browse menu is held in place, folds its kinds behind More and ends on 
   assert.match(h, /\.gh-menu-corner:not\(:has\(\.home-h-people\)\) \.gh-menu-corner-line \{ display: block; \}/);
 });
 
+test('the shared guest layout is a wide grid: the menu reaches the footer, and the footer content sits beside it', () => {
+  const css = read('public/css/app.css');
+  assert.match(css, /@media \(min-width: 860px\) \{\s+html:root #auth-landing-screen\[data-guest-h\] \.gh-page \{\s+display: grid;\s+grid-template-columns: 264px minmax\(0, 1fr\);\s+grid-template-rows: 1fr auto auto;\s+\}\s+html:root #auth-landing-screen\[data-guest-h\] \.gh-page > \.gh-lay \{ display: contents; \}\s+html:root #auth-landing-screen\[data-guest-h\] \.gh-page \.gh-menu \{\s+grid-column: 1; grid-row: 1 \/ span 2; max-height: 100%;\s+\}\s+html:root #auth-landing-screen\[data-guest-h\] \.gh-page \.gh-main \{\s+grid-column: 2; grid-row: 1;\s+\}\s+html:root #auth-landing-screen\[data-guest-h\] \.gh-page > \.home-h-foot \{\s+grid-column: 1 \/ -1; grid-row: 2; box-sizing: border-box; padding-inline-start: 264px;\s+\}\s+html:root #auth-landing-screen\[data-guest-h\] \.gh-page > \.gc-grass \{\s+grid-column: 1 \/ -1; grid-row: 3;\s+\}/);
+  assert.match(css, /html:root #auth-landing-screen\[data-guest-h\] \.gh-page:has\(> \.gc-grass\) \{ position: relative; \}/);
+  assert.match(css, /html:root #auth-landing-screen\[data-guest-h\] \.gh-page > \.gc-grass \{\s+position: absolute; inset-inline: 0; top: 100%;\s+\}/);
+  // The menu's own pinned sticky, viewport-height rule stays intact.
+  assert.match(css, /@media \(min-width: 860px\) \{\s+\.gh-menu \{\s+display: flex; flex-direction: column; flex: 0 0 264px; box-sizing: border-box;\s+position: sticky; top: 0; align-self: flex-start; height: var\(--gh-menu-h, calc\(100dvh - 48px\)\);\s+container: gh-menu \/ size;/);
+  // The old flex layout remains the base, for below 860px.
+  assert.match(css, /\.gh-page \{ display: flex; flex-direction: column; min-height: 100%;/);
+  assert.match(css, /\.gh-lay \{ display: flex; flex: 1 0 auto; min-width: 0; \}/);
+});
+
 test('a search leads with the community named what was typed, the loose matches still under it (#7021)', () => {
   // The real component: CommunitiesToJoin ranks the list it draws, so a
   // change that filters without ranking fails here by the order it renders.

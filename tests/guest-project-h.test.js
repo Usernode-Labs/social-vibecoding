@@ -50,9 +50,14 @@ test('the project page stands in Home\'s frame: the Browse menu, the page in the
   assert.ok(col > 0, 'the column');
   assert.ok(html.indexOf('data-guest-project="game-corner"') > col, 'the page in the column');
   assert.match(html, /id="guest-project-footer"/);
+  assert.match(html, /<\/div><footer id="guest-project-footer" class="home-h-foot">/);
   assert.match(html, /data-guest-h-foot-join/);
   const waiting = renderComponent(PAGE, 'GuestProjectPage', pageProps({ signedIn: true }));
   assert.doesNotMatch(waiting, /data-guest-h-foot-join/);
+  // The shared guest grid gives this page the same menu-to-footer layout.
+  const css = read('public/css/app.css');
+  assert.match(css, /html:root #auth-landing-screen\[data-guest-h\] \.gh-page > \.home-h-foot \{\s+grid-column: 1 \/ -1; grid-row: 2; box-sizing: border-box; padding-inline-start: 264px;\s+\}/);
+  assert.match(css, /html:root #auth-landing-screen\[data-guest-h\] \.gh-page \.gh-menu \{\s+grid-column: 1; grid-row: 1 \/ span 2; max-height: 100%;\s+\}/);
 });
 
 test('the menu\'s How it works and kinds go where the page sends them', () => {

@@ -37395,6 +37395,37 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { p
     background: var(--gh-menu-bg); border-inline-end: 1px solid var(--gh-menu-line);
   }
 }
+/* From 860px the page is a grid: the menu spans the main column and the
+   footer's row, so it runs to the footer's bottom edge, and the footer's
+   content moves into the column beside it rather than under it. Anything
+   below the footer (the communities page's grass) keeps a row of its own. */
+@media (min-width: 860px) {
+  html:root #auth-landing-screen[data-guest-h] .gh-page {
+    display: grid;
+    grid-template-columns: 264px minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto;
+  }
+  html:root #auth-landing-screen[data-guest-h] .gh-page > .gh-lay { display: contents; }
+  html:root #auth-landing-screen[data-guest-h] .gh-page .gh-menu {
+    grid-column: 1; grid-row: 1 / span 2; max-height: 100%;
+  }
+  html:root #auth-landing-screen[data-guest-h] .gh-page .gh-main {
+    grid-column: 2; grid-row: 1;
+  }
+  html:root #auth-landing-screen[data-guest-h] .gh-page > .home-h-foot {
+    grid-column: 1 / -1; grid-row: 2; box-sizing: border-box; padding-inline-start: 264px;
+  }
+  html:root #auth-landing-screen[data-guest-h] .gh-page > .gc-grass {
+    grid-column: 1 / -1; grid-row: 3;
+  }
+  /* Sticky containment is the grid container, so the grass sits just below
+     the footer's row instead of stretching that container past the footer;
+     the menu then stops at the footer's bottom edge, above the grass. */
+  html:root #auth-landing-screen[data-guest-h] .gh-page:has(> .gc-grass) { position: relative; }
+  html:root #auth-landing-screen[data-guest-h] .gh-page > .gc-grass {
+    position: absolute; inset-inline: 0; top: 100%;
+  }
+}
 .gh-menu-in {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
   padding: 22px 14px 14px; display: flex; flex-direction: column; gap: 20px;
@@ -37673,10 +37704,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px;
 }
 .gc-hero-label {
-  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px; border-radius: 999px;
   background: var(--gh-stat-bg); color: var(--gh-stat-ink); box-shadow: var(--gh-stat-edge); font-size: 0.875rem; font-weight: 600;
 }
-.gc-hero-label .cp-face { width: 24px; height: 24px; }
 .gc-hero-title { margin: 0; max-width: 11em; font-family: var(--gh-serif); font-weight: 440; letter-spacing: -0.025em; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.03; text-wrap: balance; }
 .gc-hero-sub { margin: 0; max-width: 460px; font-size: 1.0625rem; line-height: 1.45; }
 .gc-hero-sub strong { font-weight: 600; }
@@ -37761,6 +37791,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
 .gc-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 0.75rem; font-weight: 500; background: var(--gc-tag); color: var(--gc-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .gc-tag-onHomeroom { background: var(--gc-tag-live); color: var(--gc-tag-live-ink); }
 .gc-tag-remix { background: var(--gc-tag-remix); color: var(--gc-tag-remix-ink); }
+a.gc-tag { text-decoration: none; }
+a.gc-tag:hover { text-decoration: underline; }
+a.gc-tag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .gc-tcard-use { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 4px; border: 0; background: none; color: var(--gc-on); font: inherit; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .gc-tcard-use svg { width: 16px; height: 16px; }
 .gc-tcard-use svg, .gc-round svg { flex: none; }
@@ -38328,6 +38361,18 @@ html:root.dark :is(.gh-ds-yes:not(.is-on), .gh-ds-no, .gh-dc-votes > span:not(.i
 :where(html[data-motion="reduce"]) .gh-pill:hover { transform: none; }
 :where(html[data-motion="reduce"]) .gh-sparkle, :where(html[data-motion="reduce"]) .gh-ds-spin, :where(html[data-motion="reduce"]) .gh-ds-ghost > span, :where(html[data-motion="reduce"]) .gh-demo-words, :where(html[data-motion="reduce"]) .gh-ds-scene { animation: none; }
 :where(html[data-motion="reduce"]) .gh-ds-fx, :where(html[data-motion="reduce"]) .gh-ds-out, :where(html[data-motion="reduce"]) .gh-ds-pop, :where(html[data-motion="reduce"]) .gh-ds-type, :where(html[data-motion="reduce"]) .gh-bc, :where(html[data-motion="reduce"]) .gh-bc *, :where(html[data-motion="reduce"]) .gh-ds-bar > span, :where(html[data-motion="reduce"]) .gh-ds-vs > *, :where(html[data-motion="reduce"]) .gh-dc-dot { transition: none; }
+
+/* THE GRASS AT THE FOOT OF /communities: the brand's grass-cut picture, a
+   little wider than the page so its slow side-to-side sway never shows an
+   edge, below the footer. Decorative, and still under Reduce motion. */
+.gc-grass { overflow: hidden; line-height: 0; pointer-events: none; }
+.gc-grass img {
+  display: block; width: 104%; max-width: none; height: auto; margin-inline-start: -2%;
+  animation: gc-grass-sway 10s ease-in-out infinite alternate;
+}
+@keyframes gc-grass-sway { from { transform: translateX(-0.7%); } to { transform: translateX(0.7%); } }
+@media (prefers-reduced-motion: reduce) { .gc-grass img { animation: none; } }
+:where(html[data-motion="reduce"]) .gc-grass img { animation: none; }
 
 /* ── THE SIGNED-OUT PROJECT PAGE, VERSION H (9 Dec 2026) ───────────────────
    A public project's page for a visitor (features/guest/guest-project.tsx)

@@ -105,6 +105,92 @@ test('the page, top to bottom: the hero, Browse templates, the communities, the 
   assert.equal(message('auth:guest.groups.title'), 'An app for your group, made by your group');
 });
 
+test('the hero sticker keeps its words and loses its faces', () => {
+  const html = render();
+  const label = html.match(/<span class="gc-hero-label">([\s\S]*?)<\/span>/);
+  assert.ok(label, 'the hero sticker');
+  assert.equal(label[1].trim(), message('auth:guest.groups.label'));
+  assert.equal(message('auth:guest.groups.label'), 'Private communities');
+  assert.doesNotMatch(label[1], /gc-faces|cp-face/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-hero-label \{\s+display: inline-flex;[^}]*padding: 0 15px;/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+  // The other face rows on the page keep their shared rules.
+  assert.match(css, /\.gc-faces, \.cp-faces \{ display: inline-flex; \}/);
+});
+
+test('On Homeroom stickers link to their app pages while the directory lists the app', () => {
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  const slugs = {
+    tier: 'homeroom-tier-list',
+    findTime: 'homeroom-find-a-time',
+    splitBill: 'split-bill-315f1e',
+    potluck: 'homeroom-potluck-planner',
+    studyTimer: 'homeroom-study-timer',
+    signUp: 'homeroom-signup-sheet',
+    clubPoll: 'homeroom-group-poll',
+    miles: 'homeroom-group-challenge',
+    bookClub: 'homeroom-find-a-time',
+    volunteers: 'homeroom-signup-sheet',
+    teamPoll: 'homeroom-group-poll',
+    toolLibrary: 'homeroom-lending-library',
+    streetPotluck: 'homeroom-potluck-planner',
+    fund: 'kas-komunitas-6c1025',
+    townPoll: 'homeroom-group-poll',
+  };
+  const all = Object.values(TEMPLATES).flat();
+  for (const [key, slug] of Object.entries(slugs)) {
+    const item = all.find((t) => t.key === key);
+    assert.ok(item, key);
+    assert.equal(item.tag, 'onHomeroom', key);
+    assert.equal(item.app, slug, `${key} opens ${slug}`);
+  }
+  assert.equal(all.find((t) => t.key === 'noticeBoard').app, undefined, 'Notice board has no live app');
+  for (const t of all) {
+    if (t.tag !== 'onHomeroom') assert.equal(t.app, undefined, `${t.key} is not an On Homeroom template`);
+  }
+
+  const onHomeroom = message('auth:guest.groups.templates.tag.onHomeroom');
+  const friends = ['homeroom-tier-list', 'homeroom-find-a-time', 'split-bill-315f1e', 'homeroom-potluck-planner'];
+  const html = render({ apps: friends.map((slug) => app(slug)) });
+  for (const slug of friends) {
+    assert.match(html, new RegExp(`<a class="gc-tag gc-tag-onHomeroom" href="/app/${slug}">${onHomeroom}</a>`));
+  }
+  assert.equal((html.match(/<a class="gc-tag gc-tag-onHomeroom"/g) || []).length, 4);
+  assert.match(html, new RegExp(`<span class="gc-tag gc-tag-template">${message('auth:guest.groups.templates.tag.template')}</span>`));
+
+  // No directory yet, an empty one, or a missing slug: the sticker stays plain text.
+  for (const over of [{}, { apps: [] }]) {
+    const plain = render(over);
+    assert.doesNotMatch(plain, /<a class="gc-tag/);
+    assert.match(plain, new RegExp(`<span class="gc-tag gc-tag-onHomeroom">${onHomeroom}</span>`));
+  }
+  const partial = render({ apps: friends.slice(1).map((slug) => app(slug)) });
+  assert.match(partial, new RegExp(`<span class="gc-tag gc-tag-onHomeroom">${onHomeroom}</span>`));
+  assert.match(partial, /<a class="gc-tag gc-tag-onHomeroom" href="\/app\/homeroom-find-a-time">/);
+
+  const css = read('public/css/app.css');
+  assert.match(css, /a\.gc-tag \{ text-decoration: none; \}/);
+  assert.match(css, /a\.gc-tag:hover \{ text-decoration: underline; \}/);
+  assert.match(css, /a\.gc-tag:focus-visible \{ outline: 2px solid var\(--accent\); outline-offset: 2px; \}/);
+});
+
+test('the grass band sits after the footer and sways under the brand picture', () => {
+  const html = render();
+  const footer = html.indexOf('id="guest-groups-footer"');
+  const grass = html.indexOf('<div class="gc-grass" aria-hidden="true">');
+  assert.ok(footer > 0 && grass > footer, 'the grass follows the footer');
+  const band = html.slice(grass, html.indexOf('</div>', grass));
+  assert.match(band, /<img src="\/brand\/editorial\/grass-cut\.webp" alt="" width="1000" height="516" loading="lazy" decoding="async"\/>/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-grass \{ overflow: hidden; line-height: 0; pointer-events: none; \}/);
+  assert.match(css, /\.gc-grass img \{\s+display: block; width: 104%; max-width: none; height: auto; margin-inline-start: -2%;\s+animation: gc-grass-sway 10s ease-in-out infinite alternate;\s+\}/);
+  assert.match(css, /@keyframes gc-grass-sway \{ from \{ transform: translateX\(-0\.7%\); \} to \{ transform: translateX\(0\.7%\); \} \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.gc-grass img \{ animation: none; \} \}/);
+  assert.match(css, /:where\(html\[data-motion="reduce"\]\) \.gc-grass img \{ animation: none; \}/);
+  assert.match(css, /html:root #auth-landing-screen\[data-guest-h\] \.gh-page > \.gc-grass \{\s+grid-column: 1 \/ -1; grid-row: 3;\s+\}/);
+});
+
 test('Browse templates: five kinds of group, the first one\'s photograph and row, every template\'s words in the catalog', () => {
   const { KINDS, TEMPLATES } = loadTsx(PAGE, STUBS);
   assert.deepEqual(KINDS.map((k) => k.key), ['friends', 'school', 'clubs', 'biz', 'hood']);
