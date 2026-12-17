@@ -10,7 +10,8 @@
  *     over the bar; typing brings Open apps, where the results are, to the top;
  *   * GuestMenu, the Browse menu down the left from 860px, held in place
  *     under the bar as the signed-in sidebar is: All and the first four kinds
- *     of app the directory has, the rest behind More (the same choice as Open
+ *     of app the directory has, the rest behind More, open from the start
+ *     where the window is tall enough for them all (the same choice as Open
  *     apps' chips, which a narrower page shows instead), Most active this
  *     week (three apps), How it works and Private communities, and at its
  *     foot the sign-in corner: the month's figures over Sign in and Sign up;
@@ -25,7 +26,7 @@
  * Every colour is app.css's ("THE SIGNED-OUT HOME, VERSION H"), from the
  * signed-in Home's --home-h-* tokens and this page's own --gh-* ones.
  */
-import { type CSSProperties, type MutableRefObject, type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type MutableRefObject, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
   BookOpenIcon,
@@ -160,6 +161,20 @@ export function menuKinds(kinds: readonly string[], kind: string | null, more: b
   return kinds.filter((k, i) => i < MENU_KINDS || k === kind);
 }
 
+/** Whether More opens by itself: the room left under the menu's last part
+ * (pixels) holds every folded kind, at one row's height each. */
+export function roomForMore(room: number, folded: number, row: number): boolean {
+  return folded > 0 && row > 0 && room >= folded * row;
+}
+
+/** The room left under the menu's last part, before its own padding, in pixels. */
+function menuRoom(box: HTMLElement): number {
+  const last = box.lastElementChild;
+  if (!last) return 0;
+  const pad = parseFloat(getComputedStyle(box).paddingBottom) || 0;
+  return box.getBoundingClientRect().bottom - pad - (last.getBoundingClientRect().bottom + box.scrollTop);
+}
+
 /** The sign-in corner's two buttons. */
 export type MenuAccount = {
   /** New accounts start on the waitlist, so Sign up says Join the waitlist (as the bar's does). */
@@ -171,7 +186,8 @@ export type MenuAccount = {
 /**
  * The Browse menu down the left of the page, from 860px. It is held in place
  * under the bar while the page scrolls, as tall as the page's scroller, so
- * it is made to fit: the first four kinds and More, three of Most active this
+ * it is made to fit: the first four kinds and More (open from the start where
+ * the menu has room for every kind), three of Most active this
  * week, the two ways on, and the sign-in corner at its foot, where a member's
  * own row is once signed in. app.css drops the month's figures, then Most
  * active this week, on a shorter window; shorter still, what is above the
@@ -192,7 +208,12 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow, he
 }) {
   const t = useMessages('auth');
   const root = useRef<HTMLElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  // Folded at first (the prerender's markup); the room it finds opens it.
   const [more, setMore] = useState(false);
+  // Once the visitor presses More or Less, the fold is theirs and room no longer moves it.
+  const chosen = useRef(false);
+  const choose = (open: boolean) => { chosen.current = true; setMore(open); };
   const kinds = presentCategories(apps);
   const shown = menuKinds(kinds, kind ?? null, more);
   const folded = kinds.length - shown.length;
@@ -216,10 +237,33 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow, he
     ro?.observe(box);
     return () => ro?.disconnect();
   }, []);
+  // ROOM FOR MORE: where the menu's height holds every kind with nothing in
+  // it scrolling (a tall window), More starts open; where the window then
+  // shrinks under it, it folds again. Measured before paint, so a tall window
+  // never shows it folded first. Once the visitor presses More or Less, it
+  // stays as they left it.
+  useLayoutEffect(() => {
+    const box = inner.current;
+    if (!box || chosen.current || (!more && !folded)) return undefined;
+    const fit = () => {
+      if (chosen.current || !box.clientHeight) return;
+      if (more) {
+        if (box.scrollHeight > box.clientHeight) setMore(false);
+        return;
+      }
+      const row = box.querySelector<HTMLElement>('[data-guest-h-more]');
+      const gap = row?.parentElement ? parseFloat(getComputedStyle(row.parentElement).rowGap) || 0 : 0;
+      if (row && roomForMore(menuRoom(box), folded, row.offsetHeight + gap)) setMore(true);
+    };
+    fit();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+    ro?.observe(box);
+    return () => ro?.disconnect();
+  }, [more, folded]);
   const figures = !!month && month.contributors > 1;
   return (
     <aside ref={root} className="gh-menu" data-guest-h-menu="">
-      <div className="gh-menu-in">
+      <div ref={inner} className="gh-menu-in">
         {kinds.length ? (
           <nav aria-label={t('auth:guest.h.menu')}>
             <div className="gh-menu-cap">{t('auth:guest.h.menu')}</div>
@@ -237,7 +281,7 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow, he
               );
             })}
             {more ? (
-              <button type="button" className="gh-row" aria-expanded="true" data-guest-h-more="" onClick={() => setMore(false)}>
+              <button type="button" className="gh-row" aria-expanded="true" data-guest-h-more="" onClick={() => choose(false)}>
                 <ChevronUpIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
                 <span className="gh-row-words">{t('auth:guest.h.less')}</span>
               </button>
@@ -248,7 +292,7 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow, he
                 aria-expanded="false"
                 aria-label={t('auth:guest.h.moreKinds', { count: folded, n: fmt(folded) })}
                 data-guest-h-more=""
-                onClick={() => setMore(true)}
+                onClick={() => choose(true)}
               >
                 <ChevronDownIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
                 <span className="gh-row-words">{t('auth:guest.h.more')}</span>

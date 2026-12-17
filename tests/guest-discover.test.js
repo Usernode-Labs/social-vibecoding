@@ -1180,7 +1180,8 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal(message('auth:guest.h.wiki'), 'The app library anyone can edit.');
   assert.doesNotMatch(read('public/css/app.css'), /gh-wiki-app|--gh-wiki-mark/, 'the highlight it had is gone with it');
   assert.match(how, /<section id="guest-how" class="gh-how" aria-labelledby="gh-how-title"/);
-  assert.match(how, /<a href="\/communities" class="gh-how-link">Private communities work the same way →<\/a>/);
+  assert.match(how, /<a href="\/communities" class="gh-how-link">See how this works for private communities →<\/a>/);
+  assert.equal(message('auth:guest.h.how.private'), 'See how this works for private communities');
   assert.match(how, /<div class="gh-demo" data-guest-h-demo="">/);
   assert.equal([...how.matchAll(/class="gh-demo-part"/g)].length, 4);
   assert.equal([...how.matchAll(/<figure class="gh-dc gh-dc-\d"/g)].length, 4);
@@ -1525,6 +1526,26 @@ test('the Browse menu is held in place, folds its kinds behind More and ends on 
   assert.deepEqual(menuKinds(kinds, null, true), kinds);
   // More folds at least two rows away, or it is not drawn: five kinds are five rows.
   assert.deepEqual(menuKinds(kinds.slice(0, 5), null, false), kinds.slice(0, 5));
+  // Where the menu has room under its last part for every folded kind, More
+  // starts open; short of a single row, it stays folded.
+  const { roomForMore } = loadTsx(HOME);
+  assert.equal(roomForMore(400, 5, 40), true, 'a tall window');
+  assert.equal(roomForMore(200, 5, 40), true, 'exactly room enough');
+  assert.equal(roomForMore(199, 5, 40), false, 'a row short');
+  assert.equal(roomForMore(400, 0, 40), false, 'nothing folded');
+  assert.equal(roomForMore(400, 5, 0), false, 'a hidden menu (under 860px) measures no row');
+  const src = read(HOME);
+  // The first render is folded, as the prerender is; room opens it before
+  // paint, and a window that shrinks under it folds it again, until the
+  // visitor presses More or Less, which makes the fold theirs.
+  assert.match(src, /const \[more, setMore\] = useState\(false\);/);
+  assert.match(src, /const choose = \(open: boolean\) => \{ chosen\.current = true; setMore\(open\); \};/);
+  assert.match(src, /aria-expanded="true" data-guest-h-more="" onClick=\{\(\) => choose\(false\)\}/);
+  assert.match(src, /data-guest-h-more=""\s+onClick=\{\(\) => choose\(true\)\}/);
+  assert.match(src, /useLayoutEffect\(\(\) => \{\s+const box = inner\.current;\s+if \(!box \|\| chosen\.current \|\| \(!more && !folded\)\) return undefined;/);
+  assert.match(src, /if \(more\) \{\s+if \(box\.scrollHeight > box\.clientHeight\) setMore\(false\);/);
+  assert.match(src, /if \(row && roomForMore\(menuRoom\(box\), folded, row\.offsetHeight \+ gap\)\) setMore\(true\);/);
+  assert.match(src, /<div ref=\{inner\} className="gh-menu-in">/);
 
   const apps = kinds.map((category, i) => ({ slug: `kind-${i}`, name: `App ${i}`, category, active_users: 9 - i, member_count: 3 }));
   const month = { contributors: 12, changes: 948, allTimeContributors: 40 };
