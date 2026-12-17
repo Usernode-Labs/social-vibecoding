@@ -29,7 +29,9 @@ RUN npm install --global npm@11.21.1 undici@6.29.1 \
 # rebuilds and takes Debian's current OpenSSL instead of a cached one (audit
 # of 5 Dec 2026: 3.5.10-1~deb13u1 or later). ffmpeg and its eight libav,
 # libpostproc, libswresample and libswscale libraries are named and checked
-# the same way (audit of 6 Dec 2026: 7:7.1.6-0+deb13u1 or later).
+# the same way (audit of 6 Dec 2026: 7:7.1.6-0+deb13u1 or later). login.defs
+# and passwd are named and checked the same way (audit of 17 Dec 2026:
+# 1:4.17.5-0+deb13u1 or later).
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends \
     ffmpeg ca-certificates \
@@ -38,6 +40,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     libexpat1 libzstd1 openssl libssl3t64 openssl-provider-legacy \
     libavcodec61 libavdevice61 libavfilter10 libavformat61 libavutil59 \
     libpostproc58 libswresample5 libswscale8 \
+    login.defs passwd \
   && for p in libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0; do \
        v="$(dpkg-query -W -f='${Version}' "$p")"; \
        dpkg --compare-versions "$v" ge 1.21.3-5+deb13u2 \
@@ -59,6 +62,11 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
        v="$(dpkg-query -W -f='${Version}' "$p")"; \
        dpkg --compare-versions "$v" ge 7:7.1.6-0+deb13u1 \
          || { echo "$p $v is older than 7:7.1.6-0+deb13u1" >&2; exit 1; }; \
+     done \
+  && for p in login.defs passwd; do \
+       v="$(dpkg-query -W -f='${Version}' "$p")"; \
+       dpkg --compare-versions "$v" ge 1:4.17.5-0+deb13u1 \
+         || { echo "$p $v is older than 1:4.17.5-0+deb13u1" >&2; exit 1; }; \
      done \
   && rm -rf /var/lib/apt/lists/*
 

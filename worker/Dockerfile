@@ -58,7 +58,8 @@ RUN npm install --global npm@11.21.1 undici@6.29.1 \
 # 26 Nov 2026: trixie's 2.7.1-2 or later). openssl, libssl3t64 and
 # openssl-provider-legacy are named and checked so this layer rebuilds and
 # takes Debian's current OpenSSL instead of a cached one (audit of 5 Dec 2026:
-# 3.5.10-1~deb13u1 or later).
+# 3.5.10-1~deb13u1 or later). login.defs and passwd are named and checked the
+# same way (audit of 17 Dec 2026: 1:4.17.5-0+deb13u1 or later).
 ARG BASE_PACKAGES_REFRESHED=2026-12-17
 RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
   && apt-get update && apt-get upgrade -y --no-install-recommends \
@@ -67,6 +68,7 @@ RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
     librsvg2-bin \
     libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0 \
     libexpat1 openssl libssl3t64 openssl-provider-legacy \
+    login.defs passwd \
   && v="$(dpkg-query -W -f='${Version}' linux-libc-dev)" \
   && { dpkg --compare-versions "$v" ge 6.12.122-1 \
        || { echo "linux-libc-dev $v is older than 6.12.122-1" >&2; exit 1; }; } \
@@ -82,6 +84,11 @@ RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
        v="$(dpkg-query -W -f='${Version}' "$p")"; \
        dpkg --compare-versions "$v" ge 3.5.10-1~deb13u1 \
          || { echo "$p $v is older than 3.5.10-1~deb13u1" >&2; exit 1; }; \
+     done \
+  && for p in login.defs passwd; do \
+       v="$(dpkg-query -W -f='${Version}' "$p")"; \
+       dpkg --compare-versions "$v" ge 1:4.17.5-0+deb13u1 \
+         || { echo "$p $v is older than 1:4.17.5-0+deb13u1" >&2; exit 1; }; \
      done \
   && rm -rf /var/lib/apt/lists/*
 
