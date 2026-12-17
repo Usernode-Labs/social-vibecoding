@@ -480,27 +480,41 @@ test('page readiness is an explicit top-frame privileged handshake', async () =>
 });
 
 test('delayed valid readiness does not time out at the short probe budget',
-  async () => {
-    const loaded = loadBridge({
-      capabilities: [
-        'privilegedBridgeCapability',
-        'privilegedBridgeReady',
-        'markPrivilegedBridgeReady',
-      ],
-      timeoutScale: 0.001,
-      delayedMethods: { markPrivilegedBridgeReady: 6000 },
-    });
+  async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const loaded = loadBridge({
+        capabilities: [
+          'privilegedBridgeCapability',
+          'privilegedBridgeReady',
+          'markPrivilegedBridgeReady',
+        ],
+        timeoutScale: 0.001,
+        delayedMethods: { markPrivilegedBridgeReady: 6000 },
+      });
 
-    assert.deepEqual(
-      await loaded.sandbox.usernode.markPrivilegedBridgeReady(),
-      { ready: true }
-    );
-    assert.equal(
-      loaded.nativePosts.filter(
-        (post) => post.method === 'markPrivilegedBridgeReady'
-      ).length,
-      1
-    );
+      const readiness = loaded.sandbox.usernode.markPrivilegedBridgeReady();
+      await new Promise((resolve) => setImmediate(resolve));
+      // Past the 6 ms scaled native answer, short of the 20 ms readiness
+      // budget, so a bridge using the 4 s probe budget still fails here.
+      t.mock.timers.tick(10);
+      await new Promise((resolve) => setImmediate(resolve));
+
+      assert.deepEqual(await readiness, { ready: true });
+      assert.equal(
+        loaded.nativePosts.filter(
+          (post) => post.method === 'markPrivilegedBridgeReady'
+        ).length,
+        1
+      );
+
+      // Prove the readiness timer was cleared on answer: a late timeout must
+      // not fire after the promise has already resolved.
+      t.mock.timers.tick(1000);
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      t.mock.timers.reset();
+    }
   });
 
 test('inconclusive readiness probes retry but old builds remain conclusive',
