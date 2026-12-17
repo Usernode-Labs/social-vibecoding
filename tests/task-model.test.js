@@ -1182,6 +1182,73 @@ test('the shared cards, rendered: a tray row beside the list half opens the tray
   assert.match(bar, /data-ai-tray-part="done"><span class="ai-tray-name">Done<\/span><\/span>/);
 });
 
+test('the close chip: the thread open beside the list, under the shut bar, closes from its own row, as its header\'s × does (17 Dec 2026)', () => {
+  const noop = () => {};
+  const line = (key, task, title, extra = {}) => ({ key, kind: 'x', app: null, glyph: 'code', number: 1, title, right: 'own words', tooltip: title, why: null, owe: false, open: noop, task, end: { kind: 'state', text: 'own words' }, pic: null, ...extra });
+  const props = (opened, lit, closeLit) => ({
+    rows: [
+      line('run', { stage: 'checking' }, 'Being checked', { lit: lit === 'run' }),
+      line('more', { stage: 'building' }, 'Being built'),
+    ],
+    ready: { needs: true, others: true, progress: true },
+    reading: () => 'Reading',
+    names: { needs: 'Needs you', others: 'Waiting on someone', progress: 'In progress', done: 'Done' },
+    lists: { needs: 'work', others: 'others', progress: 'busy', done: 'done' },
+    opened,
+    onToggle: noop,
+    narrowed: false,
+    none: (key) => `none:${key}`,
+    plane: '',
+    closeLit,
+    done: {
+      count: 0, line: 'none this week', badge: null, some: false, open: !!opened.done, onToggle: noop, children: null,
+      lit: lit === 'done' ? line('shipped', { stage: 'done' }, 'Went live', { lit: true }) : null,
+    },
+  });
+  const render = (...args) => {
+    const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props(...args));
+    return html.slice(html.indexOf('data-ai-tray='));
+  };
+  const shut = { needs: true, others: false, progress: false, done: false };
+  const chip = (title) => new RegExp(`data-ai-row-close-room=""><button type="button" aria-label="${message('messages:ai.row.closeLabel', { title })}" title="${message('core:common.close')}" data-ai-row-close="" class="ai-row-close [^"]*"><span class="ai-row-close-disc" aria-hidden="true"><svg`);
+  // Half: the row under the bar ends in the chip, named for its thread.
+  const half = render(shut, 'run', noop);
+  const peek = half.slice(half.indexOf('data-ai-tray-peek'), half.indexOf('data-ai-tray-body'));
+  assert.match(peek, chip('Being checked'));
+  assert.equal((half.match(/data-ai-row-close=""/g) || []).length, 1, 'the row under the bar alone: the hidden sections draw no rows while shut');
+  // Done's row beside the list has one too.
+  assert.match(render(shut, 'done', noop), chip('Went live'));
+  // Open: the lit row in its section keeps it, which the tray folds (app.css THE CLOSE CHIP).
+  const open = render({ ...shut, progress: true }, 'run', noop);
+  assert.match(open, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-lit=""[\s\S]*data-ai-row-close=""/);
+  assert.equal((open.match(/data-ai-row-close=""/g) || []).length, 1, 'only the lit row');
+  // The tray gives it to every row inside it, so Done's rows (the adapter's own) have it too; the list above it has none.
+  const tc = read('frontend/src/features/dev-board/list/task-cards.tsx');
+  assert.match(tc, /<TrayClose\.Provider value=\{closeLit\}>\s*<ListTray\b[\s\S]*<\/ListTray>\s*<\/TrayClose\.Provider>/);
+  assert.equal((tc.match(/TrayClose\.Provider/g) || []).length, 2, 'around the tray alone');
+  // Nothing to close: no chip. Nothing beside the list, or a list that cannot close it.
+  assert.doesNotMatch(render(shut, null, noop), /data-ai-row-close/);
+  assert.doesNotMatch(render(shut, 'run', null), /data-ai-row-close/);
+  // One button, the primitive, at the row's end; a row lit whole, as with Dismiss.
+  const lists = read('frontend/src/features/ai/lists.tsx');
+  assert.match(lists, /const whole = !!line\.lit && \([^)]*!!close\);/);
+  assert.match(lists, /const trayClose = useContext\(TrayClose\);\s*const close = line\.lit \? trayClose : null;/, 'the lit row alone');
+  assert.match(lists, /<Button\s+type="button"\s+variant="unstyled"\s+size="none"\s+ink="none"\s+className=\{ROW_CLOSE\}\s+onClick=\{close\}/);
+  assert.match(lists, /const ROW_CLOSE = `ai-row-close [^`]*text-\[color:var\(--lit-ink\)\]/, 'the lit row\'s own ink');
+  // Wired to what the thread's own × does: the column in the bot tab, the item beside the Workshop's list.
+  assert.match(read('frontend/src/features/ai/index.tsx'), /onCloseLit=\{closeColumn\}/);
+  assert.match(read('frontend/src/features/dev-board/workshop/workshop.tsx'), /<BoardList\b[\s\S]*?\n\s*closeOpen=\{closeSide\}/);
+  assert.match(read('frontend/src/features/dev-board/list/board-list.tsx'), /closeLit=\{chatRoot == null && openKey && closeOpen \? closeOpen : null\}/, 'an item beside the list, never a private thread\'s chat');
+  // The open tray folds it as the row slides into the list, and unfolds it on the way back.
+  const tray = read('frontend/src/features/dev-board/list/list-tray.tsx');
+  assert.match(tray, /if \(off != null\) foldChip\(0, 1\);/);
+  assert.match(tray, /if \(off != null\) foldChip\(1, 0\);/);
+  assert.match(tray, /chipMotion\.current\?\.cancel\(\);[\s\S]*chipMotion\.current\?\.cancel\(\);/, 'stopped with the rest of the motion, and on unmount');
+  const css = read('public/css/app.css');
+  assert.match(css, /\.ai-tray-body \.ai-row-close-room \{ width: 0; overflow: hidden; visibility: hidden; \}/, 'folded in the open tray');
+  assert.match(css, /\.ai-tray \.ai-row-close-disc \{[^}]*width: 26px; height: 26px; border-radius: 9999px;\s*background: color-mix\(in srgb, currentColor 14%, transparent\);/);
+});
+
 test('a zero is said on the bar, and the sections\' own heads in the tray say theirs (list-tray.tsx, list-card.tsx)', () => {
   const src = read('frontend/src/features/dev-board/list/list-tray.tsx');
   assert.match(src, /A ZERO IS SAID ON THE BAR \(11 Dec 2026\)/, 'the exception to "a zero says nothing" is written down where it is made');

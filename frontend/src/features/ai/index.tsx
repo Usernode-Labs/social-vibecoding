@@ -1220,6 +1220,8 @@ export function AiScreen(): ReactNode {
           found={search.found}
           onFoundRetry={search.retry}
           lit={lit}
+          // 17 Dec 2026: the tray's close chip closes the column, as the tab pressed with something open does.
+          onCloseLit={closeColumn}
           ready={!!work && !!needs}
           failed={failed}
           onRetry={() => setMoved((n) => n + 1)}

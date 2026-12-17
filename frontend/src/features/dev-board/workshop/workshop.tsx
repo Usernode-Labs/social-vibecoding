@@ -2987,6 +2987,7 @@ export function DevWorkshop(): ReactNode {
                   onWeek={(w) => openWeekPage(sinceWeekStateKey(w))}
                   onEarlier={() => openFrontPage(EARLIER_WEEKS)}
                   shown={listOnScreen}
+                  closeOpen={closeSide}
                 />
               </div>
             </>

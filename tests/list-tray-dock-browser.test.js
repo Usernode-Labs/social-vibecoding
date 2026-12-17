@@ -41,7 +41,9 @@
 // nothing written, and never drawn fully open while the lists are read. The
 // bar opens it, the row lit in Done; shut, it is half again; a Needs you
 // thread gives the plain bar; opened by the person, it stays open whichever
-// thread is picked. A reload is half again, an In progress thread is half
+// thread is picked. 17 Dec 2026: the row under the bar ends in a close chip,
+// folded away while the tray is open; pressed, it closes the thread beside
+// the list, as the thread's own × does, and the bar is plain again. A reload is half again, an In progress thread is half
 // too, New chat is shut, and `?cards=done` opens it, writing nothing. Before
 // the fix the Done and In progress loads drew the tray open and wrote it open
 // twice.
@@ -125,6 +127,8 @@ function bundle() {
     (window as any).mount = (el: Element) => createRoot(el).render(<AiScreen />);
     // A page open beside the list, as the shell's side panel holds it after a reload.
     (window as any).openBeside = (route: string) => sidePanelStore.set({ open: true, route });
+    // The shell's side panel controller, as far as closing it (the close chip, the thread's own ×).
+    (window as any).UsernodeReact = { sidePanel: { close: () => sidePanelStore.set({ open: false, native: null }) } };
   `);
   try {
     const result = esbuild.buildSync({
@@ -347,6 +351,14 @@ const READ_TRAY = () => {
     expanded: toggle ? toggle.getAttribute('aria-expanded') : null,
     read: !!document.querySelector('#ai-board-list [data-ai-tray-part="done"] [data-ai-tray-count]'),
     peek: peek ? [...peek.querySelectorAll('[data-ai-row]')].map((el) => ({ lit: !!el.querySelector('[data-ai-lit]'), text: el.textContent })) : null,
+    // The close chip (17 Dec 2026): its name and width under the bar, and its room's width in the open tray.
+    chip: peek && peek.querySelector('[data-ai-row-close]')
+      ? { label: peek.querySelector('[data-ai-row-close]').getAttribute('aria-label'), width: peek.querySelector('[data-ai-row-close-room]').getBoundingClientRect().width }
+      : null,
+    // Its width as app.css gives it: this page loads no Tailwind, so the room is not the flex box the shell draws.
+    folded: [...(tray ? tray.querySelectorAll('[data-ai-tray-body] [data-ai-row-close-room]') : [])].map((el) => ({
+      width: getComputedStyle(el).width, seen: getComputedStyle(el).visibility, motion: el.getAnimations().length,
+    })),
     heads: tray ? tray.querySelectorAll('[data-ai-tray-body]:not([hidden]) .board-card-head').length : 0,
     lit: [...document.querySelectorAll('#ai-board-list .ai-tray [data-ai-tray-body] [data-ai-lit]')].map((el) => ({
       sheet: el.closest('[data-ai-sheet]')?.getAttribute('data-ai-sheet') || null,
@@ -454,6 +466,8 @@ test('a thread of the tray open beside the list half opens it, and nothing is ke
     assert.equal(half.peek.length, 1, 'one row under the bar');
     assert.ok(half.peek[0].lit && half.peek[0].text.includes(BESIDE.done.title), 'the thread open beside the list, lit as the list draws it');
     assert.equal(half.heads, 0, 'and nothing else of the tray: no section heads');
+    assert.ok(half.chip && half.chip.width >= 36, `its row ends in the close chip (${JSON.stringify(half.chip)})`);
+    assert.equal(half.chip.label, `Close ${BESIDE.done.title}`);
     assert.ok(half.peek && half.sheet.top >= half.listFoot, `the row covers nothing of the list (sheet ${Math.round(half.sheet.top)}, list ${Math.round(half.listFoot)})`);
     assert.deepEqual(half.writes, [], 'nothing is written on load');
     assert.equal(half.saved, SHUT_SAVE, 'the person\'s shut tray is what is kept');
@@ -465,10 +479,24 @@ test('a thread of the tray open beside the list half opens it, and nothing is ke
     assert.equal(opened.expanded, 'true');
     assert.equal(opened.peek, null, 'the row is in its section, not under the bar');
     assert.deepEqual(opened.lit.map((l) => l.sheet), [BESIDE.done.sheet], 'lit in Done');
+    assert.deepEqual(opened.folded, [{ width: '0px', seen: 'hidden', motion: 0 }], 'in the open tray the lit row\'s chip is folded away, and nothing holds it');
     await press(page);
     const back = await page.evaluate(READ_TRAY);
     assert.equal(back.state, 'half', 'shut while the thread is still open beside the list: half again');
     assert.equal(back.saved, SHUT_SAVE, 'kept shut');
+    assert.ok(back.chip && back.chip.width >= 36, 'and the chip unfolded under the bar again');
+
+    // The close chip closes the thread beside the list, as its header's × does: the plain bar.
+    await page.click('#ai-board-list [data-ai-tray-peek] [data-ai-row-close]');
+    await page.waitForTimeout(400);
+    const closed = await page.evaluate(READ_TRAY);
+    assert.equal(closed.state, 'shut', 'the close chip: nothing beside the list, the plain bar');
+    assert.equal(closed.peek, null);
+    // Focus is not lost with the row: the bar has it, and then, as after the thread's own ×, the tab's New chat box.
+    assert.equal(await page.evaluate(() => !!document.activeElement && document.activeElement !== document.body && document.activeElement.isConnected), true, 'focus not dropped on the page');
+    assert.equal(closed.saved, SHUT_SAVE, 'nothing written by it');
+    await pick(page, BESIDE.done.route);
+    assert.equal((await page.evaluate(READ_TRAY)).state, 'half', 'and the thread opened again: half again');
 
     // A thread not in the tray: the plain bar.
     await pick(page, BESIDE.needs.route);

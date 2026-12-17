@@ -178,6 +178,16 @@
  * dragged, and their gutter is kept (app.css THE TRAY). (4) The curve put
  * half the distance in the first 45ms; now it eases in and out over 300ms
  * (`TRAY_EASE`), the same curve both ways, from where it is to where it goes.
+ *
+ * THE CLOSE CHIP (17 Dec 2026, the owner: "a close chip on an in-progress
+ * item, when it is the selected one, and the tray is closed"). The half-open
+ * row ends in × (./task-cards.tsx `closeLit`, ../../ai/lists.tsx Row),
+ * which closes the thread beside the list as its own × does; the row then
+ * fades as the sheet goes down to the bar, and focus is on the bar. The
+ * open tray draws the same row with its chip folded away (app.css THE CLOSE
+ * CHIP): where the row slides between the two, the chip folds as it slides
+ * up and unfolds as it slides back (`foldChip`), on the sheet's time and
+ * curve, so the row's end never jumps.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -489,6 +499,7 @@ export function ListTray({ state, full = false, onFull, onToggle, progress, done
   // let go of them.
   const motion = useRef<Animation | null>(null);
   const rowsMotion = useRef<Animation | null>(null);
+  const chipMotion = useRef<Animation | null>(null);
   const restH = useRef<number | null>(null);
   const carry = useRef<number | null>(null);
   const carryShift = useRef<number | null>(null);
@@ -603,7 +614,22 @@ export function ListTray({ state, full = false, onFull, onToggle, progress, done
     motion.current = null;
     rowsMotion.current?.cancel();
     rowsMotion.current = null;
+    chipMotion.current?.cancel();
+    chipMotion.current = null;
     bodyRef.current?.style.removeProperty('overflow-y');
+  };
+
+  // THE CLOSE CHIP: the lit row's chip in the open tray, folded there, from
+  // `from` to `to` (1 unfolded, as under the shut bar; 0 folded), on the
+  // sheet's time and curve, as the row slides. Its own width is the chip's.
+  const foldChip = (from: 0 | 1, to: 0 | 1) => {
+    const lit = bodyRef.current?.querySelector('[data-ai-lit]');
+    const room = (lit?.closest('[data-ai-row]') || lit)?.querySelector<HTMLElement>('[data-ai-row-close-room]');
+    const chip = room?.firstElementChild as HTMLElement | null | undefined;
+    if (!room || !chip || typeof room.animate !== 'function') return;
+    const w = chip.offsetWidth;
+    const at = (i: 0 | 1): Keyframe => ({ width: `${w * i}px`, opacity: i, visibility: 'visible' });
+    chipMotion.current = room.animate([at(from), at(to)], { duration: TRAY_MOTION_MS, easing: TRAY_EASE, fill: 'forwards' });
   };
 
   // THE ROW SLIDES: how far below the open tray's top the row lit beside the
@@ -731,6 +757,8 @@ export function ListTray({ state, full = false, onFull, onToggle, progress, done
           const off = state === 'half' ? litOffset() : null;
           plan = off != null ? { shift: [fromShift, -off] } : { fade: [fromFade, 0] };
           peekIn.current = off == null;
+          // Its close chip unfolds on the way, so the half-open row has it as it is drawn.
+          if (off != null) foldChip(0, 1);
         }
       }
       const land = () => {
@@ -767,6 +795,8 @@ export function ListTray({ state, full = false, onFull, onToggle, progress, done
       // Opened: THE ROW SLIDES from under the bar to its place, where it is in sight there; else the rows fade in.
       const off = came === 'half' ? litOffset() : null;
       plan = off != null ? { shift: [fromShift || -off, 0] } : { fade: [0, 1] };
+      // The close chip the half-open row had folds away as the row slides to its place.
+      if (off != null) foldChip(1, 0);
     } else if (state === 'open' && (fromShift || fromFade < 1)) {
       // A motion broken off: the rows go on from where it left them.
       plan = {
@@ -780,6 +810,7 @@ export function ListTray({ state, full = false, onFull, onToggle, progress, done
   useEffect(() => () => {
     motion.current?.cancel();
     rowsMotion.current?.cancel();
+    chipMotion.current?.cancel();
   }, []);
 
   // The bar says what was asked, at once, while the sheet is still moving.
@@ -1009,8 +1040,18 @@ export function ListTray({ state, full = false, onFull, onToggle, progress, done
           </span>
           <ChevronUpIcon className="ai-tray-chev" aria-hidden="true" />
         </button>
-        {/* Half open: the one row open beside the list, under the bar. */}
-        {peekShown ? <div ref={peekRef} className="ai-tray-peek" data-ai-tray-peek="">{peekShown}</div> : null}
+        {/* Half open: the one row open beside the list, under the bar. Its
+            close chip (THE CLOSE CHIP) takes the row away: focus goes to the bar. */}
+        {peekShown ? (
+          <div
+            ref={peekRef}
+            className="ai-tray-peek"
+            data-ai-tray-peek=""
+            onClick={(e) => { if ((e.target as Element).closest?.('[data-ai-row-close]')) toggleRef.current?.focus(); }}
+          >
+            {peekShown}
+          </div>
+        ) : null}
         {/* The two sections are in the page while it is shut as well (hidden),
             shut themselves, so a check can find them where they are. */}
         <div

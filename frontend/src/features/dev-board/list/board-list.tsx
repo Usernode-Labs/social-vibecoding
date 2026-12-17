@@ -251,9 +251,15 @@ export interface BoardListProps {
   onEarlier?: () => void;
   /** The list is on screen (the project's page is shown): its visit is open while it is. */
   shown?: boolean;
+  /**
+   * 17 Dec 2026: close the item open beside the list (`openKey`), as the ×
+   * in its page's header does: the tray's close chip (./task-cards.tsx,
+   * THE CLOSE CHIP). A private thread in the chat beside the list has none.
+   */
+  closeOpen?: () => void;
 }
 
-export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [], onWeek, onEarlier, shown = true }: BoardListProps): ReactNode {
+export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [], onWeek, onEarlier, shown = true, closeOpen }: BoardListProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
   const v = useStoreState(devKanbanStore);
@@ -720,6 +726,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
           failed={desk.settled ? desk.failed : null}
           onRetry={desk.retry}
           plane={PLANE_FLUSH}
+          // The tray's close chip: an item's page beside the list, never a private thread's chat.
+          closeLit={chatRoot == null && openKey && closeOpen ? closeOpen : null}
           noMatches={noMatches}
           after={priv.shown.length ? (
             <PrivateCard slug={slug} requests={priv.shown} canWrite={priv.canWrite} narrowed={!!q} onClosed={priv.drop} />

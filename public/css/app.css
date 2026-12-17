@@ -41193,6 +41193,12 @@ html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line]:hover { background: var(--ws-panel-hover); }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-row] [data-ai-line][data-ai-lit],
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line][data-ai-lit] { background: var(--lit-tint); }
+/* 17 Dec 2026: a row lit whole (its button with Dismiss, Unarchive or the
+   tray's close chip at its end, lists.tsx LIT_ROW_WHOLE) is tinted once, on
+   the row. Its button adds none, or the see-through dark tint doubles over
+   the button and the chip sits on a lighter shade than its row. */
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-row][data-ai-row-whole] [data-ai-line][data-ai-lit],
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row][data-ai-row-whole] [data-ai-line][data-ai-lit] { background: none; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-row] [data-ai-line][data-ai-lit] .ai-row-title,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line][data-ai-lit] .ai-row-title { color: var(--lit-ink); }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-row]::before,
@@ -41472,6 +41478,22 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-row-room] { height: calc(60px + var(--ai-tray-peek, 52px)); }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="half"] .ai-tray-sheet { height: auto; max-height: none; }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-peek { flex: none; padding: 0 8px 8px; overflow: hidden; scrollbar-gutter: stable; }
+/* THE CLOSE CHIP (17 Dec 2026, task-cards.tsx, list-tray.tsx): the half-open
+   row ends in × in a small disc, the lit row's own ink (lists.tsx ROW_CLOSE)
+   and a tint of it, as Dismiss is a quiet tag on a row; the tray names no
+   accent of its own. It closes the thread beside the list.
+   In the open tray the same row's chip is folded away (no width, unseen,
+   unfocusable): the tray folds it as the row slides up into the list and
+   unfolds it as it slides back, so the row's end never jumps. */
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray .ai-row-close-disc {
+  display: flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 9999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray .ai-row-close-disc svg { width: 14px; height: 14px; }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray .ai-row-close:hover .ai-row-close-disc { background: color-mix(in srgb, currentColor 26%, transparent); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray .ai-row-close:active .ai-row-close-disc { background: color-mix(in srgb, currentColor 34%, transparent); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-body .ai-row-close-room { width: 0; overflow: hidden; visibility: hidden; }
 /* The bar: the whole of it is the button. */
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-toggle {
   position: relative; flex: none;

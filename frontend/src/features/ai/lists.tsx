@@ -50,10 +50,11 @@
  * Rows here are 14px over 12, not the shell's 15 over 13 (AGENTS.md, "Type
  * and colour"): this page's exception, recorded there.
  */
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type * as React from 'react';
 import type { ReactNode } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { Chip, FadeRail as KindRail } from '@/components/ui/chip';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import {
@@ -283,19 +284,41 @@ const DISMISS = `inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-center 
 const ROW_ACTION = `inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-center rounded-xl border border-zinc-300/80 px-2.5 text-[13px] font-semibold text-zinc-500 hover:bg-zinc-900/[0.035] hover:text-zinc-700 active:bg-zinc-900/[0.06] disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-200 dark:active:bg-white/[0.08] ${FOCUS}`;
 
 /**
+ * 17 Dec 2026: what closes the thread open beside the list, given by the
+ * task lists' tray (../dev-board/list/task-cards.tsx, THE CLOSE CHIP) to the
+ * rows inside it: the lit row there, In progress's or Done's, ends in a close
+ * chip. Null everywhere else, and where the list cannot close what is open.
+ */
+export const TrayClose = createContext<(() => void) | null>(null);
+
+/**
+ * 17 Dec 2026: the close chip (`TrayClose`), the open thread's row in the
+ * tray, under its shut bar: × in a small quiet disc, as Dismiss is a
+ * quiet tag, with its own 44px target (36px from 768px) at the row's end.
+ * It closes the thread beside the list, as the thread's own × does. Its
+ * ink is the lit row's; its disc is app.css's (THE CLOSE CHIP), where the tray
+ * folds it away.
+ */
+const ROW_CLOSE = `ai-row-close inline-flex min-h-[44px] w-11 md:min-h-[36px] md:w-10 shrink-0 items-center justify-center rounded-xl text-[color:var(--lit-ink)] ${FOCUS}`;
+
+/**
  * A row, and its ⋯ where it has one (#6159: a private thread's, with Mark
  * done). Every wide row keeps the ⋯'s room (`ai-row-menu`), so the pills
  * line up down the band whichever rows have one; app.css takes it away on a
  * narrow row, where Mark done is the thread's own ⋯ in its head. A thread
  * somebody named you in has Dismiss after its Reply (mobile 04), and a row
  * with its own `action` (an archived Done row's Unarchive, #7377) has that
- * button there instead, outside the ⋯'s room so a phone keeps it.
+ * button there instead, outside the ⋯'s room so a phone keeps it. The open
+ * thread's row in the tray has its close chip there too (17 Dec 2026,
+ * `TrayClose`).
  */
 export function Row({ line, striped = false }: { line: Line; striped?: boolean }): ReactNode {
   const t = useMessages('messages');
   const done = line.done;
   const dismiss = line.dismiss;
   const action = line.action;
+  const trayClose = useContext(TrayClose);
+  const close = line.lit ? trayClose : null;
   // The action's own press: busy until it settles, so it cannot be pressed
   // twice; its words stay (no "..." here, which belonged to the button the
   // row itself used to be).
@@ -313,10 +336,10 @@ export function Row({ line, striped = false }: { line: Line; striped?: boolean }
       if (live.current) setBusy(false);
     }
   };
-  // Lit whole, its ⋯, its Dismiss or its action inside the tint (phone review #140).
-  const whole = !!line.lit && (!!done || !!dismiss || !!action);
+  // Lit whole, its ⋯, its Dismiss, its action or its close chip inside the tint (phone review #140).
+  const whole = !!line.lit && (!!done || !!dismiss || !!action || !!close);
   return (
-    <div className={whole ? LIT_ROW_WHOLE : 'flex min-w-0 items-center'} data-ai-row="" data-ai-line-done={done ? '' : undefined}>
+    <div className={whole ? LIT_ROW_WHOLE : 'flex min-w-0 items-center'} data-ai-row="" data-ai-line-done={done ? '' : undefined} data-ai-row-whole={whole ? '' : undefined}>
       <div className="min-w-0 flex-1"><RowButton line={line} inLitRow={whole} striped={striped} /></div>
       {dismiss ? (
         <button
@@ -341,6 +364,24 @@ export function Row({ line, striped = false }: { line: Line; striped?: boolean }
         >
           {action.text}
         </button>
+      ) : null}
+      {close ? (
+        // Its room, which the open tray folds away (app.css THE CLOSE CHIP).
+        <span className="ai-row-close-room flex shrink-0" data-ai-row-close-room="">
+          <Button
+            type="button"
+            variant="unstyled"
+            size="none"
+            ink="none"
+            className={ROW_CLOSE}
+            onClick={close}
+            aria-label={t('messages:ai.row.closeLabel', { title: line.title })}
+            title={t('core:common.close')}
+            data-ai-row-close=""
+          >
+            <span className="ai-row-close-disc" aria-hidden="true"><XIcon strokeWidth="2.25" /></span>
+          </Button>
+        </span>
       ) : null}
       <span className="ai-row-menu flex w-8 shrink-0 items-center justify-center">
         {done ? (
@@ -872,7 +913,7 @@ export function AiLists({
   newChat = null, search = null, query = '', onQueryClear, found, onFoundRetry, lit = null, ready, failed = null, onRetry, rows, owed, progress, waiting, live,
   openRow, openThread, onDone, onDismiss, picked: pickedIn = [], onPick, appFor, history = null, historyKind = null, onHistoryKind, openHistory, historyRef, doneOpen = 0,
   visit = null, waitingOpen = false, onOpenWaiting, onCloseWaiting, progressOpen = false, onOpenProgress, onCloseProgress, openCards,
-  weeks = null, onWeek, onEarlierWeeks, week = null, page,
+  weeks = null, onWeek, onEarlierWeeks, week = null, page, onCloseLit = null,
 }: {
   /** The head's New chat (./new-chat-button.tsx), at the end of its line. */
   newChat?: ReactNode;
@@ -981,6 +1022,12 @@ export function AiLists({
    * page's rows are made from).
    */
   page?: ((lines: AiLines) => ReactNode) | null;
+  /**
+   * 17 Dec 2026: close what the column shows (`lit`), as the × in its own
+   * header does: the tray's close chip, on the open thread's row under the
+   * shut bar (../dev-board/list/task-cards.tsx, THE CLOSE CHIP).
+   */
+  onCloseLit?: (() => void) | null;
 }): ReactNode {
   const t = useMessages('messages');
   // 1 Dec 2026 (one task list): picture rows, as the Workshop's list draws them.
@@ -1067,6 +1114,7 @@ export function AiLists({
                   weeks={weeks}
                   onWeek={onWeek}
                   onEarlierWeeks={onEarlierWeeks}
+                  onCloseLit={lit ? onCloseLit : null}
                   flush
                 />
               )}
@@ -1148,6 +1196,8 @@ export interface AiBandsProps {
   weeks?: readonly SinceWeek[] | null;
   onWeek?: (week: SinceWeek) => void;
   onEarlierWeeks?: () => void;
+  /** 17 Dec 2026: what closes the thread open beside the list: the tray's close chip (AiCards, ../dev-board/list/task-cards.tsx). */
+  onCloseLit?: (() => void) | null;
 }
 
 export function AiBands({
@@ -1604,7 +1654,7 @@ export function AiCards(props: AiBandsProps): ReactNode {
   const {
     lines, ready, failed = null, onRetry, query = '', onQueryClear, onFoundRetry, history = null, historyKind = null,
     onHistoryKind, historyRef, doneOpen = 0, waitingOpen = false, progressOpen = false, flush = false, openCards,
-    assignee = null, onAssignee, weeks = null, onWeek, onEarlierWeeks,
+    assignee = null, onAssignee, weeks = null, onWeek, onEarlierWeeks, onCloseLit = null,
   } = props;
   const t = useMessages('messages');
   const tp = useMessages('project');
@@ -1686,6 +1736,7 @@ export function AiCards(props: AiBandsProps): ReactNode {
       failed={failed}
       onRetry={onRetry}
       plane={plane}
+      closeLit={onCloseLit}
       // #6398: nothing on the page matched the search: one short note in place of the cards.
       noMatches={noMatches ? <SearchEmpty plane={plane} text={noneWords} /> : null}
       top={ready && nothingHere && !doneLines.length && onlyApp ? (
