@@ -859,6 +859,16 @@ function notRunSentence(lead, cause, lastLine = '') {
   return room > 20 ? `${base} Last output: ${clipChars(lastLine, room)}` : clipChars(base, NOT_RUN_DETAIL_MAX);
 }
 
+// A shard of a split suite killed by its deadline or its container's memory
+// limit: the suite could not complete, whatever the other shards printed.
+function killedShardNotRun({ stderr = '', exitCode } = {}) {
+  const oom = /OOMKilled/.test(String(stderr || '')) || Number(exitCode) === 137;
+  const cause = oom
+    ? 'a shard ran out of memory'
+    : `a shard ran out of time (${Math.round(UNIT_SUITE_TIMEOUT_MS / 1000)}s)`;
+  return { detail: notRunSentence('The unit suite could not complete', cause), oom };
+}
+
 // Did this run never reach `npm test`? Returns `{ detail, reason }` when it
 // did not (detail: the plain sentence for check_error_detail; reason: the
 // row's failureReason, the sentence and then the runner's or the output's
@@ -875,12 +885,27 @@ function notRunSentence(lead, cause, lastLine = '') {
 // they are the container's two streams.
 function notRunOutcome({
   stdout = '', stderr = '', error = null, timedOut = false, runtime = 'kubernetes', reachedTests = false,
-  exitCode = error?.code, podStart = error?.podStart ?? null,
+  exitCode = error?.code, podStart = error?.podStart ?? null, shardNotRun = false,
 } = {}) {
-  if (reachedTests) return null;
   const out = String(stdout || '');
   const errText = String(stderr || '');
   const all = `${out}\n${errText}`;
+  const oom = /OOMKilled/.test(errText) || Number(exitCode) === 137;
+  const explicitShardNotRun = shardNotRun || error?.shardNotRun === true;
+  // A Pod that never started its container is read as that, before a
+  // killed shard's sentence: nothing in the suite ran.
+  const podStartFault = runtime !== 'docker' && !out.trim()
+    ? require('./check-pod-start').podStartCause(podStart) : null;
+  // A killed shard is read before the setup-sentinel and tests-printed
+  // guards: the suite did not complete even when the shard printed tests.
+  if (explicitShardNotRun && !podStartFault && (timedOut || error?.killed === true || oom
+      || /\bDeadlineExceeded\b/.test(errText) || testsReported(out.split('\n')))) {
+    const killed = killedShardNotRun({ stderr: errText, exitCode });
+    const rawText = runtime === 'docker' ? '' : plainText(errText, NOT_RUN_RAW_MAX);
+    const extra = rawText && !killed.detail.includes(rawText) ? ` | ${rawText}` : '';
+    return { detail: killed.detail, reason: clipChars(`${killed.detail}${extra}`, FAILURE_DETAIL_MAX) };
+  }
+  if (reachedTests) return null;
   if (all.includes(SETUP_DONE_SENTINEL) || testsReported(all.split('\n'))) return null;
 
   const docker = runtime === 'docker';
@@ -911,7 +936,6 @@ function notRunOutcome({
 
   // Killed for memory: Kubernetes says OOMKilled; Docker and a bare exit
   // say 137 (SIGKILL).
-  const oom = /OOMKilled/.test(errText) || exitCode === 137;
   const outLines = out.split('\n').map((l) => l.trim());
   // The pod or container ran the script and stopped in setup.
   if (outLines.some((l) => l.startsWith(`${ROOT_SENTINEL}=`))) {
@@ -937,7 +961,7 @@ function notRunOutcome({
   // and the log is empty: the platform's, which the error lane keeps
   // retrying (check-pod-start.js, isPlatformNotRun). A Pod whose state is
   // unknown keeps the reading below.
-  const pod = !docker && !out.trim() ? require('./check-pod-start').podStartCause(podStart) : null;
+  const pod = !docker && !out.trim() ? podStartFault : null;
   if (pod) return build(NOT_RUN_LEAD[pod.lead], pod.cause, raw([jobReason]));
   // The Job ended and its log held nothing at all.
   if (!docker && !out.trim()) {
@@ -1305,7 +1329,7 @@ function timingsForLog(timings) {
  * failed, one recap of every shard's failures with their total count.
  * `parts` are `{ stdout, stderr }`, in shard order.
  */
-function joinUnitShardOutputs(parts) {
+function joinUnitShardOutputs(parts, { includeCoverage = true } = {}) {
   let root = null;
   const bodies = [];
   const recapEntries = [];
@@ -1349,7 +1373,7 @@ function joinUnitShardOutputs(parts) {
     if (totals.has(key)) out.push(`# ${key} ${totals.get(key)}`);
   }
   const coverage = shardCoverage(parts);
-  if (!coverage.ok) out.push(`unit-suite: ${coverage.reason}`);
+  if (includeCoverage && !coverage.ok) out.push(`unit-suite: ${coverage.reason}`);
   if (anyRecap) {
     if (root) out.push(`${ROOT_SENTINEL}=${root}`);
     out.push(`${RECAP_SENTINEL}=${recapTotal}`, ...recapEntries);
@@ -1521,9 +1545,11 @@ async function storeExpectedTests(pool, appId, total) {
 // with its last line, so the list can grow.
 function readFailure({
   sessionId = null, stdout, stderr, error = null, timedOut = false, runtime, reachedTests = false,
-  exitCode = undefined, fallback, podStart = error?.podStart ?? null,
+  exitCode = undefined, fallback, podStart = error?.podStart ?? null, shardNotRun = false,
 }) {
-  const setup = notRunOutcome({ stdout, stderr, error, timedOut, runtime, reachedTests, exitCode, podStart });
+  const setup = notRunOutcome({
+    stdout, stderr, error, timedOut, runtime, reachedTests, exitCode, podStart, shardNotRun,
+  });
   if (setup?.unrecognised) {
     log.warn('unit-suite', 'Unrecognised install failure, read as the platform\'s', {
       sessionId, lastLine: setup.unrecognised,
@@ -1668,6 +1694,7 @@ async function maybeRunUnitSuite({ config, pool, appId, framework = 1, sessionId
       sessionId, stdout: observeBuild ? resultStdout.replace(/^__HR_VITE__ .*$/gm, '') : err.stdout,
       stderr: err.stderr, error: err, timedOut, runtime,
       reachedTests: err.shardNotRun ? false : tracker.reachedTests(),
+      shardNotRun: err.shardNotRun === true,
       fallback: String(err.message || (tables ? 'app test failed' : 'npm test failed')).slice(0, FAILURE_DETAIL_MAX),
     }));
   }
@@ -1881,6 +1908,17 @@ async function runUnitSuiteShards(config, {
   // Each shard's phase times, read before the outputs are joined (each
   // keeps its own Pod's), and carried on what this returns or throws.
   const timings = readTimings(parts);
+  // A shard killed for time or memory means the suite did not complete,
+  // whatever the other shards printed or whether one missed its file count.
+  const killed = failed.find((e) => e.killed === true);
+  if (killed) {
+    const joined = joinUnitShardOutputs(parts, { includeCoverage: false });
+    const notRun = killedShardNotRun({ stderr: joined.stderr, exitCode: killed.code });
+    throw Object.assign(killed, {
+      stdout: joined.stdout, stderr: joined.stderr, shardNotRun: true, timings,
+      message: notRun.detail, notRun: notRun.detail,
+    });
+  }
   if (!failed.length) {
     const joined = joinUnitShardOutputs(parts);
     joined.timings = timings;
@@ -2021,7 +2059,7 @@ async function outcomeFromLog({
   // A Job that ended in setup, or with nothing in its log, never ran the
   // suite: the same reading the live path takes (readFailure).
   const { reason = '', unitDetails = null, notRun = null, setupFailed = false } = passed ? {} : readFailure({
-    sessionId, stdout, stderr, timedOut, runtime: 'kubernetes', exitCode, podStart,
+    sessionId, stdout, stderr, timedOut, runtime: 'kubernetes', exitCode, podStart, shardNotRun,
     reachedTests: !shardNotRun && typeof t.reachedTests === 'function' && t.reachedTests(),
     fallback: `${Number(framework) === 2 ? 'app test' : 'npm test'} ${timedOut ? 'timed out' : 'failed'}`,
   });

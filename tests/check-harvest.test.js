@@ -499,6 +499,45 @@ test('outcomeFromLog shapes the unit-suite row from a finished Job\'s output', a
   assert.equal(slow.history.passed, false);
 });
 
+test('a killed collected shard is marked not-run, not a coverage failure, and its outcome is couldNotRun', async () => {
+  const shard = (root) => [`${unitSuite.ROOT_SENTINEL}=${root}`, unitSuite.SETUP_DONE_SENTINEL,
+    'ok 1 - a', '# tests 1', '# pass 1', '# fail 0'].join('\n');
+  const ok = (root) => ({ state: 'succeeded', stdout: shard(root), stderr: '', exitCode: 0, timedOut: false });
+  const timeout = { state: 'timeout', stdout: shard('/tmp/tmp.B'), stderr: 'DeadlineExceeded', exitCode: null, timedOut: true };
+  const timed = harvest.joinUnitResults([ok('/tmp/tmp.A'), timeout], 2);
+  assert.equal(timed.shardNotRun, true);
+  assert.equal(timed.state, 'timeout');
+  assert.doesNotMatch(timed.stdout, /did not say which files/);
+  assert.notEqual(timed.exitCode, 1, 'the coverage shortfall is not a code 1 coverage failure');
+
+  const oom = { state: 'failed', stdout: shard('/tmp/tmp.B'), stderr: 'BackoffLimitExceeded: OOMKilled', exitCode: 137, timedOut: false };
+  const oomed = harvest.joinUnitResults([ok('/tmp/tmp.A'), oom], 2);
+  assert.equal(oomed.shardNotRun, true);
+  assert.notEqual(oomed.exitCode, 1);
+
+  const timedOutcome = await unitSuite.outcomeFromLog({
+    pool: null, appId: 9, sessionId: 42, succeeded: false, graduated: true,
+    stdout: timed.stdout, stderr: timed.stderr, timedOut: timed.timedOut || timed.state === 'timeout',
+    exitCode: timed.exitCode, shardNotRun: !!timed.shardNotRun,
+  });
+  assert.equal(timedOutcome.row.couldNotRun, true);
+  assert.equal(timedOutcome.history, null);
+  assert.equal(timedOutcome.notRun, 'The unit suite could not complete: a shard ran out of time (600s).');
+
+  const oomOutcome = await unitSuite.outcomeFromLog({
+    pool: null, appId: 9, sessionId: 42, succeeded: false, graduated: true,
+    stdout: oomed.stdout, stderr: oomed.stderr, timedOut: oomed.timedOut || oomed.state === 'timeout',
+    exitCode: oomed.exitCode, shardNotRun: !!oomed.shardNotRun,
+  });
+  assert.equal(oomOutcome.row.couldNotRun, true);
+  assert.equal(oomOutcome.history, null);
+  assert.equal(oomOutcome.notRun, 'The unit suite could not complete: a shard ran out of memory.');
+  const frame = { index: 0, status: 'pass', name: 'Loads /', path: '/', consoleErrors: [], failureReason: '' };
+  const classified = visuals.classifyTests([frame], 1, { extraRows: [oomOutcome.row] });
+  assert.equal(classified.state, 'error');
+  assert.equal(classified.errorDetail, oomOutcome.notRun);
+});
+
 // ── kubernetes: finding and reading the Jobs ────────────────────────────
 
 test('findCheckJobs matches a run\'s Jobs by the preview-run-id label and tells the two kinds apart', async (t) => {

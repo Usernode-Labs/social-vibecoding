@@ -407,6 +407,37 @@ test('the harvest path reads a finished Job the same way', async () => {
   assert.equal(red.history.passed, false);
 });
 
+test('a killed shard read from a finished run is a not-run row, not a failed test', async () => {
+  const timed = await unitSuite.outcomeFromLog({
+    pool: null, appId: 9, sessionId: 7022, succeeded: false, graduated: true,
+    stdout: setupLog(CLONED_SENTINEL, SETUP_DONE_SENTINEL, 'ok 1 - a', '# tests 2', '# pass 2'),
+    stderr: 'DeadlineExceeded', timedOut: true, shardNotRun: true,
+  });
+  assert.equal(timed.row.status, 'fail');
+  assert.equal(timed.row.couldNotRun, true);
+  assert.equal(timed.row.failureDetails, undefined, 'no failing test excerpts');
+  assert.equal(timed.failingTests, undefined, 'no failing tests named');
+  assert.equal(timed.history, null);
+  assert.equal(timed.notRun, 'The unit suite could not complete: a shard ran out of time (600s).');
+  assert.ok(timed.row.failureReason.startsWith(timed.notRun));
+
+  const memory = await unitSuite.outcomeFromLog({
+    pool: null, appId: 9, sessionId: 7022, succeeded: false, graduated: true, exitCode: 137,
+    stdout: setupLog(CLONED_SENTINEL, SETUP_DONE_SENTINEL, 'not ok 1 - broken', '# tests 2', '# pass 1', '# fail 1'),
+    stderr: 'BackoffLimitExceeded: OOMKilled', timedOut: true, shardNotRun: true,
+  });
+  assert.equal(memory.row.couldNotRun, true);
+  assert.equal(memory.history, null);
+  assert.equal(memory.failingTests, undefined, 'the killed shard decides over the failing test');
+  assert.equal(memory.notRun, 'The unit suite could not complete: a shard ran out of memory.');
+
+  const advisory = visuals.classifyTests([frame(0, 'pass')], 1, { extraRows: [{ ...memory.row, advisory: true }] });
+  assert.equal(advisory.state, 'passing');
+  const blocking = visuals.classifyTests([frame(0, 'pass')], 1, { extraRows: [memory.row] });
+  assert.equal(blocking.state, 'error');
+  assert.equal(blocking.errorDetail, memory.notRun);
+});
+
 // ── classifyTests: the verdict ───────────────────────────────────────────
 
 const notRunRow = (advisory, detail = 'The unit suite could not start: the cluster\'s job quota was full.') => ({
