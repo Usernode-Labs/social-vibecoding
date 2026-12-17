@@ -523,18 +523,34 @@ test('"Not now" tapped on the notice hands focus back to where the person was', 
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   const focused = [];
   const search = { id: 'app-search', focus() { focused.push(search); } };
+  const { later } = needParts(r);
   r.document.activeElement = search;
   r.notice('ai');
-  // The tap moved focus into the notice (the shadow host, as the page sees it).
-  r.document.activeElement = r.host;
-  needParts(r).later.click();
+  // The tap moved focus onto the notice's button, as its own root sees it.
+  r.shadow.activeElement = later;
+  later.click();
   assert.deepEqual(focused, [search]);
-  // Never to the page's body, and never when there was nowhere to return to.
+  // Never to the page's body.
   r.document.activeElement = r.body;
   r.notice('files');
-  r.document.activeElement = r.host;
-  needParts(r).later.click();
+  r.shadow.activeElement = later;
+  later.click();
   assert.deepEqual(focused, [search], 'no second focus call');
+});
+
+test('Escape with focus elsewhere in Homeroom’s own controls moves it nowhere', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const focused = [];
+  const search = { id: 'app-search', focus() { focused.push(search); } };
+  r.document.activeElement = search;
+  r.notice('people');
+  // The person then put focus on the menu's button: to the page that is the
+  // same host element the notice lives in.
+  r.document.activeElement = r.host;
+  r.shadow.activeElement = r.fab;
+  for (const fn of r.listeners.keydown || []) fn({ key: 'Escape' });
+  assert.equal(r.need.hidden, true);
+  assert.deepEqual(focused, [], 'focus stays on the button');
 });
 
 test('the menu and the notice are never open together', async () => {

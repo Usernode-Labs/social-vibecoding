@@ -10181,13 +10181,18 @@
       needGo.addEventListener("click", function () { setNeed(false); });
       function declineNeed() {
         if (asked) declined[asked] = true;
+        // Focus sits in the notice only if the person put it there. Read it
+        // before the notice hides, and from this root: to the page, focus on
+        // the menu's button looks the same.
+        var inside = false;
+        try {
+          var at = root.activeElement;
+          inside = !!at && (at === needGo || at === needLater);
+        } catch (_) { inside = false; }
         setNeed(false);
-        // Focus sat on the notice only if the person put it there.
         var back = cameFrom;
         cameFrom = null;
-        try {
-          if (back && back !== host && back !== document.body && document.activeElement === host) focusOn(back);
-        } catch (_) { /* nowhere to return to */ }
+        if (inside && back && back !== host && back !== document.body) focusOn(back);
       }
       needLater.addEventListener("click", declineNeed);
       // A row that opened a tab leaves the panel closed behind it.
