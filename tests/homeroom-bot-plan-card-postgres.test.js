@@ -182,6 +182,7 @@ test('the plan card, from Here is what I would build to its request, against the
   await t.test('the card: its question, its buttons, the plan\'s steps, and one line at the thread\'s head', async () => {
     const { sent } = await turn(ada, 'can note board have a search box?', offer('Add a search box', {
       plan: ['Add a search field above the notes', '  ', 'Filter the notes as she types', 'x'.repeat(400)],
+      language: 'en',
     }));
     const message = await messageOf(sent.messageId);
     const meta = message.metadata.homeroomBot;
@@ -194,6 +195,13 @@ test('the plan card, from Here is what I would build to its request, against the
     ], 'what an older client draws');
     assert.equal(meta.status, 'open');
     assert.equal(meta.planOffer.title, 'Add a search box');
+    // #7797: the chat's language rides on the card as its button words, while
+    // the stored answers and actions stay English for taps and typed answers.
+    assert.deepEqual(meta.planOffer.labels, {
+      language: 'en', build: 'Build it', change: 'Change something', post: 'Just post it',
+      editor: 'Work on it in the editor first', joinBuild: 'Join and build it',
+      joinPost: 'Join and just post it', notNow: 'Not now',
+    });
     assert.equal(meta.planOffer.editor, true, 'a member, in a thread of no other project: the editor is offered');
     assert.equal(meta.planOffer.join, undefined);
     assert.equal(meta.planOffer.steps.length, 3, 'empty lines dropped');

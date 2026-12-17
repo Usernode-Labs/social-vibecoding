@@ -128,6 +128,12 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
     ? <MessageMarkdown content={text} channels={channels} appSlug={meta.appSlug} marks={marks} />
     : null);
   const heading = t('messages:planOffer.heading');
+  // 14 Dec 2026: the answer buttons follow the language the bot replied in,
+  // carried on the card (planOffer.labels); older cards keep the interface's
+  // own words. Heading, project line and every other part stay as they are.
+  const label = (key: 'build' | 'change' | 'post' | 'editor' | 'joinBuild' | 'joinPost' | 'notNow', id: string) =>
+    (plan.labels?.[key] || t(id));
+  const lang = plan.labels?.language;
   // With no line to split at, the message's own words stand over the card.
   // The bot's fixed lead ("Here is what I would build on <project>.") says
   // what the heading and the project's name under it say: it goes too.
@@ -212,28 +218,28 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
           <div className="messages-bot-answers bot-plan-acts" role="group" aria-label={meta.question || heading} aria-busy={busy || undefined}>
             <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-primary" data-plan-offer="build"
               disabled={busy} onClick={() => decide('yes')}>
-              <span>{plan.join ? t('messages:planOffer.joinBuild') : t('messages:planOffer.build')}</span>
+              <span lang={lang}>{plan.join ? label('joinBuild', 'messages:planOffer.joinBuild') : label('build', 'messages:planOffer.build')}</span>
             </Button>
             {plan.join ? null : (
               <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-secondary" data-plan-offer="change"
                 disabled={busy} onClick={() => quoteInComposer(message, conversationId)}>
-                <span>{t('messages:planOffer.change')}</span>
+                <span lang={lang}>{label('change', 'messages:planOffer.change')}</span>
               </Button>
             )}
             <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-secondary" data-plan-offer="post"
               disabled={busy} onClick={() => decide('post')}>
-              <span>{plan.join ? t('messages:planOffer.joinPost') : t('messages:planOffer.post')}</span>
+              <span lang={lang}>{plan.join ? label('joinPost', 'messages:planOffer.joinPost') : label('post', 'messages:planOffer.post')}</span>
             </Button>
             {plan.editor && !plan.join ? (
               <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-secondary" data-plan-offer="editor"
                 disabled={busy} onClick={() => decide('editor')}>
-                <span>{t('messages:planOffer.editor')}</span>
+                <span lang={lang}>{label('editor', 'messages:planOffer.editor')}</span>
               </Button>
             ) : null}
             {plan.join ? (
               <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-secondary" data-plan-offer="no"
                 disabled={busy} onClick={() => decide('no')}>
-                <span>{t('messages:planOffer.notNow')}</span>
+                <span lang={lang}>{label('notNow', 'messages:planOffer.notNow')}</span>
               </Button>
             ) : null}
           </div>
@@ -245,7 +251,7 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
           <div className="messages-bot-answers bot-plan-acts" role="group" aria-label={t('messages:planOffer.postedActs')} aria-busy={busy || undefined}>
             <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-primary" data-plan-offer="start"
               disabled={busy} onClick={() => decide('start')}>
-              <span>{t('messages:planOffer.build')}</span>
+              <span lang={lang}>{label('build', 'messages:planOffer.build')}</span>
             </Button>
             {href ? (
               <a className="bot-plan-link" href={href} data-plan-offer="open">{t('messages:planOffer.openPublic')}</a>

@@ -35,7 +35,7 @@ test('the plan on a thread\'s own project seed, against the full schema', { time
     await admin.query(`DROP DATABASE ${dbName}`);
     await admin.end();
   });
-  const { seedStagingPlanOnThreadProject } = require('../src/db/migrate');
+  const { seedStagingPlanOnThreadProject, seedStagingBotPlanLabels } = require('../src/db/migrate');
 
   const user = async (name, synthetic = false) => (await pool.query(
     'INSERT INTO users (username, password, is_synthetic) VALUES ($1, \'x\', $2) RETURNING id', [name, synthetic])).rows[0];
@@ -51,6 +51,7 @@ test('the plan on a thread\'s own project seed, against the full schema', { time
 
   process.env.USERNODE_ENV = 'production';
   await seedStagingPlanOnThreadProject(pool);
+  await seedStagingBotPlanLabels(pool);
   assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM bot_cards')).rows[0].n, 0, 'nothing outside staging');
 
   process.env.USERNODE_ENV = 'staging';
@@ -85,4 +86,30 @@ test('the plan on a thread\'s own project seed, against the full schema', { time
   // The client reads `chosen` off the message, and the card draws no Change project.
   const { normalizePlanOffer } = require('./lib/render-tsx').loadTsx('frontend/src/features/messages/api.ts');
   assert.equal(normalizePlanOffer(meta.planOffer).chosen, true);
+
+  // #7797: the French plan-card seed writes one card carrying its answer
+  // labels in the chat's language, above the stored English answers/actions.
+  await seedStagingBotPlanLabels(pool);
+  await seedStagingBotPlanLabels(pool);
+  const { rows: labeled } = await pool.query(
+    `SELECT m.content, m.metadata, c.title
+       FROM conversation_messages m JOIN bot_cards c ON c.message_id = m.id
+      WHERE m.metadata->'homeroomBot'->'planOffer'->'labels' IS NOT NULL`);
+  assert.equal(labeled.length, 1, 'one labeled card, and a second boot adds nothing');
+  const labelsMeta = labeled[0].metadata.homeroomBot;
+  assert.deepEqual(labelsMeta.planOffer.labels, {
+    language: 'fr',
+    build: 'Construire',
+    change: 'Modifier quelque chose',
+    post: 'Juste le publier',
+    editor: 'Y travailler d\'abord dans l\'éditeur',
+    joinBuild: 'Rejoindre et construire',
+    joinPost: 'Rejoindre et juste publier',
+    notNow: 'Pas maintenant',
+  });
+  assert.deepEqual(labelsMeta.answers, ['Build it', 'Just post it'], 'stored answers stay English for taps and typed answers');
+  assert.deepEqual(labelsMeta.actions.map((a) => a.label), ['Build it', 'Just post it']);
+  assert.match(labeled[0].content, /^Voici le plan pour la fiche candidat\. Tape sur Construire/);
+  assert.ok(labeled[0].title.startsWith('Staging demo:'), 'obviously fake');
+  assert.deepEqual(normalizePlanOffer(labelsMeta.planOffer).labels, labelsMeta.planOffer.labels);
 });

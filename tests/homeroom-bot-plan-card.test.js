@@ -152,3 +152,14 @@ test('#7044: the plan card\'s Build it wears the sun pill', () => {
     'a reader who asked for less motion keeps it still');
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /\[data-skin/, 'one look: nothing is drawn under another');
 });
+
+test('#7797: each plan answer button reads planOffer.labels before its catalog id', () => {
+  const source = read('frontend/src/features/messages/bot-plan-offer.tsx');
+  assert.match(source, /const label = \(key: 'build' \| 'change' \| 'post' \| 'editor' \| 'joinBuild' \| 'joinPost' \| 'notNow', id: string\) =>\s*\(plan\.labels\?\.\[key\] \|\| t\(id\)\);/);
+  for (const key of ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow']) {
+    assert.match(source, new RegExp(`label\\('${key}', 'messages:planOffer\\.${key}'\\)`), `the ${key} button reads labels first`);
+  }
+  assert.match(source, /<span lang=\{lang\}>\{plan\.join \? label\('joinBuild', 'messages:planOffer\.joinBuild'\) : label\('build', 'messages:planOffer\.build'\)\}<\/span>/);
+  assert.match(source, /const heading = t\('messages:planOffer\.heading'\);/, 'the heading stays with the interface language');
+  assert.match(source, /\{t\('messages:planOffer\.changeProject'\)\}/, 'Change project is a link, not an answer button');
+});
