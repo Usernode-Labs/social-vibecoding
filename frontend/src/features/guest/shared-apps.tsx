@@ -39,6 +39,7 @@ import { CommunityCardSkeleton, CommunityCrew, CommunityIcon, CommunityPicture, 
 import { OPEN_PAGE, OPEN_SORTS, type OpenSort, fmt, sortOpen } from '../home/more-list';
 import { rankCommunities } from '../home/use-home-query';
 import { WipCard } from '../home/wip-kit';
+import { shownPlays } from '../popularity/popularity';
 import { CARD_MOTION, CardArrow, NewTag, ProjectLink } from './guest-discover';
 import { isNew, type GuestApp } from './guest-data';
 import { GUEST_SHARED_ID } from './guest-home';
@@ -57,10 +58,14 @@ export function sharedPage(cols: number, phone: boolean): { first: number; step:
 
 /**
  * A small card: the picture (or the icon on its colour), "New" over it where
- * it is new. From 768px the icon beside the name over how many members, then
- * at its foot what went live this week as a green tag and who built it; on a
- * phone the name, one line (what it is, else who was active) and who built
- * it. The name is its one link, stretched over the card, as on every card.
+ * it is new. From 768px the icon beside the name over its use and how many
+ * members ("175 opens · 45 members"), then at its foot what went live this
+ * week as a green tag and who built it; on a phone the name, what it is, its
+ * use on a line of its own, and who built it. Its use is the plays (a game)
+ * or opens (anything else) every other card shows (17 Dec 2026: these cards
+ * had none, and Featured's above them did); an app with none yet says who
+ * was active this week on a phone instead, where a sentence is missing. The
+ * name is its one link, stretched over the card, as on every card.
  */
 export function SharedCard({ app, eager = false, phone = false }: { app: GuestApp; eager?: boolean; phone?: boolean }) {
   const t = useMessages('home');
@@ -70,8 +75,12 @@ export function SharedCard({ app, eager = false, phone = false }: { app: GuestAp
   const members = Math.max(0, Math.floor(Number(app.member_count) || 0));
   const live = Math.max(0, Math.floor(Number(app.merged_week) || 0));
   const active = Math.max(0, Math.floor(Number(app.active_users) || 0));
+  const plays = shownPlays(app.plays);
+  const uses = plays
+    ? t(community.played ? 'home:communities.plays' : 'home:communities.opens', { count: plays, formatted: plays.toLocaleString() })
+    : '';
   const about = (app.description || '').trim();
-  const line = about || (active ? t('home:open.activeWeek', { count: active, n: fmt(active) }) : '');
+  const line = about || (!plays && active ? t('home:open.activeWeek', { count: active, n: fmt(active) }) : '');
   return (
     <article data-guest-card={app.slug} data-cm-size="shared" data-cm-lift="" className={CARD_MOTION}>
       <CommunityPicture community={community} eager={eager} attrs={{ 'data-guest-card-cover': '' }} onPicture={setPicture}>
@@ -92,10 +101,14 @@ export function SharedCard({ app, eager = false, phone = false }: { app: GuestAp
               {app.name}
             </ProjectLink>
             {phone ? (
-              line ? <span className="gh-shared-line" data-guest-card-about="">{line}</span> : null
-            ) : members ? (
-              <span className="cm-card-members" data-cm-members="">
-                {t('home:communities.members', { count: members, formatted: members.toLocaleString() })}
+              <>
+                {line ? <span className="gh-shared-line" data-guest-card-about="">{line}</span> : null}
+                {uses ? <span className="gh-shared-uses" data-cm-plays={String(plays)}>{uses}</span> : null}
+              </>
+            ) : uses || members ? (
+              <span className="cm-card-members gh-shared-facts" data-cm-members="">
+                {uses ? <span data-cm-plays={String(plays)}>{uses}</span> : null}
+                {members ? <span>{t('home:communities.members', { count: members, formatted: members.toLocaleString() })}</span> : null}
               </span>
             ) : null}
           </span>

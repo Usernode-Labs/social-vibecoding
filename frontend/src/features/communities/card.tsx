@@ -266,9 +266,10 @@ export function crewFaces(key: string, collaborators: number): string[] {
  * beside a number needs no legend, and a screen reader is given the words),
  * then "6,930 plays", or "opens" for an app that is not a game. The plays
  * stand where "33 active" stood, so a card says one thing about use, not
- * two: "58 · 6,930 plays · 5 changes live this week". A count too small to
- * read as busy says nothing (shownPlays, shownCardHearts), and a card with
- * no plays to show keeps its active count.
+ * two: "58 · 6,930 plays · 5 changes live this week". Any play is shown
+ * (shownPlays, 17 Dec 2026), so cards side by side say the same thing about
+ * use; only an app with no plays yet keeps its active count. Hearts start at
+ * ten (shownCardHearts).
  *
  * THE DIRECTORY'S CARDS SAY WHO BUILT IT (Featured's 14 Dec 2026, More
  * apps' 15 Dec 2026): `collaborators` takes the place of what went live. The
