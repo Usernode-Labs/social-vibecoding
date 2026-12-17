@@ -62,6 +62,12 @@
 // a Done thread beside the list, to the bar alone without one. Enter on the
 // bar opens and shuts it as it does shut, and Escape shuts it.
 //
+// TWO STOPS (17 Dec 2026, list-tray.tsx): the bar opens In progress, and
+// Done is one summary row under it, folded; where the row under the
+// half-open bar was Done's, the bar opens Done with it, so that thread is
+// still in sight. The fourth test reads In progress's head and the summary
+// row, with its number and line, folded or unfolded as that says.
+//
 // A ZERO IS SAID ON THE BAR (list-tray.tsx): with nothing in progress, the
 // second test's bar reads "In progress 0", and no "0 new".
 //
@@ -617,11 +623,18 @@ const READ_HEAD = () => {
   const shown = (el) => !!el && getComputedStyle(el).display !== 'none' && box(el).width > 0;
   const words = [...bar.querySelectorAll(':scope > .ai-tray-parts:not(.ai-tray-measure) [data-ai-tray-part]')]
     .map((part) => [...part.children].filter(shown).map((el) => el.textContent).filter(Boolean).join(' '));
-  const heads = [...body.querySelectorAll('.board-card-head')].filter(shown).map((head) => ({
+  const heads = [...body.querySelectorAll('.board-card-head:not(.board-card-sum)')].filter(shown).map((head) => ({
     name: head.querySelector('.board-card-name .truncate')?.textContent || '',
     number: shown(head.querySelector('.board-card-n')),
     tag: shown(head.querySelector('.board-card-badge')),
   }));
+  // TWO STOPS: Done is one summary row under In progress, which unfolds its rows.
+  const sum = body.querySelector('.board-card-sum');
+  const summary = sum && shown(sum) ? {
+    n: sum.querySelector('.board-card-n')?.textContent || '',
+    line: sum.querySelector('[data-board-card-line]')?.textContent || '',
+    expanded: sum.getAttribute('aria-expanded'),
+  } : null;
   return {
     state: tray.getAttribute('data-ai-tray'),
     expanded: bar.getAttribute('aria-expanded'),
@@ -631,6 +644,8 @@ const READ_HEAD = () => {
     barAt: Math.round(box(bar).top),
     barWide: Math.round(box(bar).width) >= Math.round(box(sheet).width) - 2,
     heads,
+    summary,
+    height: Math.round(box(sheet).height),
     scrolls: body.scrollHeight > body.clientHeight + 4,
     scrollTop: body.scrollTop,
   };
@@ -657,16 +672,32 @@ test('open, the bar is the tray\'s head, and pressing anywhere on it shuts the t
       assert.ok(open.barTop >= 0 && open.barTop <= 1, `${which}: the bar is the open tray's head, at its top, inside its 1px edge (${open.barTop})`);
       assert.ok(open.barWide, `${which}: the whole width of it, as when shut`);
       assert.deepEqual(open.words, ['In progress 1', 'Done 6'], `${which}: its words in sight, as when shut`);
-      assert.deepEqual(open.heads.map((h) => h.name), ['In progress', 'Done'], `${which}: each section keeps its name`);
+      assert.deepEqual(open.heads.map((h) => h.name), ['In progress'], `${which}: In progress keeps its name`);
       assert.ok(open.heads.every((h) => !h.number && !h.tag), `${which}: but not its number or tag, which the bar says just over it`);
+      // TWO STOPS: Done is one summary row under it, unfolded where the row under the half-open bar was Done's.
+      assert.ok(open.summary, `${which}: Done is one summary row`);
+      assert.equal(open.summary.n, '6', `${which}: which says Done's number`);
+      assert.ok(open.summary.line, `${which}: and its line`);
+      assert.equal(open.summary.expanded, beside ? 'true' : 'false', `${which}: ${beside ? 'unfolded, so the thread beside the list is in sight' : 'folded'}`);
+
+      // A press on the summary row unfolds Done, and the tray grows by what unfolds.
+      if (open.summary.expanded === 'false') {
+        await page.click('#ai-board-list .board-card-sum');
+        await page.waitForTimeout(500);
+      }
+      const full = await page.evaluate(READ_HEAD);
+      assert.equal(full.summary.expanded, 'true', `${which}: Done unfolded`);
+      assert.equal(full.state, 'open', `${which}: and the tray still open`);
+      assert.ok(full.height >= open.height, `${which}: no shorter for it (${open.height} to ${full.height})`);
+      if (!beside) assert.ok(full.height > open.height + 40, `${which}: it grew by what unfolded (${open.height} to ${full.height})`);
 
       // The rows scroll under the bar, which stays put.
-      assert.ok(open.scrolls, `${which}: the open tray's rows scroll here`);
+      assert.ok(full.scrolls, `${which}: the open tray's rows scroll here`);
       await page.evaluate(() => { document.querySelector('#ai-board-list [data-ai-tray-body]').scrollTop = 120; });
       await page.waitForTimeout(100);
       const scrolled = await page.evaluate(READ_HEAD);
       assert.ok(scrolled.scrollTop > 0, `${which}: the rows scrolled`);
-      assert.equal(scrolled.barAt, open.barAt, `${which}: the bar did not move`);
+      assert.equal(scrolled.barAt, full.barAt, `${which}: the bar did not move`);
       assert.ok(scrolled.barTop >= 0 && scrolled.barTop <= 1, `${which}: still the head`);
 
       // A press on the bar's words, not its chevron, shuts it.

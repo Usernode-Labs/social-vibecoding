@@ -169,8 +169,10 @@ export const useOpenCards = workshop.useOpenCards;
  * tray may take, from the panel's foot up to just under the pinned head, so
  * a window made shorter or taller, or a phone turned, keeps the same share
  * rather than a height that no longer fits. Nothing kept is the default:
- * about half the panel. Read only once the tray is open and measured, never
- * in a first render.
+ * since 17 Dec 2026 as tall as what the tray holds, up to the room (it was
+ * about half the panel), and what is kept is forgotten when Done folds or
+ * the tray shuts (`forgetTrayShare`). Read only once the tray is open and
+ * measured, never in a first render.
  */
 const TRAY_KEY = 'workshopTrayShare';
 
@@ -204,6 +206,17 @@ export function keepTrayShare(share: number | null): void {
   if (share == null || !Number.isFinite(share) || share <= 0) return;
   trayShare = storedTrayShare(savedTrayShare(share));
   try { window.localStorage.setItem(TRAY_KEY, savedTrayShare(share)); } catch { /* a private window keeps it for this visit only */ }
+}
+
+/**
+ * Forget the kept height (17 Dec 2026, ./list-tray.tsx THE TRAY FITS WHAT IT
+ * HOLDS): a height dragged to holds until Done folds or the tray shuts, and
+ * the tray fits what it holds again from there.
+ */
+export function forgetTrayShare(): void {
+  if (trayShare === null) return;
+  trayShare = null;
+  try { window.localStorage.removeItem(TRAY_KEY); } catch { /* nothing kept to forget */ }
 }
 
 /** For a test: forget what was read. */

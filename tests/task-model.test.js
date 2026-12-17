@@ -965,7 +965,7 @@ test('the shared cards, rendered: Waiting on someone folds at its first old, see
     none: (key) => `none:${key}`,
     since,
     plane: '',
-    done: { count: 158, line: 'went live this week', badge: { text: '6 today', state: 'plain' }, some: true, open: false, onToggle: noop, children: null },
+    done: { count: 158, line: 'went live this week', badge: { text: '6 today', state: 'plain' }, some: true, open: !!opened.done, onToggle: noop, children: null },
   });
   const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }));
   const others = html.slice(html.indexOf('data-board-list-group="others"'), html.indexOf('data-ai-tray='));
@@ -995,7 +995,13 @@ test('the shared cards, rendered: Waiting on someone folds at its first old, see
   assert.match(openTray, new RegExp(`<button type="button" class="ai-tray-toggle" aria-expanded="true" aria-controls="[^"]+" title="${message('project:boardList.tray.hide')}" aria-keyshortcuts="ArrowUp ArrowDown" data-ai-tray-toggle=""><span class="ai-tray-parts">`));
   assert.doesNotMatch(openTray, /aria-label="Hide|role="(slider|separator)"/, 'no label over its words, and no role but a button\'s');
   assert.doesNotMatch(tray.slice(0, tray.indexOf('</button>')), /aria-keyshortcuts/, 'shut, it is not a handle');
-  assert.match(openTray, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-sheet="done" data-board-card="open"/);
+  // 17 Dec 2026 (TWO STOPS): In progress open, and Done under it one summary row, folded, its chevron the way the tray grows.
+  assert.match(openTray, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-sheet="done" data-board-card="shut" data-board-card-sum="">/);
+  assert.match(openTray, /<button type="button" class="board-card-head board-card-sum" aria-expanded="false" data-board-card-toggle=""><span class="board-card-sum-mark" aria-hidden="true"><svg class="board-card-sum-tick"[\s\S]*?<\/svg><\/span><span class="board-card-sum-text"><span class="sr-only">Done · 158<\/span><span class="board-card-n" aria-hidden="true" data-board-card-n="">158<\/span><span class="board-card-line" data-board-card-line="">went live this week<\/span><span class="board-card-sum-extra" data-board-card-badge="">6 today<\/span><\/span><svg class="board-card-sum-chev"/, 'the tick, the number and the line, today\'s number after them, and the chevron');
+  // Done unfolded (the second stop, `?cards=done`): its rows open under the same row, which says so.
+  const full = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: true, done: true }));
+  const fullTray = full.slice(full.indexOf('data-ai-tray='));
+  assert.match(fullTray, /data-ai-sheet="progress" data-board-card="open"[\s\S]*data-ai-sheet="done" data-board-card="open" data-board-card-sum=""><section[^>]*><h3 class="m-0"><button type="button" class="board-card-head board-card-sum" aria-expanded="true"/);
   // A first visit has seen nothing: nothing folds early.
   const first = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', props({ needs: true, others: true, progress: false, done: false }, ''));
   assert.doesNotMatch(first.slice(first.indexOf('data-board-list-group="others"'), first.indexOf('data-ai-tray=')), /data-ai-group-rest/, 'five rows, under the usual five');
@@ -1187,28 +1193,45 @@ test('a zero is said on the bar, and the sections\' own heads in the tray say th
 
 test('the tray moves both ways, on one curve, never on a load, never under reduced motion (list-tray.tsx IT MOVES BOTH WAYS)', () => {
   const m = loadTsx('frontend/src/features/dev-board/list/list-tray.tsx');
-  assert.equal(m.TRAY_MOTION_MS, 220);
-  assert.equal(m.TRAY_EASE, 'cubic-bezier(0.2, 0, 0, 1)');
+  // 17 Dec 2026 (NOTHING JUMPS AS IT MOVES): 300ms, easing in and out, played forward both ways from where it is.
+  assert.equal(m.TRAY_MOTION_MS, 300);
+  assert.equal(m.TRAY_EASE, 'cubic-bezier(0.4, 0, 0.2, 1)');
+  assert.equal(m.TRAY_FADE_MS, 180, 'the rows\' fade is quicker than the sheet');
   const src = read('frontend/src/features/dev-board/list/list-tray.tsx');
-  assert.match(src, /\{ duration: TRAY_MOTION_MS, easing: TRAY_EASE, direction: grows \? 'normal' : 'reverse', fill: 'forwards' \}/, 'a shut is an open played in reverse');
+  assert.match(src, /\[\{ height: `\$\{from\}px` \}, \{ height: `\$\{to\}px` \}\],\s*\{ duration: TRAY_MOTION_MS, easing: TRAY_EASE, fill: 'forwards' \}/, 'from where it is to where it goes, forward both ways');
+  assert.match(src, /bodyRef\.current\?\.style\.setProperty\('overflow-y', 'hidden'\);/, 'the rows do not scroll while it moves, so no scroll bar comes and goes');
+  // Which way it moves: shut, half, open, open with Done unfolded.
+  assert.deepEqual(['shut', 'half', 'open'].map((state) => m.trayRank(state, false)), [0, 1, 2]);
+  assert.equal(m.trayRank('open', true), 3);
+  assert.equal(m.trayRank('half', true), 1, 'Done unfolds only in the open tray');
+  // THE ROW SLIDES: dragged up from half open, the rows' shift goes from the whole offset to none at the first stop.
+  assert.equal(m.slideAt(100, 100, 300, 120), -120);
+  assert.equal(m.slideAt(200, 100, 300, 120), -60);
+  assert.equal(m.slideAt(300, 100, 300, 120), 0);
+  assert.equal(m.slideAt(500, 100, 300, 120), 0, 'past the first stop, in place');
+  assert.equal(m.slideAt(200, 100, 300, 0), 0, 'no row to slide: nothing shifts');
   assert.match(src, /const still = !armed\.current \|\| reducedMotion\(\) \|\| typeof sheet\.animate !== 'function';/, 'still before the person has done anything, and under reduced motion');
   assert.match(src, /window\.addEventListener\('pointerdown', arm, \{ capture: true, once: true \}\);/);
   assert.match(src, /hidden=\{!open\}/, 'the sections stay drawn while the sheet goes down, and are hidden once it is');
   const css = read('public/css/app.css');
   const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
-  assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \{ height: calc\(60px \+ var\(--ai-tray-peek, 52px\)\); \}/, 'half: the slot grows by its row, which covers nothing of the list');
+  assert.match(block, /\.ai-tray\[data-ai-tray-row-room\] \{ height: calc\(60px \+ var\(--ai-tray-peek, 52px\)\); \}/, 'half: the slot grows by its row, which covers nothing of the list, and keeps it while the tray opens and shuts');
+  assert.match(read('frontend/src/features/dev-board/list/list-tray.tsx'), /data-ai-tray-row-room=\{peek \|\| drawn === 'half' \? '' : undefined\}/);
+  // The colours follow what is asked, and fade over the motion, not before the person has done anything.
+  assert.match(block, /\.ai-tray\[data-ai-tray-to="open"\] \.ai-tray-sheet \{\s*border-color: var\(--ws-tray-line\);\s*background: var\(--ws-tray-open\);/);
+  assert.match(block, /\.ai-tray\[data-ai-tray-armed\] \.ai-tray-sheet \{ transition: background-color 300ms ease, border-color 300ms ease; \}/);
   assert.match(block, /\.ai-tray\[data-ai-tray="half"\] \.ai-tray-sheet \{ height: auto; max-height: none; \}/);
   assert.match(block, /\.ai-tray-body :is\(\.board-card-fold, \.board-card-fold-in\) \{ transition: none; \}/, 'the sheet is what moves; its sections do not unfold as well');
 });
 
-test('an open tray is at most half the panel and never above the list\'s head (list-tray.tsx trayCap)', () => {
+test('an open tray fits what it holds, up to the room under the list\'s head (list-tray.tsx trayCap, THE TRAY FITS WHAT IT HOLDS)', () => {
   const m = loadTsx('frontend/src/features/dev-board/list/list-tray.tsx');
-  // A desktop panel from 55 to 888 with its head ending at 251: half the panel.
-  assert.equal(m.trayCap(888, 55, 251), 416);
+  // A desktop panel from 55 to 888 with its head ending at 251: the room under the head (until 17 Dec 2026, half the panel).
+  assert.equal(m.trayCap(888, 55, 251), 888 - 251 - m.TRAY_AIR);
   // A short one, the head ending at 251 and the foot at 377: the room under the head, less its air.
   assert.equal(m.trayCap(377, 55, 251), 377 - 251 - m.TRAY_AIR);
   // A head scrolled away (above the panel's top) gives the panel's own top.
-  assert.equal(m.trayCap(640, 48, -20), Math.floor((640 - 48) / 2));
+  assert.equal(m.trayCap(640, 48, -20), 640 - 48 - m.TRAY_AIR);
   // Never less than the bar itself, so its chevron is always there to shut it.
   assert.equal(m.trayCap(300, 55, 290), m.TRAY_BAR);
   assert.equal(m.trayCap(NaN, 0, 0), null);
@@ -1219,7 +1242,7 @@ test('an open tray is at most half the panel and never above the list\'s head (l
   assert.equal(m.trayCap(888, 55, 251, 1), room, 'all of it: up to just under the head');
   assert.equal(m.trayCap(888, 55, 251, 0.5), Math.round(room / 2));
   assert.equal(m.trayCap(888, 55, 251, 0.01), m.TRAY_OPEN_MIN, 'never so short that it would have shut');
-  assert.equal(m.trayCap(888, 55, 251, null), 416, 'nothing kept: about half the panel, as before');
+  assert.equal(m.trayCap(888, 55, 251, null), room, 'nothing kept: the room, and the sheet as tall as what it holds within it');
   assert.equal(m.trayCap(377, 55, 251, 0.9), Math.round((377 - 251 - m.TRAY_AIR) * 0.9), 'a share of a short room is short');
   const src = read('frontend/src/features/dev-board/list/list-tray.tsx');
   assert.match(src, /useIsomorphicLayoutEffect\(\(\) => \{\s*const tray = trayRef\.current;\s*if \(!open \|\| !tray\) return undefined;/, 'measured while open, before it is painted');
@@ -1274,14 +1297,20 @@ test('the open tray\'s bar drags it taller or shorter, between the bar and the r
   assert.match(src, /A DRAG UP FROM THE SHUT BAR OPENS IT \(12 Dec 2026/);
   assert.match(src, /opens: !handle,/, 'shut or half open, a drag may open it');
   assert.match(src, /if \(drag\.opens && dy >= 0\) \{ drag\.idle = true; return; \}/, 'down the shut bar: nothing');
-  assert.match(src, /if \(drag\.opens\) \{[\s\S]*?flushSync\(\(\) => \{\s*onToggle\(true\);\s*setDrawn\('open'\);\s*\}\);/, 'opened and drawn open in one synchronous render');
+  assert.match(src, /if \(drag\.opens\) \{[\s\S]*?flushSync\(\(\) => \{\s*onToggle\(true\);\s*setDrawn\('open'\);\s*if \(unfold\) \{ onFull\?\.\(true\); setDrawnFull\(true\); \}\s*\}\);/, 'opened and drawn open in one synchronous render, Done unfolded with it (TWO STOPS)');
   assert.match(src, /if \(drag\.idle\) \{ swallowUntil\.current = Date\.now\(\) \+ CLICK_AFTER_DRAG_MS; return; \}/, 'and not the press it began as');
-  assert.match(src, /if \(barDrag\.current\?\.height != null\) \{\s*if \(state === 'open' && drawn !== 'open'\) setDrawn\('open'\);\s*return;\s*\}/, 'a drag has the sheet: the tray\'s own motion stands aside');
+  assert.match(src, /if \(barDrag\.current\?\.height != null\) \{\s*if \(state === 'open' && drawn !== 'open'\) setDrawn\('open'\);\s*if \(fullAsked && !drawnFull\) setDrawnFull\(true\);\s*return;\s*\}/, 'a drag has the sheet: the tray\'s own motion stands aside');
+  // TWO STOPS: a drag draws everything, and let go near the first stop it lands there, Done folded; a key does the same.
+  assert.equal(m.TRAY_STOP_SLACK, 40);
+  assert.match(src, /const unfold = !!onFull && !fullAsked;/, 'Done unfolds as a drag starts');
+  assert.match(src, /if \(onFull && drag\.stop != null && \(cancelled \? drag\.unfolded : Math\.abs\(drag\.height - drag\.stop\) < TRAY_STOP_SLACK\)\) \{[\s\S]*?onFull\(false\);\s*return;\s*\}/);
+  assert.match(src, /if \(up && !fullAsked && from >= stop - 1\) \{ onFull\(true\); return; \}/, 'Arrow Up at the first stop unfolds Done');
+  assert.match(src, /\(was\.state === 'open' && state !== 'open'\) \|\| \(was\.full && !fullAsked\)\)\) \{\s*forgetTrayShare\(\);/, 'a height dragged to holds until Done folds or the tray shuts');
   assert.match(src, /if \(cancelled \? drag\.opens : dragRelease\(drag\.height\) === 'shut'\) \{/, 'a drag that opened it and is taken away puts it back shut');
   const css = read('public/css/app.css');
   const block = css.slice(css.indexOf('/* ── THE TRAY (11 Dec 2026)'), css.indexOf('/* ── THE CHAT\'S SIDE: SMALL CARDS ON WHITE'));
   assert.match(block, /\.ai-tray-toggle \{ -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; \}/, 'a finger on the bar pans nothing, open or shut');
-  assert.match(block, /\.ai-tray\[data-ai-tray="open"\] \.ai-tray-toggle::before \{\s*content: ''; position: absolute; top: 5px; inset-inline: 0; width: 36px; height: 4px; margin-inline: auto;/, 'a grip on its top edge, open only');
+  assert.match(block, /\.ai-tray\[data-ai-tray="open"\]\[data-ai-tray-to="open"\] \.ai-tray-toggle::before \{\s*content: ''; position: absolute; top: 5px; inset-inline: 0; width: 36px; height: 4px; margin-inline: auto;/, 'a grip on its top edge, open only');
   assert.equal((block.match(/\.ai-tray-toggle::before/g) || []).length, 1, 'not drawn shut: the open bar\'s is the only one');
   assert.match(block, /\.ai-tray\[data-ai-tray-drag\] \.ai-tray-toggle:active \{ transform: none; \}/, 'a dragged bar does not shrink as if pressed');
 });
@@ -1301,6 +1330,8 @@ test('the open tray\'s height is kept in this browser as a share of its room (op
   const src = read('frontend/src/features/dev-board/list/open-cards.ts');
   assert.match(src, /const TRAY_KEY = 'workshopTrayShare';/);
   assert.match(src, /HOW TALL THE OPEN TRAY IS, KEPT \(12 Dec 2026/);
+  // 17 Dec 2026 (THE TRAY FITS WHAT IT HOLDS): forgotten when Done folds or the tray shuts.
+  assert.match(src, /export function forgetTrayShare\(\): void \{\s*if \(trayShare === null\) return;\s*trayShare = null;\s*try \{ window\.localStorage\.removeItem\(TRAY_KEY\); \}/);
 });
 
 test('?scrolldiag=1 is a developer\'s readout, off unless asked, and never in a first render (scroll-diag.tsx)', () => {

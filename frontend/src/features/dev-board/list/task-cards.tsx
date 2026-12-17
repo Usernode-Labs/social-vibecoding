@@ -48,6 +48,16 @@
  * at their usual number if that comes first: no settled row is above the
  * fold, and while all the fold hides is settled it says "Show 4 older".
  *
+ * TWO STOPS (17 Dec 2026, ./list-tray.tsx): the bar opens In progress
+ * alone, with Done folded under it as one summary row (./list-card.tsx, the
+ * summary look), which unfolds Done's rows in the tray; shutting the tray
+ * folds Done too. Folding Done never shuts the tray: where only Done was
+ * open (an address or a door opened it), In progress is opened with it.
+ * Where the row under the half-open bar is Done's, the bar opens Done with
+ * In progress, so the thread open beside the list is still in sight.
+ * While a search or a filter finds something in Done, Done is held
+ * unfolded, as the list's sections with a match are.
+ *
  * PRIVATE REQUESTS (11 Dec 2026, ./private-card.tsx): on a project's
  * Workshop, for platform admins only, a section after Waiting on someone,
  * in the list and not the tray (`after`).
@@ -191,16 +201,27 @@ export function TaskCards({
   const onlyInTray = narrowed && !needs.held.length && !others.held.length && !afterSome && (progress.held.length > 0 || done.some);
   const [matchOpen, setMatchOpen] = useState(false);
   useEffect(() => { setMatchOpen(onlyInTray); }, [onlyInTray]);
-  const trayOpen = asked || matchOpen;
-  const setTray = (next: boolean) => {
-    setMatchOpen(false);
-    if (!!opened.progress !== next) onToggle('progress', next);
+  // Done unfolded in the tray: the person's own, or held while a search finds something there.
+  const doneHeld = narrowed && done.some;
+  const full = done.open || doneHeld;
+  // Folding Done leaves the tray open at In progress, even where only Done had opened it.
+  const foldDone = (next: boolean) => {
+    if (!next && !opened.progress) onToggle('progress', true);
     if (done.open !== next) done.onToggle(next);
   };
   // Nothing else opens it. The row open beside the list, when it is one of
   // the tray's, half opens it: that row alone under the shut bar, never kept.
   const peekLine = progress.held.find((line) => line.lit) || done.lit || null;
   const tray = trayState({ chosen: asked, matched: matchOpen, peek: !!peekLine });
+  // TWO STOPS: the bar opens In progress alone, and Done with it when the row
+  // under the half-open bar is Done's, so that row is still in sight; shutting
+  // folds Done as well.
+  const setTray = (next: boolean) => {
+    setMatchOpen(false);
+    if (!!opened.progress !== next) onToggle('progress', next);
+    if (next && !done.open && !!peekLine && peekLine === done.lit) done.onToggle(true);
+    if (!next && done.open) done.onToggle(false);
+  };
 
   if (noMatches) {
     return (
@@ -215,7 +236,8 @@ export function TaskCards({
   const sentence = (key: OpenKey, lines: readonly Line[]) => joinFacts(factsOf(key, lines.map((line) => line.task!)).map(say), tp);
   const first = (n: number) => (narrowed ? Infinity : n);
 
-  const card = (key: OpenKey, lines: Line[], body: ReactNode, inTray = false) => {
+  // `inTray`: the tray as it is drawn (./list-tray.tsx): its sections stay open while its sheet goes down.
+  const card = (key: OpenKey, lines: Line[], body: ReactNode, inTray: { open: boolean } | null = null) => {
     const settled = ready[key];
     const fresh = newCount(lines);
     // Each section says when the last visit was in its tag, and no line is drawn for it.
@@ -232,11 +254,11 @@ export function TaskCards({
         line={settled ? (lines.length ? sentence(key, lines) : key === 'others' ? '' : none(key)) : reading(key)}
         badge={settled && fresh ? { text: freshWords, state: 'needs' } : null}
         owe={key === 'needs'}
-        // In the tray a section is open while the tray is: its head is a
-        // heading there, not a second fold.
-        open={inTray ? trayOpen : opened[key]}
+        // In the tray a section is open while the tray is drawn open: its
+        // head is a heading there, not a second fold (Done's is its summary row).
+        open={inTray ? inTray.open : opened[key]}
         some={lines.length > 0 || !!extra[key] || !!more[key]}
-        held={inTray ? trayOpen : narrowed}
+        held={inTray ? inTray.open : narrowed}
         onToggle={(next) => onToggle(key, next)}
       >
         {body}
@@ -272,6 +294,8 @@ export function TaskCards({
       {found}
       <ListTray
         state={tray}
+        full={full}
+        onFull={doneHeld ? undefined : foldDone}
         onToggle={setTray}
         peek={peekLine ? <BandRows lines={[peekLine]} first={Infinity} lift={false} /> : null}
         progress={{
@@ -282,29 +306,36 @@ export function TaskCards({
         }}
         done={{ name: names.done, count: done.count, extra: done.badge ? done.badge.text : null }}
       >
-        {card('progress', progress.held, progress.held.length || more.progress
-          ? (
-            <div ref={progress.ref as Ref<HTMLDivElement>} {...progress.handlers}>
-              <BandRows lines={progress.held} first={first(BAND_FIRST.busy)} lift="moved" more={more.progress || null} />
-            </div>
-          )
-          : null, true)}
-        <ListCard
-          id="done"
-          cardRef={done.cardRef}
-          sheet={sheets.done}
-          list={lists.done}
-          name={names.done}
-          count={done.count}
-          line={done.line}
-          badge={done.badge}
-          open={trayOpen}
-          some={done.some}
-          held={trayOpen}
-          onToggle={done.onToggle}
-        >
-          {done.children}
-        </ListCard>
+        {(drawn) => (
+          <>
+            {card('progress', progress.held, progress.held.length || more.progress
+              ? (
+                <div ref={progress.ref as Ref<HTMLDivElement>} {...progress.handlers}>
+                  <BandRows lines={progress.held} first={first(BAND_FIRST.busy)} lift="moved" more={more.progress || null} />
+                </div>
+              )
+              : null, drawn)}
+            {/* Done, one summary row under In progress, that unfolds its rows in the tray (TWO STOPS). */}
+            <ListCard
+              id="done"
+              summary
+              cardRef={done.cardRef}
+              sheet={sheets.done}
+              list={lists.done}
+              name={names.done}
+              count={done.count}
+              line={done.line}
+              badge={done.badge}
+              open={drawn.open && drawn.full}
+              toward={full}
+              some={done.some}
+              held={drawn.open && doneHeld}
+              onToggle={foldDone}
+            >
+              {done.children}
+            </ListCard>
+          </>
+        )}
       </ListTray>
     </>
   );
