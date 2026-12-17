@@ -131,6 +131,62 @@ test('Browse templates: five kinds of group, the first one\'s photograph and row
   assert.match(read(PAGE), /\? ALL_TEMPLATES\.filter\(\(x\) => `\$\{name\(x\.key\)\} \$\{body\(x\.key\)\}`\.toLowerCase\(\)\.includes\(words\)\)\s+: TEMPLATES\[kind\];/);
 });
 
+test('the hero label keeps its words only, without the row of faces', () => {
+  const html = render();
+  const label = html.slice(html.indexOf('<span class="gc-hero-label">'), html.indexOf('</span>', html.indexOf('<span class="gc-hero-label">')));
+  assert.match(label, /<span class="gc-hero-label">Private communities$/);
+  assert.doesNotMatch(label, /gc-faces|cp-face/);
+  const heroWords = html.slice(html.indexOf('class="gc-hero-words"'), html.indexOf('class="gc-deck"'));
+  assert.doesNotMatch(heroWords, /gc-faces|cp-face/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+});
+
+test('each On Homeroom tag on a template links to its real public app once the directory has it', () => {
+  const html = render({ apps: [app('homeroom-tier-list')] });
+  const tier = html.slice(html.indexOf('data-guest-groups-template="tier"'), html.indexOf('data-guest-groups-template="findTime"'));
+  assert.match(tier, /<a href="\/app\/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom" data-guest-groups-tag-app="homeroom-tier-list">On Homeroom<\/a>/);
+  // A plain template's tag stays plain words.
+  const trip = html.slice(html.indexOf('data-guest-groups-template="trip"'), html.indexOf('data-guest-groups-template="tier"'));
+  assert.match(trip, /<span class="gc-tag gc-tag-template">Template<\/span>/);
+});
+
+test('without the public app in the directory, every tag stays plain text', () => {
+  for (const apps of [null, [app('something-else')]]) {
+    const html = render({ apps });
+    assert.doesNotMatch(html, /data-guest-groups-tag-app/);
+    assert.doesNotMatch(html, /<a [^>]*class="gc-tag/);
+  }
+  assert.match(render({ apps: null }), /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  assert.match(render({ apps: [app('something-else')] }), /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+});
+
+test('every linked template is an On Homeroom template, one public app chosen per kind', () => {
+  const src = read(PAGE);
+  const map = src.match(/const LIVE_APP: Record<string, string> = \{([\s\S]*?)\};/);
+  assert.ok(map, 'LIVE_APP is declared');
+  const keys = [...map[1].matchAll(/^\s*([a-zA-Z]+):\s*'([a-z0-9-]+)',/gm)];
+  assert.ok(keys.length >= 16);
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  const tagged = Object.values(TEMPLATES).flat().filter((t) => t.tag === 'onHomeroom').map((t) => t.key);
+  assert.deepEqual(keys.map((m) => m[1]).sort(), tagged.sort());
+  for (const [, , slug] of keys) assert.match(slug, /^[a-z0-9-]+$/);
+});
+
+test('the guest layout keeps the menu to the footer, and /communities ends on the brand grass that respects reduced motion', () => {
+  const css = read('public/css/app.css');
+  // The sticky menu's containing block spans the whole page, footer included.
+  assert.match(css, /@media \(min-width: 860px\) \{[\s\S]*?\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto; \}\s*\.gh-lay \{ display: contents; \}\s*\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}\s*\.gh-lay > \.gh-main \{ grid-column: 2; grid-row: 1; \}\s*\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; min-width: 0; \}/);
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill \{ height: auto; aspect-ratio: 1000 \/ 515; margin-top: 0; \}/);
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill::before \{[^}]*background: var\(--ed-grass\) center bottom \/ 100% auto no-repeat;/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s+@supports \(animation-timeline: view\(\)\) \{\s+html:root #guest-groups-footer \.home-h-hill::before \{\s+animation: gc-grass-rise linear both; animation-timeline: view\(\); animation-range: entry 0% entry 100%;/);
+  // The linked sticker: no underline until hover, and a focus ring.
+  assert.match(css, /a\.gc-tag \{ text-decoration: none; \}/);
+  assert.match(css, /a\.gc-tag:hover \{ text-decoration: underline; \}/);
+  assert.match(css, /a\.gc-tag:focus-visible \{ outline: 2px solid currentColor; outline-offset: 2px; \}/);
+});
+
 test('the pictures of made-up apps: one for each kind, hidden from assistive tech, every word from the catalog', () => {
   const src = read(PICTURES);
   const kinds = src.match(/export type PictureKind =([\s\S]*?);/)[1].match(/'([a-z]+)'/g).map((k) => k.slice(1, -1));
