@@ -610,6 +610,55 @@ test('the head eases between its sizes and is measured only once it has settled 
   }
 });
 
+test('a looping animation in the head does not hold its measured height (#7870)', async () => {
+  const { fitThreadHead } = loadTsx('frontend/src/features/dev-board/topic/thread-head-fit.ts');
+  const props = new Map();
+  const scroller = { scrollTop: 0, addEventListener() {}, removeEventListener() {} };
+  const page = {
+    style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) },
+    toggleAttribute() {},
+    removeAttribute() {},
+    querySelector: () => scroller,
+  };
+  let height = 144;
+  const spinner = {
+    effect: { getComputedTiming: () => ({ endTime: Infinity, iterations: Infinity }) },
+    finished: new Promise(() => {}),
+  };
+  let animations = [spinner];
+  const head = {
+    closest: () => page,
+    getBoundingClientRect: () => ({ height }),
+    querySelector: () => null,
+    getAnimations: () => animations,
+  };
+  const prevRO = globalThis.ResizeObserver;
+  let observed = null;
+  globalThis.ResizeObserver = class { constructor(fn) { observed = fn; } observe() {} disconnect() {} };
+  try {
+    const undo = fitThreadHead(head);
+    assert.equal(props.get('--thread-head-h'), '144px', 'measured under a spinner that never stops');
+    // A finite animation still holds the measurement until it settles.
+    let done;
+    const finite = {
+      effect: { getComputedTiming: () => ({ endTime: 180, iterations: 1 }) },
+      finished: new Promise((r) => { done = r; }),
+    };
+    animations = [spinner, finite];
+    height = 120;
+    observed();
+    assert.equal(props.get('--thread-head-h'), '144px', 'not while a finite animation runs');
+    animations = [spinner];
+    height = 116;
+    done();
+    observed();
+    assert.equal(props.get('--thread-head-h'), '116px', 'measured once the finite one has settled');
+    undo();
+  } finally {
+    if (prevRO === undefined) delete globalThis.ResizeObserver; else globalThis.ResizeObserver = prevRO;
+  }
+});
+
 test('a private thread with the bot is drawn on the public thread\'s page, from the same rules (20 Nov 2026)', () => {
   const messages = read('frontend/src/features/messages/index.tsx');
   // The page and the head are the public thread's own components.
