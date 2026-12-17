@@ -90,6 +90,8 @@ export function newestPlan(specs: RequestSpecCard[]): RequestSpecCard | null {
  * the table (lib/work-stages.ts), so a new stage is drawn on purpose. Whether
  * the step spins, how it is tinted and whether its note asks somebody are
  * the stage's look (STAGE_LOOK), which the foot (./card-model.ts) reads too.
+ * Approved and waiting to go live spins like any step at work: it is pending,
+ * so it wears the working spinner (ArrowPathIcon), never an upload arrow.
  */
 export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
   reading: 'working',
@@ -98,7 +100,7 @@ export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
   building: 'working',
   checking: 'working',
   up_for_vote: 'vote',
-  going_live: 'goingLive',
+  going_live: 'working',
   live: 'live',
   stopped: 'stopped',
   closed: 'closed',
@@ -109,6 +111,8 @@ export const STAGE_ICON: Readonly<Record<Stage, RailIcon>> = {
  * tint and spin. 11 Dec 2026: a change whose tests fail (or whose preview
  * never started: the row says both alike) is not running them, so its step
  * wears the failed mark, red, and does not spin, whatever its stage word.
+ * Approved and waiting to go live is still pending, so it wears the working
+ * spinner (busy), while its title and note stay the row's.
  */
 function storedLook(standing: WorkState): Pick<RailStep, 'icon' | 'tone' | 'busy'> {
   const stage = standing.stage;
@@ -298,7 +302,7 @@ export function requestRail(input: RequestRailInput): RailStep[] {
       const yes = Number(lead.votes?.yes) || 0;
       steps.push(step({
         key: `voted:${item.id}`,
-        icon: 'vote',
+        icon: 'approved',
         title: { id: 'project:topic.rail.voted' },
         desc: yes > 0 ? { id: 'project:topic.rail.yesVotes', values: { count: yes } } : null,
         open: { kind: 'votes', changeId: item.id },
@@ -445,7 +449,7 @@ export function changeRail(input: ChangeRailInput): RailStep[] {
     const yes = Number(status.yes) || 0;
     steps.push(step({
       key: 'voted',
-      icon: 'vote',
+      icon: 'approved',
       title: { id: 'project:topic.rail.voted' },
       desc: yes > 0 ? { id: 'project:topic.rail.yesVotes', values: { count: yes } } : null,
       open: ballot,
