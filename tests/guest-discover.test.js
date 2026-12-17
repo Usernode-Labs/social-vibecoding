@@ -1121,7 +1121,16 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal([...deck.matchAll(/class="gh-wheel-card"/g)].length, 5);
   assert.equal([...deck.matchAll(/class="gh-wheel-plain"/g)].length, 4);
   assert.match(read(HOME), /const still = reducedMotion\(\);/, 'a still wheel under reduced motion');
-  assert.match(read('public/css/app.css'), /@media \(min-width: 860px\) \{\s+\.gh-deck \{ display: block;/, 'from 860px; under the words where the hero wraps');
+  assert.match(read('public/css/app.css'), /@media \(min-width: 860px\) \{\s+\.gh-deck \{ display: block;/, 'from 860px, beside the words or along the foot of the sky');
+  // A laptop with the menu up (17 Dec 2026): by the sky's own width, the
+  // words and the wheel stay side by side from 720px, and under that the
+  // words are centred over the wheel, which runs along the sky's foot. Never
+  // the wheel wrapped under words that keep to the left of a half-empty sky.
+  const heroCss = read('public/css/app.css');
+  assert.match(heroCss, /\.gh-hero \{[^}]*container: gh-hero \/ inline-size;/, 'the hero is measured by its own width');
+  assert.match(heroCss, /@container gh-hero \(min-width: 720px\) and \(max-width: 899\.98px\) \{\s+\.gh-hero:has\(> \.gh-deck\) \.gh-hero-words \{ flex: 0 0 384px; padding-inline: 28px; \}/, 'side by side down to 720px');
+  assert.match(heroCss, /@container gh-hero \(max-width: 719\.98px\) \{[^@]*\.gh-hero:has\(> \.gh-deck\) \.gh-hero-words \{ flex: 1 1 100%; align-items: center; text-align: center;/, 'centred under that');
+  assert.match(heroCss, /@container gh-hero \(max-width: 719\.98px\) \{[^@]*\.gh-hero:has\(> \.gh-deck\) \.gh-deck \{ flex: 1 1 100%; min-height: 0; height: 220px; \}/, 'the wheel along the foot of the sky');
   for (const file of ['sky.webp']) {
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'public/brand/bg', file)), `${file} ships with the shell`);
   }

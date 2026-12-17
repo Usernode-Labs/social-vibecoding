@@ -37425,10 +37425,11 @@ html:root #auth-landing-screen .gh-menu .home-h-active-name { font-size: 0.90625
 
 /* THE HERO: the month's pill, the headline and its sentence, two ways on,
    the sparkle in the sky, and from 860px the wheel of apps beside the words.
-   It wraps as H's does: where the column is narrower than the words and the
-   wheel side by side (a laptop, with the menu up), the wheel is under them. */
+   A laptop with the menu up leaves it a narrower sky; THE HERO ON A LAPTOP,
+   under the wheel's own rules, says how it keeps the two in one picture. */
 .gh-hero {
   position: relative; display: flex; flex-wrap: wrap; min-height: 312px; border-radius: 20px; overflow: hidden; isolation: isolate;
+  container: gh-hero / inline-size;
   background: var(--gh-hero-sky); box-shadow: var(--gh-hero-edge); color: var(--gh-hero-ink);
 }
 .gh-sparkle {
@@ -37498,6 +37499,33 @@ html:root #auth-landing-screen .gh-menu .home-h-active-name { font-size: 0.90625
 .gh-deck { display: none; }
 @media (min-width: 860px) {
   .gh-deck { display: block; position: relative; flex: 1.25 1 460px; min-width: 0; min-height: 312px; overflow: hidden; }
+}
+/* THE HERO ON A LAPTOP (17 Dec 2026). From 860px the menu takes 264px, so
+   up to a window of about 1,240px the sky is 544 to 900px wide. The words
+   (380px) and the wheel (460px) asked for more than that, so under 840px the
+   wheel wrapped under the words and the sky stood half empty, 650px tall;
+   just over it, the words' column was too narrow for its own two buttons.
+   Measured, the words need about 372px (their widest line is the two
+   buttons, 316px) and the wheel still reads at 340px, its cards at their
+   118px floor. So, by the sky's own width, while there is a wheel:
+     * 720 to 900px: side by side still, the words at their measured width
+       with a little less room at the sides, the wheel taking the rest;
+     * under 720px: the words centred, the headline on one line, over the
+       wheel, which runs along the foot of the sky (cut off by its edge). */
+@media (min-width: 860px) {
+  @container gh-hero (min-width: 720px) and (max-width: 899.98px) {
+    .gh-hero:has(> .gh-deck) .gh-hero-words { flex: 0 0 384px; padding-inline: 28px; }
+    .gh-hero:has(> .gh-deck) .gh-deck { flex: 1 1 0; }
+  }
+  @container gh-hero (max-width: 719.98px) {
+    .gh-hero:has(> .gh-deck) .gh-sparkle { inset-inline-start: auto; inset-inline-end: 9%; }
+    .gh-hero:has(> .gh-deck) .gh-hero-words { flex: 1 1 100%; align-items: center; text-align: center; padding-bottom: 4px; }
+    .gh-hero:has(> .gh-deck) .gh-hero-title { max-width: none; font-size: clamp(2rem, 6cqi, 2.75rem); }
+    .gh-hero:has(> .gh-deck) .gh-hero-actions { justify-content: center; }
+    .gh-hero:has(> .gh-deck) .gh-hero-pair { align-items: center; }
+    .gh-hero:has(> .gh-deck) .gh-hero-small { padding-inline-start: 0; }
+    .gh-hero:has(> .gh-deck) .gh-deck { flex: 1 1 100%; min-height: 0; height: 220px; }
+  }
 }
 /* direction: physical — the wheel is a PICTURE (direction: ltr): the component
    places each card by its own x, so its rules name the picture's left. */
