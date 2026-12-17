@@ -107,8 +107,10 @@ function pageSearch(): string {
  * Where Apple's or Google's trip comes back to: the same page, so a sign-in
  * there lands on it too. A fragment comes back on `/`, an app path as
  * itself, each with what returnQuery keeps of its query: the page's for a
- * fragment (`search`), as a sign-in by code keeps it (App._rootUrl), and
- * the one it was remembered with for an app path. The server takes only
+ * fragment (`search`), and the one it was remembered with for an app path.
+ * A sign-in by code never leaves the page and restores the address through
+ * App._rootUrl, which keeps a fragment link's query except `path`: the
+ * suggest link's page is for that link's own handler to keep (#7881). The server takes only
  * those shapes and answers anything else with Home
  * (services/sign-in-providers.js safeReturnTo).
  */
