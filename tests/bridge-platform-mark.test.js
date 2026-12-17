@@ -351,6 +351,17 @@ test('the suggest row carries the page’s path and nothing else, read when the 
   r.fab.click();
   assert.equal(suggest.href, `${platform}/?do=suggest&path=%2Fa%2Fb#app/bread-bot-3e3f5c`, 'the page the person is on now');
 
+  // A path cannot leave its parameter: no second action, no early fragment.
+  r.fab.click();
+  r.location.pathname = '/a&do=x%23b%3Fc';
+  r.fab.click();
+  const odd = new URL(suggest.href);
+  assert.deepEqual([...odd.searchParams.entries()], [['do', 'suggest'], ['path', '/a&do=x%23b%3Fc']]);
+  assert.equal(odd.hash, '#app/bread-bot-3e3f5c');
+
+  suggest.click();
+  assert.equal(r.panel.hidden, true, 'following it leaves the panel closed behind it');
+
   for (const pathname of ['//evil.example/x', '/a"b', '/a<b>', '/a b', `/${'x'.repeat(512)}`, '/']) {
     const bad = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname });
     bad.fab.click();
@@ -360,7 +371,7 @@ test('the suggest row carries the page’s path and nothing else, read when the 
   // The legacy flat copy and a custom domain draw the same row.
   const flat = await render(platformLinkBlock(unversioned), { ...SHARED_APP, pathname: '/quiz/3' });
   flat.fab.click();
-  assert.equal(flat.rows[2].href, suggest.href.replace('%2Fa%2Fb', '%2Fquiz%2F3'));
+  assert.equal(flat.rows[2].href, `${platform}/?do=suggest&path=%2Fquiz%2F3#app/bread-bot-3e3f5c`);
   const custom = await render(platformLinkBlock(versioned), {
     host: 'app.example.com', pathname: '/quiz/3', appHost: { slug: 'bread-bot-3e3f5c', show_companion: true, show_footer: true },
   });
