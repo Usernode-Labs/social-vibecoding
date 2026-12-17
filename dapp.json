@@ -4685,11 +4685,12 @@
     {
       "name": "Experimental offers the interface mode switch, and New Workshop's, off by default (30 Nov 2026)",
       "path": "/?demo=1#settings/experimental",
-      "expectSelector": "#settings-experimental-section:not(:has([data-new-workshop])) [data-interface-mode] input[type=\"checkbox\"]",
-      "expectText": "Advanced mode",
+      "expectSelector": "#settings-experimental-section:not(:has([data-new-workshop])):has([data-interface-mode] input[type=\"checkbox\"]):has([data-bot-style=\"simple\"] input[type=\"checkbox\"]:checked)",
+      "expectText": "It follows your account on every device.",
       "id": "settings-interface-mode",
       "visual": true,
       "impact": [
+        "frontend/src/features/settings/bot-style-control.tsx",
         "frontend/src/features/settings/interface-mode*",
         "frontend/src/features/settings/sections/experimental.tsx",
         "frontend/locales/en/settings.json",
