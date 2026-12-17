@@ -171,7 +171,9 @@ carry most of them.
   `#landing-header`, with the search that filters Open apps, and from 960px
   a field, under it a magnifier that opens one; How it works, Sign in and
   Sign up), from 860px a see-through menu held in place under the bar
-  (Browse: four kinds and More; Most active this week: three; How it works
+  (Browse: four kinds and More, which starts open where the menu has room
+  for every kind until the visitor presses More or Less; Most active this
+  week: three; How it works
   and Private communities; and at its foot the sign-in corner, the month's
   figures over Sign in and Sign up, which give way on a shorter window as
   `app.css` says), the hero "Apps the internet builds together" on the soft sky
