@@ -150,6 +150,78 @@ test('the pictures of made-up apps: one for each kind, hidden from assistive tec
   for (const k of ['timer', 'map', 'garden', 'board']) assert.match(css, new RegExp(`\\.cp-k-${k} \\{`), `.cp-k-${k}`);
 });
 
+test('the hero label keeps only its words, with no faces and even side padding', () => {
+  const html = render();
+  const label = html.match(/<span class="gc-hero-label">([^<]*)<\/span>/);
+  assert.ok(label, 'the label renders');
+  assert.equal(label[1], message('auth:guest.groups.label'));
+  assert.doesNotMatch(label[0], /cp-face|gc-faces/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+});
+
+test('On Homeroom tags link to a matching public app; unmatched, template and remix tags stay plain', () => {
+  const { TEMPLATES, templateApp } = loadTsx(PAGE, STUBS);
+  const items = Object.values(TEMPLATES).flat();
+  const matching = [
+    app('tier-maker', { name: 'Tier List Maker', description: 'Rank anything' }),
+    app('find-time', { name: 'Find a Time', description: 'A scheduling poll' }),
+    app('split-bill', { name: 'Split the Bill', description: 'Who owes what' }),
+    app('potluck', { name: 'Potluck Planner', description: 'Sign up for a dish' }),
+  ];
+  const html = render({ apps: matching });
+  const card = (key) => {
+    const at = html.indexOf(`data-guest-groups-template="${key}"`);
+    assert.ok(at >= 0, key);
+    return html.slice(at, html.indexOf('</li>', at));
+  };
+  assert.match(card('tier'), /<a href="\/app\/tier-maker" class="gc-tag gc-tag-onHomeroom" data-guest-groups-template-app="tier-maker">On Homeroom<\/a>/);
+  assert.match(card('findTime'), /<a href="\/app\/find-time" class="gc-tag gc-tag-onHomeroom" data-guest-groups-template-app="find-time">On Homeroom<\/a>/);
+  assert.match(card('splitBill'), /<a href="\/app\/split-bill" class="gc-tag gc-tag-onHomeroom" data-guest-groups-template-app="split-bill">On Homeroom<\/a>/);
+  assert.match(card('potluck'), /<a href="\/app\/potluck" class="gc-tag gc-tag-onHomeroom" data-guest-groups-template-app="potluck">On Homeroom<\/a>/);
+  // Template stays text in a populated directory, and every tag is text with no match or no directory.
+  assert.match(card('trip'), /<span class="gc-tag gc-tag-template">Template<\/span>/);
+  for (const apps of [null, [], [app('unrelated', { name: 'Unrelated', description: 'Nothing matches' })]]) {
+    const plain = render({ apps });
+    assert.doesNotMatch(plain, /data-guest-groups-template-app=/);
+    assert.match(plain, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  }
+  // A template or remix tag never links, even when every match word appears in the directory.
+  const allWords = [...new Set(items.flatMap((x) => x.match || []))].join(' ');
+  const everything = app('everything', { name: allWords, description: allWords });
+  for (const item of items) {
+    if (item.tag === 'onHomeroom') {
+      assert.ok(templateApp(item, [app('matching', { name: item.match.join(' ') })]), item.key);
+      assert.equal(templateApp(item, [everything]).slug, 'everything', item.key);
+    } else {
+      assert.equal(templateApp(item, [everything]), null, `${item.key} (${item.tag}) is never a link`);
+    }
+  }
+  // The first matching app in the directory order wins, and a word must be whole.
+  const tier = items.find((x) => x.key === 'tier');
+  assert.equal(templateApp(tier, [app('other', { name: 'Apartment' }), app('first', { name: 'Tier List' }), app('second', { name: 'Another tier list' })]).slug, 'first');
+  assert.equal(templateApp(tier, [app('only', { name: 'Apartment', description: 'ranking' })]), null);
+});
+
+test('the /communities footer hill is the brand grass with a sway and both reduced-motion twins', () => {
+  const css = read('public/css/app.css');
+  const hill = /html:root #auth-landing-screen\[data-guest-h\] \[data-guest-groups\] \.home-h-hill \{([^}]*)\}/.exec(css);
+  assert.ok(hill, 'the scoped hill rule is there');
+  assert.match(hill[1], /aspect-ratio: 1000 \/ 516;/);
+  assert.match(css, /html:root #auth-landing-screen\[data-guest-h\] \[data-guest-groups\] \.home-h-hill::before \{ content: none; \}/);
+  assert.match(css, /html:root #auth-landing-screen\[data-guest-h\] \[data-guest-groups\] \.home-h-hill > img \{ display: none; \}/);
+  const grass = /html:root #auth-landing-screen\[data-guest-h\] \[data-guest-groups\] \.home-h-hill::after \{([^}]*)\}/.exec(css);
+  assert.ok(grass, 'the grass picture is drawn');
+  assert.match(grass[1], /url\('\/brand\/editorial\/grass-cut\.webp'\) center bottom \/ cover no-repeat/);
+  const sway = /animation: (gc-grass-sway [^;]+);/.exec(grass[1]);
+  assert.ok(sway, 'the grass sways');
+  assert.ok(fs.existsSync(path.join(ROOT, 'public/brand/editorial/grass-cut.webp')));
+  const keyframes = new RegExp(`@keyframes gc-grass-sway \\{[^}]*\\{[^}]*\\}[^}]*\\{[^}]*\\}[^}]*\\}`).exec(css);
+  assert.ok(keyframes, 'its keyframes are declared');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s+html:root #auth-landing-screen\[data-guest-h\] \[data-guest-groups\] \.home-h-hill::after \{ animation: none; \}\s+\}\s+html:root:where\(\[data-motion="reduce"\]\) #auth-landing-screen\[data-guest-h\] \[data-guest-groups\] \.home-h-hill::after \{ animation: none; \}/);
+});
+
 test('Communities on Homeroom: the platform\'s first six featured communities, with their own picture, words and figures', () => {
   const { COMMUNITIES_MAX } = loadTsx(PAGE, STUBS);
   assert.equal(COMMUNITIES_MAX, 6);

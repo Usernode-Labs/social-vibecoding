@@ -37074,6 +37074,27 @@ html:root #home-screen #home-footer { order: 9; padding-inline: 0; margin-inline
 }
 .home-h-band { background: #8dbd77; color: #121a0e; padding: 22px 22px 26px; display: flex; flex-direction: column; gap: 18px; }
 html:root.dark .home-h-hill::before { background: radial-gradient(60% 40% at 50% 10%, #3f6b34 0%, #2f5627 60%, #24441e 100%); }
+/* THE GRASS ON /communities: the brand's drawn mound ends the page as it
+   does on onhomeroom.com, in place of the plain CSS hill and the separate
+   people drawing. The whole picture sways gently; reduced motion stills it. */
+html:root #auth-landing-screen[data-guest-h] [data-guest-groups] .home-h-hill {
+  position: relative; height: auto; aspect-ratio: 1000 / 516; overflow: hidden;
+}
+html:root #auth-landing-screen[data-guest-h] [data-guest-groups] .home-h-hill::before { content: none; }
+html:root #auth-landing-screen[data-guest-h] [data-guest-groups] .home-h-hill > img { display: none; }
+html:root #auth-landing-screen[data-guest-h] [data-guest-groups] .home-h-hill::after {
+  content: ''; position: absolute; inset: 0;
+  background: url('/brand/editorial/grass-cut.webp') center bottom / cover no-repeat;
+  transform-origin: 50% 100%; animation: gc-grass-sway 9s ease-in-out infinite alternate;
+}
+@keyframes gc-grass-sway {
+  from { transform: translate3d(-0.8%, 0, 0) rotate(-0.35deg) scale(1.03); }
+  to { transform: translate3d(0.8%, 0, 0) rotate(0.35deg) scale(1.03); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root #auth-landing-screen[data-guest-h] [data-guest-groups] .home-h-hill::after { animation: none; }
+}
+html:root:where([data-motion="reduce"]) #auth-landing-screen[data-guest-h] [data-guest-groups] .home-h-hill::after { animation: none; }
 html:root.dark .home-h-band { background: #2f5627; color: var(--dark-cream-ink); }
 .home-h-band-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
 .home-h-band a { color: inherit; text-decoration: none; }
@@ -37387,13 +37408,21 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { p
    what is above the corner gives way instead (the rules under the corner's),
    and scrolls by itself on a window shorter than that. */
 .gh-menu { display: none; }
+/* From 860px the whole page is the grid, so the sticky menu's containing
+   block runs through the footer and it stays beside the page all the way
+   down. Column 1 is the inline start: RTL puts the menu on the right. */
 @media (min-width: 860px) {
+  .gh-page { display: grid; grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: 1fr auto; }
+  .gh-lay { display: contents; }
   .gh-menu {
+    grid-column: 1; grid-row: 1 / span 2;
     display: flex; flex-direction: column; flex: 0 0 264px; box-sizing: border-box;
     position: sticky; top: 0; align-self: flex-start; height: var(--gh-menu-h, calc(100dvh - 48px));
     container: gh-menu / size;
     background: var(--gh-menu-bg); border-inline-end: 1px solid var(--gh-menu-line);
   }
+  .gh-main { grid-column: 2; grid-row: 1; }
+  .gh-page > .home-h-foot { grid-column: 2; grid-row: 2; }
 }
 .gh-menu-in {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
@@ -37645,7 +37674,7 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
 .gc-sec-head-col p { margin: 0; font-size: 1rem; color: var(--gc-soft); }
 .gc-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .gc-link-quiet { font-weight: 500; color: var(--gc-soft); }
-.gc-link:focus-visible, .gc-kind:focus-visible, .gc-round:focus-visible, .gc-join:focus-visible, .gc-tcard-use:focus-visible, .gc-rule-opt:focus-visible, .gc-need-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gc-link:focus-visible, .gc-kind:focus-visible, .gc-round:focus-visible, .gc-join:focus-visible, .gc-tag-onHomeroom:focus-visible, .gc-tcard-use:focus-visible, .gc-rule-opt:focus-visible, .gc-need-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Faces: the made-up people (public/brand/groups/avatar-*.webp). */
 .cp-face { display: inline-block; width: 26px; height: 26px; flex: none; border-radius: 50%; background: #e5e4d5 center / cover no-repeat; box-shadow: 0 0 0 2px #ffffff; }
@@ -37673,10 +37702,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px;
 }
 .gc-hero-label {
-  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px; border-radius: 999px;
   background: var(--gh-stat-bg); color: var(--gh-stat-ink); box-shadow: var(--gh-stat-edge); font-size: 0.875rem; font-weight: 600;
 }
-.gc-hero-label .cp-face { width: 24px; height: 24px; }
 .gc-hero-title { margin: 0; max-width: 11em; font-family: var(--gh-serif); font-weight: 440; letter-spacing: -0.025em; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.03; text-wrap: balance; }
 .gc-hero-sub { margin: 0; max-width: 460px; font-size: 1.0625rem; line-height: 1.45; }
 .gc-hero-sub strong { font-weight: 600; }
@@ -37760,6 +37788,8 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
 .gc-tcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 6px; }
 .gc-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 0.75rem; font-weight: 500; background: var(--gc-tag); color: var(--gc-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .gc-tag-onHomeroom { background: var(--gc-tag-live); color: var(--gc-tag-live-ink); }
+a.gc-tag-onHomeroom { text-decoration: none; cursor: pointer; }
+a.gc-tag-onHomeroom:hover { text-decoration: underline; }
 .gc-tag-remix { background: var(--gc-tag-remix); color: var(--gc-tag-remix-ink); }
 .gc-tcard-use { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 4px; border: 0; background: none; color: var(--gc-on); font: inherit; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .gc-tcard-use svg { width: 16px; height: 16px; }
