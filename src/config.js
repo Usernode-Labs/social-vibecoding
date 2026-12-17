@@ -685,6 +685,8 @@ function load() {
       activeDeadlineSeconds: parseInt(process.env.ACTIVE_DEADLINE_SECONDS || '1800', 10),
       ingressClassName: process.env.INGRESS_CLASS_NAME || 'cilium',
       clusterIssuer: process.env.CLUSTER_ISSUER || 'letsencrypt-public',
+      // Custom domains' certificates (services/kubernetes.js, "Custom domains").
+      customDomainIssuer: process.env.CUSTOM_DOMAIN_ISSUER || 'letsencrypt-custom-domains',
       appTlsSecretName: process.env.APP_TLS_SECRET_NAME || 'social-apps-wildcard-tls',
       appDomain: process.env.USERNODE_APPS_DOMAIN || process.env.USERNODE_DOMAIN || 'apps.example.invalid',
       // While apps move off it (services/apps-domain-move.js); '' otherwise.
