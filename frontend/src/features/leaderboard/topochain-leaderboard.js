@@ -216,16 +216,8 @@ const TopochainLeaderboard = {
 
   // ── Data loading ─────────────────────────────────────────────────────
 
-  async loadLeaderboard() {
-    // Every call starts a new walk over the whole board. Bumping the token
-    // first means an older walk still in flight can never append its rows to
-    // this one's list — an event switch or a chip flip drops it mid-way.
-    const seq = (TopochainLeaderboard._loadSeq += 1);
-    TopochainLeaderboard._loading = true;
-    TopochainLeaderboard._error = null;
-    TopochainLeaderboard._empty = null;
-    TopochainLeaderboard._renderBody();
-
+  // The query parameters shared by the normal and quiet walks.
+  _boardParams() {
     const params = new URLSearchParams();
     const eventId = TopochainLeaderboard._eventId();
     if (eventId != null) {
@@ -237,6 +229,87 @@ const TopochainLeaderboard = {
     if (TopochainLeaderboard._showNonPodium) {
       params.set('include_non_podium', '1');
     }
+    return params;
+  },
+
+  // The same row (a person) across a reload, matched by the identifiers the
+  // row carries rather than by object identity.
+  _sameRow(a, b) {
+    if (!a || !b) return false;
+    if (a.row_ref || b.row_ref) return a.row_ref === b.row_ref;
+    if (a.is_viewer && b.is_viewer) return true;
+    for (const key of ['bech32m', 'discord', 'wallet_address']) {
+      if (a[key] || b[key]) return a[key] === b[key];
+    }
+    return false;
+  },
+
+  // Quiet re-read for a live update: fetch every page into a local list and
+  // swap the rows in one step once all have arrived, so the list never
+  // empties, jumps to a loading state or loses an open row. Any failure
+  // keeps what is on screen and sets no error.
+  async _quietReload() {
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    const params = TopochainLeaderboard._boardParams();
+    const fetchPage = (page) => {
+      const p = new URLSearchParams(params);
+      p.set('page', String(page));
+      return TopochainLeaderboard.fetchJson(`/api/v4/leaderboard?${p.toString()}`);
+    };
+
+    const first = await fetchPage(1);
+    if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+    if (!(first.ok && first.data?.success) || !Array.isArray(first.data.data?.leaderboard)) return;
+
+    const payload = first.data.data;
+    const meta = first.data.meta || null;
+    const rows = payload.leaderboard.slice();
+    const totalPages = Math.min(
+      Math.max(Number(meta?.total_pages) || 1, 1),
+      TopochainLeaderboard._maxPages,
+    );
+    for (let page = 2; page <= totalPages; page += 1) {
+      const next = await fetchPage(page);
+      if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+      if (!(next.ok && next.data?.success && Array.isArray(next.data.data?.leaderboard))) return;
+      rows.push(...next.data.data.leaderboard);
+    }
+
+    TopochainLeaderboard._data = { ...payload, leaderboard: rows };
+    TopochainLeaderboard._meta = meta;
+    TopochainLeaderboard._renderBody();
+
+    const drill = TopochainLeaderboard._drillRow;
+    if (drill) {
+      const fresh = rows.find((r) => TopochainLeaderboard._sameRow(drill, r));
+      if (fresh) {
+        TopochainLeaderboard._drillRow = fresh;
+        TopochainLeaderboard._renderDrill();
+      }
+    }
+  },
+
+  async loadLeaderboard({ quiet = false } = {}) {
+    if (quiet) {
+      // A walk already running wins; with no rows on screen yet (or a
+      // previous error) take the normal path.
+      if (TopochainLeaderboard._loading) return;
+      if (!TopochainLeaderboard._open) return;
+      if (!TopochainLeaderboard._data || TopochainLeaderboard._error) {
+        return TopochainLeaderboard.loadLeaderboard();
+      }
+      return TopochainLeaderboard._quietReload();
+    }
+    // Every call starts a new walk over the whole board. Bumping the token
+    // first means an older walk still in flight can never append its rows to
+    // this one's list — an event switch or a chip flip drops it mid-way.
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    TopochainLeaderboard._loading = true;
+    TopochainLeaderboard._error = null;
+    TopochainLeaderboard._empty = null;
+    TopochainLeaderboard._renderBody();
+
+    const params = TopochainLeaderboard._boardParams();
 
     const fetchPage = (page) => {
       const p = new URLSearchParams(params);

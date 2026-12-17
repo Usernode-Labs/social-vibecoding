@@ -63,6 +63,10 @@
 // through `window` rather than importing it.
 const LEADERBOARD_SECTION_STORE_KEY = '__usernodeLeaderboardSection';
 
+// How often an open Leaderboard screen re-reads its numbers while the live
+// connection is down, so they still catch up.
+export const STANDINGS_RECHECK_MS = 20000;
+
 // #5249: whether kudos is parked. ./kudos.js publishes `window.Kudos` only
 // while it is not (./kudos-parked.ts), and this file takes no import (see
 // ./kudos-pane-store.js), so it reads the switch the way the classic scripts
@@ -90,6 +94,8 @@ const Leaderboard = {
   // through `?.set(...)`.
   _store: null,
   _open: false,
+  _recheckTimer: null,
+  _standingsBusy: false,
   // Top-level section of the Leaderboard screen. 'kudos' is everything
   // this module renders itself; 'topochain' and 'challenges' defer to the
   // TopochainLeaderboard / TopochainChallenges modules in the sibling
@@ -126,6 +132,13 @@ const Leaderboard = {
 
   async open() {
     Leaderboard._open = true;
+    if (Leaderboard._recheckTimer == null) {
+      Leaderboard._recheckTimer = setInterval(() => {
+        const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
+        const live = typeof window !== 'undefined' && window.App?.eventsWs?.readyState === 1;
+        if (visible && !live) Leaderboard.applyStandingsUpdate();
+      }, STANDINGS_RECHECK_MS);
+    }
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
@@ -142,6 +155,10 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    if (Leaderboard._recheckTimer != null) {
+      clearInterval(Leaderboard._recheckTimer);
+      Leaderboard._recheckTimer = null;
+    }
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +314,32 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // Re-read the open pane after the standings were rebuilt (a live
+  // `standings_update` event, or the fallback re-check while the live
+  // connection is down). Kudos updates live on its own and is skipped.
+  async applyStandingsUpdate() {
+    if (!Leaderboard._open || Leaderboard._standingsBusy) return;
+    const section = Leaderboard.section;
+    if (section === 'kudos') return;
+    Leaderboard._standingsBusy = true;
+    try {
+      if (section === 'topochain') {
+        if (window.TopochainLeaderboard?.loadLeaderboard) {
+          await TopochainLeaderboard.loadLeaderboard({ quiet: true });
+        }
+      } else if (section === 'challenges' || section === 'challenge-history') {
+        const reads = [];
+        if (window.MyStanding?.load) reads.push(MyStanding.load({ quiet: true }));
+        if (window.TopochainChallenges?.loadChallenges) {
+          reads.push(TopochainChallenges.loadChallenges({ fresh: true }));
+        }
+        await Promise.all(reads);
+      }
+    } finally {
+      Leaderboard._standingsBusy = false;
+    }
   },
 
   // Drop the cached history panes so the next look at the tab reflects
