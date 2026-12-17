@@ -910,6 +910,11 @@
       "id": "app-copying-default-on",
       "sha256": "43161dd0c699cc9fc8e8f99ebbe0988c1b6ba12b39c1765426ad17cefd86b664",
       "schemaSha256": "353a5a53d32e8a387e7f9b1acf550559e93fcd6c6a663a9a63d4416d90afba8e"
+    },
+    {
+      "id": "app-direct-visits",
+      "sha256": "dcff007afe53fc684cf69f6b98abcb0b91cac5f4be58488b270d5fe6b7db1e7a",
+      "schemaSha256": "b5eba33aede506974050398a8820b0946aa70e59848772d74e53051b6b42771b"
     }
   ]
 }

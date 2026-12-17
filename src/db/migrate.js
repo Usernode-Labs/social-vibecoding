@@ -772,6 +772,8 @@ const STAGING_SEEDS = Object.freeze([
   // Hearts and plays on that project, for its card, its hub and its
   // signed-out page (services/app-popularity.js).
   stagingSeed('seedStagingHeartsAndPlays', async (pool, config) => seedStagingHeartsAndPlays(pool)),
+  // Visits to an app's own address, for the Usage sheet (services/direct-visits.js).
+  stagingSeed('seedStagingDirectVisits', async (pool) => seedStagingDirectVisits(pool)),
   // The signed-out page about private communities (/communities, 10 Dec
   // 2026) draws Communities on Homeroom from the featured list, so that
   // project is featured too, at the list's end.
@@ -3704,6 +3706,28 @@ async function seedStagingGuestDiscussion(pool) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging guest discussion seed failed', { message: err.message });
   } finally { tx.release(); }
+}
+
+// Visits to the app's own address, for the Usage sheet (direct-visits.js) of
+// the Discussion seed's Book Club, which the shots' member belongs to.
+async function seedStagingDirectVisits(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const app = (await pool.query("SELECT id FROM apps WHERE slug = 'staging-demo-discussion'")).rows[0];
+    if (!app) return seedSkipped('no project staging-demo-discussion');
+    for (const [kind, key, visits] of [
+      ['visit', '', 46], ['page', '/', 38], ['page', '/sample-page', 12],
+      ['from', 'social.example', 21], ['from', 'search.example', 9],
+    ]) {
+      await pool.query(
+        `INSERT INTO app_direct_visits (app_id, day, kind, key, visits)
+         VALUES ($1, CURRENT_DATE - 1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+        [app.id, kind, key, visits]
+      );
+    }
+  } catch (err) {
+    log.warn('db', 'Staging direct visits seeding failed', { message: err.message });
+  }
 }
 
 // #7170's shots: a request's header draws the project's emoji in its tile. A

@@ -21,6 +21,10 @@
  * Drawn the way the ⋯'s other pop-ups are (../versions/updates-sheet.tsx):
  * portalled to <body> and handed to the kit as a modal, existing only while
  * it is open. The read happens in an effect, once per window.
+ *
+ * Last comes the app's own link: people who opened it by its address, the
+ * pages they landed on and the sites they came from. Apart from plays, which
+ * are opens inside Homeroom (src/services/direct-visits.js).
  */
 
 import { useEffect, useState } from 'react';
@@ -34,6 +38,7 @@ import { useSheet } from '../../lib/sheet';
 
 export interface UsageDay { day: string; plays: number }
 export interface Usage {
+  direct: UsageDirect;
   days: number;
   daily: UsageDay[];
   plays: number;
@@ -46,10 +51,24 @@ export interface Usage {
   /** Average seconds an account used it on a day it did; null while too few did. */
   visitSeconds: number | null;
 }
+export interface UsageDirect {
+  visits: number;
+  pages: { name: string; visits: number }[];
+  from: { name: string; visits: number }[];
+}
 
 export const USAGE_WINDOWS = ['7', '30'] as const;
 
 const count = (n: unknown): number => Math.max(0, Math.floor(Number(n) || 0));
+
+/** The direct visits of the server's answer: nothing when it carries none. */
+function directFrom(raw: unknown): UsageDirect {
+  const b = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const rows = (list: unknown, key: 'path' | 'site') => (Array.isArray(list) ? list : [])
+    .filter((r) => !!r && typeof (r as Record<string, unknown>)[key] === 'string')
+    .map((r) => ({ name: (r as Record<string, string>)[key], visits: count((r as Record<string, unknown>).visits) }));
+  return { visits: count(b.visits), pages: rows(b.pages, 'path'), from: rows(b.from, 'site') };
+}
 
 /** The server's answer, held to its shape. Null when it is not one. */
 export function usageFrom(body: unknown): Usage | null {
@@ -59,6 +78,7 @@ export function usageFrom(body: unknown): Usage | null {
     .filter((d): d is { day: string; plays?: unknown } => !!d && typeof (d as { day?: unknown }).day === 'string')
     .map((d) => ({ day: d.day, plays: count(d.plays) }));
   return {
+    direct: directFrom(b.direct),
     days: count(b.days),
     daily,
     plays: count(b.plays),
@@ -130,6 +150,23 @@ function Cell({ label, value, note, edge, ...data }: {
       <span className={LABEL}>{label}</span>
       <span className={NUMBER}>{typeof value === 'number' ? value.toLocaleString() : value}</span>
       <span className={NOTE}>{note}</span>
+    </div>
+  );
+}
+
+function VisitList({ title, rows }: { title: string; rows: { name: string; visits: number }[] }) {
+  if (!rows.length) return null;
+  return (
+    <div>
+      <h4 className={LABEL}>{title}</h4>
+      <ul className="mt-1">
+        {rows.map((r) => (
+          <li key={r.name} className="flex items-baseline justify-between gap-3 py-1 text-sm">
+            <span className="min-w-0 truncate" dir="ltr">{r.name}</span>
+            <span className="tabular-nums text-zinc-500 dark:text-zinc-400">{r.visits.toLocaleString()}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -229,6 +266,15 @@ export function UsageSheet({ slug, name, onClose }: { slug: string; name: string
                   {days === '30' ? t('project:usage.none.month') : t('project:usage.none.week')}
                 </p>
               )}
+              <section className="space-y-3" data-usage-direct={String(usage.direct.visits)}>
+                <div className="flex flex-col gap-0.5">
+                  <h3 className={LABEL}>{t('project:usage.direct.title')}</h3>
+                  <span className={NUMBER}>{usage.direct.visits.toLocaleString()}</span>
+                  <span className={NOTE}>{t('project:usage.direct.note')}</span>
+                </div>
+                <VisitList title={t('project:usage.direct.pages')} rows={usage.direct.pages} />
+                <VisitList title={t('project:usage.direct.from')} rows={usage.direct.from} />
+              </section>
             </>
           ) : null}
         </div>

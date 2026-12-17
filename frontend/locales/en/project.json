@@ -4979,6 +4979,22 @@
     "text": "Busiest day: {{count}} plays",
     "description": "Line under the row of bars in the Usage sheet a project's members open from its settings, between its first and last date: how many plays the day with the most had."
   },
+  "usage.direct.title": {
+    "text": "New visitors from the app's own link",
+    "description": "Heading over a number in the Usage sheet a project's members open from its settings: people who opened the app by its own web address instead of inside Homeroom."
+  },
+  "usage.direct.note": {
+    "text": "One per person per day. Somebody who comes back within 30 days is usually not counted again.",
+    "description": "Small line under the number of visitors from the app's own link in the Usage sheet a project's members open from its settings, saying how they are counted."
+  },
+  "usage.direct.pages": {
+    "text": "Pages they opened",
+    "description": "Heading over a short list of page addresses, each with how many people opened it, in the Usage sheet a project's members open from its settings."
+  },
+  "usage.direct.from": {
+    "text": "Sites they came from",
+    "description": "Heading over a short list of website names, each with how many people followed a link there to the app, in the Usage sheet a project's members open from its settings."
+  },
   "usage.none.week": {
     "text": "Nobody used it in the last 7 days.",
     "description": "Shown in the Usage sheet a project's members open from its settings in place of the row of bars when the app had no plays in the last 7 days."
