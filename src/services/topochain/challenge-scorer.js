@@ -1222,6 +1222,17 @@ const LEDGER_AHEAD_SQL = `
 // counts it rather than a later batch.
 const REFRESH_OVERLAP_MS = 60_000;
 
+// Tell open Leaderboard screens the standings they show have been rebuilt.
+// Best-effort: a push failure can never fail a rebuild, and the lazy require
+// avoids a load cycle between the scorer and the websocket layer.
+function announceStandings() {
+  try {
+    require('../ws').pushStandingsUpdate({ at: new Date().toISOString() });
+  } catch (err) {
+    log.debug('challenge-scorer', 'Could not announce the rebuilt standings', { err: err.message });
+  }
+}
+
 async function maybeAggregate(pool, { hours, now = Date.now() }) {
   if (!(hours > 0)) return null;
   const { rows } = await pool.query(LAST_AGGREGATE_SQL);
@@ -1229,6 +1240,7 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
   const { buildSnapshots } = require('./snapshot-builder');
   if (last == null || now - last.getTime() >= hours * 3600000) {
     const result = await buildSnapshots(pool);
+    announceStandings();
     return { events: result.events.length };
   }
   const fresh = rows[0].fresh ? new Date(rows[0].fresh) : last;
@@ -1242,9 +1254,11 @@ async function maybeAggregate(pool, { hours, now = Date.now() }) {
     const { rows: ahead } = await pool.query(LEDGER_AHEAD_SQL);
     if (!ahead[0] || ahead[0].ahead !== true) return null;
     const result = await buildSnapshots(pool, { now: last });
+    announceStandings();
     return { events: result.events.length, refreshed: true, reason: 'ledger_ahead' };
   }
   const result = await buildSnapshots(pool, { now: last });
+  announceStandings();
   return { events: result.events.length, refreshed: true };
 }
 

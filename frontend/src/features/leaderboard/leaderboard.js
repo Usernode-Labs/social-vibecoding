@@ -83,13 +83,21 @@ function leaderboardSectionStore() {
   return store;
 }
 
+// How often an open Leaderboard re-checks its numbers while the live socket
+// is unavailable (the fallback for a dropped connection).
+const STANDINGS_RECHECK_MS = 20000;
+
 const Leaderboard = {
+  // Published for the tests that evaluate this file as a classic script.
+  STANDINGS_RECHECK_MS,
   // ./kudos-pane-store.js, planted by ./mount.ts rather than imported — see
   // that store's header for why this file takes no import. Null during the
   // SSG prerender pass and until the bundle mounts, so every write goes
   // through `?.set(...)`.
   _store: null,
   _open: false,
+  _standingUpdateRunning: false,
+  _standingsRecheckTimer: null,
   // Top-level section of the Leaderboard screen. 'kudos' is everything
   // this module renders itself; 'topochain' and 'challenges' defer to the
   // TopochainLeaderboard / TopochainChallenges modules in the sibling
@@ -129,6 +137,16 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    if (Leaderboard._standingsRecheckTimer && typeof clearInterval === 'function') {
+      clearInterval(Leaderboard._standingsRecheckTimer);
+    }
+    Leaderboard._standingsRecheckTimer = typeof setInterval === 'function'
+      ? setInterval(() => {
+        if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+        if (window.App?.eventsWs?.readyState === 1) return;
+        void Leaderboard.applyStandingsUpdate();
+      }, STANDINGS_RECHECK_MS)
+      : null;
     if (Leaderboard.section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -142,6 +160,10 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    if (Leaderboard._standingsRecheckTimer && typeof clearInterval === 'function') {
+      clearInterval(Leaderboard._standingsRecheckTimer);
+    }
+    Leaderboard._standingsRecheckTimer = null;
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +319,37 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // A standings rebuild landed: silently re-read the open pane's numbers.
+  // Only the Topochain-backed sections change here; Kudos and a closed screen
+  // cost no reads. A burst of updates shares one run, and a failed read keeps
+  // the numbers already on screen.
+  async applyStandingsUpdate() {
+    if (!Leaderboard._open || Leaderboard._standingUpdateRunning) return;
+    const section = Leaderboard.section;
+    if (section !== 'topochain' && section !== 'challenges' && section !== 'challenge-history') return;
+    Leaderboard._standingUpdateRunning = true;
+    try {
+      if (section === 'topochain') {
+        if (window.TopochainLeaderboard?.loadLeaderboard) {
+          await TopochainLeaderboard.loadLeaderboard({ quiet: true });
+        }
+      } else {
+        const reads = [];
+        if (window.MyStanding?.load) {
+          reads.push(Promise.resolve(MyStanding.load({ quiet: true })));
+        }
+        if (window.TopochainChallenges?.loadChallenges) {
+          reads.push(Promise.resolve(TopochainChallenges.loadChallenges({ fresh: true })));
+        }
+        await Promise.all(reads);
+      }
+    } catch (_) {
+      // Quiet: keep what is on screen; the next update or check tries again.
+    } finally {
+      Leaderboard._standingUpdateRunning = false;
+    }
   },
 
   // Drop the cached history panes so the next look at the tab reflects

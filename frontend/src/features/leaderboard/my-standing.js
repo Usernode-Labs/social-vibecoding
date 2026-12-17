@@ -134,7 +134,7 @@ export function standingView(state) {
 const MyStanding = {
   _token: 0,
 
-  async load() {
+  async load({ quiet = false } = {}) {
     const token = ++MyStanding._token;
     if (myStandingStore.get().status === 'idle') myStandingStore.set({ status: 'loading' });
     try {
@@ -154,6 +154,9 @@ const MyStanding = {
       myStandingStore.set({ status: 'ready', ranking, pending, revealed: readRevealed() });
     } catch (_) {
       if (token !== MyStanding._token) return;
+      // A quiet re-read keeps the numbers already on screen and shows no
+      // error; the next update or check tries again.
+      if (quiet) return;
       // Signed out (401), no season, or a network fault: the card is an
       // addition to the tab, so it simply is not drawn.
       myStandingStore.set({ status: 'none', ranking: null, pending: 0 });
@@ -175,3 +178,8 @@ const MyStanding = {
 };
 
 export { MyStanding };
+
+// The Leaderboard controller is a classic script with no imports, so it
+// reaches the standing controller through this global, as it does its other
+// panes.
+if (typeof window !== 'undefined') window.MyStanding = MyStanding;
