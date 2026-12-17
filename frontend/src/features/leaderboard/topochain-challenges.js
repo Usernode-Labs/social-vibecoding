@@ -92,9 +92,10 @@ const TopochainChallenges = {
 
   // Whether point challenges are paused (./challenges-paused.ts), planted by
   // ./mount.ts with the store. Paused, the tab draws its one "paused" card
-  // (./challenges-pane.tsx) and no challenge's page opens: not from a deep
-  // link, not from the screenshot address. The season still loads, because
-  // History lists what earned the viewer's points from the same rows.
+  // (./challenges-pane.tsx) and no challenge's page opens from a card tap or a
+  // plain deep link; only the screenshot-only ?shot=challenge-detail address
+  // gets through. The season still loads, because History lists what earned
+  // the viewer's points from the same rows.
   paused: false,
 
   _open: false,
@@ -1121,6 +1122,28 @@ const TopochainChallenges = {
     TopochainChallenges._pushDetailHash(challenge);
   },
 
+  // The numeric challenge id named by a #leaderboard/challenges/<eventId>/
+  // <challengeId> hash, or null when the hash does not name one.
+  _hashChallengeId() {
+    let hash = '';
+    try { hash = location.hash || ''; } catch (err) { /* ignore */ }
+    const m = /^#leaderboard\/challenges\/\d+\/(\d+)$/.exec(hash);
+    return m ? Number(m[1]) : null;
+  },
+
+  // While point challenges are paused, ?shot=challenge-detail is the one way
+  // to a challenge's page. With no challenge named in the hash it allows the
+  // first unfinished card; with one named, it allows only that challenge.
+  _shotAllowsPausedPage(challenge) {
+    let shot = null;
+    try {
+      shot = new URLSearchParams(location.search).get('shot');
+    } catch (err) { /* ignore */ }
+    if (shot !== 'challenge-detail') return false;
+    const named = TopochainChallenges._hashChallengeId();
+    return named == null || Number(challenge && challenge.id) === named;
+  },
+
   // Screenshot-state deep link (`?shot=challenge-detail`): the detail page
   // is interaction-gated, so before/after captures and the declared dapp.json
   // check can't reach it by URL alone. Opens one card once, right after the
@@ -1139,6 +1162,10 @@ const TopochainChallenges = {
     } catch (err) { /* ignore */ }
     if (shot !== 'challenge-detail') return;
     TopochainChallenges._shotFired = true;
+    // While paused, a hash naming a specific challenge is left to
+    // _maybeDeepLink, so only that challenge opens and the first-card
+    // shortcut does not open another one alongside it.
+    if (TopochainChallenges.paused && TopochainChallenges._hashChallengeId() != null) return;
     TopochainChallenges.openChallengeDetail(
       ordered.find((c) => !TopochainChallenges._isDone(c)) || ordered[0]
     );
@@ -1213,8 +1240,9 @@ const TopochainChallenges = {
 
   openChallengeDetail(challenge) {
     if (!challenge) return;
-    // Paused: the tab has no cards, so there is no page behind one either.
-    if (TopochainChallenges.paused) return;
+    // Paused: the tab has no cards, so there is no page behind one either,
+    // except through the screenshot-only bypass that names it.
+    if (TopochainChallenges.paused && !TopochainChallenges._shotAllowsPausedPage(challenge)) return;
     // Already the open page. A card tap opens the page and then pushes its
     // address, and the router answers that push (twice: popstate and
     // hashchange) by resolving the same challenge again; without this each

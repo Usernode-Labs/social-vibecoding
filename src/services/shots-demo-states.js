@@ -979,8 +979,10 @@ const STATES = [
   {
     // A weekly challenge scored on sending a proposal (PROPOSAL_SENT): its
     // rule switched on, its window open, and counted hourly and just now, so
-    // its card and its page say when it is next counted. Nothing scores in a
-    // copy; "Run now" (full admin) would credit the clone's real proposals.
+    // its page says when it is next counted. The page is reached through the
+    // screenshot-only pause bypass (?shot=challenge-detail) because point
+    // challenges are paused on both copies. Nothing scores in a copy; "Run
+    // now" (full admin) would credit the clone's real proposals.
     id: 'shots-demo-proposal-challenge-v1',
     persona: 'member',
     needs: {
@@ -1006,10 +1008,8 @@ const STATES = [
       );
       return {
         shows: [
-          { state: 'A weekly challenge scored on sending a proposal ("Sent a proposal"), open and counted hourly: its card in "This week" with its next count time.',
-            path: '/#leaderboard/challenges' },
-          { state: 'The same challenge\'s own page.',
-            path: `/#leaderboard/challenges/${FIXTURE_EVENT_ID}/${IDS.proposalChallenge}` },
+          { state: 'The "Send a proposal" challenge page, scored on sending a proposal and counted hourly: its points, count note, next count time and task.',
+            path: `/?shot=challenge-detail#leaderboard/challenges/${FIXTURE_EVENT_ID}/${IDS.proposalChallenge}` },
         ],
         alsoFor: ['read_only_admin', 'full_admin'],
       };

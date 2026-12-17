@@ -33,7 +33,7 @@ const PANE_API = 'tests/fixtures/challenges-pane-api.ts';
 // one's contract (select() no-ops on the current id). Nothing here waits on
 // the network: a fetch that never settles keeps every assertion about the
 // synchronous half of each call.
-function loadPane({ challenges = [], eventId = 10, event = null, onboarding = null, search = '' } = {}) {
+function loadPane({ challenges = [], eventId = 10, event = null, onboarding = null, search = '', hash = '' } = {}) {
   const subs = [];
   const context = {
     eventId,
@@ -52,7 +52,7 @@ function loadPane({ challenges = [], eventId = 10, event = null, onboarding = nu
     console,
     setTimeout,
     clearTimeout,
-    location: { hash: '', search },
+    location: { hash, search },
     // A Web API, not a JavaScript builtin, so a bare vm context lacks it and
     // _maybeShot's lookup would throw into its own catch.
     URLSearchParams,
@@ -394,4 +394,58 @@ test('?shot=challenge-detail opens the first unfinished card', () => {
   plain.pane.openChallengeDetail = (c) => none.push(c.id);
   plain.pane._renderGrid();
   assert.deepEqual(none, [], 'without the param a real user’s grid opens nothing');
+});
+
+test('paused, ?shot=challenge-detail opens only the challenge its hash names', () => {
+  // The flag plus the exact challenge hash opens that challenge, not the
+  // first unfinished card.
+  const exact = loadPane({
+    eventId: 900501,
+    search: '?shot=challenge-detail',
+    hash: '#leaderboard/challenges/900501/3',
+    challenges: [ch(1, 'PERSISTENT'), ch(2, 'PERSISTENT'), ch(3, 'WEEKLY')],
+  });
+  exact.pane.paused = true;
+  exact.pane.openFromHash(900501, 3);
+  exact.pane._renderGrid();
+  assert.equal(exact.pane._detailChallenge?.id, 3, 'the named challenge opens');
+
+  // With no challenge named in the hash, the existing first-unfinished rule
+  // still chooses the card.
+  const first = loadPane({
+    eventId: 900501,
+    search: '?shot=challenge-detail',
+    hash: '#leaderboard/challenges/900501',
+    challenges: [ch(1, 'ONBOARDING', DONE), ch(2, 'PERSISTENT')],
+  });
+  first.pane.paused = true;
+  first.pane._renderGrid();
+  assert.equal(first.pane._detailChallenge?.id, 2, 'the first unfinished card opens');
+  assert.equal(first.pane._shotFired, true, 'the shot fired once');
+
+  // A hash naming another challenge leaves both the first card and any
+  // mismatched direct open shut.
+  const other = loadPane({
+    eventId: 900501,
+    search: '?shot=challenge-detail',
+    hash: '#leaderboard/challenges/900501/2',
+    challenges: [ch(1, 'PERSISTENT'), ch(2, 'PERSISTENT')],
+  });
+  other.pane.paused = true;
+  other.pane._renderGrid();
+  assert.equal(other.pane._detailChallenge, null, 'the first-card shortcut steps aside');
+  assert.equal(other.pane._shotFired, true, 'and it still counts as fired');
+  other.pane.openChallengeDetail(other.pane._challenges[0]);
+  assert.equal(other.pane._detailChallenge, null, 'only the named challenge may open');
+
+  // Without the flag, a plain deep link stays blocked while paused.
+  const plain = loadPane({
+    eventId: 900501,
+    hash: '#leaderboard/challenges/900501/3',
+    challenges: [ch(1, 'PERSISTENT'), ch(3, 'WEEKLY')],
+  });
+  plain.pane.paused = true;
+  plain.pane.openFromHash(900501, 3);
+  plain.pane._renderGrid();
+  assert.equal(plain.pane._detailChallenge, null, 'no flag, no page while paused');
 });
