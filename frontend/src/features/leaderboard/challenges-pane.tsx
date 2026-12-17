@@ -158,6 +158,10 @@ type BlockProductionView =
 type DetailView = {
   key: string;
   goal: string;
+  // The organiser's stored description (#7802), above the task: clear steps
+  // and completion requirements. Null when the challenge has none, so no
+  // paragraph is drawn.
+  description?: string | null;
   // The organiser's what-to-do line (#6592), under the rail: what to do to
   // start and finish. Null when the challenge has none, so no line is drawn.
   task?: string | null;
@@ -208,7 +212,7 @@ type DetailView = {
   // or proposals for the period and how each stands.
   items?: ItemsView | null;
   blockProduction?: BlockProductionView | null;
-  // The organiser's requirements, under "What counts".
+  // The organiser's requirements, under "What completes this challenge".
   requirements: string | null;
 };
 
@@ -259,7 +263,7 @@ const NOTE = 'text-[0.8125rem] text-zinc-500 dark:text-zinc-400';
 const WELL = 'flex h-56 w-full items-center justify-center rounded-2xl bg-[var(--tint-art)]';
 // The detail page's own section label is @/components/ui/field's
 // SectionHeading — the platform's heading for "a label tight above the block
-// it names", which is what "What counts" is. Not grouped-list's
+// it names", which is what "What completes this challenge" is. Not grouped-list's
 // SectionHeader (the grid's group labels): that one is the label over a card
 // group, and this page has no cards — its section sits flush on the screen's
 // own surface.
@@ -636,16 +640,18 @@ function ArtworkWell({ slug, tone }: { slug: string | null; tone: string | null 
 // The page, below the platform header that carries the way back: the title,
 // its points ("500 pts", "320 pts so far", emerald once earned) and what the
 // rule counts, then a line on what points are for whenever points show, the
-// artwork well, the clean rail, the organiser's task line, the action, then
-// "What counts". The Semi design (2026-10-16) left out the category eyebrow,
-// the deadline, the description, Scoring and the participants list (with the
-// profile overlay it opened); the task line it left out too is back (#6592),
-// because it is what tells people how to start and finish. The scheduled
-// count's times are back too, in plain words under the rail (#6895): a
-// challenge counted on a schedule says how often, when it last counted and
-// when the next count is due, or that it is due now. The card's title says
-// what the challenge is and "What counts" says how it is counted. The board's
-// "Next: …" hint under the action is deliberately absent (owner decision).
+// artwork well, the clean rail, the organiser's description and task line,
+// the action, then "What completes this challenge". The Semi design
+// (2026-10-16) left out the category eyebrow, the deadline, Scoring and the
+// participants list (with the profile overlay it opened); the description is
+// back (#7802) above the task, with the organiser's line breaks kept, and the
+// task line is back too (#6592), because together they tell people how to
+// start and finish. The scheduled count's times are back too, in plain words
+// under the rail (#6895): a challenge counted on a schedule says how often,
+// when it last counted and when the next count is due, or that it is due now.
+// The card's title says what the challenge is and "What completes this
+// challenge" says how it is counted. The board's "Next: …" hint under the
+// action is deliberately absent (owner decision).
 export function DetailPage({ view }: { view: DetailView }): ReactNode {
   const t = useMessages('leaderboard');
   return (
@@ -678,6 +684,12 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
       {/* #7394: on a Use apps challenge that is Not started, which app time
           counts, in the same small grey note right under the count line. */}
       {view.useAppsNote ? <p className={NOTE} data-challenge-use-apps>{view.useAppsNote}</p> : null}
+      {/* #7802: the organiser's stored description, with line breaks kept so
+          step-by-step instructions read as a list. It sits directly above the
+          task line, in the same plain prose with no heading or box. */}
+      {view.description ? (
+        <p className={`${PROSE} whitespace-pre-line break-words`} data-challenge-description>{view.description}</p>
+      ) : null}
       {/* #6592: the organiser's one-line task — what to do to start and
           finish — right under the rail. It is their own words, so no heading
           and no label: the same plain prose the notes below it use. */}
@@ -708,8 +720,8 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
         </a>
       ) : null}
       {/* #3650: who the viewer invited, and why each person does or does not
-          count yet — before "What counts", the same way the feedback link is
-          the viewer's own records beside the count. */}
+          count yet — before "What completes this challenge", the same way the
+          feedback link is the viewer's own records beside the count. */}
       {view.invites ? <InviteList view={view.invites} /> : null}
       <CreditList credits={view.credits} weekly={view.creditsWeekly} />
       {view.requirements ? <PageSection heading={t('leaderboard:challenges.detail.requirements')}>{view.requirements}</PageSection> : null}
