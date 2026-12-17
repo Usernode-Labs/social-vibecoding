@@ -8575,6 +8575,10 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-for-you] > .dev-ws-foryou { display: contents; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > * { order: 1; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-ws-hero { order: 0; }
+/* "‹ Home" over the banner (hub-home-chip.tsx): from 768px only, where the header has no back disc; first in the hub's grid, on its own row, the grid's gap over the banner. Its wrapper is `hidden` anywhere else, so no width is read in render. */
+@media (min-width: 768px) {
+  html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > [data-ws-hub-home] { order: -1; display: flex; }
+}
 html:root #dev-workshop [data-ws-hub-for-you] > :first-child { order: 2; margin-bottom: calc(0.5rem - var(--wip-row-gap)); /* a label sits on its card, not a row away */ }
 html:root #dev-workshop [data-ws-hub-for-you] > .dev-ws-foryou > :is(.dev-ws-week-note, [data-ws-hub-needs]) { order: 3; }
 /* Its label heads the vote line alone here, so with no vote line (a project nobody else is in) there is no label. */

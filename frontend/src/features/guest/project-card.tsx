@@ -60,6 +60,16 @@ export interface ProjectCover {
 export type ProjectCardPlace = 'hub' | 'guest';
 
 /**
+ * The page's way back, a white sticker chip (27 Nov 2026): the surface's
+ * white on the ink outline with the hard edge under it, drawn at 36px and
+ * 44px to a finger (`un-touch-target`). The signed-out project page's
+ * "All communities" and, from 768px, a signed-in Hub's "Home"
+ * (../dev-board/workshop/hub-home-chip.tsx). It was a 44px pill in the
+ * header's periwinkle tint, the header's own ink on a page that is not the header.
+ */
+export const BACK_CHIP = 'un-touch-target inline-flex h-9 items-center gap-1 self-start rounded-full bg-[var(--one-surface)] ps-2.5 pe-3.5 text-[14px] font-semibold text-[color:var(--one-ink)] shadow-[inset_0_0_0_1px_var(--one-edge-line),1.5px_1.5px_0_0_var(--one-edge-shade)]';
+
+/**
  * The banner's buttons, shared by both pages' callers. The page's one main
  * action is the sun pill and grows to fill the row; a second action beside
  * it is the white pill; the ⋯ is the white round one. Their size, colours
