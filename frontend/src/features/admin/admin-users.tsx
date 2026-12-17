@@ -11,7 +11,7 @@ import { ProgrammeUsers } from './topochain/programme-users.tsx';
 import { fetchAllEvents, fetchJson, send } from './topochain/api.ts';
 import { openAccountDetail } from './topochain/onchain-accounts.tsx';
 import {
-  BackButton, Badge, Figures, ScreenHeader, Segmented, TABLE, TabPanel, Tabs, Toolbar,
+  BackButton, Badge, Figures, ScreenHeader, Segmented, Select, TABLE, TabPanel, Tabs, Toolbar,
 } from './topochain/ui.tsx';
 import type { Figure } from './topochain/ui.tsx';
 
@@ -335,6 +335,67 @@ function Kebab({ user, open, onToggle, onReload }: {
 const dollars = (cents?: number | string | null) => (parseFloat(String(cents || 0)) / 100).toFixed(2);
 const roleOf = (u: User) => (!u.is_admin ? 'user' : (u.admin_readonly ? 'view_admin' : 'admin'));
 const tierText = (u: User) => `${tierLabel(u)}${tierDetail(u) ? ` (${tierDetail(u)})` : ''}`;
+
+// ── Sorting and filtering the Accounts list ────────────────────────────
+//
+// Client-side over the one-shot /api/admin/users list, like the username
+// search above it. `null` sort means the API's own order: oldest account first.
+
+type SortKey = 'user' | 'spend' | 'tier' | 'apps' | 'points' | 'podium';
+type SortDir = 'asc' | 'desc';
+type RoleFilter = 'all' | 'admin' | 'view_admin' | 'user';
+type TierFilter = 'all' | 'unverified' | 'exempt' | 'phone' | 'social' | 'zkpassport';
+type ValidFilter = 'all' | 'valid' | 'invalid';
+type PodiumFilter = 'all' | 'in' | 'out';
+type AppsFilter = 'all' | 'some' | 'none';
+
+// The Tier filter's extra choice: "Let in before the identity rule" is the
+// phone tier without a phone, the same test tierLabel uses.
+function tierKey(u: User): string {
+  if (u.identity_tier === 'phone' && !u.has_phone) return 'exempt';
+  return u.identity_tier || 'unverified';
+}
+
+// Least to most verified; "exempt" sits between no identity and phone.
+const TIER_RANK: Record<string, number> = { unverified: 0, exempt: 1, phone: 2, social: 3, zkpassport: 4 };
+
+// Number columns sort largest first on the first click; User and Tier sort
+// A to Z, least verified first. Podium puts accounts in the podium first.
+const SORT_FIRST_DIR: Record<SortKey, SortDir> = {
+  user: 'asc', spend: 'desc', tier: 'asc', apps: 'desc', points: 'desc', podium: 'asc',
+};
+
+const ORDER_LABEL: Record<SortKey, Record<SortDir, string>> = {
+  user: { asc: 'username A to Z', desc: 'username Z to A' },
+  spend: { asc: 'lowest spend first', desc: 'highest spend first' },
+  tier: { asc: 'least verified first', desc: 'most verified first' },
+  apps: { asc: 'fewest apps first', desc: 'most apps first' },
+  points: { asc: 'lowest points first', desc: 'highest points first' },
+  podium: { asc: 'in the podium first', desc: 'out of the podium first' },
+};
+
+function compareUsers(a: User, b: User, key: SortKey): number {
+  switch (key) {
+    case 'user':
+      return (a.username || '').toLowerCase().localeCompare((b.username || '').toLowerCase());
+    case 'spend': {
+      // This week's spend, with today's breaking ties.
+      const week = Number(a.cost_week_cents || 0) - Number(b.cost_week_cents || 0);
+      if (week !== 0) return week;
+      return Number(a.cost_today_cents || 0) - Number(b.cost_today_cents || 0);
+    }
+    case 'tier':
+      return (TIER_RANK[tierKey(a)] ?? 0) - (TIER_RANK[tierKey(b)] ?? 0);
+    case 'apps':
+      return (a.apps_created || 0) - (b.apps_created || 0);
+    case 'points':
+      return (a.total_points || 0) - (b.total_points || 0);
+    case 'podium':
+      return (a.exclude_podium ? 1 : 0) - (b.exclude_podium ? 1 : 0);
+    default:
+      return 0;
+  }
+}
 const KEY_BADGE: Record<string, string> = {
   active: 'Key active', disabled: 'Key blocked', needs_review: 'Key needs review',
   provisioning: 'Key provisioning', deleted: 'Key deleted',
@@ -1186,6 +1247,12 @@ function UsersSection() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [filter, setFilter] = useState('');
   const [requestsOnly, setRequestsOnly] = useState(false);
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+  const [tierFilter, setTierFilter] = useState<TierFilter>('all');
+  const [validFilter, setValidFilter] = useState<ValidFilter>('all');
+  const [podiumFilter, setPodiumFilter] = useState<PodiumFilter>('all');
+  const [appsFilter, setAppsFilter] = useState<AppsFilter>('all');
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir } | null>(null);
   const [tab, setTab] = useState<UsersTab>('accounts');
   const [visible, setVisible] = useState(PAGE);
   const [detailId, setDetailId] = useState<number | null>(() => hashDetailId());
@@ -1222,8 +1289,10 @@ function UsersSection() {
     };
   }, [openMenu]);
 
-  // A new search starts back at the first page.
-  useEffect(() => { setVisible(PAGE); }, [filter, requestsOnly]);
+  // A new search, filter or order starts back at the first page.
+  useEffect(() => {
+    setVisible(PAGE);
+  }, [filter, requestsOnly, roleFilter, tierFilter, validFilter, podiumFilter, appsFilter, sort]);
 
   const openDetails = useCallback((id: number) => {
     setOpenMenu(null);
@@ -1308,15 +1377,68 @@ function UsersSection() {
   // commit-on-blur box (those re-fetch per keystroke-commit; this does not).
   const query = filter.trim().toLowerCase();
   const requestCount = (users || []).filter((u) => u.app_quota_requested_at).length;
-  const shown = (users || []).filter((u) =>
-    (!query || (u.username || '').toLowerCase().includes(query))
-    && (!requestsOnly || !!u.app_quota_requested_at));
+  const otherFilters = roleFilter !== 'all' || tierFilter !== 'all' || validFilter !== 'all'
+    || podiumFilter !== 'all' || appsFilter !== 'all';
+  const shown = (users || [])
+    .map((u, index) => ({ u, index }))
+    .filter(({ u }) =>
+      (!query || (u.username || '').toLowerCase().includes(query))
+      && (!requestsOnly || !!u.app_quota_requested_at)
+      && (roleFilter === 'all' || roleOf(u) === roleFilter)
+      && (tierFilter === 'all' || tierKey(u) === tierFilter)
+      && (validFilter === 'all' || (validFilter === 'invalid' ? !!u.invalid_at : !u.invalid_at))
+      && (podiumFilter === 'all' || (podiumFilter === 'out' ? !!u.exclude_podium : !u.exclude_podium))
+      && (appsFilter === 'all' || (appsFilter === 'some' ? (u.apps_created || 0) > 0 : (u.apps_created || 0) === 0)))
+    .sort((a, b) => {
+      if (!sort) return a.index - b.index;
+      const cmp = compareUsers(a.u, b.u, sort.key);
+      const directed = sort.dir === 'desc' ? -cmp : cmp;
+      // Ties keep the original API index, so the order is stable.
+      return directed !== 0 ? directed : a.index - b.index;
+    })
+    .map(({ u }) => u);
   const page = shown.slice(0, visible);
+
+  const toggleSort = (key: SortKey) => {
+    setSort((prev) => {
+      const first = SORT_FIRST_DIR[key];
+      if (!prev || prev.key !== key) return { key, dir: first };
+      if (prev.dir === first) return { key, dir: first === 'asc' ? 'desc' : 'asc' };
+      return null;
+    });
+  };
+  const nextSort = (key: SortKey): { key: SortKey; dir: SortDir } | null => {
+    const first = SORT_FIRST_DIR[key];
+    if (!sort || sort.key !== key) return { key, dir: first };
+    if (sort.dir === first) return { key, dir: first === 'asc' ? 'desc' : 'asc' };
+    return null;
+  };
+  const sortButtonLabel = (key: SortKey, label: string) => {
+    const next = nextSort(key);
+    return next
+      ? `Sort by ${label}: ${ORDER_LABEL[key][next.dir]}`
+      : `Sort by ${label}: back to joined, oldest first`;
+  };
+  const sortButtonClass = (key: SortKey) => (sort?.key === key
+    ? 'text-zinc-900 dark:text-zinc-100'
+    : 'hover:underline');
+  const sortArrow = (key: SortKey) => (sort?.key === key ? (sort.dir === 'asc' ? ' ↑' : ' ↓') : '');
+  const ariaSort = (key: SortKey) => (sort?.key === key
+    ? (sort.dir === 'asc' ? 'ascending' : 'descending')
+    : undefined);
 
   // Counted from the list the section already holds: no second read.
   const count = (pick: (u: User) => boolean) => (users ? users.filter(pick).length.toLocaleString('en-US') : null);
   const figures: Figure[] = [
-    { key: 'accounts', label: 'Accounts', value: users ? users.length.toLocaleString('en-US') : null, tone: 'sky', onClick: () => { setTab('accounts'); setRequestsOnly(false); }, title: 'Show every account' },
+    {
+      key: 'accounts', label: 'Accounts', value: users ? users.length.toLocaleString('en-US') : null, tone: 'sky',
+      onClick: () => {
+        setTab('accounts'); setRequestsOnly(false);
+        setRoleFilter('all'); setTierFilter('all'); setValidFilter('all');
+        setPodiumFilter('all'); setAppsFilter('all');
+      },
+      title: 'Show every account',
+    },
     { key: 'requests', label: 'App slot requests', value: users ? requestCount.toLocaleString('en-US') : null, tone: 'yellow', onClick: () => { setTab('accounts'); setRequestsOnly(true); }, title: 'Show who asked for more app slots' },
     { key: 'admins', label: 'Admins', value: count((u) => !!u.is_admin), tone: 'green' },
     { key: 'off-podium', label: 'Out of the podium', value: count((u) => !!u.exclude_podium), tone: 'sky' },
@@ -1356,6 +1478,66 @@ function UsersSection() {
               onChange={(e) => setFilter(e.target.value)}
             />
           </div>
+          <Select
+            id="admin-users-sort"
+            className="md:hidden"
+            aria-label="Sort"
+            value={sort ? `${sort.key}:${sort.dir}` : ''}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (!v) { setSort(null); return; }
+              const [key, dir] = v.split(':');
+              setSort({ key: key as SortKey, dir: dir as SortDir });
+            }}
+          >
+            <option value="">Joined, oldest first</option>
+            <option value="user:asc">User, A to Z</option>
+            <option value="user:desc">User, Z to A</option>
+            <option value="spend:desc">Spend, highest first</option>
+            <option value="spend:asc">Spend, lowest first</option>
+            <option value="tier:asc">Tier, least verified first</option>
+            <option value="tier:desc">Tier, most verified first</option>
+            <option value="apps:desc">Apps, most first</option>
+            <option value="apps:asc">Apps, fewest first</option>
+            <option value="points:desc">Total points, highest first</option>
+            <option value="points:asc">Total points, lowest first</option>
+            <option value="podium:asc">Podium, in first</option>
+            <option value="podium:desc">Podium, out first</option>
+          </Select>
+          <Select id="admin-users-role" className="w-full sm:w-auto" aria-label="Role" value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value as RoleFilter)}>
+            <option value="all">All roles</option>
+            <option value="admin">Admin</option>
+            <option value="view_admin">View-only admin</option>
+            <option value="user">User</option>
+          </Select>
+          <Select id="admin-users-tier" className="w-full sm:w-auto" aria-label="Tier" value={tierFilter}
+            onChange={(e) => setTierFilter(e.target.value as TierFilter)}>
+            <option value="all">All tiers</option>
+            <option value="unverified">{TIER_LABEL.unverified}</option>
+            <option value="exempt">Let in before the identity rule</option>
+            <option value="phone">{TIER_LABEL.phone}</option>
+            <option value="social">{TIER_LABEL.social}</option>
+            <option value="zkpassport">{TIER_LABEL.zkpassport}</option>
+          </Select>
+          <Select id="admin-users-validity" className="w-full sm:w-auto" aria-label="Validity" value={validFilter}
+            onChange={(e) => setValidFilter(e.target.value as ValidFilter)}>
+            <option value="all">Valid and invalid</option>
+            <option value="valid">Valid</option>
+            <option value="invalid">Invalid</option>
+          </Select>
+          <Select id="admin-users-podium" className="w-full sm:w-auto" aria-label="Podium" value={podiumFilter}
+            onChange={(e) => setPodiumFilter(e.target.value as PodiumFilter)}>
+            <option value="all">In and out of the podium</option>
+            <option value="in">In the podium</option>
+            <option value="out">Out of the podium</option>
+          </Select>
+          <Select id="admin-users-apps" className="w-full sm:w-auto" aria-label="Apps" value={appsFilter}
+            onChange={(e) => setAppsFilter(e.target.value as AppsFilter)}>
+            <option value="all">With or without apps</option>
+            <option value="some">Has apps</option>
+            <option value="none">No apps</option>
+          </Select>
           <Segmented<'all' | 'requests'>
             id="admin-users-requests-chip"
             label="Show"
@@ -1372,14 +1554,54 @@ function UsersSection() {
             wears the shared table's band so it reads as the same table. */}
         <div className={AdminUI.card}>
           <div className={`${TABLE.thead} hidden md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_auto] md:gap-4 rounded-t-2xl px-4 py-2 border-b border-zinc-200 dark:border-zinc-800 font-medium`}>
-            <span>User</span><span>Spend</span><span>Tier</span><span>Apps</span><span id="admin-users-points-header">Total points</span><span>Podium</span><span className="w-24" />
+            <span role="columnheader" aria-sort={ariaSort('user')}>
+              <button type="button" data-users-sort="user" onClick={() => toggleSort('user')}
+                aria-label={sortButtonLabel('user', 'User')} className={sortButtonClass('user')}>
+                {`User${sortArrow('user')}`}
+              </button>
+            </span>
+            <span role="columnheader" aria-sort={ariaSort('spend')}>
+              <button type="button" data-users-sort="spend" onClick={() => toggleSort('spend')}
+                aria-label={sortButtonLabel('spend', 'Spend')} className={sortButtonClass('spend')}>
+                {`Spend${sortArrow('spend')}`}
+              </button>
+            </span>
+            <span role="columnheader" aria-sort={ariaSort('tier')}>
+              <button type="button" data-users-sort="tier" onClick={() => toggleSort('tier')}
+                aria-label={sortButtonLabel('tier', 'Tier')} className={sortButtonClass('tier')}>
+                {`Tier${sortArrow('tier')}`}
+              </button>
+            </span>
+            <span role="columnheader" aria-sort={ariaSort('apps')}>
+              <button type="button" data-users-sort="apps" onClick={() => toggleSort('apps')}
+                aria-label={sortButtonLabel('apps', 'Apps')} className={sortButtonClass('apps')}>
+                {`Apps${sortArrow('apps')}`}
+              </button>
+            </span>
+            <span id="admin-users-points-header" role="columnheader" aria-sort={ariaSort('points')}>
+              <button type="button" data-users-sort="points" onClick={() => toggleSort('points')}
+                aria-label={sortButtonLabel('points', 'Total points')} className={sortButtonClass('points')}>
+                {`Total points${sortArrow('points')}`}
+              </button>
+            </span>
+            <span role="columnheader" aria-sort={ariaSort('podium')}>
+              <button type="button" data-users-sort="podium" onClick={() => toggleSort('podium')}
+                aria-label={sortButtonLabel('podium', 'Podium')} className={sortButtonClass('podium')}>
+                {`Podium${sortArrow('podium')}`}
+              </button>
+            </span>
+            <span className="w-24" />
           </div>
           <div id="admin-user-list" className="divide-y divide-zinc-200 dark:divide-zinc-800">
             {denied ? <p className="p-4 text-sm text-zinc-500 dark:text-zinc-400">Admin access required.</p> : null}
             {!denied && users == null ? <p className={`${AdminUI.loading} p-4`}>Loading…</p> : null}
-            {!denied && users != null && !shown.length && (query || requestsOnly) ? (
+            {!denied && users != null && !shown.length && (query || requestsOnly || otherFilters) ? (
               <p className="p-4 text-xs text-zinc-500 dark:text-zinc-400">
-                {requestsOnly ? 'No pending app slot requests match this filter.' : `No user matches “${filter.trim()}”.`}
+                {otherFilters || (query && requestsOnly)
+                  ? 'No user matches these filters.'
+                  : requestsOnly
+                    ? 'No pending app slot requests match this filter.'
+                    : `No user matches “${filter.trim()}”.`}
               </p>
             ) : null}
             {page.map((u) => (
