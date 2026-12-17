@@ -39,12 +39,24 @@ const AppView = {
   // consumed by buildAppIframeSrc, cleared by close().
   pendingInnerPath: null,
   // #7881: the one-shot Suggest link (/?do=suggest&path=<inner path>#app/<slug>,
-  // App._holdDoLink), handed on by the router for the open it started:
-  // `{ slug, innerPath }`. Taken by that open (_openSuggestFromLink), dropped
-  // by close().
-  _suggestLink: null,
-  // What that link runs once the app's frame is on screen (_appShown), once.
-  _afterAppShown: null,
+  // App._holdDoLink) is two things here, started together by the navigation
+  // that opens its app (_startSuggestLink) and ended apart.
+  //
+  // The page of the app's own it STARTS on: `{ slug, innerPath, launched }`.
+  // Never in pendingInnerPath, which the router writes on every pass. Until
+  // this open's first frame is settled it is where the app is being sent
+  // (_sendingInnerPath); after that it only says which document that frame
+  // is on (_innerPath), so a later render or token hand-over knows the frame
+  // it finds, and nothing navigates a frame there a second time
+  // (_reloadSrc). Dropped by close().
+  _linkStart: null,
+  // The app's menu, owed to that one navigation: `{ slug, generation, ok,
+  // rendered, loaded, cap, timer }`. Opened once the app's own record allows
+  // it, the frame is settled and its document has LOADED, with no cover over
+  // it (_trySuggestLink). Dropped for good by anything that leaves that
+  // navigation: another one, a tab of the project's, the chromeless route,
+  // close(), a failed open, or SUGGEST_LINK_CAP_MS.
+  _suggest: null,
 
   // #621: true when the viewer may see the app (view access) but is not
   // a collaborator on an invite-only-build app. The Dev tab renders,
@@ -1019,7 +1031,7 @@ const AppView = {
     // the address first, so a reload or Back does not ask again. Deferred
     // and slug-guarded for the reasons the `?shot=` links below give.
     AppView._openReportFromLink(slug, appData);
-    // #7881: the Suggest link, held by the router for this open.
+    // #7881: the Suggest link's menu, owed to the navigation behind this open.
     AppView._openSuggestFromLink(slug, appData);
 
     // Screenshot-state deep link (`?shot=secrets`): the secrets panel —
@@ -1456,10 +1468,10 @@ const AppView = {
   },
 
   // #7881: the one-shot Suggest link, /?do=suggest&path=<inner path>#app/<slug>.
-  // The router read it, took it off the address and started this open on its
-  // inner page (App._holdDoLink, restoreFromHash). Once the app is on screen
-  // the app's menu opens, so "Suggest an improvement" is the person's next
-  // tap. Returns true when that is waited for.
+  // The router read it and took it off the address (App._holdDoLink), and the
+  // navigation that opens its app started it here (_startSuggestLink): the
+  // app starts on the link's inner page, and once it is on screen the app's
+  // menu opens, so "Suggest an improvement" is the person's next tap.
   //
   // IT ONLY OPENS THE MENU. Nothing is sent, filed or captured by the link:
   // the menu opened this way does not even draw comment mode's picture of the
@@ -1471,49 +1483,143 @@ const AppView = {
   // gets here (the router asks them to sign in first), and Homeroom's own row
   // has no App tab for the menu to open over.
   //
-  // WHEN: the frame's own lifecycle says (_appShown): the launch cover has
-  // lifted, a frame mounted without one has loaded, or the render kept a
-  // frame that was already up. Then a moment later, as the report dialog
-  // below waits, so the menu is not presented into a navigation that is
-  // still rendering. Not after the person has gone somewhere else, and not
-  // over a cover or a status page: SUGGEST_LINK_CAP_MS on, the wait ends, and
-  // the menu opens then only if the frame is up without having said so.
-  SUGGEST_LINK_CAP_MS: 8000,
+  // WHEN: all of these, then a moment later (as the report dialog below
+  // waits, so the menu is not presented into a navigation still rendering):
+  // this open confirmed the app (`ok`), the render settled which frame is
+  // the app's (`rendered`), that frame's document has fired `load`
+  // (`loaded`: a frame the launch revealed on a timer, or one that stalled,
+  // has not), and no launch cover is over it. A frame brought back from
+  // being kept alive fires no load, and gets no menu.
+  //
+  // NEVER LATER, AND NEVER SOMEWHERE ELSE. The menu is owed to one
+  // navigation (App._appNavigationGeneration). Leaving it drops the menu for
+  // good, coming back included: another navigation, a tab of the project's
+  // (App.switchTab), the chromeless route (App.setChromeless), close(), an
+  // open that fails or is not for this viewer. SUGGEST_LINK_CAP_MS after the
+  // navigation began it is dropped whatever has happened: a frame that never
+  // loaded gets nothing.
+  SUGGEST_LINK_CAP_MS: 10000,
+  SUGGEST_LINK_SETTLE_MS: 300,
+
+  // The navigation that opens `slug` (App.navigateToApp), after it has closed
+  // the app it leaves and before it launches this one: so the first frame is
+  // built on the link's page, the eager launch's included. `link` is
+  // `{ innerPath }`, or nothing for every ordinary navigation, which ends an
+  // earlier link's menu all the same.
+  _startSuggestLink(slug, link, generation) {
+    AppView._dropSuggestLink();
+    if (!link || !slug) return;
+    AppView._linkStart = link.innerPath ? { slug, innerPath: link.innerPath, launched: false } : null;
+    const intent = { slug, generation, ok: false, rendered: false, loaded: false, cap: null, timer: null };
+    intent.cap = setTimeout(() => {
+      if (AppView._suggest === intent) AppView._dropSuggestLink();
+    }, AppView.SUGGEST_LINK_CAP_MS);
+    AppView._suggest = intent;
+  },
+
+  _dropSuggestLink() {
+    const intent = AppView._suggest;
+    AppView._suggest = null;
+    if (!intent) return;
+    clearTimeout(intent.cap);
+    clearTimeout(intent.timer);
+  },
+
+  // The open behind that navigation has settled (App.navigateToApp, whatever
+  // came of it). One that did not confirm the app (unknown, not this
+  // viewer's to open, superseded) owes nothing, and leaves no page for a
+  // later open of the same app to start on.
+  _settleSuggestLink(generation) {
+    const intent = AppView._suggest;
+    if (!intent || intent.generation !== generation || intent.ok) return;
+    AppView._dropSuggestLink();
+    if (AppView._linkStart && !AppView._linkStart.launched) AppView._linkStart = null;
+  },
+
+  // The tail of open(), with the app's own record in hand. Returns true when
+  // the menu is still owed.
   _openSuggestFromLink(slug, appData) {
-    const link = AppView._suggestLink;
-    AppView._suggestLink = null;
-    if (!link || link.slug !== slug) return false;
-    if (!App.user || !appData || appData.slug !== slug || appData.self_hosted) return false;
-    // A route pass since the link was read wrote the stash again without it
-    // (restoreFromHash writes it on every pass); the frame is built after
-    // this, so it still starts on the link's page.
-    if (link.innerPath) AppView.pendingInnerPath = link.innerPath;
-    const openId = AppView._openId;
-    const here = () => AppView._openId === openId && App.currentApp === slug && App.currentTab === 'app';
-    let cap = null;
-    const shown = () => {
-      if (AppView._afterAppShown !== shown) return;
-      AppView._afterAppShown = null;
-      clearTimeout(cap);
-      setTimeout(() => {
-        if (!here()) return;
-        const frame = AppView._appFrame();
-        if (!frame.showing(slug) || frame.hasCover()) return;
-        window.AppContext?.openFromLink?.(slug);
-      }, 300);
-    };
-    AppView._afterAppShown = shown;
-    cap = setTimeout(shown, AppView.SUGGEST_LINK_CAP_MS);
+    const intent = AppView._suggest;
+    if (!intent || intent.slug !== slug) return false;
+    if (!App.user || !appData || appData.slug !== slug || appData.self_hosted) {
+      AppView._settleSuggestLink(intent.generation);
+      return false;
+    }
+    intent.ok = true;
+    AppView._trySuggestLink();
     return true;
   },
 
-  // The app's frame is on screen with its document in: the launch cover has
-  // lifted (_revealLaunch), a frame mounted without one has loaded, or
-  // renderAppTab kept a frame that was already up. For whoever waits on that
-  // (_afterAppShown: the Suggest link, #7881).
-  _appShown() {
-    const run = AppView._afterAppShown;
-    if (run) run();
+  _suggestLinkHere(intent) {
+    if (App._appNavigationGeneration !== intent.generation) return false;
+    if (App.currentApp !== intent.slug || App.currentTab !== 'app' || App.chromeless) return false;
+    const frame = AppView._appFrame();
+    return frame.showing(intent.slug) && !frame.hasCover();
+  },
+
+  // Asked whenever one of the facts above may have become true: the open
+  // confirmed, the render settled, the frame loaded, the cover lifted.
+  _trySuggestLink() {
+    const intent = AppView._suggest;
+    if (!intent || intent.timer || !intent.ok || !intent.rendered || !intent.loaded) return;
+    if (!AppView._suggestLinkHere(intent)) return;
+    intent.timer = setTimeout(() => {
+      intent.timer = null;
+      // Still owed, and still true: a frame mounted again meanwhile has not
+      // loaded, and the next of those facts asks again.
+      if (AppView._suggest !== intent || !intent.loaded || !AppView._suggestLinkHere(intent)) return;
+      AppView._dropSuggestLink();
+      window.AppContext?.openFromLink?.(intent.slug);
+    }, AppView.SUGGEST_LINK_SETTLE_MS);
+  },
+
+  // The App tab's frame fired `load` with a document of the app's in it (the
+  // launch's ladder, renderAppTab's own handler).
+  _appFrameLoaded() {
+    const intent = AppView._suggest;
+    if (!intent || AppView._appFrame().slug() !== intent.slug) return;
+    intent.loaded = true;
+    AppView._trySuggestLink();
+  },
+
+  // renderAppTab settled the app's frame: `fresh` when it mounted one (whose
+  // document is still to load), else the frame it found is the one it keeps.
+  // The link's page was for this, the open's first frame.
+  _appFrameSettled(slug, fresh) {
+    const start = AppView._linkStart;
+    if (start && start.slug === slug) start.launched = true;
+    const intent = AppView._suggest;
+    if (!intent || intent.slug !== slug) return;
+    intent.rendered = true;
+    if (fresh) intent.loaded = false;
+    AppView._trySuggestLink();
+  },
+
+  // The inner page the app's frame is on, for building its address: a
+  // chromeless deep link's (#743), else the page a one-shot link started
+  // this app on.
+  _innerPath(slug) {
+    if (AppView.pendingInnerPath) return AppView.pendingInnerPath;
+    const start = AppView._linkStart;
+    return start && start.slug === slug ? start.innerPath : null;
+  },
+
+  // Is the app being SENT to an inner page: a chromeless deep link, on every
+  // pass, or a one-shot link's page until its first frame is settled. Then a
+  // frame kept from before is not the answer, and the app goes there.
+  _sendingInnerPath(slug) {
+    if (AppView.pendingInnerPath) return AppView.pendingInnerPath;
+    const start = AppView._linkStart;
+    return start && start.slug === slug && !start.launched ? start.innerPath : null;
+  },
+
+  // The address to NAVIGATE the app's frame to once its first launch is
+  // behind it (a frame mounted again, a token the app did not take, a grant
+  // that needs a reload). A one-shot link's page was that first launch's
+  // alone: its record goes, and this is the app's own start, as for any app.
+  _reloadSrc() {
+    if (AppView._linkStart && AppView._linkStart.launched) AppView._linkStart = null;
+    return AppView.buildAppIframeSrc();
   },
 
   // #5116: the `?report=app` link (see the call in open()). Returns true when
@@ -1602,8 +1708,8 @@ const AppView = {
     }
     if (window.Secrets) Secrets.hide();
     AppView.pendingInnerPath = null;
-    AppView._suggestLink = null;
-    AppView._afterAppShown = null;
+    AppView._linkStart = null;
+    AppView._dropSuggestLink();
     if (window.App?.ImproveStatus) App.ImproveStatus.setAppOpen(false);
   },
 
@@ -1980,7 +2086,8 @@ const AppView = {
   // `#` route of the app's own keeps the old address.
   offlineCacheFor(appData) {
     if (!appData || !appData.offline_cache || !appData.slug) return false;
-    if (AppView.pendingInnerPath && String(AppView.pendingInnerPath).includes('#')) return false;
+    const innerPath = AppView._innerPath(appData.slug);
+    if (innerPath && String(innerPath).includes('#')) return false;
     const entry = AppView._offlineCacheEntry(appData.slug);
     return !(entry && entry.oldAddressUntil && Date.now() < entry.oldAddressUntil);
   },
@@ -2170,7 +2277,7 @@ const AppView = {
     const appUrl = resolveDevHost(AppView.appData.url);
     let url;
     try {
-      url = new URL(AppView.pendingInnerPath || '/', appUrl);
+      url = new URL(AppView._innerPath(AppView.appData.slug) || '/', appUrl);
       if (url.origin !== new URL(appUrl).origin) url = new URL(appUrl);
     } catch {
       try { url = new URL(appUrl); } catch { return null; }
@@ -2249,7 +2356,9 @@ const AppView = {
       // The viewer may have left, or the frame changed, while we waited.
       if (AppView.appData !== appData || frame.slug() !== held || !frame.hasFrame()) return;
       if (AppView.tokenForSlug(slug) !== token) return;
-      frame.setSrc(src, { granted: AppView._grantedNow(), build: AppView.buildFor(slug) });
+      // `src` above is the document the frame is on, for the hand-over to
+      // know it. This navigates it (_reloadSrc).
+      frame.setSrc(AppView._reloadSrc(), { granted: AppView._grantedNow(), build: AppView.buildFor(slug) });
     };
     AppView.tokenRefreshInterval = setInterval(tick, AppView.TOKEN_REFRESH_MS);
     if (tickNow) tick();
@@ -3008,7 +3117,7 @@ const AppView = {
     // it was left — no cover, no navigation. A deep link into it is the one
     // exception, and renderAppTab settles that: it adopts a resumed frame only
     // when no inner path is pending, and navigates it otherwise.
-    if (!AppView.pendingInnerPath && AppView._resumeAppFrame(slug)) return true;
+    if (!AppView._sendingInnerPath(slug) && AppView._resumeAppFrame(slug)) return true;
 
     // #1085 chunk H: through the frame seam. The store write is flushed
     // synchronously, so the element exists on the next line — which it has to,
@@ -3147,6 +3256,7 @@ const AppView = {
       // The app is in: the dev caches' warm-up may have the connection now.
       if (iframeId === 'app-iframe' && AppView._afterAppFrameLoad) AppView._afterAppFrameLoad();
       if (iframeId === 'app-iframe') AppView._offlineCacheFrameLoaded();
+      if (iframeId === 'app-iframe') AppView._appFrameLoaded();
     };
     iframe.onerror = () => {
       if (!iframe.getAttribute('src')) return;
@@ -3241,11 +3351,12 @@ const AppView = {
         if (frame.reveal({ reduceMotion: AppView._reduceMotion() })) {
           setTimeout(() => {
             frame.dropCover();
-            AppView._appShown();
+            // The cover is off: a menu waiting on that may open (#7881).
+            AppView._trySuggestLink();
           }, AppView.LAUNCH_FADE_MS + 40);
         } else {
-          // No cover left to fade (reduced motion, a second call): up already.
-          AppView._appShown();
+          // No cover left to fade (reduced motion, a second call).
+          AppView._trySuggestLink();
         }
         return;
       }
@@ -4664,7 +4775,7 @@ const AppView = {
       // with NO token is not held (sameFrameDocument): it still reloads once
       // the connection is back, so it can sign in.
       const held = AppView._appFrame();
-      if (!AppView.pendingInnerPath
+      if (!AppView._sendingInnerPath(appData.slug)
           && held.keepsLive?.({ slug: appData.slug, src: AppView.buildAppIframeSrc() })) {
         held.activate();
         AppView._setSurface('app');
@@ -4740,18 +4851,19 @@ const AppView = {
     // just minted, so keeps() would call it stale and reload it — which is the
     // very state loss keeping it alive exists to prevent. Unless a deep link
     // is pending: then the app is being sent somewhere, and it goes.
-    if (!AppView.pendingInnerPath && frame.slug() !== appData.slug
+    const sending = AppView._sendingInnerPath(appData.slug);
+    if (!sending && frame.slug() !== appData.slug
         && AppView._resumeAppFrame(appData.slug)) {
       frame.activate();
-      AppView._appShown();
+      AppView._appFrameSettled(appData.slug, false);
       return;
     }
-    const resumed = !AppView.pendingInnerPath && frame.resumed(appData.slug);
+    const resumed = !sending && frame.resumed(appData.slug);
     // #7733: …and a frame whose src differs only by its token is that same
     // document. A re-mint (a reconnect, a "running" status, the 45-minute
     // tick) must not restart what the viewer is doing inside it. A pending
     // deep link is the exception: then the app is being sent somewhere.
-    const live = !AppView.pendingInnerPath
+    const live = !sending
       && !!frame.keepsLive?.({ slug: appData.slug, src: iframeSrc });
     if (adopts || resumed || frame.keeps({ slug: appData.slug, src: iframeSrc }) || live) {
       // #7753: a frame kept with an older token than the one just minted (a
@@ -4768,9 +4880,15 @@ const AppView = {
       // carry a stale flag over from the Dev surface it just left.
       frame.activate();
       AppView._setSurface('app');
-      // Up already, unless its launch cover is still over it (the reveal says
-      // so then).
-      if (!frame.hasCover()) AppView._appShown();
+      AppView._appFrameSettled(appData.slug, false);
+      return;
+    }
+    // #7881: the frame this open settled on a one-shot link's page is gone,
+    // and the one mounted in its place is not sent there again: the page's
+    // record goes, and this render runs once more for the app's own start.
+    if (AppView._linkStart && AppView._linkStart.launched) {
+      AppView._linkStart = null;
+      AppView.renderAppTab();
       return;
     }
     AppView._teardownLaunch();
@@ -4780,14 +4898,16 @@ const AppView = {
     frame.mount({ slug: appData.slug, faded: false, title: appData.name || '' });
     // #970: full-bleed frame; the insets go to the app instead.
     AppView._setSurface('app');
+    // #7881: this frame is the open's, and its document is still to load.
+    AppView._appFrameSettled(appData.slug, true);
 
     // `onload`, not addEventListener: the element outlives a render now, so a
     // listener added per render would stack. It is the same single slot the
     // reveal ladder writes, and the two are alternative paths over one frame.
     frame.setOnLoad(() => {
       AppView.iframeFocused = true;
-      // The app is up, for whoever waits on that (_appShown).
-      AppView._appShown();
+      // The app's document is in, for a menu waiting on that (#7881).
+      AppView._appFrameLoaded();
       // #970: the app's document is up — hand it the insets that apply to
       // this frame's rect. Also covers the token-refresh re-src, which
       // reloads the frame without re-rendering.
@@ -32360,7 +32480,7 @@ const AppView = {
     // grant needs a reload and the next launch will apply it.
     if (!AppView.tokenForSlug(slug)) return false;
     if (!AppView.appData || AppView.appData.slug !== slug) return false;
-    frame.setSrc(AppView.buildAppIframeSrc(), {
+    frame.setSrc(AppView._reloadSrc(), {
       granted: AppView.grantedForSlug(slug), build: AppView.buildFor(slug),
     });
     return true;

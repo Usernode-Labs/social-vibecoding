@@ -97,12 +97,24 @@ function loadApp({
   const AppView = {
     appData: null,
     pendingInnerPath: null,
-    _suggestLink: null,
+    // The Suggest link as App.navigateToApp starts it (the real
+    // AppView._startSuggestLink, which tests/app-launch.test.js runs with the
+    // real launch): `{ slug, innerPath }`, or null for an ordinary navigation.
+    _started: null,
+    _startSuggestLink(slug, link) {
+      calls.push(['start', link ? link.innerPath : undefined]);
+      AppView._started = link ? { slug, innerPath: link.innerPath } : null;
+    },
+    _settleSuggestLink() {},
+    _dropSuggestLink() { AppView._started = null; },
     launchRecordFor() { return null; },
-    beginLaunch() { calls.push(['launch', AppView.pendingInnerPath]); return true; },
+    // The inner page the launch would build its frame on.
+    beginLaunch() {
+      calls.push(['launch', AppView.pendingInnerPath || (AppView._started ? AppView._started.innerPath : null)]);
+      return true;
+    },
     open() { calls.push(['open']); return new Promise(() => {}); },
-    // What the real close() drops (asserted against the source below).
-    close() { AppView.pendingInnerPath = null; AppView._suggestLink = null; },
+    close() { calls.push(['close']); AppView.pendingInnerPath = null; AppView._started = null; },
     _getViewMode() { return 'kanban'; },
   };
   const window = { location, history, addEventListener() {}, AppView };
@@ -140,7 +152,7 @@ function loadApp({
   App.ImproveStatus = { setAppOpen() {}, setPendingApp() {} };
   App.user = user;
   const address = () => `${location.pathname}${location.search}${location.hash}`;
-  const held = () => (AppView._suggestLink ? { ...AppView._suggestLink } : null);
+  const held = () => (AppView._started ? { ...AppView._started } : null);
   return { App, AppView, calls, location, history, address, held, windowAuth: () => window.AuthScreens };
 }
 
@@ -157,10 +169,12 @@ test('the link opens the app under the header, on its inner page, and leaves a c
   assert.equal(r.App.currentTab, 'app');
   assert.deepEqual(launches(r.calls), ['/recipes/12?tab=notes'],
     'the frame is launched on the inner page, the first time');
-  assert.equal(r.AppView.pendingInnerPath, '/recipes/12?tab=notes',
-    'and the render that follows the open builds the same address');
+  assert.equal(r.AppView.pendingInnerPath, null,
+    'the chromeless route\'s stash is not what carries it');
   assert.deepEqual(r.held(), { slug: 'notes-ab12', innerPath: '/recipes/12?tab=notes' },
-    'the menu is held for that open');
+    'the navigation starts the link: the page, and the menu it is owed');
+  const order = r.calls.map(([kind]) => kind).filter((kind) => ['start', 'launch', 'open'].includes(kind));
+  assert.deepEqual(order, ['start', 'launch', 'open'], 'started before the launch, which is before the open');
 });
 
 test('`do` and `path` come off as they are read, before the route does anything else', () => {
@@ -176,7 +190,7 @@ test('`do` and `path` come off as they are read, before the route does anything 
   const again = loadApp({ pathname: '/app/notes-ab12', search: '?token=a%20b&lang=fr' });
   again.App.restoreFromHash();
   assert.equal(again.held(), null);
-  assert.equal(again.AppView.pendingInnerPath, null);
+  assert.deepEqual(launches(again.calls), [null]);
 });
 
 test('`do` is an allowlist of one: any other value is taken off and ignored', () => {
@@ -186,7 +200,6 @@ test('`do` is an allowlist of one: any other value is taken off and ignored', ()
     assert.equal(r.address(), '/app/notes-ab12', `do=${value}: both parameters are gone`);
     assert.equal(r.held(), null, `do=${value}: no menu`);
     assert.deepEqual(launches(r.calls), [null], `do=${value}: the app opens at its root, as any app link does`);
-    assert.equal(r.AppView.pendingInnerPath, null);
   }
 });
 
@@ -241,12 +254,16 @@ test('only an app\'s App tab uses the link; every other route still takes it off
   assert.equal(full.AppView.pendingInnerPath, null);
   assert.doesNotMatch(full.address(), /[?&](?:do|path)=/);
 
-  // …and its clean form, whose own `path` goes with the `do` beside it.
-  const fullPath = loadApp({ pathname: '/app/notes-ab12/full', search: '?do=suggest&path=%2Fweek%2F3' });
-  fullPath.App.restoreFromHash();
-  assert.equal(fullPath.address(), '/app/notes-ab12/full');
-  assert.equal(fullPath.held(), null);
-  assert.equal(fullPath.AppView.pendingInnerPath, null, 'the app\'s root');
+  // …and its clean form, where `path` is the chromeless route's own (#743):
+  // only `do` comes off, whatever its value, and the route is as it was.
+  for (const value of ['suggest', 'vote']) {
+    const fullPath = loadApp({ pathname: '/app/notes-ab12/full', search: `?do=${value}&path=%2Fweek%2F3` });
+    fullPath.App.restoreFromHash();
+    assert.equal(fullPath.address(), '/app/notes-ab12/full?path=%2Fweek%2F3', `do=${value}`);
+    assert.equal(fullPath.App.chromeless, true);
+    assert.equal(fullPath.held(), null, 'no menu on a route with no header');
+    assert.equal(fullPath.AppView.pendingInnerPath, '/week/3', 'the chromeless link still opens its page');
+  }
 
   // The project's Workshop.
   const workshop = loadApp({ search: '?do=suggest&path=%2Fweek%2F3', hash: '#app/notes-ab12/workshop' });
@@ -273,18 +290,54 @@ test('an app already on screen stays where the person has it', () => {
   assert.equal(r.address(), '/app/notes-ab12', 'the parameters still go');
   assert.equal(r.held(), null);
   assert.equal(r.AppView.pendingInnerPath, null, 'no inner path is left for a later render to send its frame to');
-  assert.deepEqual(r.calls.filter(([kind]) => kind === 'open' || kind === 'switch'), []);
+  assert.deepEqual(r.calls.filter(([kind]) => ['open', 'switch', 'start', 'launch'].includes(kind)), []);
+  assert.equal(r.App._heldDoLink(), null, 'and the link is spent');
 });
 
-test('opened from another app, the link is held for the app it names', () => {
+test('opened from another app, the link is started after that app is closed and before this one is launched', () => {
   const r = loadApp({ search: '?do=suggest&path=%2Fweek%2F3', hash: '#app/notes-ab12' });
   r.App.currentApp = 'other-cd34';
   r.App.currentTab = 'app';
-  r.AppView._suggestLink = { slug: 'other-cd34', innerPath: null };
+  r.AppView._started = { slug: 'other-cd34', innerPath: '/old' };
   r.App.restoreFromHash();
-  assert.deepEqual(r.held(), { slug: 'notes-ab12', innerPath: '/week/3' },
-    'written after navigateToApp, whose close() drops the one for the app being left');
-  assert.equal(r.AppView.pendingInnerPath, '/week/3');
+  const order = r.calls.map(([kind]) => kind).filter((kind) => ['close', 'start', 'launch'].includes(kind));
+  assert.deepEqual(order, ['close', 'start', 'launch'],
+    'close() drops the last app\'s state first; the launch then builds on the link\'s page');
+  assert.deepEqual(launches(r.calls), ['/week/3']);
+  assert.deepEqual(r.held(), { slug: 'notes-ab12', innerPath: '/week/3' });
+});
+
+test('every other navigation into an app ends an earlier link\'s menu', () => {
+  const r = loadApp({ hash: '#app/notes-ab12' });
+  r.AppView._started = { slug: 'notes-ab12', innerPath: null };
+  r.App.restoreFromHash();
+  assert.deepEqual(r.calls.find(([kind]) => kind === 'start'), ['start', undefined]);
+  assert.equal(r.held(), null);
+});
+
+test('`?report=app` beside it makes the address a report link: nothing of the Suggest link is held', () => {
+  const r = loadApp({ search: '?report=app&do=suggest&path=%2Fweek%2F3', hash: '#app/notes-ab12' });
+  r.App.restoreFromHash();
+  assert.deepEqual(r.calls[0], ['replace', '/?report=app#app/notes-ab12', { kept: true }],
+    '`do` and its `path` come off; the report link stays for its own reader (AppView._openReportFromLink)');
+  assert.equal(r.held(), null);
+  assert.deepEqual(launches(r.calls), [null], 'the app\'s root');
+  assert.equal(r.App._heldDoLink(), null);
+});
+
+test('an address that cannot be rewritten is not acted on', () => {
+  const r = loadApp({ search: '?do=suggest&path=%2Fweek%2F3', hash: '#app/notes-ab12' });
+  const write = r.history.replaceState;
+  let refused = 0;
+  r.history.replaceState = (...args) => {
+    if (refused === 0) { refused += 1; throw new Error('SecurityError'); }
+    return write(...args);
+  };
+  r.App.restoreFromHash();
+  assert.equal(refused, 1);
+  assert.equal(r.held(), null, 'the link is still on the address, so a reload would read it again: no menu');
+  assert.deepEqual(launches(r.calls), [null], 'and the app opens at its root');
+  assert.equal(r.App._heldDoLink(), null, 'nothing is held either');
 });
 
 // ── through a sign-in ────────────────────────────────────────────────────
@@ -360,8 +413,8 @@ test('the inner path reaches the app after a sign-in by emailed code', async () 
   assert.equal(v.App.currentApp, 'notes-ab12');
   assert.equal(v.App.chromeless, false);
   assert.deepEqual(launches(v.calls), ['/x'], 'the frame is launched on the link\'s inner page');
-  assert.equal(v.AppView.pendingInnerPath, '/x');
-  assert.deepEqual(v.held(), { slug: 'notes-ab12', innerPath: '/x' }, 'and the menu is held for that open');
+  assert.deepEqual(v.held(), { slug: 'notes-ab12', innerPath: '/x' },
+    'the action and its path together: the navigation is started with both');
   assert.equal(v.storage.getItem('usernode:do-link'), null, 'taken: nothing is left in the tab');
   assert.equal(v.App._heldDoLink(), null);
 });
@@ -433,11 +486,11 @@ test('the link is used once: a reload or Back opens the plain app', async () => 
   v.location.hash = '#home';
   v.App.restoreFromHash();
   v.App.currentApp = null;
-  v.AppView._suggestLink = null;
+  v.AppView._started = null;
   v.location.hash = '#app/notes-ab12';
   v.App.restoreFromHash();
   assert.equal(v.held(), null);
-  assert.equal(v.AppView.pendingInnerPath, null);
+  assert.deepEqual(launches(v.calls), ['/x', null]);
 });
 
 test('the clean form of the link is held through a sign-in the same way', async () => {
@@ -519,30 +572,26 @@ test('with no sessionStorage the link is still held, in the document', async () 
   assert.deepEqual(launches(r.calls), ['/x']);
 });
 
-test('the router holds the link before anything writes the address, and takes it once, signed in', () => {
-  const body = APP_SRC.slice(APP_SRC.indexOf('  restoreFromHash() {'), APP_SRC.indexOf('  _holdDoLink(route) {'));
-  const hold = body.indexOf("App._holdDoLink(rawHash ? rawHash.split('?')[0] : pathRoute);");
-  assert.ok(hold > 0);
-  assert.equal(body.split('App._holdDoLink(').length - 1, 1, 'one read');
-  // Every write below it goes through the serializer that drops `path`.
-  const writesBefore = body.slice(0, hold).match(/history\.(?:replace|push)State\(/g) || [];
-  assert.deepEqual(writesBefore, [], 'no address write in the router comes before it');
-  assert.ok(hold < body.indexOf("try { history.replaceState(null, '', App._rootUrl(`#${rawHash}`)); } catch (_) {}"));
-  assert.ok(hold < body.indexOf('AuthScreens.showSignInFor(App._deepLinkTarget());'), 'before the sign-in gate');
+test('an account still waiting keeps the link held: it is taken only by a pass that routes signed in', () => {
+  const storage = tabStorage();
+  const r = loadApp({
+    search: '?do=suggest&path=%2Fx', hash: '#app/notes-ab12', realAuth: true, storage,
+    user: { id: 7, username: 'evan', hasPlatformAccess: false },
+  });
+  r.App.restoreFromHash();
+  assert.deepEqual(r.calls[0], ['replace', '/#app/notes-ab12', { kept: true }], 'off the address all the same');
+  assert.deepEqual(launches(r.calls), [], 'the waiting room\'s pages, not the app');
+  assert.deepEqual({ ...r.App._heldDoLink() }, { slug: 'notes-ab12', innerPath: '/x' });
+  r.App.restoreFromHash();
+  assert.notEqual(r.App._heldDoLink(), null, 'a second pass there does not spend it');
 
-  const take = body.indexOf('const doLink = App.user && !App.embeddedPanel ? App._takeHeldDoLink() : null;');
-  assert.ok(take > 0);
-  assert.equal(body.split('App._takeHeldDoLink()').length - 1, 1, 'one take');
-  assert.ok(take < body.indexOf('      if (!hash) {'), 'before Home\'s branch, the first');
-  assert.ok(take > body.indexOf('AuthScreens.showSignInFor(App._deepLinkTarget());'), 'after the sign-in gate');
-  assert.ok(take > body.indexOf('AuthScreens.showWaiting();'), 'and after the waiting room\'s: an account not let in yet keeps it');
-  // The inner path is set for the pass before the stash and the launch read it.
-  const use = body.indexOf('if (suggestLink) innerPath = doLink.innerPath;');
-  assert.ok(use > 0 && use < body.indexOf("if (typeof AppView !== 'undefined') AppView.pendingInnerPath = innerPath;"));
-  assert.match(body, /const suggestLink = !!doLink && doLink\.slug === slug && tab === 'app'\s+&& !fullRoute && App\.currentApp !== slug;/);
-  // close() is what drops a link held for an app that is left.
-  const close = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('\n  close() {'), APP_VIEW_SRC.indexOf('  // Iframe tokens are APP-SCOPED'));
-  assert.match(close, /AppView\.pendingInnerPath = null;\s+AppView\._suggestLink = null;\s+AppView\._afterAppShown = null;/);
+  // The side panel's document runs no app: it takes the parameters off, and
+  // neither holds a link nor spends the one the top window holds.
+  const panel = loadApp({ search: '?do=suggest&path=%2Fx', hash: '#app/notes-ab12', storage });
+  panel.App.embeddedPanel = true;
+  panel.App.restoreFromHash();
+  assert.doesNotMatch(panel.address(), /[?&](?:do|path)=/);
+  assert.equal(panel.held(), null);
 });
 
 // ── the menu's controller ────────────────────────────────────────────────
@@ -642,10 +691,12 @@ test('the mark is the opening\'s only: a close, or an open the sheet refused, cl
 // ── the menu: nothing is captured for a link ─────────────────────────────
 
 /**
- * The menu drawn once, with the effect that gets comment mode's picture
- * ready run in render (renderToStaticMarkup runs none), against a counting
- * `prepareComment`. Answers how many times it was asked for, and the press
- * handler the sheet's root carries, if any.
+ * The menu drawn once, and then EVERY effect that draw registered run, as a
+ * mount runs them (renderToStaticMarkup runs none): no effect is picked out
+ * by its source. Against a counting `prepareComment`, with the network and
+ * the window stood in so the menu's other effects (its reads, its listeners)
+ * have something to call. Answers how many times the picture was asked for,
+ * and the press handler the sheet's root carries, if any.
  */
 function menuHarness() {
   const frontendRequire = (spec) => require(require.resolve(spec, { paths: [path.join(ROOT, 'frontend')] }));
@@ -653,31 +704,54 @@ function menuHarness() {
   const runtime = frontendRequire('react/jsx-runtime');
   let prepared = 0;
   let root = null;
+  let effects = [];
   const watch = (make) => (type, props, ...rest) => {
     if (props && props.id === 'apps-switcher-sheet') root = props;
     return make(type, props, ...rest);
   };
+  const queue = (fn) => { effects.push(fn); };
   const ui = loadTsx('tests/fixtures/app-context-sheet-api.ts', {
     stubs: {
-      react: {
-        ...React,
-        useEffect(fn) { if (/prepareComment/.test(String(fn))) fn(); },
-        useLayoutEffect() {},
-      },
+      react: { ...React, useEffect: queue, useLayoutEffect: queue },
       'react/jsx-runtime': { ...runtime, jsx: watch(runtime.jsx), jsxs: watch(runtime.jsxs) },
       '../improve/suggest-shortcut': { prepareComment: () => { prepared += 1; } },
     },
   });
   ui.improveStore.set({ ...ui.improveStore.get(), target: 'app', slug: 'notes-ab12', name: 'Notes' });
+  const stood = {
+    window: { App: { user: { id: 7, username: 'evan' } }, addEventListener() {}, removeEventListener() {} },
+    document: { addEventListener() {}, removeEventListener() {}, getElementById: () => null, querySelector: () => null },
+    localStorage: { getItem: () => null, setItem() {} },
+    fetch: () => new Promise(() => {}),
+  };
   return {
     store: ui.appContextStore,
     draw(patch) {
       ui.appContextStore.set(patch);
       prepared = 0;
       root = null;
-      const html = renderToHtml(createElement(ui.AppsSwitcherSheet));
-      assert.match(html, /id="improve-row-feedback"/, 'the menu\'s Suggest button is in it');
-      return { prepared, press: root && root.onPointerDownCapture };
+      effects = [];
+      const had = Object.keys(stood).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+      for (const [k, v] of Object.entries(stood)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+      const quiet = console.error;
+      let ran = 0;
+      try {
+        const html = renderToHtml(createElement(ui.AppsSwitcherSheet));
+        assert.match(html, /id="improve-row-feedback"/, 'the menu\'s Suggest button is in it');
+        // A state write from an effect has no mounted tree to land in here;
+        // React says so on the console, and it changes nothing drawn.
+        console.error = () => {};
+        for (const fn of effects) {
+          ran += 1;
+          try { fn(); } catch (_) { /* an effect that needs a real node */ }
+        }
+      } finally {
+        console.error = quiet;
+        for (const [k, d] of had) {
+          if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k];
+        }
+      }
+      return { prepared, ran, press: root && root.onPointerDownCapture };
     },
   };
 }
@@ -687,6 +761,7 @@ test('a menu the person opens gets the picture ready as it opens, as before', ()
   const closed = menu.draw({ open: false, byLink: false });
   assert.equal(closed.prepared, 0, 'a closed menu draws nothing');
   const opened = menu.draw({ open: true, byLink: false });
+  assert.ok(opened.ran > 1, 'every effect of the open menu ran, not one picked out');
   assert.equal(opened.prepared, 1);
   assert.equal(opened.press, undefined, 'and carries no press handler');
 });
@@ -694,7 +769,8 @@ test('a menu the person opens gets the picture ready as it opens, as before', ()
 test('a menu the link opened gets nothing ready until the person presses something in it', () => {
   const menu = menuHarness();
   const byLink = menu.draw({ open: true, byLink: true });
-  assert.equal(byLink.prepared, 0, 'no picture of the page is drawn for the link');
+  assert.ok(byLink.ran > 1);
+  assert.equal(byLink.prepared, 0, 'no picture of the page is drawn for the link, by any effect of the menu');
   assert.equal(typeof byLink.press, 'function', 'the sheet waits for the person\'s own press');
 
   byLink.press();
@@ -704,17 +780,16 @@ test('a menu the link opened gets nothing ready until the person presses somethi
   assert.equal(after.press, undefined);
 });
 
-test('the menu holds the picture back in one place, and the link reaches the menu through its controller', () => {
-  assert.match(SHEET, /useEffect\(\(\) => \{\s*if \(open && !byLink\) prepareComment\(\);\s*\}, \[open, byLink\]\);/);
-  assert.match(SHEET, /const ownPress = useCallback\(\(\) => appContextStore\.set\(\{ byLink: false \}\), \[\]\);/);
-  assert.match(SHEET, /id="apps-switcher-sheet"[\s\S]{0,400}onPointerDownCapture=\{byLink \? ownPress : undefined\}/);
+test('the menu asks for the picture in one place, and the link reaches the menu through its controller', () => {
   assert.equal(SHEET.split('prepareComment()').length - 1, 1, 'the menu asks for the picture nowhere else');
-  // The legacy side opens it by name, and writes no node of the sheet's.
+  assert.match(SHEET, /id="apps-switcher-sheet"[\s\S]{0,400}onPointerDownCapture=\{byLink \? ownPress : undefined\}/,
+    'and the press that releases it is the sheet root\'s, so any press inside the menu counts');
+  // The legacy side opens the menu by name, and writes no node of the sheet's.
   const link = APP_VIEW_SRC.slice(
-    APP_VIEW_SRC.indexOf('  _openSuggestFromLink(slug, appData) {'),
+    APP_VIEW_SRC.indexOf('  _startSuggestLink(slug, link, generation) {'),
     APP_VIEW_SRC.indexOf('  // #5116: the `?report=app` link (see the call in open())'),
   );
-  assert.match(link, /window\.AppContext\?\.openFromLink\?\.\(slug\);/);
+  assert.equal(link.split('window.AppContext?.openFromLink?.(intent.slug);').length - 1, 1);
   assert.doesNotMatch(link, /getElementById|classList|fetch\(|prepare|openComment|openFeedbackModal|giveFeedback/,
     'it opens the menu and does nothing else');
 });
