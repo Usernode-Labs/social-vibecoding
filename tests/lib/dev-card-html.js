@@ -81,22 +81,9 @@ function workshopHtml(AppView, tab, m = mod()) {
   // published only for the stage pane and only BEFORE the Workshop's own
   // publish. So a test that seeds localStorage `devWorkshopGroup` gets the
   // pane a viewer with that preference would see, built the same way.
-  const group = AppView._getWorkshopGroup();
-  m.publishWorkshopGroup(group);
-  if (group === 'stage') m.devKanbanStore.set(AppView._kanbanView());
+  m.devKanbanStore.set(AppView._kanbanView());
   m.devWorkshopStore.set(AppView._workshopView());
   return renderToHtml(createElement(m.DevWorkshop));
-}
-
-/**
- * Render the whole kanban board from `AppView._kanbanView()`: the stage
- * strip, then the columns, as All items draws them (#4486: the strip is the
- * columns' heads and the phone's tabs, drawn in the pinned head above them).
- */
-function kanbanHtml(AppView) {
-  const m = mod();
-  m.devKanbanStore.set(AppView._kanbanView());
-  return renderToHtml(createElement(m.StageStrip)) + renderToHtml(createElement(m.DevKanban));
 }
 
 // ── The topic head's body blocks ────────────────────────────────────────
@@ -181,19 +168,6 @@ function topicHeadHtml(card, body) {
   const m = mod();
   m.topicHeadStore.set({ card, body });
   return renderToHtml(createElement(m.TopicHead));
-}
-
-/** Render one ListRow (a divider, the filter note, the archived block). */
-function listRowHtml(row) {
-  return renderToHtml(createElement(mod().ListRowView, { row }));
-}
-
-/** Render the rows of one kanban column by key, without the column chrome. */
-function columnHtml(AppView, key) {
-  const view = AppView._kanbanView();
-  const col = view.cols.find((c) => c.key === key);
-  if (!col) return '';
-  return col.rows.map((row) => listRowHtml(row)).join('');
 }
 
 /**
@@ -281,9 +255,6 @@ module.exports = {
   closeIssueCardHtml,
   mergedRowHtml,
   workshopHtml,
-  kanbanHtml,
-  listRowHtml,
-  columnHtml,
   setCardNow,
   setAiEnabled,
   api: mod,

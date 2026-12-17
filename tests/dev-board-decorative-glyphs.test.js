@@ -42,20 +42,6 @@ function openingTag(src, name) {
   return src.slice(at, end + 1);
 }
 
-test('the two row chevrons are out of the accessibility tree', () => {
-  assert.match(openingTag(read(F.frame), 'ChevronRightIcon'), /aria-hidden="true"/);
-  // dev-card's is the exported `Chevron()` helper, the tap-through affordance.
-  const card = read(F.card);
-  const chevron = card.slice(card.indexOf('export function Chevron('));
-  assert.match(openingTag(chevron, 'ChevronRightIcon'), /aria-hidden="true"/);
-});
-
-test('the archived caret is hidden — aria-expanded already says it', () => {
-  const rows = read(F.rows);
-  assert.match(openingTag(rows, 'ChevronRightIcon'), /aria-hidden="true"/);
-  assert.match(rows, /aria-expanded=\{open\}/, 'the state stays on the button');
-});
-
 test('both edit pencils are hidden, and their buttons keep their labels', () => {
   // The card's pencil reads its name from the catalog; the id is wired in the
   // tag and the catalog holds the words.

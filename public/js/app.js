@@ -4830,12 +4830,8 @@ const App = {
         const thread = Number.isSafeInteger(opts.workshopThread) && opts.workshopThread > 0
           ? opts.workshopThread : null;
         suffix = thread ? `/workshop/thread/${thread}` : '/workshop';
-      } else if (opts.boardView === 'kanban') {
-        suffix = '/board';
       } else {
-        const kanban = typeof AppView !== 'undefined' && AppView._getViewMode
-          && AppView._getViewMode() === 'kanban';
-        suffix = `/${kanban ? 'board' : 'workshop'}`;
+        suffix = '/workshop';
       }
     }
     return `/app/${safeSlug}${suffix}${App._routeSearch(
@@ -8743,8 +8739,7 @@ const App = {
       let boardView = opts.boardView;
       if (App.currentTab === 'dev') {
         if (!boardView && App.currentSubTab === 'forum') {
-          boardView = typeof AppView !== 'undefined' && AppView._getViewMode
-            && AppView._getViewMode() === 'kanban' ? 'kanban' : 'workshop';
+          boardView = 'workshop';
         }
       }
       const innerPath = (App.chromeless && typeof AppView !== 'undefined'

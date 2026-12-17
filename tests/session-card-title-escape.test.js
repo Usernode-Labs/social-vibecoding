@@ -80,13 +80,6 @@ test('a quoted title renders once-escaped on the own, shared and archived cards'
     assert.doesNotMatch(html, /&amp;quot;|&amp;amp;/, 'never twice');
   }
 
-  AppView._archivedSessions = [session];
-  const row = AppView._archivedToggleRow();
-  assert.equal(row.rows[0].label, TITLE);
-  const { ListRowView } = loadTsx('frontend/src/features/dev-board/card/list-rows.tsx');
-  const html = renderToHtml(createElement(ListRowView, { row }));
-  assert.ok(html.includes(escaped), 'the archived row reads as written');
-  assert.doesNotMatch(html, /&amp;quot;|&amp;amp;/);
 });
 
 test('the proposal meta\'s provenance words are plain text too', () => {

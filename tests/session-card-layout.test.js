@@ -412,94 +412,11 @@ const issueEntry = () => ({
   },
 });
 
-test('kanban In progress: private → visible → issues → shared → archived toggle (#4486)', () => {
-  const AppView = makeAppView();
-  AppView._sharedById = {};
-  AppView._archivedSessions = [mySess({ id: 90, session_title: 'Old one', status: 'archived' })];
-  const entries = [
-    { kind: 'my-session', item: mySess({ id: 1, session_title: 'Private one' }) },
-    { kind: 'my-session', item: mySess({ id: 2, session_title: 'Visible one', shared_at: '2026-06-01T03:00:00Z' }) },
-    issueEntry(),
-    { kind: 'shared-session', item: sharedSess({ id: 71 }) },
-  ];
-  const rows = AppView._inProgressRows(entries);
-  const html = rowsHtml(rows);
-  // The private sessions lead as rows of their own, with no divider over
-  // them: each says "Only you" itself. The archived toggle closes the column.
-  assertOrder(html, [
-    'data-session-chip="1"',
-    'Yours · visible',
-    'data-session-chip="2"',
-    'Issue five',
-    '>Others<',
-    'data-shared-session-row="71"',
-    'Show archived (1)',
-  ]);
-  assert.doesNotMatch(html, /Yours · not shared/);
-  // The long copy the divider carried rides the row's "Only you" tag as its
-  // tooltip, with a lock.
-  const own = rows.find((r) => r.key === 'my-session:1');
-  assert.equal(own.brief.tags[0].label, 'Only you');
-  assert.equal(own.brief.tags[0].glyph, 'lock');
-  assert.equal(own.brief.tags[0].title, 'Only you can see your active sessions here. Their code is public.');
-  assert.ok(!rows.find((r) => r.key === 'my-session:2').brief.tags.some((t) => t.label === 'Only you'), 'a visible one says nothing of the kind');
-  assert.match(html, /dev-col-divider/, 'the other groups keep their hairline dividers');
-});
-
-test('kanban In progress: no private sessions → no private caption; block still renders', () => {
-  const AppView = makeAppView();
-  AppView._sharedById = {};
-  AppView._archivedSessions = [];
-  const entries = [
-    { kind: 'my-session', item: mySess({ id: 2, shared_at: '2026-06-01T03:00:00Z' }) },
-  ];
-  const html = rowsHtml(AppView._inProgressRows(entries));
-  assert.doesNotMatch(html, /Yours · not shared/);
-  assertOrder(html, ['Yours · visible', 'data-session-chip="2"']);
-});
-
-test('kanban In progress: no visible sessions → nothing below the archived toggle', () => {
-  const AppView = makeAppView();
-  AppView._sharedById = {};
-  AppView._archivedSessions = [mySess({ id: 90, status: 'archived' })];
-  const entries = [{ kind: 'my-session', item: mySess({ id: 1 }) }];
-  const html = rowsHtml(AppView._inProgressRows(entries));
-  assert.doesNotMatch(html, /Yours · visible/);
-  assert.doesNotMatch(html, /Yours · not shared/);
-  assertOrder(html, ['data-session-chip="1"', 'Show archived (1)']);
-});
-
 // ── #1112: the work-state chip belongs to issue cards only ─────────────────
 // Sessions and issues share the Underway column, and a session already says
 // what it is doing through _sessionStatusTagHtml ("working…"). The
 // new chip must not double up on those rows — the issue rows are the ones that
 // previously said only "In progress".
-
-test('kanban Underway: only the issue row carries the work-state chip', () => {
-  const AppView = makeAppView();
-  AppView._sharedById = {};
-  AppView._archivedSessions = [];
-  const entries = [
-    { kind: 'my-session', item: mySess({ id: 1, busy: true }) },
-    issueEntry(),
-    { kind: 'shared-session', item: sharedSess({ id: 71, status: 'paused' }) },
-  ];
-  const html = rowsHtml(AppView._inProgressRows(entries));
-
-  // Exactly one work-state chip in the whole column, on the issue.
-  const chips = html.match(/data-work-state="[a-z_]+"/g) || [];
-  assert.deepEqual(chips, ['data-work-state="bot"']);
-  assert.match(html, /Homeroom bot is building this/);
-
-  // The session rows keep their own status tags, untouched by #1112.
-  assert.match(html, /working…/, 'the busy session still says working…');
-  assert.doesNotMatch(html, />paused</, 'a paused session is not labelled so (#2779 follow-up)');
-  // …and none of the seven issue-state labels leaked onto a session row.
-  for (const label of ['Being worked on', 'Waiting for approval', 'Picked up', 'Needs an answer',
-    'Draft ready to review']) {
-    assert.ok(!html.includes(label), `session rows must not say "${label}"`);
-  }
-});
 
 // ── The viewer's own sessions live in the Underway column ───────────────
 //
@@ -511,34 +428,6 @@ test('kanban Underway: only the issue row carries the work-state chip', () => {
 // that happened on the app. The split itself did not go anywhere, because
 // the board's In-progress column always built the same rows from the same
 // four helpers, which is what these assertions are actually about.
-
-test('the Underway column mirrors the private/visible split', () => {
-  const AppView = makeAppView();
-  AppView._sharedById = {};
-  AppView._archivedSessions = [mySess({ id: 90, session_title: 'Old one', status: 'archived' })];
-  const html = rowsHtml(AppView._inProgressRows([
-    { kind: 'my-session', item: mySess({ id: 1, session_title: 'Private one' }) },
-    { kind: 'my-session', item: mySess({ id: 2, session_title: 'Visible one', shared_at: '2026-06-01T03:00:00Z' }) },
-  ]));
-  assertOrder(html, [
-    'data-session-chip="1"',
-    'Yours · visible',
-    'data-session-chip="2"',
-    'Show archived (1)',
-  ]);
-});
-
-test('Underway: only a visible session still renders (no private caption)', () => {
-  const AppView = makeAppView();
-  AppView._sharedById = {};
-  AppView._archivedSessions = [];
-  const html = rowsHtml(AppView._inProgressRows([
-    { kind: 'my-session', item: mySess({ id: 2, shared_at: '2026-06-01T03:00:00Z' }) },
-  ]));
-  assert.notEqual(html, '');
-  assert.doesNotMatch(html, /Only you can see your active sessions/);
-  assertOrder(html, ['Visible to everyone,', 'data-session-chip="2"']);
-});
 
 test('Underway: nothing to show → empty string', () => {
   const AppView = makeAppView();

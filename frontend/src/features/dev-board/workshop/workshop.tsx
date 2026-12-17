@@ -37,13 +37,11 @@
  * link on the open card.
  */
 
-import { Fragment, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { reducedMotion } from '../../../lib/reduced-motion';
 
 import { Button } from '@/components/ui/button';
-import { PersonAvatar } from '@/components/ui/feed';
 import { SectionHeader } from '@/components/ui/grouped-list';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   ArrowRightIcon,
   ChatBubbleTailIcon,
@@ -73,14 +71,12 @@ import { homePinsStore, setHomePin } from '../../home/home-pins-store';
 import { useSidebarRows } from '../../nav/sidebar-rows';
 import type { StagedObject } from '../../messages/types';
 import { devKanbanStore, devWorkshopStore, govVoteSavedStore, voteSavedStore } from '../card/cards-store';
-import { DevKanban, StageStrip, syncStrip } from '../card/dev-kanban';
 import { DevActionsRow, DevPlusMenu } from '../actions-row';
 import { SettingsPencil } from '../settings-pencil';
 import { useDevActions } from '../actions-store';
 import { callAppView } from '../card/fold';
-import type { DevCardModel, DevKanbanView, DevWorkshopView, ListRow, WorkshopTheme } from '../card/model';
+import type { DevCardModel, DevWorkshopView, ListRow } from '../card/model';
 import { CardSkeleton } from '../card/skeleton';
-import { useWorkshopGroup } from './group-mode-store';
 import { communityScopeStore, describe as describeCommunity, openSwitcher } from '../../workshop/community-scope';
 import { registerLevel } from '../../workshop/tab-ladder';
 import { firstUnseenIndex, markNeedsSeen, needsRowKey, unseenNeeds, useNeedsSeen } from '../../workshop/needs-seen';
@@ -102,7 +98,6 @@ import { PlacesTray, useEdgeSwipe } from './places-tray';
 import { drawerStore } from '../../nav-drawer/drawer-store';
 import { ProjectPlaces } from './project-places';
 import { pushDismissible } from '../../../lib/back-stack';
-import { watchBoardLinks } from './board-links';
 import { ProjectReviewFlow } from '../../review-flow/review-flow';
 import { clearPlace, publishPlace, registerPlaceOpener, registerTrayToggle, trayButton } from './place-store';
 import { PlanPage } from './plan-page';
@@ -122,7 +117,6 @@ import { ListSwitch } from '../list/list-switch';
 import { WorkshopHeadHero } from './workshop-head';
 import { ListPane, NewChatLine } from '../list/list-pane';
 import { botNewAddress } from '../../ai/door';
-import { setPrefs, usePrefs, type BoardView } from '../list/prefs';
 import { openCard } from '../list/open-cards';
 import { BotSlotsPage, warmBotSlots } from './bot-slots';
 import { readAskStream } from './ask-stream';
@@ -131,7 +125,7 @@ import {
 } from './work-row';
 import { TopicSidePanel } from './side-panel';
 import { WeekPage } from './week-pages';
-import { PrivateRequestsDoor, PrivateRequestsPage } from './private-requests';
+import { PrivateRequestsPage } from './private-requests';
 import { EarlierWeeks } from './week-pages';
 import { DESKTOP_QUERY, WORKSHOP_WIDE_QUERY } from '../../../lib/layout';
 
@@ -221,9 +215,6 @@ export function canonicalTab(tab: TabKey): TabKey {
   return tab === 'workshop' ? 'all' : tab;
 }
 
-/** All items' two views, in drawn order (../list/prefs.ts). */
-const BOARD_VIEWS: readonly BoardView[] = ['board', 'list'];
-
 /** Somebody is signed in: only then is there a "your work" to narrow to. */
 function signedInViewer(): boolean {
   return typeof window !== 'undefined' && !!(window as unknown as { App?: { user?: unknown } }).App?.user;
@@ -292,269 +283,6 @@ export function scrollToHead(host: HTMLElement | null): void {
 function relTime(ms: number): string {
   if (!Number.isFinite(ms) || ms <= 0) return '';
   return agoStamp(ms).text;
-}
-
-/**
- * One stage lane of a By category group: the group's items at that stage, as
- * the board's rows (#4486, ./work-row.tsx, variant `board`) under the lane's
- * stage label. No tile, since the label says the stage, and no category chip,
- * since the group is the category. A tap on a row opens its page, beside the
- * list on a wide window; nothing unfolds in place any more.
- */
-function Lane({
-  lane, slug, openKey, onOpen,
-}: {
-  lane: WorkshopTheme['lanes'][number];
-  slug: string;
-  openKey: string | null;
-  onOpen: (event: ReactMouseEvent<HTMLAnchorElement>, ref: TopicRef) => void;
-}): ReactNode {
-  // "Shipped this week" is the one lane that is a RECORD rather than a
-  // question — nothing in it needs anybody — so a theme opens on the work
-  // that still wants someone and keeps the record one tap away (#1787). The
-  // hook runs before the early return below, because a hook may not be
-  // conditional; the lane still renders nothing when it holds nothing.
-  const collapsible = lane.key === 'shipped';
-  const [laneOpen, setLaneOpen] = useState(!collapsible);
-  const t = useMessages('project');
-  if (!lane.rows.length && !lane.more) return null;
-  const total = lane.rows.length + lane.more;
-  const rows = lane.rows.filter((row): row is WorkCardRow => row.t === 'card' && !!row.brief);
-  return (
-    <div className={`dev-ws-lane dev-ws-lane-${lane.key}`} data-ws-lane={lane.key}>
-      {collapsible ? (
-        <h4
-          className="dev-ws-lane-title"
-          role="button"
-          tabIndex={0}
-          aria-expanded={laneOpen}
-          onClick={() => setLaneOpen(!laneOpen)}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLaneOpen(!laneOpen); } }}
-        >
-          <span className="dev-ws-dot" aria-hidden="true"></span>{lane.title}
-          <span className="dev-ws-lane-n">{total}</span>
-          <ChevronRightIcon className="dev-ws-chev" aria-hidden="true" />
-        </h4>
-      ) : (
-        <h4 className="dev-ws-lane-title"><span className="dev-ws-dot" aria-hidden="true"></span>{lane.title}</h4>
-      )}
-      {laneOpen && rows.length ? (
-        <WorkList rows={rows} slug={slug} openKey={openKey} onOpen={onOpen} variant="board" category={false} />
-      ) : null}
-      {laneOpen && lane.more ? <div className="dev-ws-more">{t('project:allItems.lane.more', { count: lane.more })}</div> : null}
-    </div>
-  );
-}
-
-function Faces({ people }: { people: string[] }): ReactNode {
-  const shown = people.slice(0, 4);
-  const extra = people.length - shown.length;
-  const [open, setOpen] = useState(false);
-  const t = useMessages('project');
-  if (!people.length) return null;
-  return (
-    <span className="dev-ws-faces-wrap">
-      <button
-        type="button"
-        className="dev-ws-faces"
-        aria-label={t('project:allItems.theme.whoInvolved', { people: listText(people) })}
-        aria-expanded={open}
-        onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
-      >
-        {shown.map((p) => (
-          <PersonAvatar key={p} name={p} size={null} className="dev-ws-face" title={p} />
-        ))}
-        {extra > 0 ? <span className="dev-ws-face dev-ws-face-more">{`+${extra}`}</span> : null}
-      </button>
-      {open ? (
-        <span className="dev-ws-roster" role="tooltip">
-          {people.map((p) => <span key={p} className="dev-ws-roster-row">{p}</span>)}
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-function ThemeCard({
-  theme, slug, open, onToggle, openKey, onOpen, onChannel,
-}: {
-  theme: WorkshopTheme;
-  slug: string;
-  open: boolean;
-  onToggle: () => void;
-  /** `kind:id` of the item open in the panel beside the list. */
-  openKey: string | null;
-  onOpen: (event: ReactMouseEvent<HTMLAnchorElement>, ref: TopicRef) => void;
-  /** #4417: open a topic's channel on this page. */
-  onChannel?: (place: TabKey) => void;
-}): ReactNode {
-  const t = useMessages('project');
-  const c = theme.counts;
-  const openItems = c.open + c.underway + c.review;
-  const chips: ReactNode[] = [];
-  if (c.fresh) chips.push(<span key="fresh" className="dev-ws-cnt dev-ws-cnt-fresh"><RichMessage id="project:allItems.theme.chip.fresh" values={{ count: c.fresh }} components={[<b />]} /></span>);
-  if (c.review) chips.push(<span key="review" className="dev-ws-cnt dev-ws-cnt-review"><span className="dev-ws-dot"></span><RichMessage id="project:allItems.theme.chip.review" values={{ count: c.review }} components={[<b />]} /></span>);
-  if (c.underway) chips.push(<span key="underway" className="dev-ws-cnt dev-ws-cnt-underway"><span className="dev-ws-dot"></span><RichMessage id="project:allItems.theme.chip.underway" values={{ count: c.underway }} components={[<b />]} /></span>);
-  chips.push(<span key="open" className="dev-ws-cnt"><span className="dev-ws-dot"></span><RichMessage id="project:allItems.theme.chip.open" values={{ count: c.open }} components={[<b />]} /></span>);
-  if (c.shipped) chips.push(<span key="shipped" className="dev-ws-cnt dev-ws-cnt-shipped"><span className="dev-ws-dot"></span><RichMessage id="project:allItems.theme.chip.shipped" values={{ count: c.shipped }} components={[<b />]} /></span>);
-
-  // `counts` rather than `rows.length`: the lane caps its rows at
-  // WORKSHOP_LANE_MAX, so a theme with twelve underway used to report eight.
-  const bits: string[] = [];
-  if (c.underway) bits.push(t('project:allItems.theme.foot.underway', { count: c.underway }));
-  if (c.review) bits.push(t('project:allItems.theme.foot.review', { count: c.review }));
-  const quietDays = theme.lastActive ? Math.floor((Date.now() - theme.lastActive) / 86400000) : null;
-  const hidden = theme.lanes.reduce((n, l) => n + l.more, 0);
-  // "nobody building yet" said something this cannot know. The condition is
-  // only that nothing is in flight RIGHT NOW — a theme that shipped a dozen
-  // changes and has a quiet week reads identically to one nobody has ever
-  // touched, and the "yet" told newcomers the second story about both. What
-  // the data actually supports is the present tense, so that is what it says;
-  // where the theme shipped something this week it can say that instead, which
-  // is the same fact with the history the old line was inventing.
-  const idle = c.shipped
-    ? t('project:allItems.theme.foot.shippedIdle', { count: c.shipped })
-    : (quietDays != null && quietDays > 14
-      ? t('project:allItems.theme.foot.quiet', { count: quietDays })
-      : t('project:allItems.theme.foot.idle'));
-  // Each fact is a whole message; the line joins them.
-  const foot = factsLine([
-    t('project:allItems.theme.foot.involved', { count: theme.people.length }),
-    ...(bits.length ? bits : [idle]),
-  ]);
-
-  return (
-    <article
-      className={open ? 'dev-ws-theme dev-ws-theme-open' : 'dev-ws-theme'}
-      data-ws-theme={theme.id}
-      data-ws-ungrouped={theme.ungrouped ? '1' : undefined}
-    >
-      <div
-        className="dev-ws-theme-head"
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        onClick={onToggle}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}
-      >
-        {/* The model picks the glyph, so it means the part of the product
-            rather than hashing to a stable-but-arbitrary one. With none —
-            an older row, or an answer the sanitiser rejected — the theme's
-            initial on its own swatch, which is the treatment `Faces` already
-            uses and reads as deliberate where a random emoji would not. */}
-        <div className="dev-ws-theme-name">
-          {theme.icon
-            ? <span className="dev-ws-theme-icon" aria-hidden="true">{theme.icon}</span>
-            : (
-              <span
-                className="dev-ws-theme-icon dev-ws-theme-icon-letter"
-                aria-hidden="true"
-                style={{ backgroundColor: swatchFor(theme.name) }}
-              >{theme.name.slice(0, 1).toUpperCase()}</span>
-            )}
-          {theme.name}
-        </div>
-        {/* Two stats, not one: how many people, and how big. `counts` is
-            incremented before the lane cap in the publisher, so this is the
-            theme's real size and not what happens to be drawn. SHIPPED is
-            excluded on purpose — the question the number answers is "how
-            much is left in here", and work that landed is not left. */}
-        <div className="dev-ws-theme-people">
-          <span className="dev-ws-stat"><RichMessage id="project:allItems.theme.stat.people" values={{ count: theme.people.length }} components={[<b />]} /></span>
-          <span className="dev-ws-stat"><RichMessage id="project:allItems.theme.stat.items" values={{ count: openItems }} components={[<b />]} /></span>
-        </div>
-        {theme.saying ? (
-          <p className="dev-ws-theme-say">{theme.saying}</p>
-        ) : (theme.description ? <p className="dev-ws-theme-say">{theme.description}</p> : null)}
-        <div className="dev-ws-theme-counts">{chips}</div>
-        <div className="dev-ws-theme-foot">
-          <Faces people={theme.people} />
-          {/* #4417: A TOPIC'S FOOT IS ITS DOOR. The card is a category, and
-              its channel is where the requests in it are talked about, so
-              the foot's line gives way to "Discuss in #name". A link of its
-              own inside the card's head: a press on it opens the channel
-              and leaves the card shut. */}
-          {theme.topic ? (
-            <>
-              <span className="flex-1 min-w-0 truncate"></span>
-              <a
-                className="dev-ws-link dev-ws-topic-link"
-                data-ws-topic-channel={theme.topic.handle}
-                href={placeHref(slug, channelPlace(theme.topic.handle))}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const nav = (window as unknown as { NavLink?: { isNativeClick?: (ev: unknown) => boolean } }).NavLink;
-                  if (nav?.isNativeClick?.(e)) return;
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || !onChannel) return;
-                  e.preventDefault();
-                  onChannel(channelPlace(theme.topic?.handle));
-                }}
-                onKeyDown={(e) => e.stopPropagation()}
-              >
-                {t('project:allItems.theme.discuss', { channel: theme.topic.handle })}
-              </a>
-            </>
-          ) : (
-            <span className="flex-1 min-w-0 truncate">{foot}</span>
-          )}
-          <ChevronRightIcon className="dev-ws-chev" aria-hidden="true" />
-        </div>
-      </div>
-      {open ? (
-        <div className="dev-ws-theme-body">
-          {theme.lanes.map((lane) => (
-            <Lane
-              key={lane.key}
-              lane={lane}
-              slug={slug}
-              openKey={openKey}
-              onOpen={onOpen}
-            />
-          ))}
-          {/* The whole theme on the Board, at the bottom of the theme rather
-              than under whichever lane happened to overflow: the filter it
-              applies is the theme's, not a lane's. */}
-          <div className="dev-ws-theme-more">
-            {hidden ? (
-              <RichMessage
-                id="project:allItems.theme.hiddenThenOpen"
-                values={{ count: hidden }}
-                components={[
-                  <span />,
-                  <button type="button" className="dev-ws-link" onClick={() => callAppView('openBoardForTheme', theme.id)} />,
-                ]}
-              />
-            ) : (
-              <button type="button" className="dev-ws-link" onClick={() => callAppView('openBoardForTheme', theme.id)}>
-                {t('project:allItems.theme.openOnBoard')}
-              </button>
-            )}
-          </div>
-        </div>
-      ) : null}
-    </article>
-  );
-}
-
-/**
- * The footnote under the model's grouping: when the themes were drafted and
- * on what schedule, then how much of the board they hold right now — cards
- * on their way into a theme, cards the placer could not fit, and the last
- * failure if there was one. Each is a fact the viewer can see on the page
- * ("placing…" markers, the trailing group), so the note names it.
- */
-function aiFootnote(meta: DevWorkshopView['meta'], written: boolean): string {
-  const drafted = meta.discoveredAt ? Date.parse(meta.discoveredAt) : NaN;
-  const parts: string[] = [
-    Number.isFinite(drafted)
-      ? translate('project:allItems.categories.draftedAt', { when: relTime(drafted) })
-      : translate('project:allItems.categories.drafted'),
-  ];
-  const c = meta.coverage;
-  if (c && c.pending) parts.push(translate('project:allItems.categories.pending', { count: c.pending }));
-  if (c && c.unplaced) parts.push(translate('project:allItems.categories.unplaced', { count: c.unplaced }));
-  if (meta.lastError) parts.push(translate('project:allItems.categories.lastError', { error: meta.lastError }));
-  return sentences(parts);
 }
 
 /**
@@ -789,87 +517,6 @@ function StartHereBanner({ slug, name, bot }: { slug: string; name: string; bot:
     </section>
   );
 }
-
-function sortThemes(themes: WorkshopTheme[], key: SortKey): WorkshopTheme[] {
-  const list = themes.slice();
-  // #4417: the project's topics lead, in dapp.json's order (the server's),
-  // whatever the sort: they are the categories the group set itself.
-  const topics = list.filter((t) => t.topic && !t.ungrouped);
-  const real = list.filter((t) => !t.ungrouped && !t.topic);
-  const tail = list.filter((t) => t.ungrouped);
-  if (key === 'people') real.sort((a, b) => (b.people.length - a.people.length) || (b.lastActive - a.lastActive));
-  if (key === 'activity') real.sort((a, b) => (b.lastActive - a.lastActive) || (b.people.length - a.people.length));
-  if (key === 'open') real.sort((a, b) => (b.counts.open - a.counts.open) || (b.lastActive - a.lastActive));
-  return topics.concat(real, tail);
-}
-
-// THE ORDER HOLDS BETWEEN SORTS. The list was re-sorted on every refetch, so
-// a vote, a verdict or a new card anywhere on the board could move the theme
-// the reader was looking at — the largest layout shift measured on the
-// Workshop was a card dropping 255 px when a draft became a proposal and its
-// theme's counts moved. A chip press (or the first paint) sorts; a refetch
-// keeps every theme where it was, drops the ones that are gone and adds new
-// ones at the end, above "Not yet grouped".
-export type HeldThemeOrder = { key: SortKey; ids: string[] } | null;
-export function orderThemesStable(held: HeldThemeOrder, themes: WorkshopTheme[], key: SortKey): WorkshopTheme[] {
-  const sorted = sortThemes(themes, key);
-  if (!held || held.key !== key) return sorted;
-  const byId = new Map(themes.map((t) => [t.id, t]));
-  const kept = held.ids.map((id) => byId.get(id)).filter((t): t is WorkshopTheme => !!t);
-  const keptIds = new Set(kept.map((t) => t.id));
-  const all = kept.concat(sorted.filter((t) => !keptIds.has(t.id)));
-  // The topics keep their own order at the head (sortThemes), held or not.
-  const topics = themes.filter((t) => t.topic && !t.ungrouped);
-  return topics.concat(all.filter((t) => !t.ungrouped && !t.topic), all.filter((t) => t.ungrouped));
-}
-function useStableThemeOrder(themes: WorkshopTheme[], key: SortKey): WorkshopTheme[] {
-  const held = useRef<HeldThemeOrder>(null);
-  return useMemo(() => {
-    const ordered = orderThemesStable(held.current, themes, key);
-    held.current = { key, ids: ordered.map((t) => t.id) };
-    return ordered;
-  }, [themes, key]);
-}
-
-// A chip press re-sorts, and the themes slide to their new places rather than
-// jumping there (FLIP: the positions are read on the press, before the
-// re-render, and each card animates from its old place to its new one).
-function useThemeReorderMotion(listRef: { current: HTMLElement | null }, themes: WorkshopTheme[]) {
-  const from = useRef<Map<string, number> | null>(null);
-  const capture = () => {
-    const list = listRef.current;
-    if (!list || typeof window === 'undefined'
-      || reducedMotion()) return;
-    const tops = new Map<string, number>();
-    list.querySelectorAll<HTMLElement>(':scope > [data-ws-theme]').forEach((el) => {
-      tops.set(el.dataset.wsTheme || '', el.getBoundingClientRect().top);
-    });
-    from.current = tops;
-  };
-  useLayoutEffect(() => {
-    const tops = from.current;
-    from.current = null;
-    const list = listRef.current;
-    if (!tops || !list) return;
-    list.querySelectorAll<HTMLElement>(':scope > [data-ws-theme]').forEach((el) => {
-      const was = tops.get(el.dataset.wsTheme || '');
-      if (was == null || typeof el.animate !== 'function') return;
-      const dy = was - el.getBoundingClientRect().top;
-      if (Math.abs(dy) < 1) return;
-      el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }],
-        { duration: 260, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
-    });
-  }, [themes, listRef]);
-  return capture;
-}
-
-// `label` is a message id (frontend/locales/en/project.json), read when the
-// chips render.
-const SORTS: { key: SortKey; label: string }[] = [
-  { key: 'people', label: 'project:allItems.sort.people' },
-  { key: 'activity', label: 'project:allItems.sort.activity' },
-  { key: 'open', label: 'project:allItems.sort.open' },
-];
 
 type Dash = NonNullable<DevWorkshopView['dashboard']>;
 
@@ -1473,23 +1120,6 @@ export function DevWorkshop(): ReactNode {
   // both `app_icon_*` columns here already.
   const app = useStoreState(improveStore);
   const hostRef = useRef<HTMLDivElement>(null);
-  const [sortKey, setSortKey] = useState<SortKey>('people');
-  // Which themes are unfolded, keyed by id. The FIRST theme opens by
-  // default: a lander whose every theme is shut is a list of headings.
-  // Seeded once the first real publish lands, then the viewer's.
-  // Seeded FROM the publish, not from an effect: `autoExpand` is how the
-  // `?shot=` deep links reach a theme now that every one starts shut, and an
-  // effect would paint the closed state first. Nothing hydrates this component
-  // — it mounts client-side into a legacy host and is absent from the
-  // prerendered shell — so there is no mismatch to cause. The effect below
-  // still handles the case where the themes land after the first paint.
-  const [openThemes, setOpenThemes] = useState<Record<string, boolean> | null>(
-    () => (v.autoExpand ? { [v.autoExpand.theme]: true } : null),
-  );
-  // At most one unfolded row per theme (and one for the since strip).
-  const [openRows, setOpenRows] = useState<Record<string, string>>(
-    () => (v.autoExpand && v.autoExpand.key ? { [v.autoExpand.theme]: v.autoExpand.key } : {}),
-  );
   // #4457: the week whose page is open in the tab, by its Monday
   // (sinceWeekStateKey), or null for the tab itself.
   // 24 Nov 2026: two more pages open in the tab the same way, by a key no
@@ -1681,9 +1311,6 @@ export function DevWorkshop(): ReactNode {
     tabSlug.current = v.slug;
     if (was && was !== v.slug) setTab(freshTab(v.slug) || 'status');
   }, [v.slug]);
-  // On the board, resting on a card draws what it is tied to
-  // (./board-links.ts). Its layer is its own; nothing is written to the board.
-  useEffect(() => (tab === 'all' ? watchBoardLinks() : undefined), [tab]);
   // (#5164) THE HUB'S QUIET REFRESH, while one of its own places is up
   // (Hub, Needs you, the Workshop): every HUB_REFRESH_MS, and again the
   // moment the browser tab comes back to the front — the moment a stale
@@ -1710,12 +1337,6 @@ export function DevWorkshop(): ReactNode {
       window.clearInterval(timer);
     };
   }, [v.slug, tab, hostRef]);
-  // ALL ITEMS IS THE BOARD BY STAGE (request 6708). It had a second pane, by
-  // category, behind a "By category" / "By stage" switch in the page's bar;
-  // the switch is gone, in every look, and nothing publishes another pane to
-  // this store, so `group` is 'stage' (./group-mode-store.ts). The category
-  // pane's own code is still below, unreached in the product.
-  const group = useWorkshopGroup();
   // From 700px the pane head pins under the strip at an offset only a
   // measurement knows (`useStripInsets`), and app.css draws a band behind
   // the strip while it is pinned (QA 2026-09-24 Q7). Whether it is pinned,
@@ -1741,46 +1362,13 @@ export function DevWorkshop(): ReactNode {
   useWorkshopHostState(
     hostRef,
     !v.loading,
-    !v.loading && tab === 'all' && group === 'stage',
+    !v.loading && tab === 'all',
     !v.loading && tab === 'needs',
   );
   // The toolbar's props reach this root through a store, not a prop — the
   // Workshop is a separate React root from the frame that receives them. See
   // ../actions-store.ts.
   const actions = useDevActions();
-
-  const themes = useStableThemeOrder(v.themes, sortKey);
-  const themesRef = useRef<HTMLDivElement | null>(null);
-  const captureThemeTops = useThemeReorderMotion(themesRef, themes);
-  // The eyebrow over the theme list: the count, then whatever the grouping
-  // itself has to report. Named categories only — "Not yet grouped" is a
-  // holding pen, not one of them — and counted here so the label can agree
-  // with itself: it read "1 themes" before, which is the kind of thing a
-  // reader trusts a screen slightly less for.
-  const countOfThemes = themes.filter((theme) => !theme.ungrouped).length;
-  // Each fact is a whole message; the eyebrow joins them.
-  const groupingNote = factsLine([
-    t('project:allItems.grouping.categories', { count: countOfThemes }),
-    v.meta.source === 'category' ? t('project:allItems.grouping.byCategoryForNow') : '',
-    v.meta.source === 'demo' ? t('project:allItems.grouping.demo') : '',
-    v.meta.pending
-      ? (v.meta.pendingStage === 'placement'
-        ? t('project:allItems.grouping.placing')
-        : (v.meta.source === 'ai' ? t('project:allItems.grouping.redrafting') : t('project:allItems.grouping.drafting')))
-      : '',
-  ]);
-  // Every theme starts SHUT. The first one used to open itself, on the
-  // reasoning that a lander whose every theme is closed is a list of
-  // headings — but a list of headings is exactly what this screen is for,
-  // and opening one of them for you spends the top of the page on whichever
-  // theme happened to sort first rather than on the shape of the whole board.
-  const isOpen = (id: string) => !!(openThemes && openThemes[id]);
-  const toggleTheme = (id: string) => {
-    setOpenThemes((cur) => ({ ...(cur || {}), [id]: !(cur && cur[id]) }));
-  };
-  const toggleRow = (scope: string, key: string) => {
-    setOpenRows((cur) => (cur[scope] === key ? { ...cur, [scope]: '' } : { ...cur, [scope]: key }));
-  };
 
   // Clear moves the baseline to now (AppView owns the stamp and its storage,
   // and republishes): what was new is then in its week, a tap away (#2183).
@@ -1808,27 +1396,17 @@ export function DevWorkshop(): ReactNode {
   // 28 Nov 2026: All items read as one list (../list/board-list.tsx), the
   // viewer's choice beside the board's columns. Its rows are the Homeroom
   // bot tab's own (30 Nov 2026: buttons, no links), and open their item here.
-  const boardPrefs = usePrefs();
-  const listView = tab === 'all' && group === 'stage' && boardPrefs.view === 'list';
+  const listView = tab === 'all';
   // A COLUMN BESIDE THE LIST WHEREVER THERE IS ROOM (10 Dec 2026,
   // ./side-room.ts). From 1180px, as always. Below it the List view takes a
   // compact List and the chat or an item's page beside it when the card has
   // the room; the Board needs the width and keeps the chat over it, and an
   // item opens as its own page there, as before.
-  const sideWide = sideRoom === 'wide' || (sideRoom === 'compact' && listView);
+  const sideWide = sideRoom === 'wide' || sideRoom === 'compact';
   const openRefBeside = (ref: TopicRef): boolean => {
     setSideItem(ref);
     return true;
   };
-  // 11 Dec 2026: the List has no Filters button, so AppView publishes only
-  // the search and Yours there and leaves the Board's filters out of what it
-  // applies. It cannot know which view is showing by itself; this reports it.
-  // After the first render, so hydration is unchanged; the cleanup restores
-  // Board matching when this page goes.
-  useLayoutEffect(() => {
-    callAppView('_setKanbanListView', listView);
-    return () => callAppView('_setKanbanListView', false);
-  }, [listView]);
   // The panel goes with a change of tab (it opens from the Workshop tab's
   // lists and, #4486, from All items and the bot's slots page), the project
   // and the wide window; a week's page goes with the tab and the project.
@@ -2096,22 +1674,6 @@ export function DevWorkshop(): ReactNode {
     if (newChatBeside()) return;
     if (v.slug && typeof window !== 'undefined') window.location.hash = botNewAddress({ project: v.slug });
   };
-  // #4486: ON ALL ITEMS THE BOARD KEEPS ITS PLACE beside the panel. With the
-  // panel open its columns are 316px and it scrolls sideways (app.css), so
-  // the column the row was tapped in is brought beside the panel, by the
-  // least scroll that shows it whole, and the strip over it follows.
-  useLayoutEffect(() => {
-    if (tab !== 'all' || !sideKey) return;
-    const board = hostRef.current ? hostRef.current.querySelector<HTMLElement>('#dev-kanban') : null;
-    const row = board ? board.querySelector<HTMLElement>(`[data-ws-open="${sideKey}"]`) : null;
-    const col = row ? row.closest<HTMLElement>('.dev-kanban-col') : null;
-    if (!board || !col) return;
-    const b = board.getBoundingClientRect();
-    const c = col.getBoundingClientRect();
-    if (c.right > b.right) board.scrollLeft += Math.ceil(c.right - b.right);
-    else if (c.left < b.left) board.scrollLeft -= Math.ceil(b.left - c.left);
-    syncStrip(board);
-  }, [tab, sideKey, group]);
   useEffect(() => {
     setSideItem(null);
     setOpenWeek(null);
@@ -2203,30 +1765,15 @@ export function DevWorkshop(): ReactNode {
       window.removeEventListener('usernode:workshop-panel-target', onTarget);
     };
   }, [v.slug, tab, pageShown]);
-  // A deep link that names a row (the ?shot= captures): open its theme and
-  // unfold it once, on the publish that carries it.
-  const autoKey = v.autoExpand ? `${v.autoExpand.theme}:${v.autoExpand.key}` : null;
-  useEffect(() => {
-    if (!v.autoExpand) return;
-    const { theme, key } = v.autoExpand;
-    setOpenThemes((cur) => ({ ...(cur || {}), [theme]: true }));
-    // `?shot=themes` names a theme and no row: the lanes are the subject, and
-    // every row in them stays folded.
-    if (key) setOpenRows((cur) => ({ ...cur, [theme]: key }));
-  }, [autoKey]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // The legacy filler, re-run whenever the set of open entries changes —
-  // see the header. `_fillKudosHosts` skips filled hosts. A layout effect,
-  // so a merged card's kudos pill is in its band on the card's first frame
-  // rather than popping in after it.
-  // A week's presses are part of it (#3524): each one mounts rows the
-  // fillers have not seen, so the count, not only which weeks, goes in.
-  const openSig = Object.values(openRows).join('|');
+  // The legacy filler, re-run whenever the published model changes — see
+  // the header. `_fillKudosHosts` skips filled hosts. A layout effect, so a
+  // merged card's kudos pill is in its band on the card's first frame rather
+  // than popping in after it.
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     callAppView('_fillKudosHosts', host);
-  }, [openSig, v]);
+  }, [v]);
 
   // The project's community record — the hero, the hub's cards and the hub
   // tab's own label all read it. Before the loading return: it is a hook.
@@ -2428,7 +1975,7 @@ export function DevWorkshop(): ReactNode {
   // 9 Dec 2026: the Workshop's List, for someone signed in: its head card
   // leads with the project (./workshop-head.tsx), Back to Hub starts its
   // controls, and the project's switch is its name rather than a pill.
-  const headCard = !!(tab === 'all' && group === 'stage' && listView && slug && signedInViewer());
+  const headCard = !!(tab === 'all' && slug && signedInViewer());
   // #6111: the empty board's one start action. `v.emptyNote` is set only
   // when the board itself holds nothing (never for a search or a filter),
   // so a failed load is the one case that has to be taken out again; a
@@ -2939,24 +2486,6 @@ export function DevWorkshop(): ReactNode {
                     it, the list and the board. */}
                 {/* 10 Dec 2026: the way up to the hub ends the title's line, over
                     these (./workshop-head.tsx). */}
-                {group === 'stage' ? (
-                  <div className="dev-ws-viewbar" data-ws-viewbar="">
-                    <Tabs
-                      kind="radio"
-                      look="segment"
-                      values={BOARD_VIEWS}
-                      value={listView ? 'list' : 'board'}
-                      onValueChange={(next) => setPrefs({ view: next === 'list' ? 'list' : 'board' })}
-                    >
-                      <TabsList aria-label={t('project:boardList.view.name')} data-board-view="">
-                        <TabsTrigger value="board" data-board-view-option="board">{t('project:boardList.view.board')}</TabsTrigger>
-                        <TabsTrigger value="list" data-board-view-option="list">{t('project:boardList.view.list')}</TabsTrigger>
-                      </TabsList>
-                    </Tabs>
-                    {/* (The filters' Yours chip is the one switch for your own
-                        work, on either view.) */}
-                  </div>
-                ) : null}
                 {/* The search and the filters. NOT the ⋯: that is the hub's, in
                     its hero, so the row draws none of its own. */}
                 <DevActionsRow
@@ -2973,7 +2502,7 @@ export function DevWorkshop(): ReactNode {
                     the far end of the filters' line (../list/list-switch.tsx). */}
                 {/* (With the head card, from 768px its name is the switch and
                     app.css hides this pill; a phone keeps it.) */}
-                {group === 'stage' && listView && slug && signedInViewer() ? (
+                {slug && signedInViewer() ? (
                   <ListSwitch
                     slug={slug}
                     name={projectName}
@@ -2984,127 +2513,41 @@ export function DevWorkshop(): ReactNode {
                 {/* 1 Dec 2026: the pencil, right after the switch: this
                     project's Settings & rules, opened at once
                     (../settings-pencil.tsx). The List only. */}
-                {group === 'stage' && listView && slug && signedInViewer() ? (
+                {slug && signedInViewer() ? (
                   <SettingsPencil slug={slug} name={projectName} cog />
                 ) : null}
                 {/* 1 Dec 2026: the head is the list's one box: Board/List and the switch, then New chat at the end
                     of the same line (app.css `.dev-ws-newchat`), the search,
                     Filters and Yours on the line under it, over the cards. */}
-                {group === 'stage' && listView && slug && signedInViewer() ? (
+                {slug && signedInViewer() ? (
                   <NewChatLine onOpen={openNewChatFromHead} />
                 ) : null}
               </>
             )}
-            afterBar={group === 'stage' && !listView ? <StageStrip /> : null}
           >
           {/* The pane's face is painted by its two PARTS, not by the pane —
               see app.css. A fill on the pane with a second one on the sticky
               head stacked 50% on 50% and drew a lighter band across the
               controls; giving head and body the same fill on the same
               backdrop makes them the same colour by construction. */}
-          {group === 'stage' ? (
-            <>
-              {v.emptyNote ? (
-                /* #6111: an empty board's columns each say "Nothing here
-                   yet"; the note above them says what to do about it. */
-                <EmptyNote filtered={false} loadFailed={v.emptyNote.loadFailed} start={emptyStart} />
-              ) : null}
-              <div className="dev-ws-board" data-ws-stage="">
-                {/* 28 Nov 2026: the same items, as the board's columns or as
-                    one list (../list/board-list.tsx): the viewer's choice. */}
-                {listView
-                  ? (
-                    <BoardList
-                      slug={slug || ''}
-                      openKey={sideKey}
-                      openRef={openRefBeside}
-                      openThread={openThreadBeside}
-                      weeks={weeks}
-                      onWeek={(w) => openWeekPage(sinceWeekStateKey(w))}
-                      onEarlier={() => openFrontPage(EARLIER_WEEKS)}
-                      shown={listOnScreen}
-                    />
-                  )
-                  : <DevKanban openKey={sideKey} onOpen={openItem} />}
-              </div>
-            </>
-          ) : !themes.length ? (
-            /* The rows' place, under the controls that emptied it. `filtered`
-               is the live filter state rather than `emptyNote`'s: that note
-               is about the BOARD having no entries, and a board whose every
-               open item a search has hidden still has them, so it stays null
-               while the theme list is bare. The stage pane needs none of
-               this — a board with no entries cannot be narrowed, so it passes
-               `false` — and its columns say "No matching cards" for
-               themselves. */
-            <EmptyNote filtered={v.meta.filtered} loadFailed={!!(v.emptyNote && v.emptyNote.loadFailed)} start={emptyStart} />
-          ) : (
           <>
-          <div className="dev-ws-sort">
-            {groupingNote ? <span className="dev-ws-eyebrow">{groupingNote}</span> : null}
-            <div className="dev-ws-sort-opts" role="group" aria-label={t('project:allItems.sort.label')}>
-              {SORTS.map((s) => (
-                <button
-                  key={s.key}
-                  type="button"
-                  className="dev-ws-chip"
-                  aria-pressed={sortKey === s.key}
-                  onClick={() => { if (s.key !== sortKey) captureThemeTops(); setSortKey(s.key); }}
-                >
-                  {t(s.label)}
-                </button>
-              ))}
-            </div>
-          </div>
-          {/* #4417: TOPICS, THEN OTHER CATEGORIES. A project's topics are the
-              categories its members set, each with a channel, so they lead
-              under a heading of their own, in dapp.json's order; whatever
-              else the board is grouped into follows under its own. A project
-              with no topics draws its categories as it always did, with no
-              heading at all. */}
-          <div className="dev-ws-themes" ref={themesRef}>
-            {themes.some((theme) => theme.topic) ? (
-              <SectionHeader className="pt-3" data-ws-themes-head="topics">{t('project:allItems.themes.topics')}</SectionHeader>
+            {v.emptyNote ? (
+              <EmptyNote filtered={false} loadFailed={v.emptyNote.loadFailed} start={emptyStart} />
             ) : null}
-            {themes.map((theme, i) => (
-              <Fragment key={theme.id}>
-                {themes.some((x) => x.topic) && !theme.topic && (i === 0 || themes[i - 1].topic) ? (
-                  <SectionHeader className="pt-3" data-ws-themes-head="other">{t('project:allItems.themes.other')}</SectionHeader>
-                ) : null}
-                <ThemeCard
-                  theme={theme}
-                  slug={slug}
-                  open={isOpen(theme.id)}
-                  onToggle={() => toggleTheme(theme.id)}
-                  openKey={sideKey}
-                  onOpen={openItem}
-                  onChannel={openTab}
-                />
-              </Fragment>
-            ))}
-          </div>
-          {/* Four honest states for the fallback, because the first cut said
-              "once an AI model is available" while the model was mid-draft —
-              and, on the model's grouping, when it was drafted and how much
-              of the board it holds. */}
-          <div className="dev-ws-foot-note">
-            {v.meta.source === 'ai'
-              ? aiFootnote(v.meta, !!(v.dashboard && (v.dashboard.cards || v.dashboard.summary)))
-              : v.meta.source === 'demo'
-                ? t('project:allItems.categories.demo')
-                : v.meta.pending
-                  ? t('project:allItems.categories.beingDrafted')
-                  : v.meta.lastError
-                    ? t('project:allItems.categories.draftFailed', { error: v.meta.lastError })
-                    : t('project:allItems.categories.noModel')}
-          </div>
+            <div className="dev-ws-board">
+              <BoardList
+                slug={slug || ''}
+                openKey={sideKey}
+                openRef={openRefBeside}
+                openThread={openThreadBeside}
+                weeks={weeks}
+                onWeek={(w) => openWeekPage(sinceWeekStateKey(w))}
+                onEarlier={() => openFrontPage(EARLIER_WEEKS)}
+                shown={listOnScreen}
+              />
+            </div>
           </>
-          )}
           </ListPane>
-          {/* Private requests' quiet row for admins, under the Board (#5048). The
-              List draws them as a section of its own after Waiting on someone
-              (../list/private-card.tsx, 11 Dec 2026), so the row is the Board's. */}
-          {slug && !listView ? <PrivateRequestsDoor slug={slug} onOpen={() => openFrontPage(PRIVATE_PAGE)} /> : null}
         </>
       ) : null}
 

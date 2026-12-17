@@ -334,29 +334,3 @@ test('a nonadvancing page stays retryable instead of discarding the loaded histo
   assert.equal(av._merged.length, 40);
 });
 
-test('data publications anchor the visible card for both element and document scrolling', () => {
-  for (const pageScroll of [false, true]) {
-    const { av, sandbox } = fixture();
-    let cardTop = 120;
-    const card = { isConnected: true, getBoundingClientRect: () => ({ top: cardTop, bottom: cardTop + 100, width: 300 }) };
-    const scroller = {
-      isConnected: true, scrollTop: 900,
-      getBoundingClientRect: () => ({ top: 50, bottom: 700 }),
-      scrollTo({ top }) { this.scrollTop = top; },
-    };
-    const done = { querySelectorAll: () => [card] };
-    sandbox.document.getElementById = id => id === 'dev-forum-scroll' ? scroller : id === 'dev-kanban-col-done' ? done : null;
-    sandbox.document.scrollingElement = pageScroll ? scroller : {};
-    sandbox.innerHeight = 700;
-    av._repaintDevBody = () => { cardTop += 110; };
-    av._repaintDevBodyKeepingPosition();
-    assert.equal(scroller.scrollTop, 1010, 'compensates for the inserted card’s height');
-    scroller.scrollTop = 0;
-    av._repaintDevBodyKeepingPosition();
-    assert.equal(scroller.scrollTop, 0, 'new cards can appear normally when already at the top');
-    scroller.scrollTop = 900;
-    av._repaintDevBody = () => { card.isConnected = false; };
-    av._repaintDevBodyKeepingPosition();
-    assert.equal(scroller.scrollTop, 900, 'removing the anchor falls back to ordinary scrolling');
-  }
-});

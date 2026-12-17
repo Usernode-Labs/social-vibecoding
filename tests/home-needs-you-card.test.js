@@ -250,56 +250,6 @@ test('A board card\'s line says who and when first, then the item\'s number as a
   assert.equal(message('project:workRow.code.change', { number: 5990 }), 'PR#5990');
 });
 
-test('The board ties a request to the changes made for it', () => {
-  const { tiesOf } = loadTsx('frontend/src/features/dev-board/workshop/board-links.ts');
-  const row = (noun, num, links) => ({
-    getAttribute: (name) => ({ 'data-ws-noun': noun, 'data-ws-num': String(num), 'data-ws-for': links || null })[name] ?? null,
-  });
-  const request = row('request', 6464);
-  const other = row('request', 6420);
-  const change = row('change', 6460, '6464');
-  const both = row('change', 6500, '6420,6464');
-  const vote = row('vote', 2462);
-  const rows = [request, other, change, both, vote];
-  // From the request: each change made for it, request → change.
-  assert.deepEqual(tiesOf(request, rows), [{ from: request, to: change }, { from: request, to: both }]);
-  // From a change: the requests it is for that are on the board, still request → change.
-  assert.deepEqual(tiesOf(both, rows), [{ from: request, to: both }, { from: other, to: both }]);
-  assert.deepEqual(tiesOf(vote, rows), [], 'a vote is tied to nothing');
-  // Nothing is written to the board: the drawing is a layer of its own on <body>.
-  const src = read('frontend/src/features/dev-board/workshop/board-links.ts');
-  assert.match(src, /document\.body\.appendChild\(svg\);/);
-  assert.doesNotMatch(src, /classList|setAttribute\('class'|\.style\./, 'no class or style is written to a row');
-  const row2 = read('frontend/src/features/dev-board/workshop/work-row.tsx');
-  assert.match(row2, /\{\.\.\.\(board && b\.n \? \{\s*'data-ws-noun': b\.noun,\s*'data-ws-num': String\(b\.n\),/);
-  // The door that opened the Workshop on the board was Standard (WIP)'s alone, and went with that look (24 Nov 2026, #7071). The board is by stage alone.
-  const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.doesNotMatch(ws, /boardDoor|traversed\.current/, 'nothing moves the Workshop on to All items');
-  assert.doesNotMatch(ws, /_setWorkshopGroup|GroupStrip/, 'in every look since request 6708: there is no switch to put on By stage');
-  assert.match(ws, /useEffect\(\(\) => \(tab === 'all' \? watchBoardLinks\(\) : undefined\), \[tab\]\);/);
-  // Advanced mode is on <html> for the look's one detail kept for it.
-  assert.match(read('frontend/src/head.html'), /document\.documentElement\.setAttribute\('data-interface-mode', basic \? 'basic' : 'advanced'\);/);
-  assert.match(read('public/css/app.css'), /html:root\[data-interface-mode="basic"\] #dev-kanban \[data-attr-field="category"\] \{ display: none; \}/);
-});
-
-test('The standard look: the Workshop opens on its overview, and the board is the page under it, with its way back (20 Nov 2026)', () => {
-  const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  // The board draws its ties, and no door skips the overview.
-  assert.match(ws, /useEffect\(\(\) => \(tab === 'all' \? watchBoardLinks\(\) : undefined\), \[tab\]\);/);
-  assert.doesNotMatch(ws, /boardDoor/, 'and no look skips the overview any more (Standard (WIP), whose door did, was removed on 24 Nov 2026)');
-  // The board shows its own head, "‹ All items": no rule hides it.
-  const css = read('public/css/app.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  const hiding = [...css.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter((m) => /\.dev-ws-pagehead\b/.test(m[1]) && /display:\s*none/.test(m[2]))
-    .flatMap((m) => m[1].split(/,(?![^(]*\))/).map((s) => s.trim()).filter((s) => /\.dev-ws-pagehead\b/.test(s)));
-  assert.deepEqual(hiding, [], 'nothing hides the board\'s way back');
-  // "All items" is the page's one heading, so the place's name over it is the quiet one, as "Hub" is over the hub.
-  assert.ok(css.includes('html:root #dev-workshop .dev-ws[data-ws-tab="all"] > .dev-ws-placebar .dev-ws-place-title { font-size: var(--wip-title-size); font-weight: 600; color: var(--wip-ink-muted); }'));
-  // The front page that replaced the overview went with the old Workshop (9 Dec 2026), and its checks with it.
-  assert.ok(!JSON.parse(read('dapp.json')).tests.some((check) => (check.expectSelector || '').includes('[data-ws-front')));
-  assert.ok(!JSON.parse(read('dapp.json')).tests.some((check) => (check.expectSelector || '').includes('[data-ws-part="overview"]')), 'and nothing looks for the overview it replaced');
-});
-
 test('The menu is the token set\'s own panel, and a pinned project says who is in it', () => {
   const css = read('public/css/app.css');
   // The sidebar and the phone's bar are one panel, drawn from the menu's tokens at every width.

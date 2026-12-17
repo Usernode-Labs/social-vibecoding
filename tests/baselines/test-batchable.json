@@ -20,7 +20,6 @@
 "tests/app-menu-challenges.test.js",
 "tests/app-menu-wallet-validator.test.js",
 "tests/app-settings-deletion.test.js",
-"tests/archived-row-ink-ladder.test.js",
 "tests/auth-me-optional.test.js",
 "tests/boot-screen.test.js",
 "tests/bridge-qr-theme.test.js",

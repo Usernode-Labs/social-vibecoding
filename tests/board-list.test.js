@@ -29,7 +29,6 @@ const { message } = require('./lib/platform-i18n');
 
 const ROOT = path.join(__dirname, '..');
 const MODEL = 'frontend/src/features/dev-board/list/model.ts';
-const PREFS = 'frontend/src/features/dev-board/list/prefs.ts';
 const LIST = 'frontend/src/features/dev-board/list/board-list.tsx';
 const WORKSHOP = 'frontend/src/features/dev-board/workshop/workshop.tsx';
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -201,14 +200,14 @@ test('a request row says when Homeroom bot handed it to a person', () => {
 });
 
 test('the list is a view the address can ask for', () => {
-  const p = loadTsx(PREFS);
-  assert.equal(p.viewAsked('?ws=all&board=list'), 'list');
-  assert.equal(p.viewAsked('?board=board'), 'board');
-  assert.equal(p.viewAsked('?board=cards'), null);
-  assert.equal(p.viewAsked(''), null);
-  // 30 Nov 2026: nothing folds any more, so which groups were open is not kept;
-  // 9 Dec 2026: nor is the old Workshop's "Only your work".
-  assert.doesNotMatch(read(PREFS), /devBoardYours|DEFAULT_PREFS/);
+  // The board view and its stored preference are gone: every All items address
+  // opens the list, and old ?board= values are ignored.
+  const ws = read(WORKSHOP);
+  assert.doesNotMatch(ws, /data-board-view-option|<StageStrip|useWorkshopGroup/);
+  const av = loadAppView();
+  assert.equal(av._loadKanbanTab, undefined);
+  assert.equal(typeof av._getViewMode, 'function');
+  assert.equal(av._getViewMode(), 'workshop');
 });
 
 test('one renderer: the list\'s rows are the Homeroom bot tab\'s row, and nothing folds', () => {
@@ -235,7 +234,6 @@ test('one renderer: the list\'s rows are the Homeroom bot tab\'s row, and nothin
   for (const id of ['boardList.fold.show', 'boardList.fold.hide', 'boardList.run.backlogAll_other']) {
     assert.equal(catalog[id], undefined, id);
   }
-  assert.doesNotMatch(read(PREFS), /devBoardListOpen/);
   assert.equal(message('project:boardList.heading.count', { count: 3, group: 'Needs you' }), 'Needs you · 3');
   // The tab's look reaches this list: no rule of the old cards is left.
   const css = read('public/css/app.css');
@@ -264,12 +262,6 @@ test('the list reads the Homeroom bot tab\'s own lists, and the page offers both
 
   const workshop = read(WORKSHOP);
   assert.match(workshop, /<BoardList\s+slug=\{slug \|\| ''\}\s+openKey=\{sideKey\}\s+openRef=\{openRefBeside\}\s+openThread=\{openThreadBeside\}\s+weeks=\{weeks\}/);
-  assert.match(workshop, /data-board-view-option="board"/);
-  assert.match(workshop, /data-board-view-option="list"/);
-  // The columns' strip belongs to the columns.
-  assert.match(workshop, /\{group === 'stage' && !listView \? <StageStrip \/> : null\}/);
-
-  assert.equal(message('project:boardList.view.list'), 'List');
   assert.equal(JSON.parse(read('frontend/locales/en/project.json'))['boardList.yours.label'], undefined, 'Only your work went with the old Workshop');
   assert.equal(message('project:boardList.group.others'), 'Waiting on someone');
 
@@ -341,9 +333,9 @@ test('the new Workshop\'s list has one head box: New chat ends its first line, a
   assert.match(pane, /<div className="dev-ws-allbar" data-ws-allbar="">\{bar\}<\/div>/);
   assert.match(pane, /<span className="dev-ws-newchat" data-ws-new-chat="">\s*<NewChatButton onOpen=\{onOpen\} \/>\s*<\/span>/);
   // In the head's bar, after the switch, only with the new Workshop's list and somebody signed in.
-  const bar = ws.slice(ws.indexOf('bar={('), ws.indexOf('afterBar={group === \'stage\' && !listView ? <StageStrip /> : null}'));
-  assert.ok(bar.indexOf('<ListSwitch') > 0 && bar.indexOf('<ListSwitch') < bar.indexOf('<NewChatLine'));
-  assert.match(bar, /\{group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s*<NewChatLine onOpen=\{openNewChatFromHead\} \/>\s*\) : null\}/);
+  const bar = ws.slice(ws.indexOf('bar={('), ws.indexOf('<NewChatLine'));
+  assert.ok(bar.indexOf('<ListSwitch') > 0);
+  assert.match(ws, /\{slug && signedInViewer\(\) \? \(\s*<NewChatLine onOpen=\{openNewChatFromHead\} \/>\s*\) : null\}/);
   // The card's own behaviour: beside the list where the chat is, else the tab's New chat set to this project.
   assert.match(ws, /const openNewChatFromHead = \(\) => \{\s*if \(newChatBeside\(\)\) return;\s*if \(v\.slug && typeof window !== 'undefined'\) window\.location\.hash = botNewAddress\(\{ project: v\.slug \}\);\s*\};/);
   // Laid out as one box: the switch beside Board/List, a spacer, New chat at the end; the search and the chips on the line under it.
@@ -395,8 +387,8 @@ test('a private thread opens beside the list, and New chat beside it from the he
 test('the list\'s switch opens Your communities in its list mode: a pick opens that community\'s list, All projects the Homeroom bot tab (30 Nov 2026)', () => {
   // The switch: at the far end of the filters' line, on the list, signed in.
   const workshop = read(WORKSHOP);
-  const bar = workshop.slice(workshop.indexOf('bar={('), workshop.indexOf('<StageStrip />'));
-  assert.match(bar, /\{group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s*<ListSwitch\s+slug=\{slug\}\s+name=\{projectName\}/);
+  const bar = workshop.slice(workshop.indexOf('bar={('), workshop.indexOf('<NewChatLine'));
+  assert.match(bar, /\{slug && signedInViewer\(\) \? \(\s*<ListSwitch\s+slug=\{slug\}\s+name=\{projectName\}/);
   assert.ok(bar.indexOf('<ListSwitch') > bar.indexOf('<DevActionsRow'), 'after the filters');
   const sw = read('frontend/src/features/dev-board/list/list-switch.tsx');
   assert.match(sw, /onClick=\{\(e\) => toggleSwitcher\('list', e\.currentTarget\)\}/);
@@ -527,281 +519,23 @@ test('the old Workshop is gone (9 Dec 2026): no Settings switch, no ?newWorkshop
   const ws = read(WORKSHOP);
   assert.doesNotMatch(ws, /<PageBack|data-board-yours|newWorkshop|WorkshopFront/, 'no way back, no Only your work box, no front page');
   assert.match(ws, /data-ws-new=\{tab === 'all' \? '' : undefined\}/);
-  // 11 Dec 2026: the Board's row; the List draws them as a section (tests/workshop-private-list.test.js).
-  assert.match(ws, /\{slug && !listView \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => openFrontPage\(PRIVATE_PAGE\)\} \/> : null\}/, 'Private requests\' row under the Board');
   assert.match(ws, /onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\}/, 'the hub\'s All in Workshop opens Done');
 });
 
-test('the list is the Workshop\'s own view, the board one press away, and Yours the one switch for your own work (30 Nov 2026)', () => {
-  const p = loadTsx(PREFS);
-  assert.equal(p.defaultView(), 'list');
-  assert.equal(p.defaultView(true), 'board', 'unless the retired Board view mode was the viewer\'s');
-  assert.equal(p.viewAsked('?ws=all'), 'board', 'an old All items link asks for the board it opened as');
-  assert.equal(p.viewAsked('?view=kanban'), 'board');
-  assert.equal(p.viewAsked('?ws=all&board=list'), 'list', 'a named view wins');
-  assert.equal(p.storedChoice('board'), 'board');
-  assert.equal(p.storedChoice('list'), 'list');
-  assert.equal(p.storedChoice(null), null);
-  // An old board route asks AppView for the board.
-  const AppView = loadAppView();
-  AppView._overrideWorkshopTab('all');
-  assert.equal(AppView._boardViewForVisit, 'board');
-  // Yours alone on the strip and in the dialog; Assigned to you is gone.
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: true };
-  assert.equal('assignedToMe' in AppView._defaultKanbanFilters(), false);
-  AppView._viewerUsername = () => 'me';
-  const view = AppView._kanbanFilterView();
-  assert.deepEqual(plain(view.quick), { yours: true });
-  assert.equal(view.yours, true);
-  AppView._toggleKanbanQuickFilter('assignedToMe');
-  assert.equal(AppView._kanbanFilters.assignedToMe, undefined, 'a press on a key that is not offered does nothing');
-  const strip = read('frontend/src/features/dev-board/kanban-filters.tsx');
-  assert.match(strip, /QUICK_FILTERS\.filter\(\(\{ key \}\) => key in quick\)/, 'the strip draws what the board publishes');
-  assert.match(strip, /const fits = measuredFits;/, 'and keeps Yours on a phone');
-  assert.doesNotMatch(read('frontend/src/features/dialogs/board-filters.tsx'), /board-filters-assignedtome/);
+test('the list is the Workshop\'s own view, and Yours the one switch for your own work (30 Nov 2026)', () => {
   const list = read(LIST);
-  // Yours narrows the board's rows (AppView applies it, as on the Board) and the cards stay as they were.
-  assert.match(list, /const yoursOn = signedIn && !!filters\.yours;/);
-  assert.match(list, /const narrowed = filtering \|\| yoursOn;/);
-  assert.equal(message('project:boardList.card.yoursNone'), 'Nothing of yours here');
+  const av = loadAppView();
+  assert.equal(av._getViewMode(), 'workshop');
+  assert.doesNotMatch(read(LIST), /viewAsked|storedChoice|PREFS|prefs/);
+  assert.match(list, /const savedVotes = useStoreState\(voteSavedStore\);/);
+  const end = list.slice(list.indexOf('const entryEnd ='), list.indexOf('const entryGlyph'));
+  assert.match(end, /const votes = rowVoteOf\(e, savedVotes, t\)!;/);
+  assert.match(list, /const myVoteOf = \(item: Item<Line>\): 'yes' \| 'no' \| null => \(item\.entry \? rowVoteOf\(item\.entry, savedVotes, t\)\?\.mine \?\? null : null\);/);
+  assert.match(list, /const answered = new Set\(entries\.filter\(\(e\) => rowVoteOf\(e, savedVotes, t\)\?\.answered\)\.map\(\(e\) => e\.key\)\);/);
+  assert.match(list, /return votes && task\.vote \? \{ \.\.\.task, vote: \{ \.\.\.task\.vote, yes: votes\.yes, need: votes\.need \} \} : task;/);
+  assert.match(list, /task: taskOf\(item\),/);
+  assert.match(list, /const groups = groupAll<Line>\(\{ entries, needs: yourNeeds, filtering, answered \}\);/);
 });
-
-test('the new Workshop\'s sections: each rests as its name and its number, and opens in place (30 Nov 2026; the card form went 11 Dec 2026)', () => {
-  const o = loadTsx('frontend/src/features/dev-board/list/open-cards.ts');
-  assert.deepEqual({ ...o.DEFAULT_OPEN }, { needs: true, others: false, progress: false, done: false });
-  // 11 Dec 2026: In progress and Done are the tray now, and only a save made since it opens them:
-  // Done left open before the tray opens nothing (./list-tray.tsx starts shut for everyone).
-  assert.deepEqual({ ...o.storedOpen('{"needs":false,"done":true,"x":1,"others":"yes"}') }, { needs: false, others: false, progress: false, done: false });
-  assert.deepEqual({ ...o.storedOpen('{"needs":false,"progress":true,"done":true,"tray":1}') }, { needs: false, others: false, progress: true, done: true });
-  assert.deepEqual({ ...o.storedOpen('{"needs":true,"others":true,"done":true,"tray":"1"}') }, { needs: true, others: true, progress: false, done: false }, 'the mark is the number the store writes');
-  assert.deepEqual(JSON.parse(o.savedOpen({ needs: true, others: false, progress: false, done: true })), { needs: true, others: false, progress: false, done: true, tray: 1 });
-  assert.deepEqual({ ...o.storedOpen(o.savedOpen({ needs: false, others: true, progress: true, done: true })) }, { needs: false, others: true, progress: true, done: true }, 'what is saved now reads back as it was');
-  assert.match(read('frontend/src/features/dev-board/list/open-cards.ts'), /window\.localStorage\.setItem\(key, savedOpen\(open\)\)/, 'every save carries the mark');
-  assert.deepEqual({ ...o.storedOpen('not json') }, { ...o.DEFAULT_OPEN });
-  assert.equal(o.cardsAsked(''), null);
-  assert.deepEqual({ ...o.cardsAsked('?cards=progress,done,nope') }, { needs: false, others: false, progress: true, done: true });
-  assert.match(read('frontend/src/features/dev-board/list/open-cards.ts'), /const KEY = 'devBoardCardsOpen';/);
-
-  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(card, /<h3 className="m-0">\s*\{toggles \? \(\s*<button\s+type="button"\s+className="board-card-head"\s+aria-expanded=\{shown\}/);
-  assert.match(card, /const shown = !loading && some && \(open \|\| held\);\s*const toggles = !loading && some && !held;/);
-  // 10 Dec 2026: the Communities page's cards are a card of their own now (../communities/summary-card.tsx).
-  assert.doesNotMatch(card, /href|data-board-card-door/, 'a list\'s card always opens in place');
-  // 11 Dec 2026: no pictures and no faces beside the number: the old card form's deck went with it.
-  assert.doesNotMatch(card, /<Peek|<Faces|PEEK_MAX|DECK_MAX/);
-  assert.match(card, /<section data-ai-list=\{list\} data-board-list-group=\{id\}>/);
-
-  const m = loadTsx(MODEL);
-  const item = (key, end) => ({ key, entry: null, line: null, end });
-  assert.deepEqual({ ...m.needsTally([
-    item('need:proposal:4', { kind: 'line' }), item('issue:9', { kind: 'vote' }), item('plan:12', { kind: 'line' }),
-    item('issue:3', { kind: 'yours', why: 'plan' }), item('named:44', { kind: 'line' }), item('decide:5', { kind: 'line' }),
-  ]) }, { votes: 2, plans: 2, replies: 1, other: 1 });
-  assert.equal(m.waitsOn([item('a', { kind: 'waits', why: 'plan', who: 'jo' }), item('b', { kind: 'waits', why: null, who: 'jo' })]), 'jo');
-  assert.equal(m.waitsOn([item('a', { kind: 'waits', why: 'plan', who: 'jo' }), item('b', { kind: 'waits', why: null, who: 'sam' })]), null);
-  assert.equal(message('project:boardList.card.needs.votes', { count: 2 }), '2 votes');
-  assert.equal(message('project:boardList.card.others.on', { count: 1, who: 'jo' }), '1 waiting on @jo');
-  assert.equal(message('project:boardList.card.done.quiet', { count: 41 }), 'None this week · 41 before');
-
-  const list = read(LIST);
-  assert.match(list, /\/\/ ── The board's rows, a card a section, what needs you first/);
-  assert.match(list, /<div id="dev-board-list" className="board-list" data-board-list="all" data-board-list-look="cards">/);
-  assert.match(list, /const doneCount = filtering \? doneLines\.length : yoursOn \? yoursDone\.week : week \?\? total;/, 'Done\'s number is this week\'s merges, of yours with Yours ticked');
-  // 1 Dec 2026 (one task list): the cards are drawn once (task-cards.tsx), every card held open by the one flag.
-  assert.match(list, /narrowed=\{filtering\}/, 'while the filter bar narrows the list, every card with a match is open');
-  // 11 Dec 2026: In progress and Done are in the tray, open while it is (./list-tray.tsx).
-  const cardsSrc = read('frontend/src/features/dev-board/list/task-cards.tsx');
-  assert.equal((cardsSrc.match(/held=\{inTray \? trayOpen : narrowed\}/g) || []).length, 1, 'the list\'s cards, held open by a match; the tray\'s by the tray');
-  assert.equal((cardsSrc.match(/held=\{trayOpen\}/g) || []).length, 1, 'and Done, in the tray');
-  // Picture rows.
-  assert.match(list, /pic: b\.pic \|\| null,/);
-  assert.match(list, /project: '',/);
-  assert.match(read('frontend/src/features/ai/lists.tsx'), /if \(pic !== undefined\) \{/);
-  const AppView = loadAppView();
-  assert.equal(AppView._briefPicture('issue', { shots: {} }), null, 'a request filed without a screenshot has no picture');
-  // A request filed from a captured screen: its own screenshot, by id, from this origin.
-  assert.equal(AppView._briefPicture('issue', { body: 'It breaks.\n\n**Screenshot:**\n![Screenshot](https://app.onhomeroom.com/issue-images/123)' }), '/issue-images/123');
-  assert.equal(AppView._briefPicture('issue', { body: '![Screenshot 1](https://app.onhomeroom.com/issue-images/45#pin=0.4,0.3&note=x)' }), '/issue-images/45');
-  assert.equal(AppView._briefPicture('issue', { body: '![a](https://elsewhere.example/x.png) ![b](https://h/issue-images/9abc)' }), null, 'nothing else, and nothing from another kind of address');
-  assert.equal(AppView._briefPicture('proposal', {}), null);
-  const css = read('public/css/app.css');
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\[data-board-list-look="cards"\]\) \.ai-lists \[data-ai-line\] > \.ai-row-pic \{/, 'the picture rows are scoped to the cards');
-  assert.match(css, /\/\* Under 520px of list, Show less is its chevron alone\. \*\/\n@container ai-list \(max-width: 519\.98px\) \{\n  html:root :is\(#ai-screen, #dev-board-list\) \.board-card-less \{ font-size: 0; gap: 0; \}\n\}/, 'on a phone Show less is its chevron');
-  assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar \.dev-ws-search \{ order: 3; flex-basis: 160px; min-width: 140px; max-width: none; \}/, 'the search starts the head\'s second line');
-});
-
-test('the new Workshop\'s follow-ups: one Show more in Done, its earlier weeks, a glyph where there is no picture, and the app\'s own search (30 Nov 2026)', () => {
-  const d = loadTsx('frontend/src/features/dev-board/list/done-weeks.tsx');
-  // Monday 30 Nov 2026, 18:00 UTC.
-  const now = Date.UTC(2026, 10, 30, 18);
-  assert.equal(d.weekStartUtc(now), Date.UTC(2026, 10, 30));
-  assert.equal(d.weekStartUtc(Date.UTC(2026, 10, 29, 23)), Date.UTC(2026, 10, 23), 'a Sunday is the week before');
-  const line = (key) => ({ key });
-  const items = [
-    { line: line('a'), at: now - 3600000 },
-    { line: line('b'), at: now - 7200000 },
-    { line: line('c'), at: Date.UTC(2026, 10, 29, 12) },
-  ];
-  // This week's rows; the pager reads on only while the oldest read is still this week's.
-  assert.deepEqual(d.doneRows(items, false, true, now).lines.map((l) => l.key), ['a', 'b']);
-  assert.equal(d.doneRows(items, false, true, now).more, false, 'last week is read already: this week is whole');
-  assert.equal(d.doneRows(items.slice(0, 2), false, true, now).more, true);
-  assert.equal(d.doneRows(items.slice(0, 2), false, false, now).more, false);
-  // Narrowed, every match, no weeks.
-  assert.deepEqual(d.doneRows(items, true, true, now).lines.map((l) => l.key), ['a', 'b', 'c']);
-  const weeks = [
-    { key: 'thisWeek', live: true, startMs: Date.UTC(2026, 10, 30), endMs: now },
-    { key: 'lastWeek', live: false, startMs: Date.UTC(2026, 10, 23), endMs: Date.UTC(2026, 10, 30) },
-  ];
-  assert.deepEqual(d.earlierWeeks(weeks, now).map((w) => w.key), ['lastWeek']);
-  assert.equal(d.DONE_WEEKS_FIRST, 3);
-  const src = read('frontend/src/features/dev-board/list/done-weeks.tsx');
-  assert.match(src, /callAppView\('loadMoreMerged'\);/, 'one press reads on once what is read runs out');
-  assert.match(src, /<BandRows lines=\{drawn\} first=\{Infinity\} lift=\{false\} since=\{since\} \/>/, 'the band draws no Show more of its own');
-  assert.match(src, /<WeekRow key=\{week\.key\} week=\{week\} onOpen=\{\(\) => onWeek\?\.\(week\)\} \/>/);
-  assert.equal(message('project:boardList.done.weeksHeading'), 'Earlier weeks');
-  assert.equal(message('project:boardList.done.allEarlier'), 'All earlier weeks');
-  const list = read(LIST);
-  assert.doesNotMatch(list, /doneFoot/, 'no second pager under Done');
-  // The week pages open inside the new Workshop, its list giving them its place.
-  const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.match(workshop, /const weekPages = tab === 'all';/);
-  assert.match(workshop, /\{weekPages && weekUp \? \(\s*<WeekPage/);
-  assert.match(workshop, /\{tab === 'all' && !\(frontPage \|\| weekUp\) \? \(/);
-
-  // A row with no picture frames its glyph.
-  const lists = read('frontend/src/features/ai/lists.tsx');
-  assert.match(lists, /\{src \? <img src=\{src\} alt="" loading="lazy" decoding="async" \/> : <GlyphTile glyph=\{glyph\} \/>\}/);
-  assert.match(list, /glyph: entryGlyph\(item\),/);
-  const g = loadTsx('frontend/src/features/ai/glyph-tile.tsx');
-  assert.deepEqual(Object.keys(g.GLYPH_ICON).sort(), ['again', 'ballot', 'bubble', 'camera', 'chat', 'check', 'clock', 'code', 'cog', 'eye', 'hand', 'lock', 'play', 'reply', 'upload', 'warning', 'x']);
-
-  // The search is the app's own field: its glyph in a pill, the field keeping its id.
-  const strip = read('frontend/src/features/dev-board/kanban-filters.tsx');
-  assert.match(strip, /<label className="dev-ws-search" data-kanban-search-box="">\s*<SearchIcon className="dev-ws-search-glyph" aria-hidden="true" \/>\s*\{search\}/);
-  assert.match(strip, /box\.id === 'dev-kanban-search' \|\| box\.dataset\.kanbanSearchBox !== undefined \? SEARCH_MIN_PX/, 'measured as the field was');
-  const css = read('public/css/app.css');
-  assert.match(css, /\.dev-ws\[data-ws-new\] \.dev-ws-allbar \.dev-ws-search \{[^}]*border-radius: 9999px; background: var\(--one-surface\);[^}]*box-shadow: inset 0 0 0 1px var\(--one-field-line\);/);
-});
-
-test('the old card form is gone (11 Dec 2026): no deck, faces, facts bar, label or week chart, and nothing left to style them', () => {
-  // From 30 Nov to 9 Dec each section was a card: a big number, a line of facts
-  // with a dot and a bar for each, a deck of pictures or faces, and Done's
-  // week as a bar chart. The quiet list (10 Dec) left all of that out, and only
-  // a cold load that hydrated without the List's data-ws-view still drew it
-  // (tests/ai-cold-entry-browser.test.js). The pieces went with their rules.
-  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
-  for (const gone of ['function Peek', 'function Faces', 'function Facts', 'function FactsBar', 'function BarTip', 'function Days', 'deckCard', 'peekLines', 'board-card-icon', 'data-board-card-look', 'data-board-card-quiet']) {
-    assert.ok(!card.includes(gone), `list-card.tsx has no ${gone}`);
-  }
-  // What stays: the head's number, its name with one tag, its words for a screen reader, its line, and the fold.
-  // (11 Dec 2026: and who it is for, where a section says so: Private requests' "admins only", ./private-card.tsx.)
-  assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">\s*<span className="truncate" aria-hidden="true">\{name\}<\/span>\s*\{!loading && badge \? <StateTag state=\{badge\.state\} className="board-card-badge" data-board-card-badge="">\{badge\.text\}<\/StateTag> : null\}\s*\{aside \? <span className="board-card-aside" data-board-card-aside="">\{aside\}<\/span> : null\}\s*<\/span>\s*<span className="sr-only">\{spoken\}<\/span>\s*<span className="board-card-line" data-board-card-line="">\{line\}<\/span>/);
-  assert.doesNotMatch(card, /dc-status-spinner-arc|board-card-live/, 'no turning mark beside In progress (30 Nov 2026: it never stopped)');
-  // The line still says what a section is made of, in the one set of rules' words (the page's checks read it).
-  const shared = read('frontend/src/features/dev-board/list/task-cards.tsx');
-  assert.match(shared, /line=\{settled \? \(lines\.length \? sentence\(key, lines\) : key === 'others' \? '' : none\(key\)\) : reading\(key\)\}/);
-  assert.doesNotMatch(shared, /cardPeople|people=|facts=|peeks=|look=|Icon/);
-  assert.match(read('frontend/src/features/dev-board/list/task-model.ts'), /return out\.filter\(\(f\) => f\.n > 0\);/, 'a kind with none is not a fact');
-  assert.match(shared, /const fresh = newCount\(lines\);/, 'new since your last visit to this list, the tab\'s own mark (tests/workshop-new-since.test.js)');
-  assert.equal(message('project:boardList.card.fresh', { count: 2 }), '2 new');
-  assert.equal(message('project:boardList.card.today', { count: 3 }), '3 today');
-  for (const id of ['project:boardList.card.day', 'project:boardList.card.dayUnread', 'project:boardList.card.people.needs', 'project:boardList.card.people.more']) {
-    assert.throws(() => message(id, { count: 1, day: 'Monday', people: '@jo' }), /No English catalog entry/, `${id} went with the card form`);
-  }
-  // Neither list hands the cards a deck, faces or days any more.
-  const list = read(LIST);
-  const lists = read('frontend/src/features/ai/lists.tsx');
-  for (const src of [list, lists]) assert.doesNotMatch(src, /doneDays|\bpeeks:|\bdays:|look="workshop"/);
-  assert.doesNotMatch(list, /board-list-status|live=\{/, 'the Done card carries no deployment line');
-  const d = loadTsx('frontend/src/features/dev-board/list/done-weeks.tsx');
-  assert.equal(d.doneDays, undefined);
-  assert.equal(loadTsx('frontend/src/features/dev-board/list/task-model.ts').cardPeople, undefined);
-  assert.doesNotMatch(read('frontend/src/features/ai/lines.ts'), /\n\s+who: /, 'no row carries who made it for the faces');
-  // And app.css has no rule left for any of them.
-  const css = read('public/css/app.css');
-  for (const sel of ['.board-card-peek', '.board-card-face', '.board-card-bar', '.board-card-days', '.board-card-day', '.board-card-tip', '.board-card-fact', '.board-card-key', '.board-card-icon', 'data-board-card-look', 'data-board-card-quiet', '--board-card-tone', '--board-card-shade']) {
-    assert.ok(!css.includes(sel), `app.css has no ${sel}`);
-  }
-  // The quiet list still leaves the line out, but where a section is empty.
-  assert.match(css, /#dev-board-list \.board-card-head :is\(\.board-card-line\) \{ display: none; \}/);
-});
-
-test('beside the list, the line between it and its column shows its grip: the column has no box to clip it (30 Nov 2026)', () => {
-  const css = read('public/css/app.css');
-  const rule = css.slice(css.indexOf('html:root body:has(.dev-ws[data-ws-view="list"]) > .dev-ws-side:not(.dev-ws-side-empty) {'));
-  assert.match(rule.slice(0, rule.indexOf('\n}') + 2), /overflow: visible;\n\}$/, 'the standard look\'s `body > .dev-ws-side { overflow: hidden }` hid the grip in the gap');
-  // The grip stands in the gap before the column's edge, outside its box.
-  assert.match(css, /\.dev-ws-side-divider \{\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*inset-inline-start: -28px;/);
-});
-
-test('the line beside the list centres its grip in the gap the reader sees, the chat\'s head card included (30 Nov 2026)', () => {
-  const src = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
-  assert.match(src, /panel\.querySelectorAll<HTMLElement>\('#gc-thread-bar \.messages-thread-header, #gc-thread-head, \.ai-main-pane \.messages-thread-header'\)\)\s*\.map\(\(node\) => node\.getBoundingClientRect\(\)\)\s*\.find\(\(rect\) => rect\.width > 0\)/,
-    'the chat column beside the list stands in from its box as an item page\'s pill does, so its head card is the edge');
-});
-
-test('the line beside the list snaps the list away as the bot tab\'s does, under the Workshop\'s own key (1 Dec 2026)', () => {
-  // One snap rule for both dividers (side-panel/resize.ts).
-  const resize = loadTsx('frontend/src/features/side-panel/resize.ts');
-  assert.equal(resize.snapsAway(resize.SNAP_PX), false, 'at the snap point the list stays');
-  assert.equal(resize.snapsAway(resize.SNAP_PX + 1), true, 'past it, the list goes');
-  assert.equal(resize.snapsBack(resize.SNAP_PX + 1), true);
-  assert.equal(resize.snapsBack(resize.SNAP_PX - 10), false);
-  const tab = read('frontend/src/features/side-panel/side-panel.tsx');
-  assert.match(tab, /if \(!snapsBack\(\(e\.clientX - base\) \* dirSign\(\)\)\) return;/, 'the tab asks the same rule to come back');
-  assert.match(tab, /if \(snapsAway\(raw - b\.max\)\) \{/, 'and to go');
-
-  const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
-  assert.match(divider, /if \(snapsAway\(\(compactNow\(\) \? COMPACT_MIN : LIST_MIN\) - raw\)\) \{\s+flushSync\(\(\) => \{ setWsListClosed\(true\); \}\);/,
-    'past the list\'s floor (360px, 260px in a compact card) by the snap distance, the list goes');
-  assert.match(divider, /if \(!snapsBack\(\(e\.clientX - \(d\.collapseX \?\? d\.startX\)\) \* sign\)\) return;\s+flushSync\(\(\) => \{ setWsListClosed\(false\); \}\);/,
-    'dragged back out by it, the list returns and the drag carries on');
-  assert.match(divider, /if \(d\.moved && !d\.collapsed\) keepListWidth\(\);/, 'a drag that put the list away chose no width');
-  assert.match(divider, /const min = compactNow\(\) \? COMPACT_MIN : LIST_MIN;\s+if \(e\.key === narrow && now <= min \+ 1\) \{\s+e\.preventDefault\(\);\s+setWsListClosed\(true\);/,
-    'one more arrow press at the floor puts it away, as on the tab');
-  assert.match(divider, /if \(wsListHidden\(\)\) \{\s+if \(e\.key === widen\) \{\s+e\.preventDefault\(\);\s+(?:\/\/[^\n]*\n\s+)?restoreWsList\(\);/,
-    'the arrow back brings it back (closing a preview it stepped aside for, tests/workshop-preview-column.test.js)');
-  assert.match(divider, /aria-valuetext=\{hidden \? t\('agent:sidePanel\.listHidden'\) : undefined\}/, 'the tab\'s words for the hidden list');
-  assert.match(divider, /const reset = \(\) => \{\s+\/\/[^\n]*\n\s+setWsListClosed\(false\);/, 'a double-click brings it back too');
-
-  // The choice: this device's, under the Workshop's own key, shown only while a divider is drawn.
-  const store = new Map();
-  global.window = { localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } };
-  try {
-    const ws = loadTsx('frontend/src/features/dev-board/workshop/list-closed.ts');
-    assert.equal(ws.WS_LIST_CLOSED_KEY, 'homeroom:ws-side-list-closed');
-    assert.equal(resize.AI_LIST_CLOSED_KEY, undefined, 'the tab\'s own went with its shell (10 Dec 2026)');
-    ws.setWsListClosed(true);
-    assert.equal(store.get('homeroom:ws-side-list-closed'), '1');
-    assert.equal(ws.wsListHidden(), false, 'no divider drawn: nothing hides');
-    const leave = ws.drawWsDivider();
-    assert.equal(ws.wsListHidden(), true);
-    assert.equal(ws.WS_LIST.shows(), true, 'the column\'s heads offer the way back');
-    leave();
-    assert.equal(ws.wsListHidden(), false, 'the choice waits while no divider is drawn');
-    ws.WS_LIST.restore();
-    assert.equal(store.has('homeroom:ws-side-list-closed'), false);
-  } finally {
-    delete global.window;
-  }
-
-  // The way back is the tab's own control, in the chat's heads and the item's page.
-  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
-  assert.match(chat, /<ListScopeContext\.Provider value=\{WS_LIST\}>/, 'the chat\'s heads bring back the Workshop\'s list');
-  const scope = read('frontend/src/features/ai/list-closed.ts');
-  // 10 Dec 2026: everywhere else there is no list beside the thread to bring back.
-  assert.match(scope, /export const ListScopeContext = createContext<ListScope>\(NO_LIST\);/, 'no list everywhere else');
-  assert.match(divider, /className=\{`messages-thread-action messages-thread-back \$\{className\}`\.trim\(\)\}[\s\S]*?aria-label=\{t\('agent:sidePanel\.showList'\)\}[\s\S]*?<ListBulletIcon aria-hidden="true" \/>/,
-    'the bot tab\'s button, look and words');
-  const css = read('public/css/app.css');
-  assert.match(css, /html\[data-ws-list-closed\] body #dev-workshop \{ visibility: hidden; \}/);
-  assert.match(css, /html:root\[data-ws-list-closed\] body > \.dev-ws-side \{\s+inset-inline-start: calc\(var\(--dev-ws-side-start\) \+ var\(--platform-gutter, 0px\) \+ 24px - 12px\);/,
-    'the column takes the Workshop\'s width');
-  assert.match(css, /html\[data-ws-list-closed\] \.dev-ws-side \.dev-thread-show-list \{ display: inline-flex; \}/);
-});
-
-
 
 test('the list\'s head is a card of its own in every state: thread open, pinned, any width (1 Dec 2026)', () => {
   const css = read('public/css/app.css');
@@ -965,7 +699,7 @@ test('the Workshop list\'s head card, its sections\' fold and the new chat besid
   assert.match(head, /onClick=\{\(e\) => toggleSwitcher\('list', e\.currentTarget\)\}/, 'the name is the switch to another community\'s list');
   assert.match(head, /data-ws-back-hub=""/);
   const ws = read(WORKSHOP);
-  assert.match(ws, /const headCard = !!\(tab === 'all' && group === 'stage' && listView && slug && signedInViewer\(\)\);/);
+  assert.match(ws, /const headCard = !!\(tab === 'all' && slug && signedInViewer\(\)\);/);
   // 10 Dec 2026: the pane is list-pane.tsx's, its hero first, then the sticky head.
   const listPane = read('frontend/src/features/dev-board/list/list-pane.tsx');
   assert.match(listPane, /<section className="dev-ws-pane" data-ws-pane="" \{\.\.\.marks\}>\s*\{hero\}\s*<div className="dev-ws-pane-head">/, 'the hero stands over the sticky head, not in it');

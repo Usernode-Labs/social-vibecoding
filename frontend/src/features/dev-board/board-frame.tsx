@@ -63,7 +63,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
-  AppWindowIcon, ChatIcon, ChevronRightIcon, GitHubIcon, KeyIcon,
+  AppWindowIcon, ChevronRightIcon, GitHubIcon, KeyIcon,
   PencilSquareIcon, UserGroupIcon,
 } from '@/components/ui/icons';
 
@@ -71,12 +71,9 @@ import { Alert } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { StateTag } from '@/components/ui/state-tag';
 
-import { DevActionsRow } from './actions-row';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
-import { useDevViewMode } from './view-mode-store';
-import { discussionStore, type DiscussionState } from './discussion-store';
-import { skeletonKanbanHtml, skeletonListHtml } from './card/skeleton';
+import { skeletonListHtml } from './card/skeleton';
 import { isChannelPlace } from './workshop/places';
 import {
   mainPauseAction, mainPauseShown, mainPauseStore, mainPauseTag, mainPauseText, type MainPauseState,
@@ -135,7 +132,6 @@ export interface DevBoardFrameProps {
 // (`<CardSkeleton n={4}>`): the hand-off between the two is then invisible,
 // where three becoming four read as the page jumping on the way in (#2880).
 const DEV_BODY_WORKSHOP_INITIAL = { __html: '<div id="dev-workshop">' + skeletonListHtml(4) + '</div>' };
-const DEV_BODY_KANBAN_INITIAL = { __html: skeletonKanbanHtml() };
 // THE HUB AND A CHANNEL OPEN ON AN EMPTY HOST (polish board #3, #19): their
 // own loading state is not the card list (workshop.tsx draws the hub's shape,
 // and a channel its room's "Loading messages…", under the page's bar), so the
@@ -164,83 +160,17 @@ function opensOnOwnShape(): boolean {
  * dispatches, precisely so "a cold entry paints the right layout on the
  * board's first frame" — this is the frame that note is about.
  *
- * A ref rather than the live `useDevViewMode()` value, because the object
+ * A ref rather than the live view-mode store value, because the object
  * identity is the contract: re-reading it would hand React a different object
  * the moment somebody toggled the view, and React would assign `innerHTML`
  * over the real board.
  */
 function useBodyInitial(): { __html: string } {
-  const mode = useDevViewMode();
   const chosen = useRef<{ __html: string } | null>(null);
   if (!chosen.current) {
-    chosen.current = mode === 'kanban' ? DEV_BODY_KANBAN_INITIAL
-      : opensOnOwnShape() ? DEV_BODY_PLACE_INITIAL : DEV_BODY_WORKSHOP_INITIAL;
+    chosen.current = opensOnOwnShape() ? DEV_BODY_PLACE_INITIAL : DEV_BODY_WORKSHOP_INITIAL;
   }
   return chosen.current;
-}
-
-/**
- * The General-discussion card — the kanban's door to the app's general chat.
- *
- * ── Why it is here and only on the kanban ──────────────────────────────
- *
- * The card shipped, was retired when Activity became a first-class hash for
- * the general chat, and is back because Activity stopped meaning the general
- * chat: the board's recency stream took the name, and the screen it displaced
- * was left reachable only from a notification.
- *
- * It draws on the KANBAN only. The Workshop draws the same fact as one of its
- * own rows (`AppView._discussionCardModel`), in its own place between the
- * strips and the themes, so a second copy above the host would be the
- * discussion twice. The kanban is a prioritised worklist with no such slot,
- * so there the card is chrome above the columns — which is exactly what it
- * always was.
- *
- * ── An anchor ──────────────────────────────────────────────────────────
- *
- * `#app/<slug>/dev/chat` is a real address, so cmd/ctrl-click and "open in new
- * tab" work on it — the rule tests/nav-new-tab.test.js pins across the shell,
- * and the reason the card it replaces (a `<button>` with a delegated handler)
- * is not simply restored as it was.
- *
- * `href: null` — no app open — renders nothing rather than a dead card.
- */
-function DiscussionCard({ cardCls, cardHoverCls }: { cardCls: string; cardHoverCls: string }) {
-  const t = useMessages('project');
-  const mode = useDevViewMode();
-  const { href, preview } = useStoreState<DiscussionState>(discussionStore);
-  if (mode !== 'kanban' || !href) return null;
-  return (
-    <div className="px-3 pt-2">
-      <a
-        id="dev-chat-card"
-        href={href}
-        className={`${cardCls} ${cardHoverCls}`}
-        title={t('project:board.discussion.open')}
-      >
-        <span className="w-9 h-9 rounded-lg bg-violet-600/15 text-violet-700 flex items-center justify-center shrink-0 dark:text-violet-400">
-          <ChatIcon className="w-5 h-5" aria-hidden="true" />
-        </span>
-        <span className="flex-1 min-w-0">
-          <span className="block text-sm font-medium text-zinc-800 dark:text-zinc-200">
-            {t('project:board.discussion.title')}
-          </span>
-          {/* The last thing said in it, or the standing description until the
-              one request for it lands. RENDERED, not an innerHTML host: the
-              card it replaces had `#dev-chat-card-preview` written into by
-              `_loadChatCardPreview`, which is two owners of one node. The
-              module publishes the line now (./discussion-store.ts). */}
-          <span
-            id="dev-chat-card-preview"
-            className="block text-xs text-zinc-500 dark:text-zinc-400 truncate"
-          >
-            {preview}
-          </span>
-        </span>
-        <ChevronRightIcon className="w-4 h-4 text-zinc-500 dark:text-zinc-500 shrink-0" aria-hidden="true" />
-      </a>
-    </div>
-  );
 }
 
 /**
@@ -480,11 +410,6 @@ export function DevBoardFrame({
   // The slot shows only when the banner draws something for this viewer.
   const releaseStalled = !!releaseStallView(useStoreState<ReleaseStallState>(releaseStallStore));
   const codePaused = useStoreState<CodePauseState>(codePauseStore).paused;
-  // The toolbar's home depends on the surface — see the DevActionsRow render
-  // below. Subscribing the frame to the mode is safe for the one node this
-  // file hands to the module: `#dev-body`'s `dangerouslySetInnerHTML` object
-  // is ref-stable (useBodyInitial), so a re-render never rewrites it.
-  const mode = useDevViewMode();
   const bodyInitial = useBodyInitial();
   return (
     <div className="flex flex-col h-full min-h-0 dc-lift dc-lift-strip">
@@ -520,22 +445,6 @@ export function DevBoardFrame({
           never reconciles inside the host, and the module never writes outside
           it. `_renderKanbanFilterBar()` fills the shared Board/Activity strip.
       */}
-      {/* The toolbar. On the WORKSHOP it renders inside that surface's own
-          pane, directly above its By category / By stage tabs and sticky with
-          them — see ./workshop/workshop.tsx — so this row would be an empty
-          strip of chrome here. Rendering exactly one of the two is also what
-          keeps #dev-actions / #dev-plus-btn / #dev-plus-menu unique ids. */}
-      {mode === 'workshop' ? null : (
-        <DevActionsRow
-          illustrationApp={illustrationApp}
-          canManageIllustration={canManageIllustration}
-          selfHosted={selfHosted}
-          readOnly={readOnly}
-          canCollaborate={canCollaborate}
-          showsMembers={showsMembers}
-        />
-      )}
-
       {/* The card list: general-chat card, session rows, the
           intermixed feed, and the Completed section. */}
       <div
@@ -566,7 +475,6 @@ export function DevBoardFrame({
         <div id="dev-code-pause-notice" className={codePaused ? 'px-3 pt-2' : 'px-3 pt-2 hidden'}>
           <CodePauseNotice />
         </div>
-        <DiscussionCard cardCls={cardCls} cardHoverCls={cardHoverCls} />
         {/* Body region: the Workshop mounts #dev-workshop here; Kanban mounts
             #dev-kanban-board. _repaintDevBody() owns the swap. The wrapper
             node is stable across tab switches so the delegated card-open

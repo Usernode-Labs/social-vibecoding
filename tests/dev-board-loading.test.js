@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml, workshopHtml } = require('./lib/dev-card-html');
+const { workshopHtml } = require('./lib/dev-card-html');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -214,36 +214,6 @@ test('the empty filter host reserves the loaded search row height', () => {
   // 9 Dec 2026: the search is the Workshop's own field (the old Workshop's
   // h-8 pill went with it), drawn inside its bar by app.css.
   assert.match(FILTERS_SRC, /className="dev-ws-search-input"/);
-});
-
-test('an unloaded board draws placeholders, not four empty columns', () => {
-  const AppView = makeAppView();
-  seed(AppView);            // data in the caches…
-  AppView._devDataReady = false;  // …but the load has not landed.
-  const html = kanbanHtml(AppView);
-
-  assert.ok(!html.includes('Nothing here yet'),
-    'the empty note is a claim about data nobody has seen yet');
-  assert.ok(!/·\s*0/.test(html), 'and so is a zero count');
-  assert.match(html, /animate-pulse/, 'placeholder rows are drawn instead');
-  assert.match(html, /role="status"/, 'with one live-region label for a reader');
-  // Every column says so, not just the one the mobile strip shows.
-  // The first column is "Requests" since the UI overhaul (it was "Issues");
-  // its key stays `issues`.
-  for (const col of ['Requests', 'Underway', 'Waiting for approval', 'Done']) {
-    assert.ok(html.includes(`Loading ${col}`), `${col} announces itself as loading`);
-  }
-});
-
-test('a loaded board draws its counts and its empty notes again', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._devDataReady = true;
-  const html = kanbanHtml(AppView);
-  assert.ok(!html.includes('animate-pulse'), 'no placeholders once the data is real');
-  assert.ok(html.includes('Nothing here yet'), 'the genuinely empty columns say so');
-  assert.match(html, /<span class="dev-kanban-step-name">Requests<\/span><span class="dev-kanban-step-n">1<\/span>/,
-    'the Requests count is the real one (#4486: on its step)');
 });
 
 test('the Workshop shows placeholders before the load and its own rows after', () => {
