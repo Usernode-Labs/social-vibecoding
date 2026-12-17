@@ -456,6 +456,45 @@ test('a red shard settles the suite red though another shard is gone, and a Job 
   }
 });
 
+test('a collected workflow with a killed shard among passing shards yields a could-not-finish row', async (t) => {
+  const pool = makePool({ runs: [runRow({ manifest: { unitRunId: 'early-1' } })], answer: graduatedUnit });
+  const killed = {
+    state: 'failed', stdout: 'TAP version 13\nok 1 - a\n# tests 1\n# pass 1\n# fail 0\n',
+    stderr: 'BackoffLimitExceeded: OOMKilled', exitCode: 137, timedOut: true, partial: true, partialReason: 'capture OOM killed',
+  };
+  let settledWith = null;
+  stub(t, kubernetes, {
+    findCheckJobs: async (_cfg, { previewRunId }) => (previewRunId === 'early-1'
+      ? {
+        unitSuite: { name: 'sv-unit-early-s42-early-1', state: 'failed' },
+        unitSuites: [{ name: 'sv-unit-early-s42-early-1', state: 'failed' }, { name: 'sv-unit-early-s42-early-1-u2', state: 'failed' }],
+        unitShards: 2,
+      }
+      : { capture: { name: 'sv-capture-s42-x', state: 'succeeded' }, unitSuite: null }),
+    collectCheckJob: async (_c, { name, kind }) => {
+      if (kind === 'capture') return capturePassed;
+      if (name === 'sv-unit-early-s42-early-1') {
+        return {
+          state: 'succeeded', stdout: 'TAP version 13\nok 1 - b\n# tests 2\n# pass 2\n# fail 0\n',
+          stderr: '', exitCode: 0, timedOut: false, partial: false, partialReason: '',
+        };
+      }
+      return killed;
+    },
+  });
+  stub(t, visuals, {
+    settleCaptureRun: async (_c, _p, run) => { settledWith = run; return { traceStatus: 'error', result: { outcome: 'verdict', state: 'error' } }; },
+  });
+  assert.deepEqual(await collect(pool), { outcome: 'verdict', state: 'error' });
+  assert.equal(settledWith.unitOutcome.row.couldNotRun, true);
+  assert.equal(settledWith.unitOutcome.notRun, 'The unit suite could not finish: a shard ran out of memory.');
+  assert.equal(settledWith.unitOutcome.row.failureReason,
+    'The unit suite could not finish: a shard ran out of memory. | BackoffLimitExceeded: OOMKilled');
+  assert.equal(settledWith.unitOutcome.history, null);
+  assert.equal(settledWith.unitOutcome.row.failureDetails, undefined);
+  assert.equal(settledWith.unitOutcome.failingTests, undefined);
+});
+
 // ── unit-suite: the Job's verdict without the process that launched it ──
 
 test('outcomeFromLog shapes the unit-suite row from a finished Job\'s output', async () => {

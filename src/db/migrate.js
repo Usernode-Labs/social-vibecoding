@@ -2981,7 +2981,9 @@ async function seedStagingNeverBuiltArchived(pool) {
 // branch; strictly a no-op outside staging.
 // #7421: a change on the Homeroom project's board whose checks failed, with
 // the three kinds of failed row the list under its tag draws (a page, the
-// repo unit suite, an advisory check). Obviously fake, staging only.
+// repo unit suite, an advisory check). #7800: a sibling change whose split
+// unit suite had a shard killed for memory, so the card shows the
+// could-not-finish error state. Obviously fake, staging only.
 async function seedStagingFailingChecksCard(pool, config) {
   if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
   const tx = await pool.connect();
@@ -3023,6 +3025,27 @@ async function seedStagingFailingChecksCard(pool, config) {
         WHERE NOT EXISTS (SELECT 1 FROM chat_sessions
                            WHERE app_id = $1 AND branch_name = 'staging-fixture/failing-checks-card')`,
       [app.id, member.id, JSON.stringify(results)]);
+    const killedResults = [
+      { name: 'Repo unit suite (npm test) passes', path: 'package.json', status: 'fail', index: -3,
+        couldNotRun: true,
+        failureReason: 'The unit suite could not finish: a shard ran out of memory. | OOMKilled' },
+    ];
+    await tx.query(
+      `INSERT INTO chat_sessions (app_id, user_id, branch_name, session_title, pr_number, pr_title,
+                                  linked_issues, status, shared_at, promoted_at, check_state,
+                                  check_error_detail, integration_merges_clean, pr_summary_md,
+                                  test_results, created_at)
+       SELECT $1, $2, 'staging-fixture/killed-unit-suite',
+              'Staging demo: a change whose unit suite could not finish',
+              9174, 'Staging demo: a change whose unit suite could not finish',
+              ARRAY[]::int[], 'promoted', NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days',
+              'error', 'The unit suite could not finish: a shard ran out of memory.',
+              TRUE,
+              'Obviously fake: a change whose split unit suite had a shard killed for memory.',
+              $3::jsonb, NOW() - INTERVAL '3 days'
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions
+                           WHERE app_id = $1 AND branch_name = 'staging-fixture/killed-unit-suite')`,
+      [app.id, member.id, JSON.stringify(killedResults)]);
     await tx.query('COMMIT');
   } catch (err) {
     await tx.query('ROLLBACK').catch(() => {});

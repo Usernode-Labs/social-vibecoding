@@ -87,6 +87,7 @@ const NOT_RUN_LEAD = Object.freeze({
   start: 'The unit suite could not start',
   run: 'The unit suite could not run',
   setup: 'The unit suite stopped before any test ran',
+  killed: 'The unit suite could not finish',
 });
 
 // A not-run row that is the platform's fault and nothing else: the runner

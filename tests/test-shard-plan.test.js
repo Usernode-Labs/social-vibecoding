@@ -453,6 +453,56 @@ test('a suite whose shards all passed but missed a file fails, on the live path 
   assert.match(joined.stdout, /unit-suite: The unit suite's shards did not run every test file: 5 of 6 files ran\./);
 });
 
+test('a killed shard whose log lacks its file-count line could not finish, not a coverage failure', async () => {
+  const harvest = require('../src/services/check-harvest');
+  const okPart = { state: 'succeeded', stdout: line(1, 2, 4, 4, 6), stderr: '', exitCode: 0, timedOut: false };
+  const killedStdout = 'ok 1 - x\n# tests 1\n# pass 1\n# fail 0\n';
+  const pool = { async query() { return { rows: [], rowCount: 1 }; } };
+  const variants = [
+    { why: 'time', code: null, stderr: 'DeadlineExceeded',
+      detail: 'The unit suite could not finish: a shard did not finish in 600s.' },
+    { why: 'memory', code: 137, stderr: 'BackoffLimitExceeded: OOMKilled',
+      detail: 'The unit suite could not finish: a shard ran out of memory.' },
+  ];
+  for (const v of variants) {
+    const err = await unitSuite.runUnitSuiteShards({}, {
+      sessionId: 1, options: { env: {} }, shards: 2, tracker: unitSuite.makeUnitSuiteTracker(null),
+      runJob: async (opts) => {
+        if (Number(opts.env.TEST_SHARD[0]) === 1) return { stdout: okPart.stdout };
+        throw Object.assign(new Error('unit-suite Job failed'), {
+          killed: true, code: v.code, stderr: v.stderr, stdout: killedStdout, captureJobTerminated: true,
+        });
+      },
+    }).catch((e) => e);
+    assert.equal(err.shardNotRun, true, v.why);
+    assert.doesNotMatch(String(err.message), /did not run every test file/, v.why);
+    const live = await unitSuite.outcomeFromLog({
+      pool, appId: 9, sessionId: 1, succeeded: false, stdout: err.stdout, stderr: err.stderr,
+      timedOut: true, exitCode: err.code, graduated: true, shardNotRun: err.shardNotRun,
+    });
+    assert.equal(live.row.couldNotRun, true, v.why);
+    assert.equal(live.notRun, v.detail, v.why);
+    assert.equal(live.history, null, v.why);
+    assert.doesNotMatch(live.row.failureReason, /did not run every test file|shards did not say/, v.why);
+
+    const killedPart = {
+      state: v.code === 137 ? 'failed' : 'timeout', stdout: killedStdout, stderr: v.stderr,
+      exitCode: v.code, timedOut: true,
+    };
+    const joined = harvest.joinUnitResults([okPart, killedPart], 2);
+    assert.equal(joined.shardNotRun, true, v.why);
+    assert.equal(joined.stdout, killedStdout, `${v.why}: the killed shard is returned, not joined`);
+    const harvested = await unitSuite.outcomeFromLog({
+      pool, appId: 9, sessionId: 1, succeeded: false, stdout: joined.stdout, stderr: joined.stderr,
+      timedOut: joined.timedOut || joined.state === 'timeout', exitCode: joined.exitCode,
+      graduated: true, shardNotRun: joined.shardNotRun,
+    });
+    assert.equal(harvested.row.couldNotRun, true, v.why);
+    assert.equal(harvested.notRun, v.detail, v.why);
+    assert.equal(harvested.history, null, v.why);
+  }
+});
+
 test('the suite\'s size is stored only when every shard counted its tests', () => {
   const full = unitSuite.joinUnitShardOutputs([{ stdout: '# tests 3\n# pass 3\n# fail 0\n' }, { stdout: '# tests 2\n# pass 2\n# fail 0\n' }]);
   assert.match(full.stdout, /^# tests 5$/m);

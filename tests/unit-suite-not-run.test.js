@@ -129,6 +129,28 @@ test('a pod that stopped in setup names the step, and npm\'s last line', () => {
   assert.equal(oom.detail, 'The unit suite stopped before any test ran: it ran out of memory while installing its dependencies.');
 });
 
+test('a killed shard of a split suite could not finish, by time or memory, and is not a platform fault', () => {
+  const base = {
+    shardNotRun: true, stdout: setupLog(CLONED_SENTINEL, SETUP_DONE_SENTINEL, 'ok 1 - a'),
+    timedOut: true, error: terminated({ killed: true }),
+  };
+  const time = unitSuite.notRunOutcome({ ...base, stderr: 'DeadlineExceeded' });
+  assert.equal(time.detail, 'The unit suite could not finish: a shard did not finish in 600s.');
+  assert.equal(time.reason, 'The unit suite could not finish: a shard did not finish in 600s. | DeadlineExceeded');
+  const memory = unitSuite.notRunOutcome({ ...base, stderr: 'BackoffLimitExceeded: OOMKilled' });
+  assert.equal(memory.detail, 'The unit suite could not finish: a shard ran out of memory.');
+  assert.equal(memory.reason, 'The unit suite could not finish: a shard ran out of memory. | BackoffLimitExceeded: OOMKilled');
+  assert.equal(unitSuite.notRunOutcome({ ...base, stderr: '', exitCode: 137 }).detail,
+    'The unit suite could not finish: a shard ran out of memory.', 'exit code 137 means memory');
+  assert.equal(unitSuiteRow.NOT_RUN_LEAD.killed, 'The unit suite could not finish');
+  const row = (out) => ({
+    index: unitSuite.UNIT_CHECK_INDEX, name: unitSuite.UNIT_CHECK_NAME, path: unitSuite.UNIT_CHECK_PATH,
+    couldNotRun: true, failureReason: out.reason,
+  });
+  assert.equal(unitSuiteRow.isPlatformNotRun(row(time)), false);
+  assert.equal(unitSuiteRow.isPlatformNotRun(row(memory)), false);
+});
+
 test('proposal 7022: a Job that ended with nothing in its log never ran the suite', () => {
   const out = unitSuite.notRunOutcome({ stdout: '', stderr: JOB_FAILED, error: terminated() });
   assert.equal(out.detail, 'The unit suite stopped before any test ran: its job ended without printing anything.');
