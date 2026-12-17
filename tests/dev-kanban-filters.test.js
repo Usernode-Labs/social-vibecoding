@@ -1143,63 +1143,209 @@ test('5 Nov 2026: Yours is the Homeroom bot tab\'s reading of your work: every t
   assert.match(src, /AppView\._kanbanYoursUrlSeed = \/\[\?&\]yours=1\(&\|\$\)\/\.test\(String\(window\.location\.search \|\| ''\)\);/);
 });
 
-test('10 Dec 2026: a project\'s list opens on Yours only the first time, and never again', () => {
+test('17 Dec 2026: a newcomer with no threads of their own opens the list on everything, once', async () => {
   const store = makeMemoryStore();
-  const open = () => {
-    const sandbox = makeCtx({ localStorage: store });
-    sandbox.App.user = { id: 1, username: 'evan' };
-    sandbox.App.currentApp = 'my-app';
-    return sandbox.__AppView;
-  };
-  let AppView = open();
+  const calls = [];
+  const sandbox = makeCtx({
+    localStorage: store,
+    fetch: async (url) => {
+      calls.push(url);
+      return { ok: true, json: async () => ({ requests: [], sessions: [], decisions: [] }) };
+    },
+  });
+  sandbox.App.user = { id: 1, username: 'evan' };
+  sandbox.App.currentApp = 'my-app';
+  const AppView = sandbox.__AppView;
   const first = AppView._loadKanbanFilters('my-app');
-  assert.equal(first.yours, true, 'the first read of a project in this browser');
+  assert.equal(first.yours, false, 'the first read opens on everything while the answer is in flight');
+  assert.equal(calls.length, 1, 'asks which threads are the viewer\'s');
+  assert.equal(store.getItem(`${AppView.KANBAN_YOURS_GIVEN_KEY}:my-app`), null, 'not noted until the answer lands');
+  await new Promise((r) => setTimeout(r, 0));
   assert.equal(store.getItem(`${AppView.KANBAN_YOURS_GIVEN_KEY}:my-app`), '1', 'noted apart from the filters');
-  assert.equal(JSON.parse(store.getItem(`${AppView.KANBAN_FILTERS_KEY}:my-app`)).yours, true, 'and saved as an ordinary filter');
-  assert.equal(AppView._loadKanbanFilters('my-app').yours, true, 'the saved filter reads back');
-  // Cleared, it stays cleared: the filters' key goes, the note does not.
-  AppView._kanbanFilters = first; AppView._kanbanFiltersSlug = 'my-app';
-  AppView._kanbanFilters.yours = false;
-  AppView._saveKanbanFilters('my-app');
-  assert.equal(store.getItem(`${AppView.KANBAN_FILTERS_KEY}:my-app`), null);
-  AppView = open();
-  assert.equal(AppView._loadKanbanFilters('my-app').yours, false, 'a later visit is as the viewer left it');
-  // Each project is asked once of its own.
-  assert.equal(AppView._loadKanbanFilters('other-app').yours, true);
+  assert.equal(store.getItem(`${AppView.KANBAN_FILTERS_KEY}:my-app`), null, 'nothing saved: Yours stays off');
+  const later = makeCtx({ localStorage: store });
+  later.App.user = { id: 1, username: 'evan' };
+  later.App.currentApp = 'my-app';
+  assert.equal(later.__AppView._loadKanbanFilters('my-app').yours, false, 'a later visit stays on everything');
 });
 
-test('10 Dec 2026: the first-visit Yours is not given signed out, over stored filters, or on the staging demo', () => {
+test('17 Dec 2026: someone with their own threads opens on Yours only once the answer lands', async () => {
+  for (const [label, body] of [
+    ['a request', { requests: [12] }],
+    ['a session', { sessions: [70] }],
+    ['a decision', { decisions: [5] }],
+  ]) {
+    const store = makeMemoryStore();
+    const sandbox = makeCtx({
+      localStorage: store,
+      fetch: async () => ({ ok: true, json: async () => ({ requests: [], sessions: [], decisions: [], ...body }) }),
+    });
+    sandbox.App.user = { id: 1, username: 'evan' };
+    sandbox.App.currentApp = 'my-app';
+    const AppView = sandbox.__AppView;
+    let repaints = 0;
+    AppView._repaintBoardSurface = () => { repaints += 1; };
+    const first = AppView._loadKanbanFilters('my-app');
+    assert.equal(first.yours, false, `${label}: returns on everything at first`);
+    AppView._kanbanFilters = first;
+    AppView._kanbanFiltersSlug = 'my-app';
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(AppView._kanbanFilters.yours, true, `${label}: narrowed once the answer lands`);
+    assert.equal(JSON.parse(store.getItem(`${AppView.KANBAN_FILTERS_KEY}:my-app`)).yours, true, `${label}: saved as an ordinary filter`);
+    assert.equal(store.getItem(`${AppView.KANBAN_YOURS_GIVEN_KEY}:my-app`), '1', `${label}: noted apart from the filters`);
+    assert.equal(repaints, 1, `${label}: repainted once`);
+    // Cleared, it stays cleared: the filters' key goes, the note does not.
+    AppView._kanbanFilters.yours = false;
+    AppView._saveKanbanFilters('my-app');
+    assert.equal(store.getItem(`${AppView.KANBAN_FILTERS_KEY}:my-app`), null);
+    const later = makeCtx({ localStorage: store });
+    later.App.user = { id: 1, username: 'evan' };
+    later.App.currentApp = 'my-app';
+    assert.equal(later.__AppView._loadKanbanFilters('my-app').yours, false, `${label}: a later visit is as the viewer left it`);
+  }
+  // Each project is decided on its own.
+  const store = makeMemoryStore();
+  const sandbox = makeCtx({
+    localStorage: store,
+    fetch: async (url) => ({
+      ok: true,
+      json: async () => (url.includes('other-app') ? { requests: [3] } : {}),
+    }),
+  });
+  sandbox.App.user = { id: 1, username: 'evan' };
+  sandbox.App.currentApp = 'my-app';
+  const AppView = sandbox.__AppView;
+  AppView._repaintBoardSurface = () => {};
+  const mine = AppView._loadKanbanFilters('my-app');
+  AppView._kanbanFilters = mine;
+  AppView._kanbanFiltersSlug = 'my-app';
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(store.getItem('devKanbanYoursGiven:my-app'), '1');
+  assert.equal(store.getItem('devKanbanFilters:my-app'), null, 'my-app stays on everything');
+  sandbox.App.currentApp = 'other-app';
+  const other = AppView._loadKanbanFilters('other-app');
+  AppView._kanbanFilters = other;
+  AppView._kanbanFiltersSlug = 'other-app';
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(AppView._kanbanFilters.yours, true, 'other-app gets its own answer');
+  assert.equal(store.getItem('devKanbanYoursGiven:other-app'), '1');
+});
+
+test('17 Dec 2026: a viewer choice made before the answer keeps the list as they left it', async () => {
+  const store = makeMemoryStore();
+  let release;
+  const sandbox = makeCtx({
+    localStorage: store,
+    fetch: () => new Promise((resolve) => { release = resolve; }),
+  });
+  sandbox.App.user = { id: 1, username: 'evan' };
+  sandbox.App.currentApp = 'my-app';
+  const AppView = sandbox.__AppView;
+  let repaints = 0;
+  AppView._repaintBoardSurface = () => { repaints += 1; };
+  const first = AppView._loadKanbanFilters('my-app');
+  assert.equal(first.yours, false);
+  AppView._kanbanFilters = first;
+  AppView._kanbanFiltersSlug = 'my-app';
+  AppView._kanbanFilters.q = 'typed';
+  release({ ok: true, json: async () => ({ requests: [12] }) });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(AppView._kanbanFilters.yours, false, 'the typed search stays as the viewer set it');
+  assert.equal(store.getItem('devKanbanYoursGiven:my-app'), '1', 'only the note is written');
+  assert.equal(store.getItem('devKanbanFilters:my-app'), null, 'no filter is saved for the viewer');
+  assert.equal(repaints, 0);
+});
+
+test('17 Dec 2026: a failed threads/yours answer writes no note and no seed', async () => {
+  for (const [label, fetchImpl] of [
+    ['rejects', async () => { throw new Error('offline'); }],
+    ['not ok', async () => ({ ok: false, json: async () => ({ requests: [12] }) })],
+    ['no fetch', null],
+  ]) {
+    const store = makeMemoryStore();
+    const sandbox = makeCtx({
+      localStorage: store,
+      ...(fetchImpl ? { fetch: fetchImpl } : {}),
+    });
+    if (!fetchImpl) sandbox.fetch = undefined;
+    sandbox.App.user = { id: 1, username: 'evan' };
+    sandbox.App.currentApp = 'my-app';
+    const AppView = sandbox.__AppView;
+    AppView._repaintBoardSurface = () => {};
+    const first = AppView._loadKanbanFilters('my-app');
+    AppView._kanbanFilters = first;
+    AppView._kanbanFiltersSlug = 'my-app';
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(AppView._kanbanFilters.yours, false, label);
+    assert.equal(store.getItem('devKanbanYoursGiven:my-app'), null, `${label}: asks again next visit`);
+    assert.equal(store.getItem('devKanbanFilters:my-app'), null, `${label}: nothing saved`);
+  }
+});
+
+test('10 Dec 2026: the first-visit Yours is not given signed out, over stored filters, or on the staging demo', async () => {
   const signedOut = makeCtx({ localStorage: makeMemoryStore() });
   signedOut.App.user = null;
+  signedOut.App.currentApp = 'my-app';
+  let signedOutCalls = 0;
+  signedOut.fetch = async () => { signedOutCalls += 1; return { ok: true, json: async () => ({ requests: [1] }) }; };
   assert.equal(signedOut.__AppView._loadKanbanFilters('my-app').yours, false);
   assert.equal(signedOut.localStorage.getItem('devKanbanYoursGiven:my-app'), null, 'and not used up: signing in still gets it');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(signedOutCalls, 0, 'signed out asks nothing');
+  assert.equal(signedOut.localStorage.getItem('devKanbanYoursGiven:my-app'), null);
 
   const kept = makeMemoryStore();
   kept.setItem('devKanbanFilters:my-app', JSON.stringify({ q: 'dark mode' }));
   const stored = makeCtx({ localStorage: kept });
   stored.App.user = { id: 1, username: 'evan' };
+  stored.App.currentApp = 'my-app';
+  let storedCalls = 0;
+  stored.fetch = async () => { storedCalls += 1; return { ok: true, json: async () => ({ requests: [1] }) }; };
   assert.equal(stored.__AppView._loadKanbanFilters('my-app').yours, false, 'a set the viewer already made is theirs');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(storedCalls, 0, 'stored filters do not ask the first-visit question');
+  assert.equal(kept.getItem('devKanbanYoursGiven:my-app'), null);
 
   // 14 Dec 2026: the board went, so its old addresses and a stored board
-  // choice open the same list as everybody else — Yours on the first visit.
+  // choice open the same list as everybody else — Yours only on the first
+  // visit once threads/yours says the viewer has something of their own.
   for (const [label, setup] of [
     ['a stored board choice', (ctx) => { ctx.localStorage.setItem('devBoardView', 'board'); }],
     ['?view=kanban', (ctx) => { ctx.location = { search: '?view=kanban' }; }],
     ['?board=board', (ctx) => { ctx.location = { search: '?board=board' }; }],
   ]) {
     const store = makeMemoryStore();
-    const linked = makeCtx({ localStorage: store });
+    const linked = makeCtx({
+      localStorage: store,
+      fetch: async () => ({ ok: true, json: async () => ({ requests: [12] }) }),
+    });
     linked.App.user = { id: 1, username: 'evan' };
+    linked.App.currentApp = 'my-app';
     setup(linked);
-    assert.equal(linked.__AppView._loadKanbanFilters('my-app').yours, true, label);
+    const AppView = linked.__AppView;
+    AppView._repaintBoardSurface = () => {};
+    const first = AppView._loadKanbanFilters('my-app');
+    assert.equal(first.yours, false, `${label}: opens on everything at once`);
+    AppView._kanbanFilters = first;
+    AppView._kanbanFiltersSlug = 'my-app';
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(AppView._kanbanFilters.yours, true, label);
   }
   // The staging demo still gets no seed: its rows are nobody's.
   for (const search of ['?demo=1&ws=all', '?demo=1']) {
     const store = makeMemoryStore();
-    const linked = makeCtx({ localStorage: store });
+    let calls = 0;
+    const linked = makeCtx({
+      localStorage: store,
+      fetch: async () => { calls += 1; return { ok: true, json: async () => ({ requests: [12] }) }; },
+    });
     linked.App.user = { id: 1, username: 'evan' };
+    linked.App.currentApp = 'my-app';
     linked.location = { search };
     assert.equal(linked.__AppView._loadKanbanFilters('my-app').yours, false, search);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(linked.__AppView._kanbanFilters.yours, false, search);
+    assert.equal(calls, 0, `${search} asks nothing`);
     assert.equal(store.getItem('devKanbanYoursGiven:my-app'), null, `${search} does not use the once up`);
   }
 });

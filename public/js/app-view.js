@@ -454,26 +454,47 @@ const AppView = {
     AppView._kanbanYoursUrlSeed = false;
     return seed;
   },
-  // 10 Dec 2026: whether this project's list starts on Yours only, asked once
-  // per project per browser. Only for a signed-in viewer (Yours is theirs).
-  // Never on the staging demo (`?demo=1`), a fixture of a whole project whose
-  // rows are nobody's: narrowed to yours it would open empty. The note is kept apart
-  // from the filters (`devKanbanYoursGiven:<slug>`), because clearing every
-  // filter removes their key, and a list that came back narrowed each time
-  // would not be the viewer's choice.
+  // 10 Dec 2026, revised 17 Dec 2026: whether this project's list starts on
+  // Yours only, asked once per project per browser. Only when the viewer
+  // already has threads of their own there: a newcomer with nothing of their
+  // own opens on everything the group is working on. Only for a signed-in
+  // viewer (Yours is theirs). Never on the staging demo (`?demo=1`), a
+  // fixture of a whole project whose rows are nobody's: narrowed to yours it
+  // would open empty. The note is kept apart from the filters
+  // (`devKanbanYoursGiven:<slug>`), because clearing every filter removes
+  // their key, and a list that came back narrowed each time would not be the
+  // viewer's choice. The note is written when the viewer's threads arrive,
+  // and not at all when that answer fails, so the next visit asks again.
   // 14 Dec 2026: the board's own addresses no longer open someone else's
   // work, so the list's first visit is the same for everyone.
   KANBAN_YOURS_GIVEN_KEY: 'devKanbanYoursGiven',
-  _takeKanbanFirstYours(slug) {
+  _kanbanFirstYoursPending(slug) {
     if (!slug || !AppView._viewerUsername()) return false;
     const key = `${AppView.KANBAN_YOURS_GIVEN_KEY}:${slug}`;
     try {
       if (window.localStorage.getItem(key)) return false;
       const search = String((window.location && window.location.search) || '');
       if (/[?&]demo=1(&|$)/.test(search)) return false;
-      window.localStorage.setItem(key, '1');
       return true;
     } catch { return false; }
+  },
+  _settleKanbanFirstYours(slug, mine) {
+    if (!slug || !mine) return;
+    const noteKey = `${AppView.KANBAN_YOURS_GIVEN_KEY}:${slug}`;
+    const filtersKey = `${AppView.KANBAN_FILTERS_KEY}:${slug}`;
+    try {
+      window.localStorage.setItem(noteKey, '1');
+      const own = (mine.requests && mine.requests.size || 0)
+        + (mine.sessions && mine.sessions.size || 0)
+        + (mine.decisions && mine.decisions.size || 0);
+      if (!own) return;
+      if (App.currentApp !== slug || AppView._kanbanFiltersSlug !== slug) return;
+      if (window.localStorage.getItem(filtersKey)) return;
+      if (AppView._kanbanFiltersActive()) return;
+      AppView._kanbanFilters.yours = true;
+      AppView._saveKanbanFilters(slug);
+      AppView._repaintBoardSurface();
+    } catch {}
   },
   _takeKanbanSearchSeed() {
     if (AppView._kanbanSearchUrlSeed === undefined) {
@@ -527,14 +548,22 @@ const AppView = {
     // `?yours=1`: All items narrowed to your work, as a link (the Homeroom
     // bot tab's rows, a declared check). Consumed on the first load, as `?q=`
     // is, and then an ordinary filter the viewer can clear.
-    // 10 Dec 2026: THE LIST OPENS ON YOUR OWN WORK. The first time a
-    // project's Workshop list is read in this browser, with no filters stored
-    // for it, Yours only is on. A seed, as `?yours=1` is, not a default: it is
-    // an ordinary filter from then on, and the note that it was given once
-    // (_takeKanbanFirstYours) keeps a cleared one cleared.
-    const yoursSeed = AppView._takeKanbanYoursSeed() || (!raw && AppView._takeKanbanFirstYours(slug));
+    // 10 Dec 2026, revised 17 Dec 2026: THE LIST OPENS ON YOUR OWN WORK only
+    // when the viewer already has threads of their own in this project. The
+    // first time a project's Workshop list is read in this browser, with no
+    // filters stored for it, it opens on everything at once and waits for
+    // GET /threads/yours to say whether there is anything of theirs. If there
+    // is, Yours only is seeded and saved once (_settleKanbanFirstYours); if
+    // not, the list stays on everything. A seed, as `?yours=1` is, not a
+    // default: it is an ordinary filter from then on, and the note that it
+    // was given once keeps a cleared one cleared.
+    const yoursSeed = AppView._takeKanbanYoursSeed();
     if (yoursSeed) stored = { ...stored, yours: true };
     if (stored.yours) AppView._loadYours();
+    else if (!raw && !yoursSeed && AppView._kanbanFirstYoursPending(slug)) {
+      const mine = AppView._loadYours(false, slug);
+      if (mine && mine.ready) mine.ready.then((answer) => AppView._settleKanbanFirstYours(slug, answer));
+    }
     const seed = AppView._takeKanbanSearchSeed();
     if (!seed && !yoursSeed) return stored;
     const seeded = seed ? { ...stored, q: seed } : stored;
@@ -16569,26 +16598,38 @@ const AppView = {
   // Read which of this project's threads are yours (GET
   // /api/apps/:slug/threads/yours), once a project, while Yours is on; the
   // board repaints when it lands.
-  _loadYours(force = false) {
-    const slug = App.currentApp;
-    if (!slug || !(App.user && App.user.id)) return;
-    if (!force && AppView._yours && AppView._yours.slug === slug) return;
+  _loadYours(force = false, slugOverride = null) {
+    const slug = slugOverride || App.currentApp;
+    if (!slug || !(App.user && App.user.id)) return null;
+    if (!force && AppView._yours && AppView._yours.slug === slug) return AppView._yours;
     const mine = { slug, requests: new Set(), sessions: new Set(), decisions: new Set() };
     AppView._yours = mine;
-    if (typeof fetch !== 'function') return;
+    if (typeof fetch !== 'function') {
+      mine.ready = Promise.resolve(null);
+      return mine;
+    }
     const demo = /[?&]demo=1(&|$)/.test(String((window.location && window.location.search) || '')) ? '?demo=1' : '';
-    fetch(`/api/apps/${encodeURIComponent(slug)}/threads/yours${demo}`, { credentials: 'same-origin' })
-      .then((res) => (res.ok ? res.json() : null))
+    let request;
+    try {
+      request = fetch(`/api/apps/${encodeURIComponent(slug)}/threads/yours${demo}`, { credentials: 'same-origin' });
+    } catch {
+      mine.ready = Promise.resolve(null);
+      return mine;
+    }
+    mine.ready = Promise.resolve(request)
+      .then((res) => (res && res.ok ? res.json() : null))
       .then((body) => {
-        if (AppView._yours !== mine || !body) return;
+        if (AppView._yours !== mine || !body) return null;
         for (const n of body.requests || []) mine.requests.add(Number(n));
         for (const n of body.sessions || []) mine.sessions.add(Number(n));
         for (const n of body.decisions || []) mine.decisions.add(Number(n));
         if (AppView._kanbanFilters && AppView._kanbanFilters.yours && App.currentApp === slug) AppView._repaintBoardSurface();
         // The Workshop's path marks the stops where these are (_workshopView's `mine`).
         else if (App.currentApp === slug && typeof document !== 'undefined' && document.getElementById('dev-workshop')) AppView._rerenderWorkshop();
+        return mine;
       })
-      .catch(() => { /* what you started still reads as yours */ });
+      .catch(() => null); /* what you started still reads as yours */
+    return mine;
   },
   // ── WHERE THE TWO QUICK FILTERS LIVE ────────────────────────────────
   //
