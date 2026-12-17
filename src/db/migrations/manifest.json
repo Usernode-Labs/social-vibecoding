@@ -920,6 +920,11 @@
       "id": "onchain-account-secret-text",
       "sha256": "366a34ec860b63313657179e290a5f0184f30c3e6812f04db2a624c68e2b2382",
       "schemaSha256": "0bad4949f21f590bc7103778340b5501418823e80edfde27ae9d290a715f65c1"
+    },
+    {
+      "id": "app-domain-site-switches",
+      "sha256": "037a30e454b4049dd9e48a1b61082135b9d2d839bc0b1d7c5b87ebc5a288f9e3",
+      "schemaSha256": "4755cd2f33379e59cdb16f4352dc914c8ea80d87e2671012d78c4e5755bce5f3"
     }
   ]
 }

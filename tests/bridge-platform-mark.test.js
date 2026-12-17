@@ -713,6 +713,55 @@ test('the page footer leaves room under it for a bar the app pins to the bottom'
     'its bottom padding adds the lift');
 });
 
+// ── The two site switches on a custom domain (#7876) ─────────────────────
+
+test('a custom domain shows the companion and footer according to its two switches', async () => {
+  const block = platformLinkBlock(versioned);
+  const drawn = async (appHost, file = block) => {
+    const r = await render(file, { host: 'app.example.com', appHost });
+    return { button: !!r.host, footer: !!pageFoot(r).host };
+  };
+  const SLUG = 'bread-bot-3e3f5c';
+  assert.deepEqual(await drawn({ slug: SLUG, show_companion: true, show_footer: true }),
+    { button: true, footer: true });
+  assert.deepEqual(await drawn({ slug: SLUG, show_companion: false, show_footer: true }),
+    { button: false, footer: true }, 'companion off leaves only the footer');
+  assert.deepEqual(await drawn({ slug: SLUG, show_companion: true, show_footer: false }),
+    { button: true, footer: false }, 'footer off leaves only the button');
+  assert.deepEqual(await drawn({ slug: SLUG, show_companion: false, show_footer: false }),
+    { button: false, footer: false }, 'both off draws neither');
+  assert.deepEqual(await drawn({ slug: SLUG }),
+    { button: true, footer: true }, 'an older server that omits the fields keeps both');
+  assert.deepEqual(await drawn({ slug: SLUG, show_companion: false, show_footer: false },
+    platformLinkBlock(unversioned)), { button: false, footer: false }, 'the legacy flat copy behaves the same');
+});
+
+test('a footer-only custom domain stays clear of a bottom bar without throwing', async () => {
+  const r = await render(platformLinkBlock(versioned), {
+    host: 'app.example.com',
+    appHost: { slug: 'bread-bot-3e3f5c', show_companion: false, show_footer: true },
+    bars: [{ top: 788, bottom: 844 }],
+  });
+  assert.equal(r.host, null, 'no companion');
+  const foot = pageFoot(r);
+  assert.ok(foot.host, 'the footer is drawn');
+  assert.equal(foot.box.style.getPropertyValue('--un-lift'), '56px', 'and still leaves room for the bar');
+});
+
+test('an apps-domain host ignores the site switches and draws both', async () => {
+  const r = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP,
+    appHost: { slug: 'bread-bot-3e3f5c', show_companion: false, show_footer: false },
+  });
+  assert.ok(r.host, 'the companion is drawn');
+  assert.ok(pageFoot(r).host, 'the footer is drawn');
+  assert.equal(r.fetched.length, 1, 'app-host was never asked');
+});
+
+test('the two bridge copies stay byte-identical', () => {
+  assert.equal(fs.readFileSync(versioned, 'utf8'), fs.readFileSync(unversioned, 'utf8'));
+});
+
 // ---------------------------------------------------------------------------
 // The document it reads, and the asset itself.
 

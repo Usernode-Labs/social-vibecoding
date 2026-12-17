@@ -28,6 +28,9 @@ poolMod.getPool = () => ({ query: (sql, params) => poolQueryHandler(sql, params)
 const appDomains = require('../src/services/app-domains');
 const appAdminsSvc = require('../src/services/app-admins');
 const { appRoutes } = require('../src/routes/apps');
+const { adminRoutes } = require('../src/routes/admin');
+const { publicApiRoutes } = require('../src/routes/public-api');
+require('../src/services/clocks').status = async () => null;
 const express = require('express');
 
 const APP_ROW = {
@@ -55,6 +58,24 @@ function handler() {
     if (/FROM app_domains WHERE app_id = \$1/.test(sql)) {
       return { rows: Object.values(rows).filter((r) => r.app_id === params[0]) };
     }
+    if (/^SELECT[\s\S]*FROM app_domains WHERE id = \$1/.test(sql)) {
+      const row = rows[params[0]];
+      return { rows: row ? [{ ...row }] : [] };
+    }
+    // adminList: every domain with its project and the person who claimed it.
+    if (/SELECT d\.id, d\.app_id, d\.hostname[\s\S]*FROM app_domains d/.test(sql)) {
+      return { rows: Object.values(rows).map((r) => ({
+        ...r, app_slug: APP_ROW.slug, app_name: APP_ROW.name, created_by_username: null,
+      })) };
+    }
+    // lookupLiveHost: the live custom host and its two site switches.
+    if (/SELECT d\.app_id, a\.slug, a\.name, d\.show_companion, d\.show_footer/.test(sql)) {
+      const row = Object.values(rows).find((r) => r.hostname === params[0] && r.status === 'live');
+      return { rows: row ? [{
+        app_id: row.app_id, slug: APP_ROW.slug, name: APP_ROW.name,
+        show_companion: row.show_companion, show_footer: row.show_footer,
+      }] : [] };
+    }
     if (/SELECT app_id, status FROM app_domains WHERE hostname = \$1/.test(sql)) {
       return { rows: Object.values(rows).filter((r) => r.hostname === params[0]).map((r) => ({ app_id: r.app_id, status: r.status })) };
     }
@@ -74,8 +95,17 @@ function handler() {
         id: nextId++, app_id: params[0], hostname: params[1], verification_token: params[2], status: 'pending',
         created_by: params[3], created_at: new Date(), updated_at: new Date(), dns_checked_at: null, verified_at: null,
         live_at: null, cert_expires_at: null, last_error: null, failure_count: 0, disabled_at: null, disabled_by: null,
+        show_companion: true, show_footer: true,
       };
       rows[row.id] = row;
+      return { rows: [{ ...row }] };
+    }
+    if (/^UPDATE app_domains\s+SET show_companion = COALESCE/.test(sql)) {
+      const row = rows[params[0]];
+      if (!row) return { rows: [] };
+      if (params[1] !== null) row.show_companion = params[1];
+      if (params[2] !== null) row.show_footer = params[2];
+      row.updated_at = new Date();
       return { rows: [{ ...row }] };
     }
     if (/^UPDATE app_domains SET/.test(sql)) {
@@ -104,6 +134,8 @@ test.before(async () => {
   app.use(express.json());
   app.use((req, res, next) => { req.user = currentUser; next(); });
   app.use(appRoutes({ jwtSecret: 'test', selfAppSlug: 'platform' }));
+  app.use(adminRoutes({}));
+  app.use(publicApiRoutes({}));
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -247,6 +279,96 @@ test('a write that does not come from the platform’s own page is refused', asy
     body: JSON.stringify({ hostname: 'app.example.com' }),
   });
   assert.equal(res.status, 403);
+});
+
+// ── Admin site switches (#7876) ─────────────────────────────────────────
+
+test('the admin site switches: admins only, boolean-only, saved one at a time', async () => {
+  rows[50] = {
+    id: 50, app_id: APP_ROW.id, hostname: 'site.example.com', verification_token: 'x'.repeat(32),
+    status: 'live', created_at: new Date(), updated_at: new Date(), dns_checked_at: null, verified_at: null,
+    live_at: null, cert_expires_at: null, last_error: null, failure_count: 0, disabled_at: null, disabled_by: null,
+    show_companion: true, show_footer: true,
+  };
+  // Not an admin and a view-only admin are refused. adminMiddleware turns a
+  // non-admin away with a redirect or 403, as it does on every admin route.
+  const outsider = await fetch(`${base}/api/admin/domains/50/site`, {
+    method: 'POST', headers: browser, body: JSON.stringify({ showCompanion: false }), redirect: 'manual',
+  });
+  assert.ok(outsider.status === 302 || outsider.status === 403, `non-admin refused (${outsider.status})`);
+  currentUser = { id: 2, username: 'viewer', isAdmin: true, canAdminWrite: false };
+  assert.equal((await call('POST', '/api/admin/domains/50/site', { showCompanion: false })).status, 403);
+  currentUser = { id: 3, username: 'root', isAdmin: true, canAdminWrite: true };
+
+  // Nothing to change, and any non-boolean value present, are both 400.
+  let res = await call('POST', '/api/admin/domains/50/site', {});
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'Nothing to change');
+  res = await call('POST', '/api/admin/domains/50/site', { showCompanion: 'off' });
+  assert.equal(res.status, 400);
+  res = await call('POST', '/api/admin/domains/50/site', { showCompanion: false, showFooter: 'off' });
+  assert.equal(res.status, 400, 'a non-boolean beside a boolean is refused whole');
+  assert.equal(rows[50].show_companion, true);
+  assert.equal(rows[50].show_footer, true);
+
+  // Companion off alone leaves Footer on and answers the fresh row.
+  res = await call('POST', '/api/admin/domains/50/site', { showCompanion: false });
+  assert.equal(res.status, 200);
+  let body = await res.json();
+  assert.equal(body.domain.showCompanion, false);
+  assert.equal(body.domain.showFooter, true);
+  assert.equal(rows[50].show_companion, false);
+  assert.equal(rows[50].show_footer, true);
+
+  // Footer off alone leaves Companion as it is.
+  res = await call('POST', '/api/admin/domains/50/site', { showFooter: false });
+  body = await res.json();
+  assert.equal(body.domain.showCompanion, false);
+  assert.equal(body.domain.showFooter, false);
+
+  // Companion back on alone leaves Footer off.
+  res = await call('POST', '/api/admin/domains/50/site', { showCompanion: true });
+  body = await res.json();
+  assert.equal(body.domain.showCompanion, true);
+  assert.equal(body.domain.showFooter, false);
+
+  // The actions are on the record.
+  const added = events.filter((e) => e.metadata.action === 'site_switches');
+  assert.equal(added.length, 3);
+  assert.equal(added[0].user_id, 3);
+  assert.equal(added[0].type, 'app_domain_changed');
+
+  // The list carries both switches.
+  res = await call('GET', '/api/admin/domains');
+  assert.equal(res.status, 200);
+  body = await res.json();
+  assert.equal(body.domains[0].showCompanion, true);
+  assert.equal(body.domains[0].showFooter, false);
+});
+
+test('a newly claimed domain starts with both site switches on; app-host carries them for live hosts', async () => {
+  currentUser = { id: 1, username: 'creator', isAdmin: false };
+  await call('POST', '/api/apps/demo/domain', { hostname: 'site.example.com' });
+  currentUser = { id: 3, username: 'root', isAdmin: true, canAdminWrite: true };
+  let res = await call('GET', '/api/admin/domains');
+  let body = await res.json();
+  assert.equal(body.domains[0].showCompanion, true);
+  assert.equal(body.domains[0].showFooter, true);
+
+  // app-host 404s until the domain is live.
+  assert.equal((await fetch(`${base}/api/public/app-host?host=site.example.com`)).status, 404);
+  rows[100].status = 'live';
+  res = await fetch(`${base}/api/public/app-host?host=site.example.com`);
+  assert.equal(res.status, 200);
+  body = await res.json();
+  assert.deepEqual(body, {
+    slug: 'demo', name: 'Demo', show_companion: true, show_footer: true,
+  });
+
+  await call('POST', '/api/admin/domains/100/site', { showCompanion: false, showFooter: false });
+  body = await (await fetch(`${base}/api/public/app-host?host=site.example.com`)).json();
+  assert.equal(body.show_companion, false);
+  assert.equal(body.show_footer, false);
 });
 
 test('GET /api/apps/:slug carries the custom domain and the share address switches once it is live', async () => {

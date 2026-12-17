@@ -9415,6 +9415,12 @@
   //     directly under the deployment's apps domain, as the platform's own
   //     config file says it is (below).
   //
+  // On a CUSTOM DOMAIN (#4405) the platform's answer also carries the
+  // domain's two switches (#7876): show_companion false skips the button and
+  // its panel, show_footer false skips the page footer. Both stay on unless
+  // an admin turns one off, and an address under the apps domain ignores the
+  // switches and draws both.
+  //
   // WHERE THE PLATFORM IS. The hostname alone cannot say: a single-domain
   // deployment serves the platform at <domain> and apps at <slug>.<domain>,
   // and the hosted one serves the platform at app.<domain> beside apps at
@@ -10034,11 +10040,21 @@
     }
 
     // The button, then the footer, both kept clear of the app's bars.
-    function drawAll(t) {
-      var ui = draw(t);
-      if (!ui) return;
-      ui.page = drawFoot(t);
-      keepClear(ui);
+    // `shown` is { companion, footer }: omitted on the apps-domain path,
+    // where both are on. The custom-domain path passes the domain's switches.
+    function drawAll(t, shown) {
+      var companion = !shown || shown.companion !== false;
+      var footer = !shown || shown.footer !== false;
+      if (companion) {
+        var ui = draw(t);
+        if (!ui) return;
+        ui.page = footer ? drawFoot(t) : null;
+        keepClear(ui);
+        return;
+      }
+      if (!footer) return;
+      var page = drawFoot(t);
+      if (page) keepClear({ host: page.host, page: page });
     }
 
     // Keeps the button off what the app pins to the top-right corner: a
@@ -10069,6 +10085,7 @@
       if (typeof document.elementsFromPoint !== "function"
         || typeof window.getComputedStyle !== "function") return;
       footClear(ui);
+      if (!ui.dock) return;
       if (ui.moved && ui.moved()) return;
       var drop = parseFloat(ui.dock.style.getPropertyValue("--un-drop")) || 0;
       var box = ui.dock.getBoundingClientRect();
@@ -10142,7 +10159,12 @@
           return res.json();
         }).then(function (answer) {
           var ct = answer && typeof answer === "object" ? customTargetsFrom(config, answer.slug) : null;
-          if (ct) drawAll(ct);
+          if (ct) {
+            drawAll(ct, {
+              companion: answer.show_companion !== false,
+              footer: answer.show_footer !== false,
+            });
+          }
           return null;
         });
       }).catch(function () { /* no config, no button */ });

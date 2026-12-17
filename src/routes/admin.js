@@ -2441,6 +2441,8 @@ function adminRoutes(config) {
       ...appDomains.publicRow(row),
       disabledAt: row.disabled_at ? new Date(row.disabled_at).toISOString() : null,
       failureCount: row.failure_count,
+      showCompanion: row.show_companion !== false,
+      showFooter: row.show_footer !== false,
     };
   }
 
@@ -2479,6 +2481,24 @@ function adminRoutes(config) {
     (row) => (row.status === 'disabled' ? row : appDomains.disable(pool, config, row, req.user))));
   router.post('/api/admin/domains/:id/enable', requireAdminWrite, (req, res) => adminDomainAction(req, res,
     (row) => (row.status === 'disabled' ? appDomains.enable(pool, row, req.user) : row)));
+  // #7876: whether the Homeroom companion and the page footer show on this
+  // custom-domain site. Allowed for any status, disabled included, so an
+  // admin can set it before a domain goes live.
+  router.post('/api/admin/domains/:id/site', requireAdminWrite, (req, res) => {
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    for (const key of ['showCompanion', 'showFooter']) {
+      if (Object.prototype.hasOwnProperty.call(body, key) && typeof body[key] !== 'boolean') {
+        return res.status(400).json({ error: `${key} must be true or false` });
+      }
+    }
+    const hasCompanion = typeof body.showCompanion === 'boolean';
+    const hasFooter = typeof body.showFooter === 'boolean';
+    if (!hasCompanion && !hasFooter) return res.status(400).json({ error: 'Nothing to change' });
+    return adminDomainAction(req, res, (row) => appDomains.setSiteSwitches(pool, row, {
+      showCompanion: hasCompanion ? body.showCompanion : null,
+      showFooter: hasFooter ? body.showFooter : null,
+    }, req.user));
+  });
   router.delete('/api/admin/domains/:id', requireAdminWrite, (req, res) => adminDomainAction(req, res,
     async (row) => {
       const { rows } = await pool.query('SELECT id, slug FROM apps WHERE id = $1', [row.app_id]);

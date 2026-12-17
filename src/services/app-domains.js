@@ -65,7 +65,7 @@ const HOST_CACHE_MAX = 5000;
 
 const ROW_COLUMNS = `id, app_id, hostname, verification_token, status, dns_checked_at, verified_at,
   live_at, cert_expires_at, last_error, failure_count, created_by, created_at, updated_at,
-  disabled_at, disabled_by`;
+  disabled_at, disabled_by, show_companion, show_footer`;
 
 // ── Hostnames ───────────────────────────────────────────────────────────
 
@@ -224,7 +224,7 @@ async function byId(pool, id) {
 /** The app a live custom hostname serves, or null. Uncached. */
 async function lookupLiveHost(pool, hostname) {
   const { rows } = await pool.query(
-    `SELECT d.app_id, a.slug, a.name
+    `SELECT d.app_id, a.slug, a.name, d.show_companion, d.show_footer
        FROM app_domains d JOIN apps a ON a.id = d.app_id
       WHERE d.hostname = $1 AND d.status = 'live'`,
     [hostname]
@@ -536,11 +536,29 @@ async function enable(pool, row, user) {
   return next;
 }
 
+// #7876: whether the Homeroom companion and the page footer show on a
+// custom-domain site. `null` leaves that switch as it is.
+async function setSiteSwitches(pool, row, { showCompanion = null, showFooter = null } = {}, user) {
+  const { rows } = await pool.query(
+    `UPDATE app_domains
+        SET show_companion = COALESCE($2, show_companion),
+            show_footer = COALESCE($3, show_footer),
+            updated_at = NOW()
+      WHERE id = $1
+      RETURNING ${ROW_COLUMNS}`,
+    [row.id, showCompanion, showFooter]
+  );
+  await recordEvent(pool, {
+    appId: row.app_id, userId: user?.id ?? null, hostname: row.hostname, action: 'site_switches',
+  });
+  return rows[0] || null;
+}
+
 async function adminList(pool) {
   const { rows } = await pool.query(
     `SELECT d.id, d.app_id, d.hostname, d.verification_token, d.status, d.dns_checked_at, d.verified_at,
             d.live_at, d.cert_expires_at, d.last_error, d.failure_count, d.created_by, d.created_at,
-            d.updated_at, d.disabled_at, d.disabled_by,
+            d.updated_at, d.disabled_at, d.disabled_by, d.show_companion, d.show_footer,
             a.slug AS app_slug, a.name AS app_name, u.username AS created_by_username
        FROM app_domains d
        JOIN apps a ON a.id = d.app_id
@@ -650,6 +668,7 @@ module.exports = {
   selectDue,
   disable,
   enable,
+  setSiteSwitches,
   adminList,
   resolveAppHost,
   invalidateHost,

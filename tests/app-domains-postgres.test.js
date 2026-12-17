@@ -63,6 +63,9 @@ async function connect() {
     INSERT INTO apps (id, slug, name) VALUES (10, 'bread-bot', 'Bread Bot'), (11, 'other-app', 'Other');
   `);
   await pool.query(TABLE);
+  // The site switches are added by app-domain-site-switches.sql.
+  await pool.query('ALTER TABLE app_domains ADD COLUMN IF NOT EXISTS show_companion BOOLEAN NOT NULL DEFAULT TRUE');
+  await pool.query('ALTER TABLE app_domains ADD COLUMN IF NOT EXISTS show_footer BOOLEAN NOT NULL DEFAULT TRUE');
   await pool.query(ONE_PER_APP);
   await pool.query(CONSTRAINTS);
   return { pool };
@@ -145,7 +148,9 @@ test('only a LIVE row serves a host; only verified or live may cost a certificat
   assert.equal(await serves(), null);
   assert.equal(await issues(), true);
   await setStatus('live');
-  assert.deepEqual(await serves(), { app_id: 10, slug: 'bread-bot', name: 'Bread Bot' });
+  assert.deepEqual(await serves(), {
+    app_id: 10, slug: 'bread-bot', name: 'Bread Bot', show_companion: true, show_footer: true,
+  });
   assert.equal(await issues(), true);
   assert.deepEqual(await appDomains.resolveAppHost(ctx.pool, 'app.example.com'),
     { slug: 'bread-bot', label: 'bread-bot', host: 'app.example.com', custom: true });
@@ -177,4 +182,32 @@ test('remove deletes the row and records it; disable and enable move the status 
   assert.equal(await appDomains.forApp(ctx.pool, 10), null);
   const { rows: actions } = await ctx.pool.query("SELECT metadata->>'action' AS action FROM events ORDER BY id");
   assert.deepEqual(actions.map((r) => r.action), ['added', 'disabled', 'enabled', 'removed']);
+});
+
+test('site switches save each flag alone, start on, survive a list, and are recorded', async (t) => {
+  if (ctx.skip) return t.skip(ctx.skip);
+  const row = await appDomains.claim(ctx.pool, BREAD, 'app.example.com', ADA);
+  assert.equal(row.show_companion, true);
+  assert.equal(row.show_footer, true);
+  // Companion off alone; the omitted footer stays on.
+  let next = await appDomains.setSiteSwitches(ctx.pool, row, { showCompanion: false }, { id: 2 });
+  assert.equal(next.show_companion, false);
+  assert.equal(next.show_footer, true);
+  // Footer off alone; the omitted companion stays off.
+  next = await appDomains.setSiteSwitches(ctx.pool, next, { showFooter: false }, { id: 2 });
+  assert.equal(next.show_companion, false);
+  assert.equal(next.show_footer, false);
+  // Companion back on alone; the omitted footer stays off.
+  next = await appDomains.setSiteSwitches(ctx.pool, next, { showCompanion: true }, { id: 2 });
+  assert.equal(next.show_companion, true);
+  assert.equal(next.show_footer, false);
+  const list = await appDomains.adminList(ctx.pool);
+  assert.equal(list[0].show_companion, true);
+  assert.equal(list[0].show_footer, false);
+  const { rows: events } = await ctx.pool.query(
+    "SELECT user_id, metadata->>'action' AS action FROM events ORDER BY id"
+  );
+  assert.deepEqual(events.map((e) => [e.user_id, e.action]), [
+    [1, 'added'], [2, 'site_switches'], [2, 'site_switches'], [2, 'site_switches'],
+  ]);
 });

@@ -35,6 +35,8 @@ interface DomainRow {
   created_at: string | null;
   disabledAt: string | null;
   failureCount: number;
+  showCompanion: boolean;
+  showFooter: boolean;
 }
 
 interface DomainsPayload {
@@ -97,11 +99,16 @@ function DomainRowView({ row, canWrite, onChanged, setStatus }: {
   const [busy, setBusy] = useState(false);
   const console_ = () => (window as any).AdminConsole;
 
-  const send = async (method: string, action: string, done: string) => {
+  const send = async (method: string, action: string, done: string, body?: unknown) => {
     setBusy(true);
     setStatus(null);
     try {
-      const res = await fetch(`/api/admin/domains/${row.id}${action ? `/${action}` : ''}`, { method });
+      const res = await fetch(`/api/admin/domains/${row.id}${action ? `/${action}` : ''}`, {
+        method,
+        ...(body !== undefined
+          ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+          : {}),
+      });
       const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setStatus({ text: done, tone: 'ok' });
@@ -111,6 +118,12 @@ function DomainRowView({ row, canWrite, onChanged, setStatus }: {
     } finally {
       setBusy(false);
     }
+  };
+
+  const setSwitch = (field: 'companion' | 'footer', on: boolean) => {
+    const body = field === 'companion' ? { showCompanion: on } : { showFooter: on };
+    const done = `The ${field} is ${on ? 'on' : 'off'} on ${row.hostname}.`;
+    return send('POST', 'site', done, body);
   };
 
   const remove = async () => {
@@ -145,6 +158,39 @@ function DomainRowView({ row, canWrite, onChanged, setStatus }: {
         <div className="text-xs text-zinc-500 dark:text-zinc-400">Checked {ago(row.checked_at)}</div>
       </td>
       <td className={AdminUI.td}>{when(row.cert_expires_at) || (row.status === 'live' ? 'Unknown' : 'No certificate')}</td>
+      <td className={AdminUI.td}>
+        {canWrite ? (
+          <>
+            <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+              <input
+                type="checkbox"
+                className="accent-violet-600"
+                data-domain-switch="companion"
+                checked={row.showCompanion}
+                disabled={busy}
+                onChange={(e) => setSwitch('companion', e.target.checked)}
+              />
+              Companion
+            </label>
+            <label className="mt-1 flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+              <input
+                type="checkbox"
+                className="accent-violet-600"
+                data-domain-switch="footer"
+                checked={row.showFooter}
+                disabled={busy}
+                onChange={(e) => setSwitch('footer', e.target.checked)}
+              />
+              Footer
+            </label>
+          </>
+        ) : (
+          <>
+            <div className="text-zinc-900 dark:text-zinc-100">Companion: {row.showCompanion ? 'On' : 'Off'}</div>
+            <div className="text-xs text-zinc-500 dark:text-zinc-400">Footer: {row.showFooter ? 'On' : 'Off'}</div>
+          </>
+        )}
+      </td>
       {canWrite ? (
         <td className={AdminUI.td}>
           <div className="flex flex-wrap gap-2">
@@ -207,6 +253,10 @@ function DomainsSection() {
           address and a TXT record; once both answer, the edge gets a certificate and the address goes live.
           Disabling a domain stops serving it without touching the project.
         </p>
+        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          Companion and Footer choose whether the Homeroom button and the Homeroom footer show on that domain.
+          Both are on unless you turn one off.
+        </p>
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
           {data?.sweep ? `Checked automatically every minute. Last sweep ${ago(data.sweep.lastSweepAt)}.` : ''}
           {liveCount ? ` ${liveCount} live.` : ''}
@@ -228,13 +278,14 @@ function DomainsSection() {
                   <th className={AdminUI.th}>Status</th>
                   <th className={AdminUI.th}>Verified</th>
                   <th className={AdminUI.th}>Certificate expires</th>
+                  <th className={AdminUI.th}>On the site</th>
                   {canWrite ? <th className={AdminUI.th}>Actions</th> : null}
                 </tr>
               </thead>
               <tbody id="admin-domains-rows">
                 {domains.length === 0 ? (
                   <tr>
-                    <td className={`${AdminUI.td} text-zinc-500 dark:text-zinc-400`} colSpan={canWrite ? 6 : 5}>
+                    <td className={`${AdminUI.td} text-zinc-500 dark:text-zinc-400`} colSpan={canWrite ? 7 : 6}>
                       No custom domains yet.
                     </td>
                   </tr>
