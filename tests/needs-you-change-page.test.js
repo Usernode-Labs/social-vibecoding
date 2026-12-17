@@ -1772,3 +1772,16 @@ test('#6807: a change waiting on a fix for the check it fails on says so, and ke
   assert.match(statusCard(admin, botChange(flaky)).html, /<span class="contents" data-status-act="rerun"><button class="gc-vote-btn" title="[^"]*" data-act="castRecheck">Re-run checks<\/button><\/span>/);
   assert.doesNotMatch(testing, /Its author needs to fix this/);
 });
+
+// The going-live glyph is an arrow out of a tray: turned like a spinner it
+// lay sideways and upside down (17 Dec 2026). Only the round Working glyph
+// turns, in the status card and in the "How it got here" steps.
+test('the Going live icon stays still; only Working turns', () => {
+  const card = fs.readFileSync(path.join(ROOT, 'frontend/src/features/dev-board/topic/status-card.tsx'), 'utf8');
+  assert.match(card, /view\.icon === 'working' \? 'motion-safe:animate-spin/);
+  assert.doesNotMatch(card, /'goingLive' \? 'motion-safe:animate-spin|=== 'goingLive' \?/);
+  const rail = fs.readFileSync(path.join(ROOT, 'frontend/src/features/dev-board/topic/rail-model.ts'), 'utf8');
+  const going = rail.slice(rail.indexOf("case 'going':"), rail.indexOf("case 'stuck':"));
+  assert.match(going, /icon: 'goingLive'/);
+  assert.doesNotMatch(going, /busy: true/, 'its step is not marked busy, so the rail does not turn it');
+});
