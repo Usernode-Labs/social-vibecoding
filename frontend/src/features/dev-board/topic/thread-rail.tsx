@@ -22,8 +22,8 @@
 import { useState, type ReactNode } from 'react';
 
 import {
-  ArrowPathIcon, ArrowUpTrayIcon, BallotIcon, BoltIcon, CameraIcon, ChatIcon, CheckIcon, CheckLongIcon, ChevronUpIcon,
-  ClockIcon, CodeIcon, DescriptionIcon, NoSymbolIcon, WarningTriangleIcon, XIcon,
+  ArrowUpTrayIcon, BallotIcon, BoltIcon, CameraIcon, ChatIcon, CheckIcon, CheckLongIcon, ChevronUpIcon,
+  ClockIcon, CodeIcon, DescriptionIcon, NoSymbolIcon, ReloadIcon, WarningTriangleIcon, XIcon,
 } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
@@ -47,7 +47,7 @@ const ICONS: Record<RailIcon, (props: { className?: string; 'aria-hidden'?: bool
   live: BoltIcon,
   closed: NoSymbolIcon,
   stopped: WarningTriangleIcon,
-  working: ArrowPathIcon,
+  working: ReloadIcon,
   waiting: ClockIcon,
   shots: CameraIcon,
   goingLive: ArrowUpTrayIcon,
