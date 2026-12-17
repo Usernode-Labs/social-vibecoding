@@ -202,6 +202,31 @@ function hasBody(req) {
   return req.headers['transfer-encoding'] != null || Number(req.headers['content-length'] || 0) > 0;
 }
 
+// ── Plain http (17 Dec 2026) ─────────────────────────────────────────────
+//
+// Cilium forces https on every app host, so plain http never reaches this
+// process for one. A custom domain is the exception: its Ingress turns the
+// forcing off (services/kubernetes.js, "Custom domains") so cert-manager's
+// HTTP-01 solver can answer /.well-known/acme-challenge/ on it, and every
+// other plain-http request on it lands here. It goes to the same address on
+// https, before the platform is asked anything and before the app sees it.
+//
+// "Plain http from outside" is the ingress's own word for it: the cluster's
+// front door sets X-Forwarded-Proto to the scheme the visitor used and adds
+// X-Forwarded-For. An in-cluster call can carry `x-forwarded-proto: http`
+// alone (services/client-ip.js, IN_CLUSTER_PROXY_PROTO) and is left as it
+// is. 308 keeps a write's method and body on the way.
+function plainHttpRedirect(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (proto !== 'http') return null;
+  if (typeof req.headers['x-forwarded-for'] !== 'string' || !req.headers['x-forwarded-for'].trim()) return null;
+  const host = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) return null;
+  const url = String(req.url || '/');
+  if (!url.startsWith('/') || url.startsWith('//')) return null;
+  return `https://${host}${url}`;
+}
+
 function forwardedFor(req) {
   const prior = typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'] : '';
   const ip = clientIp(req);
@@ -675,6 +700,11 @@ function createGate({
     if (req.url === HEALTH_PATH) {
       res.writeHead(200, { 'content-type': 'text/plain' });
       return res.end('ok');
+    }
+    const secure = plainHttpRedirect(req);
+    if (secure) {
+      res.writeHead(308, { location: secure, 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end('Moved to https');
     }
     let decided;
     try {
@@ -1250,6 +1280,11 @@ function createGate({
     upgraded.add(socket);
     socket.once('close', () => upgraded.delete(socket));
     socket.on('error', () => socket.destroy());
+    const secure = plainHttpRedirect(req);
+    if (secure) {
+      socket.end(`HTTP/1.1 308 Permanent Redirect\r\nlocation: ${secure}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`);
+      return;
+    }
     let decision;
     try {
       decision = await askPlatform(req);
@@ -1371,4 +1406,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { createGate, stripGateCookies, cleanHeaders, anonymousRead, highestFor, HEALTH_PATH, DRAIN_MS, GATE_HEADERS, start };
+module.exports = { createGate, stripGateCookies, cleanHeaders, anonymousRead, highestFor, plainHttpRedirect, HEALTH_PATH, DRAIN_MS, GATE_HEADERS, start };
