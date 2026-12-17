@@ -281,8 +281,8 @@ async function listPublicApps(pool, { includeWallets = true, slug = null } = {})
 // (frontend/src/features/home/open-apps.tsx PeopleBox) leads with it, "312
 // people have been building here", over the month's changes: a month's people was a
 // small number that undersold the place. The signed-out Home's pill
-// (frontend/src/features/guest/guest-home.tsx GuestHero) puts it beside the
-// month's changes too, so the page counts its builders one way.
+// (frontend/src/features/guest/guest-home.tsx GuestHero) shows the month's
+// changes alone, so the people box is the one place that page counts people.
 async function publicMonthActivity(pool) {
   const { rows } = await pool.query(
     `SELECT COUNT(*) FILTER (WHERE COALESCE(cs.merged_at, cs.created_at) >= NOW() - INTERVAL '30 days')::int AS changes,

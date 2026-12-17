@@ -532,10 +532,9 @@ export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
  * From 860px the wheel of apps stands beside it (or under it, where the
  * column is too narrow for both: H's hero wraps), for the eye only.
  *
- * The pill says what the menu's people box says (../home/open-apps.tsx
- * PeopleBox): the month's changes beside everyone who ever built here, not
- * the month's people, so the page does not give two counts of its builders.
- * From a server that does not count them all, the month's people stand in.
+ * The pill is the month's changes alone. The people are counted once on
+ * the page, by the menu's people box (../home/open-apps.tsx PeopleBox),
+ * "98 people have been building here".
  */
 export function GuestHero({ apps, month, onStart, welcomeEmail = null }: {
   apps: readonly GuestApp[] | null;
@@ -561,8 +560,8 @@ export function GuestHero({ apps, month, onStart, welcomeEmail = null }: {
             <span>
               <RichMessage
                 id="auth:guest.h.stat"
-                values={{ count: month.changes, changes: fmt(month.changes), contributors: fmt(Math.max(month.allTimeContributors, month.contributors)) }}
-                components={[<strong />, <strong />]}
+                values={{ count: month.changes, changes: fmt(month.changes) }}
+                components={[<strong />]}
               />
             </span>
           </span>
