@@ -23,6 +23,7 @@ const {
   sealReplay,
   openReplay,
 } = require('./native-session-crypto');
+const { openAccountSecret } = require('./account-secret');
 
 class NativeSessionProtocolError extends Error {
   constructor(status, code, message) {
@@ -672,6 +673,9 @@ class NativeSessionProtocol {
         allowWalletless: row.walletless_supported === true,
         testAccount: userRows[0].test_account_created_at != null,
       });
+      // Opened before anything is written: a key that cannot be read ends the
+      // exchange, which the phone can ask for again, and is never handed over.
+      if (account) account.secret_key = openAccountSecret(account.secret_key, this.config.dataEncryptionKey);
       const bearerToken = crypto.randomBytes(40).toString('hex');
       const bearerHash = sha256Hex(bearerToken);
       const bearerExpiresAt = new Date(now.getTime() + CREDENTIAL_TTL_MS);
