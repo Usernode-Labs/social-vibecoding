@@ -6,9 +6,11 @@
  * the left from 860px (the kinds of app, Most active this week, the month's
  * figures), the hero, the communities and apps this device pinned (#6433,
  * once it has pinned one), then Open apps, the signed-in Home's own
- * (../home/open-apps.tsx): Featured, More apps a page at a time, Build a new
- * app. Then "The app library anyone can edit.", How it works and the footer.
- * The search is the top bar's. A visitor pins an app from the bar while it
+ * (../home/open-apps.tsx), drawn its signed-out way: Featured apps with the
+ * pill that opens sign in, then Discover more shared apps
+ * (./shared-apps.tsx), with the search, the kinds and the sort, its last
+ * tile Build a new app. Then "The app library anyone can edit.", How it
+ * works and the footer. A visitor pins an app from the bar while it
  * is open (../auth/landing.tsx), never from a row here. Pins are kept on the
  * device (./device-pins.ts) and move to the account at sign-in.
  *
@@ -61,7 +63,6 @@ import { cn } from '@/lib/utils';
 
 import { useMessages } from '../../lib/i18n/react';
 import { AppsLoadError, InlineError } from '../apps/load-error';
-import { matchesSearch } from '../../lib/search-rank.js';
 import { useStoreState } from '../../lib/use-store-state';
 import { HomeFooter } from '../home/home-footer';
 import { OpenApps } from '../home/open-apps';
@@ -166,7 +167,7 @@ export function ProjectLink({ slug, children, ...rest }: { slug: string; childre
  * for anyone who asks for less motion. Its shadow under the pointer and its
  * picture's growth are app.css's (`.cm-card[data-cm-lift]`).
  */
-const CARD_MOTION = 'cm-card group transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-1 active:scale-[0.97] active:duration-75 has-[a:focus-visible]:outline has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-[3px] has-[a:focus-visible]:outline-violet-600 motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100 dark:has-[a:focus-visible]:outline-violet-400';
+export const CARD_MOTION = 'cm-card group transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-1 active:scale-[0.97] active:duration-75 has-[a:focus-visible]:outline has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-[3px] has-[a:focus-visible]:outline-violet-600 motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100 dark:has-[a:focus-visible]:outline-violet-400';
 
 /**
  * A card: the community card (../communities/card.tsx). Its name is its one
@@ -184,6 +185,28 @@ const CARD_MOTION = 'cm-card group transition-[transform,box-shadow] duration-15
  * the Communities page's Featured covers (app.css ONE LOOK), which keep the
  * card with no picture as it was: the icon in the band's middle.
  */
+/** "New", over the picture of a community made lately (guest-data isNew). */
+export function NewTag() {
+  const t = useMessages('auth');
+  return (
+    <span className="absolute start-2 top-2 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-zinc-950 dark:bg-zinc-900 dark:text-white">
+      {t('auth:guest.card.new')}
+    </span>
+  );
+}
+
+/** The arrow a pointer or the keyboard brings in over a card's picture. */
+export function CardArrow() {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute bottom-2 end-2 flex h-8 w-8 translate-x-[calc(-0.5rem*var(--rtl-sign,1))] items-center justify-center rounded-full bg-white/95 text-zinc-900 opacity-0 shadow-[0_2px_8px_rgba(0,0,0,0.2)] transition duration-150 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-has-[a:focus-visible]:translate-x-0 group-has-[a:focus-visible]:opacity-100 motion-reduce:transition-none"
+    >
+      <ArrowRightShortIcon className="h-[18px] w-[18px]" />
+    </span>
+  );
+}
+
 export function Card({ app, eager, featured = false, lead = false, bandIcon = false }: {
   app: GuestApp;
   eager: boolean;
@@ -193,7 +216,6 @@ export function Card({ app, eager, featured = false, lead = false, bandIcon = fa
   /** With no picture, the icon in the band's middle and nothing beside the name (the Communities page's Featured covers). */
   bandIcon?: boolean;
 }) {
-  const t = useMessages('auth');
   return (
     <article
       data-guest-card={featured ? undefined : app.slug}
@@ -213,17 +235,8 @@ export function Card({ app, eager, featured = false, lead = false, bandIcon = fa
         picture={(shown) => (
           <>
             {shown && app.preview_url ? <CardPreview src={app.preview_url} /> : null}
-            {isNew(app) ? (
-              <span className="absolute start-2 top-2 rounded-full bg-white px-2 py-0.5 text-xs font-bold text-zinc-950 dark:bg-zinc-900 dark:text-white">
-                {t('auth:guest.card.new')}
-              </span>
-            ) : null}
-            <span
-              aria-hidden="true"
-              className="absolute bottom-2 end-2 flex h-8 w-8 translate-x-[calc(-0.5rem*var(--rtl-sign,1))] items-center justify-center rounded-full bg-white/95 text-zinc-900 opacity-0 shadow-[0_2px_8px_rgba(0,0,0,0.2)] transition duration-150 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-has-[a:focus-visible]:translate-x-0 group-has-[a:focus-visible]:opacity-100 motion-reduce:transition-none"
-            >
-              <ArrowRightShortIcon className="h-[18px] w-[18px]" />
-            </span>
+            {isNew(app) ? <NewTag /> : null}
+            <CardArrow />
           </>
         )}
         name={(
@@ -277,7 +290,7 @@ export function TryLink({ app, className, onOpenInside, inside = false, children
   );
 }
 
-export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, onOpenInside, query = '', month = null, onStart, account = null, kind: kindProp, onKind: onKindProp }: {
+export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, onOpenInside, query = '', onQuery, month = null, onStart, account = null, kind: kindProp, onKind: onKindProp }: {
   /** The public directory, or null while it loads. */
   apps: GuestApp[] | null;
   /** The directory could not be read. */
@@ -293,8 +306,12 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   signedIn?: boolean;
   /** Open an app in the landing's own viewer (TryLink). */
   onOpenInside?: (app: GuestApp) => void;
-  /** What the top bar's search holds (./guest-home.tsx GuestBarSearch). */
+  /**
+   * What the search holds: Discover more shared apps' own (./shared-apps.tsx),
+   * kept by the landing so a project page's bar search can carry words here.
+   */
   query?: string;
+  onQuery?: (value: string) => void;
   /** The month's figures, for the Browse menu. */
   month?: MonthActivity | null;
   /** Make an account: Build a new app and the footer's Come build with us. */
@@ -313,7 +330,7 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   // Browse menu down the left from 860px, then the hero, the device's pins
   // (once it has pinned something), Open apps (the signed-in Home's own,
   // ../home/open-apps.tsx), How it works and the footer. The search is the
-  // top bar's (../auth/landing.tsx). Pins are kept on the device
+  // Discover more shared apps' (./shared-apps.tsx). Pins are kept on the device
   // (./device-pins.ts) and move to the account at sign-in.
   const t = useMessages('auth');
   const th = useMessages('home');
@@ -327,9 +344,10 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   const all = apps || [];
   const bySlug = useMemo(() => new Map(all.map((a) => [a.slug, a])), [all]);
   const q = query.trim();
-  const matches = (app: GuestApp) => matchesSearch(q, app.name, app.slug, app.description);
-  const pinnedApps = device.apps.map((s) => bySlug.get(s)).filter((a): a is GuestApp => !!a && matches(a));
-  const pinnedCommunities = device.communities.map((s) => bySlug.get(s)).filter((a): a is GuestApp => !!a && matches(a));
+  // What this device pinned stays as it is while words are typed: the search
+  // is Discover more shared apps', under it, and narrows that list alone.
+  const pinnedApps = device.apps.map((s) => bySlug.get(s)).filter((a): a is GuestApp => !!a);
+  const pinnedCommunities = device.communities.map((s) => bySlug.get(s)).filter((a): a is GuestApp => !!a);
   const open = onOpenInside || (() => {});
   const start = onStart || (() => {});
 
@@ -426,6 +444,10 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
                   visitor
                   month={month}
                   onRetry={onRetry}
+                  search={query}
+                  onSearch={onQuery}
+                  onSignIn={signedIn || !account ? undefined : account.onFeaturedSignIn ?? account.onSignIn}
+                  onBuild={signedIn ? undefined : start}
                 />
               </div>
             )}

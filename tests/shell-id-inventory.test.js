@@ -518,6 +518,8 @@ const ADDED_IDS = {
   // ── The signed-out Home, version H (8 Dec 2026) ─────────────────────
   'gh-hero-title': 'The signed-out Home\'s hero headline, "Apps the internet builds together", which its section is labelled by (features/guest/guest-home.tsx).',
   'guest-open-apps': 'Open apps on the signed-out Home: the signed-in Home\'s section under its own id, so the two never share one (features/home/open-apps.tsx sectionId).',
+  'guest-open-apps-featured': 'H12 (Dec 2026): the signed-out Home\'s "Featured apps" heading, drawn before the apps load, so a stable id names its lists (aria-labelledby) rather than a useId one that moves with the tree (open-apps.tsx featuredId).',
+  'guest-shared-apps': 'H12 (Dec 2026): "Discover more shared apps" on the signed-out Home, the place the Browse menu\'s kinds and a search scroll to (guest-home.tsx GUEST_SHARED_ID, guest/shared-apps.tsx).',
   'guest-how': 'How it works on the signed-out Home, which the bar\'s and the menu\'s How it works scroll to (features/guest/guest-home.tsx).',
   'gh-how-title': 'How it works\' heading, which its section is labelled by (features/guest/guest-home.tsx).',
   'guest-footer': 'The signed-out Home\'s foot: the signed-in Home\'s footer under its own id, with Come build with us and Explore apps (features/home/home-footer.tsx).',

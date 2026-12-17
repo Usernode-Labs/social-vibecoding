@@ -37,6 +37,15 @@
  *     results, featured ones included. The "Build a new app" row under it
  *     is gone (#7528): New project at the top of Home, and the signed-out
  *     hero's Build an app, are the way to make one;
+ *   * THE SIGNED-OUT HOME (`visitor`) draws it its own way (H12 of the
+ *     Round 2 home designs, approved 17 Dec 2026): one heading, "Featured
+ *     apps", with a pill beside it, "Sign in to collaborate: anyone can
+ *     suggest changes", that opens sign in; no kind chips over Featured, and
+ *     Featured whole whatever kind is picked or words typed, its rows FILLED
+ *     (../communities/card.tsx featuredBigRows: one, two or three rows of
+ *     larger cards, all larger or none, whichever leaves no gap). Under it,
+ *     in More apps' place, Discover more shared apps
+ *     (../guest/shared-apps.tsx), with the search, the kinds and the sort;
  *   * where the page asks for it (`aside`, the signed-out Home), beside it
  *     from 1024px, under it before: Most active this week (the five
  *     communities with the most people active, from the whole directory)
@@ -53,9 +62,10 @@ import { Chip, FadeRail } from '@/components/ui/chip';
 
 import { useMessages } from '../../lib/i18n/react';
 import { useMinWidth } from '../../lib/use-min-width';
-import { useLeadCount } from '../communities/card';
+import { featuredBigRows, leadCountFor, useGridColumns } from '../communities/card';
 import { Card, GuestIcon, ProjectLink } from '../guest/guest-discover';
 import { featuredApps, presentCategories, type GuestApp } from '../guest/guest-data';
+import { SharedApps } from '../guest/shared-apps';
 import { directoryMonth } from './communities-to-join';
 import { MoreList, fmt } from './more-list';
 import { SectionHeading } from './panels/ui';
@@ -150,7 +160,7 @@ export function MostActive({ apps, className, plainHeading = false }: {
   );
 }
 
-export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kindProp, onKind, aside = true, sectionId = 'home-join-section', visitor = false, month: monthProp }: {
+export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kindProp, onKind, aside = true, sectionId = 'home-join-section', visitor = false, month: monthProp, search, onSearch, onSignIn, onBuild }: {
   /** The directory less what is on this Home, or null while it loads. */
   apps: GuestApp[] | null;
   /** The whole directory, for Most active this week. */
@@ -181,6 +191,16 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   visitor?: boolean;
   /** The month's figures, when the caller reads them itself (the signed-out Home). */
   month?: { changes: number; allTimeContributors: number } | null;
+  /**
+   * The signed-out Home's search, in Discover more shared apps: what the
+   * field holds (`query` is it trimmed) and the way to change it.
+   */
+  search?: string;
+  onSearch?: (value: string) => void;
+  /** The pill beside Featured apps opens sign in (the signed-out Home; none for an account on the waitlist). */
+  onSignIn?: () => void;
+  /** Discover more shared apps' last tile, Build a new app (the signed-out Home). */
+  onBuild?: () => void;
 }) {
   const t = useMessages('home');
   const ta = useMessages('auth');
@@ -189,7 +209,10 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   const [ownKind, setOwnKind] = useState<string | null>(null);
   const kind = kindProp === undefined ? ownKind : kindProp;
   const setKind = (k: string | null) => { if (onKind) onKind(k); else setOwnKind(k); };
-  const featuredId = useId();
+  // The signed-out Home draws its Featured apps heading before the apps load,
+  // so the prerender carries its id: a stable one there, never useId's.
+  const ownFeaturedId = useId();
+  const featuredId = visitor ? `${sectionId}-featured` : ownFeaturedId;
   // Featured's first row is larger: as many as useLeadCount reads off an
   // empty grid of the rest's kind (`probe`).
   const [probe, setProbe] = useState<HTMLUListElement | null>(null);
@@ -198,21 +221,29 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   // so the next one shows; from 640px the first row is larger (`leadCount`).
   // Unknown width (a prerender) is the phone.
   const roomy = useMinWidth(640);
-  const leadCount = useLeadCount(probe);
+  const cols = useGridColumns(probe);
+  const leadCount = leadCountFor(cols, roomy);
 
   const pool = useMemo(() => apps || [], [apps]);
   const kinds = useMemo(() => presentCategories(pool), [pool]);
+  // The signed-out Home's Featured is whole whatever is chosen: a kind and a
+  // search narrow Discover more shared apps under it.
   const featured = useMemo(
-    () => (query ? [] : featuredApps(pool).filter((a) => !kind || a.category === kind)),
-    [pool, kind, query],
+    () => (visitor ? featuredApps(pool) : query ? [] : featuredApps(pool).filter((a) => !kind || a.category === kind)),
+    [pool, kind, query, visitor],
   );
-  // More apps lists the rest of the kind: what Featured does not show.
+  // More apps lists the rest of the kind: what Featured does not show. On
+  // the signed-out Home a kind or a search lists every match, Featured's too.
+  const narrowed = !!kind || !!query;
   const rest = useMemo(() => {
     if (!apps) return null;
-    const shown = new Set(featured.map((a) => a.slug));
+    const shown = new Set(visitor && narrowed ? [] : featured.map((a) => a.slug));
     return pool.filter((a) => !shown.has(a.slug) && (!kind || a.category === kind));
-  }, [apps, pool, kind, featured]);
-  const lead = featured.slice(0, leadCount);
+  }, [apps, pool, kind, featured, visitor, narrowed]);
+  // Featured's larger rows: the first alone, or on the signed-out Home as
+  // many as fill the rows with no gap (featuredBigRows), none at all among them.
+  const bigRows = visitor ? featuredBigRows(featured.length, leadCount, cols) : 1;
+  const lead = featured.slice(0, bigRows * leadCount);
   // One featured app where the row has room for more is the whole row.
   const lone = lead.length === 1 && leadCount > 1;
   const leadStyle = { '--cm-lead-cols': String(lone ? 1 : leadCount) } as CSSProperties;
@@ -222,8 +253,23 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
 
   return (
     <section id={sectionId} data-home-join-section="" data-home-h="" className="px-3 pb-6" aria-busy={apps || failed ? undefined : true}>
-      <SectionHeading>{t('home:open.heading')}</SectionHeading>
-      {!query && kinds.length ? (
+      {visitor ? (
+        // Featured apps, and the pill that opens sign in: the heading names
+        // the list, so the pill stands beside it rather than inside it.
+        !apps || featured.length ? (
+          <div className="gh-feat-head" data-guest-featured-head="">
+            <h2 id={featuredId} className="home-area-label"><span>{t('home:open.featured')}</span></h2>
+            {onSignIn ? (
+              <button type="button" className="gh-feat-pill" data-guest-featured-sign-in="" onClick={onSignIn}>
+                {t('home:open.collaborate')}
+              </button>
+            ) : null}
+          </div>
+        ) : null
+      ) : (
+        <SectionHeading>{t('home:open.heading')}</SectionHeading>
+      )}
+      {!visitor && !query && kinds.length ? (
         <FadeRail role="group" aria-label={ta('auth:guest.categories.label')} className="-mx-3 gap-2 px-3 pt-1 pb-3">
           <Chip size="bar" className="min-h-11" selected={!kind} data-home-join-kind="all" onClick={() => setKind(null)}>
             {ta('auth:guest.category.all')}
@@ -237,9 +283,11 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
       ) : null}
       {featured.length ? (
         <div className="home-h-featured" data-home-h-featured="">
-          <h3 id={featuredId} className="home-h-cap">
-            {kind ? t('home:join.featuredKind', { kind: ta(`auth:guest.category.${kind}`) }) : t('home:join.featured')}
-          </h3>
+          {visitor ? null : (
+            <h3 id={featuredId} className="home-h-cap">
+              {kind ? t('home:join.featuredKind', { kind: ta(`auth:guest.category.${kind}`) }) : t('home:join.featured')}
+            </h3>
+          )}
           {/* An empty grid of the rest's kind, which useLeadCount reads. */}
           <ul ref={setProbe} className="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true" />
           {!roomy ? (
@@ -257,20 +305,22 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
             </ul>
           ) : (
             <>
-              <ul
-                className="cm-grid home-h-grid"
-                aria-labelledby={featuredId}
-                data-cm-grid="lead"
-                data-cm-lone={lone ? '' : undefined}
-                data-home-join-lead={lead.length}
-                style={leadStyle}
-              >
-                {lead.map((app) => (
-                  <li key={app.slug} className="home-h-gitem">
-                    <Card app={app} eager featured lead />
-                  </li>
-                ))}
-              </ul>
+              {lead.length ? (
+                <ul
+                  className="cm-grid home-h-grid"
+                  aria-labelledby={featuredId}
+                  data-cm-grid="lead"
+                  data-cm-lone={lone ? '' : undefined}
+                  data-home-join-lead={lead.length}
+                  style={leadStyle}
+                >
+                  {lead.map((app, i) => (
+                    <li key={app.slug} className="home-h-gitem">
+                      <Card app={app} eager={i < leadCount} featured lead />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               {featured.length > lead.length ? (
                 <ul className="cm-grid home-h-grid" aria-labelledby={featuredId} data-cm-grid="join" data-home-join-featured-rest="">
                   {featured.slice(lead.length).map((app) => (
@@ -285,16 +335,34 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
         </div>
       ) : null}
       <div className={aside ? "home-h-split" : "home-h-split home-h-split-solo"}>
-        <MoreList
-          apps={rest}
-          failed={failed}
-          query={query}
-          label={kind ? ta(`auth:guest.category.${kind}`) : t('home:open.more')}
-          kind={kind}
-          onShowAll={() => setKind(null)}
-          grow={grow}
-          onRetry={onRetry}
-        />
+        {visitor ? (
+          <SharedApps
+            apps={rest}
+            failed={failed}
+            query={query}
+            search={search ?? query}
+            onSearch={onSearch ?? (() => {})}
+            narrowed={narrowed}
+            kinds={kinds}
+            kind={kind}
+            onKind={setKind}
+            cols={cols}
+            phone={grow}
+            onBuild={onBuild}
+            onRetry={onRetry}
+          />
+        ) : (
+          <MoreList
+            apps={rest}
+            failed={failed}
+            query={query}
+            label={kind ? ta(`auth:guest.category.${kind}`) : t('home:open.more')}
+            kind={kind}
+            onShowAll={() => setKind(null)}
+            grow={grow}
+            onRetry={onRetry}
+          />
+        )}
         {aside ? (
         <aside className="home-h-aside" aria-label={t('home:open.asideLabel')}>
           <MostActive apps={active} />

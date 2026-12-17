@@ -12359,6 +12359,58 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   width: 14px;
   height: 14px;
 }
+/* THE SHARED CARD (H12 of the Round 2 home designs, 17 Dec 2026;
+   features/guest/shared-apps.tsx SharedCard), Discover more shared apps' on
+   the signed-out Home, and its last tile, Build a new app: smaller than the
+   directory's card. The picture at 16:10; then the icon, 32px and level with
+   the words, beside the name in the page's sans over how many members; at
+   its foot what went live this week, a green tag, over who built it. On a
+   phone it draws no icon beside the name and one line under it (app.css
+   DISCOVER MORE SHARED APPS). */
+.cm-card[data-cm-size="shared"] .cm-card-pic { aspect-ratio: 16 / 10; }
+.cm-card[data-cm-size="shared"] .cm-band-icon { --cm-band-icon: 52px; --cm-band-icon-radius: 14px; font-size: 26px; }
+.cm-card[data-cm-size="shared"] .cm-card-body { gap: 8px; padding: 12px 14px 14px; }
+.cm-card[data-cm-size="shared"] .cm-card-head { align-items: center; gap: 10px; }
+.cm-card[data-cm-size="shared"] .cm-card-face { margin-top: 0; }
+.cm-card[data-cm-size="shared"] .cm-card-icon { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
+.cm-card[data-cm-size="shared"] .cm-card-id { gap: 1px; padding-top: 0; }
+.cm-card[data-cm-size="shared"] .cm-card-name {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.cm-card[data-cm-size="shared"] .cm-card-members { font-size: 12.5px; line-height: 17px; }
+.cm-card[data-cm-size="shared"] .cm-card-crew { font-size: 13px; line-height: 20px; white-space: nowrap; }
+.gh-shared-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: auto; }
+.gh-shared-foot:empty { display: none; }
+.gh-shared-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px 0 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--state-ok) 10%, transparent);
+  color: var(--state-ok);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 24px;
+  white-space: nowrap;
+}
+.gh-shared-live > i { width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
+.gh-shared-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--cm-muted);
+}
 
 /* ── ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW (design review, 25 Nov
    2026; the area "HOME, COMMUNITIES, YOU, SETTINGS AND CHALLENGES" at the foot
@@ -37956,7 +38008,8 @@ html:root[dir="rtl"] .gc-tcard-use svg { transform: scaleX(-1); }
 }
 
 /* Discover more apps, as the signed-in Home draws it: a serif heading and H's chips (the sort pill is the list's own, .home-h-listtools). */
-html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child {
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child,
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .gh-feat-head > .home-area-label > span {
   font-family: var(--gh-serif); font-size: 1.875rem; line-height: 1.05; font-weight: 440; letter-spacing: -0.025em;
   text-transform: none; color: var(--home-h-ink);
 }
@@ -37983,13 +38036,95 @@ html:root.dark #auth-landing-screen[data-guest-h] .app-icon-tile[data-icon="emoj
    the list's foot "Show more apps →" (open-apps.tsx `visitor`). */
 @media (max-width: 767.98px) {
   html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-sort-box] { display: none; }
-  html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child { font-size: 1.6875rem; }
+  html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child,
+  html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .gh-feat-head > .home-area-label > span { font-size: 1.6875rem; }
 }
 .home-h-more {
   display: block; width: 100%; margin-top: 12px; padding: 14px; border: 0; border-radius: 999px; background: none; cursor: pointer;
   font: inherit; font-size: 0.875rem; font-weight: 500; color: var(--home-h-ink); text-align: center;
 }
 .home-h-more:hover { background: var(--home-h-hover); }
+
+/* H12 OF THE ROUND 2 HOME DESIGNS (approved 17 Dec 2026), the signed-out
+   Home only (features/home/open-apps.tsx `visitor`). FEATURED APPS is one
+   heading with a pill beside it that opens sign in; on a phone the pill
+   wraps under the heading. */
+.gh-feat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-bottom: 14px; }
+.gh-feat-head > .home-area-label { flex: 0 1 auto; min-width: 0; margin: 0; padding: 0; }
+.gh-feat-pill {
+  position: relative; display: inline-flex; align-items: center; min-height: 22px; padding: 2px 10px; border: 0; border-radius: 999px;
+  background: var(--gh-sun); color: var(--gh-sun-ink); box-shadow: inset 0 0 0 1px var(--gh-pill-line);
+  font: inherit; font-size: 0.75rem; font-weight: 600; line-height: 18px; text-align: start; cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+/* The pill is drawn small; its box for a finger is 44px tall. */
+.gh-feat-pill::after { content: ""; position: absolute; inset: -11px -4px; }
+.gh-feat-pill:hover { box-shadow: inset 0 0 0 1px var(--gh-pill-line), 0 2px 0 var(--gh-pill-line); }
+.gh-feat-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* DISCOVER MORE SHARED APPS (features/guest/shared-apps.tsx), under
+   Featured apps in More apps' place: its serif heading and count, a bar of
+   the search, the kind chips and the sort, then a grid of small cards, the
+   last of them Build a new app, and See more shared apps under it. */
+.gh-shared { display: flex; flex-direction: column; gap: 14px; padding-top: 26px; border-top: 1px solid var(--home-h-line); }
+.gh-shared-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.gh-shared-title {
+  margin: 0; font-family: var(--gh-serif); font-size: 1.5rem; line-height: 1.1; font-weight: 440; letter-spacing: -0.02em;
+  color: var(--home-h-ink);
+}
+.gh-shared-bar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.gh-shared-search {
+  display: flex; align-items: center; gap: 8px; flex: 0 1 300px; min-width: 200px; height: 44px; padding: 0 14px;
+  border-radius: 12px; background: var(--home-h-card); box-shadow: inset 0 0 0 1px var(--home-h-arrow-line); color: var(--home-h-mut);
+}
+.gh-shared-search:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.gh-shared-search-glyph { width: 17px; height: 17px; flex: none; }
+.gh-shared-search input {
+  flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: none; outline: none;
+  font: inherit; font-size: 0.90625rem; color: var(--home-h-ink);
+}
+.gh-shared-search input::placeholder { color: var(--home-h-mut); opacity: 1; }
+.gh-shared-kinds { flex: 1 1 0; min-width: 0; }
+.gh-shared-bar > .wip-sort { flex: none; }
+.gh-shared-more { align-self: center; margin-top: 4px; }
+
+/* Build a new app: the last tile, an outline over a striped picture with a
+   yellow plus, the shared card's shape (its size is the card's own block's,
+   `data-cm-size="shared"`). */
+.gh-shared-grid .gh-shared-build {
+  width: 100%; padding: 0; border: 0; font: inherit; cursor: pointer; text-align: start;
+  background: transparent; box-shadow: inset 0 0 0 1.5px var(--home-h-arrow-line);
+}
+.gh-shared-grid .gh-shared-build:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.gh-shared-build-pic {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; flex: none;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--home-h-ink) 3%, transparent) 0 10px, color-mix(in srgb, var(--home-h-ink) 6%, transparent) 10px 20px);
+}
+.gh-shared-plus {
+  display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px;
+  background: var(--gh-sun); color: var(--gh-sun-ink); box-shadow: inset 0 0 0 1.5px var(--gh-pill-line), 0 2px 0 var(--gh-pill-line);
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.gh-shared-build:hover .gh-shared-plus { transform: translateY(-1px); }
+/* A phone: the heading in small caps beside the count, the search the
+   row's width over the chips, no sort (as More apps had it), and the
+   simpler cards two across. */
+@media (max-width: 767.98px) {
+  .gh-shared { gap: 10px; padding-top: 6px; border-top: 0; }
+  .gh-shared-head { align-items: center; }
+  .gh-shared-title {
+    font-family: inherit; font-size: 0.71875rem; line-height: 1.3; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--home-h-mut);
+  }
+  .gh-shared-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .gh-shared-search { flex: none; width: 100%; min-width: 0; }
+  .gh-shared-kinds { flex: none; max-width: 100%; }
+  .gh-shared-grid .cm-card[data-cm-size="shared"] .cm-card-body { gap: 2px; padding: 9px 11px 11px; }
+  .gh-shared-grid .cm-card[data-cm-size="shared"] .cm-card-name { font-size: 14px; }
+  .gh-shared-grid .cm-card[data-cm-size="shared"] .gh-shared-foot { padding-top: 6px; }
+  .gh-shared-grid .cm-card[data-cm-size="shared"] .cm-card-crew { font-size: 12px; }
+  .gh-shared-grid .cm-card[data-cm-size="shared"] .cm-crew-face { width: 18px; height: 18px; }
+}
 .home-h-foot-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-foot { margin-top: 0; }
 

@@ -4365,19 +4365,19 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "Signed out, 3 loads: the landing shows its story or pitch, with its project cards led by Featured's row of large cards, with no Pin or Join on a card (#6433), a kind chip for every kind a project has incl. Money, Health & fitness and Food & drink (#6585), and not \"could not load\" (#6003, #6015)",
+      "name": "Signed out, 3 loads: the landing shows its story or pitch, with its project cards led by Featured apps, with no Pin or Join on a card (#6433), a kind chip for every kind a project has incl. Money, Health & fitness and Food & drink (#6585), and not \"could not load\" (#6003, #6015)",
       "path": "/?shot=anon#landing",
       "repeat": 3,
       "persona": "guest",
-      "expectSelector": "#auth-landing-screen:not(.hidden):has([data-home-join-lead] [data-guest-lead]):has([data-home-join-kind=\"money\"]):has([data-home-join-kind=\"health\"]):has([data-home-join-kind=\"food\"]):not(:has([data-home-pin],[data-home-join],[data-guest-card-footer],[data-guest-suggested-app],[data-guest-retry])) :is([data-landing-story] h1, div:not(.hidden) > h1)",
+      "expectSelector": "#auth-landing-screen:not(.hidden):has([data-home-h-featured] [data-guest-featured]):has([data-home-join-kind=\"money\"]):has([data-home-join-kind=\"health\"]):has([data-home-join-kind=\"food\"]):not(:has([data-home-pin],[data-home-join],[data-guest-card-footer],[data-guest-suggested-app],[data-guest-retry])) :is([data-landing-story] h1, div:not(.hidden) > h1)",
       "allowConsoleErrors": true
     },
     {
-      "name": "Signed out, 3 loads: #apps opens the same Home (#6507), its search in the top bar and its Open apps led by Featured, with no Try it, not \"could not load\" (#6015; One Home, #6361; version H, 8 Dec 2026); the sort menu is a chip with its own chevron",
+      "name": "Signed out, 3 loads: #apps opens the same Home (#6507), its Open apps led by Featured apps, its search in Discover more shared apps and not in the top bar (H12, 17 Dec 2026), with no Try it, not \"could not load\" (#6015; One Home, #6361; version H, 8 Dec 2026); the sort menu is a chip with its own chevron",
       "path": "/?shot=anon#apps",
       "repeat": 3,
       "persona": "guest",
-      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-retry])):has(#landing-header [data-guest-search]) [data-guest-discover]:has(.wip-sort > select[data-home-join-sort] + .wip-sort-mark):not(:has([data-guest-try])) #guest-open-apps [data-home-join-lead] [data-guest-lead]",
+      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-retry])):not(:has(#landing-header [data-guest-search])) [data-guest-discover]:has(.wip-sort > select[data-home-join-sort] + .wip-sort-mark):has([data-home-h-featured] [data-guest-featured]):not(:has([data-guest-try])) #guest-open-apps #guest-shared-apps [data-guest-search]",
       "allowConsoleErrors": true
     },
     {
