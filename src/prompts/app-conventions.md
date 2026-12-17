@@ -2082,7 +2082,9 @@ The hosted bridge (see "Bridge") provides:
 
 All of these reject when there's no platform shell (standalone/dev) —
 treat a rejection like `LLM_ENABLED === false` (for `getLlmUsage`,
-"usage unavailable").
+"usage unavailable"). At an app's own address the rejection carries
+`err.code === 'needs_homeroom'`, and on a tap Homeroom offers to continue
+inside Homeroom, so don't show your own error for that code.
 
 Recommended pattern: call the proxy; on `grant_required`, have the
 frontend `await usernode.requestLlmAccess()` and retry once granted.
@@ -2289,7 +2291,10 @@ try {
 
 All three reject when there's no platform shell (standalone/dev) —
 treat a rejection as "uploads unavailable here", same stance as
-`usernode.requestLlmAccess()`. This path **works in staging
+`usernode.requestLlmAccess()`. At an app's own address the rejection
+carries `err.code === 'needs_homeroom'`, and on a tap Homeroom offers to
+continue inside Homeroom, so don't show your own error for that code.
+This path **works in staging
 previews** (uploads are marked as staging test data and cleaned up
 automatically), so testers can exercise the full flow.
 
@@ -2714,7 +2719,10 @@ const { users, has_more } = await usernode.searchUsers('ali', { limit: 10 });
 Both **reject** when the app isn't running inside the platform shell
 (standalone, local dev). That's on purpose — an existence check that
 quietly answered "nobody" would be worse than one that says it couldn't
-ask. Catch it and **degrade open**: accept the handle the user typed and
+ask. At an app's own address the rejection carries
+`err.code === 'needs_homeroom'`, and on a tap Homeroom offers to continue
+inside Homeroom, so don't show your own error for that code. Catch it and
+**degrade open**: accept the handle the user typed and
 carry on. Never block a user's action on a lookup you couldn't perform.
 
 ```js
@@ -2751,7 +2759,9 @@ try {
   whether a report was sent. Do not show "Reported", and do not hide the
   post for other people because of it.
 - Leave the button off the viewer's own posts. A preview, and an app opened
-  outside Homeroom, reject with `unavailable_here`.
+  outside Homeroom, reject with `unavailable_here`. Outside Homeroom a tap
+  still opens Homeroom's "This needs Homeroom" sheet offering to continue
+  inside Homeroom.
 
 ## Members: who is in this project
 
@@ -3514,6 +3524,10 @@ prompting, so you can render an "enable" button from it.
 `usernode.getPermissions()` returns the whole picture for your app:
 `{ declared, granted, grantedOnce, active }`, where `grantedOnce` lists the
 grants that last only while the app is open.
+
+Outside Homeroom (standalone, an app's own address) these permission calls
+reject with `err.code === 'needs_homeroom'`, and on a tap Homeroom offers to
+continue inside Homeroom, so don't show your own error for that code.
 
 ### `active` is the field to read twice
 

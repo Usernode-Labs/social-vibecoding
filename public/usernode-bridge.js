@@ -290,6 +290,18 @@
   var _inIframe = false;
   try { _inIframe = window !== window.parent; } catch (_) { _inIframe = false; }
 
+  // Set by the Homeroom button once it has drawn. A refusal at the top
+  // level (an app at its own address, no native app) calls it with what
+  // the app asked for, so a tap can open the "This needs Homeroom" sheet.
+  // Closure-scoped: the app can neither read nor replace it.
+  var _needsHomeroom = null;
+  function needsHomeroomError(message, kind, code) {
+    var err = new Error(message);
+    err.code = code || "needs_homeroom";
+    try { if (typeof _needsHomeroom === "function") _needsHomeroom(kind); } catch (_) {}
+    return err;
+  }
+
   // Frame-tagged log prefix: see usernode-echo-dapp's bridge for the
   // full rationale. Lets us tell parent-frame and iframe-frame logs
   // apart in the merged Flutter console output.
@@ -6135,9 +6147,13 @@
     function llmCall(type, extra) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "LLM access requires the Usernode platform shell (not available standalone)."
-          ));
+          reject(!_hasNativeChannel
+            ? needsHomeroomError(
+              "LLM access requires the Usernode platform shell (not available standalone).",
+              "ai")
+            : new Error(
+              "LLM access requires the Usernode platform shell (not available standalone)."
+            ));
           return;
         }
         var id = "llm-" + String(Date.now()) + "-" +
@@ -6293,9 +6309,13 @@
     function permissionCall(type, capability, extra) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "App permissions require the Usernode platform shell (not available standalone)."
-          ));
+          reject(!_hasNativeChannel
+            ? needsHomeroomError(
+              "App permissions require the Usernode platform shell (not available standalone).",
+              "permission")
+            : new Error(
+              "App permissions require the Usernode platform shell (not available standalone)."
+            ));
           return;
         }
         var id = "perm-" + String(Date.now()) + "-" +
@@ -6452,9 +6472,13 @@
     function storageCall(type, payload, transfer) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "File storage requires the Usernode platform shell (not available standalone)."
-          ));
+          reject(!_hasNativeChannel
+            ? needsHomeroomError(
+              "File storage requires the Usernode platform shell (not available standalone).",
+              "files")
+            : new Error(
+              "File storage requires the Usernode platform shell (not available standalone)."
+            ));
           return;
         }
         var id = "storage-" + String(Date.now()) + "-" +
@@ -6579,8 +6603,9 @@
             "reportContent expects the post's id (at most 200 characters).", "invalid_content"));
         }
         if (window === window.parent) {
-          return Promise.reject(reportError(
-            "Reporting a post needs Homeroom around the app.", "unavailable_here"));
+          return Promise.reject(typeof needsHomeroomError === "function"
+            ? needsHomeroomError("Reporting a post needs Homeroom around the app.", "report", "unavailable_here")
+            : reportError("Reporting a post needs Homeroom around the app.", "unavailable_here"));
         }
         return new Promise(function (resolve, reject) {
           var id = "report-" + String(Date.now()) + "-" +
@@ -6665,9 +6690,13 @@
     function directoryCall(type, payload) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "User directory requires the Usernode platform shell (not available standalone)."
-          ));
+          reject(!_hasNativeChannel
+            ? needsHomeroomError(
+              "User directory requires the Usernode platform shell (not available standalone).",
+              "people")
+            : new Error(
+              "User directory requires the Usernode platform shell (not available standalone)."
+            ));
           return;
         }
         var id = "directory-" + String(Date.now()) + "-" +
@@ -9475,6 +9504,49 @@
     var SHOW_HEADER = "Show the Homeroom header";
     var MOVE = "Move the Homeroom button";
     var HIDE_HEADER = "Hide the Homeroom header";
+    // The "This needs Homeroom" sheet. Fixed words only: nothing the app
+    // supplies is ever drawn in it.
+    var NEED_TITLE = "This needs Homeroom";
+    var CONTINUE = "Continue in Homeroom";
+    var NOT_NOW = "Not now";
+    var LINES = Object.freeze({
+      ai: "This app asked to use AI. You agree to that in Homeroom, where your account is.",
+      files: "This app asked to use files. They are kept with your Homeroom account.",
+      people: "This app asked to find people on Homeroom. That works in Homeroom.",
+      permission: "This app asked for a permission. You give that in Homeroom.",
+      report: "Reporting a post is done in Homeroom, where moderators see it.",
+    });
+    var QUIET_MS = 60000;
+    var INPUT_MS = 1000;
+
+    // Tracks the person's last tap or key press, for browsers without
+    // navigator.userActivation.
+    var lastInput = 0;
+    function noteInput() { lastInput = Date.now(); }
+    if (document && typeof document.addEventListener === "function") {
+      document.addEventListener("pointerdown", noteInput, true);
+      document.addEventListener("click", noteInput, true);
+      document.addEventListener("keydown", noteInput, true);
+    }
+    function gestureNow() {
+      try {
+        if (typeof navigator !== "undefined" && navigator.userActivation) {
+          return navigator.userActivation.isActive === true;
+        }
+      } catch (_) { /* fall through to the clock */ }
+      return Date.now() - lastInput < INPUT_MS;
+    }
+
+    // Mirrors the shell's own rules for the ?path= a chromeless link carries
+    // (public/js/app.js _validateInnerPath, "Chromeless deep links").
+    function innerPathOk(p) {
+      if (typeof p !== "string" || !p || p.length > 512) return false;
+      if (p.charAt(0) !== "/" || p.slice(0, 2) === "//") return false;
+      if (/[\s\\`'"<>]/.test(p)) return false;
+      // eslint-disable-next-line no-control-regex
+      if (/[\x00-\x1f\x7f]/.test(p)) return false;
+      return true;
+    }
 
     // The host a tag NAMES, or null when the tag is relative (the
     // conventional form) and so names nothing at all.
@@ -9550,6 +9622,7 @@
         siteHref: site ? site.href : origin + "/",
         privacyHref: privacyHref,
         reportHref: origin + "/?report=app#app/" + slug,
+        fullHref: origin + "/app/" + slug + "/full",
       };
     }
 
@@ -9755,6 +9828,24 @@
       panel.appendChild(toggle);
       panel.appendChild(foot);
 
+      // The sheet that offers to continue in Homeroom when a tap asks for
+      // something only Homeroom can provide. Same card and rows as the panel.
+      var need = el("div", "panel need");
+      need.hidden = true;
+      need.setAttribute("role", "dialog");
+      need.setAttribute("aria-label", NEED_TITLE);
+      var needTitle = el("p", "name", NEED_TITLE);
+      var needAbout = el("p", "about");
+      var needGo = el("a", "row", CONTINUE);
+      needGo.target = "_blank";
+      needGo.rel = "noopener";
+      var needNo = el("button", "row", NOT_NOW);
+      needNo.type = "button";
+      need.appendChild(needTitle);
+      need.appendChild(needAbout);
+      need.appendChild(needGo);
+      need.appendChild(needNo);
+
       // The button.
       var fab = el("button", "fab");
       fab.type = "button";
@@ -9784,6 +9875,7 @@
 
       root.appendChild(bar);
       root.appendChild(panel);
+      root.appendChild(need);
       root.appendChild(dock);
 
       // Where the dock is: null until it is dragged (the corner, from CSS),
@@ -9812,24 +9904,27 @@
       }
       // The panel opens toward the middle of the screen: under the button
       // when it is in the top half, over it in the bottom half, on its side.
-      function placePanel() {
-        setClass(panel, "left", !!(spot && spot.left));
+      function placeUnder(node) {
+        setClass(node, "left", !!(spot && spot.left));
         var box = dockBox();
-        if (!spot || !box || !box.height || !panel.style) return;
+        if (!spot || !box || !box.height || !node.style) return;
         var v = viewport();
         if ((box.top + box.bottom) / 2 < v.h / 2) {
-          panel.style.top = Math.round(box.bottom + 8) + "px";
-          panel.style.bottom = "auto";
+          node.style.top = Math.round(box.bottom + 8) + "px";
+          node.style.bottom = "auto";
         } else {
-          panel.style.top = "auto";
-          panel.style.bottom = Math.round(v.h - box.top + 8) + "px";
+          node.style.top = "auto";
+          node.style.bottom = Math.round(v.h - box.top + 8) + "px";
         }
       }
+      function placePanel() { placeUnder(panel); }
+      function placeNeed() { placeUnder(need); }
       function moveTo(left, y) {
         var box = dockBox();
         spot = { left: !!left, y: clampY(y, box && box.height) };
         placeDock();
         if (!panel.hidden) placePanel();
+        if (!need.hidden) placeNeed();
       }
 
       function setPanel(open) {
@@ -9838,6 +9933,32 @@
         panel.hidden = !open;
         fab.setAttribute("aria-expanded", open ? "true" : "false");
       }
+
+      var quietUntil = 0;
+      function closeNeed(quiet) {
+        if (need.hidden) return;
+        need.hidden = true;
+        if (quiet) quietUntil = Date.now() + QUIET_MS;
+      }
+      function openNeed(kind) {
+        setPanel(false);
+        needAbout.textContent = LINES[kind];
+        var p = "";
+        try { p = String(location.pathname + location.search || "").trim(); } catch (_) { p = ""; }
+        needGo.href = t.fullHref + (p !== "/" && innerPathOk(p) ? "?path=" + encodeURIComponent(p) : "");
+        placeNeed();
+        need.hidden = false;
+        try { if (typeof needGo.focus === "function") needGo.focus(); } catch (_) { /* focus is best-effort */ }
+      }
+      function ask(kind) {
+        if (!gestureNow()) return;
+        if (!need.hidden) return;
+        if (Date.now() < quietUntil) return;
+        if (typeof kind !== "string" || !Object.prototype.hasOwnProperty.call(LINES, kind)) return;
+        openNeed(kind);
+      }
+      needNo.addEventListener("click", function () { closeNeed(true); });
+      needGo.addEventListener("click", function () { closeNeed(false); });
       function setHeader(show) {
         if (show) title.textContent = appName(t.slug);
         bar.hidden = !show;
@@ -9917,6 +10038,7 @@
       fab.addEventListener("click", function () {
         if (dragged) { dragged = false; return; }
         setPanel(panel.hidden);
+        if (!panel.hidden) closeNeed(false);
       });
       toggle.addEventListener("click", function () {
         setHeader(bar.hidden);
@@ -9927,19 +10049,24 @@
       // panel. composedPath() is how a listener outside a closed root tells
       // whether the event came from inside it.
       document.addEventListener("keydown", function (e) {
-        if (e && e.key === "Escape" && !panel.hidden) setPanel(false);
+        if (!e || e.key !== "Escape") return;
+        if (!need.hidden) closeNeed(true);
+        else if (!panel.hidden) setPanel(false);
       });
       document.addEventListener("click", function (e) {
-        if (panel.hidden) return;
+        if (need.hidden && panel.hidden) return;
         var path = e && typeof e.composedPath === "function" ? e.composedPath() : [];
         for (var i = 0; i < path.length; i += 1) if (path[i] === host) return;
-        setPanel(false);
+        if (!need.hidden) closeNeed(true);
+        if (!panel.hidden) setPanel(false);
       }, true);
 
       document.body.appendChild(host);
       return {
         host: host, root: root, dock: dock, grip: grip, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close,
         name: name, title: title, open: open, what: what, privacy: privacy, report: report,
+        need: need, needTitle: needTitle, needAbout: needAbout, needGo: needGo, needNo: needNo,
+        ask: ask,
         moveTo: moveTo, moved: function () { return !!spot; },
       };
     }
@@ -10048,6 +10175,7 @@
       if (companion) {
         var ui = draw(t);
         if (!ui) return;
+        _needsHomeroom = ui.ask;
         ui.page = footer ? drawFoot(t) : null;
         keepClear(ui);
         return;
@@ -10107,6 +10235,7 @@
       if (next === Math.round(drop)) return;
       ui.dock.style.setProperty("--un-drop", next + "px");
       ui.panel.style.setProperty("--un-drop", next + "px");
+      if (ui.need && ui.need.style) ui.need.style.setProperty("--un-drop", next + "px");
     }
     // The footer's room for a bar the app pins along the bottom of the
     // screen: the bar's height, read in the middle of the bottom edge.

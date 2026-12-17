@@ -65,6 +65,7 @@ function makeElement(tag) {
     },
     addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
     click() { for (const fn of this.listeners.click || []) fn({ target: this }); },
+    focus() { this.focused = true; },
   };
   if (tag === 'div') {
     el.attachShadow = function attachShadow(init) {
@@ -141,6 +142,10 @@ async function render(block, {
   appHost,
   bars = null,
   ground = null,
+  userActivation,
+  now,
+  pathname = '/',
+  search = '',
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -183,9 +188,16 @@ async function render(block, {
   };
 
   const hostname = host.replace(/:\d+$/, '');
-  const window = { document, location: { host, hostname, href: `${origin}/` }, URL, fetch };
+  const window = {
+    document,
+    location: { host, hostname, href: `${origin}${pathname}${search}`, pathname, search },
+    URL, fetch,
+  };
   if (platformShell) window.__usernodePlatformShell = true;
   if (legacyUsernodeGlobal) window.Usernode = {};
+  if (userActivation !== undefined) {
+    window.navigator = { userActivation: { isActive: !!userActivation } };
+  }
   window.window = window;
 
   if (bars) layOut({ window, document, body, bars });
@@ -195,11 +207,18 @@ async function render(block, {
     window.getComputedStyle = (node) => ({ ...(prev ? prev(node) : {}), backgroundColor: node === body ? ground : 'rgba(0, 0, 0, 0)' });
   }
 
-  const sandbox = { window, document, location: window.location, URL, console, Promise, setTimeout: () => 0 };
+  const sandbox = {
+    window, document, location: window.location, URL, console, Promise,
+    setTimeout: () => 0,
+    Date: now ? { now } : Date,
+  };
+  if (window.navigator) sandbox.navigator = window.navigator;
   vm.createContext(sandbox);
   for (let i = 0; i < runs; i += 1) {
     vm.runInContext(
-      `(function (_inIframe, _hasNativeChannel) {\n${block}\n})(${inIframe}, ${hasNativeChannel});`,
+      `(function (_inIframe, _hasNativeChannel) {\nvar _needsHomeroom = null;\n${block}\n`
+      + `;globalThis.__needsHomeroom = function () { return _needsHomeroom; };\n`
+      + `})(${inIframe}, ${hasNativeChannel});`,
       sandbox,
     );
   }
@@ -213,13 +232,16 @@ async function render(block, {
   const shadow = hostEl ? hostEl._shadow : null;
   const all = shadow ? shadow.children.flatMap((c) => [c, ...descendants(c)]) : [];
   const byClass = (cls) => all.find((el) => el.className === cls) || null;
-  const rows = all.filter((el) => el.className === 'row');
+  const panel = all.find((el) => /^panel\b/.test(el.className)) || null;
+  const need = all.find((el) => /^panel need\b/.test(el.className)) || null;
+  const rows = panel ? descendants(panel).filter((el) => el.className === 'row') : [];
   const foot = byClass('foot');
   const footLinks = foot ? foot.children.filter((el) => el.tagName === 'A') : [];
   return {
     host: hostEl, shadow, all, byClass, rows, foot, footLinks, body, head, document, listeners, fetched,
-    fab: byClass('fab'), panel: all.find((el) => /^panel\b/.test(el.className)) || null, bar: byClass('bar'),
+    fab: byClass('fab'), panel, need, bar: byClass('bar'),
     grip: byClass('grip'), dock: all.find((el) => /^dock\b/.test(el.className)) || null,
+    needsHomeroom: () => sandbox.__needsHomeroom(),
   };
 }
 
@@ -756,6 +778,191 @@ test('an apps-domain host ignores the site switches and draws both', async () =>
   assert.ok(r.host, 'the companion is drawn');
   assert.ok(pageFoot(r).host, 'the footer is drawn');
   assert.equal(r.fetched.length, 1, 'app-host was never asked');
+});
+
+// ── The "This needs Homeroom" sheet (#7883) ───────────────────────────────
+
+const NEED_SLUG = 'bread-bot-3e3f5c';
+const NEED_LINES = {
+  ai: 'This app asked to use AI. You agree to that in Homeroom, where your account is.',
+  files: 'This app asked to use files. They are kept with your Homeroom account.',
+  people: 'This app asked to find people on Homeroom. That works in Homeroom.',
+  permission: 'This app asked for a permission. You give that in Homeroom.',
+  report: 'Reporting a post is done in Homeroom, where moderators see it.',
+};
+
+function sheetOf(r) {
+  const el = r.all.find((node) => node.className === 'panel need') || null;
+  if (!el) return null;
+  return {
+    el,
+    title: el.children.find((node) => node.className === 'name') || null,
+    about: el.children.find((node) => node.className === 'about') || null,
+    link: el.children.find((node) => node.tagName === 'A') || null,
+    notNow: el.children.find((node) => node.tagName === 'BUTTON') || null,
+  };
+}
+
+test('the needs-Homeroom sheet: no tap shows nothing; a tap opens it with the fixed line and link', async () => {
+  const closed = await render(platformLinkBlock(versioned), { ...SHARED_APP, userActivation: false });
+  closed.needsHomeroom()('ai');
+  assert.equal(sheetOf(closed).el.hidden, true, 'no activation: no sheet');
+
+  const r = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP,
+    userActivation: true,
+    pathname: '/r/12',
+    search: '?x=1',
+  });
+  r.fab.click();
+  assert.equal(r.panel.hidden, false, 'the panel is open first');
+  r.needsHomeroom()('ai');
+  const s = sheetOf(r);
+  assert.ok(s, 'the sheet is in the closed shadow root');
+  assert.equal(s.el.hidden, false, 'shown on a tap');
+  assert.equal(s.el.getAttribute('role'), 'dialog');
+  assert.equal(s.el.getAttribute('aria-label'), 'This needs Homeroom');
+  assert.equal(s.title.textContent, 'This needs Homeroom');
+  assert.equal(s.about.textContent, NEED_LINES.ai);
+  assert.equal(s.link.textContent, 'Continue in Homeroom');
+  assert.equal(s.link.target, '_blank');
+  assert.equal(s.link.rel, 'noopener');
+  assert.equal(s.link.href,
+    `https://app.onhomeroom.com/app/${NEED_SLUG}/full?path=%2Fr%2F12%3Fx%3D1`,
+    'continues the same page inside Homeroom');
+  assert.equal(s.link.focused, true, 'focus moves to the link');
+  assert.equal(s.notNow.textContent, 'Not now');
+  assert.equal(r.panel.hidden, true, 'opening the sheet closes the panel');
+});
+
+test('the needs-Homeroom sheet has a fixed line for each kind', async () => {
+  for (const [kind, line] of Object.entries(NEED_LINES)) {
+    const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, userActivation: true });
+    r.needsHomeroom()(kind);
+    assert.equal(sheetOf(r).about.textContent, line, kind);
+  }
+});
+
+test('without navigator.userActivation a click in the last second counts, and after it does not', async () => {
+  let t = 10000;
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, now: () => t });
+  for (const fn of r.listeners.click || []) fn({ composedPath: () => [] });
+  t += 500;
+  r.needsHomeroom()('files');
+  assert.equal(sheetOf(r).el.hidden, false, 'a click 0.5 s ago shows the sheet');
+
+  let t2 = 10000;
+  const stale = await render(platformLinkBlock(versioned), { ...SHARED_APP, now: () => t2 });
+  for (const fn of stale.listeners.click || []) fn({ composedPath: () => [] });
+  t2 += 1500;
+  stale.needsHomeroom()('files');
+  assert.equal(sheetOf(stale).el.hidden, true, 'a click 1.5 s ago does not');
+});
+
+test('one sheet at a time, and Not now keeps it away for a minute', async () => {
+  let t = 50000;
+  const r = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP, userActivation: true, now: () => t,
+  });
+  r.needsHomeroom()('ai');
+  assert.equal(sheetOf(r).el.hidden, false);
+  r.needsHomeroom()('files');
+  assert.equal(sheetOf(r).about.textContent, NEED_LINES.ai, 'a second call does not replace the open sheet');
+  assert.equal(r.all.filter((n) => n.className === 'panel need').length, 1, 'only one sheet exists');
+
+  sheetOf(r).notNow.click();
+  assert.equal(sheetOf(r).el.hidden, true, 'Not now closes it');
+  t += 30000;
+  r.needsHomeroom()('people');
+  assert.equal(sheetOf(r).el.hidden, true, 'within a minute it stays away');
+  t += 30001;
+  r.needsHomeroom()('people');
+  assert.equal(sheetOf(r).el.hidden, false, 'after a minute it can open again');
+  assert.equal(sheetOf(r).about.textContent, NEED_LINES.people);
+
+  // Escape and a tap outside also close it and set the same quiet period.
+  for (const fn of r.listeners.keydown || []) fn({ key: 'Escape' });
+  assert.equal(sheetOf(r).el.hidden, true, 'Escape closes it');
+  t += 1000;
+  r.needsHomeroom()('permission');
+  assert.equal(sheetOf(r).el.hidden, true, 'and it stays away');
+  t += 60000;
+  r.needsHomeroom()('permission');
+  assert.equal(sheetOf(r).el.hidden, false);
+  for (const fn of r.listeners.click || []) fn({ composedPath: () => [r.body] });
+  assert.equal(sheetOf(r).el.hidden, true, 'a tap outside closes it');
+});
+
+test('the needs-Homeroom sheet never draws app-supplied text or an unknown kind', async () => {
+  const r = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP, userActivation: true, title: 'Secret App Title',
+  });
+  r.needsHomeroom()('not-a-kind');
+  assert.equal(sheetOf(r).el.hidden, true, 'unknown kind draws nothing');
+  r.needsHomeroom()('constructor');
+  assert.equal(sheetOf(r).el.hidden, true, 'prototype keys are not kinds');
+  r.needsHomeroom()('report');
+  const texts = [sheetOf(r).title, sheetOf(r).about, sheetOf(r).link, sheetOf(r).notNow]
+    .map((n) => n.textContent).join(' ');
+  assert.doesNotMatch(texts, /Secret App Title/);
+  assert.equal(sheetOf(r).about.textContent, NEED_LINES.report);
+});
+
+test('a refused path links to the app’s home inside Homeroom without a path', async () => {
+  const quoted = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP, userActivation: true, pathname: '/a"b', search: '',
+  });
+  quoted.needsHomeroom()('ai');
+  assert.equal(sheetOf(quoted).link.href, `https://app.onhomeroom.com/app/${NEED_SLUG}/full`);
+
+  const long = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP, userActivation: true, pathname: `/${'a'.repeat(520)}`, search: '',
+  });
+  long.needsHomeroom()('ai');
+  assert.equal(sheetOf(long).link.href, `https://app.onhomeroom.com/app/${NEED_SLUG}/full`);
+
+  const root = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP, userActivation: true, pathname: '/', search: '',
+  });
+  root.needsHomeroom()('ai');
+  assert.equal(sheetOf(root).link.href, `https://app.onhomeroom.com/app/${NEED_SLUG}/full`);
+});
+
+test('no Homeroom button means no needs-Homeroom hook', async () => {
+  const preview = await render(platformLinkBlock(versioned), {
+    host: `${NEED_SLUG}--s12.onhomeroom.com`, userActivation: true,
+  });
+  assert.equal(preview.needsHomeroom(), null, 'a staging preview');
+
+  const dev = await render(platformLinkBlock(versioned), {
+    host: `${NEED_SLUG}.localhost`, userActivation: true,
+  });
+  assert.equal(dev.needsHomeroom(), null, 'a dev host');
+
+  const noConfig = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP, config: 404, userActivation: true,
+  });
+  assert.equal(noConfig.needsHomeroom(), null, 'no platform config');
+
+  const off = await render(platformLinkBlock(versioned), {
+    host: 'app.example.com',
+    appHost: { slug: NEED_SLUG, show_companion: false, show_footer: true },
+    userActivation: true,
+  });
+  assert.equal(off.needsHomeroom(), null, 'a custom domain whose companion is turned off');
+});
+
+test('a custom domain’s sheet links to platform_origin and the answered slug', async () => {
+  const r = await render(platformLinkBlock(versioned), {
+    host: 'app.example.com',
+    appHost: { slug: NEED_SLUG, show_companion: true },
+    userActivation: true,
+    pathname: '/play',
+    search: '?a=1',
+  });
+  r.needsHomeroom()('people');
+  assert.equal(sheetOf(r).link.href,
+    `https://app.onhomeroom.com/app/${NEED_SLUG}/full?path=%2Fplay%3Fa%3D1`);
 });
 
 test('the two bridge copies stay byte-identical', () => {
