@@ -298,7 +298,9 @@
   // at its own address has no shell, so those calls are refused at once.
   // The refusal carries ONE code, `needs_homeroom`, so an app can tell "not
   // inside Homeroom" from any other failure (reportContent keeps its
-  // `unavailable_here`). Where the Homeroom button is drawn, the block that
+  // `unavailable_here`). That holds wherever the page is the top window
+  // (the app's own address, a custom domain, a developer's machine): the
+  // message is the one these calls always rejected with, the code is new. Where the Homeroom button is drawn, the block that
   // draws it also registers a notice: when the call was made during a tap,
   // the person is shown where it works (see that block). Everywhere else
   // the refusal is all there is.
@@ -6549,6 +6551,14 @@
         }
         var filename = String(opts.filename || file.name || "upload").slice(0, 256);
         var visibility = opts.visibility === "private" ? "private" : "public";
+        // Outside Homeroom there is nowhere to send it: refuse now, while the
+        // tap that chose the file still counts as one (#7883), instead of
+        // reading the whole file first.
+        if (window === window.parent) {
+          return Promise.reject(_needsHomeroom(
+            "File storage requires the Usernode platform shell (not available standalone).", "files"
+          ));
+        }
         return file.arrayBuffer().then(function (buf) {
           return storageCall("upload", {
             filename: filename,
@@ -9458,6 +9468,14 @@
   // time, and "Not now" is kept for that kind of request until the page is
   // loaded again (a search box asks on every key). In memory only: nothing
   // is stored.
+  //   It never takes focus: a tap "counts" for seconds and typing counts
+  // too, so the app decides when it appears, and a notice that focused its
+  // link would turn the person's next Enter into a new tab. It is announced
+  // (a status region) and left for the person to reach.
+  //   The closed root keeps the app's styles and honest code out. It is not
+  // a wall against the page's own script, which can reach into anything on
+  // its page; that is why the notice, like the menu, carries nothing
+  // personal and nothing but a link.
   //
   // The page also ENDS with a slim Homeroom footer (17 Dec 2026), after the
   // app's own content, in the page's flow: the H, "Built and voted on by its
@@ -9780,7 +9798,7 @@
       ".foot a:hover,.foot a:focus-visible{color:#18181b;text-decoration:underline;outline:none}",
       // The notice: a small card at the foot of the screen, over the app,
       // which stays usable behind it.
-      ".need{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:999998;width:min(360px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 16px 12px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left}",
+      ".need{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px));transform:translateX(-50%);z-index:999999;box-sizing:border-box;width:min(360px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100vh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - var(--un-lift,0px));overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 12px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:start}",
       ".need-title{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:15px;font-weight:650}",
       ".need-title img{display:block;width:22px;height:22px;border-radius:6px}",
       ".need-what{margin:0 0 2px}",
@@ -9939,7 +9957,7 @@
       // The notice (#7883), closed until an app's call asks for it.
       var need = el("div", "need");
       need.hidden = true;
-      need.setAttribute("role", "dialog");
+      need.setAttribute("role", "status");
       need.setAttribute("aria-label", NEEDS_TITLE);
       var needTitle = el("p", "need-title");
       needTitle.appendChild(mark(22));
@@ -10021,6 +10039,8 @@
         // The page the person is on now, not the one the app loaded on.
         if (open) cont.href = t.continueHref();
         if (open) placePanel();
+        // One thing open at a time: the menu replaces the notice (#7883).
+        if (open) need.hidden = true;
         panel.hidden = !open;
         fab.setAttribute("aria-expanded", open ? "true" : "false");
         // The panel comes before the button in the page's order, so focus
@@ -10121,6 +10141,20 @@
       // (transient user activation); where it cannot, nothing is shown.
       var declined = {};
       var asked = null;
+      var cameFrom = null;
+      // A bar the app pins along the bottom (its tab bar): the notice sits
+      // above it, not on it.
+      function liftNeed() {
+        var lift = 0;
+        try {
+          if (typeof document.elementsFromPoint === "function"
+            && typeof window.getComputedStyle === "function") {
+            var bar = pinnedAt(window.innerWidth / 2, window.innerHeight - 2, host);
+            if (bar && bar.top > window.innerHeight / 2) lift = Math.round(window.innerHeight - bar.top);
+          }
+        } catch (_) { lift = 0; }
+        try { need.style.setProperty("--un-lift", lift + "px"); } catch (_) { /* stays at the foot */ }
+      }
       function tapping() {
         try {
           return typeof navigator !== "undefined" && !!navigator.userActivation
@@ -10137,14 +10171,23 @@
         needWhat.textContent = NEEDS_WHAT[what];
         // The page the person is on now.
         needGo.href = t.continueHref();
+        // Where the person was (a search box, say), to hand focus back if
+        // they answer "Not now" with a tap on it.
+        try { cameFrom = document.activeElement || null; } catch (_) { cameFrom = null; }
         setPanel(false);
+        liftNeed();
         setNeed(true);
-        focusOn(needGo);
       }
       needGo.addEventListener("click", function () { setNeed(false); });
       function declineNeed() {
         if (asked) declined[asked] = true;
         setNeed(false);
+        // Focus sat on the notice only if the person put it there.
+        var back = cameFrom;
+        cameFrom = null;
+        try {
+          if (back && back !== host && back !== document.body && document.activeElement === host) focusOn(back);
+        } catch (_) { /* nowhere to return to */ }
       }
       needLater.addEventListener("click", declineNeed);
       // A row that opened a tab leaves the panel closed behind it.

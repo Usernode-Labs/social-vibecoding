@@ -2722,32 +2722,38 @@ carry on. Never block a user's action on a lookup you couldn't perform.
 ### Outside Homeroom: `needs_homeroom`
 
 An app opened at its own address or on a custom domain has no Homeroom
-around it. AI access (`requestLlmAccess`, `getLlmAccess`, `getLlmUsage`),
-file storage (`uploadFile`, `deleteFile`, `getStorageUsage`), the user
-directory (`lookupUser`, `searchUsers`) and app permissions
-(`requestPermission`, `getPermission`, `getPermissions`) are answered by
+around it (the same is true on a developer's machine). AI access
+(`requestLlmAccess`, `getLlmAccess`, `getLlmUsage`), file storage
+(`uploadFile`, `deleteFile`, `getStorageUsage`), the user directory
+(`lookupUser`, `searchUsers`) and app permissions (`requestPermission`,
+`getPermission`, `getPermissions`, `takeSavedPlace`) are answered by
 Homeroom, so there they reject with an error whose `code` is
-`needs_homeroom`. (`reportContent` keeps its own `unavailable_here`.)
+`needs_homeroom`. (`reportContent` keeps its own `unavailable_here`. A call
+refused for its own arguments, such as a file that is too large or a bad
+handle, keeps the error it always had.)
 
 ```js
 try {
   await usernode.requestLlmAccess();
 } catch (err) {
   if (err.code === 'needs_homeroom') {
-    // Not inside Homeroom. Leave the feature off, or say it works on Homeroom.
+    // Not inside Homeroom: leave the feature off, or say it works on Homeroom.
   }
 }
 ```
 
-Homeroom already tells the person: when the call asks for something
+**The app handles the code; Homeroom's notice is extra.** On a page that
+shows the Homeroom button, a call that asks for something
 (`requestLlmAccess`, `uploadFile`, `lookupUser`, `searchUsers`,
-`requestPermission`, `reportContent`) and is made while they tap or click,
-the bridge shows "This needs Homeroom" with a link that opens the same page
-inside Homeroom. So do not build a dialog for it, do not open Homeroom
-yourself, and do not treat it as an error to report. Keep the call inside
-the tap's own handler (not after a long wait), or nothing is shown. The
-calls that only read (`getLlmAccess`, `getPermissions`, `getStorageUsage`)
-show nothing: use the code to decide what to draw.
+`requestPermission`, `reportContent`) made while the person taps, clicks or
+types may also raise Homeroom's own notice, "This needs Homeroom", with a
+link that opens the same page inside Homeroom. Do not count on it: it is
+not shown where the button is not (a site that turned it off, an older
+browser), after the person answered "Not now", or when the call comes long
+after the tap. So keep the app's own fallback (hide the feature, or one
+plain line), do not build a second dialog that opens Homeroom, and do not
+log the refusal as an error. The calls that only read (`getLlmAccess`,
+`getPermissions`, `getStorageUsage`) never raise it.
 
 ```js
 let known = true; // assume valid unless the platform says otherwise
