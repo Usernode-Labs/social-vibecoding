@@ -6332,9 +6332,12 @@ const App = {
   // WHOSE IT IS. A link held signed out waits for the sign-in it was opened
   // before, and the first account this tab is signed in as takes it for its
   // own (`user`). From then it goes with that account: another account
-  // signed in here, or that one's session ending, drops it. Asked wherever
-  // App.user is assigned (_syncViewer); a sign-out drops it at once
-  // (_dropCachedSession).
+  // signed in here drops it, and so does that one's session ending, which
+  // is _dropCachedSession's to say (a sign-out, or the server's "no"). A
+  // pass with nobody signed in drops nothing: a boot the server did not
+  // answer shows the signed-out screen first and may still recover the same
+  // account, and until then the link is unreadable (_heldDoLink). Asked
+  // wherever App.user is assigned (_syncViewer).
   _bindDoLink() {
     const held = App._rawDoLink();
     if (!held) return;
@@ -6343,7 +6346,7 @@ const App = {
       if (viewer) App._keepDoLink({ ...held, user: viewer });
       return;
     }
-    if (String(held.user) !== viewer) App._dropDoLink();
+    if (viewer && String(held.user) !== viewer) App._dropDoLink();
   },
 
   // The link held, or null: read back through the same checks it was held

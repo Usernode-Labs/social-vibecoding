@@ -583,11 +583,30 @@ test('a held link goes with the account that saw it: a sign-out, or another acco
   signIn(waiting, other);
   assert.equal(waiting.App._takeHeldDoLink(), null, 'the next account to sign in here is handed nothing');
 
-  // The session ends some other way (the cookie lapsed; the boot says signed out).
+  // The session ends some other way: the cookie lapsed, and the boot's real
+  // "no" runs the same sweep.
   const lapsed = start();
   signIn(lapsed, evan);
-  signIn(lapsed, null);
+  lapsed.App.user = null;
+  lapsed.App._dropCachedSession();
+  lapsed.App._syncViewer();
   assert.equal(lapsed.stored(), null);
+
+  // A boot the server did not answer (a 500, a timeout) shows the signed-out
+  // screen before it tries again. Nobody can read the link meanwhile, and the
+  // same account, recovered, still has it; anybody else ends it.
+  const hiccup = start();
+  signIn(hiccup, evan);
+  signIn(hiccup, null);
+  assert.equal(hiccup.stored().user, '7', 'kept, as that account\'s');
+  assert.equal(hiccup.App._heldDoLink(), null, 'and read by nobody while signed out');
+  signIn(hiccup, evan);
+  assert.deepEqual({ ...hiccup.App._heldDoLink() }, { slug: 'notes-ab12', innerPath: '/x' }, 'the same account, recovered');
+  const stranger = start();
+  signIn(stranger, evan);
+  signIn(stranger, null);
+  signIn(stranger, other);
+  assert.equal(stranger.stored(), null, 'another account after the gap ends it');
 
   // Another account without a sign-out in between (credentials typed over a stale session).
   const swapped = start();
