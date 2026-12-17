@@ -809,6 +809,286 @@ test('a project\'s newer answer about a row the feed also holds updates that one
   assert.equal(after.unread, before.unread, 'its count is the server\'s account figure, which a project\'s page never writes');
 });
 
+// ── a page, a live row and a second read ──────────────────────────────
+//
+// What can overtake a PAGER's page, and what a second local read does to
+// "Mark all read". Each in both completion orders.
+
+// The project's Unread tab counts four (5 less the plain message): rows 1
+// and 7 on the first page, and two more that only a page brings.
+const MORE_UNREAD = { notifications: [row(10), row(11)], hasMore: false, nextBefore: null };
+const READ_AT = '2026-03-06T00:00:00.000Z';
+// The server's answer to the clear: all four read, the plain message left.
+const CLEARED_ALL = { unread: 3, messageUnread: 1, cleared: 4, project: { unread: 1, messageUnread: 1 } };
+const listedUnread = (P) => plain(P.items.filter((n) => !n.readAt && !P._plain(n)).map((n) => n.id));
+
+for (const order of ['the page first', 'the clear first']) {
+  test(`Mark all read pressed while the Unread pager has a page in flight (${order}): no row the server cleared lands unread`, async () => {
+    const env = makeEnv();
+    const { N, P } = env;
+    seedFeed(N);
+    await openProject(env);
+
+    const fill = P.loadMoreUnread({ pages: 3 });
+    const page = env.calls[env.calls.length - 1];
+    assert.match(page.url, /app=notes&unread=1/);
+    const marking = P.markAllRead();
+    const post = posts(env)[0];
+    if (order === 'the page first') {
+      // Answered before the clear met the server: both rows still "unread".
+      page.answer(MORE_UNREAD);
+      await settle();
+      assert.deepEqual(plain(P.items.map((n) => n.id)), [1, 7, 8], 'set aside while the clear is pending');
+      assert.equal(P._store.get().loadingUnread, true, 'and the pager waits for it');
+      post.answer(CLEARED_ALL);
+      assert.equal(await marking, true);
+    } else {
+      post.answer(CLEARED_ALL);
+      assert.equal(await marking, true);
+      page.answer(MORE_UNREAD);
+    }
+    await fill;
+    assert.equal(P._store.get().badgeTotal, 0, 'the tab says 0');
+    assert.deepEqual(listedUnread(P), [], 'and lists no unread row under it');
+    assert.deepEqual(plain(P.items.map((n) => n.id)), [1, 7, 8], 'the page from before the clear filled nothing');
+    assert.equal(P.unreadLoading, false, 'the pager has let go');
+    assert.equal(P._store.get().loadingUnread, false);
+    assert.equal(P._store.get().unreadCanLoadMore, false);
+    assert.equal(env.calls.filter((c) => /unread=1/.test(c.url)).length, 1, 'with nothing left to fill, no page is asked again');
+  });
+
+  test(`Mark all read pressed while Load older has a page in flight (${order}): the page is asked again after the clear`, async () => {
+    const env = makeEnv();
+    const { N, P } = env;
+    seedFeed(N);
+    await openProject(env);
+
+    const older = P.loadOlder();
+    const page = env.calls[env.calls.length - 1];
+    const marking = P.markAllRead();
+    const post = posts(env)[0];
+    // What the server held before the clear: 10 and 11 still unread.
+    const before = { notifications: [row(10), row(11)], hasMore: false, nextBefore: null };
+    if (order === 'the page first') {
+      page.answer(before);
+      await settle();
+      assert.deepEqual(plain(P.items.map((n) => n.id)), [1, 7, 8], 'set aside while the clear is pending');
+      assert.equal(P._store.get().loadingMore, true);
+      post.answer(CLEARED_ALL);
+      assert.equal(await marking, true);
+    } else {
+      post.answer(CLEARED_ALL);
+      assert.equal(await marking, true);
+      page.answer(before);
+    }
+    await settle();
+    const again = env.calls[env.calls.length - 1];
+    assert.notEqual(again, page, 'the page is asked for again');
+    assert.equal(again.url, page.url, 'from the same cursor');
+    assert.deepEqual(plain(P.items.map((n) => n.id)), [1, 7, 8], 'the older answer filled nothing');
+    again.answer({ notifications: [row(10, { readAt: READ_AT }), row(11, { readAt: READ_AT })], hasMore: false, nextBefore: null });
+    await older;
+    assert.deepEqual(plain(P.items.map((n) => n.id)), [1, 7, 8, 10, 11]);
+    assert.deepEqual(listedUnread(P), [], 'every row under the 0 is read');
+    assert.equal(P._store.get().badgeTotal, 0);
+    assert.equal(P.loading, false);
+    assert.equal(P._store.get().loadingMore, false);
+    assert.equal(P._store.get().screenCanLoadMore, false);
+  });
+}
+
+test('a page asked for while a read is pending is asked only once the read has met the server', async () => {
+  const env = makeEnv();
+  const { N, P } = env;
+  seedFeed(N);
+  await openProject(env);
+
+  const read = N._markOneRead(7);
+  const post = posts(env)[0];
+  const asked = env.calls.length;
+  const fill = P.loadMoreUnread({ pages: 1 });
+  const older = P.loadOlder();
+  await settle();
+  assert.equal(env.calls.length, asked, 'neither pager asks while the read is pending');
+  assert.equal(P._store.get().loadingUnread, true);
+  assert.equal(P._store.get().loadingMore, true);
+
+  post.answer({ unread: 2, messageUnread: 0 });
+  assert.equal(await read, true);
+  await settle();
+  const [unreadPage, olderPage] = env.calls.slice(asked).filter((c) => !c.init || c.init.method !== 'POST');
+  assert.equal(unreadPage.url, '/api/notifications?limit=100&app=notes&unread=1&before=project-cursor&before_id=8');
+  assert.equal(olderPage.url, '/api/notifications?limit=100&app=notes&before=project-cursor&before_id=8');
+  olderPage.answer({ notifications: [row(9, { readAt: READ_AT })], hasMore: false, nextBefore: null });
+  await older;
+  unreadPage.answer({ notifications: [row(10), row(11)], hasMore: false, nextBefore: null });
+  await fill;
+  assert.deepEqual(plain(P.items.map((n) => n.id)), [1, 7, 8, 9, 10, 11]);
+  assert.deepEqual(listedUnread(P), [1, 10, 11], 'the row that was read stays read; the pages\' rows are as the server has them now');
+  assert.equal(P._store.get().loadingUnread, false);
+  assert.equal(P._store.get().loadingMore, false);
+});
+
+for (const order of ['the live update first', 'the page first']) {
+  test(`a page never rewrites a row a live update changed (${order}), in either list`, async () => {
+    const env = makeEnv();
+    const { N, P } = env;
+    seedFeed(N);
+    await openProject(env);
+
+    const older = P.loadOlder();
+    const page = env.calls[env.calls.length - 1];
+    // Row 9 as the server held it when the page was asked for, and as a live
+    // update then made it.
+    const paged = { notifications: [row(9, { title: 'One reply' }), row(10)], hasMore: false, nextBefore: null };
+    const live = row(9, { title: 'Three replies', createdAt: '2026-03-05T00:00:00.000Z' });
+    if (order === 'the live update first') {
+      N.handleIncoming(live);
+      page.answer(paged);
+      await older;
+    } else {
+      page.answer(paged);
+      await older;
+      N.handleIncoming(live);
+    }
+    const mine = P.items.find((n) => n.id === 9);
+    const feeds = N.items.find((n) => n.id === 9);
+    assert.equal(mine.title, 'Three replies', 'the project\'s list keeps the newer row');
+    assert.equal(feeds.title, 'Three replies', 'and so does the feed');
+    assert.equal(mine, feeds, 'one object in both');
+    assert.equal(mine.createdAt, '2026-03-05T00:00:00.000Z');
+    assert.deepEqual(plain(P.items.map((n) => n.id)), [9, 1, 7, 8, 10], 'once, where the update put it, with the rest of the page after');
+    assert.equal(P._store.get().screenList[0].id, 9);
+    assert.equal(P.loading, false);
+  });
+}
+
+test('a page takes in a row the feed holds as the feed\'s own object and writes nothing onto it', async () => {
+  const env = makeEnv();
+  const { N, P } = env;
+  seedFeed(N);
+  // The feed paged row 9 in and it was read since; the feed knows.
+  const held = row(9, { readAt: READ_AT, saved: true });
+  N.items.push(held);
+  N._renderList();
+  const before = feedSnapshot(N);
+  await openProject(env);
+
+  for (const pager of ['loadOlder', 'loadMoreUnread']) {
+    P.items = P.items.filter((n) => n.id !== 9);
+    P.hasMore = true;
+    P.nextBefore = { createdAt: 'project-cursor', id: 8 };
+    P.unreadHasMore = true;
+    const paging = P[pager]({ pages: 1 });
+    // An answer that still has it unread and unsaved.
+    env.calls[env.calls.length - 1].answer({ notifications: [row(9)], hasMore: false, nextBefore: null });
+    await paging;
+    assert.equal(P.items.find((n) => n.id === 9), held, `${pager}: the feed's object`);
+    assert.equal(held.readAt, READ_AT, `${pager}: still read`);
+    assert.equal(held.saved, true, `${pager}: still saved`);
+    assert.equal(feedSnapshot(N), before, `${pager}: the feed is as it was`);
+  }
+});
+
+// The account holds four unread: 1 and 7 (Notes), 2 (Maps) and 3 (nobody's).
+// "Mark all read" on Notes and a read of Maps' row are both pending. The
+// server took the clear first (4 - 2 = 2) and the row second (1), so 1 is
+// the truth and the clear's own answer, 2, is the older figure.
+for (const order of ['the row\'s answer first', 'the clear\'s answer first']) {
+  test(`Mark all read beside another read (${order}): the older count never puts the bell back up, and the account is counted again`, async () => {
+    const env = makeEnv();
+    const { N, P } = env;
+    seedFeed(N);
+    N.unread = 4;
+    N._renderBadge();
+    await openProject(env, { ...FIRST_PAGE, unread: 2, messageUnread: 0 });
+
+    const marking = P.markAllRead();
+    const clear = posts(env)[0];
+    const read = N._markOneRead(2);
+    const one = posts(env)[1];
+    assert.equal(N.unread, 3, 'the row is read on screen at once');
+    const clearAnswer = { unread: 2, messageUnread: 0, cleared: 2, project: { unread: 0, messageUnread: 0 } };
+    const rowAnswer = { unread: 1, messageUnread: 0 };
+    const gets = () => env.calls.filter((c) => !c.init || c.init.method !== 'POST');
+    const asked = gets().length;
+
+    if (order === 'the row\'s answer first') {
+      one.answer(rowAnswer);
+      assert.equal(await read, true);
+      assert.equal(N.unread, 1);
+      assert.equal(gets().length, asked, 'nothing is counted again while the clear is pending');
+      clear.answer(clearAnswer);
+      assert.equal(await marking, true);
+      assert.ok(N.unread <= 1, `the delayed answer did not put the bell back up (${N.unread})`);
+      assert.ok(N._store.get().badgeTotal <= 1);
+    } else {
+      clear.answer(clearAnswer);
+      assert.equal(await marking, true);
+      assert.equal(N.unread, 1, 'walked down by the two rows it read on screen (3 - 2), its own 2 not adopted');
+      assert.equal(gets().length, asked, 'nothing is counted again while the row\'s read is pending');
+      one.answer(rowAnswer);
+      assert.equal(await read, true);
+      assert.equal(N.unread, 1);
+    }
+    assert.ok(P.items.find((n) => n.id === 1).readAt, 'the project\'s rows are read');
+    assert.ok(P.items.find((n) => n.id === 7).readAt);
+    assert.equal(P._store.get().badgeTotal, 0);
+
+    // Both have settled: the account is read again, and the project's page.
+    await settle();
+    const reads = gets().slice(asked);
+    const account = reads.find((c) => !/[?&]app=/.test(c.url));
+    assert.ok(account, 'the feed asks the server for the account\'s figures');
+    assert.ok(reads.some((c) => c.url === '/api/notifications?limit=100&app=notes'), 'and the project\'s first page is read again');
+    account.answer({
+      notifications: [row(1, { readAt: READ_AT }), row(2, { appId: 44, appSlug: 'maps', appName: 'Maps', readAt: READ_AT }), row(3, { appId: null, kind: 'friend_request' })],
+      unread: 1, messageUnread: 0, hasMore: false, nextBefore: null,
+    });
+    await settle();
+    assert.equal(N.unread, 1, 'the server\'s own figure');
+    assert.equal(N._store.get().badgeTotal, 1);
+    // The feed read the server, so the project's page is asked for once more.
+    for (let turn = 0; turn < 3; turn += 1) {
+      const page = gets().filter((c) => c.url === '/api/notifications?limit=100&app=notes').pop();
+      page.answer({ ...FIRST_PAGE, notifications: [row(1, { readAt: READ_AT }), row(7, { readAt: READ_AT }), FIRST_PAGE.notifications[2]], unread: 0, messageUnread: 0 });
+      await settle();
+    }
+    assert.equal(P.unread, 0);
+    assert.equal(P._store.get().badgeTotal, 0);
+    assert.equal(N.unread, 1, 'and the bell is still the account\'s');
+    assert.deepEqual(listedUnread(P), []);
+  });
+}
+
+test('Mark all read with a read still pending when it was pressed walks the bell down and counts again', async () => {
+  const env = makeEnv();
+  const { N, P } = env;
+  seedFeed(N);
+  N.unread = 4;
+  N._renderBadge();
+  await openProject(env, { ...FIRST_PAGE, unread: 2, messageUnread: 0 });
+
+  // The row's read went first and the server took it first (3), then the
+  // clear (1); the row's answer is the one that is late.
+  const read = N._markOneRead(2);
+  const marking = P.markAllRead();
+  const [one, clear] = posts(env);
+  clear.answer({ unread: 1, messageUnread: 0, cleared: 2, project: { unread: 0, messageUnread: 0 } });
+  assert.equal(await marking, true);
+  assert.equal(N.unread, 1, '3 on screen less the two rows it read');
+  assert.equal(N._refreshAfterRead, true, 'and the account is to be counted again once the row\'s read settles');
+  one.answer({ unread: 3, messageUnread: 0 });
+  assert.equal(await read, true);
+  await settle();
+  const account = env.calls.filter((c) => !c.init || c.init.method !== 'POST').filter((c) => !/[?&]app=/.test(c.url)).pop();
+  assert.ok(account, 'which it is');
+  account.answer({ notifications: [row(3, { appId: null, kind: 'friend_request' })], unread: 1, messageUnread: 0, hasMore: false, nextBefore: null });
+  await settle();
+  assert.equal(N.unread, 1, 'the late answer\'s 3 does not stand');
+  assert.equal(N._store.get().badgeTotal, 1);
+});
+
 // ── the sheet's controller ─────────────────────────────────────────────
 
 // The shipped controller over a stand-in for lib/sheet's standing sheet,
