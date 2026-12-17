@@ -43,7 +43,6 @@ import { reducedMotion } from '../../../lib/reduced-motion';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
 import { SectionHeader } from '@/components/ui/grouped-list';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   ArrowRightIcon,
   ChatBubbleTailIcon,
@@ -73,7 +72,6 @@ import { homePinsStore, setHomePin } from '../../home/home-pins-store';
 import { useSidebarRows } from '../../nav/sidebar-rows';
 import type { StagedObject } from '../../messages/types';
 import { devKanbanStore, devWorkshopStore, govVoteSavedStore, voteSavedStore } from '../card/cards-store';
-import { DevKanban, StageStrip, syncStrip } from '../card/dev-kanban';
 import { DevActionsRow, DevPlusMenu } from '../actions-row';
 import { SettingsPencil } from '../settings-pencil';
 import { useDevActions } from '../actions-store';
@@ -122,7 +120,6 @@ import { ListSwitch } from '../list/list-switch';
 import { WorkshopHeadHero } from './workshop-head';
 import { ListPane, NewChatLine } from '../list/list-pane';
 import { botNewAddress } from '../../ai/door';
-import { setPrefs, usePrefs, type BoardView } from '../list/prefs';
 import { openCard } from '../list/open-cards';
 import { BotSlotsPage, warmBotSlots } from './bot-slots';
 import { readAskStream } from './ask-stream';
@@ -220,9 +217,6 @@ export function canonicalTab(tab: TabKey): TabKey {
   if (tab === 'discussion' || tab === 'posts') return 'status';
   return tab === 'workshop' ? 'all' : tab;
 }
-
-/** All items' two views, in drawn order (../list/prefs.ts). */
-const BOARD_VIEWS: readonly BoardView[] = ['board', 'list'];
 
 /** Somebody is signed in: only then is there a "your work" to narrow to. */
 function signedInViewer(): boolean {
@@ -1805,11 +1799,11 @@ export function DevWorkshop(): ReactNode {
   };
   const closeSide = useCallback(() => setSideItem(null), []);
   const sideKey = sideItem ? `${sideItem.kind}:${sideItem.id}` : null;
-  // 28 Nov 2026: All items read as one list (../list/board-list.tsx), the
-  // viewer's choice beside the board's columns. Its rows are the Homeroom
-  // bot tab's own (30 Nov 2026: buttons, no links), and open their item here.
-  const boardPrefs = usePrefs();
-  const listView = tab === 'all' && group === 'stage' && boardPrefs.view === 'list';
+  // 28 Nov 2026: All items read as one list (../list/board-list.tsx). Its rows
+  // are the Homeroom bot tab's own (30 Nov 2026: buttons, no links), and open
+  // their item here. 2026: the board by stage is retired; All items is always
+  // the list.
+  const listView = tab === 'all' && group === 'stage';
   // A COLUMN BESIDE THE LIST WHEREVER THERE IS ROOM (10 Dec 2026,
   // ./side-room.ts). From 1180px, as always. Below it the List view takes a
   // compact List and the chat or an item's page beside it when the card has
@@ -2096,22 +2090,6 @@ export function DevWorkshop(): ReactNode {
     if (newChatBeside()) return;
     if (v.slug && typeof window !== 'undefined') window.location.hash = botNewAddress({ project: v.slug });
   };
-  // #4486: ON ALL ITEMS THE BOARD KEEPS ITS PLACE beside the panel. With the
-  // panel open its columns are 316px and it scrolls sideways (app.css), so
-  // the column the row was tapped in is brought beside the panel, by the
-  // least scroll that shows it whole, and the strip over it follows.
-  useLayoutEffect(() => {
-    if (tab !== 'all' || !sideKey) return;
-    const board = hostRef.current ? hostRef.current.querySelector<HTMLElement>('#dev-kanban') : null;
-    const row = board ? board.querySelector<HTMLElement>(`[data-ws-open="${sideKey}"]`) : null;
-    const col = row ? row.closest<HTMLElement>('.dev-kanban-col') : null;
-    if (!board || !col) return;
-    const b = board.getBoundingClientRect();
-    const c = col.getBoundingClientRect();
-    if (c.right > b.right) board.scrollLeft += Math.ceil(c.right - b.right);
-    else if (c.left < b.left) board.scrollLeft -= Math.ceil(b.left - c.left);
-    syncStrip(board);
-  }, [tab, sideKey, group]);
   useEffect(() => {
     setSideItem(null);
     setOpenWeek(null);
@@ -2901,25 +2879,14 @@ export function DevWorkshop(): ReactNode {
           its place while one is open. */}
       {tab === 'all' && !(frontPage || weekUp) ? (
         <>
-          {/* ── The two ways to read the same board ──────────────────────
-              The eyebrow here used to say "12 categories" and nothing else:
-              a count of a grouping the viewer had no say in. The grouping is
-              a CHOICE, so it is a control. "By stage" is not a second board
-              — it renders the very same <DevKanban/> the Board view mode
-              does, from the same published view model (../card/cards-store),
-              nested under the summary rather than replacing it. Everything
-              above stays put under either tab, which is the whole point:
-              the tiles, the three summary lines, the votes waiting on you
-              and the general discussion are facts about the app, not about
-              how you happen to be sorting it. */}
+          {/* All items is the list. The old board by stage is retired. */}
           {/* 10 Dec 2026: the pane is the one All workshop threads draws too
               (../list/list-pane.tsx): the title line, the controls, the body. */}
           {/* #4486: ONE ROW, the page's own bar: the way up to the hub,
-              the List and Board switch, then the search and the filters.
-              It wraps on a narrow window and on a phone (app.css
-              `.dev-ws-allbar`). The "By category" / "By stage" switch
-              stood here until request 6708; the old Workshop's way back
-              and the page's name, until 9 Dec 2026. */}
+              then the search and the filters. It wraps on a narrow window
+              and on a phone (app.css `.dev-ws-allbar`). The board/list and
+              grouping switches retired; the old Workshop's way back and the
+              page's name went on 9 Dec 2026. */}
           <ListPane
             hero={headCard && slug ? (
               <WorkshopHeadHero
@@ -2933,30 +2900,6 @@ export function DevWorkshop(): ReactNode {
             ) : null}
             bar={(
               <>
-                {/* This is the place itself: no way back and no name of its
-                    own, the place's name being said right above it (the top
-                    bar, else the place bar). 28 Nov 2026: the two ways to read
-                    it, the list and the board. */}
-                {/* 10 Dec 2026: the way up to the hub ends the title's line, over
-                    these (./workshop-head.tsx). */}
-                {group === 'stage' ? (
-                  <div className="dev-ws-viewbar" data-ws-viewbar="">
-                    <Tabs
-                      kind="radio"
-                      look="segment"
-                      values={BOARD_VIEWS}
-                      value={listView ? 'list' : 'board'}
-                      onValueChange={(next) => setPrefs({ view: next === 'list' ? 'list' : 'board' })}
-                    >
-                      <TabsList aria-label={t('project:boardList.view.name')} data-board-view="">
-                        <TabsTrigger value="board" data-board-view-option="board">{t('project:boardList.view.board')}</TabsTrigger>
-                        <TabsTrigger value="list" data-board-view-option="list">{t('project:boardList.view.list')}</TabsTrigger>
-                      </TabsList>
-                    </Tabs>
-                    {/* (The filters' Yours chip is the one switch for your own
-                        work, on either view.) */}
-                  </div>
-                ) : null}
                 {/* The search and the filters. NOT the ⋯: that is the hub's, in
                     its hero, so the row draws none of its own. */}
                 <DevActionsRow
@@ -2987,7 +2930,7 @@ export function DevWorkshop(): ReactNode {
                 {group === 'stage' && listView && slug && signedInViewer() ? (
                   <SettingsPencil slug={slug} name={projectName} cog />
                 ) : null}
-                {/* 1 Dec 2026: the head is the list's one box: Board/List and the switch, then New chat at the end
+                {/* 1 Dec 2026: the head is the list's one box: the switch, then New chat at the end
                     of the same line (app.css `.dev-ws-newchat`), the search,
                     Filters and Yours on the line under it, over the cards. */}
                 {group === 'stage' && listView && slug && signedInViewer() ? (
@@ -2995,7 +2938,6 @@ export function DevWorkshop(): ReactNode {
                 ) : null}
               </>
             )}
-            afterBar={group === 'stage' && !listView ? <StageStrip /> : null}
           >
           {/* The pane's face is painted by its two PARTS, not by the pane —
               see app.css. A fill on the pane with a second one on the sticky
@@ -3005,27 +2947,22 @@ export function DevWorkshop(): ReactNode {
           {group === 'stage' ? (
             <>
               {v.emptyNote ? (
-                /* #6111: an empty board's columns each say "Nothing here
-                   yet"; the note above them says what to do about it. */
+                /* #6111: an empty list's groups say "Nothing here yet"; the
+                   note above them says what to do about it. */
                 <EmptyNote filtered={false} loadFailed={v.emptyNote.loadFailed} start={emptyStart} />
               ) : null}
               <div className="dev-ws-board" data-ws-stage="">
-                {/* 28 Nov 2026: the same items, as the board's columns or as
-                    one list (../list/board-list.tsx): the viewer's choice. */}
-                {listView
-                  ? (
-                    <BoardList
-                      slug={slug || ''}
-                      openKey={sideKey}
-                      openRef={openRefBeside}
-                      openThread={openThreadBeside}
-                      weeks={weeks}
-                      onWeek={(w) => openWeekPage(sinceWeekStateKey(w))}
-                      onEarlier={() => openFrontPage(EARLIER_WEEKS)}
-                      shown={listOnScreen}
-                    />
-                  )
-                  : <DevKanban openKey={sideKey} onOpen={openItem} />}
+                {/* 28 Nov 2026: the same items as one list (../list/board-list.tsx). */}
+                <BoardList
+                  slug={slug || ''}
+                  openKey={sideKey}
+                  openRef={openRefBeside}
+                  openThread={openThreadBeside}
+                  weeks={weeks}
+                  onWeek={(w) => openWeekPage(sinceWeekStateKey(w))}
+                  onEarlier={() => openFrontPage(EARLIER_WEEKS)}
+                  shown={listOnScreen}
+                />
               </div>
             </>
           ) : !themes.length ? (

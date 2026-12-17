@@ -1030,67 +1030,46 @@ test('the Topics dialog: handles from names, and each row says its channel and i
 // whose one-row head and pipeline stay on screen down a long column.
 
 const workshopTsx = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-const kanbanTsx = read('frontend/src/features/dev-board/card/dev-kanban.tsx');
 const appCss = read('public/css/app.css');
 
-test('#4486: a row on All items opens its page beside the board, over it where there is no room, and a tab change closes it', () => {
+test('#4486: a row on All items opens its page beside the list, over it where there is no room, and a tab change closes it', () => {
+  const workshopTsx = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  const appCss = read('public/css/app.css');
   // The same panel, from the same handler: a plain click, anything else the
-  // row's own link. 11 Dec 2026: at every width, since an item has no page
-  // of its own; where there is no room beside the list it stands over it.
+  // row's own link. 11 Dec 2026: at every width, since an item has no page of
+  // its own; where there is no room beside the list it stands over it.
   assert.match(workshopTsx, /if \(event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey \|\| event\.button !== 0\) return;\s*event\.preventDefault\(\);\s*setSideItem/);
   assert.doesNotMatch(workshopTsx, /if \(!sideWide\) return;\s*event\.preventDefault\(\);/);
-  assert.match(workshopTsx, /<DevKanban openKey=\{sideKey\} onOpen=\{openItem\} \/>/, 'the board’s rows');
+  assert.match(workshopTsx, /<BoardList\s+slug=\{slug/);
   assert.match(workshopTsx, /<WorkList rows=\{rows\} slug=\{slug\} openKey=\{openKey\} onOpen=\{onOpen\} variant="board" category=\{false\} \/>/,
     'and By category’s');
-  // 16 Oct 2026: and from the bot's slots page (?ws=bot), one `sideOpen`.
+  assert.doesNotMatch(workshopTsx, /<DevKanban\b|StageStrip|syncStrip|data-board-view-option/,
+    'the board by stage is gone');
   assert.match(workshopTsx, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/);
   assert.match(workshopTsx, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/);
   assert.match(workshopTsx, /data-ws-side-open=\{sideOpen \? '' : undefined\}/);
-  // It closes whenever the tab changes. A window that narrows keeps it, over the list.
   assert.match(workshopTsx, /useEffect\(\(\) => \{\s*setSideItem\(null\);\s*setOpenWeek\(null\);\s*\}, \[tab\]\);/);
   assert.doesNotMatch(workshopTsx, /if \(!sideWide\) setSideItem\(null\);/);
   assert.match(workshopTsx, /const itemOver = sideOpen && !sideWide && pageShown;\s*useEffect\(\(\) => \{\s*if \(!itemOver\) return undefined;\s*return showWsChatOver\(\(\) => setSideItem\(null\)\);\s*\}, \[itemOver\]\);/);
   assert.match(workshopTsx, /const panelShown = sideOpen && pageShown;\s*useEffect\(\(\) => \{\s*if \(panelShown\) dropBootItemOver\(\);\s*\}, \[panelShown\]\);/,
     'once the panel is open, over the list or beside it, the boot step\'s cover of the page comes off (public/js/app.js _bootItemOver)');
-  // #6208: the list keeps its reading width at the 24px inset and the panel
-  // takes the room it leaves (the width body defines, which the portalled
-  // panel reads too). The old centring margin is gone.
   assert.match(appCss, /#dev-workshop:has\(> \.dev-ws\[data-ws-side-open\]\) \{\s*margin-inline-start: 24px; margin-inline-end: 0;\s*max-width: var\(--dev-ws-side-list-w\);\s*\}/);
   assert.ok(!/1352px/.test(appCss), 'the centring formula is gone');
-  // The board keeps its place beside it: 316px columns, scrolling sideways,
-  // the tapped column brought beside the panel and the strip following.
-  assert.match(appCss, /#dev-workshop\.dev-ws-has-board:has\(> \.dev-ws\[data-ws-side-open\]\) \{ margin-inline-start: 24px; max-width: var\(--dev-ws-side-list-w\); \}/);
-  assert.match(appCss, /\.dev-ws\[data-ws-side-open\] :is\(#dev-kanban, \.dev-kanban-stages\) \{ grid-template-columns: repeat\(4, 316px\); \}/);
-  assert.match(workshopTsx, /if \(c\.right > b\.right\) board\.scrollLeft \+= Math\.ceil\(c\.right - b\.right\);\s*else if \(c\.left < b\.left\) board\.scrollLeft -= Math\.ceil\(b\.left - c\.left\);\s*syncStrip\(board\);/);
 });
 
 test('#4486: the one-row head and the pipeline pin together under the project’s tabs', () => {
-  // Both live in the pane head, which is what pins (position: sticky, under
-  // the tabs at the measured offset), so the column names stay on screen.
-  // 10 Dec 2026: the pane is list-pane.tsx's (All workshop threads draws it
-  // too): the head is the bar, then what follows it; the Workshop hands both.
+  const workshopTsx = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  const appCss = read('public/css/app.css');
   const pane = fs.readFileSync(path.join(ROOT, 'frontend/src/features/dev-board/list/list-pane.tsx'), 'utf8');
   assert.match(pane, /<div className="dev-ws-pane-head">\s*<div className="dev-ws-allbar" data-ws-allbar="">\{bar\}<\/div>\s*\{afterBar\}\s*<\/div>/);
-  const head = workshopTsx.slice(workshopTsx.indexOf('bar={('), workshopTsx.indexOf(': null}', workshopTsx.indexOf('afterBar=')) + 7);
-  assert.match(head, /^bar=\{\([\s\S]*?data-ws-viewbar=""[\s\S]*?<DevActionsRow/);
+  const head = workshopTsx.slice(workshopTsx.indexOf('bar={('), workshopTsx.indexOf(': null}', workshopTsx.indexOf('bar={(')) + 7);
+  assert.match(head, /^bar=\{\([\s\S]*?<DevActionsRow/);
   assert.doesNotMatch(head, /<PageBack/, 'no way back: the Workshop is a place (9 Dec 2026)');
   assert.doesNotMatch(head, /GroupStrip/, 'no grouping switch between them (request 6708)');
-  // 28 Nov 2026: the strip names the board's columns, so it goes with them
-  // when the page is read as the list (../list/board-list.tsx).
-  assert.match(head, /afterBar=\{group === 'stage' && !listView \? <StageStrip \/> : null\}/);
+  assert.doesNotMatch(workshopTsx, /data-ws-viewbar|data-board-view-option|StageStrip/,
+    'no board/list switch and no stage strip: All items is the list');
   assert.match(appCss, /\.dev-ws-pane-head \{\s*position: sticky; top: 0; z-index: 20;/);
   assert.match(appCss, /#dev-workshop \.dev-ws-pane-head \{\s*top: calc\(var\(--ws-pin-top, 0px\) \+ var\(--dev-ws-head-top, 0px\)\);/);
-  // Pinned, on By stage, the row and the steps take the sheet's colour.
-  assert.match(appCss, /#dev-workshop\.dev-ws-has-board \.dev-ws\[data-ws-head-pinned\] \.dev-ws-pane-head \{\s*background-color: var\(--dc-sheet-solid\);/);
-  // The strip cannot share a sideways scroller with the board (that box
-  // would be what it pinned to), so it follows the board's scroll instead.
-  assert.match(kanbanTsx, /export function syncStrip\(board: HTMLElement \| null\): void \{/);
-  assert.match(appCss, /\.dev-kanban-stages \{[^}]*overflow: hidden;/);
-  // On a phone (#5029) the search keeps its own line and the switch and the
-  // filters share the one under it. #5820: the chips no longer fill that
-  // space beside the switch — they size to their icons and `margin-left:
-  // auto` pushes them to the right edge, so the grouping stays left and the
-  // filters read as the other group.
   assert.match(appCss, /@media \(max-width: 639\.98px\) \{[\s\S]*?\.dev-ws-allbar #dev-kanban-search \{ flex-basis: 100%; max-width: none; min-width: 0; \}[\s\S]*?\.dev-ws-allbar #dev-filter-chips \{ flex: 0 1 auto; margin-inline-start: auto; min-width: 0; /);
 });
 

@@ -4830,12 +4830,8 @@ const App = {
         const thread = Number.isSafeInteger(opts.workshopThread) && opts.workshopThread > 0
           ? opts.workshopThread : null;
         suffix = thread ? `/workshop/thread/${thread}` : '/workshop';
-      } else if (opts.boardView === 'kanban') {
-        suffix = '/board';
       } else {
-        const kanban = typeof AppView !== 'undefined' && AppView._getViewMode
-          && AppView._getViewMode() === 'kanban';
-        suffix = `/${kanban ? 'board' : 'workshop'}`;
+        suffix = '/workshop';
       }
     }
     return `/app/${safeSlug}${suffix}${App._routeSearch(
@@ -6062,13 +6058,12 @@ const App = {
           tab = 'dev'; parts[2] = 'dev'; parts[3] = null; boardView = 'workshop';
           if (workshopThread) window.UsernodeReact?.workshopThread?.arrive?.(slug, workshopThread);
         }
-        // `board` is the retired Board view's address. Those columns are the
-        // Workshop's "By stage" pane now, so an old link lands on the Workshop
-        // with that pane up rather than on a mode that no longer exists — the
-        // same treatment `activity` gets above, one pane deeper.
+        // `board` is the retired Board view's address. All items is the list
+        // now, so an old link lands on All items in the Workshop rather than on
+        // a mode that no longer exists — the same treatment `activity` gets
+        // above, one pane deeper.
         else if (tab === 'board') {
           tab = 'dev'; parts[2] = 'dev'; parts[3] = null; boardView = 'workshop';
-          // Those columns are the `all` TAB, which is the board by stage.
           if (typeof AppView !== 'undefined' && AppView._overrideWorkshopTab) {
             AppView._overrideWorkshopTab('all');
           }
@@ -8743,8 +8738,7 @@ const App = {
       let boardView = opts.boardView;
       if (App.currentTab === 'dev') {
         if (!boardView && App.currentSubTab === 'forum') {
-          boardView = typeof AppView !== 'undefined' && AppView._getViewMode
-            && AppView._getViewMode() === 'kanban' ? 'kanban' : 'workshop';
+          boardView = 'workshop';
         }
       }
       const innerPath = (App.chromeless && typeof AppView !== 'undefined'

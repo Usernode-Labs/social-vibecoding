@@ -49,6 +49,7 @@ function loadAppView() {
   vm.runInContext(`${APP_VIEW_SRC}\n;globalThis.__AppView = AppView;`, sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'demo-app', can_collaborate: true };
+  AppView.__sandbox = sandbox;
   return AppView;
 }
 
