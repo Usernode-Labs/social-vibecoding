@@ -4683,14 +4683,15 @@
       "expectText": "Going live"
     },
     {
-      "name": "Experimental offers the interface mode switch, and New Workshop's, off by default (30 Nov 2026)",
+      "name": "Experimental offers the interface mode switch, and New Workshop's, off by default (30 Nov 2026), and short Homeroom bot answers to every account, on by default (#7799)",
       "path": "/?demo=1#settings/experimental",
-      "expectSelector": "#settings-experimental-section:not(:has([data-new-workshop])) [data-interface-mode] input[type=\"checkbox\"]",
-      "expectText": "Advanced mode",
+      "expectSelector": "#settings-experimental-section:not(:has([data-new-workshop])):has([data-bot-style=\"simple\"] input[type=\"checkbox\"]:checked) [data-interface-mode] input[type=\"checkbox\"]",
+      "expectText": "Short, simple answers from Homeroom bot",
       "id": "settings-interface-mode",
       "visual": true,
       "impact": [
         "frontend/src/features/settings/interface-mode*",
+        "frontend/src/features/settings/bot-style-control.tsx",
         "frontend/src/features/settings/sections/experimental.tsx",
         "frontend/locales/en/settings.json",
         "frontend/src/lib/new-workshop.ts"
