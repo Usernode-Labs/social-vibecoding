@@ -9440,10 +9440,13 @@
   // platform the app menu carries the same Privacy and Report links.
   //
   // THE ROWS (#7880). "Open in Homeroom" (the app inside the platform),
-  // then four links that each open in a NEW TAB, so the app stays open
+  // then five links that each open in a NEW TAB, so the app stays open
   // behind them: "Continue this page in Homeroom" (the page the person is
   // on, running inside the platform, where AI, storage and permission
-  // prompts work), "Requests and votes" (the project's Workshop),
+  // prompts work), "Suggest a change" (#7887: the same page inside the
+  // platform with the app's menu up, where suggesting is the next tap; the
+  // link opens things and carries the page's path, nothing is written or
+  // captured here), "Requests and votes" (the project's Workshop),
   // "Discussion" and "Project page" (where Join is); last, "Show the
   // Homeroom header" (a slim bar with the wordmark and the app's name).
   // Everything Homeroom offers around an app already has an address on the
@@ -9558,6 +9561,7 @@
     // name it (src/services/marketing-links.js PRIVACY_NOTICE_PATH).
     var PRIVACY_PATH = "/legal/privacy-notice";
     var CONTINUE = "Continue this page in Homeroom";
+    var SUGGEST = "Suggest a change";
     var WORKSHOP = "Requests and votes";
     var DISCUSSION = "Discussion";
     var PROJECT = "Project page";
@@ -9664,7 +9668,10 @@
     // its Workshop, its Discussion and its page. The row that carries the
     // page the person is on is a function, read each time the panel opens,
     // because an app moves between its pages without a load: the same page
-    // inside the platform (`/full?path=`).
+    // inside the platform (`/full?path=`). So is the suggest row: the
+    // shell's one-shot link (`?do=suggest`, App._holdDoLink, #7881), which
+    // opens the app under the platform's header on that page and then the
+    // app's menu.
     function linksFor(config, platform, slug) {
       var site = httpsUrl(config.site_url);
       var origin = platform.protocol + "//" + platform.host;
@@ -9678,6 +9685,10 @@
         continueHref: function () {
           var p = innerPath();
           return app + "/full" + (p ? "?path=" + encodeURIComponent(p) : "");
+        },
+        suggestHref: function () {
+          var p = innerPath();
+          return origin + "/?do=suggest" + (p ? "&path=" + encodeURIComponent(p) : "") + "#app/" + slug;
         },
         workshopHref: app + "/workshop",
         discussionHref: app + "/dev/discussion",
@@ -9889,6 +9900,7 @@
         return a;
       }
       var cont = tabRow(CONTINUE, t.continueHref());
+      var suggest = tabRow(SUGGEST, t.suggestHref());
       var workshop = tabRow(WORKSHOP, t.workshopHref);
       var discussion = tabRow(DISCUSSION, t.discussionHref);
       var project = tabRow(PROJECT, t.projectHref);
@@ -9921,6 +9933,7 @@
       panel.appendChild(about);
       panel.appendChild(open);
       panel.appendChild(cont);
+      panel.appendChild(suggest);
       panel.appendChild(workshop);
       panel.appendChild(discussion);
       panel.appendChild(project);
@@ -10038,6 +10051,7 @@
         if (open) name.textContent = appName(t.slug);
         // The page the person is on now, not the one the app loaded on.
         if (open) cont.href = t.continueHref();
+        if (open) suggest.href = t.suggestHref();
         if (open) placePanel();
         // One thing open at a time: the menu replaces the notice (#7883).
         if (open) need.hidden = true;
@@ -10196,7 +10210,7 @@
       }
       needLater.addEventListener("click", declineNeed);
       // A row that opened a tab leaves the panel closed behind it.
-      [cont, workshop, discussion, project].forEach(function (row) {
+      [cont, suggest, workshop, discussion, project].forEach(function (row) {
         row.addEventListener("click", function () { setPanel(false); });
       });
       // Escape, or a tap anywhere outside the button and panel, closes the
@@ -10217,7 +10231,7 @@
       return {
         host: host, root: root, dock: dock, grip: grip, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close,
         name: name, title: title, open: open, what: what, privacy: privacy, report: report,
-        cont: cont, workshop: workshop, discussion: discussion, project: project,
+        cont: cont, suggest: suggest, workshop: workshop, discussion: discussion, project: project,
         need: need, showNeed: showNeed,
         moveTo: moveTo, moved: function () { return !!spot; },
       };
