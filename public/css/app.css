@@ -12387,6 +12387,11 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   letter-spacing: -0.015em;
 }
 .cm-card[data-cm-size="shared"] .cm-card-members { font-size: 12.5px; line-height: 17px; }
+/* Its use and its members on one line, a dot between ("175 opens · 45
+   members"; shared-apps.tsx SharedCard), and on a phone its use on a line
+   of its own under what it is. */
+.gh-shared-facts > span + span::before { content: "\00B7"; content: "\00B7" / ""; margin: 0 5px; }
+.gh-shared-uses { margin-top: 3px; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--cm-muted); }
 .cm-card[data-cm-size="shared"] .cm-card-crew { font-size: 13px; line-height: 20px; white-space: nowrap; }
 .gh-shared-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: auto; }
 .gh-shared-foot:empty { display: none; }

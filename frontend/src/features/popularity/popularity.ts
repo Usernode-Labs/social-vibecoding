@@ -25,8 +25,13 @@
  * refused (a private window), and then nothing is kept and nothing breaks.
  */
 
-/** A plays figure under this says nothing: a new app does not look unused. */
-export const MIN_PLAYS = 20;
+/**
+ * The fewest plays a screen shows: any. Every card says how it is used the
+ * same way (17 Dec 2026): from 20 up, a card under it read "9 active this
+ * week" beside its neighbour's "175 opens", and the page it opened left the
+ * figure out. An app with none yet says nothing about plays.
+ */
+export const MIN_PLAYS = 1;
 /** A card shows how many hearts from here up; the panel shows any. */
 export const MIN_CARD_HEARTS = 10;
 /** How long an app stays open in the viewer before a visitor's play is counted. */
