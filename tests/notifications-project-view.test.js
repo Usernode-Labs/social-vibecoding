@@ -1020,8 +1020,8 @@ for (const order of ['the row\'s answer first', 'the clear\'s answer first']) {
       assert.equal(gets().length, asked, 'nothing is counted again while the clear is pending');
       clear.answer(clearAnswer);
       assert.equal(await marking, true);
-      assert.ok(N.unread <= 1, `the delayed answer did not put the bell back up (${N.unread})`);
-      assert.ok(N._store.get().badgeTotal <= 1);
+      assert.equal(N.unread, 1, 'the lower of the two server figures: not put back up to 2, not walked down to 0');
+      assert.equal(N._store.get().badgeTotal, 1);
     } else {
       clear.answer(clearAnswer);
       assert.equal(await marking, true);

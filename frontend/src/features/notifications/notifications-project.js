@@ -466,8 +466,13 @@ const ProjectNotifications = {
   // answer read on screen, and the server is asked for both figures again
   // once every read has settled: the feed's own queued read
   // (`_refreshAfterRead`) for the account's, the first page for the
-  // project's. A read in the feed's sense (#7294) from press to answer, so a
-  // page in flight across it is set aside.
+  // project's. One case needs no walking: when every other read has
+  // ALREADY answered and no row arrived, the bell is showing a figure the
+  // server gave inside this window, and so is this answer. With nothing
+  // arriving a count only goes down, so the lower of the two is the later
+  // one; walking the other's figure down again would hide an unread row
+  // until the next read. A read in the feed's sense (#7294) from press to
+  // answer, so a page in flight across it is set aside.
   async markAllRead() {
     const P = ProjectNotifications;
     const slug = P.slug;
@@ -494,6 +499,9 @@ const ProjectNotifications = {
       // No other local read from press to answer, begun or still pending.
       const alone = !feed || (feed._localReadSeq === readSeq && !readPending);
       const newest = alone && P._incoming === incoming;
+      // Every other read from the window has answered (this one is the only
+      // one still counted) and no row arrived: two server figures to compare.
+      const answered = !alone && !!feed && feed._readsInFlight <= 1 && P._incoming === incoming;
       const showing = P._scope === scope;
       const read = new Set();
       const flip = (rows) => {
@@ -524,7 +532,9 @@ const ProjectNotifications = {
           feed.unread = Number(data.unread) || 0;
           feed.messageUnread = Number(data.messageUnread) || 0;
         } else {
-          feed.unread = Math.max(0, (Number(feed.unread) || 0) - down);
+          feed.unread = answered
+            ? Math.min(Number(feed.unread) || 0, Number(data.unread) || 0)
+            : Math.max(0, (Number(feed.unread) || 0) - down);
           // The account's figure, from the server, once the reads settle.
           if (!alone) feed._refreshAfterRead = true;
         }
