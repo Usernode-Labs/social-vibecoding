@@ -1045,9 +1045,15 @@ function authRoutes(config) {
     // services/adult-attestation.js). The shell asks before a wallet,
     // staking, node or passport feature opens while this is false.
     let adultAttested = false;
+    // When the account was made, as an ISO time (#7872): the Meta ad join
+    // event (frontend/src/lib/meta-ad-pixel.ts) fires only for an account
+    // made after this browser arrived from one of Homeroom's own Meta ads,
+    // whichever way the sign-up finished. Null when unreadable.
+    let createdAt = null;
     try {
       const { rows } = await pool.query(
         `SELECT u.usernode_pubkey,
+                u.created_at,
                 u.display_name, u.bio, u.profile_banner,
                 u.needs_username_choice,
                 u.needs_communities_choice,
@@ -1085,6 +1091,7 @@ function authRoutes(config) {
       homeWalkOwed = rows[0]?.home_walk_owed === true;
       homeroomReached = rows[0]?.homeroom_reached === true;
       adultAttested = rows[0]?.adult_attested === true;
+      createdAt = rows[0]?.created_at ? new Date(rows[0].created_at).toISOString() : null;
       // A member let in (not a private member, who waits for that).
       identityNeeded = rows[0]?.identity_needed === true && !!req.user.hasPlatformAccess;
       if (needsCommunitiesChoice) storyFirstSession = await firstSession.asksWhatToMake(pool, req.user.id);
@@ -1199,6 +1206,8 @@ function authRoutes(config) {
         identityNeeded,
         // Said yes to "Are you 18 or older?" (see above).
         adultAttested,
+        // When the account was made (see above).
+        createdAt,
         // The welcome tour was finished or skipped on this account, on any
         // device (POST /api/me/tour-done; cleared by Reset first run). The
         // tour counts it done when this OR the browser's own flag says so

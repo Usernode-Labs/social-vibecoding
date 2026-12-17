@@ -4642,6 +4642,20 @@ cannot override them.
   embed, and calls from the app's server rather than the browser so
   visitors' IP addresses are not sent too. A server-side call still sends
   what people type to the provider, so choose providers knowingly.
+
+  **One exception, for the platform shell alone: Homeroom's own Meta ads
+  (#7872).** The shell sends Meta two standard events, and only for a
+  visitor whose landing address on app.onhomeroom.com carries a
+  `utm_source` starting with `meta`: a `PageView` for that landing page,
+  and `CompleteRegistration` once if that browser then makes an account.
+  Each is an image request built by `frontend/src/lib/meta-ad-pixel.ts`,
+  which says exactly what goes. No script from Meta runs, the shell sets
+  no cookie for it, no name, email or other personal detail is sent,
+  nothing is sent for any other visitor or page, and nothing at all from
+  a browser that sends Global Privacy Control or Do Not Track. The
+  Privacy Notice says so. It is not a precedent: no app built on Homeroom
+  may add a pixel, and widening this one is a change to this rule, put to
+  the vote as one.
 - **Profiling people by sensitive traits.** Don't build an app whose
   purpose is to collect or infer health, religious beliefs, sexual
   orientation, racial or ethnic origin, political opinions, trade-union
