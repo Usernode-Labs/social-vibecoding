@@ -469,3 +469,34 @@ test('the prefetch stays off ?shot= and ?demo= routes', () => {
   assert.match(btn.slice(0, 1800), /if \(isAdmin\) \{[\s\S]{0,300}?prefetchSections\?\.\(\)/,
     'only a viewer who IS an admin warms the chunk');
 });
+
+test('the Domains section carries per-domain Companion and Footer switches (#7876)', () => {
+  const src = fs.readFileSync(path.join(root, 'frontend/src/features/admin/admin-domains.tsx'), 'utf8');
+  // Column heading between Certificate expires and Actions, shown to every admin.
+  const cert = src.indexOf('<th className={AdminUI.th}>Certificate expires</th>');
+  const onSite = src.indexOf('<th className={AdminUI.th}>On the site</th>');
+  const actions = src.indexOf("<th className={AdminUI.th}>Actions</th>");
+  assert.ok(cert > 0 && onSite > cert && actions > onSite,
+    'On the site sits between Certificate expires and Actions');
+  // The description names what the switches do.
+  assert.match(src, /Companion and Footer choose whether the Homeroom button and the Homeroom footer show on that domain\./);
+  // Both switches and their save call exist.
+  assert.match(src, /showCompanion: boolean;/);
+  assert.match(src, /showFooter: boolean;/);
+  assert.match(src, /data-domain-switch="companion"/);
+  assert.match(src, /data-domain-switch="footer"/);
+  assert.match(src, /accent-violet-600/);
+  assert.match(src, /send\('POST', 'site', done, body\)/);
+  assert.match(src, /headers: \{ 'Content-Type': 'application\/json' \}/);
+  assert.match(src, /The \$\{field\} is \$\{on \? 'on' : 'off'\} on \$\{row\.hostname\}\./);
+  assert.match(src, /colSpan=\{canWrite \? 7 : 6\}/);
+  // The controls live in the canWrite branch; view-only admins see words.
+  const writeBranch = src.slice(src.indexOf('{canWrite ? ('), src.indexOf(') : (', src.indexOf('{canWrite ? (')));
+  assert.match(writeBranch, /data-domain-switch="companion"/);
+  assert.match(writeBranch, /data-domain-switch="footer"/);
+  const readBranch = src.slice(src.indexOf(') : (', src.indexOf('{canWrite ? (')));
+  assert.match(readBranch, /Companion: \{row\.showCompanion \? 'On' : 'Off'\}/);
+  assert.match(readBranch, /Footer: \{row\.showFooter \? 'On' : 'Off'\}/);
+  assert.ok(!/data-domain-switch/.test(readBranch.slice(0, readBranch.indexOf('</td>'))),
+    'no switch controls for a view-only admin');
+});
