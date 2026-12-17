@@ -69,6 +69,7 @@ const log = require('./logger');
 const secrets = require('./secrets');
 const usernames = require('./usernames');
 const emailSignup = require('./email-signup');
+const { validatePath } = require('./testing-notes');
 
 const PROVIDERS = Object.freeze(['apple', 'google']);
 const LABELS = Object.freeze({ apple: 'Apple', google: 'Google' });
@@ -112,11 +113,17 @@ const STARTED_FROM = Object.freeze(['invite', 'story', 'signin']);
 // page a shared link opened while they were signed out (#5264): a fragment on
 // Home (`/#apps`, `/#app/<slug>/board`) or an app's own path
 // (`/app/<slug>/board`). Every accepted value is a path on this origin: it
-// starts with one `/` followed by nothing, `invite/`, `app/` or `#`, so it
-// can never be read as `//host` or a scheme, and a fragment, whatever it
-// says, cannot change where the browser goes.
+// starts with one `/` followed by nothing, `invite/`, `app/`, `?` or `#`, so
+// it can never be read as `//host` or a scheme, and a query or a fragment,
+// whatever it says, cannot change where the browser goes.
+//
+// #7882: such a link's query crosses the trip too, in the three parts
+// returnQuery writes and no others, so a sign-in with Apple or Google lands
+// where a sign-in by code does. DEEP_LINK_RE only bounds the query it reads;
+// safeReturnTo takes it when returnQuery would have written the same.
 const INVITE_PATH_RE = /^\/invite\/[A-Za-z0-9_-]{22}$/;
-const DEEP_LINK_RE = /^\/(?:app\/[a-z0-9][a-z0-9-]{0,254}(?:\/[A-Za-z0-9_-]{1,64}){0,6})?(?:#[A-Za-z0-9_\-/.~%=&?]{1,300})?$/;
+const DEEP_LINK_RE = /^(\/(?:app\/[a-z0-9][a-z0-9-]{0,254}(?:\/[A-Za-z0-9_-]{1,64}){0,6})?)(\?[A-Za-z0-9_.!~*()%=&-]{1,1024})?(?:#[A-Za-z0-9_\-/.~%=&?]{1,300})?$/;
+const FULL_ROUTE_RE = /^\/app\/[^/]+\/full$/;
 
 class SignInProviderError extends Error {
   constructor(code, message, status = 422) {
@@ -144,9 +151,36 @@ function sameHash(a, b) {
   return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 
+/**
+ * The query a link keeps across the trip, written one way: `report=app` (an
+ * app's Report link, public/js/app-view.js _openReportFromLink), `do=suggest`,
+ * and `path`, the page inside the app, beside `do=suggest` or on the
+ * full-screen route (`/app/<slug>/full`), where it passes the rule the
+ * router holds it to (App._validateInnerPath, a mirror of
+ * testing-notes.validatePath). Everything else is left out. The sheet
+ * writes the same (frontend/src/features/auth/deep-link-sign-in.tsx
+ * returnQuery), so a query that does not read back as itself is not one
+ * the sheet sent.
+ */
+function returnQuery(query, path) {
+  const params = new URLSearchParams(query);
+  const kept = [];
+  if (params.get('report') === 'app') kept.push('report=app');
+  const suggest = params.get('do') === 'suggest';
+  if (suggest) kept.push('do=suggest');
+  if (suggest || FULL_ROUTE_RE.test(path)) {
+    const inner = validatePath(params.get('path'));
+    if (inner) kept.push(`path=${encodeURIComponent(inner)}`);
+  }
+  return kept.length ? `?${kept.join('&')}` : '';
+}
+
 function safeReturnTo(value) {
   if (typeof value !== 'string') return '/';
-  return INVITE_PATH_RE.test(value) || DEEP_LINK_RE.test(value) ? value : '/';
+  if (INVITE_PATH_RE.test(value)) return value;
+  const link = DEEP_LINK_RE.exec(value);
+  if (!link || (link[2] && link[2] !== returnQuery(link[2], link[1]))) return '/';
+  return value;
 }
 
 function callbackPath(provider) {

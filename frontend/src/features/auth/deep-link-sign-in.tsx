@@ -63,16 +63,63 @@ export function deepLinkPlace(target: string): DeepLinkPlace {
   return screen ? { kind: 'screen', screen } : { kind: 'page' };
 }
 
+const FULL_ROUTE_RE = /^\/app\/[^/]+\/full$/;
+// The server reads no more of a query than this (its DEEP_LINK_RE).
+const RETURN_QUERY_MAX = 1024;
+
+/** A page inside an app the router would open (App._validateInnerPath), or ''. */
+function innerPath(value: string | null): string {
+  const path = (value || '').trim();
+  const ok = path && path.length <= 512 && path.startsWith('/') && !path.startsWith('//')
+    && !/[\s\\`'"<>]/.test(path)
+    // eslint-disable-next-line no-control-regex
+    && !/[\x00-\x1f\x7f]/.test(path);
+  return ok ? path : '';
+}
+
+/**
+ * The part of a link's query that crosses Apple's or Google's trip (#7882),
+ * as the server writes it too (services/sign-in-providers.js returnQuery):
+ * `report=app` (an app's Report link), `do=suggest`, and `path`, the page
+ * inside the app, beside `do=suggest` or on the full-screen route. The rest
+ * of the query stays behind, and so does a query too long to carry.
+ */
+function returnQuery(search: string, fullRoute: boolean): string {
+  const params = new URLSearchParams(search);
+  const kept: string[] = [];
+  if (params.get('report') === 'app') kept.push('report=app');
+  const suggest = params.get('do') === 'suggest';
+  if (suggest) kept.push('do=suggest');
+  if (suggest || fullRoute) {
+    const inner = innerPath(params.get('path'));
+    if (inner) kept.push(`path=${encodeURIComponent(inner)}`);
+  }
+  const query = kept.join('&');
+  return query && query.length <= RETURN_QUERY_MAX ? `?${query}` : '';
+}
+
+/** The query of the address the page is on, which a fragment link's is. */
+function pageSearch(): string {
+  return typeof location === 'undefined' ? '' : location.search || '';
+}
+
 /**
  * Where Apple's or Google's trip comes back to: the same page, so a sign-in
  * there lands on it too. A fragment comes back on `/`, an app path as
- * itself; the server takes only those shapes and answers anything else with
- * Home (services/sign-in-providers.js safeReturnTo).
+ * itself, each with what returnQuery keeps of its query: the page's for a
+ * fragment (`search`), as a sign-in by code keeps it (App._rootUrl), and
+ * the one it was remembered with for an app path. The server takes only
+ * those shapes and answers anything else with Home
+ * (services/sign-in-providers.js safeReturnTo).
  */
-export function deepLinkReturnTo(target: string): string {
+export function deepLinkReturnTo(target: string, search: string = pageSearch()): string {
   const raw = String(target || '');
-  if (raw.startsWith('#') && raw.length > 1) return '/' + raw;
-  if (raw.startsWith('/app/')) return raw.split('?')[0];
+  if (raw.startsWith('#') && raw.length > 1) return '/' + returnQuery(search, false) + raw;
+  if (raw.startsWith('/app/')) {
+    const at = raw.indexOf('?');
+    const path = at === -1 ? raw : raw.slice(0, at);
+    return path + returnQuery(at === -1 ? '' : raw.slice(at), FULL_ROUTE_RE.test(path));
+  }
   return '/';
 }
 
