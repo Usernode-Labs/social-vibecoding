@@ -415,7 +415,9 @@ test('every way in opens the one sheet', () => {
   // close let the queued traversal close the sheet (#5801).
   assert.match(read('frontend/src/features/dialogs/members.tsx'), /data-members-who-decides=""[\s\S]{0,600}dialog\.closeThen\(\(\) => window\.UsernodeReact\?\.dialogs\?\.whoDecides\?\.open\(\{ slug \}\)/);
   assert.match(read('frontend/src/features/dialogs/app-settings.tsx'), /id="app-access-open"[\s\S]{0,600}dialog\.closeThen\(\(\) => window\.UsernodeReact\?\.dialogs\?\.whoDecides\?\.open\(\{ slug: target \}\)/);
-  assert.match(read('frontend/src/features/dev-board/workshop/workshop.tsx'), /onWhoDecides=\{community\?\.can_manage/);
+  // The hub's Settings draw the same choices in place (16 Dec 2026), and open the sheet for rules of the project's own.
+  assert.match(read('frontend/src/features/dev-board/workshop/hub-settings.tsx'), /data\.can_manage \? <AccessCard slug=\{slug\} data=\{data\} \/>/);
+  assert.match(read('frontend/src/features/dev-board/workshop/hub-settings.tsx'), /whoDecides\?\.open\(\{ slug, screen: 'own' \}\)/);
   // The platform's own project keeps its approvals in Members; every other
   // project's Members points at the sheet.
   const controller = read('frontend/src/features/dialogs/members-controller.js');

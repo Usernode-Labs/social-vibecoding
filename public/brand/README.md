@@ -210,7 +210,7 @@ draws B3's six `benefit-*` drawings or its `friends.webp`; they were removed.)
 |---|---|---|---|
 | `groups/stars.webp` | the brand green with pale stars, behind "It's not all on one person anymore." | 1200 × 675 | 71.6 KB |
 | `groups/avatar-f1.webp`, `groups/avatar-f3.webp`, `groups/avatar-f4.webp`, `groups/avatar-m3.webp`, `groups/avatar-m4.webp` | brand characters, as the faces of made-up members on the page and in its walk-through; `avatar-m3` (boy) and `avatar-f3` (girl) are also the profile picture's no-photo fallback | 96 × 96 | 1.6 to 2.3 KB each |
-| `groups/avatar-kai.webp`, `groups/avatar-zoe.webp` | photographs of two faces, for two more made-up members | 96 × 96 | 1.8 and 2.0 KB |
+| `groups/avatar-kai.webp`, `groups/avatar-zoe.webp` | photographs of two faces, for two more made-up members; also two of the made-up members in the signed-out Home's How it works demo (`guest-demo.tsx`) | 96 × 96 | 1.8 and 2.0 KB |
 
 ## `communities/` — the photographs on the page about private communities
 

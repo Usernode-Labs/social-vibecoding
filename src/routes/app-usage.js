@@ -5,7 +5,7 @@
  * day by day, for its members' Usage sheet (services/app-usage.js, #5624).
  *
  *   → { days, daily: [{ day: 'YYYY-MM-DD', plays }], plays, people,
- *       returning, hearts, newHearts }
+ *       returning, hearts, newHearts, previousPlays, visitSeconds }
  *
  * Who may see the project is the app-access check's, and a project the
  * viewer cannot see answers 404, so a private one is not disclosed. The

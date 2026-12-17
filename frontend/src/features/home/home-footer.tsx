@@ -1,6 +1,6 @@
 /**
  * The foot of the signed-in Home in version H (7 Dec 2026): the people box
- * ("312 people have built here", ./open-apps.tsx PeopleBox), Homeroom's
+ * ("312 people have been building here", ./open-apps.tsx PeopleBox), Homeroom's
  * logotype, the line it stands for, "Build an app" for anyone who may make
  * one, the grass hill with the four friends on it, as onhomeroom.com ends, and the
  * band of Homeroom's own links. It is the last thing in Home's column (app.css

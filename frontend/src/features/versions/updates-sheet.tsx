@@ -1,7 +1,7 @@
 /**
- * "Updates from <original>": the small sheet a version's ⋯ opens from its
- * Settings & rules (../dev-board/actions-row.tsx DevPlusMenu, the
- * `data-plus="updates"` row), docs/plans/versions.md.
+ * "Updates from <original>": the small sheet a version's
+ * Settings open (../dev-board/workshop/hub-settings.tsx, the
+ * `data-ws-setting="updates"` row), docs/plans/versions.md.
  *
  * Two switches, each a row of words with the switch at its end, as the
  * board filters dialog draws them:

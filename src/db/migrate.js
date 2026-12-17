@@ -3627,6 +3627,19 @@ async function seedStagingFeaturedCommunity(pool) {
 async function seedStagingHeartsAndPlays(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   try {
+  // #5624's shots: the Usage sheet of the Discussion seed's Book Club, which
+  // the shots' member fixture belongs to: five fake people's days, their
+  // time among them, over this week and, fewer, the one before.
+  await pool.query(
+    `INSERT INTO app_activity (app_id, user_id, seconds_spent, date)
+     SELECT a.id, u.id, 120 + 60 * d.ago, CURRENT_DATE - d.ago
+       FROM apps a
+       JOIN users u ON u.username IN ('staging-demo-priya', 'staging-demo-dev', 'staging-demo-ana',
+                                      'staging-demo-jo', 'staging-demo-marcus')
+      CROSS JOIN (VALUES (1), (2), (4), (9)) AS d(ago)
+      WHERE a.slug = 'staging-demo-discussion'
+     ON CONFLICT (app_id, user_id, date) DO NOTHING`
+  );
   const app = (await pool.query("SELECT id FROM apps WHERE slug = 'staging-guest-page-busy'")).rows[0];
   if (!app) return seedSkipped('no project staging-guest-page-busy');
   const members = (await pool.query(

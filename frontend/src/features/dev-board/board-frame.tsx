@@ -140,14 +140,14 @@ const DEV_BODY_PLACE_INITIAL = { __html: '<div id="dev-workshop"></div>' };
 
 /**
  * Whether the page opens on a place that draws its own loading shape: the
- * Hub and a channel. (The Workshop place is its list, `all`, which opens on
+ * Hub, its settings and a channel. (The Workshop place is its list, `all`, which opens on
  * the card list; its old front page, which drew its own parts, went on 9 Dec
  * 2026.)
  */
 function opensOnOwnShape(): boolean {
   try {
     const tab = (window as any).AppView?._workshopTab?.();
-    return tab === 'status' || isChannelPlace(tab);
+    return tab === 'status' || tab === 'settings' || isChannelPlace(tab);
   } catch {
     return false;
   }

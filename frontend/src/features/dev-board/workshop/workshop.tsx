@@ -105,6 +105,7 @@ import { ProjectReviewFlow } from '../../review-flow/review-flow';
 import { clearPlace, publishPlace, registerPlaceOpener, registerTrayToggle, trayButton } from './place-store';
 import { PlanPage } from './plan-page';
 import { CharterPage } from './charter-page';
+import { HubSettings } from './hub-settings';
 import { DiscussionCard } from './hub-discussion';
 import { takeWorkshopPanelItem } from './panel-target';
 import { useWorkshopSideRoom } from './side-room';
@@ -230,6 +231,7 @@ export function pageTitle(tab: TabKey): string {
   if (tab === 'bot') return translate('project:page.title.bot');
   if (tab === 'plan') return translate('project:page.title.plan');
   if (tab === 'charter') return translate('project:page.title.charter');
+  if (tab === 'settings') return translate('project:page.title.settings');
   // The Discussion has no page of its own (6 Dec 2026): its keys are the Hub.
   if (tab === 'discussion' || tab === 'posts') return translate('project:page.title.hub');
   const handle = placeHandle(tab);
@@ -571,11 +573,11 @@ function aiFootnote(meta: DevWorkshopView['meta'], written: boolean): string {
  * row since New change moved to Improve (#1490) and then to the Homeroom
  * menu (#2740 review), an owner decision this note does not undo. The "+"
  * became the hero's ⋯, on the hub, so the note names what it holds (and, on
- * All items, where it is), and sends "make one yourself" to the ⋯'s own
- * Build it now row.
+ * All items, where it is), and sends "make one yourself" and "import a PR"
+ * to the Workshop's New chat.
  *
- * Gated on the same facts as what it names: "import a PR" only where the ⋯
- * carries that row (`canCollaborate`), and nothing to press at all for a
+ * Gated on the same facts as what it names: "import a PR" only where New
+ * chat carries it (`canCollaborate`), and nothing to press at all for a
  * read-only viewer, whose ⋯ holds Fork alone (`AppView.readOnly`, the flag
  * the ⋯'s writable rows are gated on).
  *
@@ -722,8 +724,7 @@ export function startHereBotReference(slug: string, name: string): StagedObject 
  * project attached on the composer and the box asking "What should
  * change?" (../../messages/store.ts openBot, the change page's Ask for
  * changes' door; startHereBotReference). Building it yourself is not
- * offered twice: it is the hub's ⋯, Build it now, the same
- * Improve.startSession(). Everyone else (the bot does not build here, or
+ * offered twice: it is New chat's builder picker, in the Workshop. Everyone else (the bot does not build here, or
  * not for them) keeps the card as it was, with Start a new change.
  *
  * ── Under Share it, with a ✕ (15 Oct 2026) ─────────────────────────────
@@ -2347,11 +2348,16 @@ export function DevWorkshop(): ReactNode {
   // are in. The other places keep the card list, which is their shape.
   const pending = v.loading || communityPending(v.slug || '');
   const channelHere = isChannelPlace(tab);
-  if (pending && (!v.slug || (tab !== 'status' && !channelHere))) {
+  // The Hub, or its settings, which are drawn on it.
+  const hubUp = tab === 'status' || tab === 'settings';
+  if (pending && (!v.slug || (!hubUp && !channelHere))) {
     return <div ref={hostRef}><CardSkeleton n={4} label={t('project:page.loading')} /></div>;
   }
   const nextUp = v.nextUp && v.nextUp.t === 'card' ? v.nextUp : null;
   const slug = v.slug || '';
+  // Settings are the Hub's, for somebody who may take part here; a link to
+  // them opened by anybody else is the Hub.
+  const settingsUp = tab === 'settings' && !!slug && !actions.readOnly;
   const canPost = !!v.canPost;
   // #2573's start-here banner: nothing open and nothing ever shipped. (All
   // items' search no longer narrows the count, so it is not a condition:
@@ -2519,11 +2525,15 @@ export function DevWorkshop(): ReactNode {
     <div
       ref={hostRef}
       className="dev-ws"
-      data-ws-tab={tab}
+      // 16 Dec 2026: SETTINGS ARE DRAWN ON THE HUB (./hub-settings.tsx), so
+      // the page keeps the Hub's name here and app.css dresses it as the
+      // Hub; `data-ws-place` is the place itself, which AppView reads.
+      data-ws-tab={tab === 'settings' ? 'status' : tab}
       // #3583: whose page this is, beside which tab it is on. AppView reads
       // both when it saves the list's offset on the way out (renderDevView),
       // because by then App.currentApp already names the page coming in.
       data-ws-slug={slug || undefined}
+      data-ws-place={tab}
       // #4457: an item's page is open in the panel beside the list, and the
       // list makes room for it (app.css). An attribute, not a class: the
       // host's classes are written by useWorkshopHostState.
@@ -2551,8 +2561,8 @@ export function DevWorkshop(): ReactNode {
           it. Above 700px the bar is not sticky and overlays nothing, so
           app.css takes the clearance back off. */}
       <div className="dev-ws-tabbody">
-      {tab === 'status' && pending ? <HubSkeleton others={hubSkeletonOthers(slug)} /> : null}
-      {tab === 'status' ? (pending ? null : (
+      {hubUp && pending ? <HubSkeleton others={hubSkeletonOthers(slug)} /> : null}
+      {hubUp ? (pending ? null : (
       <>
       {/* ── The banner: what it is, who it is for, who is around ──
           FIRST ON THE PAGE, under the band: the project's picture on the
@@ -2580,28 +2590,18 @@ export function DevWorkshop(): ReactNode {
           // waiting on the new member, and otherwise stays on this hub.
           onJoinedByInvite={() => { if (owesVote(v.queue)) openTab('needs'); }}
           // The banner's ⋯ (./community-card.tsx), handed what the banner
-          // wants it to lead with: Invite people, Share, Open editor.
+          // wants it to lead with: Invite people and Share.
           menu={(hubActs) => (
             <DevPlusMenu
               illustrationApp={actions.illustrationApp}
-              canManageIllustration={actions.canManageIllustration}
               selfHosted={actions.selfHosted}
               readOnly={actions.readOnly}
-              canCollaborate={actions.canCollaborate}
-              showsMembers={actions.showsMembers}
               inHero
+              onSettings={() => openTab('settings')}
               hubActs={hubActs}
               // SEE WHAT VISITORS SEE (11 Nov 2026): a member's, on a public
               // project; the platform's own has no page for visitors.
               visitorView={!actions.selfHosted && community?.is_member && community.audience === 'open' ? { slug } : null}
-              // #4666: who can see it and how its changes are approved, one
-              // row and one sheet (features/dialogs/who-decides.tsx), for
-              // whoever may propose it. It took "Make it public" and "Make it
-              // private" in; Leave stays the ⋯'s, so the hero's row is what
-              // you do with people: Invite.
-              onWhoDecides={community?.can_manage
-                ? () => { window.UsernodeReact?.dialogs?.whoDecides?.open({ slug }); }
-                : null}
               onLeave={canLeave(community) ? () => { void leaveCommunity(slug); } : null}
               appName={community?.name || app.name || slug}
               // ONE HOME (#6361): the two Home pins, separate acts, for
@@ -2640,6 +2640,23 @@ export function DevWorkshop(): ReactNode {
           )}
         />
       ) : null}
+      {/* ── SETTINGS, IN PLACE OF THE HUB'S CARDS (16 Dec 2026) ──
+          The ⋯'s Settings row opens them under the banner, which stays as it
+          is; their ✕ brings the cards back. See ./hub-settings.tsx. */}
+      {settingsUp ? (
+        <HubSettings
+          key={slug}
+          slug={slug}
+          name={community?.name || app.name || slug}
+          app={actions.illustrationApp}
+          data={community}
+          selfHosted={actions.selfHosted}
+          showsMembers={actions.showsMembers}
+          canManageIllustration={!!actions.canManageIllustration}
+          onClose={() => upTab('status')}
+        />
+      ) : (
+      <>
       {/* ── First version: where Homeroom bot's build stands ──
           Under the hero while the bot builds the project from its
           description, so a new project's hub says what it is becoming and
@@ -2758,8 +2775,10 @@ export function DevWorkshop(): ReactNode {
           {talkHere ? <DiscussionCard slug={slug} name={projectName} data={community} mode="full" /> : null}
         </div>
       ) : null}
-      {/* Start a new change was the hub's last line; it is the hero's ⋯
-          now (../actions-row.tsx), as well as the Homeroom menu's. */}
+      {/* Start a new change was the hub's last line; it is New chat's, in
+          the Workshop, as well as the Homeroom menu's. */}
+      </>
+      )}
       </>
       )) : null}
 
@@ -2915,11 +2934,8 @@ export function DevWorkshop(): ReactNode {
                     its hero, so the row draws none of its own. */}
                 <DevActionsRow
                   illustrationApp={actions.illustrationApp}
-                  canManageIllustration={actions.canManageIllustration}
                   selfHosted={actions.selfHosted}
                   readOnly={actions.readOnly}
-                  canCollaborate={actions.canCollaborate}
-                  showsMembers={actions.showsMembers}
                   withPlus={false}
                 />
                 {/* 30 Nov 2026: on the list, the way to another community's
@@ -2936,8 +2952,7 @@ export function DevWorkshop(): ReactNode {
                   />
                 ) : null}
                 {/* 15 Dec 2026: the head's pencil is gone from the List
-                    (request 7809). Settings & rules stays on the project
-                    hub's ⋯ menu. */}
+                    (request 7809). Settings are the project hub's, from its ⋯. */}
                 {/* 1 Dec 2026: the head is the list's one box: Board/List and the switch, then New chat at the end
                     of the same line (app.css `.dev-ws-newchat`), the search,
                     Filters and Yours on the line under it, over the cards. */}

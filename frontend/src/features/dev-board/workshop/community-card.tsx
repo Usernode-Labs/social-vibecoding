@@ -37,7 +37,7 @@
  *   one white button beside it ("Open app" beside Join; "Make it public"
  *   on a project that is just yours). Then the ⋯ (`menu`, the page's
  *   DevPlusMenu), which leads with what did not earn a button (Invite
- *   people, Share, Open editor: HubMenuActs) and holds Suggest an
+ *   people, Share: HubMenuActs) and holds Suggest an
  *   improvement, Leave and the project's settings. This head lists; it
  *   does not manage.
  *
@@ -92,7 +92,6 @@ import { offerJoin, registerJoinAnchor } from '../../../lib/join-required';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { askToVerifyForPublic, identityNeededHere } from '../../auth/verify-identity';
 import { invitedByLine, joinByInvite, useInviteOffer, type InviteJoin, type InviteOffer } from './invite-offer';
-import { carryLiveStartToNewChat } from '../../messages/new-chat-carry';
 import { hubShot, hubShotPayload } from './hub-shot';
 import { changeHref } from '../../../lib/change-href';
 import type { ApprovalPayload } from '../../who-decides/model';
@@ -1045,44 +1044,6 @@ export function hubAppLive(data: Pick<CommunityPayload, 'first_version'> | null 
 }
 
 /**
- * OPEN EDITOR (6 Dec 2026): who the hero offers it to — a member, on a
- * project whose app is there to open (as Open app is, hubAppLive), and on
- * Homeroom's own hub only an admin, the same rule the live start itself is
- * offered by (../../messages/new-thread.tsx offersLive: any project of its
- * own, the platform's only to an admin). Pure, for the tests.
- */
-export function offersHubEditor({
-  member, appLive, canOpenApp, platform, isAdmin,
-}: {
-  member: boolean;
-  appLive: boolean;
-  canOpenApp: boolean;
-  platform: boolean;
-  isAdmin: boolean;
-}): boolean {
-  return !!member && (platform ? !!isAdmin : !!canOpenApp && !!appLive);
-}
-
-/**
- * Open editor, pressed: the project's Workshop, with a new private chat
- * about it whose live preview starts at once — what Start editor in the
- * app's own menu does (../../app-context/app-context-sheet.tsx startEditor),
- * landed on this project's Workshop rather than the bot's page. The request
- * waits a moment for the chat (../../messages/new-chat-carry.ts); the
- * Workshop's own column takes it (../list/beside-chat.tsx), and the page
- * raises the column where there is no room beside its list
- * (./workshop.tsx). A door to the Workshop place, so AppView is told first
- * and the address says it too.
- */
-export function openEditor(slug: string): void {
-  carryLiveStartToNewChat(slug);
-  try {
-    (window as unknown as { AppView?: { _landOnTab?: (s: string, place: string) => void } }).AppView?._landOnTab?.(slug, 'workshop');
-  } catch { /* the address lands on it */ }
-  window.location.hash = `#app/${encodeURIComponent(slug)}/workshop`;
-}
-
-/**
  * Share, from the banner's ⋯: the project's clean address, `/app/<slug>`,
  * which opens its page for somebody signed out and the app for a member (the
  * signed-out page's own Share, ../../auth/landing.tsx). The system's share
@@ -1114,10 +1075,8 @@ export interface HubMenuActs {
   invite: (() => void) | null;
   /** Share the project's page: a public project's, never Homeroom's own. */
   share: (() => void) | null;
-  /** Open editor (offersHubEditor). */
-  editor: (() => void) | null;
 }
-const NO_ACTS: HubMenuActs = { invite: null, share: null, editor: null };
+const NO_ACTS: HubMenuActs = { invite: null, share: null };
 
 export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, menu, canOpenApp = false, onJoinedByInvite, platform = false }: {
   slug: string;
@@ -1131,7 +1090,7 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   /** The ⋯ and its menu (../actions-row.tsx DevPlusMenu), last in the
       banner's row. The page renders it so its props stay the page's; as a
       function it is handed what the banner wants the menu to lead with
-      (HubMenuActs: Invite people, Share, Open editor). */
+      (HubMenuActs: Invite people, Share). */
   menu?: ReactNode | ((acts: HubMenuActs) => ReactNode);
   /** Whether "Open app" leads the actions (#3367): every project but the
       platform's own, which is the page you are on. */
@@ -1338,7 +1297,8 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   //   with no app    Invite is the member's main button (Homeroom's own
   //                  community; a first version still being built)
   //
-  // Open editor, Invite and Share are the ⋯'s first rows (HubMenuActs).
+  // Invite and Share are the ⋯'s first rows (HubMenuActs). The live editor
+  // is New chat's Live preview, in the Workshop (16 Dec 2026).
   //
   // WHO IS AROUND is for a project with other people in it: never one that
   // is just yours, and not one nobody else has joined yet.
@@ -1426,16 +1386,10 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
       {t('project:communityCard.invite.button')}
     </Button>
   ) : null;
-  // WHAT THE ⋯ LEADS WITH. Who is a platform admin is read here, after the
-  // read, so only a browser says it and the prerendered page never did.
-  const isAdmin = typeof window !== 'undefined'
-    && !!(window as unknown as { App?: { user?: { isAdmin?: boolean } | null } }).App?.user?.isAdmin;
+  // WHAT THE ⋯ LEADS WITH.
   const acts: HubMenuActs = {
     invite: member && offersApp ? openInviteLinks : null,
     share: !platform && data.audience === 'open' ? () => { void shareProject(slug, displayName); } : null,
-    editor: offersHubEditor({ member, appLive, canOpenApp: !!canOpenApp, platform: !!platform, isAdmin })
-      ? () => openEditor(slug)
-      : null,
   };
   // THE PICTURE: the project's preview loop, its featured illustration or
   // its icon on its colour, pressed to open the app. None where there is no

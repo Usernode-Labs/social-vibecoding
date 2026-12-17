@@ -279,7 +279,7 @@ async function listPublicApps(pool, { includeWallets = true, slug = null } = {})
 // Beside them, `all_time_contributors`: everyone who has ever made a change
 // that went live there, by the same rules with no window. The people box
 // (frontend/src/features/home/open-apps.tsx PeopleBox) leads with it, "312
-// people have built here", over the month's changes: a month's people was a
+// people have been building here", over the month's changes: a month's people was a
 // small number that undersold the place.
 async function publicMonthActivity(pool) {
   const { rows } = await pool.query(

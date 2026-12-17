@@ -14,7 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
-const SHEET = /⋯,\s+Settings & rules,\s+Who can see & change it/;
+const SHEET = /⋯,\s+Settings,\s+Access and approvals/;
 
 test('the triage sends an approval-rule or visibility change to the sheet, as a person verdict that says where and who', () => {
   const bot = require('../src/services/homeroom-bot');
@@ -22,7 +22,7 @@ test('the triage sends an approval-rule or visibility change to the sheet, as a 
     requester: 'evan', members: 19, requesterDecides: false,
     deciders: [{ username: 'ann', role: 'creator' }, { username: 'bo', role: 'admin' }],
   });
-  assert.match(named, /- A request to change how this project's changes are approved \(who says yes, how many yeses\) or who can see it is not code: @ann or @bo can change it on the project's page, under ⋯, Settings & rules, Who can see & change it, as one proposal for the group\. It is `person`, and `reason` says where and who\./);
+  assert.match(named, /- A request to change how this project's changes are approved \(who says yes, how many yeses\) or who can see it is not code: @ann or @bo can change it on the project's page, under ⋯, Settings, Access and approvals, as one proposal for the group\. It is `person`, and `reason` says where and who\./);
   assert.match(bot.deciderNote({ requester: 'ann', members: 19, requesterDecides: true, role: 'creator' }), /is not code: @ann can change it on the project's page/);
   assert.match(bot.deciderNote({ requester: 'ann', members: 1, requesterDecides: true }), /is not code: its creator or admins can change it/);
   // In the note, which a look on a project with somebody to name carries: the

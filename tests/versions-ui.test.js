@@ -145,7 +145,7 @@ test('the Update card draws nothing in its first render, and is placed under the
   assert.equal(renderToHtml(createElement(FromVersionsCard, { slug: 'tier-list', data: original })), '');
 
   const lander = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  const hub = lander.slice(lander.indexOf("{tab === 'status' ? ("), lander.indexOf("{tab === 'plan' ? ("));
+  const hub = lander.slice(lander.indexOf("{hubUp ? ("), lander.indexOf("{tab === 'plan' ? ("));
   const at = (x) => hub.indexOf(x);
   assert.ok(at('<FirstVersionCard') < at('<UpdateCard') && at('<UpdateCard') < at('<ForYouCard'), 'under the hero and the first version');
   assert.ok(at('<ForYouCard') < at('<FromVersionsCard') && at('<FromVersionsCard') < at('<RecentlyLive'), 'after For you');
