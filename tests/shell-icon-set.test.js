@@ -232,6 +232,9 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // And it left again on 16 Dec 2026: the signed-out Home's How it works demo
     // (features/guest/guest-demo.tsx) draws today's shell from its first render,
     // and its sidebar's Communities row wears the grid.
+    // It came back on 17 Dec 2026, when the demo dropped its sidebar (one
+    // thing on screen at a time).
+    'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z',
     // ── The project card's preview loop (11 Nov 2026) ───────────────────
     //
     // PauseIcon was drawn only once a loop played, after the island mounts
@@ -272,7 +275,10 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // NewspaperIcon nowhere.
     // AppWindowIcon's two paths left this list on 16 Dec 2026: the signed-out
     // Home's How it works demo (features/guest/guest-demo.tsx) draws the nested
-    // App row from its first render.
+    // App row from its first render. They came back on 17 Dec 2026, when the
+    // demo dropped its sidebar.
+    'M4 6a1 1 0 011-1h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V6z',
+    'M4 9.5h16',
     // StepBackIcon (phone review S4, 23 Nov 2026): Needs you's previous
     // change beside Yes / No, drawn only once the run has a change open.
     'M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
@@ -396,7 +402,9 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // mark is drawn only by a project page's Workshop tab, behind state.
     // It left again on 16 Dec 2026: the signed-out Home's How it works demo
     // (features/guest/guest-demo.tsx) draws the nested Workshop row from its
-    // first render.
+    // first render. It came back on 17 Dec 2026, when the demo dropped its
+    // sidebar.
+    'M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v6h-4z',
     'M4 5v6c0 4 16 4 16 0V5M4 11v6c0 4 16 4 16 0v-6',
     // THE GRID left this list again with D (18 Oct 2026). #852 had put it
     // behind state, in the header's "Communities ⌄"; the Communities tab now
@@ -443,6 +451,12 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // THE BALLOT's three paths left this list again on 16 Dec 2026: the signed-
     // out Home's How it works demo (features/guest/guest-demo.tsx) draws its
     // sidebar's Needs you row from its first render. The lightbulb stays.
+    // They came back on 17 Dec 2026, when the demo dropped its sidebar: its
+    // work card wears the ballot only once a change is up for a vote, behind
+    // state.
+    'M9 3.75H6.912a2.25 2.25 0 00-2.15 1.588L2.35 13.177a2.25 2.25 0 00-.1.661V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.15-1.588H15',
+    'M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859',
+    'M12 3v8.25m0 0l-3-3m3 3l3-3',
     // SparklesIcon left this list with #6019, when the AI tab drew it on the
     // bar, and came back when that tab took the bot's own line picture
     // (HomeroomBotIcon, 29 Oct 2026). Its other users (the Needs-you rail, an
@@ -540,12 +554,11 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     'M19 9h.5a1.5 1.5 0 011.5 1.5v5a1.5 1.5 0 01-1.5 1.5H19v3l-3.5-3h-3',
     // ── New Needs you (an experiment): the before/after switch ──
     //
-    // HistoryIcon draws only on a change's page in the new review flow
+    // HistoryIcon drew only on a change's page in the new review flow
     // (features/review-flow/compare.tsx), which is client-rendered behind
-    // its switch.
-    'M3 12a9 9 0 1 0 2.64-6.36',
-    'M3 4.5V9h4.5',
-    'M12 7.5V12l3 2',
+    // its switch. It left this list on 17 Dec 2026: the signed-out Home's
+    // How it works demo (features/guest/guest-demo.tsx) draws the same
+    // before/after switch on its third phone card from the first render.
     // ── Global Chat is removed ─────────────────────────────────────────
     //
     // Its composer was in the static document and drew MicrophoneIcon and
@@ -607,7 +620,10 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     'M8 11v4M6 13h4M15.5 12h.01M18 14h.01',
     // SlidersIcon's two paths left this list on 16 Dec 2026: the signed-out
     // Home's How it works demo (features/guest/guest-demo.tsx) draws them beside
-    // You at its sidebar's foot from the first render.
+    // You at its sidebar's foot from the first render. They came back on
+    // 17 Dec 2026, when the demo dropped its sidebar.
+    'M4 7h10M18 7h2M4 17h2M10 17h10',
+    'M16 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM8 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
     'M12 6c-2-1.4-4.5-2-8-2v14c3.5 0 6 .6 8 2 2-1.4 4.5-2 8-2V4c-3.5 0-6 .6-8 2zM12 6v14',
     'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',
     'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z',
@@ -630,7 +646,10 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // quiet line with no glyph. It still draws behind state (a channel's tile).
     // It is back in the cold document since 16 Dec 2026: the signed-out Home's
     // How it works demo (features/guest/guest-demo.tsx) draws the nested
-    // #general row from its first render.
+    // #general row from its first render. It came back on 17 Dec 2026, when
+    // the demo dropped its sidebar: its #general shows only in the last
+    // part, behind state.
+    'M7 20l4-16m2 16l4-16M6 9h14M4 15h14',
     'M4 6h16M7 12h10M10 18h4',
     // HOMEROOM BOT'S MARK (HomeroomBotIcon) left the cold document on 10 Dec
     // 2026 with the Communities page's All workshop threads card (the twin
