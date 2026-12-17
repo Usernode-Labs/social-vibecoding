@@ -326,16 +326,30 @@ export function CommunityWeek({ active, live, plays, hearts, played = true, coll
           {changes ? <span className="cm-week-live">{changes}</span> : null}
         </span>
       ) : null}
-      {crew ? (
-        <span className="cm-card-crew" data-cm-crew={String(crew)}>
-          <span className="cm-crew-faces" aria-hidden="true">
-            {crewFaces(faceKey, crew).map((f) => (
-              <img key={f} className="cm-crew-face" src={`/brand/groups/avatar-${f}.webp`} alt="" width={20} height={20} decoding="async" draggable={false} />
-            ))}
-          </span>
-          <span className="cm-crew-count">{t('home:communities.collaborators', { count: crew, formatted: crew.toLocaleString() })}</span>
-        </span>
-      ) : null}
+      {crew ? <CommunityCrew collaborators={crew} faceKey={faceKey} /> : null}
+    </span>
+  );
+}
+
+/**
+ * The collaborators line on its own: up to three small drawn faces
+ * (crewFaces) and "39 collaborators", or "1 collaborator so far". The
+ * directory's cards draw it under their week (CommunityWeek), and the
+ * signed-out Home's Discover more shared apps cards at their foot
+ * (../guest/shared-apps.tsx). Zero draws nothing.
+ */
+export function CommunityCrew({ collaborators, faceKey = '' }: { collaborators: number | null | undefined; faceKey?: string }) {
+  const t = useMessages('home');
+  const crew = count(collaborators);
+  if (!crew) return null;
+  return (
+    <span className="cm-card-crew" data-cm-crew={String(crew)}>
+      <span className="cm-crew-faces" aria-hidden="true">
+        {crewFaces(faceKey, crew).map((f) => (
+          <img key={f} className="cm-crew-face" src={`/brand/groups/avatar-${f}.webp`} alt="" width={20} height={20} decoding="async" draggable={false} />
+        ))}
+      </span>
+      <span className="cm-crew-count">{t('home:communities.collaborators', { count: crew, formatted: crew.toLocaleString() })}</span>
     </span>
   );
 }
@@ -625,6 +639,21 @@ export const LEAD_MAX = 3;
  */
 export function useLeadCount(probe: HTMLElement | null): number {
   const wide = useMinWidth(640);
+  return leadCountFor(useGridColumns(probe), wide);
+}
+
+/** How many a larger first row holds, for a grid of `cols` of the rest: one fewer, three at most and two at least; one under 640px. */
+export function leadCountFor(cols: number, wide: boolean): number {
+  return wide ? Math.max(2, Math.min(LEAD_MAX, cols - 1)) : 1;
+}
+
+/**
+ * How many cards a row of the card grid holds, read off `probe`, an empty
+ * grid of that kind (useLeadCount's): the columns the CSS decides, read
+ * again whenever its width changes. Before it is measured (and in a
+ * prerender) the answer is four.
+ */
+export function useGridColumns(probe: HTMLElement | null): number {
   const [cols, setCols] = useState(LEAD_MAX + 1);
   useIsomorphicLayoutEffect(() => {
     const el = probe;
@@ -639,7 +668,33 @@ export function useLeadCount(probe: HTMLElement | null): number {
     watch.observe(el);
     return () => watch.disconnect();
   }, [probe]);
-  return wide ? Math.max(2, Math.min(LEAD_MAX, cols - 1)) : 1;
+  return cols;
+}
+
+/**
+ * FEATURED FILLS ITS ROWS (the signed-out Home, H12 of the Round 2 home
+ * designs, 17 Dec 2026): how many rows of `lead` larger cards come first,
+ * with the rest of the `n` in rows of `cols` under them. The ways, in this
+ * order: one, two or three rows large; every card large; none large. It
+ * takes the first that leaves no gap in any row, else the one that leaves
+ * the least room empty (a row's empty places counted as a share of that
+ * row), a tie going to the earlier. With three large and four in a row:
+ * 6, 9 and 12 are all large; 7, 11 and 15 one large row; 10 and 14 two;
+ * 13 three; 8 and 16 none, four and four. 0 means no larger row at all.
+ */
+export function featuredBigRows(n: number, lead: number, cols: number): number {
+  const total = Math.max(0, Math.floor(n));
+  if (!total || lead < 1 || cols < 1) return total ? 1 : 0;
+  const all = Math.ceil(total / lead);
+  const ways = [...new Set([1, 2, 3, all].map((k) => Math.min(k, all))), 0];
+  let best = { rows: 1, empty: Infinity };
+  for (const rows of ways) {
+    const big = Math.min(total, rows * lead);
+    const rest = total - big;
+    const empty = (rows * lead - big) / lead + (rest ? (Math.ceil(rest / cols) * cols - rest) / cols : 0);
+    if (empty < best.empty - 1e-9) best = { rows, empty };
+  }
+  return best.rows;
 }
 
 /** A row of the public directory (GET /api/public/apps) as the card draws it. */

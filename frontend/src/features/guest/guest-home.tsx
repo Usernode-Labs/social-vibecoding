@@ -4,10 +4,12 @@
  * (../auth/landing.tsx) and the guest Discover (./guest-discover.tsx) put
  * together:
  *
- *   * GuestBarSearch, the search in the blue top bar (#landing-header on
- *     this page), which narrows the apps listed under it. Under 960px (a
- *     phone, a narrow window) it is a magnifying glass that opens the field
- *     over the bar; typing brings Open apps, where the results are, to the top;
+ *   * GuestBarSearch, the search in the blue top bar (#landing-header) of a
+ *     project's page and the page about private communities: the first
+ *     letter typed takes the words to Home's Discover more shared apps
+ *     (./shared-apps.tsx), whose own field holds Home's search since H12
+ *     (17 Dec 2026), so Home's bar has none. Under 960px it is a magnifying
+ *     glass that opens the field over the bar;
  *   * GuestMenu, the Browse menu down the left from 860px, held in place
  *     under the bar as the signed-in sidebar is: All and the first four kinds
  *     of app the directory has, the rest behind More, open from the start
@@ -61,6 +63,8 @@ import { GuestIcon } from './guest-discover';
 
 /** The id Explore apps scrolls to: Open apps on this page. */
 export const GUEST_APPS_ID = 'guest-open-apps';
+/** The id a kind picked in the Browse menu, and words carried from a project's page, scroll to: Discover more shared apps (./shared-apps.tsx). */
+export const GUEST_SHARED_ID = 'guest-shared-apps';
 /** The id How it works scrolls to. */
 export const GUEST_HOW_ID = 'guest-how';
 
@@ -181,6 +185,8 @@ export type MenuAccount = {
   waitlist: boolean;
   onSignIn: () => void;
   onSignUp: () => void;
+  /** The pill beside Featured apps on Home, "Sign in to collaborate: …" (../home/open-apps.tsx); Sign in's own where left out. */
+  onFeaturedSignIn?: () => void;
 };
 
 /**
@@ -218,9 +224,10 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow, he
   const shown = menuKinds(kinds, kind ?? null, more);
   const folded = kinds.length - shown.length;
   const active = mostActive(apps, MENU_ACTIVE);
+  // A kind narrows Discover more shared apps, so that is what comes up.
   const pick = (k: string | null) => {
     onKind(k);
-    scrollToPart(GUEST_APPS_ID);
+    scrollToPart(GUEST_SHARED_ID);
   };
   // As tall as the page's scroller shows, whatever stands over it (the bar,
   // a notch): app.css reads --gh-menu-h, and has the bar's 48px until this ran.

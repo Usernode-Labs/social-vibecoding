@@ -203,7 +203,6 @@ test('every list search in the shell reads the one matcher, not a matcher of its
   const read = (p) => fs.readFileSync(require('node:path').join(__dirname, '..', p), 'utf8');
   for (const file of [
     'frontend/src/features/home/use-home-query.ts',
-    'frontend/src/features/guest/guest-discover.tsx',
     'frontend/src/features/home/home.js',
     'frontend/src/features/ai/lines.ts',
     'frontend/src/features/ai/project-picker.tsx',
@@ -215,4 +214,10 @@ test('every list search in the shell reads the one matcher, not a matcher of its
     assert.match(src, /lib\/search-rank\.js'/, `${file} imports lib/search-rank.js`);
     assert.doesNotMatch(src, /\.toLowerCase\(\)\.includes\(/, `${file} matches with no .toLowerCase().includes() of its own`);
   }
+  // The signed-out Home's search is Discover more shared apps' (H12, Dec
+  // 2026): it ranks with Home's own rankCommunities, which reads the matcher.
+  for (const file of ['frontend/src/features/guest/shared-apps.tsx', 'frontend/src/features/guest/guest-discover.tsx']) {
+    assert.doesNotMatch(read(file), /\.toLowerCase\(\)\.includes\(/, `${file} matches with no .toLowerCase().includes() of its own`);
+  }
+  assert.match(read('frontend/src/features/guest/shared-apps.tsx'), /import \{ rankCommunities \} from '\.\.\/home\/use-home-query';/);
 });

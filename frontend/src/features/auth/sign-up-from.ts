@@ -4,7 +4,7 @@
  *
  * Each button notes itself as it opens a sign-in sheet: the story's
  * (./story.tsx: Continue, its Sign in line), the landing's own (./landing.tsx:
- * the bar's Sign in and Sign up, what the visitor tried on a project's page,
+ * the bar's Sign in and Sign up, the pill beside Home's Featured apps, what the visitor tried on a project's page,
  * and the sheet a shared link opens by itself) and the page about private
  * communities' (`groups`, ../guest/guest-communities.tsx). It travels
  * as a short-lived first-party cookie because one of the ways in leaves the
@@ -26,6 +26,7 @@ export const SIGN_UP_FROM = [
   'header_sign_up',
   'menu_sign_in',
   'menu_sign_up',
+  'featured_sign_in',
   'join',
   'vote',
   'ask',

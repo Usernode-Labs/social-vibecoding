@@ -278,7 +278,7 @@ test('its address: the landing draws it at /communities in Discover\'s place, in
   // The bar's search, and a kind in the menu, go to Home at `/`.
   assert.match(landing, /if \(\(guestProject \|\| groupsPage\) && value\.trim\(\)\) \{ toHome\(\{ query: value \}\); return; \}/);
   assert.match(landing, /if \(location\.pathname === COMMUNITIES_PATH\) \{\s+try \{ window\.history\.pushState\(null, '', '\/'\); \}/);
-  assert.match(landing, /\) : groupsPage \? \(\s+<GuestCommunities\s+waitlist=\{accountsWait\}\s+onStart=\{\(\) => setSheet\('start'\)\}\s+apps=\{apps\}\s+month=\{month\}\s+onKind=\{\(k\) => toHome\(\{ kind: k, part: GUEST_APPS_ID \}\)\}\s+account=\{menuAccount\}\s+signedIn=\{waitingGuest\}\s+\/>/);
+  assert.match(landing, /\) : groupsPage \? \(\s+<GuestCommunities\s+waitlist=\{accountsWait\}\s+onStart=\{\(\) => setSheet\('start'\)\}\s+apps=\{apps\}\s+month=\{month\}\s+onKind=\{\(k\) => toHome\(\{ kind: k, part: GUEST_SHARED_ID \}\)\}\s+account=\{menuAccount\}\s+signedIn=\{waitingGuest\}\s+\/>/);
   const at = landing.indexOf('<GuestCommunities');
   assert.ok(at > 0 && at < landing.indexOf('<GuestDiscover'));
 

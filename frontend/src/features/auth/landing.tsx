@@ -90,7 +90,7 @@ import { cardCover, morph, projectHero } from '../guest/card-morph';
 import { GuestChangelog } from '../guest/changelog';
 import { GROUPS_HOW_ID, GuestCommunities } from '../guest/guest-communities';
 import { GuestDiscover } from '../guest/guest-discover';
-import { GUEST_APPS_ID, GUEST_HOW_ID, GuestBarSearch, GuestHero, scrollToPart } from '../guest/guest-home';
+import { GUEST_HOW_ID, GUEST_SHARED_ID, GuestBarSearch, GuestHero, scrollToPart } from '../guest/guest-home';
 import { guestSearchFrom, withGuestSearch } from '../guest/search-history';
 import { type GuestIntent } from '../guest/guest-project';
 import { GuestProjectPage } from '../guest/guest-project-page';
@@ -1867,6 +1867,10 @@ export function LandingScreen() {
   // back-arrow bar with no search: there a project page's bar keeps no H
   // search or How it works, or the words typed would be lost (review, 9 Dec 2026).
   const guestBarH = guestTop && (guestHomePage || ((guestProjectPage || guestGroupsPage) && !(storyOn && inApp)));
+  // The bar's search, on a project's page and the page about private
+  // communities: Home's own is in Discover more shared apps since H12 (17
+  // Dec 2026, ../guest/shared-apps.tsx), so Home's bar has none.
+  const guestBarSearch = guestBarH && !guestHomePage;
   // The kind picked on Home, held here so a project page's menu can pick it.
   const [guestKind, setGuestKind] = useState<string | null>(null);
   // What a project page asked Home for, applied once Home is drawn.
@@ -1889,7 +1893,7 @@ export function LandingScreen() {
     return () => window.removeEventListener('popstate', restore);
   }, []);
   // From a project page to Home, carrying the words typed, the kind picked or
-  // the part to show (How it works).
+  // the part to show (How it works, Discover more shared apps).
   const toHome = useCallback((ask: { query?: string; kind?: string | null; part?: string }) => {
     homeAsk.current = { query: ask.query, part: ask.part };
     if (ask.kind !== undefined) setGuestKind(ask.kind);
@@ -1912,17 +1916,16 @@ export function LandingScreen() {
     if (query !== undefined) {
       try { window.history.replaceState(withGuestSearch(window.history.state, query), ''); } catch { /* History unavailable: search still works. */ }
     }
-    const to = part ?? (query?.trim() ? GUEST_APPS_ID : undefined);
+    const to = part ?? (query?.trim() ? GUEST_SHARED_ID : undefined);
     if (!to) return undefined;
     const frame = requestAnimationFrame(() => scrollToPart(to));
     return () => cancelAnimationFrame(frame);
   }, [guestHomePage, mounted]);
   const changeGuestQuery = useCallback((value: string) => {
-    // On a project page the words are for Home's Open apps: the first letter goes there.
+    // On a project page the words are for Home's Discover more shared apps: the first letter goes there.
     if ((guestProject || groupsPage) && value.trim()) { toHome({ query: value }); return; }
-    // The first letter typed brings Open apps, where the results are, to the
-    // top: the hero would otherwise hold them below the screen.
-    if (!guestQueryNow.current.trim() && value.trim()) scrollToPart(GUEST_APPS_ID);
+    // On Home they are typed in Discover more shared apps' own field, over its
+    // results, so nothing has to scroll.
     guestQueryNow.current = value;
     setGuestQuery(value);
     try { window.history.replaceState(withGuestSearch(window.history.state, value), ''); } catch { /* History unavailable: search still works. */ }
@@ -1997,7 +2000,9 @@ export function LandingScreen() {
   // buttons again, at the menu's foot, each noting itself as its sheet opens.
   const menuSignIn = useCallback(() => { noteSignUpFrom('menu_sign_in'); setSheet('signin'); }, []);
   const menuSignUp = useCallback(() => { noteSignUpFrom('menu_sign_up'); setSheet('start'); }, []);
-  const menuAccount = useMemo(() => ({ waitlist: accountsWait, onSignIn: menuSignIn, onSignUp: menuSignUp }), [accountsWait, menuSignIn, menuSignUp]);
+  // The pill beside Home's Featured apps, "Sign in to collaborate: anyone can suggest changes".
+  const featuredSignIn = useCallback(() => { noteSignUpFrom('featured_sign_in'); setSheet('signin'); }, []);
+  const menuAccount = useMemo(() => ({ waitlist: accountsWait, onSignIn: menuSignIn, onSignUp: menuSignUp, onFeaturedSignIn: featuredSignIn }), [accountsWait, menuSignIn, menuSignUp, featuredSignIn]);
   const onLeaveCta = useCallback(() => {
     live.current.resetViewer();
   }, []);
@@ -2035,7 +2040,7 @@ export function LandingScreen() {
       <header
         id="landing-header"
         data-guest-top={guestTop ? '' : undefined}
-        data-guest-search-open={guestBarH && (guestSearchOpen || guestQuery) ? '' : undefined}
+        data-guest-search-open={guestBarSearch && (guestSearchOpen || guestQuery) ? '' : undefined}
         className={`un-safe-top-extend relative flex items-center gap-3 px-4 pt-2 pb-4 shrink-0${guestPages ? ` ${GUEST_BAR}` : ''}`}
       >
         <div className="w-7 h-7 shrink-0 flex items-center justify-center">
@@ -2099,8 +2104,8 @@ export function LandingScreen() {
             carrying h-7, and the lead group must stay that div.
         */}
         <div className="w-7 shrink-0 [[data-guest-top]_&]:hidden" aria-hidden="true" />
-        {/* Version H's search, on the signed-out Home only (../guest/guest-home.tsx). */}
-        {guestBarH ? (
+        {/* Version H's search, on a project's page and /communities (../guest/guest-home.tsx). */}
+        {guestBarSearch ? (
           <GuestBarSearch query={guestQuery} onQuery={changeGuestQuery} open={guestSearchOpen} onOpen={setGuestSearchOpen} />
         ) : null}
         {/*
@@ -2650,7 +2655,7 @@ export function LandingScreen() {
               onAllCommunities={onBack}
               apps={apps}
               month={month}
-              onKind={(k) => toHome({ kind: k, part: GUEST_APPS_ID })}
+              onKind={(k) => toHome({ kind: k, part: GUEST_SHARED_ID })}
               onHow={() => toHome({ part: GUEST_HOW_ID })}
               onStart={startFromHome}
               account={menuAccount}
@@ -2668,7 +2673,7 @@ export function LandingScreen() {
               onStart={() => setSheet('start')}
               apps={apps}
               month={month}
-              onKind={(k) => toHome({ kind: k, part: GUEST_APPS_ID })}
+              onKind={(k) => toHome({ kind: k, part: GUEST_SHARED_ID })}
               account={menuAccount}
               signedIn={waitingGuest}
             />
@@ -2680,6 +2685,7 @@ export function LandingScreen() {
               failed={appsFailed}
               signedIn={waitingGuest}
               query={guestHome ? guestQuery : ''}
+              onQuery={changeGuestQuery}
               kind={guestKind}
               onKind={setGuestKind}
               month={month}

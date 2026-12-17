@@ -36,9 +36,11 @@ test('landing turns H on for a project page: the screen, its bar and a full-widt
   // And the page about private communities (10 Dec 2026, tests/guest-communities.test.js).
   assert.match(src, /const guestHPage = guestHomePage \|\| guestProjectPage \|\| guestGroupsPage;/);
     assert.match(src, /data-guest-h=\{mounted && guestHPage \? '' : undefined\}/);
-  assert.match(src, /\{guestBarH \? \(\s*<GuestBarSearch /);
+  // The bar's search on a project's page (Home's own is in Discover more shared apps since H12).
+  assert.match(src, /const guestBarSearch = guestBarH && !guestHomePage;/);
+  assert.match(src, /\{guestBarSearch \? \(\s*<GuestBarSearch /);
   assert.match(src, /\{guestBarH && !session \? \(\s*<button[^>]*\n\s*type="button"\n\s*data-guest-h-bar-how=""/);
-  assert.match(src, /data-guest-search-open=\{guestBarH && /);
+  assert.match(src, /data-guest-search-open=\{guestBarSearch && /);
   assert.match(src, /\$\{guestHPage \? 'w-full'/);
   assert.match(src, /<GuestProjectPage\b/);
 });
@@ -74,7 +76,7 @@ test('the search and How it works on a project page go Home, carrying what was a
   // popstate's restore keeps the words the page carried Home.
   assert.match(src, /const pending = homeAsk\.current\.query;/);
   assert.match(src, /onHow=\{\(\) => toHome\(\{ part: GUEST_HOW_ID \}\)\}/);
-  assert.match(src, /onKind=\{\(k\) => toHome\(\{ kind: k, part: GUEST_APPS_ID \}\)\}/);
+  assert.match(src, /onKind=\{\(k\) => toHome\(\{ kind: k, part: GUEST_SHARED_ID \}\)\}/);
 });
 
 const PROJECT = 'frontend/src/features/guest/guest-project.tsx';

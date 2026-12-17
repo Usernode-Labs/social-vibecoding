@@ -1263,6 +1263,50 @@
     "text": "Discover more apps",
     "description": "Heading of the section of public communities at the foot of Home, signed in and signed out, over the kind chips, Featured's rows of picture cards and the More apps grid. It read 'Open apps' before."
   },
+  "open.featured": {
+    "text": "Featured apps",
+    "description": "Large heading over the featured apps on the signed-out Home, the first page a visitor with no account sees: the rows of picture cards an admin chose. A pill beside it says anyone can suggest changes once signed in."
+  },
+  "open.collaborate": {
+    "text": "Sign in to collaborate: anyone can suggest changes",
+    "description": "Small yellow pill beside the 'Featured apps' heading on the signed-out Home. Pressing it opens the sign-in sheet. It tells a visitor that once signed in they can suggest changes to any of these shared apps."
+  },
+  "open.shared": {
+    "text": "Discover more shared apps",
+    "description": "Heading of the list of every other public app on the signed-out Home, under Featured apps. Above its search field, kind chips and sort menu. On a phone it is a small uppercase label."
+  },
+  "open.sharedMore_one": {
+    "text": "{{n}} more",
+    "description": "Beside the 'Discover more shared apps' heading on the signed-out Home, when no kind is picked and nothing is typed: how many apps the list holds besides the featured ones above it. {{n}} is the number, formatted."
+  },
+  "open.sharedMore_other": {
+    "text": "{{n}} more",
+    "description": "Beside the 'Discover more shared apps' heading on the signed-out Home, when no kind is picked and nothing is typed: how many apps the list holds besides the featured ones above it. {{n}} is the number, formatted."
+  },
+  "open.sharedMatches_one": {
+    "text": "{{n}} match",
+    "description": "Beside the 'Discover more shared apps' heading on the signed-out Home, once a kind is picked or words are typed in its search: how many apps match, featured ones included. {{n}} is the number, formatted."
+  },
+  "open.sharedMatches_other": {
+    "text": "{{n}} matches",
+    "description": "Beside the 'Discover more shared apps' heading on the signed-out Home, once a kind is picked or words are typed in its search: how many apps match, featured ones included. {{n}} is the number, formatted."
+  },
+  "open.sharedSearch": {
+    "text": "Search shared apps",
+    "description": "Placeholder and accessible name of the search field in 'Discover more shared apps' on the signed-out Home. Typing narrows that list of public apps by name and description."
+  },
+  "open.seeMore": {
+    "text": "See more shared apps",
+    "description": "Button under the grid of 'Discover more shared apps' on the signed-out Home, on a tablet or computer: shows two more rows of apps under the ones already listed."
+  },
+  "open.buildTile": {
+    "text": "Build a new app",
+    "description": "Title of the last tile in the grid of 'Discover more shared apps' on the signed-out Home, on a tablet or computer, drawn as a card with a large plus. Pressing it asks the visitor to make an account first, then to make an app."
+  },
+  "open.buildTileSub": {
+    "text": "Start it, and a community grows around it",
+    "description": "Small line under 'Build a new app' on the last tile of 'Discover more shared apps' on the signed-out Home: a new app gets its own group of people who build it together."
+  },
   "open.sort.week": {
     "text": "Most built this week",
     "description": "One choice of the sort menu in Home's Open apps section (version H, the signed-in Home's directory of public communities): the communities with the most changes that went live in the last seven days first."

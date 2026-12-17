@@ -7,8 +7,9 @@
 // The signed-out pages note it in a short-lived first-party cookie as a
 // sign-in sheet opens (frontend/src/features/auth/sign-up-from.ts, which
 // says why a cookie): the hero's button, the bar's Sign in or Sign up,
-// what the visitor tried on a project's page, or the button on the page
-// about private communities (`groups`). Only a
+// the pill beside Home's Featured apps (`featured_sign_in`), what the
+// visitor tried on a project's page, or the button on the page about
+// private communities (`groups`). Only a
 // name from this list is recorded; anything else, or no cookie, records no
 // `from`, and the sign-up is recorded as it always was.
 //
@@ -24,6 +25,7 @@ const SIGN_UP_FROM = Object.freeze([
   'header_sign_up',
   'menu_sign_in',
   'menu_sign_up',
+  'featured_sign_in',
   'join',
   'vote',
   'ask',
