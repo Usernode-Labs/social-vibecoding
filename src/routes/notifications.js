@@ -1363,12 +1363,13 @@ function notificationsRoutes(config) {
     const excludeList = Array.isArray(excludeKinds) ? excludeKinds.filter((k) => typeof k === 'string') : null;
     try {
       // `{ app: '<slug>' }` is "Mark all read" while the sheet shows ONE
-      // project (#7884): it clears the unread rows that view lists
-      // (markReadForProject, the list's and the counts' own predicate) and
-      // nothing else. Its own scope, refused beside any other, so a stray key
-      // cannot widen it into the account's clear. A slug that resolves to
-      // nothing clears nothing and answers as any clear does. `project` is
-      // that project's counts afterwards; `unread` stays the account's.
+      // project (#7884): it clears the unread rows that view's Unread tab
+      // lists and counts (markReadForProject, the list's and the counts' own
+      // predicate, less plain messages) and nothing else. Its own scope,
+      // refused beside any other, so a stray key cannot widen it into the
+      // account's clear. A slug that resolves to nothing clears nothing and
+      // answers as any clear does. `project` is that project's counts
+      // afterwards; `unread` stays the account's.
       if (projectSlug !== undefined) {
         if (typeof projectSlug !== 'string' || id != null || idList != null || all != null
           || appId != null || conversationId != null || sessionId != null || chatMessageId != null

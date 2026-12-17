@@ -2140,13 +2140,6 @@
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "752f6ac691aa7ad94779",
-      "count": 1,
-      "preview": "`UPDATE notifications AS n SET read_at = NOW() WHERE n.user_id = $1 AND n.read_at IS NULL AND NOT ${DECIDED_ASK_SETTLED_SQL} AND ${CONVERSATION_ACCESS_SQL} AND "
-    },
-    {
-      "source": "src/services/notifications.js",
-      "kind": "structural-template",
       "fingerprint": "7e0af46bf2f91ae0b754",
       "count": 1,
       "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
@@ -2157,6 +2150,13 @@
       "fingerprint": "8df84d5c03ed14a817a3",
       "count": 1,
       "preview": "`${HYDRATE_SELECT_SQL} WHERE n.id = ANY($1::int[]) AND ${HYDRATE_LISTED_SQL}`"
+    },
+    {
+      "source": "src/services/notifications.js",
+      "kind": "structural-template",
+      "fingerprint": "992d03f2d1daf8ec46b5",
+      "count": 1,
+      "preview": "`UPDATE notifications AS n SET read_at = NOW() WHERE n.user_id = $1 AND n.read_at IS NULL AND NOT ${DECIDED_ASK_SETTLED_SQL} AND ${CONVERSATION_ACCESS_SQL} AND "
     },
     {
       "source": "src/services/notifications.js",

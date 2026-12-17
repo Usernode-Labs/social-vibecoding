@@ -944,8 +944,15 @@ export function releaseHeld(sets: HoldSets, ids: Iterable<ScreenRowView['id']>):
   }
 }
 
-export function useHeldUnread(open: boolean, all: ScreenRowView[]): HeldUnread {
+export function useHeldUnread(open: boolean, all: ScreenRowView[], scope: string | null = null): HeldUnread {
   const sets = useRef<HoldSets>({ held: new Set(), released: new Set(), asked: new Set() });
+  // #7884: another scope (one project, or everything) is another list, so
+  // what was held in the last one is let go as a close lets it go.
+  const scopeRef = useRef(scope);
+  if (scopeRef.current !== scope) {
+    scopeRef.current = scope;
+    holdUnread(sets.current, false, all);
+  }
   // Kept in step with the render, not in an effect: an effect runs after the
   // frame that drew the list, and that frame would already be missing the row.
   holdUnread(sets.current, open, all);
@@ -1812,6 +1819,24 @@ export function NotificationsSheetView({ sheet }: {
   // the next opening after a close starts over: an empty box, on Unread
   // (the reset below). The box has a clear button while it holds text.
   const [query, setQuery] = useState('');
+  // #7884: A CHANGE OF SCOPE STARTS OVER, as an opening does (#21): from
+  // everything to one project, back with "Show all", or from one project to
+  // another. The search text, the kind chip and the expanded Unread view were
+  // chosen over the other list, so none of them is carried across; reset
+  // while rendering (not in an effect), so no frame draws the new list
+  // through the old one's filter. The rows themselves remount with the
+  // scroller, which is keyed by scope below, so a row's own open state and
+  // the scroll position are the scope's too.
+  const scope = project || null;
+  const [scopeSeen, setScopeSeen] = useState<string | null>(scope);
+  if (scopeSeen !== scope) {
+    setScopeSeen(scope);
+    setQuery('');
+    setKindFilter(null);
+    setOlderShown(false);
+    // One project's view has no Recent threads tab (the effect above).
+    if (scope && tab === 'threads') setTab('unread');
+  }
   const searchRef = useRef<HTMLInputElement | null>(null);
   const t = useMessages('notifications');
 
@@ -1980,7 +2005,7 @@ export function NotificationsSheetView({ sheet }: {
   const all = snap.screenList || [];
   // Unread LISTS what was unread while the sheet has been open (polish #7,
   // useHeldUnread); its count and Mark all read follow what still is.
-  const held = useHeldUnread(open, all);
+  const held = useHeldUnread(open, all, scope);
   // #18 (19 Oct 2026 polish board): plain messages are the Messages
   // screen's, as the bell's count (_badgeTotal, less messageUnread) leaves
   // them out, so Unread lists what the number it prints counts. All still
@@ -2383,7 +2408,7 @@ export function NotificationsSheetView({ sheet }: {
       {/* The sheet's own scroller. The screen root used to be the scroller;
           a sheet's head has to stay put while its rows move, so the rows get
           a box of their own. */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain platform-safe-scroll" data-notif-scroller="">
+      <div key={scope || ''} className="flex-1 min-h-0 overflow-y-auto overscroll-contain platform-safe-scroll" data-notif-scroller="">
       {/*
           Saved messages + collaborator invites, pinned above the rows — they
           moved here with the list from the drawer's notifications block.

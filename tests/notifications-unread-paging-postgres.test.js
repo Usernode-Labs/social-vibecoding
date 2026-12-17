@@ -215,9 +215,13 @@ test('unread-only paging returns exactly what countUnread counts', { timeout: 12
 //   - the filtered list is exactly the feed's rows whose serialized `appId`
 //     is the project (what the sheet files under that project), and it pages
 //     inside the project;
-//   - the filtered counts count exactly the unread rows of that list;
-//   - markReadForProject clears exactly those rows, and nothing the raw
-//     `app_id` would also have reached (markReadForApp's set).
+//   - the filtered counts count exactly the unread rows of that list, and
+//     say how many of them are plain messages;
+//   - the project's Unread tab (the `unread=1` page, and the number
+//     `unread - messageUnread`) is those rows less the plain messages;
+//   - markReadForProject clears exactly the Unread tab's rows: a plain
+//     message of the project's channel stays unread, and so does everything
+//     the raw `app_id` would also have reached (markReadForApp's set).
 test('one project: its list, its counts and its mark-read are the same rows', { timeout: 120000 }, async (t) => {
   let Pool;
   try { ({ Pool } = require('pg')); } catch { return t.skip('pg is not installed'); }
@@ -345,16 +349,28 @@ test('one project: its list, its counts and its mark-read are the same rows', { 
     assert.equal(account.unread, 7, 'the account\'s count is not narrowed: the four, the person\'s row, the other project, the app-less row');
   });
 
-  await t.test('markReadForProject clears exactly the unread rows the filtered list shows', async () => {
-    const cleared = await notifications.markReadForProject(pool, viewer.id, notes.id);
-    assert.equal(cleared, 4, 'as many rows as the filtered count said');
-    const after = await notifications.countUnreadSplit(pool, viewer.id, { appId: notes.id });
-    assert.deepEqual(after, { unread: 0, messageUnread: 0 });
-    const state = new Map((await pool.query(
-      'SELECT id, read_at FROM notifications WHERE id = ANY($1::int[])',
-      [[...Object.values(mine), person, elsewhere, appless, hidden, theirs]]
+  await t.test('markReadForProject clears exactly the rows the project\'s Unread tab lists and counts', async () => {
+    const tab = await notifications.listForUser(pool, viewer.id, { limit: 100, unreadOnly: true, appId: notes.id });
+    const printed = await notifications.countUnreadSplit(pool, viewer.id, { appId: notes.id });
+    assert.equal(tab.length, printed.unread - printed.messageUnread, 'the tab lists as many rows as its number says');
+    const watched = [...Object.values(mine), person, elsewhere, appless, hidden, theirs];
+    const readState = async () => new Map((await pool.query(
+      'SELECT id, read_at FROM notifications WHERE id = ANY($1::int[])', [watched]
     )).rows.map((r) => [r.id, r.read_at]));
-    for (const key of ['check', 'mention', 'channel', 'bot']) assert.ok(state.get(mine[key]), `${key} is read`);
+    const before = await readState();
+
+    const cleared = await notifications.markReadForProject(pool, viewer.id, notes.id);
+    assert.equal(cleared, 3, 'as many rows as the tab printed');
+    const state = await readState();
+    const flipped = watched.filter((id) => before.get(id) == null && state.get(id) != null);
+    assert.deepEqual(flipped.sort((x, y) => x - y), ids(tab), 'the rows it cleared are the rows the tab listed, and no other');
+
+    for (const key of ['check', 'mention', 'bot']) assert.ok(state.get(mine[key]), `${key} is read`);
+    assert.equal(state.get(mine.channel), null,
+      'the channel\'s plain message is not on the Unread tab, so "Mark all read" leaves it unread');
+    assert.deepEqual(await notifications.countUnreadSplit(pool, viewer.id, { appId: notes.id }),
+      { unread: 1, messageUnread: 1 }, 'the tab now prints 0: what is left is the plain message');
+    assert.equal((await notifications.listForUser(pool, viewer.id, { limit: 100, unreadOnly: true, appId: notes.id })).length, 0);
     assert.equal(state.get(mine.read).toISOString(), '2026-01-15T00:00:00.000Z', 'a read row keeps its time');
     assert.equal(state.get(person), null, 'a person\'s conversation row carrying the project is not the project\'s');
     assert.equal(state.get(elsewhere), null, 'another project\'s row stays unread');
@@ -362,8 +378,8 @@ test('one project: its list, its counts and its mark-read are the same rows', { 
     assert.equal(state.get(hidden), null, 'a row the feed hides is not touched');
     assert.equal(state.get(mine.decided), null, 'a decided ask already reads as read and is left as it is');
     assert.equal(state.get(theirs), null, 'another person\'s rows are never the caller\'s');
-    assert.equal((await notifications.countUnreadSplit(pool, viewer.id)).unread, 3,
-      'the account keeps the three that were never the project\'s');
+    assert.equal((await notifications.countUnreadSplit(pool, viewer.id)).unread, 4,
+      'the account keeps the plain message and the three that were never the project\'s');
     assert.equal(await notifications.markReadForProject(pool, viewer.id, notes.id), 0, 'idempotent');
     assert.equal(await notifications.markReadForProject(pool, null, notes.id), 0, 'no user, nothing run');
   });

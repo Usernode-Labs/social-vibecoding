@@ -2253,12 +2253,18 @@ async function markReadForApp(pool, userId, appId) {
 }
 
 // #7884: "Mark all read" while the sheet shows ONE project. It clears exactly
-// the rows that view lists as unread: countUnreadSplit's own WHERE with the
-// same project predicate, so the number the view printed is the number of
-// rows this clears, rows not paged in included. Deliberately not
-// markReadForApp above, which reads the raw app_id with no other filter and
-// so also clears rows the sheet never files under the project (another
-// person's conversation row that carries it, a row the feed hides).
+// the rows that view's Unread tab lists and its number counts:
+// countUnreadSplit's own WHERE with the same project predicate, less the
+// plain messages (PLAIN_MESSAGE_SQL), which that tab neither lists nor
+// counts (#18). So the number the view printed, `unread - messageUnread`, is
+// the number of rows this clears, rows not paged in included, and a plain
+// message of the project's channel stays unread: markRead's
+// `keepPlainMessages` and markReadForNoApp below draw the same line (#6498,
+// #6579). The account's own "Mark all read" (`all`) is the one clear that
+// takes plain messages too, and it is not this. Deliberately not
+// markReadForApp above either, which reads the raw app_id with no other
+// filter and so also clears rows the sheet never files under the project
+// (another person's conversation row that carries it, a row the feed hides).
 async function markReadForProject(pool, userId, appId) {
   if (!userId || appId == null) return 0;
   const { rowCount } = await pool.query(
@@ -2271,7 +2277,8 @@ async function markReadForProject(pool, userId, appId) {
         AND NOT (n.kind = ANY($2::text[]) AND EXISTS (
               SELECT 1 FROM chat_sessions s
                WHERE s.id = n.session_id AND s.status = 'merged'))
-        AND ${projectSql('$3')}`,
+        AND ${projectSql('$3')}
+        AND NOT ${PLAIN_MESSAGE_SQL}`,
     [userId, MERGED_HIDDEN_KINDS, appId]
   );
   return rowCount || 0;

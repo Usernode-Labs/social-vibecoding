@@ -12,11 +12,22 @@
 // after a clear and never writes its own count there.
 //
 // ONE ROW, ONE OBJECT. A notification that is in both lists is the same
-// object in both (`_shared`), so a row opened, cleared or saved here is read,
-// cleared or saved in the feed too, with nothing to copy across. The row
-// actions stay ./notifications.js's (the click router, the clear, the save);
-// it finds a row that only this list holds through `find` / `rows` / `has`,
-// which answer only while a project is showing.
+// object in both (`_shared`, `_adopt`), so a row opened, cleared or saved here
+// is read, cleared or saved in the feed too, with nothing to copy across. The
+// row actions stay ./notifications.js's (the click router, the clear, the
+// save); it finds a row that only this list holds through `find` / `rows` /
+// `has`, which answer only while a project is showing.
+//
+// NEVER AN OLDER ANSWER OVER A NEWER ONE. Three things can overtake a request
+// this list has in flight, and each makes its answer the older one:
+//   - a local read (the feed's own rule, request 7294): set aside, asked
+//     again once the read has met the server;
+//   - a live row (`handleIncoming`): set aside, asked again at once;
+//   - the feed reading the server: set aside, asked again at once.
+// "Mark all read" is reconciled against what was on screen when it was
+// pressed (the project and its unread rows), never against whatever is
+// showing when the answer arrives, and a count the server took before a live
+// row arrived is walked by what was cleared instead of adopted.
 //
 // A classic script like ./notifications.js, for the same reason: no import
 // and no export, so a test can evaluate the shipped source in a vm. It
@@ -44,13 +55,18 @@ const ProjectNotifications = {
   unreadHasMore: false,
   unreadLoading: false,
   refreshTick: 0,
-  // Only the newest first-page read may fill the list; opening another
-  // project, or leaving, drops whatever is still in flight.
+  // Only the newest first-page read may fill the list.
   _generation: 0,
   _fetching: false,
-  // A first page to ask for again: its answer predates a local read, or a
-  // live row arrived before the project was known.
+  // One visit to one project. Opening another project, or leaving, starts a
+  // new one, and whatever the last one still had in flight fills nothing.
+  _scope: 0,
+  // A first page to ask for again: something overtook its answer (above).
   _again: false,
+  // Live rows seen, whichever project they were for: a count the server
+  // took before one of them is older than the count on screen.
+  _incoming: 0,
+  _marking: false,
   // The feed's refresh this list last followed (`sync`).
   _feedTick: null,
   _feedGeneration: null,
@@ -80,17 +96,58 @@ const ProjectNotifications = {
     return { unread, messages };
   },
 
-  // The feed's own object for a notification it holds, else the row itself.
-  _shared(rows) {
+  _feedRows() {
     const feed = ProjectNotifications._feed();
     const mine = new Map();
     for (const n of (feed && Array.isArray(feed.items) ? feed.items : [])) if (n) mine.set(n.id, n);
+    return mine;
+  },
+
+  // The feed's own object for a notification it holds, else the row itself.
+  _shared(rows) {
+    const mine = ProjectNotifications._feedRows();
     return rows.map((n) => (n && mine.get(n.id)) || n);
+  },
+
+  // The same, for rows the server has just answered with: the feed's object
+  // is kept and takes the newer answer's fields, so the two lists still hold
+  // one row and neither shows what the other knows to be out of date. The
+  // feed's rows are not added to, removed or reordered, and its counts are
+  // the server's account figures, which this never writes.
+  _adopt(rows) {
+    const P = ProjectNotifications;
+    const mine = P._feedRows();
+    let touched = false;
+    const out = rows.map((n) => {
+      const held = n && mine.get(n.id);
+      if (!held || held === n) return n;
+      Object.assign(held, n);
+      touched = true;
+      return held;
+    });
+    if (touched) P._feedTouched = true;
+    return out;
+  },
+  _feedTouched: false,
+
+  // Draw: through the feed's own render when this list changed a row the
+  // feed holds too (it then calls `sync`, which draws this list).
+  _draw() {
+    const P = ProjectNotifications;
+    const feed = P._feed();
+    if (P._feedTouched && feed && typeof feed._renderList === 'function') {
+      P._feedTouched = false;
+      feed._renderList();
+      return;
+    }
+    P._feedTouched = false;
+    P._render();
   },
 
   _clear(slug) {
     const P = ProjectNotifications;
     P._generation += 1;
+    P._scope += 1;
     P.slug = slug;
     P.app = null;
     P.loaded = false;
@@ -162,6 +219,7 @@ const ProjectNotifications = {
     // flight makes its answer older than the clear.
     const readSeq = feed ? feed._localReadSeq : 0;
     const readPending = !!feed && feed._readsInFlight > 0;
+    const feedTick = feed ? feed.refreshTick : null;
     P._feedGeneration = feed ? feed._refreshGeneration : null;
     P._fetching = true;
     P._again = false;
@@ -172,14 +230,18 @@ const ProjectNotifications = {
       if (!res.ok) return false;
       const data = await res.json();
       if (generation !== P._generation) return false;
-      if (feed && (feed._localReadSeq !== readSeq || readPending)) {
+      // Overtaken while it was in flight (the header's three cases): the
+      // whole answer is set aside, rows, cursors and counts untouched.
+      const readSince = !!feed && (feed._localReadSeq !== readSeq || readPending);
+      const feedSince = !!feed && feed.refreshTick !== feedTick;
+      if (readSince || feedSince || P._again) {
         P._again = true;
-        if (!(feed._readsInFlight > 0)) return P.refresh();
+        if (!(feed && feed._readsInFlight > 0)) return P.refresh();
         return false;
       }
       const app = data && data.project;
       P.app = app && app.id != null ? { id: app.id, slug: app.slug, name: app.name || '' } : null;
-      P.items = P._shared(P._shown(data.notifications));
+      P.items = P._adopt(P._shown(data.notifications));
       P.unread = Number(data.unread) || 0;
       P.messageUnread = Number(data.messageUnread) || 0;
       P.hasMore = !!data.hasMore;
@@ -190,7 +252,6 @@ const ProjectNotifications = {
       P.loaded = true;
       P.refreshTick += 1;
       P._tally = P._count();
-      if (P._again) return P.refresh();
       return true;
     } catch (err) {
       console.warn('[notifications] project refresh failed', err);
@@ -202,7 +263,7 @@ const ProjectNotifications = {
         // says it is empty instead of staying blank. One set aside for a
         // local read is asked for again (readSettled), so the wait goes on.
         if (!P._again) P.loaded = true;
-        P._render();
+        P._draw();
       }
     }
   },
@@ -217,7 +278,7 @@ const ProjectNotifications = {
   _append(rows) {
     const P = ProjectNotifications;
     const seen = new Set(P.items.map((n) => n && n.id));
-    for (const n of P._shared(P._shown(rows))) {
+    for (const n of P._adopt(P._shown(rows))) {
       if (!n || seen.has(n.id)) continue;
       P.items.push(n);
       seen.add(n.id);
@@ -225,10 +286,18 @@ const ProjectNotifications = {
   },
 
   // The foot pager: the next page of this project's older notifications.
+  //
+  // A page is for the cursor it was asked with. A first-page read that lands
+  // while it is in flight replaces the rows and re-seeds the cursor, so the
+  // page is dropped whole (the feed's rule for its unread pager). Its flag is
+  // put down all the same: only another visit (`_scope`) leaves it alone,
+  // because `_clear` has already put it down and a pager of the new visit
+  // may be holding it.
   async loadOlder() {
     const P = ProjectNotifications;
     if (P.slug == null || P.loading || !P.hasMore || !P.nextBefore) return;
-    const generation = P._generation;
+    const scope = P._scope;
+    const tick = P.refreshTick;
     P.loading = true;
     P._render();
     try {
@@ -237,7 +306,7 @@ const ProjectNotifications = {
       }));
       if (!res.ok) return;
       const data = await res.json();
-      if (generation !== P._generation) return;
+      if (scope !== P._scope || tick !== P.refreshTick) return;
       P._append(data.notifications);
       P.hasMore = !!data.hasMore;
       P.nextBefore = data.nextBefore || null;
@@ -245,9 +314,9 @@ const ProjectNotifications = {
     } catch (err) {
       console.warn('[notifications] project loadOlder failed', err);
     } finally {
-      if (generation === P._generation) {
+      if (scope === P._scope) {
         P.loading = false;
-        P._render();
+        P._draw();
       }
     }
   },
@@ -265,19 +334,22 @@ const ProjectNotifications = {
     const P = ProjectNotifications;
     const pages = (options && options.pages) || 5;
     if (P.slug == null || P.unreadLoading) return;
-    const generation = P._generation;
+    const scope = P._scope;
     P.unreadLoading = true;
     P._render();
     try {
       for (let page = 0; page < pages; page += 1) {
         if (!P.unreadHasMore || !P._unreadShort()) break;
+        const tick = P.refreshTick;
         const cursor = P.unreadNextBefore
           ? { before: String(P.unreadNextBefore.createdAt), before_id: String(P.unreadNextBefore.id) }
           : {};
         const res = await fetch(P._query({ unread: '1', ...cursor }));
         if (!res.ok) break;
         const data = await res.json();
-        if (generation !== P._generation) return;
+        // Another visit, or a first-page read re-seeded the cursor: this
+        // page is from before that (loadOlder's rule).
+        if (scope !== P._scope || tick !== P.refreshTick) return;
         P._append(data.notifications);
         // An unread-only page reaches further back than the shared cursor,
         // so the rows are put back in the server's order.
@@ -287,27 +359,60 @@ const ProjectNotifications = {
         P.unreadHasMore = !!data.hasMore;
         P.unreadNextBefore = data.nextBefore || null;
         P._tally = P._count();
-        P._render();
+        P._draw();
       }
     } catch (err) {
       console.warn('[notifications] project loadMoreUnread failed', err);
     } finally {
-      if (generation === P._generation) {
+      if (scope === P._scope) {
         P.unreadLoading = false;
-        P._render();
+        P._draw();
       }
     }
   },
 
-  // "Mark all read" while one project is showing: that project's unread
-  // rows and nothing else (the route's `{ app }`, markReadForProject). The
-  // feed's rule: nothing flips until the server answers, and a failure says
-  // so. The answer's `unread` is the account's, which the bell adopts.
+  // The rows "Mark all read" is for, in either list: this project's unread
+  // rows that the Unread tab lists and its number counts. A plain message of
+  // the project's channel is not one (`_plain`), so it stays unread, as the
+  // server leaves it (markReadForProject).
+  _clearable(appId) {
+    const P = ProjectNotifications;
+    const feed = P._feed();
+    const ids = new Set();
+    const mine = (n) => !!n && !n.readAt && n.appId === appId && !P._plain(n);
+    for (const n of P.items) if (mine(n)) ids.add(n.id);
+    for (const n of (feed && Array.isArray(feed.items) ? feed.items : [])) if (mine(n)) ids.add(n.id);
+    return ids;
+  },
+
+  // "Mark all read" while one project is showing: the rows that project's
+  // Unread tab lists and counts, and nothing else (the route's `{ app }`,
+  // markReadForProject). The feed's rule: nothing flips until the server
+  // answers, and a failure says so.
+  //
+  // RECONCILED AGAINST THE MOMENT IT WAS PRESSED. The project and the unread
+  // rows on screen are taken down before the request goes, and the answer is
+  // applied to those rows wherever they are by then: the person may have
+  // pressed "Show all" or opened another project, and a row that arrived
+  // meanwhile was not on screen to be cleared, so it is not flipped here.
+  // The answer's counts are the server's at one moment. With no live row
+  // since the press they are the newest there is and are adopted (`unread`
+  // is the account's, which the bell paints; `project` is this project's).
+  // After a live row they are the older figures, so each count on screen is
+  // walked down by what was cleared instead, and the first page is read
+  // again for anything the two disagree on. A read in the feed's sense
+  // (#7294) from press to answer, so a page in flight across it is set aside.
   async markAllRead() {
     const P = ProjectNotifications;
     const slug = P.slug;
-    if (slug == null || P.unread === 0) return false;
+    if (slug == null || !P.app || P._marking || P.unread - P.messageUnread <= 0) return false;
+    const feed = P._feed();
+    const scope = P._scope;
+    const ids = P._clearable(P.app.id);
+    const incoming = P._incoming;
     const failed = () => window.PlatformUI?.toast?.(PlatformI18n.t('notifications:toast.markAllFailed'));
+    P._marking = true;
+    feed?._beginLocalRead?.();
     try {
       const res = await fetch('/api/notifications/read', {
         method: 'POST',
@@ -316,22 +421,34 @@ const ProjectNotifications = {
       });
       if (!res.ok) { failed(); return false; }
       const data = await res.json();
-      const feed = P._feed();
       const now = new Date().toISOString();
-      const appId = P.slug === slug && P.app ? P.app.id : null;
-      if (P.slug === slug) {
-        for (const n of P.items) if (n && !n.readAt) n.readAt = now;
-        P.unread = Number(data.project && data.project.unread) || 0;
-        P.messageUnread = Number(data.project && data.project.messageUnread) || 0;
-        P._tally = P._count();
-      }
-      if (feed) {
-        // A row of this project the feed paged in and this list did not.
-        for (const n of (appId != null && Array.isArray(feed.items) ? feed.items : [])) {
-          if (n && n.appId === appId && !n.readAt) n.readAt = now;
+      const cleared = Number(data.cleared) || 0;
+      const newest = P._incoming === incoming;
+      const showing = P._scope === scope;
+      const flip = (rows) => {
+        for (const n of (Array.isArray(rows) ? rows : [])) if (n && ids.has(n.id) && !n.readAt) n.readAt = now;
+      };
+      flip(P.items);
+      if (feed) flip(feed.items);
+      if (showing) {
+        if (newest) {
+          P.unread = Number(data.project && data.project.unread) || 0;
+          P.messageUnread = Number(data.project && data.project.messageUnread) || 0;
+        } else {
+          P.unread = Math.max(0, P.unread - cleared);
+          // readSettled, below, reads the first page again.
+          P._again = true;
         }
-        feed.unread = Number(data.unread) || 0;
-        feed.messageUnread = Number(data.messageUnread) || 0;
+      }
+      // After the flips, so `sync` does not walk the count down a second time.
+      P._tally = P._count();
+      if (feed) {
+        if (newest) {
+          feed.unread = Number(data.unread) || 0;
+          feed.messageUnread = Number(data.messageUnread) || 0;
+        } else {
+          feed.unread = Math.max(0, (Number(feed.unread) || 0) - cleared);
+        }
         feed._renderBadge?.();
         feed._renderList?.();
       }
@@ -342,6 +459,10 @@ const ProjectNotifications = {
       console.warn('[notifications] project markAllRead failed', err);
       failed();
       return false;
+    } finally {
+      P._marking = false;
+      // Runs `readSettled` once no read is in flight.
+      feed?._endLocalRead?.();
     }
   },
 
@@ -351,13 +472,19 @@ const ProjectNotifications = {
   // list was read with; every other project's row is left to the feed.
   handleIncoming(notif) {
     const P = ProjectNotifications;
+    // Counted whichever project it is for, and with no project showing: a
+    // "Mark all read" still waiting for its answer reads this.
+    P._incoming += 1;
     if (P.slug == null || !notif) return;
     if (!P.app) {
-      // Not resolved yet: the first page in flight may predate this row.
-      if (!P.loaded && P._fetching) P._again = true;
+      // No project to tell it by: a first page in flight may predate it.
+      if (P._fetching) P._again = true;
       return;
     }
     if (notif.appId !== P.app.id) return;
+    // A first page in flight was answered before this row existed, and
+    // would put the list back to what it was without it.
+    if (P._fetching) P._again = true;
     const at = P.items.findIndex((n) => n && n.id === notif.id);
     const wasUnread = at >= 0 && !P.items[at].readAt;
     if (at >= 0) {

@@ -109,7 +109,7 @@ test('a row read while the sheet is open stays listed; one the viewer clears lea
 test('the sheet lists the held rows, counts the unread ones, and dims what was read', () => {
   const body = SHEET_SRC.slice(SHEET_SRC.indexOf('export function NotificationsSheetView('));
   // #18: plain messages are the Messages tab's, as the bell leaves them out.
-  assert.match(body, /const held = useHeldUnread\(open, all\);[\s\S]{0,300}const unread = all\.filter\(\(view\) => held\.listed\(view\) && !view\.plainMessage\);\s*const unreadNow = all\.filter\(\(view\) => view\.unread && !view\.plainMessage\);/);
+  assert.match(body, /const held = useHeldUnread\(open, all, scope\);[\s\S]{0,300}const unread = all\.filter\(\(view\) => held\.listed\(view\) && !view\.plainMessage\);\s*const unreadNow = all\.filter\(\(view\) => view\.unread && !view\.plainMessage\);/);
   // #5289: the tab prints the bell's number, which leaves plain messages out
   // too (_badgeTotal, less messageUnread), so list and count agree.
   assert.match(body, /const unreadCount = snap\.badgeTotal \|\| 0;/, 'the tab says what the bell says');

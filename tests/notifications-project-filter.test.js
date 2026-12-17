@@ -102,7 +102,11 @@ test('countUnreadSplit: the same counts, kept to the project by the same clause'
     'taking the clause out leaves the account\'s count, character for character');
 });
 
-test('markReadForProject clears under the filtered count\'s own WHERE', async () => {
+// The Unread tab prints `unread - messageUnread` and lists those rows: the
+// project's unread rows less its plain messages (#18). "Mark all read"
+// clears that set, so a plain message of the project's channel is left
+// unread, as markRead's keepPlainMessages and markReadForNoApp leave it.
+test('markReadForProject clears what the project\'s Unread tab counts: the count\'s WHERE, less plain messages', async () => {
   const count = await statement('countUnreadSplit', { appId: 31 });
   const { calls, pool } = recorder({ rows: [], rowCount: 4 });
   assert.equal(await notifications.markReadForProject(pool, 7, 31), 4, 'answers the rows it cleared');
@@ -111,8 +115,11 @@ test('markReadForProject clears under the filtered count\'s own WHERE', async ()
   assert.match(squash(mark.sql), /^UPDATE notifications AS n SET read_at = NOW\(\) WHERE /);
   assert.deepEqual(mark.params, count.params, 'the same three parameters, in the same places');
   const where = (sql) => squash(sql.slice(sql.indexOf('WHERE n.user_id')));
-  assert.equal(where(mark.sql), where(count.sql),
-    'what it clears is exactly what the filtered count counts');
+  // `messageUnread` is the count's own FILTER: the rows that are plain messages.
+  const plain = squash(count.sql).match(/COUNT\(\*\) FILTER \(WHERE (\(n\.kind = 'channel_message' OR \(n\.kind = 'conversation_message' AND n\.app_id IS NULL\)\))\)/);
+  assert.ok(plain, 'the count says which rows are plain messages');
+  assert.equal(where(mark.sql), `${where(count.sql)} AND NOT ${plain[1]}`,
+    'what it clears is what `unread` counts and `messageUnread` does not: the number the tab prints');
 
   const none = recorder();
   assert.equal(await notifications.markReadForProject(none.pool, null, 31), 0);
@@ -204,6 +211,15 @@ poolMod.getPool = () => stubPool;
 const { notificationsRoutes } = require('../src/routes/notifications');
 poolMod.getPool = prevGetPool;
 
+// Every header of an answer but the clock's and the connection's.
+function answerHeaders(res) {
+  const out = {};
+  for (const [name, value] of res.headers) {
+    if (name !== 'date' && name !== 'connection' && name !== 'keep-alive') out[name] = value;
+  }
+  return out;
+}
+
 async function withServer(run) {
   const app = express();
   app.use(express.json());
@@ -221,7 +237,7 @@ async function withServer(run) {
     return await run({
       get: async (query) => {
         const res = await fetch(`${base}/api/notifications${query}`);
-        return { status: res.status, body: await res.json() };
+        return { status: res.status, headers: answerHeaders(res), body: await res.json() };
       },
       read: async (body) => {
         const res = await fetch(`${base}/api/notifications/read`, {
@@ -229,7 +245,7 @@ async function withServer(run) {
           headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin', Origin: base },
           body: JSON.stringify(body),
         });
-        return { status: res.status, body: await res.json() };
+        return { status: res.status, headers: answerHeaders(res), body: await res.json() };
       },
     });
   } finally {
@@ -299,6 +315,16 @@ test('GET ?app=: unknown, private, suspended and malformed slugs are one empty a
     reset();
     const page = await get('?app=vault&before=2026-03-01T00:00:00.000Z&before_id=1');
     assert.deepEqual(page.body, { notifications: [], hasMore: false, nextBefore: null });
+
+    // Nothing in the answer tells a project that does not exist from one
+    // that does and is private, or was taken down: status, body, headers.
+    const unknown = await get('?limit=100&app=nothing-here');
+    for (const slug of ['vault', 'gone']) {
+      const hidden = await get(`?limit=100&app=${slug}`);
+      assert.deepEqual(hidden, unknown, `${slug} answers exactly as a slug that names nothing`);
+    }
+    const unknownPage = await get('?app=nothing-here&unread=1');
+    assert.deepEqual(await get('?app=vault&unread=1'), unknownPage);
   });
 });
 
@@ -326,6 +352,7 @@ test('POST read { app }: clears the project, answers both counts, tells the othe
   const update = queries.find((q) => /^UPDATE notifications/.test(q.sql.trim()));
   assert.deepEqual(update.params, [5, notifications.MERGED_HIDDEN_KINDS, 31]);
   assert.equal(predicateOf(update.sql).param, 3, 'markReadForProject, never the raw app_id clear');
+  assert.match(squash(update.sql), /AND NOT \(n\.kind = 'channel_message' OR /, 'and never the project\'s plain messages');
   assert.equal(queries.filter((q) => /^UPDATE notifications/.test(q.sql.trim())).length, 1);
   assert.deepEqual(pushes, [{ userId: 5, payload: { type: 'notifications_changed' } }]);
 });
@@ -339,6 +366,10 @@ test('POST read { app }: a slug that resolves to nothing clears nothing and says
       assert.deepEqual(body, { unread: 20, messageUnread: 5, cleared: 0, project: { unread: 0, messageUnread: 0 } });
       assert.equal(queries.some((q) => /^UPDATE notifications/.test(q.sql.trim())), false, `${slug}: no row is touched`);
       assert.equal(pushes.length, 0);
+    }
+    const unknown = await read({ app: 'nothing-here' });
+    for (const slug of ['vault', 'gone']) {
+      assert.deepEqual(await read({ app: slug }), unknown, `${slug} answers exactly as a slug that names nothing`);
     }
   });
 });
