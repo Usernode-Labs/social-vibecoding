@@ -687,14 +687,13 @@ test('_reanchorCardMenu is a no-op with no menu open', () => {
   assert.equal(AppView._openCardMenu, null);
 });
 
-// Source guard: the three repaint entry points must END in a re-anchor and
-// must NOT re-acquire a blanket dismissal. Every one of them replaces the
-// innerHTML an open menu's trigger lives in, so a `_closeCardMenu()` added
-// back to any of them silently restores the original bug.
+// Source guard: the repaint entry point must END in a re-anchor and
+// must NOT re-acquire a blanket dismissal. It replaces the innerHTML an open
+// menu's trigger lives in, so a `_closeCardMenu()` added back to it silently
+// restores the original bug.
 test('every repaint path re-anchors instead of dismissing', () => {
-  // _repaintPmView was a third repaint path until THE UI OVERHAUL retired the
-  // PM view; the two left are the Feed's and the board's.
-  for (const fn of ['_repaintDevBody()', '_repaintKanbanBoard()']) {
+  // The standalone board repaint retired with the board by stage.
+  for (const fn of ['_repaintDevBody()']) {
     const start = SRC.indexOf(`\n  ${fn} {`);
     assert.ok(start > 0, `expected ${fn}`);
     const body = SRC.slice(start, SRC.indexOf('\n  },', start));

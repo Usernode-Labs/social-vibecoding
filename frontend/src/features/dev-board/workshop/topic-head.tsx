@@ -47,7 +47,7 @@ export function TopicHead({ slug, topic, survivor = null, onRequests, onSurvivor
   topic: PlaceChannel;
   /** A merged topic: the handle of the topic it joined. */
   survivor?: string | null;
-  /** Open All items narrowed to this topic. */
+  /** Open All items. */
   onRequests: () => void;
   /** A merged topic: open the topic it joined. */
   onSurvivor?: () => void;
@@ -66,7 +66,7 @@ export function TopicHead({ slug, topic, survivor = null, onRequests, onSurvivor
     <a
       className="dev-ws-topic-head-link"
       data-ws-topic-requests={topic.handle}
-      href={`/app/${encodeURIComponent(slug)}/board`}
+      href={`/app/${encodeURIComponent(slug)}/workshop`}
       onClick={(e) => press(e, onRequests)}
     >
       {children}
