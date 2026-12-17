@@ -39,7 +39,7 @@ const AppView = {
   // consumed by buildAppIframeSrc, cleared by close().
   pendingInnerPath: null,
   // #7881: the one-shot Suggest link (/?do=suggest&path=<inner path>#app/<slug>,
-  // App._takeDoLink), held by the router for the open it started:
+  // App._holdDoLink), handed on by the router for the open it started:
   // `{ slug, innerPath }`. Taken by that open (_openSuggestFromLink), dropped
   // by close().
   _suggestLink: null,
@@ -1457,7 +1457,7 @@ const AppView = {
 
   // #7881: the one-shot Suggest link, /?do=suggest&path=<inner path>#app/<slug>.
   // The router read it, took it off the address and started this open on its
-  // inner page (App._takeDoLink, restoreFromHash). Once the app is on screen
+  // inner page (App._holdDoLink, restoreFromHash). Once the app is on screen
   // the app's menu opens, so "Suggest an improvement" is the person's next
   // tap. Returns true when that is waited for.
   //

@@ -8,9 +8,10 @@
 // it only OPENS things: nothing is sent, filed or captured by the link.
 //
 // Three files hold it, and this suite runs each:
-//   * the router (public/js/app.js `_takeDoLink`, restoreFromHash) reads `do`
-//     and `path`, takes both off the address at once, and starts the App tab
-//     on the inner path;
+//   * the router (public/js/app.js `_holdDoLink`, `_takeHeldDoLink`,
+//     restoreFromHash) reads `do` and `path` on the first pass that sees
+//     them, signed in or not, takes both off the address at once, holds the
+//     link through a sign-in, and starts the App tab on the inner path;
 //   * the menu's controller (frontend/src/features/app-context/
 //     app-context-controller.js `openFromLink`) opens the menu marked
 //     `byLink`, for the app in context only;
@@ -39,6 +40,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const APP_SRC = read('public/js/app.js');
 const APP_VIEW_SRC = read('public/js/app-view.js');
+const AUTH_SRC = read('public/js/auth-screens.js');
 const CONTROLLER = read('frontend/src/features/app-context/app-context-controller.js');
 const SHEET = read('frontend/src/features/app-context/app-context-sheet.tsx');
 
@@ -50,7 +52,17 @@ const SHEET = read('frontend/src/features/app-context/app-context-sheet.tsx');
  * hands it: the inner path as the launch reads it (beginLaunch), and the
  * link it holds for the open.
  */
-function loadApp({ pathname = '/', search = '', hash = '', user = { id: 7, username: 'evan' }, authScreens = null } = {}) {
+function loadApp({
+  pathname = '/', search = '', hash = '', user = { id: 7, username: 'evan' }, authScreens = null,
+  // The real public/js/auth-screens.js, loaded before app.js as the shell does.
+  realAuth = false,
+  // The tab's sessionStorage: handed from one load to the next, it is a
+  // reload. Without one the link is held in the document alone.
+  storage = null,
+  // /api/auth/me's answer, for AuthScreens.finishLogin.
+  me = null,
+  now = () => Date.now(),
+} = {}) {
   const origin = 'https://homeroom.test';
   const location = { origin, pathname, search, hash };
   const applyUrl = (value) => {
@@ -95,15 +107,29 @@ function loadApp({ pathname = '/', search = '', hash = '', user = { id: 7, usern
   };
   const window = { location, history, addEventListener() {}, AppView };
   if (authScreens) window.AuthScreens = authScreens;
+  class FakeDate extends Date {
+    static now() { return now(); }
+  }
   const context = vm.createContext({
     window, document, location, history, AppView,
     ...(authScreens ? { AuthScreens: authScreens } : {}),
+    ...(storage ? { sessionStorage: storage } : {}),
     Home: { load() { calls.push(['home']); } },
     PlatformUI: { transition(fn) { fn(); }, pullToRefresh() {} },
-    URL, URLSearchParams, AbortController,
+    URL, URLSearchParams, AbortController, Date: FakeDate,
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
-    navigator: {}, console, setTimeout, clearTimeout, fetch: async () => ({ ok: false }),
+    navigator: {}, console, clearTimeout,
+    // Unref'd: finishLogin's 12 s session-check timer must not hold the run
+    // open in the test whose page "reloads" and never returns.
+    setTimeout: (fn, ms, ...args) => { const t = setTimeout(fn, ms, ...args); t.unref?.(); return t; },
+    fetch: async () => (me ? { ok: true, status: 200, json: async () => ({ user: me }) } : { ok: false }),
   });
+  if (realAuth) {
+    // Its own `window` is the context's (it reads window.App, window.PlatformUI).
+    Object.assign(window, { PlatformUI: context.PlatformUI, document });
+    legacyScript(AUTH_SRC).runInContext(context);
+    context.AuthScreens = window.AuthScreens;
+  }
   legacyScript(APP_SRC).runInContext(context);
   const App = window.App;
   App._departingScreen = () => element;
@@ -115,7 +141,7 @@ function loadApp({ pathname = '/', search = '', hash = '', user = { id: 7, usern
   App.user = user;
   const address = () => `${location.pathname}${location.search}${location.hash}`;
   const held = () => (AppView._suggestLink ? { ...AppView._suggestLink } : null);
-  return { App, AppView, calls, location, address, held };
+  return { App, AppView, calls, location, history, address, held, windowAuth: () => window.AuthScreens };
 }
 
 const launches = (calls) => calls.filter(([kind]) => kind === 'launch').map(([, innerPath]) => innerPath);
@@ -181,7 +207,7 @@ test('a path that is not a safe inner path falls back to the app\'s root', () =>
   none.App.restoreFromHash();
   assert.deepEqual(none.held(), { slug: 'notes-ab12', innerPath: null });
   // The validator is the chromeless route's own (#743).
-  assert.match(APP_SRC, /return \{ innerPath: App\._validateInnerPath\(params\.get\('path'\) \|\| ''\) \};/);
+  assert.match(APP_SRC, /innerPath: App\._validateInnerPath\(params\.get\('path'\) \|\| ''\),/);
 });
 
 test('the clean form of the address is read the same way', () => {
@@ -261,37 +287,259 @@ test('opened from another app, the link is held for the app it names', () => {
   assert.equal(r.AppView.pendingInnerPath, '/week/3');
 });
 
-test('signed out, the link is not read: the normal sign-in comes first', () => {
-  const asked = [];
-  const r = loadApp({
-    search: '?do=suggest&path=%2Fweek%2F3',
-    hash: '#app/notes-ab12',
-    user: null,
-    authScreens: {
-      routeFromHash: () => null,
-      hideAll() {},
-      showSignInFor: (target) => asked.push(target),
-    },
-  });
-  r.App.restoreFromHash();
-  assert.deepEqual(asked, ['#app/notes-ab12'], 'the sign-in sheet, for the app');
-  assert.equal(r.address(), '/?do=suggest&path=%2Fweek%2F3#app/notes-ab12', 'the address is as it came');
-  assert.equal(r.held(), null);
-  assert.deepEqual(r.calls, [], 'nothing is opened or rewritten');
-  assert.match(APP_SRC, /const doLink = App\.user \? App\._takeDoLink\(\) : null;/);
+// ── through a sign-in ────────────────────────────────────────────────────
+//
+// The address cannot carry the link to the app. Every address the shell
+// writes goes through App._routeSearch, which drops `path` (it is the
+// chromeless route's); a fragment link is remembered across the sign-in as
+// its fragment alone (App._deepLinkTarget, AuthScreens.deepLinkUrl); and the
+// landing rewrites the address as its sheet closes. So the first route pass
+// reads the link, signed in or not, takes it off the address and holds it.
+// These run the real router and the real public/js/auth-screens.js together:
+// showSignInFor, deepLinkUrl and finishLogin are the shell's own, and so is
+// every address written on the way.
+
+/** One tab's sessionStorage. */
+function tabStorage() {
+  const map = new Map();
+  return {
+    map,
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => { map.set(key, String(value)); },
+    removeItem: (key) => { map.delete(key); },
+  };
+}
+
+const EVAN = { id: 7, username: 'evan', hasPlatformAccess: true };
+
+/**
+ * A visitor with no session opens the link. `enterAuthed` is the one stand-in:
+ * the shell's own does a signed-in boot's work (sockets, meters, the header)
+ * around the two lines kept here, the user and the route pass.
+ */
+function visitor({ search = '?do=suggest&path=%2Fx&lang=fr', hash = '#app/notes-ab12', pathname = '/', storage = tabStorage(), clock = { at: 1_000_000 } } = {}) {
+  const r = loadApp({ pathname, search, hash, user: null, realAuth: true, storage, me: EVAN, now: () => clock.at });
+  r.App.enterAuthed = (user) => { r.App.user = user; r.App.restoreFromHash(); };
+  r.App._moveToLiveShell = async () => {};
+  r.App.clearSessionSnapshot = () => {};
+  r.App.saveSessionSnapshot = () => {};
+  return { ...r, auth: r.windowAuth(), storage, clock };
+}
+
+test('signed out, the link is read at once, taken off the address and held for the app it named', () => {
+  const v = visitor();
+  v.App.restoreFromHash();
+
+  assert.deepEqual(v.calls[0], ['replace', '/?lang=fr#app/notes-ab12', { kept: true }],
+    'the entry the link came in on is rewritten in place, first: no history entry keeps the link');
+  assert.equal(v.address(), '/?lang=fr#app/notes-ab12');
+  assert.equal(v.auth._pendingHash, '#app/notes-ab12', 'the normal sign-in, for that app');
+  assert.equal(v.auth._deepLinkSignIn, '#app/notes-ab12');
+  assert.equal(v.auth._current, 'landing');
+  assert.deepEqual(launches(v.calls), [], 'nothing is opened');
+  assert.equal(v.held(), null);
+  assert.deepEqual(JSON.parse(v.storage.getItem('usernode:do-link')),
+    { slug: 'notes-ab12', innerPath: '/x', at: 1_000_000 },
+    'held for this tab: the app, the validated inner path, and when');
+  assert.deepEqual({ ...v.App._heldDoLink() }, { slug: 'notes-ab12', innerPath: '/x' });
 });
 
-test('the router reads the link once, on every signed-in route, before any route branch', () => {
-  const body = APP_SRC.slice(APP_SRC.indexOf('  restoreFromHash() {'), APP_SRC.indexOf('  _takeDoLink() {'));
-  const take = body.indexOf('const doLink = App.user ? App._takeDoLink() : null;');
+test('the inner path reaches the app after a sign-in by emailed code', async () => {
+  const v = visitor();
+  v.App.restoreFromHash();
+  // The code is typed in the sheet over the landing; every success there ends
+  // in finishLogin, which writes the remembered link back and enters the shell.
+  assert.equal(await v.auth.finishLogin(), null);
+
+  assert.equal(v.App.user.id, 7);
+  assert.deepEqual(v.calls.filter(([kind]) => kind === 'replace').map(([, url]) => url), [
+    '/?lang=fr#app/notes-ab12', // the link, read
+    '/?lang=fr#app/notes-ab12', // finishLogin: AuthScreens.deepLinkUrl(_pendingHash)
+    '/app/notes-ab12?lang=fr', // the signed-in route's canonical address
+  ]);
+  assert.equal(v.App.currentApp, 'notes-ab12');
+  assert.equal(v.App.chromeless, false);
+  assert.deepEqual(launches(v.calls), ['/x'], 'the frame is launched on the link\'s inner page');
+  assert.equal(v.AppView.pendingInnerPath, '/x');
+  assert.deepEqual(v.held(), { slug: 'notes-ab12', innerPath: '/x' }, 'and the menu is held for that open');
+  assert.equal(v.storage.getItem('usernode:do-link'), null, 'taken: nothing is left in the tab');
+  assert.equal(v.App._heldDoLink(), null);
+});
+
+test('the sign-in sheet closed and opened again: the link is still held', async () => {
+  const v = visitor();
+  v.App.restoreFromHash();
+  // features/auth/landing.tsx closeGate: the story, under its own address.
+  v.history.replaceState(v.history.state, '', v.App._rootUrl('#landing'));
+  v.App.restoreFromHash();
+  assert.equal(v.address(), '/?lang=fr#landing');
+  assert.equal(v.auth._pendingHash, '#app/notes-ab12', 'the link stays remembered (landing.tsx)');
+  // Get started from the story: the sheet's own addresses, each a route pass.
+  for (const step of ['#signup', '#login', '#landing', '#signup']) {
+    v.location.hash = step;
+    v.App.restoreFromHash();
+  }
+  assert.deepEqual(launches(v.calls), []);
+  assert.match(read('frontend/src/features/auth/landing.tsx'),
+    /history\.replaceState\(history\.state, '', legacy\(\)\.App\?\._rootUrl\?\.\('#landing'\) \?\? '\/#landing'\);/,
+    'the write this test makes is the landing\'s own');
+
+  assert.equal(await v.auth.finishLogin(), null);
+  assert.equal(v.address(), '/app/notes-ab12?lang=fr');
+  assert.deepEqual(launches(v.calls), ['/x']);
+  assert.deepEqual(v.held(), { slug: 'notes-ab12', innerPath: '/x' });
+});
+
+test('a new account: the username step is minutes long, and the shell may reload onto the live build', async () => {
+  const v = visitor();
+  v.App.restoreFromHash();
+  // The account step (the username, sign-in-sheet.tsx) is in the same sheet,
+  // before finishLogin. Then the page moves to the live build: the reload
+  // lands on the address finishLogin restored, in a new document.
+  v.clock.at += 9 * 60 * 1000;
+  let reloaded = null;
+  v.App._moveToLiveShell = () => { reloaded = v.address(); return new Promise(() => {}); };
+  void v.auth.finishLogin();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(reloaded, '/?lang=fr#app/notes-ab12', 'the reload\'s address: no `do`, no `path`');
+  assert.deepEqual(launches(v.calls), [], 'this document never entered the shell');
+
+  const next = loadApp({ search: '?lang=fr', hash: '#app/notes-ab12', user: EVAN, storage: v.storage, now: () => v.clock.at });
+  next.App.restoreFromHash();
+  assert.deepEqual(launches(next.calls), ['/x'], 'held by the tab across the reload');
+  assert.deepEqual(next.held(), { slug: 'notes-ab12', innerPath: '/x' });
+  assert.equal(next.address(), '/app/notes-ab12?lang=fr');
+});
+
+test('the link is used once: a reload or Back opens the plain app', async () => {
+  const v = visitor();
+  v.App.restoreFromHash();
+  await v.auth.finishLogin();
+  assert.deepEqual(launches(v.calls), ['/x']);
+
+  // A reload of the address it left.
+  const reload = loadApp({ pathname: '/app/notes-ab12', search: '?lang=fr', user: EVAN, storage: v.storage, now: () => v.clock.at });
+  reload.App.restoreFromHash();
+  assert.deepEqual(launches(reload.calls), [null]);
+  assert.equal(reload.held(), null);
+
+  // Back, onto the entry the link came in on: it was rewritten as it was read.
+  const back = loadApp({ search: '?lang=fr', hash: '#app/notes-ab12', user: EVAN, storage: v.storage, now: () => v.clock.at });
+  back.App.restoreFromHash();
+  assert.deepEqual(launches(back.calls), [null]);
+  assert.equal(back.held(), null);
+
+  // Home and the app again in the same document: an ordinary open.
+  v.location.hash = '#home';
+  v.App.restoreFromHash();
+  v.App.currentApp = null;
+  v.AppView._suggestLink = null;
+  v.location.hash = '#app/notes-ab12';
+  v.App.restoreFromHash();
+  assert.equal(v.held(), null);
+  assert.equal(v.AppView.pendingInnerPath, null);
+});
+
+test('the clean form of the link is held through a sign-in the same way', async () => {
+  const v = visitor({ pathname: '/app/notes-ab12', search: '?do=suggest&path=%2Fx', hash: '' });
+  v.App.restoreFromHash();
+  assert.equal(v.address(), '/app/notes-ab12');
+  assert.equal(v.auth._pendingHash, '/app/notes-ab12', 'remembered as its path, with nothing of the link in it');
+  await v.auth.finishLogin();
+  assert.deepEqual(launches(v.calls), ['/x']);
+  assert.equal(v.address(), '/app/notes-ab12');
+});
+
+test('a held link is for the app it named, for the first signed-in route, and not for ever', async () => {
+  // Signed in somewhere else: the first signed-in pass spends it on nothing.
+  const other = visitor();
+  other.App.restoreFromHash();
+  other.location.hash = '#app/other-cd34';
+  other.App.restoreFromHash();
+  assert.equal(other.auth._pendingHash, '#app/other-cd34', 'the visitor looked at another project and signed in there');
+  await other.auth.finishLogin();
+  assert.equal(other.App.currentApp, 'other-cd34');
+  assert.deepEqual(launches(other.calls), [null], 'that app opens at its root: the path was never its own');
+  assert.equal(other.held(), null);
+  assert.equal(other.storage.getItem('usernode:do-link'), null, 'and the link is gone');
+  other.location.hash = '#app/notes-ab12';
+  other.App.restoreFromHash();
+  assert.equal(other.held(), null, 'so the app it named opens as any app does afterwards');
+  assert.deepEqual(launches(other.calls), [null, null]);
+
+  // Left too long.
+  const late = visitor();
+  late.App.restoreFromHash();
+  late.clock.at += late.App.DO_LINK_TTL_MS;
+  await late.auth.finishLogin();
+  assert.deepEqual(launches(late.calls), [null]);
+  assert.equal(late.held(), null);
+
+  // A newer link replaces the one held; one that is not Suggest drops it.
+  const twice = visitor();
+  twice.App.restoreFromHash();
+  twice.location.search = '?do=suggest&path=%2Fy';
+  twice.App.restoreFromHash();
+  assert.deepEqual({ ...twice.App._heldDoLink() }, { slug: 'notes-ab12', innerPath: '/y' });
+  twice.location.search = '?do=vote&path=%2Fz';
+  twice.App.restoreFromHash();
+  assert.equal(twice.App._heldDoLink(), null);
+  assert.equal(twice.address(), '/#app/notes-ab12');
+});
+
+test('what the tab holds is read back through the same checks', () => {
+  const held = (value, at = 1_000_000) => {
+    const storage = tabStorage();
+    storage.setItem('usernode:do-link', typeof value === 'string' ? value : JSON.stringify(value));
+    const r = loadApp({ hash: '#app/notes-ab12', storage, now: () => at });
+    r.App.restoreFromHash();
+    return { r, storage };
+  };
+  const bad = held({ slug: 'notes-ab12', innerPath: 'https://evil.example/', at: 1_000_000 });
+  assert.deepEqual(launches(bad.r.calls), [null], 'an inner path that is not one is the root');
+  assert.deepEqual(bad.r.held(), { slug: 'notes-ab12', innerPath: null });
+  for (const value of ['{', 'null', '7', { slug: '', innerPath: '/x', at: 1_000_000 }, { innerPath: '/x', at: 1_000_000 },
+    { slug: 'notes-ab12', innerPath: '/x' }, { slug: 'notes-ab12', innerPath: '/x', at: 2_000_000 }]) {
+    const { r, storage } = held(value);
+    assert.equal(r.held(), null, `${JSON.stringify(value)}: not a held link`);
+    assert.deepEqual(launches(r.calls), [null]);
+    assert.equal(storage.getItem('usernode:do-link'), null, 'and it is cleared');
+  }
+});
+
+test('with no sessionStorage the link is still held, in the document', async () => {
+  const r = loadApp({ search: '?do=suggest&path=%2Fx', hash: '#app/notes-ab12', user: null, realAuth: true, me: EVAN });
+  r.App.enterAuthed = (user) => { r.App.user = user; r.App.restoreFromHash(); };
+  r.App._moveToLiveShell = async () => {};
+  r.App.clearSessionSnapshot = () => {};
+  r.App.saveSessionSnapshot = () => {};
+  r.App.restoreFromHash();
+  assert.equal(r.address(), '/#app/notes-ab12');
+  await r.windowAuth().finishLogin();
+  assert.deepEqual(launches(r.calls), ['/x']);
+});
+
+test('the router holds the link before anything writes the address, and takes it once, signed in', () => {
+  const body = APP_SRC.slice(APP_SRC.indexOf('  restoreFromHash() {'), APP_SRC.indexOf('  _holdDoLink(route) {'));
+  const hold = body.indexOf("App._holdDoLink(rawHash ? rawHash.split('?')[0] : pathRoute);");
+  assert.ok(hold > 0);
+  assert.equal(body.split('App._holdDoLink(').length - 1, 1, 'one read');
+  // Every write below it goes through the serializer that drops `path`.
+  const writesBefore = body.slice(0, hold).match(/history\.(?:replace|push)State\(/g) || [];
+  assert.deepEqual(writesBefore, [], 'no address write in the router comes before it');
+  assert.ok(hold < body.indexOf("try { history.replaceState(null, '', App._rootUrl(`#${rawHash}`)); } catch (_) {}"));
+  assert.ok(hold < body.indexOf('AuthScreens.showSignInFor(App._deepLinkTarget());'), 'before the sign-in gate');
+
+  const take = body.indexOf('const doLink = App.user && !App.embeddedPanel ? App._takeHeldDoLink() : null;');
   assert.ok(take > 0);
-  assert.equal(body.split('App._takeDoLink()').length - 1, 1, 'one read');
+  assert.equal(body.split('App._takeHeldDoLink()').length - 1, 1, 'one take');
   assert.ok(take < body.indexOf('      if (!hash) {'), 'before Home\'s branch, the first');
   assert.ok(take > body.indexOf('AuthScreens.showSignInFor(App._deepLinkTarget());'), 'after the sign-in gate');
+  assert.ok(take > body.indexOf('AuthScreens.showWaiting();'), 'and after the waiting room\'s: an account not let in yet keeps it');
   // The inner path is set for the pass before the stash and the launch read it.
   const use = body.indexOf('if (suggestLink) innerPath = doLink.innerPath;');
   assert.ok(use > 0 && use < body.indexOf("if (typeof AppView !== 'undefined') AppView.pendingInnerPath = innerPath;"));
-  assert.match(body, /const suggestLink = !!doLink && tab === 'app' && !fullRoute\s+&& App\.currentApp !== slug && !App\.embeddedPanel;/);
+  assert.match(body, /const suggestLink = !!doLink && doLink\.slug === slug && tab === 'app'\s+&& !fullRoute && App\.currentApp !== slug;/);
   // close() is what drops a link held for an app that is left.
   const close = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('\n  close() {'), APP_VIEW_SRC.indexOf('  // Iframe tokens are APP-SCOPED'));
   assert.match(close, /AppView\.pendingInnerPath = null;\s+AppView\._suggestLink = null;\s+AppView\._afterAppShown = null;/);

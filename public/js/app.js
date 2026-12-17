@@ -5312,6 +5312,12 @@ const App = {
       App._healWorkshopAddress?.();
       const rawHash = location.hash.replace('#', '');
       const pathRoute = App._appRouteFromPath(location.pathname);
+      // #7881: a one-shot link's `?do=` comes off the address here, with the
+      // `path` beside it: on every pass, signed in or not, whatever route
+      // this is, and before anything below writes the address (every write
+      // goes through _routeSearch, which drops `path`). A Suggest link is
+      // held for the signed-in pass that opens its app (_holdDoLink).
+      App._holdDoLink(rawHash ? rawHash.split('?')[0] : pathRoute);
       // The first route of a page load that names a place came from an
       // address: a link from outside, a bookmark or a typed URL (#3369).
       if (!App._navAddressChecked) {
@@ -5522,11 +5528,13 @@ const App = {
         return;
       }
 
-      // #7881: a one-shot link's `?do=` comes off the address here, with the
-      // `path` beside it, whatever route this is and whatever the route then
-      // does (_takeDoLink). An app's App tab is the one route that uses it,
-      // below. Signed out it is left alone: nothing has read it yet.
-      const doLink = App.user ? App._takeDoLink() : null;
+      // #7881: the Suggest link held above, or since before a sign-in, is
+      // taken by the first pass that routes signed in, whatever it routes
+      // to: that link's app, below, uses it, and anywhere else it is spent
+      // on nothing, so it never opens a menu later by surprise. Not by a
+      // visitor's pass (a public profile's reaches here too), which leaves
+      // it held, and not by the side panel's document, which runs no app.
+      const doLink = App.user && !App.embeddedPanel ? App._takeHeldDoLink() : null;
 
       if (!hash) {
         App.setChromeless(false);
@@ -6140,14 +6148,13 @@ const App = {
             App.setChromeless(chromeless);
         // #7881: the Suggest link (/?do=suggest&path=<inner path>#app/<slug>)
         // opens the app on that page of its own, under the header: the App
-        // tab, never the chromeless route. Its inner path rides the stash
-        // below for this one pass, as a chromeless link's does on every pass,
-        // so the frame is built on it (beginLaunch, renderAppTab); the address
-        // never carries it. Only as the app is opened: one already on screen
-        // stays where the person has it, and so does the side panel's
-        // document, which runs no app.
-        const suggestLink = !!doLink && tab === 'app' && !fullRoute
-          && App.currentApp !== slug && !App.embeddedPanel;
+        // tab of the app it named, never the chromeless route. Its inner path
+        // rides the stash below for this one pass, as a chromeless link's
+        // does on every pass, so the frame is built on it (beginLaunch,
+        // renderAppTab); the address never carries it. Only as the app is
+        // opened: one already on screen stays where the person has it.
+        const suggestLink = !!doLink && doLink.slug === slug && tab === 'app'
+          && !fullRoute && App.currentApp !== slug;
         if (suggestLink) innerPath = doLink.innerPath;
         // Stash the validated inner path where renderAppTab / the token
         // refresh read it. Set on EVERY pass (null when absent) so
@@ -6240,20 +6247,35 @@ const App = {
   // The link only OPENS things: nothing here or behind it sends, files,
   // votes, uploads or captures anything.
   //
-  // `do` and the `path` beside it are taken off the address as they are
-  // read, before the route does anything else, so a reload, Back or a later
-  // address write (_routeSearch keeps the query) never repeats it. Every
-  // other parameter stays byte for byte, as _routeSearch keeps them. `do` is
-  // an allowlist of one value: any other is taken off and ignored. `path`
-  // goes with it on every route, the chromeless one included (#743): an
-  // address that carries `do` is this link's, and opens the app's root there.
+  // READ ONCE, AT THE FIRST ROUTE PASS THAT SEES IT, signed in or not: `do`
+  // and the `path` beside it are taken off the address in place, before the
+  // route does anything else. So no history entry keeps them, and a reload,
+  // Back or a later address write (_routeSearch keeps the query) never
+  // repeats the link. Every other parameter stays byte for byte, as
+  // _routeSearch keeps them. `do` is an allowlist of one value: any other is
+  // taken off and ignored. `path` goes with it on every route, the
+  // chromeless one included (#743): an address that carries `do` is this
+  // link's, and opens the app's root there.
   //
-  // Returns `{ innerPath }` for a Suggest link (the validated inner path, or
-  // null for the app's root), else null.
-  _takeDoLink() {
+  // HELD UNTIL THE APP IS OPENED SIGNED IN. The address cannot carry the
+  // link that far: _rootUrl and _appUrl drop `path` on every write, the
+  // sign-in remembers a fragment link as its fragment alone
+  // (_deepLinkTarget, AuthScreens.deepLinkUrl), and the landing rewrites the
+  // address as its sheet closes. So a Suggest link on an app's App tab is
+  // held as `{ slug, innerPath, at }`: the app it named, its inner path
+  // through _validateInnerPath (null: the app's root), and when. In this
+  // document and in sessionStorage, which a reload onto the live build
+  // (_moveToLiveShell) and a provider's round trip in the same tab both keep.
+  // The first pass that routes signed in takes it (_takeHeldDoLink), once;
+  // one nobody takes lapses after DO_LINK_TTL_MS.
+  DO_LINK_KEY: 'usernode:do-link',
+  DO_LINK_TTL_MS: 30 * 60 * 1000,
+  _doLink: null,
+
+  _holdDoLink(route) {
     let params;
-    try { params = new URLSearchParams(location.search); } catch (_) { return null; }
-    if (!params.has('do')) return null;
+    try { params = new URLSearchParams(location.search); } catch (_) { return; }
+    if (!params.has('do')) return;
     const kept = String(location.search || '').replace(/^\?/, '').split('&').filter((part) => {
       const key = part.split('=', 1)[0].replace(/\+/g, ' ');
       try { return !['do', 'path'].includes(decodeURIComponent(key)); } catch (_) { return true; }
@@ -6261,9 +6283,46 @@ const App = {
     try {
       history.replaceState(history.state, '',
         `${location.pathname}${kept.length ? `?${kept.join('&')}` : ''}${location.hash}`);
-    } catch (_) { /* the address keeps them; the link still opens once */ }
-    if (params.get('do') !== 'suggest') return null;
-    return { innerPath: App._validateInnerPath(params.get('path') || '') };
+    } catch (_) { /* the address keeps them; the link is still held once */ }
+    // The newest link is the one held: an older one goes whatever this is.
+    App._dropDoLink();
+    if (params.get('do') !== 'suggest' || App.embeddedPanel) return;
+    const parts = String(route || '').split('/');
+    if (parts[0] !== 'app' || !parts[1] || (parts[2] || 'app') !== 'app') return;
+    const held = {
+      slug: parts[1],
+      innerPath: App._validateInnerPath(params.get('path') || ''),
+      at: Date.now(),
+    };
+    App._doLink = held;
+    try { sessionStorage.setItem(App.DO_LINK_KEY, JSON.stringify(held)); } catch (_) { /* this document only */ }
+  },
+
+  // The link held, or null: read back through the same checks it was held
+  // with, since sessionStorage is anybody's on this origin to write.
+  _heldDoLink() {
+    let held = App._doLink;
+    if (!held) {
+      try { held = JSON.parse(sessionStorage.getItem(App.DO_LINK_KEY) || 'null'); } catch (_) { held = null; }
+    }
+    if (!held || typeof held !== 'object' || typeof held.slug !== 'string' || !held.slug) return null;
+    const age = Date.now() - Number(held.at);
+    if (!(age >= 0 && age < App.DO_LINK_TTL_MS)) return null;
+    return {
+      slug: held.slug,
+      innerPath: typeof held.innerPath === 'string' ? App._validateInnerPath(held.innerPath) : null,
+    };
+  },
+
+  _dropDoLink() {
+    App._doLink = null;
+    try { sessionStorage.removeItem(App.DO_LINK_KEY); } catch (_) { /* nothing was kept there */ }
+  },
+
+  _takeHeldDoLink() {
+    const held = App._heldDoLink();
+    App._dropDoLink();
+    return held;
   },
 
   // Client-side mirror of testing-notes.validatePath (see
