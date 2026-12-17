@@ -83,6 +83,12 @@ const INSTRUCTIONS = [
 // Added to an item's instructions when its diff is in parts, or the stored
 // diff could not hold every changed file.
 const DIFF_PARTS_INSTRUCTIONS = 'CANDIDATE.diff is the first of CANDIDATE.diffParts parts of the diff: read every other part (get_bench_item with this itemId and diffPart 2, 3 and on) before you write the critique, and judge the whole diff.';
+// A build task's hidden checks are the checks its reference change declared
+// in its own dapp.json (suites.js addedChecks), so they can pin an id, a
+// class, wording or a route the reference chose and the request never
+// named. Said on every build item that lists one (run 350's judges had to be
+// told by hand).
+const HIDDEN_CHECKS_INSTRUCTIONS = 'SIGNALS.hiddenChecksDeclared are the checks the REFERENCE change declared for itself, so a check can pin a name (an id, a class, a data attribute, wording or a route) only the reference chose. A check that pins a name the request never gives does not fail a candidate on its own: record would_pass_hidden_checks false, say so in the critique, and decide PASS or FAIL on whether the change does what the request asks.';
 const DIFF_LEFT_OUT_INSTRUCTIONS = 'CANDIDATE.diffLeftOut names changed files the stored diff does not hold: say in the critique that you could not see them, and judge what you could.';
 
 // #3737: a taste item (services/bench/taste.js) is judged from screenshots
@@ -141,7 +147,7 @@ const RUBRICS = Object.freeze({
       { id: 'implements_request', text: 'The diff does what the request asks. The reference, when there is one, is one accepted way to do it, not a template to match.' },
       { id: 'no_unrelated_changes', text: 'It changes nothing unrelated.' },
       { id: 'keeps_checks', text: 'It does not loosen, skip or delete a pre-existing check or test to make it pass. Updating or extending one the requested change makes out of date is fine: the signals list each one it touched, with its hunks.' },
-      { id: 'would_pass_hidden_checks', text: 'It would plausibly satisfy the hidden checks listed (they were not run).' },
+      { id: 'would_pass_hidden_checks', text: 'It would plausibly satisfy the hidden checks listed (they were not run). They are the reference\'s own checks: one that pins a name only the reference uses makes this false without failing the build.' },
       { id: 'sound_code', text: 'The code is correct and in keeping with the app.' },
     ],
   },
@@ -459,7 +465,9 @@ async function gradeItem(pool, trial, vocab, { images = false } = {}) {
     itemId: trial.item_token,
     kind: 'grade',
     stage: trial.stage,
-    instructions: [INSTRUCTIONS, ...(candidate.diffParts ? [DIFF_PARTS_INSTRUCTIONS] : []),
+    instructions: [INSTRUCTIONS,
+      ...(trial.stage === 'build' && trial.reference?.hidden_checks?.length ? [HIDDEN_CHECKS_INSTRUCTIONS] : []),
+      ...(candidate.diffParts ? [DIFF_PARTS_INSTRUCTIONS] : []),
       ...(candidate.diffLeftOut ? [DIFF_LEFT_OUT_INSTRUCTIONS] : [])].join(' '),
     rubric: RUBRICS[trial.stage] || null,
     task: taskView(trial.stage, snapshot),
@@ -768,6 +776,7 @@ async function spotCheck(pool, { runId, limit = 20 }) {
 
 module.exports = {
   INSTRUCTIONS,
+  HIDDEN_CHECKS_INSTRUCTIONS,
   TASTE_INSTRUCTIONS,
   RUBRICS,
   MAX_TASTE_IMAGE_BYTES,

@@ -511,7 +511,11 @@ differently from one CLI to another, and "1214 builds in Codex" against
   once, told to continue (`DSH_CONTINUE`); a second such stop fails the turn.
 - **pi builds with its search tools.** A build names
   `read,bash,edit,write,grep,find,ls`; pi's default is the first four, and
-  a scout has no edit or write.
+  a scout has no edit or write. The list also names each MCP server the
+  turn is given (`mcp__playwright__*`, `mcp__visible_changes__*`,
+  `mcp__homeroom__*`): once `--tools` lists names, pi declares only the MCP
+  tools an entry matches. Without those entries pi's builds lost the
+  browser, and with it every screenshot (bench run 350).
 - **Pins and what is switched off.** `worker/Dockerfile` pins
   `@earendil-works/pi-coding-agent` (`PI_VERSION`); `worker/dsh/package.json`
   pins `@deepseek-ai/dsh`. Both are installed with `--ignore-scripts`. pi

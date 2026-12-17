@@ -239,6 +239,15 @@ test('pi keeps its OpenRouter provider, moved to the listener, and is told a mod
       '--tools', 'read,bash,edit,write,grep,find,ls'],
     'a build has pi\'s search tools beside its default four',
   );
+  // pi declares an MCP tool only when a --tools entry matches it: a build
+  // that names its servers keeps the browser, visible changes and Homeroom.
+  const buildServers = harness.mcpServersFor({ MODE: 'build', HOMEROOM_MCP_TOKEN: 'grant' });
+  assert.deepEqual(
+    harness.piArgs({ facts, mode: 'build', sessionId: '', sessionDir: '/s', servers: buildServers }).slice(10),
+    ['--tools', 'read,bash,edit,write,grep,find,ls,mcp__playwright__*,mcp__visible_changes__*,mcp__homeroom__*'],
+    'every MCP server a build is given is named in --tools, so pi declares its tools',
+  );
+  assert.deepEqual(harness.piMcpToolPatterns([{ name: 'a-b' }]), ['mcp__a_b__*'], 'pi reads - in a server name as _');
   const scout = harness.piArgs({ facts: { ...facts, efforts: [], effort: null }, mode: 'scout', sessionId: 'abc-123', sessionDir: '/s' });
   assert.deepEqual(scout.slice(8), ['--thinking', 'off', '--tools', 'read,bash,grep,find,ls', '--session', 'abc-123'],
     'a scout is given no edit or write tool, and a model that does not reason is told so');
@@ -679,7 +688,10 @@ test('a saved conversation is found where each CLI keeps it, and resumed by its 
     assert.equal(code, 0);
     const { args } = JSON.parse(fs.readFileSync(seenFile, 'utf8'));
     assert.deepEqual(args.slice(-2), which === 'pi' ? ['--session', id] : [id, '-']);
-    if (which === 'pi') assert.equal(args[args.indexOf('--tools') + 1], 'read,bash,edit,write,grep,find,ls', 'a build keeps every tool');
+    if (which === 'pi') {
+      assert.equal(args[args.indexOf('--tools') + 1], 'read,bash,edit,write,grep,find,ls,mcp__playwright__*,mcp__visible_changes__*',
+        'a build keeps every tool, its MCP servers\' included (pi declares only the MCP tools --tools matches)');
+    }
   }
 });
 
