@@ -152,3 +152,20 @@ test('#7044: the plan card\'s Build it wears the sun pill', () => {
     'a reader who asked for less motion keeps it still');
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ''), /\[data-skin/, 'one look: nothing is drawn under another');
 });
+
+test('#7797: the plan card\'s answer buttons prefer the chat\'s words, the heading stays the screen\'s', () => {
+  const source = read('frontend/src/features/messages/bot-plan-offer.tsx');
+  assert.match(source, /const label = \(key: [^)]+\) =>\s*plan\?\.labels\?\.\[key\] \|\| t\(id\);/);
+  for (const [key, id] of [
+    ['build', 'build'], ['change', 'change'], ['post', 'post'], ['editor', 'editor'],
+    ['joinBuild', 'joinBuild'], ['joinPost', 'joinPost'], ['notNow', 'notNow'],
+  ]) {
+    assert.match(source, new RegExp(`label\\('${key}', 'messages:planOffer\\.${id}'\\)`), `${key} reads the chat's word first`);
+  }
+  assert.match(source, /const lang = plan\.labels\?\.language/, 'the language is read once for the buttons');
+  assert.equal((source.match(/<span lang=\{lang\}>/g) || []).length, 6,
+    'each answer button and the posted card\'s Build it carries the language');
+  assert.match(source, /const heading = t\('messages:planOffer\.heading'\);/);
+  assert.match(source, /<p className="bot-plan-eyebrow">\{open \? heading : t\('messages:planOffer\.headingSettled'\)\}<\/p>/);
+  assert.match(source, /t\('messages:planOffer\.changeProject'\)/, 'Change project stays as it is');
+});

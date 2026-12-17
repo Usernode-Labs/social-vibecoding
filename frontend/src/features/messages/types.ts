@@ -275,6 +275,21 @@ export interface BotPlanOffer {
    * offer to change it. Never with `guess`.
    */
   chosen?: boolean;
+  /**
+   * 14 Dec 2026: the answer buttons worded in the language of the chat the
+   * bot replied in, and that language's tag. Absent on older cards and when
+   * the language could not be told: the card uses its own language then.
+   */
+  labels?: {
+    language?: string;
+    build?: string;
+    change?: string;
+    post?: string;
+    editor?: string;
+    joinBuild?: string;
+    joinPost?: string;
+    notNow?: string;
+  };
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */
