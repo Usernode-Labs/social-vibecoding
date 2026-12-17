@@ -44,6 +44,7 @@ test('only a Job the runner never got going, or lost, is the platform\'s fault a
   assert.equal(unitSuiteRow.isPlatformNotRun(notRunRow(`${lead.run}: the Kubernetes API could not be reached.`)), true);
   // Setup can be the proposal's own dependencies running out of memory or time.
   assert.equal(unitSuiteRow.isPlatformNotRun(notRunRow(`${lead.setup}: it ran out of memory while installing its dependencies.`)), false);
+  assert.equal(unitSuiteRow.isPlatformNotRun(notRunRow(`${lead.finish}: shard 3 of 5 ran out of memory.`)), false);
   assert.equal(unitSuiteRow.isPlatformNotRun({ ...notRunRow(COLLISION), couldNotRun: false }), false, 'a suite that ran');
   assert.equal(unitSuiteRow.isPlatformNotRun(null), false);
 });
