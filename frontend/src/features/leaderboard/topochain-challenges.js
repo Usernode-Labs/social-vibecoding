@@ -1964,18 +1964,22 @@ const TopochainChallenges = {
         TopochainChallenges._bpState, TopochainChallenges._bpEnv(), TopochainChallenges._bpRequesting)
       : null;
 
-    // The Semi design (2026-10-16): the title, the points, the artwork, the
-    // rail, the action and "What counts" — no category eyebrow, deadline,
-    // description, Scoring or participants. The organiser's task line is back
-    // on the page (#6592): it is the one sentence saying what to do to start
-    // and finish, which the page left people guessing at. Cards keep it out.
+    // The Semi design (2026-10-16) retired the category eyebrow, deadline,
+    // Scoring and participants; the organiser's description and task line are
+    // both back on the page (#6592, #7802), the description above the task.
+    // Cards keep the description out.
+    const task = cp.task && str(cp.task).trim() ? str(cp.task).trim() : null;
+    const desc = str(dm.description).trim();
     return {
       key: str(challenge.id),
       goal: str(cp.goal || ''),
+      // #7802: the organisers' full instructions, above the task line. Null
+      // when blank or when it only repeats the task line.
+      description: desc && desc !== task ? desc : null,
       // The organiser's own what-to-do line, as stored (an override already
       // resolved server-side into card_preview.task). Null when blank, so a
       // challenge without one draws no extra line.
-      task: cp.task && str(cp.task).trim() ? str(cp.task).trim() : null,
+      task,
       amount,
       // Under the points: what the rule counts, when the requirements cannot
       // say it (a proposal counts once it is put to the vote; nothing past a

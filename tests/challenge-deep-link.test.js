@@ -882,7 +882,7 @@ test('without an event id there is no address to push, and the page still opens'
   assert.equal(pane._detailHash, null);
 });
 
-test('the page descriptor: title, points, artwork, a clean rail, the action and What counts', () => {
+test('the page descriptor: title, points, artwork, a clean rail, the action and To complete this challenge', () => {
   const ch = {
     id: 5, completed: false,
     effective: { schedule_end: inHours(71) },
@@ -893,13 +893,23 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane.openChallengeDetail(ch);
   const d = store.get().detail;
   assert.equal(d.goal, 'Join block production');
-  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What counts');
+  assert.equal(d.description, 'Run a node.', 'the description, above the task line');
+  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under To complete this challenge');
   assert.deepEqual([d.state, d.stateLabel, d.fill, d.counted], ['new', 'Not started', 0, false]);
   assert.deepEqual({ ...d.amount }, { text: '2000 pts', earned: false }, 'nothing scored yet: the reward on offer');
-  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'description', 'scoring', 'participants',
+  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'scoring', 'participants',
     'pointsTotal', 'moreLabel', 'entries', 'label', 'mineNote', 'rewardLogic', 'totals', 'chip']) {
     assert.equal(retired in d, false, `${retired} retired from the descriptor`);
   }
+
+  ch.detail_modal.description = ch.card_preview.task;
+  pane._renderDetailOverlay();
+  assert.equal(store.get().detail.description, null,
+    'a description that repeats the task line is not shown twice');
+  ch.detail_modal.description = '   ';
+  pane._renderDetailOverlay();
+  assert.equal(store.get().detail.description, null, 'a blank description draws nothing');
+  ch.detail_modal.description = 'Run a node.';
 
   pane._mine = new Map([[5, { id: 5, activities_total: 720, activities: rows(3, 240) }]]);
   pane._renderDetailOverlay();
