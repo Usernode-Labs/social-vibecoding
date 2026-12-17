@@ -1,8 +1,8 @@
 // The head's pencil (1 Dec 2026): a project's Settings & rules, opened at
 // once from the first line of a list's head, right after its project chip.
 // It is the ⋯'s own panel (actions-row.tsx DevPlusMenu, `direct`), not a
-// second copy, and it draws on the new Workshop's List and on the Homeroom bot
-// tab while exactly one project is picked.
+// second copy, and it draws on the Homeroom bot tab while exactly one project
+// is picked.
 //
 // Run with: node --test tests/settings-pencil.test.js
 'use strict';
@@ -60,11 +60,10 @@ test('wide it is a dropdown under the pencil; under 768px the + menu’s Setting
   assert.match(ROW, /document\.addEventListener\('pointerdown', onDown, true\);/);
 });
 
-test('it sits on the controls\' line of both heads, the bot tab’s with one project picked', () => {
-  const ws = WORKSHOP.slice(WORKSHOP.indexOf('<ListSwitch'));
-  assert.ok(ws.indexOf('<SettingsPencil') > 0 && ws.indexOf('<SettingsPencil') < ws.indexOf('<NewChatLine'), 'after the switch, before New chat');
-  assert.match(WORKSHOP, /\{group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s+<SettingsPencil slug=\{slug\} name=\{projectName\} cog \/>/, 'a cog in the head card (9 Dec 2026)');
-  // 10 Dec 2026 (one Workshop shell): on the controls' line, a cog, as the Workshop's is (app.css places it).
+test('it sits on the controls\' line of the bot tab’s head with one project picked', () => {
+  assert.ok(!WORKSHOP.includes('../settings-pencil'), 'the project Workshop does not import SettingsPencil');
+  assert.ok(!/<SettingsPencil\b/.test(WORKSHOP), 'the project Workshop does not render SettingsPencil');
+  // 10 Dec 2026 (one Workshop shell): on the controls' line, a cog (app.css places it).
   const head = LISTS.slice(LISTS.indexOf('<AllProjectsSwitch face={face} />'));
   assert.ok(head.indexOf('{newChat}') < head.indexOf('<SettingsPencil'));
   assert.match(LISTS, /\{onlyPicked \? <SettingsPencil slug=\{onlyPicked\.slug\} name=\{onlyPicked\.name \|\| onlyPicked\.slug\} showName cog \/> : null\}/);
