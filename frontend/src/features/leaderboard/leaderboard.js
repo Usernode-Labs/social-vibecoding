@@ -90,6 +90,12 @@ const Leaderboard = {
   // through `?.set(...)`.
   _store: null,
   _open: false,
+  // The quiet re-check while the Leaderboard is open and the events socket
+  // is not carrying live news.
+  STANDINGS_FALLBACK_MS: 20000,
+  _standingsFallbackTimer: null,
+  _standingsRefreshRunning: null,
+  _standingsRefreshQueued: null,
   // Top-level section of the Leaderboard screen. 'kudos' is everything
   // this module renders itself; 'topochain' and 'challenges' defer to the
   // TopochainLeaderboard / TopochainChallenges modules in the sibling
@@ -126,6 +132,7 @@ const Leaderboard = {
 
   async open() {
     Leaderboard._open = true;
+    Leaderboard._startStandingsFallback();
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
@@ -142,6 +149,8 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopStandingsFallback();
+    Leaderboard._standingsRefreshQueued = null;
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -274,6 +283,64 @@ const Leaderboard = {
         console.error('[leaderboard] section listener failed', err);
       }
     }
+  },
+
+  // Re-read the live standings figures: MyStanding plus whichever of the
+  // Standings or Challenges panes is showing. A trigger that arrives during
+  // a read collapses into one trailing re-read. Quiet reads keep what is on
+  // screen when a fetch fails.
+  refreshStandings({ quiet = false } = {}) {
+    if (!Leaderboard._open) return Promise.resolve();
+    if (Leaderboard.section !== 'topochain' && Leaderboard.section !== 'challenges') {
+      return Promise.resolve();
+    }
+    if (Leaderboard._standingsRefreshRunning) {
+      const prior = Leaderboard._standingsRefreshQueued;
+      Leaderboard._standingsRefreshQueued = { quiet: quiet && (!prior || prior.quiet) };
+      return Leaderboard._standingsRefreshRunning;
+    }
+    const run = async () => {
+      let next = { quiet };
+      while (next) {
+        const active = Leaderboard.section;
+        if (Leaderboard._open && (active === 'topochain' || active === 'challenges')) {
+          const standing = window.LeaderboardStanding?.load
+            ? window.LeaderboardStanding.load({ quiet: next.quiet })
+            : null;
+          const pane = active === 'topochain'
+            ? window.TopochainLeaderboard?.loadLeaderboard?.({ quiet: next.quiet })
+            : window.TopochainChallenges?.loadChallenges?.({ quiet: next.quiet, fresh: true });
+          await Promise.all([standing, pane]
+            .filter(Boolean)
+            .map((p) => Promise.resolve(p).catch(() => {})));
+        }
+        next = Leaderboard._standingsRefreshQueued;
+        Leaderboard._standingsRefreshQueued = null;
+      }
+    };
+    Leaderboard._standingsRefreshRunning = run().finally(() => {
+      Leaderboard._standingsRefreshRunning = null;
+    });
+    return Leaderboard._standingsRefreshRunning;
+  },
+
+  _startStandingsFallback() {
+    Leaderboard._stopStandingsFallback();
+    if (typeof setInterval !== 'function') return;
+    Leaderboard._standingsFallbackTimer = setInterval(() => {
+      if (!Leaderboard._open) return;
+      if (Leaderboard.section !== 'topochain' && Leaderboard.section !== 'challenges') return;
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      const app = window.App;
+      if (app && typeof app.eventsLive === 'function' && app.eventsLive()) return;
+      Leaderboard.refreshStandings({ quiet: true });
+    }, Leaderboard.STANDINGS_FALLBACK_MS);
+  },
+
+  _stopStandingsFallback() {
+    if (Leaderboard._standingsFallbackTimer == null) return;
+    if (typeof clearInterval === 'function') clearInterval(Leaderboard._standingsFallbackTimer);
+    Leaderboard._standingsFallbackTimer = null;
   },
 
   // Re-fetch every cached pane (or just the active one) and re-render.

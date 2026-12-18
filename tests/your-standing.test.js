@@ -77,7 +77,7 @@ test('the card reads "#3 of 12 ranked", inside the grid (polish N11: ranked, bes
   // and how soon the standings catch up.
   const updateNote = message('leaderboard:standing.updateNote');
   assert.equal(updateNote,
-    'Your place updates within a minute of new points being counted, so it can move even when you did nothing.');
+    'Your place updates live as new points are counted, so it can move even when you did nothing.');
   assert.ok(html.indexOf(updateNote) > html.indexOf(pointsNote), 'after the points note');
   assert.ok(html.indexOf(updateNote) < html.indexOf('Token allocation'), 'before the token block');
   assert.doesNotMatch(html, /Season 3|taking part|pts · you|Standings update|Points by event|<details/,
@@ -201,6 +201,27 @@ test('the ledger is read for every viewer with a season, and the gap to the rank
     const noSeason = await run({ ...RANKING, season_id: null });
     assert.deepEqual(noSeason, ['/challenges-api/me/ranking?season_id=active'],
       'no season to scope a ledger read to');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('a quiet load failure keeps the standing card already on screen', async () => {
+  const { MyStanding, myStandingStore } = loadTsx(STANDING);
+  const realFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({
+      ok: true, status: 200,
+      json: async () => ({ success: true, data: { ...RANKING, next_rank: 2, points_to_next: 12 } }),
+    });
+    await MyStanding.load();
+    const before = myStandingStore.get();
+    assert.equal(before.status, 'ready');
+    assert.equal(before.ranking.rank, 3);
+
+    globalThis.fetch = async () => ({ ok: false, status: 503, json: async () => ({}) });
+    await MyStanding.load({ quiet: true });
+    assert.deepEqual(myStandingStore.get(), before, 'the card and figures stay in place');
   } finally {
     globalThis.fetch = realFetch;
   }

@@ -506,6 +506,59 @@ test('the panes keep separate data state', () => {
   assert.match(topoJs, /_loadSeq: /, 'the standings pane keeps its own loading state');
 });
 
+test('standings_update re-reads MyStanding and only the active event pane', () => {
+  const method = lbJs.slice(lbJs.indexOf('  refreshStandings({ quiet = false } = {}) {'),
+    lbJs.indexOf('  _startStandingsFallback()'));
+  assert.match(method, /if \(!Leaderboard\._open\) return Promise\.resolve\(\);/,
+    'a closed screen reads nothing');
+  assert.match(method, /Leaderboard\.section !== 'topochain' && Leaderboard\.section !== 'challenges'/,
+    'Kudos and the retired History tab stay outside the standings read');
+  assert.match(method, /LeaderboardStanding\.load\(\{ quiet: next\.quiet \}\)/,
+    'the viewer\'s own standing is read too');
+  assert.match(method, /active === 'topochain'[\s\S]*?TopochainLeaderboard\?\.loadLeaderboard\?\.\(\{ quiet: next\.quiet \}\)/,
+    'the active Standings pane is read in place');
+  assert.match(method, /: window\.TopochainChallenges\?\.loadChallenges\?\.\(\{ quiet: next\.quiet, fresh: true \}\)/,
+    'the active Challenges pane is read fresh in place');
+  assert.doesNotMatch(method, /Kudos|Leaderboard\.refresh\(/,
+    'Kudos is never re-read by a standings update');
+  assert.match(method, /_standingsRefreshQueued = \{ quiet:/,
+    'a burst during a read queues one trailing re-read instead of parallel reads');
+});
+
+test('the fallback re-check runs only while open, visible and without a live events socket', () => {
+  const open = lbJs.slice(lbJs.indexOf('  async open() {'), lbJs.indexOf('  close() {'));
+  assert.match(open, /_startStandingsFallback\(\)/, 'opening starts the fallback timer');
+  const close = lbJs.slice(lbJs.indexOf('  close() {'), lbJs.indexOf('  // ── Section'));
+  assert.match(close, /_stopStandingsFallback\(\)/, 'closing clears it');
+  const fallback = lbJs.slice(lbJs.indexOf('  _startStandingsFallback() {'),
+    lbJs.indexOf('  _stopStandingsFallback() {'));
+  assert.match(lbJs, /STANDINGS_FALLBACK_MS: 20000/, 'the fallback is 20 seconds');
+  assert.match(fallback, /setInterval\([\s\S]*?STANDINGS_FALLBACK_MS/, 'the interval uses that period');
+  assert.match(fallback, /Leaderboard\.section !== 'topochain' && Leaderboard\.section !== 'challenges'/);
+  assert.match(fallback, /document\.visibilityState !== 'visible'/,
+    'a hidden document does not poll');
+  assert.match(fallback, /app\.eventsLive\(\)\) return;/,
+    'a healthy live socket suppresses the fallback');
+  assert.match(fallback, /Leaderboard\.refreshStandings\(\{ quiet: true \}\)/,
+    'the fallback read is quiet');
+});
+
+test('the events socket routes standings_update to a visible Leaderboard only', () => {
+  const block = appJs.slice(appJs.indexOf("case 'standings_update':"),
+    appJs.indexOf("case 'standings_update':") + 320);
+  assert.match(block, /App\._isScreenVisible\('leaderboard-screen'\)/,
+    'a hidden or closed screen ignores the nudge');
+  assert.match(block, /window\.Leaderboard\?\.refreshStandings\?\.\(\)/, 'and a visible one re-reads');
+  const live = appJs.slice(appJs.indexOf('  eventsLive() {'), appJs.indexOf('  eventsLive() {') + 240);
+  assert.match(live, /socket\.readyState === 1/,
+    'only an open events socket counts as live');
+  assert.match(live, /!App\._eventsAwaiting/,
+    'and not while it is waiting on a pong');
+  const kudos = appJs.slice(appJs.indexOf("case 'kudos_update':"), appJs.indexOf("case 'standings_update':"));
+  assert.match(kudos, /if \(window\.Kudos\) Kudos\.applyLiveUpdate\(data\);/,
+    'the existing kudos_update behaviour is unchanged');
+});
+
 // ─── Shared event selection ──────────────────────────────────────────────
 
 test('one module owns the event list, the picker and the hero', () => {

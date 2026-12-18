@@ -432,8 +432,14 @@ const TopochainChallenges = {
   // current answer rather than the service worker's saved copy, and when the
   // same event's grid is already up it re-reads in place (_reread) instead
   // of blanking the cards to a skeleton first.
-  async loadChallenges({ fresh = false } = {}) {
+  async loadChallenges({ fresh = false, quiet = false } = {}) {
     const eventId = TopochainChallenges._eventId();
+    if (quiet) {
+      if (eventId == null || eventId !== TopochainChallenges._loadedEventId
+          || !TopochainChallenges._challenges.length || TopochainChallenges._challengesLoading
+          || TopochainChallenges._challengesError) return;
+      return TopochainChallenges._reread(eventId, { quiet: true });
+    }
     if (fresh && eventId != null && eventId === TopochainChallenges._loadedEventId
         && TopochainChallenges._challenges.length && !TopochainChallenges._challengesLoading
         && !TopochainChallenges._challengesError) {
@@ -515,7 +521,7 @@ const TopochainChallenges = {
   // real numbers for an error. An open detail page keeps its row object (the
   // block-production read is fenced on it) and takes the fresh fields onto
   // it, so its count moves with the card's.
-  async _reread(eventId) {
+  async _reread(eventId, { quiet = false } = {}) {
     const seq = ++TopochainChallenges._listSeq;
     const res = await TopochainChallenges.fetchJson(
       `/api/v4/season-events/${encodeURIComponent(eventId)}/challenges`, TopochainChallenges.FRESH
@@ -524,6 +530,41 @@ const TopochainChallenges = {
         || TopochainChallenges._loadedEventId !== eventId
         || seq !== TopochainChallenges._listSeq) return;
     if (!(res.ok && res.data?.success && Array.isArray(res.data.data))) return;
+    if (quiet) {
+      // Apply the list and the viewer's own rows together, only once both
+      // reads succeed: a failed quiet refresh leaves the cards, summary and
+      // any open detail page exactly as they were.
+      const mineSeq = ++TopochainChallenges._mineSeq;
+      const mineRes = await TopochainChallenges.fetchJson(
+        `/challenges-api/challenges?season_event_id=${encodeURIComponent(eventId)}`,
+        TopochainChallenges.FRESH
+      );
+      if (!TopochainChallenges._open || TopochainChallenges._eventId() !== eventId
+          || TopochainChallenges._loadedEventId !== eventId
+          || seq !== TopochainChallenges._listSeq
+          || mineSeq !== TopochainChallenges._mineSeq) return;
+      const mineRows = (mineRes.ok && mineRes.data && Array.isArray(mineRes.data.data))
+        ? mineRes.data.data : null;
+      if (!mineRows) return;
+      const open = TopochainChallenges._detailChallenge;
+      TopochainChallenges._challenges = res.data.data.map((row) => (
+        open && row && Number(row.id) === Number(open.id) ? Object.assign(open, row) : row
+      ));
+      TopochainChallenges._onboarding = res.data.onboarding || null;
+      const mine = new Map();
+      for (const r of mineRows) {
+        if (r && r.id != null) mine.set(Number(r.id), r);
+      }
+      TopochainChallenges._mine = mine;
+      TopochainChallenges._mineState = 'ready';
+      const ordered = TopochainChallenges._ordered();
+      TopochainChallenges._store?.set({
+        grid: TopochainChallenges.gridView(ordered),
+        history: TopochainChallenges.historyView(ordered),
+      });
+      if (open) TopochainChallenges._renderDetailOverlay();
+      return;
+    }
     const open = TopochainChallenges._detailChallenge;
     TopochainChallenges._challenges = res.data.data.map((row) => (
       open && row && Number(row.id) === Number(open.id) ? Object.assign(open, row) : row

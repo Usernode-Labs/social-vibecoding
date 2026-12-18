@@ -166,6 +166,31 @@ test('notification bodies come only from the authorized delivery row, and a miss
   assert.equal(f.sent[0][1].includes('FAKE_STALE'), false);
 });
 
+test('standings_update is a content-free global event, with no app scope', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const ws = require('../src/services/ws');
+  const bus = require('../src/services/ws-bus');
+  const realPublish = bus.publish;
+  const seen = [];
+  bus.publish = (...args) => { seen.push(args); };
+  try {
+    assert.equal(typeof ws.pushStandingsUpdate, 'function');
+    ws.pushStandingsUpdate();
+    assert.deepEqual(seen, [['global', null, { type: 'standings_update' }]],
+      'one content-free event over the platform-wide bus, never scoped to an app');
+    seen.length = 0;
+    ws.broadcastGlobal({ type: 'undeclared_global', userId: 7 });
+    assert.deepEqual(seen, [], 'the global allowlist still refuses an undeclared type');
+  } finally {
+    bus.publish = realPublish;
+  }
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src/services/ws.js'), 'utf8');
+  const deliver = src.slice(src.indexOf('function deliverGlobal('), src.indexOf('function broadcastGlobal('));
+  assert.match(deliver, /data\?\.type === 'standings_update'\) publicData = \{ type: 'standings_update' \};/,
+    'delivery projects only the event type, so no personal field can ride along');
+});
+
 test('a late older check cannot overwrite a newer action\'s demoted identity', async () => {
   let resume;
   const waiting = new Promise(resolve => { resume = resolve; });

@@ -140,6 +140,71 @@ test('a failure is logged, never thrown', async (t) => {
   assert.deepEqual(pool.unlocks, [[CHALLENGE_SCORER_LOCK, 0]], 'the lock is still given back');
 });
 
+test('every rebuild tells open screens to refresh standings, and a failed broadcast never fails the rebuild', async (t) => {
+  const wsPath = require.resolve('../src/services/ws');
+  const cachedWs = require.cache[wsPath];
+  const builder = require('../src/services/topochain/snapshot-builder');
+  const realBuild = builder.buildSnapshots;
+  let pushes = 0;
+  let fail = false;
+  require.cache[wsPath] = {
+    id: wsPath, filename: wsPath, loaded: true,
+    exports: { pushStandingsUpdate: () => { pushes += 1; if (fail) throw new Error('bus down'); } },
+  };
+  builder.buildSnapshots = async () => ({ events: [{}] });
+  t.after(() => {
+    builder.buildSnapshots = realBuild;
+    if (cachedWs) require.cache[wsPath] = cachedWs;
+    else delete require.cache[wsPath];
+  });
+  const now = Date.now();
+  const pool = ({ age, newer, ahead }) => ({
+    query: async (sql) => {
+      if (sql === scorer.LAST_AGGREGATE_SQL) {
+        const at = new Date(now - age);
+        return { rows: [{ at, fresh: at }] };
+      }
+      if (sql === scorer.LEDGER_NEWER_SQL) return { rows: [{ newer }] };
+      if (sql === scorer.LEDGER_AHEAD_SQL) return { rows: [{ ahead }] };
+      return { rows: [] };
+    },
+  });
+  const HOUR = 3600000;
+  const opts = { hours: 2, now };
+
+  assert.deepEqual(
+    await scorer.maybeAggregate(pool({ age: 3 * HOUR, newer: false, ahead: false }), opts),
+    { events: 1 },
+  );
+  assert.equal(pushes, 1, 'the scheduled rebuild broadcasts once');
+
+  pushes = 0;
+  assert.deepEqual(
+    await scorer.maybeAggregate(pool({ age: 10 * 60000, newer: true, ahead: false }), opts),
+    { events: 1, refreshed: true },
+  );
+  assert.equal(pushes, 1, 'the newer-ledger rebuild broadcasts once');
+
+  pushes = 0;
+  assert.deepEqual(
+    await scorer.maybeAggregate(pool({ age: 10 * 60000, newer: false, ahead: true }), opts),
+    { events: 1, refreshed: true, reason: 'ledger_ahead' },
+  );
+  assert.equal(pushes, 1, 'the ledger-ahead rebuild broadcasts once');
+
+  pushes = 0;
+  assert.equal(await scorer.maybeAggregate(
+    pool({ age: 10 * 60000, newer: false, ahead: false }), opts), null);
+  assert.equal(pushes, 0, 'no rebuild, no broadcast');
+
+  fail = true;
+  assert.deepEqual(
+    await scorer.maybeAggregate(pool({ age: 3 * HOUR, newer: false, ahead: false }), opts),
+    { events: 1 },
+  );
+  assert.equal(pushes, 1, 'the rebuild result survives a broadcast failure');
+});
+
 test('every ledger writer outside a scheduled pass asks for the standings after it writes', () => {
   const src = read('src/services/topochain/challenge-scorer.js');
   const scoreOn = src.slice(src.indexOf('async function scoreOn('), src.indexOf('const scoreOnJoin'));

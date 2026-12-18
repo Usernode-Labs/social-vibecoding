@@ -3343,6 +3343,13 @@ const App = {
     App._watchEvents(socket, App.EVENTS_PONG_TIMEOUT_MS);
   },
 
+  // True only while the events socket is open and not waiting on a pong: a
+  // screen that falls back to quiet polling asks this before reading.
+  eventsLive() {
+    const socket = App.eventsWs;
+    return !!(socket && socket.readyState === 1 && !App._eventsAwaiting);
+  },
+
   _detachEventsSocket(socket) {
     socket.onopen = null;
     socket.onmessage = null;
@@ -3545,6 +3552,13 @@ const App = {
             // any visible buttons + the leaderboard if open. Delegated
             // to Kudos so app.js stays thin.
             if (window.Kudos) Kudos.applyLiveUpdate(data);
+            break;
+          case 'standings_update':
+            // Standings were rebuilt after points were counted. Re-read the
+            // open Leaderboard panes in place when the screen is visible.
+            if (App._isScreenVisible('leaderboard-screen')) {
+              window.Leaderboard?.refreshStandings?.();
+            }
             break;
           case 'session_event':
             App.handleSessionEvent(data);

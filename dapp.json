@@ -1305,7 +1305,14 @@
     {
       "name": "Bare #leaderboard renders all three tabs and opens on Challenges (#962, #2374)",
       "path": "/#leaderboard",
-      "expectSelector": "#leaderboard-screen:not(.hidden):has(#standings-tabs [data-standings-tab=\"challenges\"] ~ [data-standings-tab=\"topochain\"]) #challenges-root:not(.hidden) #tc-se-grid"
+      "expectSelector": "#leaderboard-screen:not(.hidden):has(#standings-tabs [data-standings-tab=\"challenges\"] ~ [data-standings-tab=\"topochain\"]) #challenges-root:not(.hidden) #tc-se-grid",
+      "id": "leaderboard-live-standings",
+      "visual": true,
+      "impact": [
+        "frontend/locales/en/leaderboard.json",
+        "frontend/src/features/leaderboard/leaderboard.js",
+        "frontend/src/features/leaderboard/my-standing.js"
+      ]
     },
     {
       "name": "New project is the last tile of Home's Pinned apps (#6522), and Home lists none of the viewer's communities until a search: they are the Communities tab's page",

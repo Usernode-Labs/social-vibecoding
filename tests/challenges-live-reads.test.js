@@ -180,6 +180,48 @@ test('a failed re-read keeps the cards on screen', async () => {
   assert.equal(pane._challenges.length, 1);
 });
 
+test('a quiet refresh swaps cards, summary and an open detail in place, and a failure leaves them untouched', async () => {
+  const { pane, server, state, grids, settle } = loadPane();
+  pane.open();
+  await settle();
+  const opened = pane._challenges[0];
+  pane._detailChallenge = opened;
+  let detailRedraws = 0;
+  const realOverlay = pane._renderDetailOverlay;
+  pane._renderDetailOverlay = function () { detailRedraws += 1; realOverlay.call(pane); };
+  server.credits = 3;
+  grids.length = 0;
+  await pane.loadChallenges({ quiet: true, fresh: true });
+  await settle();
+  assert.equal(pane._challenges[0].progress.current, 3, 'the new count arrives in place');
+  assert.equal(opened.progress.current, 3, 'the open detail object took the fresh row');
+  assert.equal(detailRedraws, 1, 'the detail page was redrawn once');
+  assert.equal(state.grid.kind, 'cards');
+  assert.ok(grids.every((g) => g.kind === 'cards'), 'never a skeleton');
+
+  const before = JSON.parse(JSON.stringify({
+    grid: state.grid, history: state.history, progress: opened.progress,
+  }));
+  const readsBefore = pane._challenges;
+  server.fail = true;
+  await pane.loadChallenges({ quiet: true, fresh: true });
+  await settle();
+  assert.equal(pane._challenges, readsBefore, 'a failed list keeps the same cards');
+  assert.deepEqual(JSON.parse(JSON.stringify({
+    grid: state.grid, history: state.history, progress: opened.progress,
+  })), before);
+
+  server.fail = false;
+  server.failMine = true;
+  await pane.loadChallenges({ quiet: true, fresh: true });
+  await settle();
+  assert.equal(pane._challenges, readsBefore, 'a failed personal read leaves the list alone too');
+  assert.deepEqual(JSON.parse(JSON.stringify({
+    grid: state.grid, history: state.history, progress: opened.progress,
+  })), before);
+  pane._detailChallenge = null;
+});
+
 test('an open detail page takes the fresh row onto the object it was opened with', async () => {
   const { pane, live, server, settle } = loadPane();
   pane.open();
