@@ -50,6 +50,11 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 const VIEWPORTS = Object.freeze({ phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } });
 const LOOKS = Object.freeze(['light', 'dark']);
 const STATES = Object.freeze(['populated', 'error', 'loading', 'result', 'empty']);
+// Where a capture's time went (the step's TIMING_PHASES): ms per phase.
+const TIMING_PHASES = Object.freeze([
+  'lint', 'install', 'database', 'boot', 'browser', 'declaredChecks', 'overflow', 'empty',
+  ...STATES.map((state) => `shots.${state}`), 'close',
+]);
 // The screens the result state is taken on (the step's RESULT_SCREENS).
 const RESULT_SCREENS = Object.freeze(['phone-light', 'phone-dark', 'desktop-light']);
 // How the step chose the control it tapped (the step's chooseAction).
@@ -190,6 +195,7 @@ function acceptShots(shots) {
       sha256: crypto.createHash('sha256').update(data).digest('hex'),
       status: Number.isInteger(s.status) ? s.status : null,
       consoleErrors: Number(s.consoleErrors) || 0,
+      ms: numOrNull(s.ms),
       ...(planned.state === 'populated' || planned.state === 'empty' ? {
         overflowPx: numOrNull(s.overflowPx), smallTapTargets: numOrNull(s.smallTapTargets),
         lowContrast: numOrNull(s.lowContrast), nestedCards: numOrNull(s.nestedCards),
@@ -202,6 +208,32 @@ function acceptShots(shots) {
 
 function numOrNull(v) {
   return v == null || !Number.isFinite(Number(v)) ? null : Number(v);
+}
+
+/**
+ * Where a stored capture's time went, for a trial's record: its total, each
+ * phase (cleanTiming) and each screenshot's own ms, or null for a capture
+ * from before the step timed itself. Pure.
+ */
+function captureTiming(c) {
+  if (!c || typeof c !== 'object') return null;
+  const phases = cleanTiming(c.timing);
+  const shots = (Array.isArray(c.shots) ? c.shots : [])
+    .filter((sh) => sh && numOrNull(sh.ms) != null)
+    .map((sh) => ({ id: String(sh.id), ms: Math.round(Number(sh.ms)) }));
+  if (!phases && !shots.length) return null;
+  return { ms: numOrNull(c.ms), phases, shots };
+}
+
+/** The step's `timing`, only its known phases, each whole ms: { phase: ms }, or null. Pure. */
+function cleanTiming(timing) {
+  if (!timing || typeof timing !== 'object') return null;
+  const out = {};
+  for (const phase of TIMING_PHASES) {
+    const ms = numOrNull(timing[phase]);
+    if (ms != null && ms >= 0) out[phase] = Math.round(ms);
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 function text(v, max) {
@@ -288,7 +320,7 @@ function summarize(output, kept = [], dropped = [], artifacts = {}) {
     } : {},
     shots: kept.map((s) => ({
       id: s.id, viewport: s.viewport, look: s.look, state: s.state, width: s.width, height: s.height,
-      bytes: s.bytes, sha256: s.sha256, status: s.status, consoleErrors: s.consoleErrors,
+      bytes: s.bytes, sha256: s.sha256, status: s.status, consoleErrors: s.consoleErrors, ms: numOrNull(s.ms),
       ...(s.overflowPx !== undefined ? {
         overflowPx: s.overflowPx, smallTapTargets: s.smallTapTargets, lowContrast: s.lowContrast, nestedCards: s.nestedCards,
       } : {}),
@@ -301,6 +333,7 @@ function summarize(output, kept = [], dropped = [], artifacts = {}) {
     tells: o.tells && typeof o.tells === 'object' ? o.tells : null,
     declaredChecks: cleanDeclaredChecks(o.declaredChecks),
     ms: numOrNull(o.ms),
+    timing: cleanTiming(o.timing),
   };
 }
 
@@ -518,6 +551,9 @@ async function readArtifacts(pool, trialId, ids) {
 }
 
 module.exports = {
+  TIMING_PHASES,
+  cleanTiming,
+  captureTiming,
   SCRIPT_FILE,
   MARKER,
   CAPTURE_TIMEOUT_MS,

@@ -73,7 +73,8 @@
 //
 // Output: one line on stdout, `__USERNODE_BENCH_CAPTURE__ <json>`, the
 // screenshots inside it as base64 PNGs. Exit code 0 whenever that line was
-// written, whatever the app did.
+// written, whatever the app did. `timing` says where the step's time went,
+// in ms per phase (TIMING_PHASES), and each screenshot carries its own `ms`.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -129,6 +130,12 @@ const MAX_SAMPLES = 5;
 const MAX_LINT_FILES = 400;
 const MAX_LINT_FILE_BYTES = 512 * 1024;
 const VIEWER = Object.freeze({ id: 900001, username: 'staging-demo-viewer' });
+// Where a capture's time goes, in the order the step spends it (the result's
+// `timing`): the screenshots by state, then closing the browser and the app.
+const TIMING_PHASES = Object.freeze([
+  'lint', 'install', 'database', 'boot', 'browser', 'declaredChecks', 'overflow', 'empty',
+  ...STATES.map((state) => `shots.${state}`), 'close',
+]);
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 function clip(text, max = 200) {
@@ -1375,6 +1382,12 @@ async function main() {
   const checksOnly = String(env.BENCH_CAPTURE_MODE || '').trim() === 'checks';
   const result = {
     ok: true, booted: false, error: null, steps: {}, shots: [], primaryAction: null, checks: null, tells: null, declaredChecks: null,
+    timing: {},
+  };
+  // Adds the time `fn` takes to the phase's total; a phase that ran twice sums.
+  const timed = async (phase, fn) => {
+    const t0 = Date.now();
+    try { return await fn(); } finally { result.timing[phase] = (result.timing[phase] || 0) + (Date.now() - t0); }
   };
   const emit = () => {
     result.ms = Date.now() - started;
@@ -1389,17 +1402,17 @@ async function main() {
   };
 
   // The tells first: they read the source, whatever the app does next.
-  if (!checksOnly) result.tells = lintTells(readLintFiles(dir));
+  if (!checksOnly) result.tells = await timed('lint', () => lintTells(readLintFiles(dir)));
   let pkg = {};
   try { pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); } catch { pkg = {}; }
 
   const tables = Number(env.BENCH_APP_FRAMEWORK) === 2;
-  result.steps.install = tables ? { ok: true, skipped: true } : installDependencies(dir);
+  result.steps.install = tables ? { ok: true, skipped: true } : await timed('install', () => installDependencies(dir));
   if (!result.steps.install.ok) {
     result.error = `dependencies would not install: ${result.steps.install.error}`;
     return emit();
   }
-  result.steps.database = freshDatabase(env, tables);
+  result.steps.database = await timed('database', () => freshDatabase(env, tables));
   if (!result.steps.database.ok) {
     result.error = `the local database would not start: ${result.steps.database.error}`;
     return emit();
@@ -1418,12 +1431,12 @@ async function main() {
   const command = previewLaunch({ framework: env.BENCH_APP_FRAMEWORK, port, pkg,
     exists: (f) => fs.existsSync(path.join(dir, f)), launcher: env.BENCH_RUN_INLOOP });
   result.steps.boot = { command: (tables ? command : command.slice(2)).join(' ') };
-  const cleared = await clearPort({ env: appEnv, port });
+  const cleared = await timed('boot', () => clearPort({ env: appEnv, port }));
   if (!cleared.ok) {
     result.error = cleared.error;
     return emit();
   }
-  const booted = await bootApp({ dir, env: appEnv, command, port, tables });
+  const booted = await timed('boot', () => bootApp({ dir, env: appEnv, command, port, tables }));
   if (!booted.ok) {
     result.error = booted.error;
     result.steps.boot.log = redact(booted.log(), [identity.token, identity.publicKeyPem]);
@@ -1440,15 +1453,15 @@ async function main() {
   let browser = null;
   try {
     if (!playwright) throw new Error('playwright is not available in this worker');
-    browser = await playwright.chromium.launch({
+    browser = await timed('browser', () => playwright.chromium.launch({
       channel: 'chromium', headless: true,
       args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    });
+    }));
     // The declared checks first, on the app's own seed, as a proposal's
     // checks see it: before a tap or the empty state changes the data.
     const declared = readDeclaredChecks(dir);
     result.declaredChecks = declared.length
-      ? await runDeclaredChecks(browser, baseUrl, identity.token, declared, { tables, secrets: [identity.token, identity.publicKeyPem] })
+      ? await timed('declaredChecks', () => runDeclaredChecks(browser, baseUrl, identity.token, declared, { tables, secrets: [identity.token, identity.publicKeyPem] }))
       : { total: 0, ran: 0, passed: 0, failed: [], cut: 0, ms: 0 };
     if (checksOnly) return emit();
     const plan = capturePlan();
@@ -1464,13 +1477,13 @@ async function main() {
         // pass on the seeded data.
         for (const look of LOOKS) {
           // eslint-disable-next-line no-await-in-loop
-          overflow.push(await overflowAt360(browser, baseUrl, identity.token, look, tables));
+          overflow.push(await timed('overflow', () => overflowAt360(browser, baseUrl, identity.token, look, tables)));
         }
       }
       if (shot.state === 'empty' && !result.steps.emptied) {
-        result.steps.emptied = tables
+        result.steps.emptied = await timed('empty', async () => (tables
           ? { ok: (await fetch(new URL('/__homeroom_dev/reset', baseUrl), { method: 'POST' })).ok }
-          : emptyDatabase(env);
+          : emptyDatabase(env)));
       }
       if (shot.state === 'result') {
         const earlier = skippedAt.get(shot.viewport);
@@ -1484,14 +1497,14 @@ async function main() {
         }
         const t0 = Date.now();
         // eslint-disable-next-line no-await-in-loop
-        const taken = await takeShot(browser, baseUrl, identity.token, shot, tables);
+        const taken = await timed(`shots.${shot.state}`, () => takeShot(browser, baseUrl, identity.token, shot, tables));
         resultMs += Date.now() - t0;
         if (taken.action && taken.action.skipped) skippedAt.set(shot.viewport, { id: shot.id, skipped: taken.action.skipped });
         result.shots.push(taken);
         continue;
       }
       // eslint-disable-next-line no-await-in-loop
-      result.shots.push(await takeShot(browser, baseUrl, identity.token, shot, tables));
+      result.shots.push(await timed(`shots.${shot.state}`, () => takeShot(browser, baseUrl, identity.token, shot, tables)));
     }
     result.primaryAction = primaryActionRecord(result.shots);
     result.checks = summarizeChecks(result.shots, overflow);
@@ -1499,8 +1512,10 @@ async function main() {
   } catch (err) {
     result.error = `the screenshots could not be taken: ${clip(err.message, 300)}`;
   } finally {
-    if (browser) await browser.close().catch(() => {});
-    stopApp(booted.child);
+    await timed('close', async () => {
+      if (browser) await browser.close().catch(() => {});
+      stopApp(booted.child);
+    });
   }
   // Each screenshot's own numbers stay; the browser's raw samples are
   // summed into the checks above.
@@ -1530,6 +1545,7 @@ if (require.main === module) {
 
 module.exports = {
   MARKER,
+  TIMING_PHASES,
   VIEWPORTS,
   LOOKS,
   STATES,

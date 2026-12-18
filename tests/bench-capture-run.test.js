@@ -126,6 +126,15 @@ test('the screenshot step boots today\'s Empty starter and takes and measures it
   assert.equal(result.steps.install.ran, false, 'dependencies already there');
   assert.equal(result.steps.boot.command, 'npm start');
   assert.equal(result.steps.emptied.ok, true);
+  // Where the time went: every phase this run went through, timed, and
+  // nothing timed that it never ran.
+  for (const phase of ['lint', 'install', 'database', 'boot', 'browser', 'declaredChecks', 'overflow', 'empty',
+    'shots.populated', 'shots.error', 'shots.loading', 'shots.result', 'shots.empty', 'close']) {
+    assert.ok(Number.isInteger(result.timing[phase]) && result.timing[phase] >= 0, `${phase}: ${result.timing[phase]}`);
+  }
+  assert.deepEqual(Object.keys(result.timing).filter((p) => !require('../worker/usernode-bench-capture').TIMING_PHASES.includes(p)), []);
+  assert.ok(Object.values(result.timing).reduce((a, b) => a + b, 0) <= result.ms + 50, 'the phases do not overlap');
+  for (const s of result.shots) assert.ok(Number.isFinite(s.ms), s.id);
 
   // Sixteen PNGs of the planned sizes, every one of the signed-in app. The
   // starter's screen has no button, so the result state took none, said
