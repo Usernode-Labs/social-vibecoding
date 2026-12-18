@@ -76,6 +76,15 @@ function joinUnitResults(results, expectedShards = 1) {
   const neverRan = list.find((r) => r.state !== 'succeeded' && !String(r.stdout || '').trim()
     && require('./check-pod-start').podStartCause(r.podStart));
   if (neverRan) return { ...neverRan, shardNotRun: true };
+  const total = expectedShards > 1 ? expectedShards : list.length;
+  const shardKilled = require('./unit-suite').killedShardOutcome(
+    list.map((r, i) => ({
+      k: i + 1,
+      killed: r.state === 'timeout' || (r.state !== 'succeeded' && !!r.timedOut),
+      stderr: r.stderr, exitCode: r.exitCode,
+    })),
+    total,
+  );
   const red = list.filter((r) => r.state === 'failed' || r.state === 'timeout');
   if (list.length < expectedShards && !red.length) return null;
   const worst = ['gone', 'aborted'].find((state) => list.some((r) => r.state === state));
@@ -93,6 +102,7 @@ function joinUnitResults(results, expectedShards = 1) {
     stderr: joined.stderr,
     timedOut: list.some((r) => r.timedOut),
     exitCode: failed ? failed.exitCode : (uncovered ? 1 : 0),
+    ...(shardKilled ? { shardKilled } : {}),
   };
 }
 
@@ -170,7 +180,8 @@ async function collectForWorkflow(config, pool, { runKey, session, app, signal }
     unitOutcome = await unitSuite.outcomeFromLog({
       pool, appId: app.id, framework: app.framework, sessionId, succeeded: unit.state === 'succeeded',
       stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
-      exitCode: unit.exitCode, graduated, tracker: unitTracker, timings: unit.timings || null,
+      exitCode: unit.exitCode, graduated, tracker: unitTracker,
+      shardKilled: unit.shardKilled || null, timings: unit.timings || null,
     });
   }
   // A suite that blocks merges and cannot be read is one only a fresh run
