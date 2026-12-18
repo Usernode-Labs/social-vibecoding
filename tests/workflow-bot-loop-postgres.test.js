@@ -82,7 +82,8 @@ test('the Homeroom bot\'s loop machines against the full PostgreSQL schema', { t
   // function of the input, or a promise a test settles).
   const work = { calls: [], answer: new Map() };
   const fake = (kind) => ({
-    maxAttempts: 1, backoffMs: () => 0, leaseMs: 600, concurrency: 32,
+    // A short lease lets a slow runner lose a finished look's report and re-run it as exhausted.
+    maxAttempts: 1, backoffMs: () => 0, leaseMs: 60000, concurrency: 32,
     async run({ input, key }) {
       work.calls.push({ kind, key, input });
       const a = work.answer.get(kind);
