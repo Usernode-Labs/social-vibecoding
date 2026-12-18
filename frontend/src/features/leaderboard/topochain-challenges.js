@@ -1964,14 +1964,21 @@ const TopochainChallenges = {
         TopochainChallenges._bpState, TopochainChallenges._bpEnv(), TopochainChallenges._bpRequesting)
       : null;
 
-    // The Semi design (2026-10-16): the title, the points, the artwork, the
-    // rail, the action and "What counts" — no category eyebrow, deadline,
-    // description, Scoring or participants. The organiser's task line is back
-    // on the page (#6592): it is the one sentence saying what to do to start
-    // and finish, which the page left people guessing at. Cards keep it out.
+    // The Semi design (2026-10-16) left out the category eyebrow, deadline,
+    // Scoring and participants. The organiser's description and task line are
+    // on the page: the description gives the instructions and the task line
+    // says what to do to start and finish (#6592, #7802). Cards keep both out.
+    //
+    // The description and requirements are the organiser's own words, with
+    // surrounding whitespace dropped so a blank field draws no block. Null
+    // when nothing remains, so a challenge without either shows only the
+    // parts it has.
+    const description = str(dm.description).trim();
+    const requirements = str(dm.requirements).trim();
     return {
       key: str(challenge.id),
       goal: str(cp.goal || ''),
+      description: description || null,
       // The organiser's own what-to-do line, as stored (an override already
       // resolved server-side into card_preview.task). Null when blank, so a
       // challenge without one draws no extra line.
@@ -2049,7 +2056,7 @@ const TopochainChallenges = {
       // an href: the pane builds the one address a change has.
       credits: TopochainChallenges._creditsOf(mine),
       creditsWeekly: TopochainChallenges._isWeekly(challenge),
-      requirements: dm.requirements ? str(dm.requirements) : null,
+      requirements: requirements || null,
     };
   },
 };
