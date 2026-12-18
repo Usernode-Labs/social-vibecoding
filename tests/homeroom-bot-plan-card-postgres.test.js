@@ -58,6 +58,9 @@ const conversations = require('../src/services/conversations');
 const dm = require('../src/services/homeroom-bot-dm');
 const mayor = require('../src/services/homeroom-bot-mayor');
 const homeroomBot = require('../src/services/homeroom-bot');
+const pushLanguage = require('../src/services/push-language');
+const packs = require('../scripts/language-packs');
+const ENGLISH_MESSAGES = require('../frontend/locales/en/messages.json');
 const privateThreads = require('../src/services/private-threads');
 const threadChanges = require('../src/services/private-thread-changes');
 const { planHoldSql } = require('../src/workflow/rules/bot-loop.ts');
@@ -197,6 +200,8 @@ test('the plan card, from Here is what I would build to its request, against the
     assert.equal(meta.planOffer.editor, true, 'a member, in a thread of no other project: the editor is offered');
     assert.equal(meta.planOffer.join, undefined);
     assert.equal(meta.planOffer.steps.length, 3, 'empty lines dropped');
+    assert.equal(meta.planOffer.language, undefined, 'no language tag, no localized labels');
+    assert.equal(meta.planOffer.labels, undefined);
     assert.deepEqual(meta.planOffer.steps.slice(0, 2), ['Add a search field above the notes', 'Filter the notes as she types']);
     assert.ok(meta.planOffer.steps[2].length <= 160, 'a step is a short line');
     // The body keeps the line Messages reads the draft's heading from.
@@ -482,5 +487,53 @@ test('the plan card, from Here is what I would build to its request, against the
       mayor.planHistoryLine({ card: { ...row, app_name: 'Note board' }, meta }),
       /They chose to work on it in the editor first, so nothing was filed: this thread's draft is where it is made\. The plan: Bigger title, as they asked\.\]$/,
     );
+  });
+
+  await t.test('a French chat stores localized plan buttons, and its shown names the same buttons', async () => {
+    const KEYS = {
+      build: 'planOffer.build', change: 'planOffer.change', post: 'planOffer.post',
+      editor: 'planOffer.editor', joinBuild: 'planOffer.joinBuild', joinPost: 'planOffer.joinPost', notNow: 'planOffer.notNow',
+    };
+    const english = Object.fromEntries(Object.entries(KEYS).map(([name, key]) => [name, ENGLISH_MESSAGES[key].text]));
+    const labels = {
+      build: 'Construire', change: 'Changer quelque chose', post: 'Publier',
+      editor: "Travailler dans l'éditeur d'abord", joinBuild: 'Rejoindre et construire',
+      joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+    };
+    const source = {
+      files: {
+        'config.json': { sourceLanguage: 'en', languages: { en: 'English', fr: 'Français' } },
+        'en/messages.json': Object.fromEntries(Object.entries(KEYS).map(([name, key]) => [key, { text: english[name], description: 'x' }])),
+        'fr/messages.json': {},
+      },
+    };
+    for (const [name, key] of Object.entries(KEYS)) {
+      await pool.query(
+        `INSERT INTO language_translations (language, namespace, key, source, text)
+         VALUES ('fr', 'messages', $1, $2, $3)`,
+        [key, packs.hash(english[name]), labels[name]],
+      );
+    }
+    pushLanguage.reset();
+    const french = await turn(ada, 'on peut ajouter une recherche ?', offer('Ajouter une recherche', {
+      plan: ['Ajouter un champ de recherche'], language: 'fr',
+    }), { deps: { languageSource: source } });
+    const meta = await metaOf(french.sent.messageId);
+    assert.equal(meta.planOffer.language, 'fr');
+    assert.deepEqual(meta.planOffer.labels, labels);
+    assert.equal(meta.planOffer.title, 'Ajouter une recherche');
+    assert.deepEqual(meta.answers, ['Build it', 'Just post it'], 'older clients keep the English fallback');
+    assert.deepEqual(meta.actions.map((a) => a.label), ['Build it', 'Just post it']);
+    const result = JSON.parse(french.seen.at(-1).messages.filter((m) => m.role === 'tool').at(-1).content);
+    assert.match(result.shown, /with Construire, Changer quelque chose and Publier, and Travailler dans l'éditeur d'abord/);
+    assert.match(result.shown, /Nothing is posted until they tap: Construire posts the request and starts the work, Publier posts it/);
+
+    pushLanguage.reset();
+    const plain = await turn(ada, 'and another search?', offer('Sans langue'), { deps: { languageSource: source } });
+    const noLanguage = await metaOf(plain.sent.messageId);
+    assert.equal(noLanguage.planOffer.language, undefined);
+    assert.equal(noLanguage.planOffer.labels, undefined);
+    const plainResult = JSON.parse(plain.seen.at(-1).messages.filter((m) => m.role === 'tool').at(-1).content);
+    assert.match(plainResult.shown, /with Build it, Change something and Just post it/);
   });
 });

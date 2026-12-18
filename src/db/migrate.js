@@ -7077,12 +7077,12 @@ async function seedStagingPlanOnThreadProject(pool) {
       )).rows[0].id;
       await pool.query(
         `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, created_at)
-         VALUES ($1, $2, 'Staging demo: could each recipe say how many people it serves?', $3, NOW() - INTERVAL '3 minutes')`,
+         VALUES ($1, $2, 'Staging demo: chaque recette peut-elle dire pour combien de personnes elle sert ?', $3, NOW() - INTERVAL '3 minutes')`,
         [conversationId, member.id, rootId],
       );
-      const title = 'Staging demo: servings on each recipe';
-      const details = 'Staging demo: each recipe says how many people it serves, under its name.';
-      const steps = ['Add a servings line under each recipe\'s name', 'Ask for it when a recipe is added'];
+      const title = 'Staging demo: combien de personnes chaque recette sert';
+      const details = 'Staging demo: chaque recette indique pour combien de personnes elle sert, sous son nom.';
+      const steps = ['Ajouter une ligne de portions sous le nom de chaque recette', 'La demander à l\'ajout d\'une recette'];
       const card = (await pool.query(
         `INSERT INTO bot_cards (place, user_id, conversation_id, app_id, kind, title, details, status, created_at, expires_at)
          VALUES ('dm', $1, $2, $3, 'file_request', $4, $5, 'open', NOW() - INTERVAL '2 minutes', NOW() + INTERVAL '14 days')
@@ -7092,7 +7092,7 @@ async function seedStagingPlanOnThreadProject(pool) {
       const message = (await pool.query(
         `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, metadata, created_at)
          VALUES ($1, $2, $3, $4, $5::jsonb, NOW() - INTERVAL '2 minutes') RETURNING id`,
-        [conversationId, bot.id, `Here is what I would build.\n\n**${name}** · new request: ${title}\n\n${details}`, rootId,
+        [conversationId, bot.id, `Voici ce que je construirais.\n\n**${name}** · nouvelle demande : ${title}\n\n${details}`, rootId,
           JSON.stringify({
             homeroomBot: {
               kind: 'confirm', appSlug: app.slug, appName: name, actionId: Number(card.id),
@@ -7102,7 +7102,18 @@ async function seedStagingPlanOnThreadProject(pool) {
                 { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
               ],
               status: 'open', mirrors: false,
-              planOffer: { title, steps, editor: true, chosen: true },
+              planOffer: {
+                title, steps, editor: true, chosen: true,
+                // 18 Dec 2026 (#7797): a plan card in a French chat, so the
+                // before & after copies can show its answer buttons following
+                // the chat's language. Obviously fake, staging only.
+                language: 'fr',
+                labels: {
+                  build: 'Construire', change: 'Changer quelque chose', post: 'Publier',
+                  editor: 'Travailler dans l\'éditeur d\'abord', joinBuild: 'Rejoindre et construire',
+                  joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+                },
+              },
             },
           })],
       )).rows[0];
@@ -7111,7 +7122,7 @@ async function seedStagingPlanOnThreadProject(pool) {
     await pool.query(
       `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, title, title_source,
                                     last_read_message_id)
-       VALUES ($1, $2, $3, $4, 'ask', 'open', 'Staging demo: servings on each recipe', 'person',
+       VALUES ($1, $2, $3, $4, 'ask', 'open', 'Staging demo: combien de personnes chaque recette sert', 'person',
                (SELECT MAX(id) FROM conversation_messages WHERE id = $3 OR thread_root_id = $3))
        ON CONFLICT (root_message_id) DO NOTHING`,
       [member.id, conversationId, rootId, app.id],

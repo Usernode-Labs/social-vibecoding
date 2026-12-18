@@ -13,6 +13,8 @@ const path = require('node:path');
 
 const mayor = require('../src/services/homeroom-bot-mayor');
 const cards = require('../src/services/homeroom-bot-thread-tools/cards');
+const pushLanguage = require('../src/services/push-language');
+const { hash } = require('../scripts/language-packs');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
@@ -1179,7 +1181,11 @@ test('#6251: offer_request carries pictures, related requests, where it happened
   const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.deepEqual(Object.keys(tool.parameters.properties).sort(),
     // 4 Dec 2026 (one thread, every step): and its plan, and whether it takes an earlier plan's place.
-    ['attachmentIds', 'context', 'details', 'doneWhen', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
+    // Localization: the language the bot is replying in, so its plan buttons match.
+    ['attachmentIds', 'context', 'details', 'doneWhen', 'language', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
+  assert.equal(typeof tool.parameters.properties.language.description, 'string');
+  assert.match(tool.parameters.properties.language.description, /ISO language tag/);
+  assert.match(tool.description, /result's shown names them in the chat's language/);
   assert.ok(tool.parameters.required.includes('doneWhen'), 'a draft always says what done looks like');
   assert.deepEqual(tool.parameters.properties.related.items.properties.relation.enum,
     ['same', 'part_of', 'depends_on', 'build_together']);
@@ -1851,6 +1857,96 @@ test('the plan card: its buttons, its steps and what its message carries', () =>
   assert.match(mayor.planShown({ name: 'Note board', chosen: true, steps: 1 }),
     /Note board is the project this thread is about, so the card has no Change project link\./);
   assert.doesNotMatch(mayor.planShown({ name: 'Note board', steps: 1 }), /Change project|Wrong project/);
+});
+
+test('a plan card\'s buttons and the bot\'s shown words follow the chat\'s language, with English fallback', async () => {
+  const en = {
+    'planOffer.build': 'Build it',
+    'planOffer.change': 'Change something',
+    'planOffer.post': 'Just post it',
+    'planOffer.editor': 'Work on it in the editor first',
+    'planOffer.joinBuild': 'Join and build it',
+    'planOffer.joinPost': 'Join and just post it',
+    'planOffer.notNow': 'Not now',
+  };
+  const sourceWith = (fr = {}) => ({
+    files: {
+      'config.json': { sourceLanguage: 'en', languages: { en: 'English', fr: 'Français', 'pt-BR': 'Português (Brasil)' } },
+      'en/messages.json': Object.fromEntries(Object.entries(en).map(([key, text]) => [key, { text, description: 'x' }])),
+      'fr/messages.json': fr,
+    },
+  });
+  const committed = (key, text) => ({ text, source: hash(en[key]) });
+  const poolWith = (rows = []) => {
+    const db = { reads: 0 };
+    return {
+      db,
+      async query(sql, params) {
+        db.reads += 1;
+        assert.match(sql, /FROM language_translations/);
+        return { rows: rows.filter((row) => row.language === params[0] && row.namespace === params[1]) };
+      },
+    };
+  };
+  const cached = (key, text, language = 'fr') => ({ language, namespace: 'messages', key, source: hash(en[key]), text });
+
+  const app = { slug: 'note-board' };
+
+  // Tag matching follows the server's own text lookup: exact, then base, English and unknown none.
+  const frSource = sourceWith({ 'planOffer.build': committed('planOffer.build', 'Construire') });
+  const frCa = await mayor.planOfferTranslations(poolWith(), 'fr-CA', { source: frSource });
+  assert.deepEqual(frCa, { language: 'fr', labels: { build: 'Construire' } });
+  const ptSource = sourceWith();
+  ptSource.files['pt-BR/messages.json'] = { 'planOffer.build': committed('planOffer.build', 'Construir') };
+  assert.deepEqual(await mayor.planOfferTranslations(poolWith(), 'pt-PT', { source: ptSource }),
+    { language: 'pt-BR', labels: { build: 'Construir' } }, 'a regional tag maps to the configured language');
+  const noRead = poolWith();
+  for (const raw of [undefined, '', 'en', 'en-GB', 'xx', 'not a tag too long !!']) {
+    assert.equal(await mayor.planOfferTranslations(noRead, raw, { source: frSource }), null, String(raw));
+  }
+  assert.equal(noRead.db.reads, 0, 'no language, no translation read');
+
+  // Committed catalog entries win over cached ones, missing keys are left out, and a cache read fills the rest.
+  const mixedPool = poolWith([
+    cached('planOffer.build', 'CACHÉ'),
+    cached('planOffer.post', 'Publier'),
+    { ...cached('planOffer.change', 'PÉRIMÉ'), source: hash('An older Build it') },
+  ]);
+  pushLanguage.reset();
+  const mixed = await mayor.planOfferTranslations(mixedPool, 'fr', { source: frSource });
+  assert.deepEqual(mixed, { language: 'fr', labels: { build: 'Construire', post: 'Publier' } });
+  // Nothing usable: no metadata fields at all.
+  pushLanguage.reset();
+  assert.equal(await mayor.planOfferTranslations(poolWith(), 'fr', { source: sourceWith() }), null);
+
+  // planMeta carries the language and only the usable labels; planShown uses the same names.
+  const meta = mayor.planMeta({
+    app, name: 'Note board', actionId: 7, title: 'Add a search box', steps: ['Add a field'], language: 'fr',
+    labels: { build: 'Construire', change: 'Changer quelque chose', post: 'Publier', editor: 'Travailler dans l\'éditeur d\'abord', notNow: '   ' },
+  });
+  assert.equal(meta.planOffer.language, 'fr');
+  assert.deepEqual(meta.planOffer.labels, {
+    build: 'Construire', change: 'Changer quelque chose', post: 'Publier', editor: 'Travailler dans l\'éditeur d\'abord',
+  });
+  assert.deepEqual(meta.answers, ['Build it', 'Just post it'], 'the older-client answers stay English');
+  assert.deepEqual(meta.actions.map((a) => a.label), ['Build it', 'Just post it']);
+  assert.equal(mayor.planMeta({ app, name: 'Note board', actionId: 7, title: 'Dark theme', language: 'fr', labels: {} }).planOffer.language, undefined);
+  assert.equal(mayor.planMeta({ app, name: 'Note board', actionId: 7, title: 'Dark theme', labels: { build: 'Construire' } }).planOffer.labels, undefined);
+  assert.equal(mayor.planMeta({ app, name: 'Note board', actionId: 7, title: 'Dark theme', language: 'fr' }).planOffer.language, undefined);
+
+  const shown = mayor.planShown({ name: 'Note board', editor: true, steps: 2, labels: { ...meta.planOffer.labels } });
+  assert.match(shown, /^They see your plan under your reply, "Here is what I would build", with Construire, Changer quelque chose and Publier, and Travailler dans l'éditeur d'abord\./);
+  assert.match(shown, /Nothing is posted until they tap: Construire posts the request and starts the work, Publier posts it/);
+  const joined = mayor.planShown({ name: 'Note board', join: true, steps: 1, labels: {
+    build: 'Construire', post: 'Publier', joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+  } });
+  assert.match(joined, /with Rejoindre et construire, Rejoindre et publier and Pas maintenant: they are not a member of Note board yet/);
+  assert.match(joined, /Nothing is posted until they tap: Construire posts the request and starts the work, Publier posts it/);
+  const partial = mayor.planShown({ name: 'Note board', steps: 1, labels: { build: 'Construire' } });
+  assert.match(partial, /with Construire, Change something and Just post it\./);
+  assert.match(mayor.planShown({ name: 'Note board', steps: 1 }), /with Build it, Change something and Just post it\./, 'old offers and English keep today\'s words');
+
+  assert.match(mayor.planCardLines().join('\n'), /result's\n  shown names those buttons in the chat's language: use those exact button names/);
 });
 
 test('a filed request carries its plan as a numbered list, after its Done when checks', () => {

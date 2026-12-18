@@ -275,6 +275,21 @@ export interface BotPlanOffer {
    * offer to change it. Never with `guess`.
    */
   chosen?: boolean;
+  /** The chat's configured language, when its answer buttons are localized. */
+  language?: string;
+  /** The plan card's answer labels in the chat's language, each falling back to the screen's language. */
+  labels?: BotPlanOfferLabels;
+}
+
+/** The seven answer buttons of a plan card that follow the chat's language. */
+export interface BotPlanOfferLabels {
+  build?: string;
+  change?: string;
+  post?: string;
+  editor?: string;
+  joinBuild?: string;
+  joinPost?: string;
+  notNow?: string;
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */

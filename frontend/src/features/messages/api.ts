@@ -435,6 +435,10 @@ const OUTCOME_STATES: ReadonlySet<string> = new Set(['done', 'declined', 'failed
 
 const PRESSED_BUTTONS: ReadonlySet<string> = new Set(['build', 'post', 'no', 'start', 'approve', 'editor']);
 
+// The plan card's answer labels that follow the chat's language.
+const PLAN_LABEL_KEYS = ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow'] as const;
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$/;
+
 /** 4 Dec 2026: what a plan card would build, as the server stores it, or null. */
 export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -445,6 +449,15 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  const rawLanguage = text(pick(row, 'language')).trim();
+  const language = rawLanguage.length <= 35 && LANGUAGE_TAG.test(rawLanguage) ? rawLanguage : '';
+  const rawLabels = record(pick(row, 'labels'));
+  const labelEntries = PLAN_LABEL_KEYS.flatMap((key) => {
+    const value = pick(rawLabels, key);
+    const label = typeof value === 'string' ? value.trim() : '';
+    return label && label.length <= 200 ? [[key, label] as const] : [];
+  });
+  const labels = Object.fromEntries(labelEntries);
   return {
     title,
     ...(steps.length ? { steps } : {}),
@@ -452,6 +465,8 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),
     ...(pick(row, 'chosen') === true && pick(row, 'guess') !== true ? { chosen: true } : {}),
+    ...(language ? { language } : {}),
+    ...(labelEntries.length ? { labels } : {}),
   };
 }
 

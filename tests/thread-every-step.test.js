@@ -225,6 +225,22 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   assert.match(open, /data-plan-offer="post" class="messages-bot-secondary"><span>Just post it<\/span>/);
   assert.match(open, /data-plan-offer="editor" class="messages-bot-secondary"><span>Work on it in the editor first<\/span>/);
 
+  // The chat's language wins for the seven answer buttons, while the heading and links stay as they are.
+  const french = card({ planOffer: { ...PLAN_OFFER, language: 'fr', labels: {
+    build: 'Construire', change: 'Changer quelque chose', post: 'Publier', editor: "Travailler dans l'éditeur d'abord",
+  } } });
+  assert.match(french, /data-plan-offer="build" class="messages-bot-primary"><span>Construire<\/span>/);
+  assert.match(french, /data-plan-offer="change" class="messages-bot-secondary"><span>Changer quelque chose<\/span>/);
+  assert.match(french, /data-plan-offer="post" class="messages-bot-secondary"><span>Publier<\/span>/);
+  assert.match(french, /data-plan-offer="editor" class="messages-bot-secondary"><span>Travailler dans l&#x27;éditeur d&#x27;abord<\/span>/);
+  assert.match(french, /<p class="bot-plan-eyebrow">Here is what I would build<\/p>/, 'the heading keeps the interface language');
+  assert.ok(french.includes(`data-plan-offer="wrong" class="bot-plan-wrong">${message('messages:planOffer.changeProject')}</button>`));
+  // A missing label falls back on its own, and an old card without labels keeps today's words.
+  const partial = card({ planOffer: { ...PLAN_OFFER, labels: { build: 'Construire' } } });
+  assert.match(partial, /data-plan-offer="build" class="messages-bot-primary"><span>Construire<\/span>/);
+  assert.match(partial, /data-plan-offer="post" class="messages-bot-secondary"><span>Just post it<\/span>/);
+  assert.match(partial, /data-plan-offer="editor" class="messages-bot-secondary"><span>Work on it in the editor first<\/span>/);
+
   // No editor where a draft cannot start; a guessed project says so.
   const noEditor = card({ planOffer: { title: 'Night theme', guess: true } });
   assert.doesNotMatch(noEditor, /data-plan-offer="editor"/);
@@ -256,6 +272,15 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   assert.deepEqual([...join.matchAll(/data-plan-offer="([a-z]+)"/g)].map((m) => m[1]), ['wrong', 'build', 'post', 'no']);
   assert.ok(join.includes(`data-plan-offer="build" class="messages-bot-primary"><span>${message('messages:planOffer.joinBuild')}</span>`));
   assert.ok(join.includes(`data-plan-offer="no" class="messages-bot-secondary"><span>${message('messages:planOffer.notNow')}</span>`));
+  const joinFrench = card({ planOffer: { ...PLAN_OFFER, join: true, language: 'fr', labels: {
+    joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+  } } });
+  assert.match(joinFrench, /data-plan-offer="build" class="messages-bot-primary"><span>Rejoindre et construire<\/span>/);
+  assert.match(joinFrench, /data-plan-offer="post" class="messages-bot-secondary"><span>Rejoindre et publier<\/span>/);
+  assert.match(joinFrench, /data-plan-offer="no" class="messages-bot-secondary"><span>Pas maintenant<\/span>/);
+  const joinPartial = card({ planOffer: { ...PLAN_OFFER, join: true, labels: { joinBuild: 'Rejoindre et construire' } } });
+  assert.match(joinPartial, /data-plan-offer="build" class="messages-bot-primary"><span>Rejoindre et construire<\/span>/);
+  assert.ok(joinPartial.includes(`data-plan-offer="post" class="messages-bot-secondary"><span>${message('messages:planOffer.joinPost')}</span>`));
 
   // Settled: the buttons go, and what came of it stays. Posted keeps Build it and the way to its public thread.
   const posted = card({ planOffer: PLAN_OFFER, status: 'closed', outcome: { state: 'posted', issueNumber: 12, text: 'Posted as request #12. Nobody is building it yet.' } });
@@ -263,6 +288,9 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   assert.ok(posted.includes(`<p class="bot-plan-eyebrow">${message('messages:planOffer.headingSettled')}</p>`));
   assert.deepEqual([...posted.matchAll(/data-plan-offer="([a-z]+)"/g)].map((m) => m[1]), ['start', 'open']);
   assert.match(posted, /<a class="bot-plan-link" href="#app\/sample-garden\/dev\/issues\/12" data-plan-offer="open">Open public thread<\/a>/);
+  const postedFrench = card({ planOffer: { ...PLAN_OFFER, language: 'fr', labels: { build: 'Construire' } }, status: 'closed', outcome: { state: 'posted', issueNumber: 12, text: 'Posted.' } });
+  assert.match(postedFrench, /data-plan-offer="start" class="messages-bot-primary"><span>Construire<\/span>/);
+  assert.match(postedFrench, /data-plan-offer="open">Open public thread<\/a>/, 'the public link stays as it is');
   const filed = card({ planOffer: PLAN_OFFER, status: 'closed', outcome: { state: 'filed', issueNumber: 12, text: 'Filed as request #12. I am building it now.' } });
   assert.doesNotMatch(filed, /data-plan-offer="/);
   assert.match(filed, /data-plan-state="filed"/);
@@ -300,6 +328,15 @@ test('the client reads the plan, the pressed mark, the new outcomes and Nudge fr
   assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', chosen: true, guess: true })), { title: 'Night theme', guess: true },
     'a guess is never the thread\'s own project');
   assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', chosen: 'yes' })), { title: 'Night theme' });
+  assert.deepEqual(plain(api.normalizePlanOffer({
+    title: 'Night theme', language: 'pt-BR',
+    labels: { build: 'Construir', post: '', editor: '  Editar  ', bogus: 'Ignorar', change: 7, notNow: 'x'.repeat(201) },
+  })), { title: 'Night theme', language: 'pt-BR', labels: { build: 'Construir', editor: 'Editar' } });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', language: 'not a tag!', labels: { build: '   ' } })),
+    { title: 'Night theme' }, 'invalid tags and labels are dropped');
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', language: 'f'.repeat(36) })), { title: 'Night theme' });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', language: 'fr', labels: ['Build it'] })),
+    { title: 'Night theme', language: 'fr' });
   assert.equal(api.normalizePlanOffer({ steps: ['One'] }), null, 'a plan has a title');
   assert.equal(api.normalizePlanOffer('Night theme'), null);
   assert.deepEqual(plain(api.normalizePressed({ button: 'build', by: 'words', at: 'x' })), { button: 'build', by: 'words' });

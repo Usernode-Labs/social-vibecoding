@@ -71,6 +71,10 @@ test('the plan on a thread\'s own project seed, against the full schema', { time
   assert.equal(meta.planOffer.title, card.title);
   assert.equal(meta.planOffer.chosen, true, 'the thread\'s own project');
   assert.equal(meta.planOffer.guess, undefined);
+  assert.equal(meta.planOffer.language, 'fr', 'a French chat, for the localized answer buttons');
+  assert.equal(meta.planOffer.labels.build, 'Construire');
+  assert.equal(meta.planOffer.labels.editor, 'Travailler dans l\'éditeur d\'abord');
+  assert.deepEqual(meta.answers, ['Build it', 'Just post it'], 'older clients keep the English fallback');
 
   // The thread is about the project, as New chat's About opens one.
   const rootId = Number(card.thread_root_id);
@@ -85,4 +89,6 @@ test('the plan on a thread\'s own project seed, against the full schema', { time
   // The client reads `chosen` off the message, and the card draws no Change project.
   const { normalizePlanOffer } = require('./lib/render-tsx').loadTsx('frontend/src/features/messages/api.ts');
   assert.equal(normalizePlanOffer(meta.planOffer).chosen, true);
+  assert.equal(normalizePlanOffer(meta.planOffer).language, 'fr');
+  assert.equal(normalizePlanOffer(meta.planOffer).labels.build, 'Construire');
 });
