@@ -9457,7 +9457,10 @@
   // the app's page. Two rules keep that safe on an address the app's own
   // code shares, and that a custom domain's owner controls:
   //   * LINKS ONLY. No vote, join, post or grant is ever made from this
-  //     page; each happens in a Homeroom window, signed in there.
+  //     page; each happens in a Homeroom window, signed in there. One
+  //     exception, the footer's suggestion (below): words a visitor types
+  //     there themselves and sends with no account. It carries no session
+  //     and acts as nobody.
   //   * NOTHING PERSONAL IS DRAWN HERE. No count, no badge, no name: a
   //     number on the button would be readable by the app's code.
   //
@@ -9489,8 +9492,7 @@
   // app's name, its one-line description when there is one, "<App> is built
   // on Homeroom, a platform for people to build shared apps together.", two
   // links, "Open in Homeroom" (the project's page) and "Suggest an
-  // improvement" (the same link as the menu's "Suggest a change"), and the
-  // same Privacy and Report links. The button is easy to miss; the footer
+  // improvement", and the same Privacy and Report links. The button is easy to miss; the footer
   // says what the app is to whoever scrolls to the end. Same conditions,
   // same closed shadow root, its own colours (an app's background is
   // unknown), and room on both sides so the button never covers it, plus
@@ -9499,6 +9501,20 @@
   // them: a custom domain's lookup carries both. An app on the apps domain
   // makes no second request, so there the name is the page's title and the
   // description the page's own <meta name="description">, when it has one.
+  //   SUGGEST AN IMPROVEMENT (18 Dec 2026) opens a text box in the footer
+  // itself, for a visitor with no account. What they write is posted to the
+  // platform (POST <platform>/api/public/apps/<slug>/suggestions, anonymous,
+  // no cookie, no referrer) and filed as a request on the project that
+  // Homeroom bot leaves alone until one of its members says so
+  // (src/services/visitor-suggestions.js). After it the footer offers one
+  // link, "Sign in to follow it", to the request's page. Before the box can
+  // send, the platform is asked whether this project takes suggestions this
+  // way (GET the same address): a private project, an older platform or a
+  // request the page's own rules block leaves one link instead, to the app
+  // in Homeroom with its menu up (the menu's "Suggest a change"), which is
+  // also the link's own address for a new-tab click. Every sentence here is
+  // fixed: nothing the platform answers is drawn but that link, and it is
+  // checked to be this project's own request.
   //
   // Shown ONLY when ALL of these hold:
   //   * top frame         : inside the platform an app renders in an
@@ -9571,6 +9587,28 @@
     var BUILT_ON = "Built on Homeroom";
     var OPEN = "Open in Homeroom";
     var IMPROVE = "Suggest an improvement";
+    // The suggestion box in the footer, and what it says after.
+    var ASK_BEFORE = "What would make ";
+    var ASK_AFTER = " better?";
+    var ASK_FINE = "Sent without an account. The people who build it decide what happens next.";
+    var SEND = "Send";
+    var SENDING = "Sending";
+    var CANCEL = "Cancel";
+    var THANKS = "Thanks. Your suggestion is with the people who build it.";
+    var FOLLOW = "Sign in to follow it and hear when it is built";
+    var IN_HOMEROOM = "Suggestions for this app are made in Homeroom.";
+    var NOT_SENT = "That couldn't be sent from here.";
+    var SUGGEST_THERE = "Suggest it in Homeroom";
+    var SUGGEST_MIN = 10;
+    var SUGGEST_MAX = 2000;
+    // Why one was not taken, by the platform's code for it.
+    var REFUSED = {
+      too_short: "Say a little more, so it can be understood.",
+      too_long: "Keep it under 2,000 characters.",
+      links: "Links can't be sent from here. Describe it in words.",
+      full: "This project has enough suggestions waiting for now. Try again another day.",
+      busy: "Too many suggestions from here for now. Try again later.",
+    };
     var PRIVACY = "Privacy";
     var REPORT = "Report";
     // Where the privacy notice lives on the site when platform.json does not
@@ -9708,6 +9746,13 @@
         suggestHref: function () {
           var p = innerPath();
           return origin + "/?do=suggest" + (p ? "&path=" + encodeURIComponent(p) : "") + "#app/" + slug;
+        },
+        // Where a visitor's suggestion is sent and asked about, and where a
+        // request's page is (the platform answers its path).
+        suggestApi: origin + "/api/public/apps/" + slug + "/suggestions",
+        requestHref: function (path) {
+          return typeof path === "string" && path.indexOf("/#app/" + slug + "/dev/issues/") === 0
+            && /^\d{1,9}$/.test(path.slice(("/#app/" + slug + "/dev/issues/").length)) ? origin + path : null;
         },
         workshopHref: app + "/workshop",
         discussionHref: app + "/dev/discussion",
@@ -10315,6 +10360,26 @@
       ".acts{gap:0 20px;margin-top:2px}",
       ".acts a,.links a{display:inline-flex;align-items:center;min-height:32px}",
       ".links{font-size:12px}",
+      ".sg{display:flex;flex-direction:column;align-items:stretch;gap:8px;width:min(100%,440px);margin:8px 0 4px;text-align:left}",
+      ".sg[hidden],.said[hidden],.sg .err[hidden]{display:none}",
+      ".sg label{color:#18181b;font-weight:650}",
+      ".pf.dark .sg label{color:#f4f4f5}",
+      ".sg textarea{display:block;width:100%;min-height:88px;margin:0;padding:8px 10px;border:1px solid rgba(0,0,0,0.25);border-radius:8px;background:#fff;color:#18181b;font:inherit;font-size:16px;line-height:1.4;resize:vertical}",
+      ".pf.dark .sg textarea{border-color:rgba(255,255,255,0.3);background:#18181b;color:#f4f4f5}",
+      ".sg textarea:focus-visible,.sg button:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
+      ".sg .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}",
+      ".sg .fine{font-size:12px}",
+      ".sg .err{color:#b91c1c;font-weight:650}",
+      ".pf.dark .sg .err{color:#fca5a5}",
+      ".sg .btns{display:flex;flex-wrap:wrap;gap:8px}",
+      ".sg button{min-height:36px;margin:0;padding:0 16px;border:1px solid rgba(0,0,0,0.25);border-radius:8px;background:transparent;color:#18181b;font:inherit;font-weight:650;cursor:pointer}",
+      ".pf.dark .sg button{border-color:rgba(255,255,255,0.3);color:#f4f4f5}",
+      ".sg button.go{border-color:#18181b;background:#18181b;color:#fff}",
+      ".pf.dark .sg button.go{border-color:#f4f4f5;background:#f4f4f5;color:#18181b}",
+      ".sg button:disabled{opacity:0.5;cursor:default}",
+      ".said{margin-top:6px}",
+      ".said a{color:#18181b;font-weight:650;text-decoration:underline}",
+      ".pf.dark .said a{color:#f4f4f5}",
     ].join("\n");
 
     // Is the app's ground dark? Its body's background, else the root's;
@@ -10337,6 +10402,181 @@
     }
     function setGround(page) {
       if (page) page.box.className = groundIsDark() ? "pf dark" : "pf";
+    }
+
+    // "Suggest an improvement": a text box under the footer's links, for a
+    // visitor with no account (the header comment says what is sent, where,
+    // and what is drawn back). `improve` is the link that opens it; its own
+    // address stays the app in Homeroom with its menu up, for a new-tab
+    // click and wherever the box cannot be used. Returns what the footer
+    // keeps of it: its nodes, and `rename` for a page that changes its name.
+    function suggestBox(t, box, improve) {
+      var form = el("form", "sg");
+      form.hidden = true;
+      form.setAttribute("novalidate", "");
+      var label = el("label", null, ASK_BEFORE + nameOf(t) + ASK_AFTER);
+      label.setAttribute("for", "un-sg-text");
+      var text = el("textarea");
+      text.id = "un-sg-text";
+      text.setAttribute("rows", "3");
+      text.setAttribute("maxlength", String(SUGGEST_MAX));
+      // A field no person sees or reaches: one that arrives filled in was a
+      // script's (the platform answers it as taken and files nothing).
+      var trap = el("input", "hp");
+      trap.type = "text";
+      trap.name = "website";
+      trap.tabIndex = -1;
+      trap.setAttribute("autocomplete", "off");
+      trap.setAttribute("aria-hidden", "true");
+      var fine = el("p", "fine", ASK_FINE);
+      var err = el("p", "err");
+      err.hidden = true;
+      err.setAttribute("role", "alert");
+      var btns = el("span", "btns");
+      var send = el("button", "go", SEND);
+      send.type = "submit";
+      send.disabled = true;
+      var cancel = el("button", null, CANCEL);
+      cancel.type = "button";
+      btns.appendChild(send);
+      btns.appendChild(cancel);
+      form.appendChild(label);
+      form.appendChild(text);
+      form.appendChild(trap);
+      form.appendChild(fine);
+      form.appendChild(err);
+      form.appendChild(btns);
+      box.appendChild(form);
+      // What it says once it is sent, or cannot be sent from here: one
+      // sentence and one link.
+      var said = el("p", "said");
+      said.hidden = true;
+      said.setAttribute("role", "status");
+      var saidWords = el("span");
+      var saidLink = el("a");
+      saidLink.target = "_blank";
+      said.appendChild(saidWords);
+      said.appendChild(saidLink);
+      box.appendChild(said);
+
+      // null: not asked yet. "asking", then true or false, once.
+      var takes = null;
+      var sending = false;
+      function fail(words) {
+        err.textContent = words || "";
+        err.hidden = !words;
+      }
+      function ready() {
+        send.disabled = sending || takes !== true;
+        send.textContent = sending ? SENDING : SEND;
+      }
+      function close() {
+        form.hidden = true;
+        improve.setAttribute("aria-expanded", "false");
+      }
+      // One sentence and its link in place of the box.
+      function say(words, linkText, href, rel) {
+        close();
+        saidWords.textContent = words + " ";
+        saidLink.textContent = linkText;
+        saidLink.href = href;
+        saidLink.rel = rel;
+        said.hidden = false;
+      }
+      // Not from this page: the same thing in Homeroom, one tap away.
+      function elsewhere(words) {
+        takes = false;
+        say(words, SUGGEST_THERE, t.suggestHref(), "noopener noreferrer");
+      }
+      function ask() {
+        takes = "asking";
+        var asked;
+        try {
+          asked = window.fetch(t.suggestApi, { method: "GET", mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" });
+        } catch (_) { elsewhere(IN_HOMEROOM); return; }
+        asked.then(function (res) { return res && res.ok ? res.json() : null; })
+          .then(function (answer) {
+            if (!answer || answer.open !== true) { elsewhere(IN_HOMEROOM); return; }
+            takes = true;
+            ready();
+          })
+          .catch(function () { elsewhere(IN_HOMEROOM); });
+      }
+      function open() {
+        said.hidden = true;
+        form.hidden = false;
+        improve.setAttribute("aria-expanded", "true");
+        fail("");
+        ready();
+        if (takes === null) ask();
+        try { text.focus(); } catch (_) {}
+      }
+      function sent(answer) {
+        var href = t.requestHref(answer && answer.path);
+        text.value = "";
+        say(THANKS, FOLLOW, href || t.projectHref, "noopener");
+      }
+      function submit() {
+        if (sending || takes !== true) return;
+        var words = String(text.value || "").trim();
+        if (words.length < SUGGEST_MIN) { fail(REFUSED.too_short); return; }
+        if (words.length > SUGGEST_MAX) { fail(REFUSED.too_long); return; }
+        sending = true;
+        fail("");
+        ready();
+        var done = function () { sending = false; ready(); };
+        var posted;
+        try {
+          posted = window.fetch(t.suggestApi, {
+            method: "POST", mode: "cors", credentials: "omit", referrerPolicy: "no-referrer",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: words, website: String(trap.value || "") }),
+          });
+        } catch (_) { done(); elsewhere(NOT_SENT); return; }
+        posted.then(function (res) {
+          var status = res ? res.status : 0;
+          return res.json().catch(function () { return null; }).then(function (answer) {
+            done();
+            if (status === 201 || status === 202) { sent(answer); return; }
+            var code = answer && typeof answer.code === "string" ? answer.code : (status === 429 ? "busy" : "");
+            // Their words stay in the box for what they can put right.
+            if (Object.prototype.hasOwnProperty.call(REFUSED, code)) { fail(REFUSED[code]); return; }
+            elsewhere(NOT_SENT);
+          });
+        }).catch(function () { done(); elsewhere(NOT_SENT); });
+      }
+
+      improve.setAttribute("aria-expanded", "false");
+      improve.addEventListener("click", function (event) {
+        // The page the person is on now, not the one the app loaded on.
+        improve.href = t.suggestHref();
+        // A new-tab click, an older browser, or a project already known to
+        // take none this way: the link itself.
+        if (!event || takes === false || typeof window.fetch !== "function") return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (event.button && event.button !== 0)) return;
+        if (typeof event.preventDefault === "function") event.preventDefault();
+        if (form.hidden) open(); else close();
+      });
+      cancel.addEventListener("click", function () {
+        close();
+        try { improve.focus(); } catch (_) {}
+      });
+      form.addEventListener("submit", function (event) {
+        if (event && typeof event.preventDefault === "function") event.preventDefault();
+        submit();
+      });
+      form.addEventListener("keydown", function (event) {
+        if (!event || event.key !== "Escape") return;
+        close();
+        try { improve.focus(); } catch (_) {}
+      });
+      return {
+        form: form, text: text, trap: trap, send: send, cancel: cancel, err: err, said: said, link: saidLink,
+        rename: function (now) {
+          var asks = ASK_BEFORE + now + ASK_AFTER;
+          if (label.textContent !== asks) label.textContent = asks;
+        },
+      };
     }
 
     function drawFoot(t) {
@@ -10398,9 +10638,8 @@
       var links = el("span", "links");
       var open = linkIn(acts, OPEN, t.projectHref);
       var improve = linkIn(acts, IMPROVE, t.suggestHref(), "noopener noreferrer");
-      // The page the person is on now, not the one the app loaded on.
-      improve.addEventListener("click", function () { improve.href = t.suggestHref(); });
       box.appendChild(acts);
+      var suggest = suggestBox(t, box, improve);
       var privacy = linkIn(links, PRIVACY, t.privacyHref);
       var report = linkIn(links, REPORT, t.reportHref);
       box.appendChild(links);
@@ -10409,7 +10648,7 @@
       document.body.appendChild(host);
       var page = {
         host: host, root: root, box: box, brand: brand, open: open, improve: improve,
-        privacy: privacy, report: report,
+        privacy: privacy, report: report, suggest: suggest,
         // An app names its page after its data loads and changes it as
         // people move around: the name follows it.
         rename: function () {
@@ -10417,6 +10656,7 @@
           if (name.textContent !== now) name.textContent = now;
           if (before.textContent !== now + BUILT_BEFORE) before.textContent = now + BUILT_BEFORE;
           improve.href = t.suggestHref();
+          suggest.rename(now);
         },
       };
       setGround(page);

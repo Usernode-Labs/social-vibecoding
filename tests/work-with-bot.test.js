@@ -189,6 +189,44 @@ test('while the bot waits for her plan, the request says so, with Let the bot bu
   assert.equal(AppView._planHeld(baseIssue()), false);
 });
 
+// 18 Dec 2026: a suggestion a visitor sent from the app's own page waits for
+// a member's word (services/visitor-suggestions.js). A member's page says
+// who sent it and offers the same button; nobody is planning it with anyone.
+test('a visitor\'s suggestion: a member is told who sent it and can let the bot build it', async () => {
+  const { AppView, fetches, toasts } = makeAppView();
+  AppView.appData = { slug: 'demo' };
+  const hold = { rootId: null, href: null, posted: true, visitor: true };
+  const waiting = standing('reading', { line: { code: 'waiting' }, whoseMove: 'bot' });
+  const held = baseIssue({ botHold: hold, fromVisitor: true, created_by_username: null, user: null, standing: waiting });
+  const status = plain(AppView._requestStatusView(held));
+  assert.doesNotMatch(status.lead, /Planning/, 'never "planning it with you"');
+  assert.equal(status.note, message('changes:request.status.note.visitor'));
+  assert.equal(status.note, 'A visitor sent this from the app\u2019s page. Homeroom bot starts once a member says so.'.replace('\u2019', "'"));
+  assert.deepEqual(status.action, {
+    label: 'Let the bot build it now',
+    title: 'Homeroom bot starts on it, and asks you if it has a question',
+    disabled: false,
+    act: { fn: 'letBotBuildNow', args: [3, true] },
+  });
+  assert.equal(AppView._issuePrimaryActionSpec(held).act.fn, 'letBotBuildNow', 'the board card says the same');
+  // A row from an older server, with only the hold: no plan of anybody's.
+  assert.notEqual((AppView._issueStanding(baseIssue({ botHold: hold })) || {}).stage, 'planning');
+  // Who asked: a visitor, never "someone", and never a name typed into it.
+  assert.equal(AppView._requestAsker(held), 'a visitor');
+  assert.equal(AppView._requestAsker(baseIssue({ created_by_username: null, user: null })), message('changes:request.page.askerUnknown'));
+  assert.equal(AppView._requestAsker(baseIssue({ created_by_username: 'ada', fromVisitor: true })), 'ada');
+  // Somebody who is not a member is told who sent it and offered no start of it.
+  const reader = baseIssue({ fromVisitor: true, created_by_username: null, user: null, standing: waiting });
+  assert.equal(plain(AppView._requestStatusView(reader)).note, null);
+  assert.equal(AppView._planHeld(reader), false);
+  // Once started (the hold is gone) or closed, the note goes.
+  assert.equal(plain(AppView._requestStatusView({ ...held, state: 'closed' })).note, null);
+
+  await AppView.letBotBuildNow(3, true);
+  assert.deepEqual(fetches.map((f) => [f.url, f.options.method]), [['/api/apps/demo/issues/3/bot-go', 'POST']]);
+  assert.deepEqual(toasts, [message('changes:issue.bot.letBuildVisitorDone')]);
+});
+
 // 13 Nov 2026: a tester's own private thread held a request whose build had
 // already reached the line. Its page read "Ready to build · Number 1 in
 // line" beside Let the bot build it now, so nobody could tell who it waited

@@ -462,6 +462,14 @@ function deriveFacts(row, { now = new Date(), change = null } = {}) {
   }
   // The bot's own step for it, when it has one.
   const out = ownStep(row, now);
+  // 18 Dec 2026: a suggestion a visitor sent from the app's own page waits
+  // for a member of the project to say Homeroom bot may build it
+  // (services/visitor-suggestions.js). Nobody is planning it with anybody,
+  // and its place in the bot's queue means nothing until then: nobody has
+  // started on it.
+  if (row.visitor_hold === true && !status && (!out || out.stage === 'reading')) {
+    return state('reading', { since: row.request_at || row.run_at, line: { code: 'waiting' } });
+  }
   // A private thread of the requester's holds it for their plan: nothing
   // queued overtakes that until a change is up (1 Nov 2026).
   const planHeld = row.awaiting_plan === true && !status;
@@ -1069,6 +1077,11 @@ const REQUEST_FACTS_SQL = `
          ${progress.requestClosedSql({ appId: 'it.app_id', issueNumber: 'it.issue_number' })} AS request_closed,
          cl.username AS claimed_by, cl.claimed_at,
          ${require('../workflow/rules/bot-loop.ts').planHoldSql('it.app_id', 'it.issue_number', 'NULL::int')} AS awaiting_plan,
+         -- 18 Dec 2026: a visitor's suggestion still waiting for a member's go
+         -- (services/visitor-suggestions.js): its hold has no person.
+         EXISTS (SELECT 1 FROM bot_request_holds vh
+                  WHERE vh.app_id = it.app_id AND vh.issue_number = it.issue_number
+                    AND vh.user_id IS NULL AND vh.lifted_at IS NULL) AS visitor_hold,
          CASE WHEN cs.id IS NULL THEN NULL ELSE ${progress.updateComingSql('cs')} END AS update_coming,
          lc.id AS lc_id, lc.status AS lc_status, lc.check_state AS lc_check_state, lc.checks_checked_at AS lc_checks_at,
          lc.check_phase AS lc_check_phase, lc.merge_conflict_state AS lc_merge_conflict_state,
