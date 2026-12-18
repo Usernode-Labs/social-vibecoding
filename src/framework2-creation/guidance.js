@@ -53,6 +53,9 @@ const compact = [
   '## User-facing changes',
   'Describe screens, actions, results, key states and assumptions in plain language. Creator answers take precedence over suggestions. Keep the approved action labels exact.',
   'Describe layout, signature detail, interaction and theme choices in words. Preserve explicit design, asset and accessibility requests. No mockups, HTML, code blocks, diagrams or screen markup.',
+  // The build follows the spec's layout, so the spec places the main action
+  // and its list where the review's first phone capture sees them.
+  'Plan the phone layout so the main action and the start of its list fit the first 390x844 screen. Keep it flat: rows inside a card are separated by spacing or a divider, never by another card.',
   '## Technical implementation',
   'Name the affected files, fields, types, validation, failures and acceptance checks. Start with the main action and two-member persistence tests. Include reporting where people post. Keep polish and isolated sample data for after the working action.',
   checks, reviewSample,

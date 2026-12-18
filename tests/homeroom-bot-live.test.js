@@ -1836,6 +1836,11 @@ test('the stored guide follows generated and supplied specs on live first versio
     assert.equal(prompt.includes('PLATFORM FACTS'), enabled);
     assert.equal(/Each check is \{ "name", "path", "expectSelector" or "expectText" \}/.test(prompt), enabled);
     assert.ok(prompt.includes(require('../src/framework2-creation/spec-contract').paragraph));
+    // The design rules the review measures reach v2 React tables first
+    // versions only: a v1 app, a later change or a build without the guide
+    // never sees them.
+    assert.equal(prompt.includes('never put a card inside another card'), enabled);
+    if (!patch.presetSpec) assert.equal(h.calls.writer.includes('never put a card inside another card'), enabled);
     if (!patch.presetSpec) assert.equal(h.calls.writer.includes('REACT TABLES FIRST VERSION'), enabled);
   }
 });
@@ -1859,6 +1864,9 @@ test('first builds and their specs carry the design rules the review measures', 
     assert.ok(guide.buildFinish(true).some(line => rule.test(line)), String(rule));
     assert.ok(guide.spec(false).some(line => rule.test(line)), String(rule));
   }
+
+  // The live first-version spec (compact) plans the layout the build follows.
+  assert.ok(guide.compact.some(line => /first 390x844 screen/.test(line) && /never by another card/.test(line)));
 });
 
 test('compact first specs keep approved choices and reuse the Markdown contract only on the assigned live path and its bench trials', async () => {
