@@ -36615,8 +36615,9 @@ html[data-ws-preview="three"] body { --dev-ws-side-list-w: 360px !important; }
 
 /* ══ THE HEAD'S PENCIL (1 Dec 2026, features/dev-board/settings-pencil.tsx) ══
    A project's Settings & rules, opened at once from the first line of a
-   list's head, right after its project chip: the new Workshop's List and the
-   Homeroom bot tab with one project picked. A 38px circle with the head's
+   list's head, right after its project chip: the Homeroom bot tab with one
+   project picked (the Workshop's List dropped it on 15 Dec 2026, request
+   7809). A 38px circle with the head's
    chips' hairline; under a pointer the quiet fill; while its panel (or the
    phone's sheet) is open, the sky tint. Its dropdown hangs from its start
    edge, under it, over the cards. */
@@ -36673,7 +36674,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="li
    so the pill that did that job is not drawn here), and who it is for and
    who was active this week, the hub's own line. That part (the hero) stands
    over the sticky head and scrolls away; the controls under it pin. Its
-   second row starts with Back to Hub, then Board / List, the cog and New
+   second row starts with Back to Hub, then Board / List and New
    chat; the search, Filters and Yours stay on the row under. A phone keeps
    the head as it was: the place's name is in its header there. */
 .dev-ws-headhero { display: none; }
