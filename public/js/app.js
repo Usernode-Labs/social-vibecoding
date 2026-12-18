@@ -4824,18 +4824,12 @@ const App = {
           : norm.ref.kind === 'proposal' ? 'proposals'
           : norm.ref.kind === 'session' ? 'shared' : 'governance';
         suffix = `/dev/${seg}/${norm.ref.id}`;
-      } else if (opts.boardView === 'workshop') {
-        // 7 Dec 2026: a private thread open beside the list has its own
-        // address, `/workshop/thread/<id>`. Any other id stays the Workshop.
+      } else {
+        // The Dev screen is the Workshop and its All items list. Never mint
+        // /board: old board addresses resolve here and canonicalise to this.
         const thread = Number.isSafeInteger(opts.workshopThread) && opts.workshopThread > 0
           ? opts.workshopThread : null;
         suffix = thread ? `/workshop/thread/${thread}` : '/workshop';
-      } else if (opts.boardView === 'kanban') {
-        suffix = '/board';
-      } else {
-        const kanban = typeof AppView !== 'undefined' && AppView._getViewMode
-          && AppView._getViewMode() === 'kanban';
-        suffix = `/${kanban ? 'board' : 'workshop'}`;
       }
     }
     return `/app/${safeSlug}${suffix}${App._routeSearch(
@@ -8740,13 +8734,7 @@ const App = {
     let newUrl;
     if (App.currentApp) {
       let ref = opts.ref;
-      let boardView = opts.boardView;
-      if (App.currentTab === 'dev') {
-        if (!boardView && App.currentSubTab === 'forum') {
-          boardView = typeof AppView !== 'undefined' && AppView._getViewMode
-            && AppView._getViewMode() === 'kanban' ? 'kanban' : 'workshop';
-        }
-      }
+      const boardView = 'workshop';
       const innerPath = (App.chromeless && typeof AppView !== 'undefined'
         && AppView.pendingInnerPath) || null;
       newUrl = App._appUrl(

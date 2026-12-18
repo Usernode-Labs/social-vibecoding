@@ -12,9 +12,7 @@
 export { ActionButton, DevCard, StatusPill, Badge, Preview, CardIcon, fmtCountdown, voteFillWidths, BADGE_MAX } from '../../frontend/src/features/dev-board/card/dev-card';
 export { SessionCheckResults, SessionChecks } from '../../frontend/src/features/dev-board/modals/session-checks';
 export { FooterView } from '../../frontend/src/features/dev-board/card/footer';
-export { DevWorkshop, orderThemesStable, startHereBotReference } from '../../frontend/src/features/dev-board/workshop/workshop';
-export { publishWorkshopGroup } from '../../frontend/src/features/dev-board/workshop/group-mode-store';
-export { DevKanban, StageStrip } from '../../frontend/src/features/dev-board/card/dev-kanban';
+export { DevWorkshop, startHereBotReference } from '../../frontend/src/features/dev-board/workshop/workshop';
 // #2573: the Workshop's start-here banner gates its button on the SAME store
 // field the Improve panel gates its own "New change" row on, so a test that
 // wants the read-only viewer has to reach the instance the rendered tree
@@ -29,7 +27,7 @@ export { topicHeadStore } from '../../frontend/src/features/dev-board/topic/topi
 export { ListRowView } from '../../frontend/src/features/dev-board/card/list-rows';
 export {
   devWorkshopStore,
-  devKanbanStore,
+  devListStore,
   cardNowStore,
   aiEnabledStore,
   voteSavedStore,

@@ -341,7 +341,7 @@ test('the Workshop\'s loading state fills its column, and hands off to the Works
   const css = read('public/css/app.css');
   assert.match(css, /#dev-workshop \{ max-width: 760px; margin: 0 auto; width: 100%; \}/,
     'a flex item centred by auto margins shrinks to its content without it — the 72px sliver');
-  const frame = read('frontend/src/features/dev-board/board-frame.tsx');
+  const frame = read('frontend/src/features/dev-board/dev-frame.tsx');
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   const frameRows = Number(/skeletonListHtml\((\d+)\)/.exec(frame.slice(frame.indexOf('const DEV_BODY_WORKSHOP_INITIAL')))[1]);
   const ownRows = Number(/<CardSkeleton n=\{(\d+)\} label=\{t\('project:page\.loading'\)\}/.exec(workshop)[1]);

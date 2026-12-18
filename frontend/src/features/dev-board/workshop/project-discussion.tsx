@@ -90,9 +90,8 @@ import { useMessages } from '../../../lib/i18n/react';
 import { pushDismissible } from '../../../lib/back-stack';
 import { useMediaMatch } from '../../../lib/use-narrow';
 import { useStoreState } from '../../../lib/use-store-state';
-import { devWorkshopStore } from '../card/cards-store';
 import type { TranscriptMarker } from '../../group-chat/transcript-store';
-import { channelPlace, channelsOf, findChannel, mergedInto, type PlaceKey } from './places';
+import { channelPlace, channelsOf, findChannel, mergedInto, placeHref, type PlaceKey } from './places';
 import { TopicHead } from './topic-head';
 import { TopicFigures } from './topic-figures';
 import { TopicSignals } from './topic-signals';
@@ -340,12 +339,9 @@ function TopicChannel({ slug, name, data, topic, readOnly, onPlace }: {
   }, [slug, ref]);
 
   const openRequests = () => {
-    // All items, narrowed to the topic: the Workshop's own filter by
-    // category (AppView.openBoardForTheme), under the theme the grouping
-    // drew the topic as.
-    const themes = devWorkshopStore.get().themes || [];
-    const theme = themes.find((t) => t.topic && t.topic.key === topic.key);
-    (window as any).AppView?.openBoardForTheme?.(theme ? theme.id : topic.key);
+    // The topic's requests live in All items, now one list.
+    if (onPlace) onPlace('all');
+    else window.location.assign(placeHref(slug, 'all'));
   };
 
   // `data-discussion-app` names the room as #general's place does, so the

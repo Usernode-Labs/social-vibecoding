@@ -176,8 +176,8 @@ test('#19: a channel loads in one state, the room\'s own', () => {
   // #general is the Discussion (26 Nov 2026): its page waits as the feed's own rows.
   assert.match(read('frontend/src/features/dev-board/workshop/hub-discussion.tsx'),
     /<FeedLoading status="loading" onRetry=\{\(\) => \{\}\} rows=\{3\} \/>/);
-  const frame = read('frontend/src/features/dev-board/board-frame.tsx');
-  assert.match(frame, /: opensOnOwnShape\(\) \? DEV_BODY_PLACE_INITIAL : DEV_BODY_WORKSHOP_INITIAL;/,
+  const frame = read('frontend/src/features/dev-board/dev-frame.tsx');
+  assert.match(frame, /opensOnOwnShape\(\) \? DEV_BODY_PLACE_INITIAL : DEV_BODY_WORKSHOP_INITIAL;/,
     'no card list in front of a place that draws its own loading shape');
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(workshop, /if \(pending && \(!v\.slug \|\| \(tab !== 'status' && !channelHere\)\)\) \{/,

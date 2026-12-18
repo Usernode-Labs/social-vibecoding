@@ -27,7 +27,7 @@
 //   * elements that are not buttons. The landing page's call to action and
 //     the waiting screen's are `<a href>`, and an anchor is not something the
 //     Button primitive renders. They keep their literal strings.
-//   * `frontend/src/features/dev-board/board-frame.tsx`, whose two violet
+//   * `frontend/src/features/dev-board/dev-frame.tsx`, whose two violet
 //     surfaces are a 7x7 icon button and a segmented-control fill assembled
 //     by a helper. Neither is the shell's primary button and neither has a
 //     variant transcribed for it; widening the table to cover them is a

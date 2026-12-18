@@ -27,7 +27,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 const F = {
   attr: 'frontend/src/features/dev-board/attr-popover.tsx',
-  frame: 'frontend/src/features/dev-board/board-frame.tsx',
+  frame: 'frontend/src/features/dev-board/dev-frame.tsx',
   card: 'frontend/src/features/dev-board/card/dev-card.tsx',
   rows: 'frontend/src/features/dev-board/card/list-rows.tsx',
   head: 'frontend/src/features/dev-board/topic/topic-head.tsx',
@@ -43,7 +43,8 @@ function openingTag(src, name) {
 }
 
 test('the two row chevrons are out of the accessibility tree', () => {
-  assert.match(openingTag(read(F.frame), 'ChevronRightIcon'), /aria-hidden="true"/);
+  // The frame's own row chevron went with the board; the card still has one.
+  assert.doesNotMatch(read(F.frame), /ChevronRightIcon/);
   // dev-card's is the exported `Chevron()` helper, the tap-through affordance.
   const card = read(F.card);
   const chevron = card.slice(card.indexOf('export function Chevron('));

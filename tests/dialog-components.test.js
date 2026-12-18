@@ -62,7 +62,7 @@ const USE_DIALOG = read('frontend/src/features/dialogs/use-dialog.ts');
 const DIALOG_IDS = [
   'rename-modal', 'close-issue-modal', 'fork-modal',
   'import-pr-modal', 'members-modal', 'feedback-modal', 'share-modal',
-  'app-secrets-modal', 'board-filters-modal', 'wallet-recovery-modal', 'app-settings-modal',
+  'app-secrets-modal', 'wallet-recovery-modal', 'app-settings-modal',
   // #1374: per-app notification settings. Its own dialog rather than a
   // section of app-settings-modal, because that one is offered only to
   // admins and the creator while these switches belong to everybody who
@@ -174,7 +174,7 @@ test('every dialog root is rendered by exactly one dialog component', () => {
   // the list to 17. The count guards the list above against being trimmed to
   // make this test pass; the per-id assertions below are what actually check
   // the 1:1 mapping.
-  assert.equal(DIALOG_IDS.length, 17);
+  assert.equal(DIALOG_IDS.length, 16);
   for (const id of DIALOG_IDS) {
     const owners = [...componentSrc].filter(([, src]) => src.includes(`id="${id}"`));
     assert.equal(owners.length, 1, `#${id} should be rendered by exactly one features/dialogs/* component, got ${owners.map((o) => o[0])}`);

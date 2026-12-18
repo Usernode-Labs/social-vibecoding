@@ -4,5 +4,5 @@
  * a different store object from the component's.
  */
 
-export { DevBoardFrame } from '../../frontend/src/features/dev-board/board-frame';
+export { DevFrame as DevBoardFrame } from '../../frontend/src/features/dev-board/dev-frame';
 export { codePauseStore } from '../../frontend/src/features/dev-board/code-pause-store';

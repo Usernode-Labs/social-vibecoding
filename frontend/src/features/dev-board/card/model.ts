@@ -1182,7 +1182,7 @@ export interface KanbanColView {
   pending?: boolean;
 }
 
-export interface DevKanbanView {
+export interface DevListView {
   activeTab: string;
   cols: KanbanColView[];
   /** The app, for each row's link to its item's page. */

@@ -9518,8 +9518,7 @@ html:root #ai-screen .dev-ws[data-ws-tab="all"] #dev-actions,
 html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-actions { padding-inline: 0; padding-top: 0; }
 html:root #ai-screen .dev-ws[data-ws-tab="all"] .dev-ws-allbar,
 html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-allbar { padding-inline: 0; }
-html:root #ai-screen .dev-ws[data-ws-tab="all"] #ai-search-input,
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban-search {
+html:root #ai-screen .dev-ws[data-ws-tab="all"] #ai-search-input{
   height: 2.5rem;
   width: min(100%, var(--wip-search-w));
   padding-inline: 0.875rem;
@@ -9530,8 +9529,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban-search {
   font-size: 0.9375rem;
   color: var(--wip-ink);
 }
-html:root #ai-screen .dev-ws[data-ws-tab="all"] #ai-search-input::placeholder,
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban-search::placeholder { color: var(--wip-ink-muted); }
+html:root #ai-screen .dev-ws[data-ws-tab="all"] #ai-search-input::placeholder{ color: var(--wip-ink-muted); }
 html:root #ai-screen .dev-ws[data-ws-tab="all"] #dev-filter-row,
 html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-filter-row { gap: 0.5rem; }
 html:root #ai-screen .dev-ws[data-ws-tab="all"] #dev-filter-chips :is(button, a),
@@ -9581,7 +9579,6 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-filter-chips :is(button,
 /* A board card's category tag is a detail for Advanced mode (Settings >
    Experimental): in Basic the card is its title, who and when, and what
    state it is in. The tag is still set from the item's own page. */
-html:root[data-interface-mode="basic"] #dev-kanban [data-attr-field="category"] { display: none; }
 /* THE BOARD'S COLUMNS. Each column is the look's card, and its head is a
    label of the look: a tile in one of the look's marks (plain for what is
    only asked, blue for what is being made, yellow for what waits on a
@@ -9590,19 +9587,12 @@ html:root[data-interface-mode="basic"] #dev-kanban [data-attr-field="category"] 
 /* (A column is a tray: a soft tinted ground with the look's corners, which
    stays in view as the stage it is while its items scroll. Its items are
    flat cards on it, parted by the tray showing between them.) */
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-kanban-card {
-  padding: 0.5rem;
-  border-radius: var(--wip-card-radius);
-  background-color: var(--wip-tray);
-  box-shadow: none;
-}
 /* ONE COLUMN, NO TRAY (phone review #89): where the board is one column its
    cards stand on the page, as the Workshop's do, at the head's own edges.
    The desktop's tray inside a white head read as frames nested in frames,
    the head 394px wide over a 358px grey column. The head is a card of its
    own then, rounded at its foot too. */
 @container ws-board (max-width: 975.98px) {
-  html:root #dev-workshop .dev-ws[data-ws-tab="all"]:not([data-ws-side-open]) .dev-kanban-card { padding: 0; background-color: transparent; }
   html:root #ai-screen .dev-ws[data-ws-tab="all"]:not([data-ws-side-open]) .dev-ws-pane-body,
   html:root #dev-workshop .dev-ws[data-ws-tab="all"]:not([data-ws-side-open]) .dev-ws-pane-body { padding-inline: 0; }
   html:root #ai-screen .dev-ws[data-ws-tab="all"]:not([data-ws-side-open]) .dev-ws-board,
@@ -9610,39 +9600,6 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-kanban-card {
   html:root #ai-screen .dev-ws[data-ws-tab="all"]:not([data-ws-side-open]):not([data-ws-head-pinned]) .dev-ws-pane-head,
   html:root #dev-workshop .dev-ws[data-ws-tab="all"]:not([data-ws-side-open]):not([data-ws-head-pinned]) .dev-ws-pane-head { border-radius: var(--wip-card-radius); }
 }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-kanban-step { gap: 0.5rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-kanban-step-tile {
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--wip-radius-inner);
-  background-color: var(--wip-ghost);
-  color: var(--wip-ink);
-}
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban-tab-inprogress > .dev-kanban-step-tile { background-color: var(--wip-mark-2-bg); color: var(--wip-mark-2-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban-tab-inreview > .dev-kanban-step-tile { background-color: var(--wip-mark-1-bg); color: var(--wip-mark-1-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban-tab-done > .dev-kanban-step-tile { background-color: var(--wip-mark-3-bg); color: var(--wip-mark-3-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-kanban-step-name {
-  font-family: var(--wip-label-font);
-  font-size: 1.0625rem;
-  font-weight: var(--wip-hub-name-weight);
-  letter-spacing: -0.01em;
-  color: var(--wip-ink);
-}
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-kanban-step-n {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.5rem;
-  height: 1.5rem;
-  padding-inline: 0.375rem;
-  border-radius: var(--wip-radius-small);
-  background-color: var(--wip-count-bg);
-  color: var(--wip-count-ink);
-  font-size: 0.75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-kanban-step-arrow { color: var(--wip-ink-muted); }
 /* THE BOARD'S ITEMS. A card on the board is a row of Home's kind: its title
    in a row's size and weight, who and when in the muted line, and its tags
    as small pills, on a flat card of its own in its column's tray (no rule
@@ -9651,34 +9608,10 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-kanban-step-arrow { colo
    its yellow mark, and "wrong" and "look here" keep the shell's red and
    amber at full strength. The approval line is the look's blue mark, green
    once it is met. */
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wlist { gap: 0.5rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow {
-  padding: 0.75rem 0.875rem;
-  border: 0;
-  border-radius: var(--wip-radius-inner);
-  background-color: var(--wip-card-bg);
-  box-shadow: inset 0 0 0 1px var(--wip-card-line);
-  transition: box-shadow 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
 /* The pointer on a card: nothing moves. Its edge deepens half a shade and a faint, wide shadow comes up under it, slowly, and goes as slowly. */
 /* Nor does it grow (20 Nov 2026): the list's own rows widen by 8px a side under the pointer or while open, and a card here kept that. */
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow:is(:hover, [data-on]) { margin: 0; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow:hover { box-shadow: inset 0 0 0 1px var(--wip-card-line-hover), 0 8px 22px -14px var(--wip-card-line-hover); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-link { font-size: var(--wip-title-size); font-weight: var(--wip-title-weight); line-height: 1.3; color: var(--wip-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-sub { font-size: var(--wip-link-size); color: var(--wip-ink-muted); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-status { gap: 0.375rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban :is(.attr-chip.dev-badge, .dev-chat-badge) {
-  border-radius: var(--wip-radius-pill);
-  background-color: var(--wip-tag-plain-bg);
-  color: var(--wip-tag-plain-ink);
-}
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .attr-chip .attr-dot { background-color: transparent; color: var(--wip-ink-muted); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-vote-btn { border-radius: var(--wip-radius-pill); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-card-menu-btn { color: var(--wip-ink-muted); }
 @media (prefers-reduced-motion: reduce) {
-  html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow { transition: none; }
 }
-html:root:where([data-motion="reduce"]) #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow { transition: none; }
 /* A BOARD CARD, FINISHED (second drawing). It reads top down as a ticket
    does: a small line saying which item it is, who and when; the title, the
    one strong thing on the card; then its tags. The comment count rides the top
@@ -9686,45 +9619,9 @@ html:root:where([data-motion="reduce"]) #dev-workshop .dev-ws[data-ws-tab="all"]
    vote its foot says where the vote stands in plain words after a dot of
    the look's blue (green once it is met), with Vote across from it: no
    bar. The card's menu (≡) is always there, in its corner. */
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow { padding: 0.75rem 0.875rem 0.875rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-main { display: flex; flex-direction: column; min-width: 0; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-sub {
-  order: -1;
-  margin: 0 0 0.25rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
-  color: var(--wip-ink-muted);
-}
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-link { font-size: 0.9375rem; line-height: 1.35; letter-spacing: -0.005em; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-status { display: flex; flex-wrap: wrap; align-items: center; margin-top: 0.125rem; gap: 0 0.375rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-status > :not(.dev-chat-badge) { margin-top: 0.5rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .attr-chip.dev-badge { height: 1.375rem; padding-inline: 0.5rem; font-size: 0.75rem; line-height: 1; }
 /* The comment count is on the card's top line, at its far end beside the
    menu: with who and when, where a glance finds it, and never alone on a
    row of its own. */
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow { position: relative; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-sub { padding-inline-end: 2.75rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-chat-badge.dev-badge {
-  position: absolute;
-  inset-block-start: 0.6875rem;
-  inset-inline-end: 2.5rem;
-  height: 1.25rem;
-  margin: 0;
-  padding-inline: 0;
-  background-color: transparent;
-  color: var(--wip-ink-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-row-band {
-  margin-top: 0.75rem;
-  padding-top: 0.625rem;
-  box-shadow: inset 0 1px 0 var(--wip-card-line);
-}
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-vote-btn { height: 2rem; padding-inline: 0.875rem 0.625rem; font-size: 0.8125rem; font-weight: 700; }
 /* THE BOARD'S TIES (board-links.ts): while a card is rested on, a ring
    round it and round each card it is tied to, and an arrow from a request
    to each change made for it, drawn in a layer over the page that takes no
@@ -9807,8 +9704,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"] > .dev-ws-placebar .dev-ws-pl
 @media (max-width: 639.98px) {
   html:root #ai-screen .dev-ws[data-ws-tab="all"] .dev-ws-allbar #dev-filter-chips,
   html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-allbar #dev-filter-chips { order: 1; }
-  html:root #ai-screen .dev-ws[data-ws-tab="all"] .dev-ws-allbar #ai-search-input,
-  html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-allbar #dev-kanban-search { order: 2; }
+  html:root #ai-screen .dev-ws[data-ws-tab="all"] .dev-ws-allbar #ai-search-input{ order: 2; }
 }
 /* THE LEFT MENU AND THE TOP BAR are the standard look's too since 20 Nov
    2026: their rules and tokens, the menu's colours among them, are the
@@ -17948,28 +17844,9 @@ button.attr-chip { cursor: pointer; }
    `.dev-kanban-col` keeps its flex sizing for the board route's loading
    skeleton (card/skeleton.tsx), which lays the same classes out in a row
    before <DevKanban/> replaces it. */
-.dev-kanban-col {
-  flex: 1 1 0;
-  min-width: 14rem;
-}
-#dev-kanban {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(220px, 1fr));
-  column-gap: 20px;
-  align-items: start;
-  overflow-x: auto;
-  padding-bottom: 8px;
-}
-#dev-kanban > .dev-kanban-col { min-width: 0; }
 
 @media (max-width: 639.98px) {
-  #dev-kanban { display: block; overflow-x: hidden; }
   /* The floor lifts so the single visible column still fits a phone. */
-  .dev-kanban-col {
-    display: none;
-    min-width: 0;
-  }
-  .dev-kanban-col.dev-kanban-col-active { display: block; }
 }
 /* ONE COLUMN UNTIL THE FOUR FIT WHOLE (phone review #77). All items' pane
    is a container, and below 976px of it (four 220px columns, their three
@@ -17984,9 +17861,6 @@ button.attr-chip { cursor: pointer; }
    (`useBoardOneColumn`), so the strip and the deferred columns follow. */
 #dev-workshop .dev-ws-pane { container: ws-board / inline-size; }
 @container ws-board (max-width: 975.98px) {
-  .dev-ws:not([data-ws-side-open]) #dev-kanban { display: block; overflow-x: hidden; }
-  .dev-ws:not([data-ws-side-open]) #dev-kanban > .dev-kanban-col { display: none; min-width: 0; }
-  .dev-ws:not([data-ws-side-open]) #dev-kanban > .dev-kanban-col.dev-kanban-col-active { display: block; }
 }
 
 /* ────────────────────────────────────────────────────────────────────────
@@ -18611,18 +18485,10 @@ body.is-offline [data-offline-disabled] {
    line of it, at the same indent as the bubbles — the viewer's reply joins
    the conversation it sits under. On a phone the thread takes the sheet's
    full width. */
-:is(#dev-workshop, #dev-kanban) .dev-feed-thread {
-  margin-block: 6px 0; margin-inline: 22px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 @media (max-width: 639.98px) {
-  :is(#dev-workshop, #dev-kanban) .dev-feed-thread { margin-inline-start: 0; margin-inline-end: 0; }
 }
 /* "N earlier replies", first in the thread and aligned with the bubbles
    (22px avatar + 8px gap), so it reads as the top of the conversation. */
-:is(#dev-workshop, #dev-kanban) .dev-feed-earlier { padding-inline-start: 30px; }
 /* One reply: Messages' own row at the board's size (card/feed-thread.tsx
    MessageLine, messages/message-row-view.tsx MessageRowView `compact`): a 22px
    face, the name and the age above a bubble whose words are 12.5px. The
@@ -18646,9 +18512,6 @@ html:root .messages-message.messages-message-bubble.messages-message-compact .me
 .dev-feed-reply { margin-top: 4px; }
 /* Nothing loaded and no box to draw (a viewer who cannot post) — collapse
    rather than leaving a gap under every row. */
-:is(#dev-workshop, #dev-kanban) .dev-feed-thread:empty {
-  display: none;
-}
 
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -19208,7 +19071,6 @@ html:root.dark:not([data-app-tone="light"]) {
 
 /* Cards with 22px corners want a little more air between them than the
    column's space-y-2 gives. */
-#dev-kanban .dev-kanban-col > .space-y-2 > :not([hidden]) ~ :not([hidden]) { margin-top: 4px; }
 
 
 /* ═══════════════════════════════════════════════════════════════════════
@@ -25464,11 +25326,7 @@ html[data-browser-scroller] .dev-ws[data-ws-tab^="c:"] {
    that lane's control, and the deck sits directly under the heading it
    belongs to. Smaller than it was, because the heading row is 12px type and
    a 28px control beside it dominated the words. */
-.dev-ws-lane-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-}
 /* The title keeps its own bottom margin; the row must not inherit it twice. */
-.dev-ws-lane-head > .dev-ws-lane-title { margin-bottom: 0; }
 .dev-ws-pager-ctl {
   display: flex; align-items: center; gap: 4px; flex: none;
   margin-bottom: 4px;
@@ -25511,9 +25369,7 @@ html[data-browser-scroller] .dev-ws[data-ws-tab^="c:"] {
    had: 16px in the two strip heads, larger than every other control on the
    Dev screen and in a weight nothing else there wears. `.gc-vote-btn` is the
    platform's small action pill and is already what this screen uses. */
-.dev-ws-lane-btn { margin-block: 2px 0; margin-inline: 4px 0; }
 /* The offer under a lane's heading, where the heading states the fact. */
-.dev-ws-lane-note { margin-block: -2px 6px; margin-inline: 16px 0; font-size: 12px; color: var(--text-muted); }
 .dev-ws-pill {
   display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px;
   font-size: 12px; font-weight: 600; white-space: nowrap;
@@ -25653,20 +25509,6 @@ html[data-browser-scroller] .dev-ws[data-ws-tab^="c:"] {
    the same pair at reading width — the strip in particular reads as pulled
    apart rather than as a segmented pair. So the head still spans the pane, as
    a pinned edge must, while what sits IN it keeps the reading column. */
-#ai-screen > .dev-ws .dev-ws-pane-head > :not(.dev-ws-allbar, .dev-kanban-stages),
-#dev-workshop.dev-ws-has-board .dev-ws-pane-head > :not(.dev-ws-allbar, .dev-kanban-stages) {
-  /* 760px is the reading column; the 20px is the head's own left+right
-     padding. Bounding to the column's OUTER width instead made the controls
-     20px wider on By stage than on By category — a toolbar that grew slightly
-     when you switched panes, which is the kind of drift nobody can name but
-     everybody notices. Measured: 740 against 760.
-
-     #4486: NOT the one-row head or the pipeline. The row is the page's own
-     bar and runs the width of the board it heads, and the steps sit over
-     their columns, so both take the board's width. */
-  width: 100%; max-width: calc(760px - 20px);
-  margin-inline-start: auto; margin-inline-end: auto;
-}
 /* The board brings its own horizontal scroller (#dev-kanban), so this
    wrapper only has to stop the columns sitting flush against what is
    around them. The 8px sides are not arbitrary: `#dev-body` drops to 4px
@@ -25682,122 +25524,47 @@ html[data-browser-scroller] .dev-ws[data-ws-tab^="c:"] {
 /* `space-between` with the eyebrow gone leaves the chips alone at the START
    of the row, which is where they belong: on a healthy board there is no
    grouping state to report and the row is just the sort control. */
-.dev-ws-sort { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 4px 0; }
-.dev-ws-sort-opts { display: flex; gap: 4px; flex: none; }
 /* The eyebrow's grouping note comes and goes ("· drafting categories…"),
    and a longer eyebrow used to push the chips onto a second line and the
    whole list down with them. It gives way instead: on one line it shortens
    with an ellipsis, and where the row cannot hold both (a phone) it always
    has its own line, so the chips never move. */
-.dev-ws-sort > .dev-ws-eyebrow { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 639.98px) {
-  .dev-ws-sort { flex-wrap: wrap; row-gap: 6px; }
-  .dev-ws-sort > .dev-ws-eyebrow { flex-basis: 100%; }
 }
 .dev-ws-chip {
   height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--app-sheet-line);
   background: var(--dc-sheet); color: var(--text-muted); font: inherit; font-size: 12px; cursor: pointer;
 }
 .dev-ws-chip[aria-pressed="true"] { background: var(--text-primary); color: var(--dc-sheet); border-color: var(--text-primary); }
-
-.dev-ws-themes { display: flex; flex-direction: column; gap: 8px; }
-.dev-ws-theme {
-  /* Raised, not frosted: see `--dc-sheet-raise`. The frost was doing nothing
-     here anyway — it blurs what is BEHIND, and what is behind is a pane of
-     the same colour, so it cost a compositing layer per card to blur a flat
-     field. */
-  background-color: var(--dc-sheet-raise);
-  border-radius: 22px;
-  box-shadow: 0 0 0 1px var(--app-sheet-line) inset;
-  overflow: hidden;
-}
-.dev-ws-theme-head {
-  cursor: pointer; padding: 14px 14px 12px;
-  display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: start;
-}
-.dev-ws-theme-head:hover { background: var(--state-neutral-bg); }
-.dev-ws-theme-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.dev-ws-theme-name { font-size: 17px; font-weight: 600; letter-spacing: -.01em; color: var(--text-primary); text-wrap: balance; }
 /* The theme's glyph, inline with its name so a long name still wraps under
    itself rather than around a floated square. Sized to the cap height of the
    name beside it. */
-.dev-ws-theme-icon {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 24px; height: 24px; margin-inline-end: 7px; border-radius: 7px;
-  font-size: 15px; line-height: 1; vertical-align: -5px;
-  background: var(--state-neutral-bg);
-}
 /* The no-icon fallback: the initial on the name's own swatch — the same
    colour `Faces` gives that name — so it reads as chosen, not as missing. */
-.dev-ws-theme-icon-letter { color: #fff; font-size: 12px; font-weight: 700; }
 /* Two stats side by side — people, then how many items are still open in
    here — divided by a hairline rather than a glyph, so the pair reads as one
    block and the numbers stay the loudest thing in it. */
-.dev-ws-theme-people { text-align: end; color: var(--text-muted); font-size: 12px; line-height: 1.2; display: flex; gap: 10px; }
-.dev-ws-stat + .dev-ws-stat { padding-inline-start: 10px; border-inline-start: 1px solid var(--app-sheet-line); }
-.dev-ws-theme-people b { display: block; font-size: 20px; font-weight: 600; color: var(--text-primary); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.dev-ws-theme-say { grid-column: 1 / -1; margin: 2px 0 0; font-size: 14px; color: var(--text-primary); }
 /* A shut theme's summary is re-drafted as the board changes, and its length
    moved every theme below it. Shut, it holds to three lines; open, it reads
    in full. */
-.dev-ws-theme:not(.dev-ws-theme-open) .dev-ws-theme-say {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
-}
-.dev-ws-theme-counts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.dev-ws-cnt {
-  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 8px;
-  background: var(--state-neutral-bg); font-size: 12px; color: var(--text-muted);
-}
-.dev-ws-cnt b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
 /* The chip's label in dark (QA 2026-09-24 Q20). --state-neutral-bg over a
    category card lands at #3e3f43, and the muted ink that reads fine on the
    card itself is 3.66:1 on the chip. One step brighter clears 4.76, and the
    bold count beside it is still the loudest thing in the chip. Light passes
    as it is (4.72), so this is dark-only. */
-.dark .dev-ws-cnt { color: #aeaeb2; }
 .dev-ws-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--state-neutral); flex-shrink: 0; }
-.dev-ws-cnt-underway .dev-ws-dot, .dev-ws-lane-underway .dev-ws-dot { background: var(--accent); }
-.dev-ws-cnt-review .dev-ws-dot, .dev-ws-lane-review .dev-ws-dot { background: var(--state-attention); }
-.dev-ws-cnt-shipped .dev-ws-dot, .dev-ws-lane-shipped .dev-ws-dot { background: var(--state-ok); }
-.dev-ws-cnt-fresh { background: var(--accent-tint); color: var(--accent); }
-.dev-ws-cnt-fresh b { color: var(--accent); }
-.dev-ws-theme-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--text-muted); position: relative; }
 .dev-ws-chev { width: 16px; height: 16px; color: var(--text-muted); flex-shrink: 0; transition: transform .18s ease; }
-.dev-ws-theme-open > .dev-ws-theme-head .dev-ws-chev { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .dev-ws-chev { transition: none; } }
 /* Reduce motion setting (#6510): the same, when Settings asks for it. */
 :where(html[data-motion="reduce"]) .dev-ws-chev { transition: none; }
-
-.dev-ws-faces-wrap { position: relative; display: inline-flex; }
-.dev-ws-faces { display: flex; border: 0; background: transparent; padding: 2px; margin: -2px; border-radius: 999px; cursor: pointer; }
-.dev-ws-faces:hover, .dev-ws-faces[aria-expanded="true"] { background: var(--state-neutral-bg); }
-.dev-ws-faces:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dev-ws-face {
   width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--dc-sheet);
   display: grid; place-items: center; font-size: 10px; font-weight: 700; color: #fff; margin-inline-start: -6px;
 }
 .dev-ws-face:first-child { margin-inline-start: 0; }
 .dev-ws-face-more { background: var(--bg-tertiary); color: var(--text-muted); font-size: 9px; }
-.dev-ws-roster {
-  position: absolute; inset-inline-start: 0; top: 30px; z-index: 6; min-width: 160px;
-  background: var(--dc-sheet); border: 1px solid var(--app-sheet-line); border-radius: 12px;
-  box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 6px 10px; display: flex; flex-direction: column; gap: 2px;
-}
-.dev-ws-roster-row { font-size: 13px; color: var(--text-primary); white-space: nowrap; }
-
-.dev-ws-theme-body { border-top: 1px solid var(--app-sheet-line); padding: 10px 10px 12px; display: flex; flex-direction: column; gap: 10px; }
-.dev-ws-lane-title {
-  margin: 0 0 4px; padding: 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
-  color: var(--text-muted); display: flex; gap: 6px; align-items: center;
-}
 /* "Shipped this week" folds — it is the one lane nothing is waiting on. Its
    count rides in the heading so the fold never hides how much is in there. */
-.dev-ws-lane-title[role="button"] { cursor: pointer; }
-.dev-ws-lane-title[role="button"]:hover { color: var(--text-primary); }
-.dev-ws-lane-title[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.dev-ws-lane-n { font-variant-numeric: tabular-nums; color: var(--text-primary); }
-.dev-ws-lane-title[aria-expanded="true"] > .dev-ws-chev { transform: rotate(90deg); }
-.dev-ws-lane-title > .dev-ws-chev { width: 14px; height: 14px; }
 /* -- The press, on touch: held back until the finger settles (#1928) ------
    On a phone a card list is mostly scrolled, not tapped, and every scroll
    starts as a touch on some card. The kit's scale + brightness dim on every
@@ -25868,7 +25635,6 @@ html[data-browser-scroller] .dev-ws[data-ws-tab^="c:"] {
 .dev-ws-row-band > .dev-badge { flex: 0 1 auto; min-width: 0; overflow: hidden; height: 19px; font-size: 11.5px; }
 .dev-ws-row-band > .dev-badge > :not(.dev-badge-label):not(.dev-badge-name) { flex-shrink: 0; }
 .dev-ws-more { font-size: 13px; color: var(--text-muted); padding: 2px 10px; }
-.dev-ws-theme-more { font-size: 13px; color: var(--text-muted); padding: 4px 10px 0; }
 /* The row's vote button, at the right end of its last line (.dev-ws-row-band). */
 .dev-ws-row-trailing { display: inline-flex; align-items: center; flex-shrink: 0; }
 .dev-ws-foot-note { font-size: 12px; color: var(--text-muted); text-align: center; padding: 6px 0 2px; }
@@ -30345,12 +30111,6 @@ html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
 .dev-ws-allbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
 .dev-ws-allbar > .dev-ws-pagehead { order: 0; flex: none; margin-inline-end: 6px; }
 .dev-ws-allbar .dev-ws-pagehead-title { font-size: 22px; line-height: 28px; }
-.dev-ws-allbar :is(#dev-actions, #dev-kanban-filterbar, #dev-filter-row) { display: contents; }
-.dev-ws-allbar #dev-kanban-search {
-  order: 1; flex: 1 1 320px; min-width: 200px; max-width: 440px; height: 36px; padding: 0 14px;
-  border-color: transparent; border-radius: 999px; font-size: 14px;
-  background: var(--state-neutral-bg); color: var(--text-primary);
-}
 .dev-ws-allbar #dev-filter-chips { order: 3; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .dev-ws-allbar #dev-filter-chips button { height: 28px; padding: 0 11px; font-size: 12.5px; }
 
@@ -30360,50 +30120,11 @@ html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
    each with its icon and its count, and Done's the one green step. On the
    board's own grid (`#dev-kanban`), 8px in from the head's padding to meet
    the board's; it scrolls sideways only with the board. */
-.dev-kanban-stages {
-  display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); column-gap: 20px;
-  margin-top: 4px; padding: 0 8px; overflow: hidden;
-}
-.dev-kanban-step {
-  position: relative; display: flex; align-items: center; gap: 9px; min-width: 0;
-  padding: 4px 2px; border: 0; background: transparent; font: inherit; color: inherit;
-  text-align: start; cursor: default; -webkit-tap-highlight-color: transparent;
-}
-.dev-kanban-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
-.dev-kanban-step-tile {
-  flex: none; width: 30px; height: 30px; border-radius: 9px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--state-neutral-bg); color: var(--text-secondary);
-}
-.dev-kanban-step-tile svg { width: 16px; height: 16px; }
-.dev-kanban-step-tile[data-kind="done"] { background: var(--state-ok-bg); color: var(--state-ok); }
-.dev-kanban-step-name {
-  min-width: 0; font-size: 15px; font-weight: 650; color: var(--text-primary);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.dev-kanban-step-n { flex: none; font-size: 15px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.dev-kanban-step-arrow {
-  position: absolute; inset-inline-end: -19px; top: 50%; width: 18px; height: 18px; margin-top: -9px;
-  color: var(--text-muted); opacity: .6;
-}
 
 /* ── A column is one card of rows (#4486) ────────────────────────────
    Drawn like the shell's other lists: the plane colour, 20px corners, one
    hairline. Waiting for approval leads with its order (Newest or Vote
    priority), Done with what is live; "Show 2,748 more" closes Done. */
-.dev-kanban-card {
-  border-radius: 20px; padding: 2px 14px 8px;
-  background: var(--dc-sheet-solid, var(--bg-primary));
-  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
-}
-.dev-kanban-card > .dev-ws-wlist { margin-top: 0; }
-.dev-kanban-lead { margin: 10px 2px 2px; font-size: 12.5px; line-height: 1.4; }
-.dev-kanban-sort { display: inline-flex; align-items: center; gap: 5px; }
-.dev-kanban-sort-icon { width: 13px; height: 13px; transform: rotate(180deg); }
-.dev-kanban-empty { padding: 12px 2px; font-size: 13px; color: var(--text-muted); }
-.dev-kanban-foot { margin: 2px 0 2px; }
-.dev-kanban-foot > .dev-kanban-more { justify-content: flex-start; padding: 8px 2px; font-size: 13px; }
-.dev-kanban-card > .dev-col-divider { margin: 10px 2px 2px; }
 
 /* ── By stage, the board sits on the page ────────────────────────────
    The columns are the cards, so the pane around them draws no sheet of its
@@ -30429,34 +30150,15 @@ html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
    to its left, its columns 316px, and scrolls sideways (the Workshop brings
    the tapped column beside the panel). */
 #dev-workshop.dev-ws-has-board:has(> .dev-ws[data-ws-side-open]) { margin-inline-start: 24px; max-width: var(--dev-ws-side-list-w); }
-.dev-ws[data-ws-side-open] :is(#dev-kanban, .dev-kanban-stages) { grid-template-columns: repeat(4, 316px); }
 
 @media (max-width: 639.98px) {
   /* #4486: on a phone the steps are the tabs, one column at a time, and
      they scroll sideways on their own. */
-  .dev-kanban-stages {
-    display: flex; gap: 6px; padding: 0 0 2px; margin-top: 2px;
-    overflow-x: auto; scrollbar-width: none;
-  }
-  .dev-kanban-stages::-webkit-scrollbar { display: none; }
-  .dev-kanban-step {
-    flex: none; min-height: 40px; padding-block: 6px 6px; padding-inline: 7px 13px; gap: 7px; cursor: pointer;
-    border-radius: 999px; background: var(--state-neutral-bg);
-  }
   /* Request 7029: a tab is drawn 40px tall and pressed at 44. The strip
      clips what is past it, so its 2px of room above is padding here, not
      margin, and the tab's hit box reaches 2px into it and into the 2px below. */
-  .dev-kanban-stages { margin-top: 0; padding-block: 2px; }
-  .dev-kanban-step::after { content: ""; position: absolute; inset: -2px 0; }
-  .dev-kanban-step[aria-selected="true"] { background: var(--lit-tint); box-shadow: inset 0 0 0 1px var(--lit-line); }
-  .dev-kanban-step[aria-selected="true"] :is(.dev-kanban-step-name, .dev-kanban-step-tile) { color: var(--lit-ink); }
-  .dev-kanban-step-tile, .dev-kanban-step-tile[data-kind="done"] { width: 22px; height: 22px; border-radius: 999px; background: transparent; }
-  .dev-kanban-step-name, .dev-kanban-step-n { font-size: 14px; }
-  .dev-kanban-step-arrow { display: none; }
-  .dev-kanban-card { padding: 2px 12px 6px; }
   /* The head: the way back and the name, then the search on its own line,
      and the switch and the filters sharing the line under it (#5029). */
-  .dev-ws-allbar #dev-kanban-search { flex-basis: 100%; max-width: none; min-width: 0; }
   /* #5820: the grouping stays at the left and the filters at the right edge,
      so the line reads as two groups. It still scrolls when it overflows. */
   .dev-ws-allbar #dev-filter-chips { flex: 0 1 auto; margin-inline-start: auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -30473,34 +30175,11 @@ html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
 /* Where the board is one column (the container query above) the steps are
    the tabs, as on a phone (#77). */
 @container ws-board (max-width: 975.98px) {
-  .dev-ws:not([data-ws-side-open]) .dev-kanban-stages {
-    display: flex; gap: 6px; padding: 0 0 2px; margin-top: 2px;
-    overflow-x: auto; scrollbar-width: none;
-  }
-  .dev-ws:not([data-ws-side-open]) .dev-kanban-stages::-webkit-scrollbar { display: none; }
-  .dev-ws:not([data-ws-side-open]) .dev-kanban-step {
-    flex: none; min-height: 40px; padding-block: 6px 6px; padding-inline: 7px 13px; gap: 7px; cursor: pointer;
-    border-radius: 999px; background: var(--state-neutral-bg);
-  }
   /* Request 7029: pressed at 44px, as on a phone (above). */
-  .dev-ws:not([data-ws-side-open]) .dev-kanban-stages { margin-top: 0; padding-block: 2px; }
-  .dev-ws:not([data-ws-side-open]) .dev-kanban-step::after { content: ""; position: absolute; inset: -2px 0; }
-  .dev-ws:not([data-ws-side-open]) .dev-kanban-step[aria-selected="true"] { background: var(--lit-tint); box-shadow: inset 0 0 0 1px var(--lit-line); }
-  .dev-ws:not([data-ws-side-open]) .dev-kanban-step[aria-selected="true"] :is(.dev-kanban-step-name, .dev-kanban-step-tile) { color: var(--lit-ink); }
-  .dev-ws:not([data-ws-side-open]) :is(.dev-kanban-step-tile, .dev-kanban-step-tile[data-kind="done"]) { width: 22px; height: 22px; border-radius: 999px; background: transparent; }
-  .dev-ws:not([data-ws-side-open]) :is(.dev-kanban-step-name, .dev-kanban-step-n) { font-size: 14px; }
-  .dev-ws:not([data-ws-side-open]) .dev-kanban-step-arrow { display: none; }
-  .dev-ws:not([data-ws-side-open]) .dev-kanban-card { padding: 2px 12px 6px; }
 }
 /* THE TABS SAY THERE ARE MORE (phone review #89): they ran off the head's
    edge cut mid-pill, "Underway 24" sliced and "Done 5,021" out of sight with
    nothing to say so. The end that runs on fades (StageStrip sets which). */
-.dev-kanban-stages[data-more-end] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
-.dev-kanban-stages[data-more-start] { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px); mask-image: linear-gradient(to right, transparent, #000 32px); }
-.dev-kanban-stages[data-more-start][data-more-end] { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
-.dev-kanban-stages:dir(rtl)[data-more-end] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 32px), transparent); }
-.dev-kanban-stages:dir(rtl)[data-more-start] { -webkit-mask-image: linear-gradient(to left, transparent, #000 32px); mask-image: linear-gradient(to left, transparent, #000 32px); }
-.dev-kanban-stages:dir(rtl)[data-more-start][data-more-end] { -webkit-mask-image: linear-gradient(to left, transparent, #000 32px, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to left, transparent, #000 32px, #000 calc(100% - 32px), transparent); }
 /* ONE WAY BACK ON A PHONE (phone review #89): the header's back disc goes
    up to the Workshop too (header-drawer.tsx upFromPlace), 60px from this
    one. Below 768px, where the header draws it, the page's own is put away
@@ -30514,13 +30193,11 @@ html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
    them (kanban-filters.tsx). Three bare glyphs said nothing of what the two
    people did or which was on. */
 @media (max-width: 699.98px) {
-  #ai-screen .dev-ws[data-ws-tab="all"] .dev-ws-allbar #ai-filters-btn .sr-only.dev-chip-word,
-  #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-allbar #dev-kanban-filters-btn .sr-only.dev-chip-word {
+  #ai-screen .dev-ws[data-ws-tab="all"] .dev-ws-allbar #ai-filters-btn .sr-only.dev-chip-word{
     position: static; width: auto; height: auto; margin: 0; padding: 0;
     overflow: visible; clip: auto; white-space: nowrap;
   }
-  #ai-screen .dev-ws[data-ws-tab="all"] .dev-ws-allbar #ai-filters-btn .dev-chip-count,
-  #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-allbar #dev-kanban-filters-btn .dev-chip-count { display: none; }
+  #ai-screen .dev-ws[data-ws-tab="all"] .dev-ws-allbar #ai-filters-btn .dev-chip-count{ display: none; }
 }
 @media (max-width: 640px) {
   .dev-ws-wrow { gap: 10px; }
@@ -31632,14 +31309,6 @@ html:root .dev-ws-side:not(:has(.dev-decision)) :is(.dev-ws-side-body, .dev-ws-s
    weighs exactly as much as the removed rule above it: heavier, so it wins
    there, and no heavier, so the list-closed rule still places the column in
    the List's place (workshop-list-closed-cascade.test.js). */
-html:root body:has(.dev-ws-has-board):where(:has(.dev-kanban-col)) > .dev-ws-side:where(:not(:has(.dev-decision))) {
-  background-color: var(--ws-card-fill, var(--dc-sheet-solid, var(--bg-primary)));
-  border-radius: 20px;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, .28), inset 0 0 0 1px var(--app-sheet-line);
-  overflow: hidden;
-  inset-inline-start: calc(var(--dev-ws-side-start) + var(--dev-ws-list-inset) + var(--dev-ws-side-list-w) + var(--dev-ws-list-gap));
-  inset-inline-end: 24px;
-}
 
 /* THE BOT'S COLUMN DRAWS NO SHEET OR HEADER for a request or a change: the
    page in it draws its own pill, with ↗ and × (side-panel.tsx marks the
@@ -32017,7 +31686,6 @@ html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-details-sub,
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-ws-eyebrow,
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-ws-places-head,
-html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .dev-ws-lane-title,
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .community-switcher-title,
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .community-switcher-section,
 html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="light"])) :where(#dev-topic-thread) .shots-noticed-head { text-transform: none; letter-spacing: 0; }
@@ -36159,10 +35827,6 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
   html:root :is(.messages-reactions, .gc-reactions) { isolation: isolate; }
   html:root :is(.messages-reactions, .gc-reactions) button { position: relative; }
   html:root :is(.messages-reactions, .gc-reactions) button::after { content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
-  html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-menu > .dev-card-menu-btn { position: relative; }
-  html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-menu > .dev-card-menu-btn::after { content: ""; position: absolute; inset: -8px; }
-  html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-status > button.attr-chip { position: relative; }
-  html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban .dev-ws-wrow-status > button.attr-chip::after { content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 }
 
 /* ── PHONE AUDIT (request 7164, leftovers): LONG BARE LINKS AND TEN 11PX LABELS ──
@@ -36195,9 +35859,7 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
   html:root #ai-screen .dev-ws[data-ws-tab="all"] #ai-search-input,
   html:root #notifications-search-input,
   html:root #settings-screen :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"], [type="hidden"]), textarea),
-  html:root :is(#profile-root, #settings-root) .profile-details-card .profile-details-input,
-  html:root #dev-workshop .dev-ws[data-ws-tab="all"] #dev-kanban-search,
-  html:root #dev-kanban-search { font-size: max(1rem, 16px); }
+  html:root :is(#profile-root, #settings-root) .profile-details-card .profile-details-input{ font-size: max(1rem, 16px); }
 }
 
 /* ══ ALL ITEMS AS ONE LIST (28 Nov 2026, features/dev-board/list/) ══════
@@ -36205,9 +35867,6 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
    Needs you, Waiting on someone, In progress and Done, in the Homeroom bot
    tab's short row. The switch sits in the page's own bar; the search and the filters take the line under
    them on the list, where one column has no room beside them. */
-.dev-ws-viewbar { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
-.dev-ws[data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar { flex: 1 1 auto; }
-.dev-ws[data-ws-view="list"] .dev-ws-allbar #dev-kanban-search { flex-basis: 160px; min-width: 140px; max-width: none; }
 /* THE LIST'S SWITCH (30 Nov 2026, list/list-switch.tsx): the project the
    list is of, its tile, name and ⌄, opening Your communities in its list
    mode. It sits at the far end of the head's first line, after the
@@ -36249,7 +35908,6 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-allbar > .dev-ws-swit
    search, Filters and Yours on the second, a full-width break starting it.
    On a phone Yours says its word beside Filters (S12), and the switch shares
    their line as it does. */
-.dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar #dev-kanban-search { order: 3; }
 /* The search is the app's own field here, the Homeroom bot tab's (ONE LOOK,
    `[data-ai-search-box]`): a white pill with the field's hairline, its glyph
    inside it, the accent's ring while it has the cursor, 40px tall on a
@@ -36264,19 +35922,16 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-allbar > .dev-ws-swit
 .dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar .dev-ws-search { order: 3; flex-basis: 160px; min-width: 140px; max-width: none; }
 .dev-ws[data-ws-new] .dev-ws-allbar .dev-ws-search:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
 .dev-ws[data-ws-new] .dev-ws-search-glyph { width: 19px; height: 19px; flex: none; }
-html:root #ai-screen .dev-ws[data-ws-new] #ai-search-input.dev-ws-search-input,
-html:root #dev-workshop .dev-ws[data-ws-new] #dev-kanban-search.dev-ws-search-input {
+html:root #ai-screen .dev-ws[data-ws-new] #ai-search-input.dev-ws-search-input{
   order: 0; flex: 1 1 auto; width: 0; min-width: 0; max-width: none; height: 100%; margin: 0; padding: 0;
   border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; appearance: none;
   font-size: 16px; color: var(--one-ink);
 }
-html:root #ai-screen .dev-ws[data-ws-new] #ai-search-input.dev-ws-search-input::placeholder,
-html:root #dev-workshop .dev-ws[data-ws-new] #dev-kanban-search.dev-ws-search-input::placeholder { color: var(--one-ink-3); }
+html:root #ai-screen .dev-ws[data-ws-new] #ai-search-input.dev-ws-search-input::placeholder{ color: var(--one-ink-3); }
 @media (min-width: 768px) {
   .dev-ws[data-ws-new] .dev-ws-allbar .dev-ws-search { height: 36px; }
   .dev-ws[data-ws-new] .dev-ws-search-glyph { width: 17px; height: 17px; }
-  html:root #ai-screen .dev-ws[data-ws-new] #ai-search-input.dev-ws-search-input,
-  html:root #dev-workshop .dev-ws[data-ws-new] #dev-kanban-search.dev-ws-search-input { font-size: 15px; }
+  html:root #ai-screen .dev-ws[data-ws-new] #ai-search-input.dev-ws-search-input{ font-size: 15px; }
 }
 @media (max-width: 639.98px) {
   .dev-ws[data-ws-new][data-ws-view] .dev-ws-allbar .dev-ws-search { order: 2; flex-basis: 100%; max-width: none; min-width: 0; }
@@ -36303,7 +35958,6 @@ html:root #dev-workshop .dev-ws[data-ws-new] #dev-kanban-search.dev-ws-search-in
    over the cards. The button is the sun pill with its words where the list
    has room for them, the round plus alone where it has not (its words stay
    its name for a screen reader), as it was on the card. */
-.dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar { flex: 0 0 auto; }
 html:root #ai-screen .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar > .dev-ws-switch,
 html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar > .dev-ws-switch { order: 0; margin-inline-start: 0; }
 .dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar > .dev-ws-newchat { order: 1; display: inline-flex; flex: none; margin-inline-start: auto; }
@@ -40102,8 +39756,6 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar::after,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar::after { content: none; }
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-actions, #dev-kanban-filterbar, #dev-filter-row, [data-ai-tools]),
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-actions, #dev-kanban-filterbar, #dev-filter-row) { display: contents; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-newchat,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-newchat { order: 1; flex: 0 0 100%; margin: 0 0 2px; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-newchat > .one-fab,
@@ -40129,31 +39781,33 @@ html:root body #messages-screen#messages-screen .messages-list-pane .messages-to
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search-input,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search-input,
 html:root body #messages-screen#messages-screen .messages-list-pane .messages-toolbar > .dev-ws-search > .dev-ws-search-input { font-size: 0.84375rem; }
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#ai-filters-btn, [data-quick-filter]),
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-kanban-filters-btn, [data-quick-filter]) {
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#ai-filters-btn, [data-quick-filter]){
   order: 3; height: 30px; min-width: 0; padding: 0 7px; gap: 5px; border: 0; border-radius: 8px;
   background: none; box-shadow: none;
   font-size: 0.8125rem; font-weight: 500; white-space: nowrap; color: var(--one-ink-2);
 }
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#ai-filters-btn, [data-quick-filter]):hover,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-kanban-filters-btn, [data-quick-filter]):hover { background: var(--one-quiet); color: var(--one-ink); }
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#ai-filters-btn[data-active], [data-quick-filter][aria-pressed="true"]),
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-kanban-filters-btn[data-active], [data-quick-filter][aria-pressed="true"]) {
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#ai-filters-btn, [data-quick-filter]):hover{ background: var(--one-quiet); color: var(--one-ink); }
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#ai-filters-btn[data-active], [data-quick-filter][aria-pressed="true"]){
   background: var(--lit-tint); color: var(--lit-ink);
 }
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#ai-filters-btn, [data-quick-filter]) .dev-chip-word,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-kanban-filters-btn, [data-quick-filter]) .dev-chip-word {
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#ai-filters-btn, [data-quick-filter]) .dev-chip-word{
   position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap;
 }
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-kanban-active-chips > *,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-kanban-active-chips > * { order: 3; }
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar { order: 4; margin: 0; margin-inline-start: auto; }
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar .one-seg {
-  min-height: 30px; border-radius: 8px;
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter],
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter]{
+  order: 3; height: 30px; min-width: 0; padding: 0 7px; gap: 5px; border: 0; border-radius: 8px;
+  background: none; box-shadow: none;
+  font-size: 0.8125rem; font-weight: 500; white-space: nowrap; color: var(--one-ink-2);
 }
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar .one-seg::before { border-radius: 6px; }
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar .one-seg > button {
-  min-height: 26px; padding: 0 8px; border-radius: 6px; font-size: 0.78125rem; font-weight: 600;
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter]:hover,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter]:hover{ background: var(--one-quiet); color: var(--one-ink); }
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter][aria-pressed="true"],
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter][aria-pressed="true"]{
+  background: var(--lit-tint); color: var(--lit-ink);
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter] .dev-chip-word,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter] .dev-chip-word{
+  position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap;
 }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-plus,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-plus { order: 5; }
@@ -40171,7 +39825,6 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 @container ws-board (min-width: 370px) {
   html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search,
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search { flex: 1 1 200px; }
-  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar { order: 3; margin-inline-start: 4px; }
   html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-plus,
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-plus { order: 3; }
   /* The filters' group takes the whole line itself, rather than a break
@@ -40179,8 +39832,6 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
      lines at the bar's 8px. */
   html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-filter-chips,
   html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-filter-chips { order: 4; flex: 0 0 100%; }
-  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-kanban-active-chips > *,
-  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-kanban-active-chips > * { order: 4; }
 }
 
 /* YOURS ONLY ENDS THE SEARCH'S LINE (#7711): from 768px the chip takes its
@@ -40213,8 +39864,11 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
   /* The chip's rule must outrank the shared one above, whose `:is()` carries
      the Filters button's id (`:is(#dev-kanban-filters-btn, [data-quick-filter])`
      on the project's page, `#ai-filters-btn` on All workshop threads). */
-  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter]:not(#ai-filters-btn),
-  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter]:not(#dev-kanban-filters-btn) {
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter]:not(#ai-filters-btn){
+    order: 2; margin-inline-start: auto;
+  }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter],
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar [data-quick-filter]{
     order: 2; margin-inline-start: auto;
   }
   html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar::after,

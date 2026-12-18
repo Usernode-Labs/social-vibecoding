@@ -231,122 +231,6 @@
     "text": "+{{count}} more in this lane",
     "description": "Note at the end of a lane inside an unfolded category on a project's All items page, when the lane holds more items than are drawn. A lane is one stage of work within the category (open, underway, in review, shipped). {{count}} is how many are not shown; keep the plus sign."
   },
-  "allItems.theme.whoInvolved": {
-    "text": "Who is involved: {{people}}",
-    "description": "Accessible name of the row of initials on a category card on a project's All items page; pressing it lists the people. {{people}} is their usernames, already joined into a list."
-  },
-  "allItems.theme.chip.fresh_one": {
-    "text": "<0>+{{count}}</0> new",
-    "description": "Count chip on a category card on a project's All items page: how many items in the category are new since this person's last visit. <0></0> makes the number bold; keep the plus sign."
-  },
-  "allItems.theme.chip.fresh_other": {
-    "text": "<0>+{{count}}</0> new",
-    "description": "Count chip on a category card on a project's All items page: how many items in the category are new since this person's last visit. <0></0> makes the number bold; keep the plus sign."
-  },
-  "allItems.theme.chip.review_one": {
-    "text": "<0>{{count}}</0> in review",
-    "description": "Count chip on a category card on a project's All items page: how many of its items are proposals being reviewed or voted on. <0></0> makes the number bold."
-  },
-  "allItems.theme.chip.review_other": {
-    "text": "<0>{{count}}</0> in review",
-    "description": "Count chip on a category card on a project's All items page: how many of its items are proposals being reviewed or voted on. <0></0> makes the number bold."
-  },
-  "allItems.theme.chip.underway_one": {
-    "text": "<0>{{count}}</0> underway",
-    "description": "Count chip on a category card on a project's All items page: how many of its items somebody is working on now. <0></0> makes the number bold."
-  },
-  "allItems.theme.chip.underway_other": {
-    "text": "<0>{{count}}</0> underway",
-    "description": "Count chip on a category card on a project's All items page: how many of its items somebody is working on now. <0></0> makes the number bold."
-  },
-  "allItems.theme.chip.open_one": {
-    "text": "<0>{{count}}</0> open",
-    "description": "Count chip on a category card on a project's All items page: how many of its items are open and not yet picked up. Open is an adjective here (not yet done). <0></0> makes the number bold."
-  },
-  "allItems.theme.chip.open_other": {
-    "text": "<0>{{count}}</0> open",
-    "description": "Count chip on a category card on a project's All items page: how many of its items are open and not yet picked up. Open is an adjective here (not yet done). <0></0> makes the number bold."
-  },
-  "allItems.theme.chip.shipped_one": {
-    "text": "<0>{{count}}</0> live this week",
-    "description": "Count chip on a category card on a project's All items page: how many of its changes were merged and went live in the app this week. <0></0> makes the number bold."
-  },
-  "allItems.theme.chip.shipped_other": {
-    "text": "<0>{{count}}</0> live this week",
-    "description": "Count chip on a category card on a project's All items page: how many of its changes were merged and went live in the app this week. <0></0> makes the number bold."
-  },
-  "allItems.theme.stat.people_one": {
-    "text": "<0>{{count}}</0>person",
-    "description": "Figure on a category card on a project's All items page: how many people are involved in the category. <0></0> is the large number and the word is its small label; the layout puts the gap between them, so no space is written."
-  },
-  "allItems.theme.stat.people_other": {
-    "text": "<0>{{count}}</0>people",
-    "description": "Figure on a category card on a project's All items page: how many people are involved in the category. <0></0> is the large number and the word is its small label; the layout puts the gap between them, so no space is written."
-  },
-  "allItems.theme.stat.items_one": {
-    "text": "<0>{{count}}</0>item",
-    "description": "Figure on a category card on a project's All items page: how many items (requests and proposals) in the category are still open. <0></0> is the large number and the word is its small label; the layout puts the gap between them, so no space is written."
-  },
-  "allItems.theme.stat.items_other": {
-    "text": "<0>{{count}}</0>items",
-    "description": "Figure on a category card on a project's All items page: how many items (requests and proposals) in the category are still open. <0></0> is the large number and the word is its small label; the layout puts the gap between them, so no space is written."
-  },
-  "allItems.theme.foot.involved_one": {
-    "text": "{{count}} involved",
-    "description": "First fact on the bottom line of a category card on a project's All items page: how many people are involved in the category. Another fact follows it after a middle dot. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.involved_other": {
-    "text": "{{count}} involved",
-    "description": "First fact on the bottom line of a category card on a project's All items page: how many people are involved in the category. Another fact follows it after a middle dot. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.underway_one": {
-    "text": "{{count}} underway",
-    "description": "Fact on the bottom line of a category card on a project's All items page: how many of its items somebody is working on now. It follows other facts after a middle dot, so it starts in lower case. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.underway_other": {
-    "text": "{{count}} underway",
-    "description": "Fact on the bottom line of a category card on a project's All items page: how many of its items somebody is working on now. It follows other facts after a middle dot, so it starts in lower case. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.review_one": {
-    "text": "{{count}} in review",
-    "description": "Fact on the bottom line of a category card on a project's All items page: how many of its items are proposals being reviewed or voted on. It follows other facts after a middle dot. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.review_other": {
-    "text": "{{count}} in review",
-    "description": "Fact on the bottom line of a category card on a project's All items page: how many of its items are proposals being reviewed or voted on. It follows other facts after a middle dot. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.shippedIdle_one": {
-    "text": "{{count}} went live this week, nothing in progress now",
-    "description": "Fact on the bottom line of a category card on a project's All items page, when nobody is working in the category right now but changes were merged this week. {{count}} is how many changes went live. It follows another fact after a middle dot, so it starts in lower case. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.shippedIdle_other": {
-    "text": "{{count}} went live this week, nothing in progress now",
-    "description": "Fact on the bottom line of a category card on a project's All items page, when nobody is working in the category right now but changes were merged this week. {{count}} is how many changes went live. It follows another fact after a middle dot, so it starts in lower case. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.quiet_one": {
-    "text": "quiet for {{count}} days",
-    "description": "Fact on the bottom line of a category card on a project's All items page, when nothing has happened in the category for more than two weeks. {{count}} is the number of days (always over 14). It follows another fact after a middle dot, so it starts in lower case. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.quiet_other": {
-    "text": "quiet for {{count}} days",
-    "description": "Fact on the bottom line of a category card on a project's All items page, when nothing has happened in the category for more than two weeks. {{count}} is the number of days (always over 14). It follows another fact after a middle dot, so it starts in lower case. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.foot.idle": {
-    "text": "nothing in flight right now",
-    "description": "Fact on the bottom line of a category card on a project's All items page, when nobody is working on anything in the category at the moment. It follows another fact after a middle dot, so it starts in lower case. It is one complete fact in a line of independent facts joined by the separator message project:facts.pair; it is not a clause of the fact beside it."
-  },
-  "allItems.theme.openOnBoard": {
-    "text": "Open on Board ›",
-    "description": "Link at the bottom of an unfolded category on a project's All items page: shows this category's items on the board laid out by stage. Open is a verb; keep the trailing arrow."
-  },
-  "allItems.theme.hiddenThenOpen_one": {
-    "text": "<0>+{{count}} not shown · </0><1>Open on Board ›</1>",
-    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that shows the category's items on the board laid out by stage (Open is a verb). Keep the plus sign and the trailing arrow."
-  },
-  "allItems.theme.hiddenThenOpen_other": {
-    "text": "<0>+{{count}} not shown · </0><1>Open on Board ›</1>",
-    "description": "Bottom line of an unfolded category on a project's All items page when some of its items are not drawn. <0></0> is the note saying how many, ending in its separator; <1></1> is the link that shows the category's items on the board laid out by stage (Open is a verb). Keep the plus sign and the trailing arrow."
-  },
   "allItems.categories.draftedAt": {
     "text": "Categories were drafted {{when}} and are re-drafted daily, or sooner when a tenth of the board changes.",
     "description": "Footnote under the list of categories on a project's All items page, when an AI model grouped the items. {{when}} is how long ago, already written out, for example \"3d ago\" or \"Jun 16\"."
@@ -4559,30 +4443,6 @@
     "text": "Loading {{column}}",
     "description": "Read by a screen reader while one column of a project's board is loading. {{column}} is the column's name, for example Requests or Done."
   },
-  "kanban.tabs.name": {
-    "text": "Board columns",
-    "description": "Accessible name of the row of steps over a project's board (Requests, Underway, Waiting for approval, Done, each with its count): the heads of the board's columns, and on a phone the tabs that switch between them. The board is a project's kanban of requests and proposals."
-  },
-  "kanban.skeleton.requests": {
-    "text": "Requests",
-    "description": "Name of the board's first column in its loading placeholder: filed requests (issues) nobody has started on. A plural noun."
-  },
-  "kanban.skeleton.underway": {
-    "text": "Underway",
-    "description": "Name of the board's second column in its loading placeholder: work somebody is building now."
-  },
-  "kanban.skeleton.waiting": {
-    "text": "Waiting for approval",
-    "description": "Name of the board's third column in its loading placeholder: proposals put up for a vote and not yet approved."
-  },
-  "kanban.skeleton.done": {
-    "text": "Done",
-    "description": "Name of the board's last column in its loading placeholder: changes that were merged. Not a button."
-  },
-  "kanban.skeleton.loadingBoard": {
-    "text": "Loading the board",
-    "description": "Read by a screen reader while a project's board (its kanban of requests and proposals) is loading."
-  },
   "kanban.skeleton.loading": {
     "text": "Loading",
     "description": "Read by a screen reader while a list of cards on a project's page is loading."
@@ -5054,14 +4914,6 @@
   "attr.loadFailed": {
     "text": "Couldn't load options.",
     "description": "Shown inside the priority, category or assignee picker of a request or proposal when its list of options could not be fetched."
-  },
-  "board.discussion.open": {
-    "text": "Open the project's Discussion",
-    "description": "Tooltip of the Discussion card above a project's board: the card opens the project's Discussion, its posts and replies. 'Open' is a verb."
-  },
-  "board.discussion.title": {
-    "text": "General discussion",
-    "description": "Title of the card above a project's board that leads to the project's shared chat channel. The last message said there is shown under it."
   },
   "pause.resume": {
     "text": "Resume merges",
@@ -5790,18 +5642,6 @@
   "places.tray.name": {
     "text": "{{project}}'s places",
     "description": "Accessible name of the tray that slides in from the left on a phone and lists a project's places (its Hub, Needs you and Workshop). {{project}} is the project's name."
-  },
-  "allItems.themes.topics": {
-    "text": "Topics",
-    "description": "Small upper-case heading over a project's topics on the By category view of its All items page. Topics are the categories its members set up, each with a chat channel of its own. A noun."
-  },
-  "allItems.themes.other": {
-    "text": "Other categories",
-    "description": "Small upper-case heading on the By category view of a project's All items page, over the categories that are not one of its topics (the ones the members set up, listed above it)."
-  },
-  "allItems.theme.discuss": {
-    "text": "Discuss in #{{channel}} ›",
-    "description": "Link at the foot of a topic's card on the By category view of a project's All items page: opens that topic's chat channel. {{channel}} is the channel's handle, written after its #, for example onboarding. Keep the # before it and the arrow at the end."
   },
   "topic.change.gate.release": {
     "text": "{{release}}.",
@@ -7566,18 +7406,6 @@
   "topic.rail.byBot": {
     "text": "By Homeroom bot.",
     "description": "Line under a step in the \"How it got here\" timeline: Homeroom bot made the update. Used when the update names no person."
-  },
-  "boardList.view.name": {
-    "text": "How to show All items",
-    "description": "Accessible name of the two-option switch at the top of a project's All items page, which shows its requests and changes either as the board's columns or as one list."
-  },
-  "boardList.view.board": {
-    "text": "Board",
-    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as the board's four columns (Requests, Underway, Waiting for approval, Done). The other option is List."
-  },
-  "boardList.view.list": {
-    "text": "List",
-    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as one list in groups (Needs you, Waiting on someone, In progress, Done). The other option is Board."
   },
   "boardList.switch.label": {
     "text": "{{project}}: switch to another community's list",

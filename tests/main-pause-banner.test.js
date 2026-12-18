@@ -23,7 +23,7 @@ const path = require('node:path');
 
 const read = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const APP_VIEW_SRC = read('public', 'js', 'app-view.js');
-const FRAME_SRC = read('frontend', 'src', 'features', 'dev-board', 'board-frame.tsx');
+const FRAME_SRC = read('frontend', 'src', 'features', 'dev-board', 'dev-frame.tsx');
 const MOUNT_SRC = read('frontend', 'src', 'features', 'dev-board', 'mount.ts');
 
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');

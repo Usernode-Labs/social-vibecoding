@@ -564,10 +564,8 @@ test('what scrolls up runs down to the message box\'s line: the band over it is 
 test('from 768px Yours only ends the search\'s line, and the row below keeps Filters', () => {
   const ALLBAR = 'html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar';
   const AIBAR = 'html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar';
-  // The chip's own rule outranks the shared one, whose `:is()` carries the
-  // Filters button's id (`:is(#dev-kanban-filters-btn, [data-quick-filter])`)
-  // and so more weight than a bare attribute selector.
-  const CHIP = `${ALLBAR} [data-quick-filter]:not(#dev-kanban-filters-btn)`;
+  // The list has no Filters button now; the Yours chip is the only quick filter.
+  const CHIP = `${ALLBAR} [data-quick-filter]`;
 
   const [bar] = rules(ALLBAR, 'min-width: 768px');
   assert.ok(bar, 'the bar is laid out from 768px');
@@ -595,7 +593,9 @@ test('from 768px Yours only ends the search\'s line, and the row below keeps Fil
   assert.ok(chip, 'Yours only moves up beside the search');
   assert.equal(value(chip, 'order'), '2');
   assert.equal(value(chip, 'margin-inline-start'), 'auto', 'at the search line\'s end');
-  assert.ok(postcss.list.comma(chip.selector).includes(`${AIBAR} [data-quick-filter]:not(#ai-filters-btn)`), 'All workshop threads\' chip too');
+  const [aiChip] = rules(`${AIBAR} [data-quick-filter]:not(#ai-filters-btn)`, 'min-width: 768px');
+  assert.ok(aiChip, 'All workshop threads\' chip too');
+  assert.equal(value(aiChip, 'order'), '2');
 
   const [lineBreak] = rules(`${ALLBAR}::after`, 'min-width: 768px');
   assert.ok(lineBreak, 'the bar breaks its line after the search and Yours only');
@@ -604,8 +604,8 @@ test('from 768px Yours only ends the search\'s line, and the row below keeps Fil
   assert.equal(value(lineBreak, 'flex'), '0 0 100%');
   assert.equal(value(lineBreak, 'height'), '0');
 
-  const [filters] = rules(`${ALLBAR} :is(#dev-kanban-filters-btn, [data-quick-filter])`);
-  assert.ok(filters, 'Filters keeps the row below');
+  const [filters] = rules(`${ALLBAR} [data-quick-filter]`);
+  assert.ok(filters, 'Yours keeps its row below the search until 768px');
   assert.equal(value(filters, 'order'), '3');
 
   // Under 768px nothing moves: the search still fills its own row.

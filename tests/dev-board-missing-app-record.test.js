@@ -121,7 +121,7 @@ function makeHarness(recordAnswers) {
   // The board frame's bridge: record what it was mounted with.
   sandbox.UsernodeReact = {
     devBoard: {
-      mountBoard: (host, props) => { mounts.push({ ...props, appSlug: props.illustrationApp?.slug || null }); },
+      mountDevFrame: (host, props) => { mounts.push({ ...props, appSlug: props.illustrationApp?.slug || null }); },
       publishDiscussion: () => {},
       unmountAll: () => {},
     },

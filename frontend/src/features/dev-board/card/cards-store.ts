@@ -7,7 +7,7 @@
  *   lander, which replaced the Activity feed. Its themes, the vote strip,
  *   the since-last-visit strip and the discussion row are one publish
  *   (see AppView._workshopView).
- * - `devKanbanStore` — the board (`#dev-kanban-board`): the four columns
+ * - `devListStore` — the All items list's row model
  *   plus the mobile tab strip's active key.
  * - `cardNowStore` / `aiEnabledStore` — the two cross-cutting facts that
  *   used to be applied by in-place DOM passes: the 30s countdown tick
@@ -22,7 +22,7 @@
  */
 
 import { createStore } from '../../../lib/plain-store.js';
-import type { DevKanbanView, DevWorkshopView } from './model';
+import type { DevListView, DevWorkshopView } from './model';
 
 // `loading: true` is the honest initial value for both: nothing has been
 // fetched when the module loads. It is also why every view model app-view.js
@@ -48,7 +48,7 @@ export const EMPTY_WORKSHOP_VIEW: DevWorkshopView = {
 
 export const devWorkshopStore = createStore<DevWorkshopView>(EMPTY_WORKSHOP_VIEW);
 
-export const devKanbanStore = createStore<DevKanbanView>({
+export const devListStore = createStore<DevListView>({
   activeTab: 'issues',
   cols: [],
   loading: true,

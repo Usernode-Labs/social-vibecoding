@@ -270,8 +270,11 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   `AppView._newWorkshop`, `workshop/front-page.tsx`) and the declared checks
   that pinned them: nothing reads `newWorkshop` any more. The Workshop place
   draws All items
-  (`AppView._canonicalPlace` sends `workshop` to `all`) with no way back and
-  as its List by default, each section a card with a peek
+  (`AppView._canonicalPlace` sends `workshop` to `all`) with no way back, as
+  the one list view (`features/dev-board/list/board-list.tsx`) — the board by
+  stage was removed on 19 Dec 2026 (#7798), its addresses (`#app/<slug>/board`,
+  `?view=kanban`, `?board=board`, `?ws=all`, a stale `?col=`) now opening this
+  same list, each item still wearing its stage as the row's tag — each section a card with a peek
   (`features/dev-board/list/list-card.tsx`, `open-cards.ts`; its line's
   facts drawn as a bar of matching parts, Done's as this week's days; its
   pictures a deck of up to eight, a solitaire cascade), every row a
@@ -282,13 +285,11 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   the cards and leaves them as they were. Its cards are All workshop threads' own
   (`TaskCards`, the same rules): its search also lists what was said in the
   project's threads (`list/project-search.ts`,
-  `GET /api/apps/:slug/message-search`), its Filters add that page's kinds, a
+  `GET /api/apps/:slug/message-search`), a
   search with no match anywhere is one note, a failed read that page's card
-  with Try again, and an archived session is a picture row. It reads two
-  ways, the viewer's choice and kept in their browser: **List**, the cards,
-  or **Board**, the four columns (`features/dev-board/card/dev-kanban.tsx`), which a
-  board link (`#app/<slug>/board`, `?view=kanban`, `?ws=all`) opens for
-  that visit. The list marks what is
+  with Try again, and an archived session is a picture row. There is no
+  Board/List switch and no board by stage; a stored board preference opens
+  this list too. The list marks what is
   new since your last visit to THAT project's list (1 Dec 2026) as the tab
   marks its own, with that page's code: a dot on each new row, the new rows
   first under the accent line ("New since 9:40"), "2 new" on a card's tag.

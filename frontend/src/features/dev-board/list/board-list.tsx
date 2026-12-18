@@ -64,7 +64,7 @@ import {
   NEED_PILLS, applyWorkState, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
   type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from '../../ai/model';
-import { devKanbanStore, devWorkshopStore, voteSavedStore } from '../card/cards-store';
+import { devListStore, devWorkshopStore, voteSavedStore } from '../card/cards-store';
 import { openHref, voteSpecs } from '../card/fold';
 import { pillWithSavedVote, savedSideFor, shownPill, votedSide } from '../card/model';
 import { kanbanFiltersStore } from '../kanban-filters-store';
@@ -256,7 +256,7 @@ export interface BoardListProps {
 export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [], onWeek, onEarlier, shown = true }: BoardListProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
-  const v = useStoreState(devKanbanStore);
+  const v = useStoreState(devListStore);
   // #7510: a vote this page just saved, as the card reads it: the row settles
   // from it until the next read carries the vote itself.
   const savedVotes = useStoreState(voteSavedStore);
@@ -288,7 +288,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   // the filter bar's search and filters do both. On the List the strip draws
   // no filters, so `count` is already published as 0 there; this also ignores
   // it if a Board publish lands late, so a hidden filter never counts.
-  const filtering = !!filters.q || (!filters.listView && filters.count > 0);
+  const filtering = !!filters.q;
 
   // The tab's lists, by the tab's rules. `read`: both arrived, which is what
   // Needs you takes as the viewer's word on what is theirs. `listed`: at
@@ -345,7 +345,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   // (none for anyone else), as a section after Waiting on someone
   // (./private-card.tsx): the search narrows them, a filter leaves none. The
   // List shows no filter of its own, so on it a Board filter leaves none.
-  const priv = useListPrivateRequests(slug, filters.q || '', filters.listView ? false : filters.count > 0);
+  const priv = useListPrivateRequests(slug, filters.q || '', false);
   // The row lit is what is open beside the list: an item's page, or a
   // private thread in the chat there (the tab's own key for it).
   const chat = useMessagesSnapshot().route;

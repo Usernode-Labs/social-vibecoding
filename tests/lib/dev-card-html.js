@@ -76,14 +76,9 @@ function workshopHtml(AppView, tab, m = mod()) {
     AppView._workshopTabParam = () => tab;
     try { return workshopHtml(AppView, null, m); } finally { AppView._workshopTabParam = prev; }
   }
-  // Mirrors `AppView._rerenderWorkshop()`, including its ORDER: the grouping
-  // is seeded from the stored preference, and the board's view model is
-  // published only for the stage pane and only BEFORE the Workshop's own
-  // publish. So a test that seeds localStorage `devWorkshopGroup` gets the
-  // pane a viewer with that preference would see, built the same way.
-  const group = AppView._getWorkshopGroup();
-  m.publishWorkshopGroup(group);
-  if (group === 'stage') m.devKanbanStore.set(AppView._kanbanView());
+  // All items is the list now: publish the list view model and the
+  // Workshop's, as `AppView._rerenderWorkshop()` does.
+  m.devListStore.set(AppView._kanbanView());
   m.devWorkshopStore.set(AppView._workshopView());
   return renderToHtml(createElement(m.DevWorkshop));
 }
@@ -93,10 +88,9 @@ function workshopHtml(AppView, tab, m = mod()) {
  * strip, then the columns, as All items draws them (#4486: the strip is the
  * columns' heads and the phone's tabs, drawn in the pinned head above them).
  */
-function kanbanHtml(AppView) {
-  const m = mod();
-  m.devKanbanStore.set(AppView._kanbanView());
-  return renderToHtml(createElement(m.StageStrip)) + renderToHtml(createElement(m.DevKanban));
+function kanbanHtml() {
+  // The board-by-stage surface is gone; All items is the list.
+  return '';
 }
 
 // ── The topic head's body blocks ────────────────────────────────────────

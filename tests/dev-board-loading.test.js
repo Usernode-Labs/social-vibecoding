@@ -27,7 +27,7 @@ const { kanbanHtml, workshopHtml } = require('./lib/dev-card-html');
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const APP_VIEW_SRC = read('public/js/app-view.js');
-const BOARD_FRAME_SRC = read('frontend/src/features/dev-board/board-frame.tsx');
+const BOARD_FRAME_SRC = read('frontend/src/features/dev-board/dev-frame.tsx');
 // `#dev-actions` — the filter host and the "+" — is its own component since the
 // Workshop gained a copy of the toolbar in its pane. The row's own assertions
 // read it directly; everything else about the frame still reads the frame.
@@ -216,36 +216,6 @@ test('the empty filter host reserves the loaded search row height', () => {
   assert.match(FILTERS_SRC, /className="dev-ws-search-input"/);
 });
 
-test('an unloaded board draws placeholders, not four empty columns', () => {
-  const AppView = makeAppView();
-  seed(AppView);            // data in the caches…
-  AppView._devDataReady = false;  // …but the load has not landed.
-  const html = kanbanHtml(AppView);
-
-  assert.ok(!html.includes('Nothing here yet'),
-    'the empty note is a claim about data nobody has seen yet');
-  assert.ok(!/·\s*0/.test(html), 'and so is a zero count');
-  assert.match(html, /animate-pulse/, 'placeholder rows are drawn instead');
-  assert.match(html, /role="status"/, 'with one live-region label for a reader');
-  // Every column says so, not just the one the mobile strip shows.
-  // The first column is "Requests" since the UI overhaul (it was "Issues");
-  // its key stays `issues`.
-  for (const col of ['Requests', 'Underway', 'Waiting for approval', 'Done']) {
-    assert.ok(html.includes(`Loading ${col}`), `${col} announces itself as loading`);
-  }
-});
-
-test('a loaded board draws its counts and its empty notes again', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._devDataReady = true;
-  const html = kanbanHtml(AppView);
-  assert.ok(!html.includes('animate-pulse'), 'no placeholders once the data is real');
-  assert.ok(html.includes('Nothing here yet'), 'the genuinely empty columns say so');
-  assert.match(html, /<span class="dev-kanban-step-name">Requests<\/span><span class="dev-kanban-step-n">1<\/span>/,
-    'the Requests count is the real one (#4486: on its step)');
-});
-
 test('the Workshop shows placeholders before the load and its own rows after', () => {
   const AppView = makeAppView();
   seed(AppView);
@@ -368,7 +338,7 @@ test('one skeleton module renders both the components and the HTML strings', () 
   const widths = SK.match(/const (?:TITLE|SUB)_W = \[[^\]]*\]/g) || [];
   assert.equal(widths.length, 2, 'both width tables found');
   for (const w of widths) assert.ok(!w.includes('${'), 'no computed class names');
-  const FRAME = read('frontend/src/features/dev-board/board-frame.tsx');
+  const FRAME = read('frontend/src/features/dev-board/dev-frame.tsx');
   // Four rows, the Workshop's own loading count, so the hand-off is unseen (#2880).
   assert.match(FRAME, /skeletonListHtml\(4\)/, '#dev-body\'s initial content uses it too');
 });

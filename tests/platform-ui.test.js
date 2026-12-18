@@ -876,7 +876,7 @@ test('the menu\'s action leads it, shaped like the pill that used to open it', (
 
 test("the Board owns the view control; the header's label is the chip", () => {
   const header = read('frontend/src/features/header/platform-header.tsx');
-  const frame = read('frontend/src/features/dev-board/board-frame.tsx');
+  const frame = read('frontend/src/features/dev-board/dev-frame.tsx');
 
   // #1443: navigation between the app's views is the chip's menu — the chip
   // is the header's label on EVERY screen, not only inside an app. Kanban vs

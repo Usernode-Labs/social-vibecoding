@@ -4,5 +4,5 @@
  * different store object from the component's.
  */
 
-export { DevBoardFrame } from '../../frontend/src/features/dev-board/board-frame';
+export { DevFrame as DevBoardFrame } from '../../frontend/src/features/dev-board/dev-frame';
 export { mainPauseStore, mainPauseText, mainPauseTag, mainPauseAction } from '../../frontend/src/features/dev-board/main-pause-store';

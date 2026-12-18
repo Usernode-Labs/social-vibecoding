@@ -58,6 +58,30 @@ const withInteriors = `${after}\n${lazyInteriorsHtml()}`;
 
 // Ids a conversion chunk deliberately removed, each with the reason.
 const RETIRED_IDS = {
+  // ── Remove the board by stage (#7798) ────────────────────────────────
+  // All items is one list (features/dev-board/list/board-list.tsx); the
+  // board's stage columns, tabs, view switch and Filters dialog are gone.
+  'dev-kanban': 'The board-by-stage root (features/dev-board/card/dev-kanban.tsx), removed with the board surface (#7798).',
+  'dev-kanban-board': 'The board mount wrapper inside #dev-body, retired with the board (#7798).',
+  'dev-kanban-tabs': 'The mobile stage tab strip, retired with the board (#7798).',
+  'dev-kanban-col-issues': 'The Requests board column, retired with the board (#7798).',
+  'dev-kanban-col-inprogress': 'The In progress board column, retired with the board (#7798).',
+  'dev-kanban-col-inreview': 'The Waiting for approval board column, retired with the board (#7798).',
+  'dev-kanban-col-done': 'The Done board column, retired with the board (#7798).',
+  'dev-kanban-filters-btn': 'The Filters dialog button on the old board bar; the list keeps search and Yours (#7798).',
+  'dev-kanban-priority': 'The priority filter on the old board bar (#7798).',
+  'dev-kanban-category': 'The category filter on the old board bar (#7798).',
+  'dev-kanban-assignee': 'The assignee filter on the old board bar (#7798).',
+  'dev-kanban-needsvote': 'The needs-my-vote chip on the old board bar (#7798).',
+  'dev-ws-viewbar': 'The Board/List switch on All items, removed: All items is the list (#7798).',
+  'dev-ws-stage': 'The board-by-stage pane marker, removed with the board (#7798).',
+  'dev-ws-themes': 'The unreachable category themes pane, removed (#7798).',
+  'board-filters-modal': 'The board Filters dialog root, removed with the board (#7798).',
+  'board-filters-priority': 'The board Filters dialog priority select, removed (#7798).',
+  'board-filters-category': 'The board Filters dialog category select, removed (#7798).',
+  'board-filters-assignee': 'The board Filters dialog assignee select, removed (#7798).',
+  'board-filters-needsvote': 'The board Filters dialog needs-my-vote switch, removed (#7798).',
+  'board-filters-done': 'The board Filters dialog Done button, removed (#7798).',
   // ── Task 2275: people's own Anthropic keys are gone ────────────────
   // Every model call goes to OpenRouter on the platform's key, and a person
   // brings their own OpenRouter key (the OpenRouter part beside it) instead.
@@ -514,7 +538,6 @@ const ADDED_IDS = {
   'ai-filters-btn': 'All workshop threads\' Filters button, the twin of #dev-kanban-filters-btn (features/ai/filters-menu.tsx).',
   'ai-board-list': 'All workshop threads\' list, the twin of #dev-board-list that the Workshop\'s List card rules are written against (features/ai/lists.tsx).',
   // ── The old Workshop retired (9 Dec 2026) ───────────────────────────
-  'board-filters-kind': 'The board Filters dialog\'s Kind select (features/dialogs/board-filters.tsx): drawn only once the new Workshop\'s switch was read, so absent from the prerendered document; with the switch gone it is always drawn.',
   // ── The signed-out Home, version H (8 Dec 2026) ─────────────────────
   'gh-hero-title': 'The signed-out Home\'s hero headline, "Apps the internet builds together", which its section is labelled by (features/guest/guest-home.tsx).',
   'guest-open-apps': 'Open apps on the signed-out Home: the signed-in Home\'s section under its own id, so the two never share one (features/home/open-apps.tsx sectionId).',
@@ -1267,12 +1290,6 @@ const ADDED_IDS = {
   // filter bar into a dialog; the bar keeps search and gains a
   // `Filters (n)` chip plus dismissable active-filter chips (those are
   // runtime-injected, so only the dialog's ids land in the shell).
-  'board-filters-modal': 'The Filters dialog root — tenth shell dialog, same useDialog/static-modal contract as the nine.',
-  'board-filters-priority': 'Priority select inside the Filters dialog (was #dev-kanban-priority on the bar).',
-  'board-filters-category': 'Category select inside the Filters dialog (was #dev-kanban-category on the bar).',
-  'board-filters-assignee': 'Assignee select inside the Filters dialog (was #dev-kanban-assignee on the bar).',
-  'board-filters-needsvote': 'The "Needs my vote" switch inside the Filters dialog (was the bar chip #dev-kanban-needsvote).',
-  'board-filters-done': 'The dialog\'s Done button — applies the staged filters via AppView.applyKanbanFilters.',
   // ── Streamlined Concept: the app-context sheet ───────────────────
   // The surface behind the header's "app name ⌄" tab: the app's three
   // views, its changes in progress/elsewhere, and the reference footer

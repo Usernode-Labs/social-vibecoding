@@ -40,7 +40,6 @@ import { MembersDialog } from './members';
 import { FeedbackDialog } from './feedback';
 import { ShareDialog } from './share';
 import { AppSecretsDialog } from './app-secrets';
-import { BoardFiltersDialog } from './board-filters';
 import { WalletRecoveryDialog } from './wallet-recovery';
 import { AppDomainDialog } from './app-domain';
 import { TopicsDialog } from './topics';
@@ -63,7 +62,6 @@ export function Dialogs() {
           legacy baseline) appended LAST so the originals keep their byte
           positions in the prerendered document.
       */}
-      <BoardFiltersDialog />
       {/*
           Native-only migration recovery. New markup appended last so every
           existing dialog keeps its byte position in the built document.
@@ -93,6 +91,5 @@ export {
   FeedbackDialog,
   ShareDialog,
   AppSecretsDialog,
-  BoardFiltersDialog,
   WalletRecoveryDialog,
 };

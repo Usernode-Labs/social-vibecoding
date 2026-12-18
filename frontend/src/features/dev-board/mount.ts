@@ -35,7 +35,7 @@ import {
 } from '../../lib/legacy-portals';
 import { AttrPopover } from './attr-popover';
 import { attrPopoverStore, type AttrPopoverState } from './attr-popover-store';
-import { DevBoardFrame, type DevBoardFrameProps } from './board-frame';
+import { DevFrame, type DevFrameProps } from './dev-frame';
 import { CardMenu } from './card-menu';
 import { menuIconElement } from './menu-icons';
 import { cardMenuStore, type CardMenuRowView } from './card-menu-store';
@@ -56,13 +56,12 @@ import {
   publishVoteSaved,
   publishVoteSending,
   publishGovVoteSaved,
-  devKanbanStore,
+  devListStore,
   devWorkshopStore,
   voteSavedStore,
   govVoteSavedStore,
 } from './card/cards-store';
-import { DevKanban } from './card/dev-kanban';
-import type { DevKanbanView, DevWorkshopView } from './card/model';
+import type { DevListView, DevWorkshopView } from './card/model';
 import { DevWorkshop, withoutSavedVotes } from './workshop/workshop';
 import { openPrivateRequest } from './workshop/private-request-door';
 import { TopicHead } from './topic/topic-head';
@@ -79,13 +78,13 @@ import { llmConsentModalStore, permissionConsentModalStore } from './modals/moda
 import type { LlmConsentModalView, PermissionConsentModalView } from './modals/model';
 
 /** What app-view.js passes for the card list. */
-export interface MountBoardOptions extends DevBoardFrameProps {
+export interface MountDevOptions extends DevFrameProps {
   /** `AppView._getViewMode()`, used to seed the store before the first render. */
   viewMode: string;
 }
 
 export interface DevBoardBridge {
-  mountBoard(host: Element | null, options: MountBoardOptions): void;
+  mountDevFrame(host: Element | null, options: MountDevOptions): void;
   mountChatSubView(host: Element | null): void;
   mountAttrPopover(host: Element | null): void;
   publishAttrPopover(patch: Partial<AttrPopoverState>): void;
@@ -102,8 +101,7 @@ export interface DevBoardBridge {
   mountVotingHelp(host: Element | null, props: VotingHelpProps): void;
   mountWorkshop(host: Element | null): void;
   publishWorkshop(view: DevWorkshopView): void;
-  mountKanban(host: Element | null): void;
-  publishKanban(view: DevKanbanView): void;
+  publishList(view: DevListView): void;
   mountTopicHead(host: Element | null): void;
   publishTopicHead(state: TopicHeadState): void;
   /**
@@ -189,7 +187,7 @@ kanbanFiltersStore.setFlush(flushSync);
  * a countdown label and its expiry refetch on the same beat.
  */
 devWorkshopStore.setFlush(flushSync);
-devKanbanStore.setFlush(flushSync);
+devListStore.setFlush(flushSync);
 cardNowStore.setFlush(flushSync);
 // The topic head's too, and it is load-bearing twice:
 // `_renderTopicHead` fills the kudos hosts it just rendered, and a request's
@@ -214,7 +212,7 @@ export const devBoardBridge: DevBoardBridge = {
   prefetchChangePage,
   peekChangePage,
   peekChangeProposal,
-  mountBoard(host, options) {
+  mountDevFrame(host, options) {
     // Seed before the first render so a cold `?view=kanban` deep link paints
     // kanban immediately rather than list-then-kanban.
     publishViewMode(options.viewMode);
@@ -229,11 +227,9 @@ export const devBoardBridge: DevBoardBridge = {
       canCollaborate: options.canCollaborate,
       showsMembers: options.showsMembers,
     });
-    // `viewMode` seeds the store and is not a frame prop — the frame draws no
-    // Kanban|Feed control any more (the choice lives under the Improve panel's
-    // Board row), so it is dropped here rather than forwarded.
+    // `viewMode` seeds the store and is not a frame prop.
     const { viewMode: _viewMode, ...rest } = options;
-    mountLegacyPortal(host, createElement(DevBoardFrame, rest));
+    mountLegacyPortal(host, createElement(DevFrame, rest));
   },
 
   // Activity is a first-class destination with no in-frame back control
@@ -341,12 +337,8 @@ export const devBoardBridge: DevBoardBridge = {
     });
   },
 
-  mountKanban(host) {
-    mountLegacyPortal(host, createElement(DevKanban));
-  },
-
-  publishKanban(view) {
-    devKanbanStore.set(view);
+  publishList(view) {
+    devListStore.set(view);
   },
 
   // The opened topic's whole head — the card AND everything under it.
