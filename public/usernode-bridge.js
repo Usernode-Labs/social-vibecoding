@@ -9571,15 +9571,21 @@
   // about the button the platform draws.) Without shadow DOM there is no
   // button at all rather than an unprotected one.
   //
-  // NOT DISMISSIBLE, and small (36px). Apps own their corners, so an
-  // affordance that stays has to stay out of the way: it starts in the
-  // top-right corner (17 Dec 2026; it was bottom-right, where apps keep
-  // their tab bars and sign-up prompts), moves down below whatever header
-  // the app pins there, and carries a small grip beside it: dragging the
-  // grip or the H moves it anywhere, and on release it snaps to the nearer
-  // side. The panel opens toward the middle of the screen. The panel and
-  // the header only appear when asked for, and nothing is remembered
-  // between loads: every load starts top-right.
+  // NOT DISMISSIBLE, and small. Apps own their corners, so an affordance
+  // that stays has to stay out of the way: it starts at the top of the
+  // right edge (17 Dec 2026; it was bottom-right, where apps keep their tab
+  // bars and sign-up prompts) and moves down below whatever header the app
+  // pins there.
+  //   ONE TAB ON THE EDGE (18 Dec 2026). It was two things floating in from
+  // the corner, a pill of six dots and the H tile beside it, which read as
+  // two buttons. It is one black tab now, the tile's own black, flush
+  // against the edge of the screen and rounded on its inner side only: a
+  // short grab line, then the H. With a pointer over it, focus inside it or
+  // its menu open, it slides a few pixels out and the line brightens.
+  // Dragging the line or the H moves it anywhere, and on release it snaps to
+  // the nearer edge, where it mirrors. The panel opens toward the middle of
+  // the screen. The panel and the header only appear when asked for, and
+  // nothing is remembered between loads: every load starts top-right.
   (function () {
     // document.currentScript is only valid during synchronous script
     // evaluation, which is exactly when this capture runs.
@@ -9905,22 +9911,41 @@
       // z-index one below the QR overlay (999999) so a transaction prompt
       // still covers the button. Safe-area insets keep it clear of the
       // home indicator and rounded corners.
-      // The dock holds the grip and the H. Top-right until it is dragged
-      // (then `moved`: its top is set inline, its side by `left`), moved
-      // down by --un-drop below a header the app pins there, and below
-      // Homeroom's own header while that is shown (`under-bar`).
-      ".dock{position:fixed;top:calc(12px + env(safe-area-inset-top,0px) + var(--un-drop,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:999998;display:flex;flex-direction:row;align-items:center;gap:3px;touch-action:none}",
+      // The dock is the tab: the grab line (`grip`), then the H. Against the
+      // right edge, at the top, until it is dragged (then `moved`: its top is
+      // set inline, its edge by `left`, where it mirrors), moved down by
+      // --un-drop below a header the app pins there, and below Homeroom's
+      // own header while that is shown (`under-bar`). The hairline around it
+      // keeps it apart from a dark page. Its order is its own, whatever
+      // direction the app's page reads in (`all:initial` leaves that alone):
+      // the H is always at the edge.
+      ".dock{position:fixed;top:calc(12px + env(safe-area-inset-top,0px) + var(--un-drop,0px));right:0;z-index:999998;box-sizing:border-box;direction:ltr;display:flex;flex-direction:row;align-items:center;gap:2px;height:48px;padding:0 0 0 3px;border-radius:14px 0 0 14px;background:#171717;box-shadow:0 0 0 1px rgba(255,254,244,0.22),0 2px 10px rgba(0,0,0,0.25);touch-action:none}",
       ".dock.under-bar{top:calc(52px + env(safe-area-inset-top,0px) + var(--un-drop,0px))}",
       ".dock.moved{top:var(--un-y,12px)}",
-      ".dock.left{right:auto;left:calc(12px + env(safe-area-inset-left,0px));flex-direction:row-reverse}",
+      ".dock.left{right:auto;left:0;flex-direction:row-reverse;padding:0 3px 0 0;border-radius:0 14px 14px 0}",
+      // The grab line: a button the tab's whole height, 3px of it drawn.
+      ".grip{position:relative;flex:none;width:16px;height:48px;padding:0;margin:0;border:0;border-radius:8px;background:transparent;cursor:grab;-webkit-tap-highlight-color:transparent}",
+      ".grip::before{content:'';position:absolute;left:50%;top:50%;width:3px;height:18px;margin:-9px 0 0 -1.5px;border-radius:2px;background:#FFFEF4;opacity:0.45;transition:opacity 150ms ease}",
+      ".dock:hover .grip::before,.dock:focus-within .grip::before,.dock.open .grip::before,.dock.dragging .grip::before{opacity:0.9}",
+      ".grip:focus-visible{outline:2px solid #FFFEF4;outline-offset:-4px}",
+      // The H. The room between it and the screen's edge is the button's
+      // own, corners included (it has no rounding of its own to cut them
+      // off), so a press anywhere at the edge is a press on the H, and the
+      // tab's black runs under a phone's notch on that side. A pointer over
+      // the tab, focus inside it or its menu open: 5px further out.
+      ".fab{position:relative;flex:none;box-sizing:content-box;display:flex;align-items:center;justify-content:center;width:36px;height:48px;padding:0 calc(6px + env(safe-area-inset-right,0px)) 0 0;margin:0;border:0;background:transparent;line-height:0;cursor:pointer;transition:padding 150ms ease;-webkit-tap-highlight-color:transparent}",
+      ".dock.left .fab{padding:0 0 0 calc(6px + env(safe-area-inset-left,0px))}",
+      ".dock:hover .fab,.dock:focus-within .fab,.dock.open .fab{padding-right:calc(11px + env(safe-area-inset-right,0px))}",
+      ".dock.left:hover .fab,.dock.left:focus-within .fab,.dock.left.open .fab{padding-right:0;padding-left:calc(11px + env(safe-area-inset-left,0px))}",
+      // Its focus ring goes round the H itself.
+      ".fab:focus-visible{outline:none}",
+      ".fab img{display:block;width:34px;height:34px;border-radius:9px}",
+      ".fab:focus-visible img{outline:2px solid #FFFEF4;outline-offset:2px}",
+      // Off its edge while a finger carries it: a whole pill, lifted, and
+      // nothing slides.
+      ".dock.dragging,.dock.left.dragging{padding:0 3px;border-radius:14px;box-shadow:0 0 0 1px rgba(255,254,244,0.22),0 6px 20px rgba(0,0,0,0.35)}",
+      ".dock.dragging .fab,.dock.left.dragging .fab{padding:0;transition:none}",
       ".dock.dragging .fab,.dock.dragging .grip{cursor:grabbing}",
-      ".grip{width:14px;height:28px;padding:0;margin:0;border:0;border-radius:7px;background-color:rgba(24,24,27,0.72);background-image:radial-gradient(circle,#fff 1.2px,transparent 1.6px);background-size:7px 7px;background-position:0 3px;box-shadow:0 1px 6px rgba(0,0,0,0.25);cursor:grab;opacity:0.85;-webkit-tap-highlight-color:transparent}",
-      ".grip:hover,.grip:focus-visible{opacity:1}",
-      ".grip:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
-      ".fab{position:relative;width:36px;height:36px;padding:0;margin:0;border:0;border-radius:9px;background:transparent;line-height:0;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,0.3);opacity:0.92;-webkit-tap-highlight-color:transparent}",
-      ".fab:hover,.fab:focus-visible,.fab[aria-expanded=true]{opacity:1}",
-      ".fab:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
-      ".fab img{display:block;width:36px;height:36px}",
       // The menu (#7898), in the app menu's own measures
       // (#apps-switcher-sheet in public/css/app.css and its classes): white,
       // 15/650 title over the name in small caps, a 36px close button, the
@@ -9970,8 +9995,8 @@
       // From 640px it hangs from the button, undimmed, on the button's side;
       // under Homeroom's own header the button sits 40px lower, and so does
       // the menu that opens from it.
-      "@media (min-width:640px){.scrim{display:none}.panel{right:calc(12px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px) + var(--un-drop,0px));width:min(384px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100vh - 68px - env(safe-area-inset-top,0px) - var(--un-drop,0px));border:1px solid rgba(0,0,0,0.1);border-radius:12px;box-shadow:0 6px 12px -6px rgba(24,39,75,0.12),0 8px 24px -4px rgba(24,39,75,0.08)}.panel.left{right:auto;left:calc(12px + env(safe-area-inset-left,0px))}.panel.under-bar{top:calc(96px + env(safe-area-inset-top,0px) + var(--un-drop,0px));max-height:calc(100vh - 108px - env(safe-area-inset-top,0px) - var(--un-drop,0px))}}",
-      "@media (prefers-reduced-motion:reduce){.panel,.scrim{animation:none}}",
+      "@media (min-width:640px){.scrim{display:none}.panel{right:calc(12px + env(safe-area-inset-right,0px));top:calc(68px + env(safe-area-inset-top,0px) + var(--un-drop,0px));width:min(384px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100vh - 80px - env(safe-area-inset-top,0px) - var(--un-drop,0px));border:1px solid rgba(0,0,0,0.1);border-radius:12px;box-shadow:0 6px 12px -6px rgba(24,39,75,0.12),0 8px 24px -4px rgba(24,39,75,0.08)}.panel.left{right:auto;left:calc(12px + env(safe-area-inset-left,0px))}.panel.under-bar{top:calc(108px + env(safe-area-inset-top,0px) + var(--un-drop,0px));max-height:calc(100vh - 120px - env(safe-area-inset-top,0px) - var(--un-drop,0px))}}",
+      "@media (prefers-reduced-motion:reduce){.panel,.scrim{animation:none}.fab,.grip::before{transition:none}}",
       // The notice: a small card at the foot of the screen, over the app,
       // which stays usable behind it.
       ".need{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px));transform:translateX(-50%);z-index:999999;box-sizing:border-box;width:min(360px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100vh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - var(--un-lift,0px));overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 12px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:start}",
@@ -10183,7 +10208,7 @@
       fab.setAttribute("aria-haspopup", "dialog");
       fab.setAttribute("aria-expanded", "false");
       fab.setAttribute("aria-controls", "un-homeroom-panel");
-      var fabMark = mark(36);
+      var fabMark = mark(34);
       // A broken image is worse than no button: an origin that does not
       // route the platform asset prefixes would otherwise leave a torn-image
       // box in somebody's corner. Attached BEFORE src starts the load.
@@ -10192,8 +10217,8 @@
       };
       fab.appendChild(fabMark);
 
-      // The grip: drag it (or the H) to move the button; arrow keys move it
-      // too, up and down, or to the other side.
+      // The grab line: drag it (or the H) to move the tab; arrow keys move
+      // it too, up and down, or to the other edge.
       var grip = el("button", "grip");
       grip.type = "button";
       grip.title = MOVE;
@@ -10235,10 +10260,13 @@
       root.appendChild(panel);
       root.appendChild(need);
 
-      // Where the dock is: null until it is dragged (the corner, from CSS),
-      // then { left, y } for this load only.
+      // Where the dock is: null until it is dragged (the top of the right
+      // edge, from CSS), then { left, y } for this load only.
       var spot = null;
       var EDGE = 12;
+      // The tab's own measures, for a document that cannot be asked.
+      var TAB_W = 63;
+      var TAB_H = 48;
       function viewport() {
         return { w: window.innerWidth || 0, h: window.innerHeight || 0 };
       }
@@ -10247,7 +10275,7 @@
       }
       function clampY(y, height) {
         var v = viewport();
-        return Math.max(EDGE, Math.min(y, Math.max(EDGE, v.h - (height || 36) - EDGE)));
+        return Math.max(EDGE, Math.min(y, Math.max(EDGE, v.h - (height || TAB_H) - EDGE)));
       }
       function setClass(node, name, on) {
         var list = String(node.className || "").split(" ").filter(function (c) { return c && c !== name; });
@@ -10320,6 +10348,8 @@
         if (open) need.hidden = true;
         panel.hidden = !open;
         scrim.hidden = !open;
+        // The tab stays out while its menu is open.
+        setClass(dock, "open", !!open);
         shelveDock();
         fab.setAttribute("aria-expanded", open ? "true" : "false");
         // Focus moves into the menu, onto its first action: Tab then walks
@@ -10363,11 +10393,14 @@
         if (e.preventDefault) e.preventDefault();
         var v = viewport();
         var x = e.clientX - press.dx;
-        // While dragging it follows the finger on both axes; the side is
-        // only decided on release.
-        moveTo(x + 18 < v.w / 2, e.clientY - press.dy);
+        // While dragging it follows the finger on both axes, off its edge;
+        // the edge it goes back to is only decided on release. Its width is
+        // read now: carried, it is not as wide as it was at rest.
+        var box = dockBox();
+        var w = (box && box.right - box.left) || TAB_W;
+        moveTo(x + w / 2 < v.w / 2, e.clientY - press.dy);
         if (dock.style) {
-          dock.style.left = Math.round(Math.max(0, Math.min(x, v.w - 54))) + "px";
+          dock.style.left = Math.round(Math.max(0, Math.min(x, v.w - w))) + "px";
           dock.style.right = "auto";
         }
       }
@@ -10377,8 +10410,10 @@
         press = null;
         if (!moving) return;
         dragged = true;
-        setClass(dock, "dragging", false);
+        // Read while it is still carried: back on an edge it is wider, and
+        // its middle would be somewhere else.
         var box = dockBox();
+        setClass(dock, "dragging", false);
         var v = viewport();
         if (dock.style) { dock.style.left = ""; dock.style.right = ""; }
         var mid = box ? (box.left + box.right) / 2 : v.w;
@@ -10890,6 +10925,21 @@
       }
       return null;
     }
+    // What the app pins anywhere under the tab. The tab is wider than it is
+    // tall and reaches the screen's edge, where an app's own corner button
+    // does not, so it is looked for across the whole tab: four places along
+    // it, at its top, middle and bottom.
+    function pinnedUnder(left, right, top, bottom, host) {
+      var xs = [right - 1, right - 14, (left + right) / 2, left + 1];
+      var ys = [top + 1, (top + bottom) / 2, bottom - 1];
+      for (var i = 0; i < ys.length; i += 1) {
+        for (var j = 0; j < xs.length; j += 1) {
+          var bar = pinnedAt(xs[j], ys[i], host);
+          if (bar) return bar;
+        }
+      }
+      return null;
+    }
     function clearOfBars(ui) {
       if (typeof document.elementsFromPoint !== "function"
         || typeof window.getComputedStyle !== "function") return;
@@ -10904,9 +10954,7 @@
       for (var pass = 0; pass < 4; pass += 1) {
         var top = home + next;
         var bottom = top + box.height;
-        var bar = pinnedAt(box.right - 1, top + 1, ui.host)
-          || pinnedAt((box.left + box.right) / 2, (top + bottom) / 2, ui.host)
-          || pinnedAt(box.left + 1, bottom - 1, ui.host);
+        var bar = pinnedUnder(box.left, box.right, top, bottom, ui.host);
         if (!bar) break;
         var wanted = bar.bottom + GAP - home;
         if (wanted <= next || wanted > window.innerHeight / 2) break;

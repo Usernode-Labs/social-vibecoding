@@ -124,8 +124,12 @@ function layOut({ window, document, body, bars }) {
       const top = /\bmoved\b/.test(el.className)
         ? parseFloat(props['--un-y'])
         : 12 + (parseFloat(props['--un-drop']) || 0);
-      const left = el.style.left ? parseFloat(el.style.left) : 342;
-      return { left, right: left + 36, top, bottom: top + 36, height: 36 };
+      // The tab: 63 by 48 against an edge of a 390px screen (60 wide
+      // while a finger carries it), the right one unless it is `left`.
+      const width = /\bdragging\b/.test(el.className) ? 60 : 63;
+      const left = el.style.left ? parseFloat(el.style.left)
+        : (/\bleft\b/.test(el.className) ? 0 : 390 - width);
+      return { left, right: left + width, top, bottom: top + 48, height: 48 };
     };
     return el;
   };
@@ -391,7 +395,7 @@ test('the menu is a sheet from the foot of a narrow screen and hangs from the bu
     assert.match(css, /@media \(max-width:639\.98px\)\{\.panel\{left:0;right:0;bottom:0;top:auto;/, 'the sheet');
     assert.match(css, /border-radius:28px 28px 0 0/, 'with the app menu’s 28px top corners');
     assert.match(css, /@media \(min-width:640px\)\{\.scrim\{display:none\}\.panel\{right:calc\(12px/, 'the popover, undimmed');
-    assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.panel,\.scrim\{animation:none\}\}/);
+    assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.panel,\.scrim\{animation:none\}/);
     // The sheet's own room under its last line, clear of a phone's home
     // indicator: stated after the list's base rule, or that rule wins.
     const room = '.list{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}';
@@ -723,7 +727,8 @@ test('under Homeroom’s header the panel opens below the button, not under it',
   toggle.click();
   assert.doesNotMatch(r.panel.className, /\bunder-bar\b/);
   const css = platformLinkBlock(versioned);
-  assert.match(css, /\.panel\.under-bar\{top:calc\(96px/, '40px lower than its 56px, as the button is');
+  assert.match(css, /\.panel\{right:calc\(12px \+ env\(safe-area-inset-right,0px\)\);top:calc\(68px/, '8px under the 48px tab, which starts 12px down');
+  assert.match(css, /\.panel\.under-bar\{top:calc\(108px/, '40px lower than its 68px, as the tab is');
 });
 
 // #7883: "This needs Homeroom". The calls the shell answers are refused at
@@ -1223,13 +1228,72 @@ test('the button starts top-right and moves below what the app pins there, and o
   assert.equal(await drop([header]), 52, '8px below a header');
   assert.equal(await drop([header, { top: 56, bottom: 240 }]), 236, 'and below a bar pinned under the header');
   assert.equal(await drop([{ top: 12, bottom: 60, left: 330, right: 378 }]), 56, 'a menu button in the corner');
+  assert.equal(await drop([{ top: 6, bottom: 34, left: 350, right: 378 }]), 30,
+    'a small one that stops 12px short of the edge and above the tab’s middle: the tab is looked under all along');
+  assert.equal(await drop([{ top: 40, bottom: 70, left: 300, right: 340 }]), 66, 'one under the tab’s inner end only');
   assert.equal(await drop([{ top: 0, bottom: 56, left: 0, right: 200 }]), 0, 'a bar that stops short of the corner');
   assert.equal(await drop([{ top: 0, bottom: 844 }]), 0, 'a full-screen layer is not a bar');
   assert.equal(await drop([{ top: 0, bottom: 56, position: 'static' }]), 0, 'the page’s own content');
   assert.ok(await drop([header, { top: 56, bottom: 260 }, { top: 260, bottom: 470 }]) <= 422, 'never past the middle');
   const css = platformLinkBlock(versioned);
-  assert.match(css, /\.dock\{position:fixed;top:calc\(12px \+ env\(safe-area-inset-top,0px\) \+ var\(--un-drop,0px\)\);right:calc\(12px/,
-    'the corner is the top right');
+  assert.match(css, /\.dock\{position:fixed;top:calc\(12px \+ env\(safe-area-inset-top,0px\) \+ var\(--un-drop,0px\)\);right:0;/,
+    'the top of the right edge');
+});
+
+// One tab on the edge (18 Dec 2026): the pill of dots and the floating tile
+// were two objects; the handle and the H now share one black tab, flush
+// against the screen's edge.
+test('the button is one black tab against the edge: a grab line, then the H', async () => {
+  for (const file of [versioned, unversioned]) {
+    const css = platformLinkBlock(file);
+    const rule = (start) => {
+      const at = css.indexOf(`"${start}`);
+      assert.ok(at >= 0, `${start} is styled`);
+      return css.slice(at + 1, css.indexOf('"', at + 1));
+    };
+    const dock = rule('.dock{');
+    assert.match(dock, /right:0;/, 'flush against the edge');
+    assert.match(dock, /direction:ltr;/, 'the H is at the edge on a page that reads right to left too');
+    assert.match(dock, /height:48px/);
+    assert.match(dock, /border-radius:14px 0 0 14px/, 'rounded on its inner side only');
+    assert.match(dock, /background:#171717/, 'the H tile’s own black, so the two are one shape');
+    assert.match(dock, /padding:0 0 0 3px/, 'nothing of the tab’s own between the H and the edge');
+    assert.match(dock, /box-shadow:0 0 0 1px rgba\(255,254,244,0\.22\)/, 'a hairline keeps it apart from a dark page');
+    const left = rule('.dock.left{');
+    assert.match(left, /right:auto;left:0;flex-direction:row-reverse/, 'on the left edge it mirrors');
+    assert.match(left, /border-radius:0 14px 14px 0/);
+    // The room to the edge is the H's own, so a press at the very edge
+    // is a press on the H, at rest and slid out; it runs under a notch.
+    const fab = rule('.fab{');
+    assert.match(fab, /box-sizing:content-box;.*width:36px;height:48px;padding:0 calc\(6px \+ env\(safe-area-inset-right,0px\)\) 0 0/);
+    assert.doesNotMatch(fab, /box-shadow/, 'the tab casts the one shadow');
+    assert.doesNotMatch(fab, /border-radius/, 'no rounding cuts its corners at the edge out of the press');
+    assert.ok(css.includes('.fab:focus-visible img{outline:2px solid #FFFEF4;outline-offset:2px}'), 'the focus ring goes round the H');
+    assert.ok(css.includes('.dock.left .fab{padding:0 0 0 calc(6px + env(safe-area-inset-left,0px))}'));
+    assert.ok(css.includes('.dock:hover .fab,.dock:focus-within .fab,.dock.open .fab{padding-right:calc(11px + env(safe-area-inset-right,0px))}'),
+      'a pointer over it, focus inside it or its menu open: 5px further out');
+    assert.ok(css.includes('.dock.left:hover .fab,.dock.left:focus-within .fab,.dock.left.open .fab{padding-right:0;padding-left:calc(11px + env(safe-area-inset-left,0px))}'));
+    // The handle is a line, not a second button's worth of dots.
+    const grip = rule('.grip{');
+    assert.match(grip, /background:transparent/);
+    assert.doesNotMatch(css, /radial-gradient/, 'no dots');
+    assert.match(rule('.grip::before{'), /width:3px;height:18px;.*background:#FFFEF4;opacity:0\.45/);
+    assert.ok(css.includes('.fab img{display:block;width:34px;height:34px;border-radius:9px}'));
+    // Carried by a finger it is off its edge: a whole pill, and nothing slides.
+    assert.match(rule('.dock.dragging,.dock.left.dragging{'), /padding:0 3px;border-radius:14px/);
+    assert.ok(css.includes('.dock.dragging .fab,.dock.left.dragging .fab{padding:0;transition:none}'));
+    assert.ok(css.indexOf('".dock.dragging .fab,.dock.left.dragging') > css.indexOf('".dock.left:hover .fab'), 'stated after the rules it overrules');
+    assert.ok(css.includes('@media (prefers-reduced-motion:reduce){.panel,.scrim{animation:none}.fab,.grip::before{transition:none}}'));
+  }
+
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  assert.deepEqual(r.dock.children, [r.grip, r.fab], 'the line, then the H');
+  assert.deepEqual([r.fab.children[0].width, r.fab.children[0].height], [34, 34]);
+  assert.doesNotMatch(r.dock.className, /\bopen\b/);
+  r.fab.click();
+  assert.match(r.dock.className, /\bopen\b/, 'it stays out while its menu is open');
+  r.fab.click();
+  assert.doesNotMatch(r.dock.className, /\bopen\b/);
 });
 
 test('the grip and the H drag the button; it snaps to the nearer side and a drag never opens the panel', async () => {
@@ -1239,17 +1303,32 @@ test('the grip and the H drag the button; it snaps to the nearer side and a drag
   const wide = () => { r.window.innerWidth = 1024; };
   assert.equal(r.grip.tagName, 'BUTTON');
   assert.equal(r.grip.getAttribute('aria-label'), 'Move the Homeroom button');
-  assert.deepEqual(r.dock.children, [r.grip, r.fab], 'the grip sits beside the H');
+  assert.deepEqual(r.dock.children, [r.grip, r.fab], 'the grab line sits beside the H');
   const fire = (node, type, e) => { for (const fn of node.listeners[type] || []) fn({ button: 0, pointerId: 1, target: node, preventDefault() {}, ...e }); };
 
-  // From the corner (342, 12) down and to the left half.
-  fire(r.grip, 'pointerdown', { clientX: 350, clientY: 20 });
+  // From the edge (327, 12) down and to the left half.
+  fire(r.grip, 'pointerdown', { clientX: 335, clientY: 20 });
+  fire(r.grip, 'pointermove', { clientX: 300, clientY: 200 });
+  assert.match(r.dock.className, /\bdragging\b/);
+  assert.equal(r.dock.style.left, '292px', 'off its edge, under the finger');
+  assert.doesNotMatch(r.dock.className, /\bleft\b/, 'its middle is still in the right half');
+  fire(r.grip, 'pointermove', { clientX: 900, clientY: 200 });
+  assert.equal(r.dock.style.left, `${390 - 60}px`, 'never past the edge: the whole tab, as wide as it is while carried, stays on screen');
   fire(r.grip, 'pointermove', { clientX: 120, clientY: 420 });
   fire(r.grip, 'pointerup', { clientX: 120, clientY: 420 });
+  assert.doesNotMatch(r.dock.className, /\bdragging\b/);
   assert.match(r.dock.className, /\bmoved\b/);
   assert.match(r.dock.className, /\bleft\b/, 'snapped to the left side');
   assert.equal(r.dock.style.getPropertyValue('--un-y'), '412px');
   assert.equal(r.dock.style.left, '', 'the side comes from the class once released');
+
+  // Let go with its middle just left of the screen's: it is measured as
+  // carried (60px: 164 + 30 = 194), not as it will be at rest (63px).
+  fire(r.grip, 'pointerdown', { clientX: 8, clientY: 420 });
+  fire(r.grip, 'pointermove', { clientX: 172, clientY: 420 });
+  assert.equal(r.dock.style.left, '164px');
+  fire(r.grip, 'pointerup', { clientX: 172, clientY: 420 });
+  assert.match(r.dock.className, /\bleft\b/, 'the nearer edge is the left one');
 
   // A drag on the H moves it too, and its closing click is swallowed.
   fire(r.fab, 'pointerdown', { clientX: 30, clientY: 420 });
@@ -1271,7 +1350,7 @@ test('the grip and the H drag the button; it snaps to the nearer side and a drag
 
   // Arrow keys move it, and it never leaves the screen.
   for (let i = 0; i < 60; i += 1) fire(r.grip, 'keydown', { key: 'ArrowDown' });
-  assert.equal(r.dock.style.getPropertyValue('--un-y'), `${844 - 36 - 12}px`);
+  assert.equal(r.dock.style.getPropertyValue('--un-y'), `${844 - 48 - 12}px`);
   fire(r.grip, 'keydown', { key: 'ArrowLeft' });
   assert.match(r.dock.className, /\bleft\b/);
 });
