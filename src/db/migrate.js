@@ -7102,7 +7102,19 @@ async function seedStagingPlanOnThreadProject(pool) {
                 { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
               ],
               status: 'open', mirrors: false,
-              planOffer: { title, steps, editor: true, chosen: true },
+              // #7797: the plan card's answer buttons in the language of the
+              // chat (French), as offer_request stores them; the card's heading
+              // and labels outside the buttons stay in the interface's language.
+              planOffer: {
+                title, steps, editor: true, chosen: true,
+                language: 'fr',
+                labels: {
+                  build: 'Construire',
+                  change: 'Modifier quelque chose',
+                  post: 'Publier simplement',
+                  editor: 'Travailler dans l’éditeur d’abord',
+                },
+              },
             },
           })],
       )).rows[0];

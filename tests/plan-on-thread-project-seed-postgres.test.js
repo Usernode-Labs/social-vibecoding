@@ -71,6 +71,15 @@ test('the plan on a thread\'s own project seed, against the full schema', { time
   assert.equal(meta.planOffer.title, card.title);
   assert.equal(meta.planOffer.chosen, true, 'the thread\'s own project');
   assert.equal(meta.planOffer.guess, undefined);
+  // #7797: the plan's answer words in the chat's language (French), stored on
+  // the card for the shots; the heading and other labels stay interface text.
+  assert.equal(meta.planOffer.language, 'fr');
+  assert.deepEqual(meta.planOffer.labels, {
+    build: 'Construire',
+    change: 'Modifier quelque chose',
+    post: 'Publier simplement',
+    editor: 'Travailler dans l’éditeur d’abord',
+  });
 
   // The thread is about the project, as New chat's About opens one.
   const rootId = Number(card.thread_root_id);
@@ -82,7 +91,11 @@ test('the plan on a thread\'s own project seed, against the full schema', { time
   assert.equal(Number(root.sender_id), Number(bot.id));
   assert.equal(root.metadata.homeroomBot.kind, 'opened_thread');
 
-  // The client reads `chosen` off the message, and the card draws no Change project.
+  // The client reads `chosen` and the button words off the message, and the
+  // card draws no Change project.
   const { normalizePlanOffer } = require('./lib/render-tsx').loadTsx('frontend/src/features/messages/api.ts');
-  assert.equal(normalizePlanOffer(meta.planOffer).chosen, true);
+  const offer = normalizePlanOffer(meta.planOffer);
+  assert.equal(offer.chosen, true);
+  assert.equal(offer.language, 'fr');
+  assert.deepEqual(offer.labels, meta.planOffer.labels);
 });

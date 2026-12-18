@@ -435,6 +435,9 @@ const OUTCOME_STATES: ReadonlySet<string> = new Set(['done', 'declined', 'failed
 
 const PRESSED_BUTTONS: ReadonlySet<string> = new Set(['build', 'post', 'no', 'start', 'approve', 'editor']);
 
+const PLAN_LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$/;
+const PLAN_LABEL_KEYS = ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow'] as const;
+
 /** 4 Dec 2026: what a plan card would build, as the server stores it, or null. */
 export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -445,6 +448,14 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  const rawLanguage = text(pick(row, 'language')).trim();
+  const language = rawLanguage.length <= 35 && PLAN_LANGUAGE_TAG.test(rawLanguage) ? rawLanguage : '';
+  const labelRow = record(pick(row, 'labels'));
+  const labels: Partial<Record<(typeof PLAN_LABEL_KEYS)[number], string>> = {};
+  for (const key of PLAN_LABEL_KEYS) {
+    const value = text(pick(labelRow, key)).trim().slice(0, 120);
+    if (value) labels[key] = value;
+  }
   return {
     title,
     ...(steps.length ? { steps } : {}),
@@ -452,6 +463,8 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),
     ...(pick(row, 'chosen') === true && pick(row, 'guess') !== true ? { chosen: true } : {}),
+    ...(language ? { language } : {}),
+    ...(Object.keys(labels).length ? { labels } : {}),
   };
 }
 

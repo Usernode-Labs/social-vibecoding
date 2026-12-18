@@ -57,6 +57,8 @@ require.cache[githubId] = {
 const conversations = require('../src/services/conversations');
 const dm = require('../src/services/homeroom-bot-dm');
 const mayor = require('../src/services/homeroom-bot-mayor');
+const languageCache = require('../src/services/language-cache');
+const { hash } = require('../scripts/language-packs');
 const homeroomBot = require('../src/services/homeroom-bot');
 const privateThreads = require('../src/services/private-threads');
 const threadChanges = require('../src/services/private-thread-changes');
@@ -80,6 +82,16 @@ function scripted(steps, seen = []) {
       usage: { inputTokens: 100, outputTokens: 10, costUsd: 0 },
     };
   };
+}
+
+function lastToolResult(request, name) {
+  const msgs = request.messages;
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    if (msgs[i].role !== 'tool') continue;
+    const call = msgs.slice(0, i).reverse().find((m) => m.tool_calls)?.tool_calls.find((c) => c.id === msgs[i].tool_call_id);
+    if (!name || call?.function.name === name) return JSON.parse(msgs[i].content);
+  }
+  return null;
 }
 
 test('the plan card, from Here is what I would build to its request, against the full PostgreSQL schema', { timeout: 180000 }, async (t) => {
@@ -223,6 +235,55 @@ test('the plan card, from Here is what I would build to its request, against the
     const words = typeof told === 'string' ? told : told?.content;
     assert.match(words, /^\[Homeroom: where this thread's changes stand right now\]/);
     assert.match(words, /- "Add a search box" on Note board \(a plan you showed, not answered yet\): at the plan step, waiting for them\./);
+  });
+
+  await t.test('a plan offered in French stores French button words and its sentence uses them', async () => {
+    const english = {
+      'planOffer.build': 'Build it', 'planOffer.change': 'Change something', 'planOffer.post': 'Just post it',
+      'planOffer.editor': 'Work on it in the editor first', 'planOffer.joinBuild': 'Join and build it',
+      'planOffer.joinPost': 'Join and just post it', 'planOffer.notNow': 'Not now',
+    };
+    const french = {
+      'planOffer.build': 'Construire', 'planOffer.change': 'Modifier quelque chose', 'planOffer.post': 'Publier',
+      'planOffer.editor': 'Travailler dans l\'éditeur d\'abord', 'planOffer.joinBuild': 'Rejoindre et construire',
+      'planOffer.joinPost': 'Rejoindre et publier', 'planOffer.notNow': 'Plus tard',
+    };
+    const catalog = (texts, translated) => Object.fromEntries(Object.entries(texts).map(([id, text]) => [id, {
+      text,
+      ...(translated ? { source: hash(english[id]) } : { description: 'Fixture message.' }),
+    }]));
+    const source = { files: {
+      'config.json': { sourceLanguage: 'en', minimumCoverage: 0, languages: { en: 'English', fr: 'Français' } },
+      'glossary.json': { doNotTranslate: [] },
+      'en/messages.json': catalog(english, false),
+      'fr/messages.json': catalog(french, true),
+    } };
+    languageCache.reset();
+    const readSource = t.mock.method(languageCache, 'readSource', () => source);
+    const seen = [];
+    const { sent } = await turn(ada, 'peux-tu ajouter un filtre ?', offer('Add a filter', {
+      plan: ['Add a filter above the notes'], language: 'fr',
+    }), { seen });
+    const meta = await metaOf(sent.messageId);
+    assert.equal(meta.planOffer.language, 'fr');
+    assert.deepEqual(meta.planOffer.labels, Object.fromEntries(
+      Object.entries(french).map(([id, word]) => [id.slice('planOffer.'.length), word]),
+    ));
+    const shown = lastToolResult(seen.at(-1), 'offer_request')?.shown || '';
+    assert.match(shown, /with Construire, Modifier quelque chose and Publier, and Travailler dans l'éditeur d'abord\./);
+    assert.match(shown, /Nothing is posted until they tap: Construire posts the request and starts the work, Publier posts it/);
+    assert.doesNotMatch(shown, /with Build it/);
+    await tap(ada, await cardOf(sent.messageId), 'no');
+
+    const plainSeen = [];
+    const plain = await turn(ada, 'encore un filtre', offer('Another filter'), { seen: plainSeen });
+    const plainMeta = await metaOf(plain.sent.messageId);
+    assert.equal(plainMeta.planOffer.language, undefined);
+    assert.equal(plainMeta.planOffer.labels, undefined);
+    assert.match(lastToolResult(plainSeen.at(-1), 'offer_request')?.shown || '', /with Build it, Change something and Just post it/);
+    await tap(ada, await cardOf(plain.sent.messageId), 'no');
+    readSource.mock.restore();
+    languageCache.reset();
   });
 
   await t.test('Change something: a newer plan in the thread takes the older one\'s place', async () => {

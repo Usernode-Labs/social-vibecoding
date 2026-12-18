@@ -196,6 +196,32 @@ test('no source, no languages: the build\'s own catalogs stand', async () => {
   assert.equal(await cache.pack(poolWith([]), '../../etc/passwd'), null);
 });
 
+test('namespaceMessages reads one live messages pack, and never throws on a missing or malformed one', async (t) => {
+  cache.reset();
+  const base = sourceFor(t);
+  const english = { 'planOffer.build': says('Build it') };
+  const source = { files: {
+    ...base.files,
+    'en/messages.json': english,
+    'es/messages.json': { 'planOffer.build': from('Build it', 'Construirlo') },
+  } };
+  const pool = poolWith(ALL_SPANISH);
+  assert.deepEqual(await cache.namespaceMessages(pool, 'es', 'messages', { source }), { 'planOffer.build': 'Construirlo' });
+  assert.equal(await cache.namespaceMessages(pool, 'fr', 'messages', { source }), null, 'a language this build does not offer');
+  assert.equal(await cache.namespaceMessages(pool, 'es', 'nope', { source }), null, 'a namespace it does not offer');
+  assert.equal(await cache.namespaceMessages(pool, 'es', 'messages', { source: null }), null, 'no source');
+  const mock = t.mock.method(cache, 'pack', async () => Buffer.from('{not json'));
+  assert.equal(await cache.namespaceMessages(pool, 'es', 'messages', { source }), null, 'a malformed pack is null');
+  mock.mock.restore();
+  const notObject = t.mock.method(cache, 'pack', async () => Buffer.from('[]'));
+  assert.equal(await cache.namespaceMessages(pool, 'es', 'messages', { source }), null, 'a non-object pack is null');
+  notObject.mock.restore();
+  const thrown = t.mock.method(cache, 'pack', async () => { throw new Error('pack unavailable'); });
+  assert.equal(await cache.namespaceMessages(pool, 'es', 'messages', { source }), null, 'a failed read is null');
+  thrown.mock.restore();
+  cache.reset();
+});
+
 test('GET /api/languages and the packs it names, for anyone, before sign-in', async (t) => {
   cache.reset();
   const source = sourceFor(t);

@@ -332,6 +332,27 @@ async function pack(pool, name, { now = Date.now(), source = module.exports.read
   return fresh?.files.get(name) || null;
 }
 
+/**
+ * One language's messages pack in one namespace, as key -> text, or null
+ * when this build offers no such language or namespace, has no source, or
+ * cannot read the pack. Never throws.
+ */
+async function namespaceMessages(pool, language, namespace, { source = module.exports.readSource() } = {}) {
+  try {
+    if (!source || typeof language !== 'string' || typeof namespace !== 'string') return null;
+    const value = await module.exports.live(pool, { source });
+    const url = value?.manifest?.[language]?.[namespace]?.url;
+    if (typeof url !== 'string' || !url.startsWith(LIVE_PREFIX)) return null;
+    const bytes = await module.exports.pack(pool, url.slice(LIVE_PREFIX.length), { source });
+    if (!bytes) return null;
+    const parsed = JSON.parse(Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes));
+    return isObject(parsed) ? parsed : null;
+  } catch (err) {
+    log.warn('language-cache', 'Could not read a messages pack', { language, namespace, err: err.message });
+    return null;
+  }
+}
+
 // packs.writtenOutEscape's pattern, as a Postgres regular expression.
 const ESCAPE_CODE_SQL = '\\\\u[0-9a-fA-F]{4}';
 
@@ -394,6 +415,7 @@ module.exports = {
   importEntries,
   live,
   liveRoot,
+  namespaceMessages,
   overlay,
   pack,
   packsFrom,
