@@ -235,6 +235,7 @@ async function render(block, {
     host: hostEl, shadow, all, byClass, rows, foot, footLinks, body, head, document, listeners, fetched,
     location: window.location, navigator, registered,
     notice: registered[registered.length - 1] || null, need: byClass('need'),
+    location: window.location,
     fab: byClass('fab'), panel: all.find((el) => /^panel\b/.test(el.className)) || null, bar: byClass('bar'),
     grip: byClass('grip'), dock: all.find((el) => /^dock\b/.test(el.className)) || null,
   };
