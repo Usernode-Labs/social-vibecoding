@@ -65,7 +65,7 @@ function installedOnce(copies) {
 test('proposals, challenges, remix and project room read back', { timeout: 180000 }, async (t) => {
   const copies = await pairOfCopies(t, { reset: false });
   if (!copies) return;
-  const { pool, ids, member } = await installedOnce(copies);
+  const { result, pool, ids, member } = await installedOnce(copies);
 
   // A proposal whose only vote is the member's, on an earlier version.
   const { rows: [votes] } = await pool.query(
@@ -175,6 +175,11 @@ test('proposals, challenges, remix and project room read back', { timeout: 18000
       ORDER BY c.display_order ASC, c.id ASC`);
   const thisWeek = listed.map(buildChallengeListItem).filter((item) => item.card_preview.label === 'WEEKLY');
   assert.deepEqual(thisWeek.map((item) => item.id), [...demoStates.IDS.weeklyChallenges, demoStates.IDS.proposalChallenge]);
+  const proposalState = result.installed.find((state) => state.id === 'shots-demo-proposal-challenge-v1');
+  assert.ok(proposalState, 'the proposal challenge state installed');
+  assert.ok(proposalState.shows.some((show) => show.path.startsWith(
+    '/?shot=challenge-detail#leaderboard/challenges/')),
+  'its own page opens through the screenshot address while point challenges are paused');
   for (const item of thisWeek) {
     const left = new Date(item.effective.schedule_end).getTime() - Date.now();
     assert.ok(new Date(item.effective.schedule_start).getTime() < Date.now(), item.id);

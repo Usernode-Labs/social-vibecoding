@@ -92,8 +92,9 @@ const TopochainChallenges = {
 
   // Whether point challenges are paused (./challenges-paused.ts), planted by
   // ./mount.ts with the store. Paused, the tab draws its one "paused" card
-  // (./challenges-pane.tsx) and no challenge's page opens: not from a deep
-  // link, not from the screenshot address. The season still loads, because
+  // (./challenges-pane.tsx) and no challenge's page opens: not from a card
+  // tap, not from a deep link, only from the screenshot address
+  // (`?shot=challenge-detail`, _shotAddress). The season still loads, because
   // History lists what earned the viewer's points from the same rows.
   paused: false,
 
@@ -1129,19 +1130,32 @@ const TopochainChallenges = {
   // first unfinished card is `ordered[0]` whenever there is one; it is still
   // looked up rather than assumed. Scoped to that one param value so a real
   // user's grid never auto-opens a page. Pure UI state — no writes, no env
-  // gate.
+  // gate. While point challenges are paused, this address is the only way a
+  // challenge's page opens (openChallengeDetail's guard).
   _maybeShot(ordered) {
     if (TopochainChallenges._shotFired) return;
     if (!ordered.length) return;
-    let shot = null;
-    try {
-      shot = new URLSearchParams(location.search).get('shot');
-    } catch (err) { /* ignore */ }
-    if (shot !== 'challenge-detail') return;
+    if (!TopochainChallenges._shotAddress()) return;
     TopochainChallenges._shotFired = true;
+    // A deep link naming a challenge opens that one; leave it to
+    // _maybeDeepLink so the first unfinished card is never opened then
+    // replaced.
+    if (TopochainChallenges._pendingDeepLink || TopochainChallenges._detailChallenge) return;
     TopochainChallenges.openChallengeDetail(
       ordered.find((c) => !TopochainChallenges._isDone(c)) || ordered[0]
     );
+  },
+
+  // Whether this page was opened through the screenshot-only address
+  // (`?shot=challenge-detail`), read from location.search (before the `#`)
+  // as _maybeShot has always read it. The one way a challenge's page opens
+  // while point challenges are paused.
+  _shotAddress() {
+    try {
+      const shot = new URLSearchParams(location.search).get('shot');
+      if (shot !== 'challenge-detail') return false;
+      return true;
+    } catch (err) { return false; }
   },
 
   // ── Challenge deep link (#982) ───────────────────────────────────────
@@ -1213,8 +1227,9 @@ const TopochainChallenges = {
 
   openChallengeDetail(challenge) {
     if (!challenge) return;
-    // Paused: the tab has no cards, so there is no page behind one either.
-    if (TopochainChallenges.paused) return;
+    // Paused: the tab has no cards, so there is no page behind one either —
+    // except through the screenshot address, for before & after shots.
+    if (TopochainChallenges.paused && !TopochainChallenges._shotAddress()) return;
     // Already the open page. A card tap opens the page and then pushes its
     // address, and the router answers that push (twice: popstate and
     // hashchange) by resolving the same challenge again; without this each

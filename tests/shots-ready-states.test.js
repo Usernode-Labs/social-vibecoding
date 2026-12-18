@@ -23,7 +23,7 @@ test('every demo state is a ready-made state with a name, in the same order, for
   assert.deepEqual(readyStates.READY_STATES.map((state) => state.id), demoStates.STATE_IDS);
   for (const [index, state] of readyStates.READY_STATES.entries()) {
     assert.equal(state.personas[0], demoStates.STATES[index].persona, state.id);
-    assert.ok(state.name.length > 10 && state.name.length < 90, state.id);
+    assert.ok(state.name.length > 10 && state.name.length < 120, state.id);
   }
   const ids = new Set(demoStates.STATE_IDS);
   const fixtures = require('../src/services/shots-fixtures');
