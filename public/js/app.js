@@ -4824,18 +4824,12 @@ const App = {
           : norm.ref.kind === 'proposal' ? 'proposals'
           : norm.ref.kind === 'session' ? 'shared' : 'governance';
         suffix = `/dev/${seg}/${norm.ref.id}`;
-      } else if (opts.boardView === 'workshop') {
+      } else {
         // 7 Dec 2026: a private thread open beside the list has its own
         // address, `/workshop/thread/<id>`. Any other id stays the Workshop.
         const thread = Number.isSafeInteger(opts.workshopThread) && opts.workshopThread > 0
           ? opts.workshopThread : null;
         suffix = thread ? `/workshop/thread/${thread}` : '/workshop';
-      } else if (opts.boardView === 'kanban') {
-        suffix = '/board';
-      } else {
-        const kanban = typeof AppView !== 'undefined' && AppView._getViewMode
-          && AppView._getViewMode() === 'kanban';
-        suffix = `/${kanban ? 'board' : 'workshop'}`;
       }
     }
     return `/app/${safeSlug}${suffix}${App._routeSearch(
@@ -6062,13 +6056,13 @@ const App = {
           tab = 'dev'; parts[2] = 'dev'; parts[3] = null; boardView = 'workshop';
           if (workshopThread) window.UsernodeReact?.workshopThread?.arrive?.(slug, workshopThread);
         }
-        // `board` is the retired Board view's address. Those columns are the
-        // Workshop's "By stage" pane now, so an old link lands on the Workshop
-        // with that pane up rather than on a mode that no longer exists — the
-        // same treatment `activity` gets above, one pane deeper.
+        // `board` is the retired Board view's address. All items is the list
+        // now (request 7798), so an old link lands on the Workshop's All items
+        // list rather than on a screen that no longer exists — the same
+        // treatment `activity` gets above, one pane deeper.
         else if (tab === 'board') {
           tab = 'dev'; parts[2] = 'dev'; parts[3] = null; boardView = 'workshop';
-          // Those columns are the `all` TAB, which is the board by stage.
+          // All items is the `all` TAB.
           if (typeof AppView !== 'undefined' && AppView._overrideWorkshopTab) {
             AppView._overrideWorkshopTab('all');
           }
@@ -6108,8 +6102,8 @@ const App = {
             // dev, dev/issues, dev/proposals — all land on the plain
             // card list.
             subTab = 'forum';
-            // A link to the LIST of requests or changes opens All items by
-            // stage, as `board` does above, not the Hub (audit N03).
+            // A link to the LIST of requests or changes opens All items, as
+            // `board` does above, not the Hub (audit N03).
             if ((sec === 'proposals' || sec === 'issues' || sec === 'changes')
                 && typeof AppView !== 'undefined' && AppView._overrideWorkshopTab) {
               AppView._overrideWorkshopTab('all');
@@ -8741,12 +8735,6 @@ const App = {
     if (App.currentApp) {
       let ref = opts.ref;
       let boardView = opts.boardView;
-      if (App.currentTab === 'dev') {
-        if (!boardView && App.currentSubTab === 'forum') {
-          boardView = typeof AppView !== 'undefined' && AppView._getViewMode
-            && AppView._getViewMode() === 'kanban' ? 'kanban' : 'workshop';
-        }
-      }
       const innerPath = (App.chromeless && typeof AppView !== 'undefined'
         && AppView.pendingInnerPath) || null;
       newUrl = App._appUrl(

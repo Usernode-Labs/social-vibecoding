@@ -26,10 +26,10 @@ const path = require('node:path');
 const { loadTsx } = require('./lib/render-tsx');
 const { loadAppView, plain } = require('./lib/app-view-vm');
 const { message } = require('./lib/platform-i18n');
+const { workshopHtml } = require('./lib/dev-card-html');
 
 const ROOT = path.join(__dirname, '..');
 const MODEL = 'frontend/src/features/dev-board/list/model.ts';
-const PREFS = 'frontend/src/features/dev-board/list/prefs.ts';
 const LIST = 'frontend/src/features/dev-board/list/board-list.tsx';
 const WORKSHOP = 'frontend/src/features/dev-board/workshop/workshop.tsx';
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -200,15 +200,23 @@ test('a request row says when Homeroom bot handed it to a person', () => {
   assert.equal(AppView._workshopBrief('issue', issue({}), null).waits, undefined);
 });
 
-test('the list is a view the address can ask for', () => {
-  const p = loadTsx(PREFS);
-  assert.equal(p.viewAsked('?ws=all&board=list'), 'list');
-  assert.equal(p.viewAsked('?board=board'), 'board');
-  assert.equal(p.viewAsked('?board=cards'), null);
-  assert.equal(p.viewAsked(''), null);
-  // 30 Nov 2026: nothing folds any more, so which groups were open is not kept;
-  // 9 Dec 2026: nor is the old Workshop's "Only your work".
-  assert.doesNotMatch(read(PREFS), /devBoardYours|DEFAULT_PREFS/);
+// 7798: the board by stage is gone. Old board addresses and a stored board
+// choice all open All items as its list, never the columns or a switch.
+test('All items is the list: old board addresses and stored choices open the list', () => {
+  const AppView = loadAppView();
+  AppView.appData = { slug: 'demo-app', can_collaborate: true };
+  AppView._ghIssues = []; AppView._proposals = []; AppView._govProposals = []; AppView._merged = [];
+  AppView._mergedCtx = { majority: 1, activeUsers: 1 };
+  AppView._mergedTotal = 0; AppView._mergedHasMore = false;
+  AppView._mySessions = []; AppView._sharedSessions = []; AppView._devDataReady = true;
+  AppView._overrideWorkshopTab('all');
+  const html = workshopHtml(AppView, 'all');
+  assert.match(html, /id="dev-board-list"/, 'the list is the body');
+  assert.doesNotMatch(html, /data-board-view|id="dev-kanban"|dev-kanban-tabs/, 'no switch, no columns, no strip');
+  assert.equal(AppView._boardViewForVisit, undefined, 'no per-visit board request survives');
+  assert.equal(AppView._workshopTabParam(), 'all', 'an old board route asks for All items');
+  // The prefs module and its stored choice are gone.
+  assert.equal(fs.existsSync(path.join(ROOT, 'frontend/src/features/dev-board/list/prefs.ts')), false);
 });
 
 test('one renderer: the list\'s rows are the Homeroom bot tab\'s row, and nothing folds', () => {
@@ -235,7 +243,6 @@ test('one renderer: the list\'s rows are the Homeroom bot tab\'s row, and nothin
   for (const id of ['boardList.fold.show', 'boardList.fold.hide', 'boardList.run.backlogAll_other']) {
     assert.equal(catalog[id], undefined, id);
   }
-  assert.doesNotMatch(read(PREFS), /devBoardListOpen/);
   assert.equal(message('project:boardList.heading.count', { count: 3, group: 'Needs you' }), 'Needs you · 3');
   // The tab's look reaches this list: no rule of the old cards is left.
   const css = read('public/css/app.css');
@@ -264,12 +271,9 @@ test('the list reads the Homeroom bot tab\'s own lists, and the page offers both
 
   const workshop = read(WORKSHOP);
   assert.match(workshop, /<BoardList\s+slug=\{slug \|\| ''\}\s+openKey=\{sideKey\}\s+openRef=\{openRefBeside\}\s+openThread=\{openThreadBeside\}\s+weeks=\{weeks\}/);
-  assert.match(workshop, /data-board-view-option="board"/);
-  assert.match(workshop, /data-board-view-option="list"/);
-  // The columns' strip belongs to the columns.
-  assert.match(workshop, /\{group === 'stage' && !listView \? <StageStrip \/> : null\}/);
-
-  assert.equal(message('project:boardList.view.list'), 'List');
+  assert.doesNotMatch(workshop.replace(/\/\*[\s\S]*?\*\//g, ''), /data-board-view|StageStrip|<DevKanban|from '\.\.\/card\/dev-kanban'/, 'no switch, strip or board');
+  assert.match(workshop, /const listView = tab === 'all' && group === 'stage';/);
+  assert.equal(JSON.parse(read('frontend/locales/en/project.json'))['boardList.view.list'], undefined, 'the switch and its words are gone');
   assert.equal(JSON.parse(read('frontend/locales/en/project.json'))['boardList.yours.label'], undefined, 'Only your work went with the old Workshop');
   assert.equal(message('project:boardList.group.others'), 'Waiting on someone');
 
@@ -532,20 +536,11 @@ test('the old Workshop is gone (9 Dec 2026): no Settings switch, no ?newWorkshop
   assert.match(ws, /onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\}/, 'the hub\'s All in Workshop opens Done');
 });
 
-test('the list is the Workshop\'s own view, the board one press away, and Yours the one switch for your own work (30 Nov 2026)', () => {
-  const p = loadTsx(PREFS);
-  assert.equal(p.defaultView(), 'list');
-  assert.equal(p.defaultView(true), 'board', 'unless the retired Board view mode was the viewer\'s');
-  assert.equal(p.viewAsked('?ws=all'), 'board', 'an old All items link asks for the board it opened as');
-  assert.equal(p.viewAsked('?view=kanban'), 'board');
-  assert.equal(p.viewAsked('?ws=all&board=list'), 'list', 'a named view wins');
-  assert.equal(p.storedChoice('board'), 'board');
-  assert.equal(p.storedChoice('list'), 'list');
-  assert.equal(p.storedChoice(null), null);
-  // An old board route asks AppView for the board.
+test('the list is the Workshop\'s own view, and Yours the one switch for your own work (30 Nov 2026)', () => {
+  // An old board route asks AppView for All items, which is the list.
   const AppView = loadAppView();
   AppView._overrideWorkshopTab('all');
-  assert.equal(AppView._boardViewForVisit, 'board');
+  assert.equal(AppView._workshopTabParam(), 'all');
   // Yours alone on the strip and in the dialog; Assigned to you is gone.
   AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: true };
   assert.equal('assignedToMe' in AppView._defaultKanbanFilters(), false);

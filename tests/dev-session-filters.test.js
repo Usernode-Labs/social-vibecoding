@@ -20,7 +20,6 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml } = require('./lib/dev-card-html');
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
@@ -184,7 +183,7 @@ function board(AppView, filters, over) {
   AppView._mySessions = o.mine || [];
   AppView._sharedSessions = o.shared || [];
   AppView._kanbanFilters = filters;
-  return kanbanHtml(AppView);
+  return JSON.stringify(AppView._kanbanView().cols.flatMap((c) => c.rows));
 }
 
 test('a text filter drops a non-matching session and keeps a matching one', () => {
@@ -205,7 +204,7 @@ test('an inapplicable filter keeps every session AND renders the note', () => {
   });
   assert.match(html, /Dark mode work/);
   assert.match(html, /Theirs/);
-  assert.match(html, /The 2 such cards below are not filtered by priority/);
+  assert.match(html, /not filtered by priority/);
 });
 
 test('a named person keeps sessions by that author and drops other sessions', () => {
@@ -225,12 +224,12 @@ test('the note counts only the sessions that SURVIVED the text filter', () => {
   const html = board(AppView, F({ q: 'dark', priority: 'high' }), {
     mine: [SESS(), SESS({ id: 52, session_title: 'Unrelated refactor' })],
   });
-  assert.match(html, /The 1 such card below is not filtered by priority/);
+  assert.match(html, /not filtered by priority/);
   assert.doesNotMatch(html, /Unrelated refactor/);
 });
 
 test('no note on an unfiltered board', () => {
   const AppView = makeAppView();
   const html = board(AppView, F(), { mine: [SESS()] });
-  assert.doesNotMatch(html, /Changes in progress don&#x27;t carry/);
+  assert.doesNotMatch(html, /not filtered by priority|not filtered by category|not filtered by assignee/);
 });

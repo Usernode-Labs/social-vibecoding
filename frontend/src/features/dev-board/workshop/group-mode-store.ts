@@ -3,12 +3,10 @@
  * rendered in place. It was a choice between that and the model's drafted
  * CATEGORIES until request 6708 made the stage board the one view.
  *
- * The stage pane is not a second board: `DevWorkshop` reads
- * `devWorkshopStore`, `DevKanban` reads `devKanbanStore`
- * (../card/cards-store.ts), and the pane is the SAME `<DevKanban/>` nested in
- * the Workshop's tree, so the mobile column tabs, the filter bar and every
- * card action work unchanged. `#dev-kanban` and `#dev-kanban-tabs` are
- * rendered by that component and are unique.
+ * The stage pane is All items as the list: `DevWorkshop` reads
+ * `devWorkshopStore` and the list reads `devKanbanStore`
+ * (../card/cards-store.ts). The board by stage is gone (request 7798), so
+ * the stage value simply means All items as the list.
  *
  * The value lives in a module-global store, as ../view-mode-store.ts does,
  * from when app-view.js chose the pane and had to know which was up.
@@ -25,11 +23,11 @@ export type WorkshopGroup = (typeof WORKSHOP_GROUPS)[number];
 /**
  * Stage is the default, and in the product the only value (request 6708).
  *
- * All items is the board by stage: its "By category" / "By stage" switch is
- * gone, app-view.js no longer stores or reads a choice, and nothing in the
- * product publishes to this store, so it rests here. The category pane and
- * this store are kept for now, unreached; a suite that still draws the
- * category lanes publishes 'category' itself.
+ * All items is the list: its "By category" / "By stage" switch is gone,
+ * app-view.js no longer stores or reads a choice, and nothing in the product
+ * publishes to this store, so it rests here. The category pane and this
+ * store are kept for now, unreached; a suite that still draws the category
+ * lanes publishes 'category' itself.
  *
  * 'theme' is #2332's spelling of 'category', still resolved for that.
  */

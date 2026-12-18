@@ -20,7 +20,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
-const { kanbanHtml } = require('./lib/dev-card-html');
 
 const APP_VIEW_SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app-view.js'),
@@ -435,43 +434,35 @@ const seedDone = (AppView, { loaded, total, hasMore, loading }) => {
 test('Kanban Done footer is a clickable "Show N more" when more pages exist (#4486)', () => {
   const AppView = makeAppView();
   seedDone(AppView, { loaded: 2, total: 25, hasMore: true, loading: false });
-  const html = kanbanHtml(AppView);
-  // The handler is a closure on the React footer now, so the wiring is read
-  // off the view model and the markup is checked for what it draws.
+  // The handler is a closure on the React footer; the wiring is read off the
+  // view model now that the board's columns are gone.
   const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
   assert.deepEqual(JSON.parse(JSON.stringify(done.footer)),
     { kind: 'loadMerged', loading: false, n: 23 }, 'wired to the pager');
-  assert.match(html, />Show 23 more</, 'shows remaining count, in words');
-  assert.match(html, /<button type="button" class="dev-ws-reveal dev-kanban-more"/, 'the lists\u2019 own reveal, at the foot of the column\u2019s card');
-  assert.doesNotMatch(html, /more completed/, 'no dead static hint when expandable');
 });
 
 test('Kanban Done Load more button is disabled with a Loading state while fetching', () => {
   const AppView = makeAppView();
   seedDone(AppView, { loaded: 2, total: 25, hasMore: true, loading: true });
-  const html = kanbanHtml(AppView);
   const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
   assert.equal(done.footer.kind, 'loadMerged');
-  assert.equal(done.footer.loading, true);
-  assert.match(html, /Loading…/);
-  assert.match(html, /disabled/);
+  assert.equal(done.footer.loading, true, 'the pager button knows it is loading');
 });
 
 test('Kanban Done footer falls back to the static hint when the server has no more pages', () => {
   const AppView = makeAppView();
   // total exceeds loaded but hasMore=false — degenerate; keep a hint, no dead button.
   seedDone(AppView, { loaded: 1, total: 5, hasMore: false, loading: false });
-  const html = kanbanHtml(AppView);
-  assert.match(html, /\+4 more completed/);
-  assert.doesNotMatch(html, /loadMoreMerged/);
+  const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
+  assert.deepEqual(JSON.parse(JSON.stringify(done.footer)), { kind: 'moreCompleted', n: 4 },
+    'no dead load button: a static count instead');
 });
 
 test('Kanban Done footer is absent once every completed item is loaded', () => {
   const AppView = makeAppView();
   seedDone(AppView, { loaded: 3, total: 3, hasMore: false, loading: false });
-  const html = kanbanHtml(AppView);
-  assert.doesNotMatch(html, /loadMoreMerged/);
-  assert.doesNotMatch(html, /more completed/);
+  const done = AppView._kanbanView().cols.find((c) => c.key === 'done');
+  assert.equal(done.footer, null, 'nothing more to load');
 });
 
 // ── loadMoreMerged re-render is view-mode aware ────────────────────────────

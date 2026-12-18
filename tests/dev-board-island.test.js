@@ -252,8 +252,7 @@ test('#dev-body stays a legacy host — a constant dangerouslySetInnerHTML', () 
   // "Loading…" forever: _repaintDevBody() painted, then React's commit
   // clobbered the paint.
   //
-  // There are TWO of those constants now — one per view mode — and the object
-  // handed to React is still one of them, picked ONCE per mount by
+  // The object handed to React is still that constant, picked ONCE per mount by
   // `useBodyInitial`. The reference rule is unchanged and is the reason the
   // choice is frozen in a ref rather than followed live: re-reading the mode
   // would hand React a different object on a view toggle, and React would
@@ -265,17 +264,14 @@ test('#dev-body stays a legacy host — a constant dangerouslySetInnerHTML', () 
   );
   assert.match(FRAME, /const DEV_BODY_WORKSHOP_INITIAL = \{ __html:/,
     'the Workshop form is a module constant');
-  assert.match(FRAME, /const DEV_BODY_KANBAN_INITIAL = \{ __html: skeletonKanbanHtml\(\) \}/,
-    'and so is the kanban form — evaluated once, never per render');
   assert.match(FRAME, /const chosen = useRef<\{ __html: string \} \| null>\(null\);/,
     'the CHOICE is frozen at mount: a ref, not the live store value');
 
   // Constant means constant: both are module-level consts with no
   // interpolation, so React writes each once and never looks inside again.
   const feed = /^const DEV_BODY_WORKSHOP_INITIAL = (.*);$/m.exec(FRAME);
-  const kanban = /^const DEV_BODY_KANBAN_INITIAL = (.*);$/m.exec(FRAME);
-  assert.ok(feed && kanban, 'both forms are module-level constants');
-  for (const [name, decl] of [['workshop', feed[1]], ['kanban', kanban[1]]]) {
+  assert.ok(feed, 'the form is a module-level constant');
+  for (const [name, decl] of [['workshop', feed[1]]]) {
     assert.ok(!decl.includes('${'), `${name}: no interpolation — the string never changes`);
   }
   // The list form ships the Workshop's host, as the feed form shipped #dev-feed.
@@ -287,13 +283,11 @@ test('#dev-body stays a legacy host — a constant dangerouslySetInnerHTML', () 
   // components the board paints a moment later cannot drift apart.
   assert.ok(feed[1].includes('skeletonListHtml('),
     'the Workshop rows come from the shared builder');
-  assert.ok(kanban[1].includes('skeletonKanbanHtml('),
-    'and the columns from the same file');
   // On the DECLARATIONS, not the file: two comments here name the string
   // while explaining what replaced it, and prose about a placeholder is not
   // one.
-  assert.ok(!feed[1].includes('Loading…') && !kanban[1].includes('Loading…'),
-    'the bare "Loading…" text is not what stands in for either view');
+  assert.ok(!feed[1].includes('Loading…'),
+    'the bare "Loading…" text is not what stands in for the view');
   const SKELETON = read('frontend/src/features/dev-board/card/skeleton.tsx');
   assert.match(SKELETON, /role="status"/,
     'the skeleton carries one live-region label for the decorative rows');
@@ -303,7 +297,7 @@ test('#dev-body stays a legacy host — a constant dangerouslySetInnerHTML', () 
   // into the Feed's own stream (AppView._feedItems), so the second node the
   // template used to ship — the "Completed" block parked below the feed — is
   // gone. The kanban Done column renders its own.
-  assert.ok(!feed[1].includes('gc-merged') && !kanban[1].includes('gc-merged'),
+  assert.ok(!feed[1].includes('gc-merged'),
     'the retired Completed block must not come back as a second host');
   // The module still owns it.
   assert.match(APP_VIEW, /_repaintDevBody\(\)/, '_repaintDevBody is still the swap owner');
@@ -373,8 +367,8 @@ test('the view toggle is real React state, and the className writer is gone', ()
   // itself then retired to a plain "Go to workshop" row (#2761).
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/improve/view-tabs.tsx')),
     'the view strip is retired, so nothing there reads the store');
-  assert.match(FRAME_ONLY, /useDevViewMode\(\)/,
-    'the board frame does, which is the half that is unchanged');
+  assert.ok(!/useDevViewMode\(\)/.test(FRAME_ONLY.replace(/\/\*[\s\S]*?\*\//g, '')),
+    'the board frame no longer reads it either: the board by stage is gone');
   assert.ok(!/useDevViewMode\(\)/.test(SHEET),
     'and the menu that hosted the strip does not read it either');
   // The FRAME reads the mode too, and for something that is not a control:
@@ -383,8 +377,8 @@ test('the view toggle is real React state, and the className writer is gone', ()
   // must stay true of the frame is that it renders no view SWITCH — asserted
   // by the retired ids and the absent data-view-segment below — not that it
   // never asks which view is on screen.
-  assert.match(FRAME, /const mode = useDevViewMode\(\);[\s\S]{0,220}mode !== 'kanban'/,
-    'the frame reads the mode only to decide whether the discussion card draws');
+  assert.doesNotMatch(FRAME.replace(/\/\*[\s\S]*?\*\//g, ''), /useDevViewMode\(\)|mode !== 'kanban'|DEV_BODY_KANBAN_INITIAL/,
+    'the frame draws no kanban-only discussion card or skeleton');
   // TWO readers now, and the second is not a control either: `useBodyInitial`
   // asks which view is coming so `#dev-body` can open with a skeleton of the
   // right SHAPE — four columns on a board route, a list on the feed. It used
@@ -401,10 +395,8 @@ test('the view toggle is real React state, and the className writer is gone', ()
   // Board — still not a view SWITCH, just a second thing whose placement
   // depends on which surface is up.
   const frameCode = FRAME.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  assert.equal((frameCode.match(/useDevViewMode\(\)/g) || []).length, 3,
-    'the discussion card, the body skeleton and the toolbar\u2019s home, and nothing else');
-  assert.match(frameCode, /mode === 'workshop' \? null : \(\s*<DevActionsRow/,
-    'and the third reader is exactly that: no toolbar on the Workshop');
+  assert.equal((frameCode.match(/useDevViewMode\(\)/g) || []).length, 0,
+    'the frame no longer reads the retired mode');
   assert.ok(!SHEET.includes('id="improve-board-layouts"'),
     'the Kanban|Feed sub-strip that sat under the Board row is retired, and '
     + 'did not follow the strip into the mark\u2019s menu');
