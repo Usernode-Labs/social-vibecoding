@@ -1851,6 +1851,16 @@ test('the platform facts name only what the platform accepts', () => {
   assert.match(guide.checks, /Checks cannot click or type/);
 });
 
+test('first builds and their specs carry the design rules the review measures', () => {
+  const guide = require('../src/framework2-creation/guidance');
+  for (const rule of [/at least 44px wide and 44px tall/, /never put a card inside another card/,
+    /never uppercase letter-spaced labels/, /never emoji/, /At 390x844 the main action/, /never claim there is no data/]) {
+    assert.match(guide.design, rule);
+    assert.ok(guide.buildFinish(true).some(line => rule.test(line)), String(rule));
+    assert.ok(guide.spec(false).some(line => rule.test(line)), String(rule));
+  }
+});
+
 test('compact first specs keep approved choices and reuse the Markdown contract only on the assigned live path and its bench trials', async () => {
   const args = { ...BUILD_ARGS, firstVersion: true, memberAccess: true, structuredAccess: true, reactGuide: true, compactSpec: true,
     origin: { lane: 'live', runId: 17 }, app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
