@@ -1383,6 +1383,8 @@ async function trialDetail(pool, trialId, { images = false } = {}) {
     changedFiles: Array.isArray(row.changed_files?.files) ? row.changed_files.files.slice(0, 200).map((f) => f.filename || f) : null,
     checks: row.capture ? grading.tasteSignals(row.capture) : null,
     bootError: row.capture && row.capture.booted === false ? clip(row.capture.error || 'did not boot', 400) : null,
+    // Where its stored capture's time went, by phase and by screenshot.
+    captureTiming: capture.captureTiming(row.capture),
     // Its steps as its transcript recorded them, and how many lines that
     // holds (transcriptOf pages through them).
     timeline: await timelineOf(pool, row.id),
