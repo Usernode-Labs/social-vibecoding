@@ -3613,6 +3613,18 @@ const LEAN_PLAN_ORDER_LINES = Object.freeze([
   'unless the spec\'s technical half asks for one: a first version\'s checks are its dapp.json `tests`.',
 ]);
 
+// Under `spec_as_plan` (bot-configs.js TWEAKS): the spec already plans the
+// first version, so the build starts writing from it. In App bench runs 355,
+// 356 and 358, six of nine DeepSeek 1214 builds spent one early reply of 112
+// to 172 s, most of it reasoning, before writing more than dapp.json or
+// index.html: the build planning the whole app again.
+const SPEC_AS_PLAN_LINES = Object.freeze([
+  '',
+  'THE SPEC IS YOUR PLAN. It was written for this build and already decides the screens, the data, the files and the',
+  'build order. Do not plan the whole app again before you start: read only the files you need, start writing files in',
+  'the spec\'s build order within your first few replies, and settle smaller details as you write each file.',
+]);
+
 // Newcomer run five, item 8: a first version's build starts from the
 // screens its spec drew, written into the repository before its turn
 // (services/spec-screens-start.js). Run four's build spent about half its
@@ -3996,6 +4008,7 @@ function buildPrompt({
     '',
     planNoteText(buildNote, firstVersion),
     ...specBlock,
+    ...(spec && on('spec_as_plan') ? SPEC_AS_PLAN_LINES : []),
     ...fromPlanLines(fromPlan),
     ...((on('starter_inline') || on('one_go')) && starterSnapshot ? starterLines(starterSnapshot, { claudeMdLoaded }) : []),
     ...(reactGuide ? [guide.project] : firstVersion ? firstVersionDesignLines(starter, { oneLook, react, reviewed }) : []),
@@ -6707,6 +6720,7 @@ module.exports = {
   serverStateLines,
   LEAN_PLAN_SCOPE_LINES,
   LEAN_PLAN_ORDER_LINES,
+  SPEC_AS_PLAN_LINES,
   LEAN_PLAN_DESIGN_LINE,
   firstVersionScreensBrief,
   splitApprovedPlan,

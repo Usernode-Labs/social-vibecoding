@@ -443,6 +443,25 @@ test('lean_plan: the build does the must-haves and nothing under "Not in this ve
   assert.match(flat(live.buildPrompt(BASE)), /then the nice-to-haves, most valuable first, only while time is left/, 'as before without it');
 });
 
+test('spec_as_plan: the build starts writing from the spec in its build order rather than planning the app again', () => {
+  const before = live.buildPrompt(BASE);
+  const prompt = live.buildPrompt({ ...BASE, tweaks: ['spec_as_plan'] });
+  assert.match(flat(prompt), /THE SPEC IS YOUR PLAN\. .* Do not plan the whole app again before you start: read only the files you need, start writing files in the spec's build order within your first few replies/);
+  // Right after the spec, and the only change: the prompt without the block is the prompt as before.
+  assert.ok(prompt.indexOf('THE SPEC IS YOUR PLAN') > prompt.indexOf('==== END SPEC ===='));
+  assert.equal(prompt.replace(live.SPEC_AS_PLAN_LINES.join('\n') + '\n', ''), before);
+  for (const line of live.SPEC_AS_PLAN_LINES) assert.ok(!/—/.test(line), line);
+  // A build with no spec, or a later change, has nothing to start from.
+  assert.equal(live.buildPrompt({ ...BASE, spec: null, tweaks: ['spec_as_plan'] }), live.buildPrompt({ ...BASE, spec: null }));
+  const later = { ...BASE, firstVersion: false, reviewed: false };
+  assert.equal(live.buildPrompt({ ...later, tweaks: ['spec_as_plan'] }), live.buildPrompt(later));
+  // A recipe may name it, in the list's order, with or without a reviewer.
+  const v = configs.validateRecipe({ ...REVIEWED, tweaks: ['spec_as_plan', 'lean_plan', 'roomy_context'] });
+  assert.equal(v.ok, true, v.error);
+  assert.deepEqual(v.recipe.tweaks, ['lean_plan', 'roomy_context', 'spec_as_plan']);
+  assert.equal(configs.validateRecipe({ ...REVIEWED, reviewer: null, tweaks: ['spec_as_plan'] }).ok, true);
+});
+
 test('lean_plan: a first version\'s build hands it to its spec turn', async () => {
   const run = async (tweaks) => {
     const prompts = [];
