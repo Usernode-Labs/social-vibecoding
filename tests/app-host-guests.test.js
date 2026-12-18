@@ -466,15 +466,15 @@ function makeElement(tag) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-async function runBridge(file, { inIframe = false, cookie = '', responses = {}, search = '?x=1', storage = null } = {}) {
+async function runBridge(file, { inIframe = false, cookie = '', responses = {}, search = '?x=1', storage = null, title = 'Photo Wall', hostname = 'photo-wall.example.org' } = {}) {
   const body = makeElement('body');
   const listeners = {};
   const document = {
-    body, cookie, title: 'Photo Wall', readyState: 'complete',
+    body, cookie, title, readyState: 'complete',
     createElement: makeElement,
     addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
   };
-  const location = { href: `https://photo-wall.example.org/feed${search}`, origin: 'https://photo-wall.example.org', pathname: '/feed', search };
+  const location = { href: `https://photo-wall.example.org/feed${search}`, origin: 'https://photo-wall.example.org', hostname, pathname: '/feed', search };
   // What the bridge says to the page around it (the embed page, in a post).
   const posted = [];
   const makeRes = (url) => {
@@ -537,6 +537,27 @@ for (const file of BRIDGE) {
     assert.equal(p.sheet.hidden, true, 'and it lets them keep looking');
   });
 }
+
+test('the sheet names the app, never the page in front of its name', async () => {
+  const back = async (title, hostname) => {
+    const env = await runBridge(BRIDGE[0], {
+      title, hostname,
+      responses: { 'https://photo-wall.example.org/api/photos': { status: 401, type: 'application/json', body: { error: 'account_required' } } },
+    });
+    await env.window.fetch('/api/photos', { method: 'POST' });
+    for (let i = 0; i < 5; i += 1) await tick();
+    return env.parts().text.textContent.replace("It takes a minute, and you'll come straight back to ", '');
+  };
+  // The part of the title that reads as the address: the app's own, with
+  // or without the suffix new apps carry, or a domain of its own.
+  assert.equal(await back('Feed · Photo Wall', 'photo-wall-1a2b3c.onhomeroom.app'), 'Photo Wall.');
+  assert.equal(await back('Photo Wall | Feed', 'photo-wall.example.org'), 'Photo Wall.');
+  assert.equal(await back('Feed - Photo Wall', 'www.photo-wall.com'), 'Photo Wall.');
+  // Nothing to tell the parts apart by: the title as the page wrote it.
+  assert.equal(await back('Feed · Pictures', 'photo-wall.example.org'), 'Feed · Pictures.');
+  assert.equal(await back('Photo Wall', 'photo-wall.example.org'), 'Photo Wall.');
+  assert.equal(await back('', 'photo-wall.example.org'), 'this app.');
+});
 
 test('the sheet names the action when the app does, and ignores everything else', async () => {
   const env = await runBridge(BRIDGE[0], {

@@ -7447,10 +7447,25 @@
       return text;
     }
 
+    // What the page calls itself. An app that titles each page ("Explore ·
+    // ViaTales") is named by the part of the title that reads as its
+    // address (viatales-1a2b3c.<apps domain>, www.class-jump.com), never by
+    // the page in front of it.
     function appName() {
       var title = "";
       try { title = String(document.title || ""); } catch (_) { title = ""; }
       title = title.replace(/\s+/g, " ").trim();
+      var parts = title.split(/\s+[-\u2012-\u2015|·•]\s+|\s*[|·•]\s*|:\s+/);
+      var labels = String(location.hostname || "").toLowerCase().split(".");
+      for (var i = 0; parts.length > 1 && i < parts.length; i += 1) {
+        var letters = parts[i].toLowerCase().replace(/[^a-z0-9]+/g, "");
+        for (var j = 0; letters && j < labels.length; j += 1) {
+          if (labels[j].replace(/-[0-9a-f]{6}$/, "").replace(/[^a-z0-9]+/g, "") === letters) {
+            title = parts[i].trim();
+            parts = [];
+          }
+        }
+      }
       if (title.length > 60) title = title.slice(0, 59).trim() + "…";
       return title || "this app";
     }
@@ -9512,9 +9527,15 @@
   // unknown), and room on both sides so the button never covers it, plus
   // room under it for a bar the app pins to the bottom.
   //   The name and the description are the project's own, as Homeroom holds
-  // them: a custom domain's lookup carries both. An app on the apps domain
-  // makes no second request, so there the name is the page's title and the
-  // description the page's own <meta name="description">, when it has one.
+  // them: a custom domain's lookup carries both, and an app on the apps
+  // domain asks for them once it has drawn (GET <platform>/api/public/apps/
+  // <slug>/about, anonymous, no cookie, no referrer: a question about the
+  // project, never the person). A project not everyone may view is answered
+  // with neither; then, and until the answer arrives, the name is taken
+  // from the page's title and the description is the page's own
+  // <meta name="description">, when it has one. An app that titles each
+  // page ("Explore · ViaTales") is named by the part that reads as its
+  // slug, never by the page in front of it (18 Dec 2026).
   //   SUGGEST AN IMPROVEMENT (18 Dec 2026) opens a text box in the footer
   // itself, for a visitor with no account. What they write is posted to the
   // platform (POST <platform>/api/public/apps/<slug>/suggestions, anonymous,
@@ -9791,6 +9812,9 @@
         // Where a visitor's suggestion is sent and asked about, and where a
         // request's page is (the platform answers its path).
         suggestApi: origin + "/api/public/apps/" + slug + "/suggestions",
+        // What Homeroom calls the project and its one line, for an app on
+        // the apps domain (a custom domain's lookup already carries both).
+        aboutApi: origin + "/api/public/apps/" + slug + "/about",
         requestHref: function (path) {
           return typeof path === "string" && path.indexOf("/#app/" + slug + "/dev/issues/") === 0
             && /^\d{1,9}$/.test(path.slice(("/#app/" + slug + "/dev/issues/").length)) ? origin + path : null;
@@ -9867,16 +9891,34 @@
       return t;
     }
 
-    // The app's name: what its page calls itself, trimmed and clamped, or a
-    // readable form of the slug (without the 6-character suffix new apps
-    // carry). Always set as TEXT, never markup.
+    // The app's name, when Homeroom has not said it: what its page calls
+    // itself, trimmed and clamped, or a readable form of the slug (without
+    // the 6-character suffix new apps carry). An app that titles each page
+    // ("Explore · ViaTales", "Class Jump | Home") is named by the part of
+    // the title that is its own name, the one that reads as its slug, and
+    // never by the page in front of it; when no part does, by the slug.
+    // Always set as TEXT, never markup. (\u2012-\u2015 are the dashes.)
+    var TITLE_PARTS = /\s+[-\u2012-\u2015|·•]\s+|\s*[|·•]\s*|:\s+/;
+    function lettersOf(text) {
+      return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    }
     function appName(slug) {
       var title = "";
       try { title = String(document.title || ""); } catch (_) { title = ""; }
       title = title.replace(/\s+/g, " ").trim();
+      var words = slug.replace(/-[0-9a-f]{6}$/, "").replace(/-/g, " ");
+      var parts = title.split(TITLE_PARTS).map(function (part) { return part.trim(); })
+        .filter(function (part) { return part; });
+      if (parts.length > 1) {
+        var own = lettersOf(words);
+        var named = null;
+        for (var i = 0; own && i < parts.length && !named; i += 1) {
+          if (lettersOf(parts[i]) === own) named = parts[i];
+        }
+        title = named || words.replace(/(^| )[a-z]/g, function (first) { return first.toUpperCase(); });
+      }
       if (title.length > 60) title = title.slice(0, 59).trim() + "…";
-      if (title) return title;
-      return slug.replace(/-[0-9a-f]{6}$/, "").replace(/-/g, " ");
+      return title || words;
     }
 
     // One line of text, clamped: never markup.
@@ -9886,7 +9928,8 @@
       return text.length > max ? text.slice(0, max - 1).trim() + "…" : text;
     }
     // The project's name as Homeroom holds it (a custom domain's lookup
-    // carries it), else what the page calls itself.
+    // carries it, the apps domain asks: askAbout), else what the page calls
+    // itself.
     function nameOf(t) {
       return t.name || appName(t.slug);
     }
@@ -10812,8 +10855,7 @@
       // What the app is: its name, and its one line when it has one.
       var name = el("p", "name", nameOf(t));
       box.appendChild(name);
-      var words = descriptionOf(t);
-      var desc = words ? el("p", "desc", words) : null;
+      var desc = descriptionOf(t) ? el("p", "desc", descriptionOf(t)) : null;
       if (desc) box.appendChild(desc);
       // What Homeroom is. "Homeroom" is the link, to the site.
       var icon = mark(20);
@@ -10872,6 +10914,14 @@
           var now = nameOf(t);
           if (name.textContent !== now) name.textContent = now;
           if (before.textContent !== now + BUILT_BEFORE) before.textContent = now + BUILT_BEFORE;
+          // Homeroom's one line can arrive after the first paint.
+          var words = descriptionOf(t);
+          if (words && !desc && typeof box.insertBefore === "function") {
+            desc = el("p", "desc", words);
+            box.insertBefore(desc, line);
+          } else if (words && desc && desc.textContent !== words) {
+            desc.textContent = words;
+          }
           improve.href = t.suggestHref();
           suggest.rename(now);
         },
@@ -10881,6 +10931,8 @@
     }
 
     // The button, then the footer, both kept clear of the app's bars.
+    // Returns a function that says the project's name again, or nothing
+    // when nothing was drawn.
     // `shown` is { companion, footer }: omitted on the apps-domain path,
     // where both are on. The custom-domain path passes the domain's switches.
     function drawAll(t, shown) {
@@ -10894,11 +10946,19 @@
         if (typeof _registerHomeroomNotice === "function") _registerHomeroomNotice(ui.showNeed);
         ui.page = footer ? drawFoot(t) : null;
         keepClear(ui);
-        return;
+        return renamer(ui.page);
       }
       if (!footer) return;
       var page = drawFoot(t);
       if (page) keepClear({ host: page.host, page: page });
+      return page ? renamer(page) : undefined;
+    }
+    // What drawAll hands back: says the project's name again where it is
+    // on screen (the footer; the menu reads it each time it opens).
+    function renamer(page) {
+      return function () {
+        try { if (page) page.rename(); } catch (_) { /* it keeps its words */ }
+      };
     }
 
     // Keeps the button off what the app pins to the top-right corner: a
@@ -10993,6 +11053,32 @@
       document.addEventListener("click", soon, true);
     }
 
+    // On the apps domain the hostname says which project this is, not what
+    // it is called, and the page's title names the page as often as the app.
+    // So Homeroom is asked, once, after the button and footer are drawn:
+    // GET <platform_origin>/api/public/apps/<slug>/about, anonymous and
+    // CORS-open, answers { name, description } for a project anyone may
+    // view and nulls for any other, which keeps what the page says. `redraw`
+    // puts the answer on screen; with no answer nothing changes.
+    function askAbout(t, redraw) {
+      var asked;
+      try {
+        asked = window.fetch(t.aboutApi, { method: "GET", mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" });
+      } catch (_) { return; }
+      Promise.resolve(asked).then(function (res) {
+        if (!res || !res.ok) return null;
+        return res.json();
+      }).then(function (about) {
+        if (!about || typeof about !== "object") return;
+        var name = oneLine(about.name, 60);
+        var description = oneLine(about.description, 200);
+        if (!name && !description) return;
+        if (name) t.name = name;
+        if (description) t.description = description;
+        if (typeof redraw === "function") redraw();
+      }).catch(function () { /* the page's own words stay */ });
+    }
+
     function start() {
       if (!pageEligible()) return;
       if (typeof window.fetch !== "function") return;
@@ -11006,7 +11092,11 @@
         return res.json();
       }).then(function (config) {
         var t = slug ? targetsFrom(config, slug) : null;
-        if (t) { drawAll(t); return null; }
+        if (t) {
+          var redraw = drawAll(t);
+          if (redraw) askAbout(t, redraw);
+          return null;
+        }
         // Not <slug>.<apps domain>: a custom domain, if the platform says so.
         var host = customCandidateHost(config);
         if (!host) return null;

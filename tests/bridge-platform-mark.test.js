@@ -58,6 +58,12 @@ function makeElement(tag) {
     },
     removeAttribute(name) { delete this.attributes[name]; },
     appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
+    insertBefore(child, before) {
+      child.parentNode = this;
+      const at = this.children.indexOf(before);
+      this.children.splice(at < 0 ? this.children.length : at, 0, child);
+      return child;
+    },
     removeChild(child) {
       const i = this.children.indexOf(child);
       if (i !== -1) this.children.splice(i, 1);
@@ -174,6 +180,7 @@ async function render(block, {
   width = 0,
   metaDescription,
   suggest,
+  about,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -223,6 +230,13 @@ async function render(block, {
         return Promise.resolve({ ok: false, status: appHost === undefined ? 404 : appHost, json: async () => ({}) });
       }
       return Promise.resolve({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(appHost)) });
+    }
+    // What Homeroom calls the project, asked on the apps domain: `about` is
+    // the JSON, or a status number for a refusal; absent, the nulls it
+    // answers for a project not everyone may view.
+    if (String(url).includes('/api/public/apps/') && String(url).endsWith('/about')) {
+      if (typeof about === 'number') return Promise.resolve({ ok: false, status: about, json: async () => ({}) });
+      return Promise.resolve({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(about || { name: null, description: null })) });
     }
     // The footer's suggestion box: `suggest.open` is what the platform says
     // when asked whether this project takes one (a status number for a
@@ -318,6 +332,10 @@ async function render(block, {
 }
 
 const SHARED_APP = { host: 'bread-bot-3e3f5c.onhomeroom.com' };
+// The two requests an app on the apps domain makes: the deployment's public
+// facts from its own origin, then what Homeroom calls the project.
+const ABOUT = 'https://app.onhomeroom.com/api/public/apps/bread-bot-3e3f5c/about';
+const SHARED_FETCHES = ['/usernode-bridge/v1/platform.json', ABOUT];
 
 for (const [name, file] of [['versioned', versioned], ['legacy flat', unversioned]]) {
   test(`${name} bridge: an app at its own address gets the button`, async () => {
@@ -334,10 +352,12 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
     assert.equal(img.src, '/usernode-bridge/v1/homeroom-mark.png', 'relative: the app carries no hostname');
     assert.equal(img.alt, '', 'the button already carries the accessible name');
 
-    // The config is read from this origin, with no credentials.
-    assert.equal(r.fetched.length, 1);
-    assert.equal(r.fetched[0].url, '/usernode-bridge/v1/platform.json');
+    // The config is read from this origin, with no credentials; then
+    // Homeroom is asked what the project is called, saying nothing about
+    // the person or the page they are on.
+    assert.deepEqual(r.fetched.map((f) => f.url), SHARED_FETCHES);
     assert.equal(r.fetched[0].init.credentials, 'omit');
+    assert.deepEqual({ ...r.fetched[1].init }, { method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' });
   });
 }
 
@@ -566,8 +586,8 @@ test('the notifications row names this project and nothing about the page or the
   assert.equal(sent.pathname, '/');
   assert.equal(sent.search, '', 'the project rides the fragment, which is not sent to the server');
   assert.equal(sent.hash, '#notifications?app=bread-bot-3e3f5c');
-  assert.deepEqual(r.fetched.map((f) => f.url), ['/usernode-bridge/v1/platform.json'],
-    'the button’s one fetch, on the app’s own origin: nothing is asked of Homeroom to draw the row');
+  assert.deepEqual(r.fetched.map((f) => f.url), SHARED_FETCHES,
+    'the public facts and the project’s name: nothing is asked of Homeroom to draw the row');
 
   // The address is fixed: moving inside the app does not change it.
   r.fab.click();
@@ -681,7 +701,8 @@ test('a page whose path the platform’s route would refuse links to the app’s
 test('the menu draws nothing personal and asks the platform nothing', async () => {
   const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/quiz/3' });
   r.fab.click();
-  assert.equal(r.fetched.length, 1, 'platform.json and nothing else: no count, no state');
+  assert.deepEqual(r.fetched.map((f) => f.url), ['/usernode-bridge/v1/platform.json', 'https://app.onhomeroom.com/api/public/apps/bread-bot-3e3f5c/about'],
+    'platform.json and the project’s name, nothing else: no count, no state');
   assert.deepEqual(r.fab.children.map((el) => el.tagName), ['IMG'], 'no badge on the button');
   // Every word in the menu, in order: fixed, the same for everybody, but
   // for the name the app's own page gave itself.
@@ -763,7 +784,7 @@ test('the notice: closed until asked for, then fixed words and one link to this 
     assert.equal(n.go.rel, 'noopener noreferrer');
     assert.equal(n.later.tagName, 'BUTTON');
     assert.equal(n.later.textContent, 'Not now');
-    assert.equal(r.fetched.length, 1, 'opening it asks the platform nothing');
+    assert.deepEqual(r.fetched.map((f) => f.url), SHARED_FETCHES, 'opening it asks the platform nothing');
   }
 });
 
@@ -1201,6 +1222,75 @@ test('Escape and a tap outside close the panel; a tap inside does not', async ()
   assert.equal(r.panel.hidden, true, 'Escape closes');
 });
 
+test('an app that titles each page is named by its own name, never the page in front of it', async () => {
+  const block = platformLinkBlock(versioned);
+  const named = async (title, host = 'viatales-1a2b3c.onhomeroom.com') => {
+    const r = await render(block, { host, title });
+    const foot = pageFoot(r);
+    const line = foot.all.find((el) => el.className === 'line').children[1].textContent;
+    r.fab.click();
+    assert.equal(r.byClass('name').textContent, foot.box.children[0].textContent, 'the menu and the footer agree');
+    assert.equal(line, `${foot.box.children[0].textContent} is built on `);
+    return foot.box.children[0].textContent;
+  };
+  // The part of the title that reads as the slug, wherever it stands and
+  // whatever sits between the parts.
+  assert.equal(await named('Explore · ViaTales'), 'ViaTales');
+  assert.equal(await named('ViaTales | Explore'), 'ViaTales');
+  assert.equal(await named('Home - Paris - ViaTales'), 'ViaTales');
+  assert.equal(await named('ViaTales: your trips'), 'ViaTales');
+  assert.equal(await named('Home \u2013 Class Jump', 'class-jump-fba00e.onhomeroom.com'), 'Class Jump');
+  assert.equal(await named('Home \u2014 Class Jump', 'class-jump-fba00e.onhomeroom.com'), 'Class Jump');
+  // A title in one piece is the app's own, as before.
+  assert.equal(await named('ViaTales'), 'ViaTales');
+  assert.equal(await named('Travel stories, told together'), 'Travel stories, told together');
+  assert.equal(await named('Well-being'), 'Well-being', 'a hyphen inside a word parts nothing');
+  // No part reads as the slug: the slug's own words, never a guess at
+  // which part is the page.
+  assert.equal(await named('Explore · Stories'), 'Viatales');
+  assert.equal(await named('Home | Play', 'class-jump-fba00e.onhomeroom.com'), 'Class Jump');
+});
+
+test('on the apps domain Homeroom’s name and one line for the project win over the page’s', async () => {
+  const block = platformLinkBlock(versioned);
+  const said = (r) => {
+    const box = pageFoot(r).box;
+    const desc = box.children.find((el) => el.className === 'desc');
+    return { order: box.children.map((el) => el.className).filter((c) => c !== 'sg' && c !== 'said'), name: box.children[0].textContent, desc: desc ? desc.textContent : null };
+  };
+  const page = { host: 'class-jump-fba00e.onhomeroom.com', title: 'Home | Skip!', metaDescription: 'The page’s own words.' };
+
+  const r = await render(block, { ...page, about: { name: '  Class\n Jump ', description: 'Skipping classes for everyone.' } });
+  assert.deepEqual(said(r), { order: ['name', 'desc', 'line', 'acts', 'links'], name: 'Class Jump', desc: 'Skipping classes for everyone.' });
+  assert.equal(pageFoot(r).all.find((el) => el.className === 'line').children[1].textContent, 'Class Jump is built on ');
+  assert.equal(r.fetched[1].url, 'https://app.onhomeroom.com/api/public/apps/class-jump-fba00e/about');
+  r.fab.click();
+  assert.equal(r.byClass('name').textContent, 'Class Jump', 'the menu names it the same way');
+  assert.equal(r.byClass('card-sub').textContent,
+    'Class Jump is built on Homeroom, a platform for people to build shared apps together.');
+
+  // A page with no description of its own gets Homeroom's line when it arrives.
+  const bare = await render(block, { host: page.host, title: page.title, about: { name: 'Class Jump', description: 'Skipping classes for everyone.' } });
+  assert.deepEqual(said(bare), { order: ['name', 'desc', 'line', 'acts', 'links'], name: 'Class Jump', desc: 'Skipping classes for everyone.' });
+
+  // A project not everyone may view, a refusal, an older platform: the
+  // page's own words stay, and the footer is drawn all the same.
+  for (const about of [undefined, { name: null, description: null }, 500, 404, { name: 7, description: {} }]) {
+    assert.deepEqual(said(await render(block, { ...page, about })),
+      { order: ['name', 'desc', 'line', 'acts', 'links'], name: 'Class Jump', desc: 'The page’s own words.' }, JSON.stringify(about));
+  }
+
+  // Text, never markup, and clamped.
+  const markup = await render(block, { ...page, about: { name: '<b>Jump</b>', description: 'x'.repeat(400) } });
+  assert.equal(said(markup).name, '<b>Jump</b>');
+  assert.equal(said(markup).desc.length, 200);
+  assert.ok(!pageFoot(markup).all.some((el) => el.tagName === 'B'));
+
+  // A custom domain's lookup already carries both: it is not asked again.
+  const custom = await render(block, { host: 'www.class-jump.example', appHost: { slug: 'class-jump-fba00e', name: 'Class Jump', description: null } });
+  assert.ok(!custom.fetched.some((f) => String(f.url).endsWith('/about')));
+});
+
 test('the app’s name is text, clamped, and falls back to the slug', async () => {
   const long = await render(platformLinkBlock(versioned), { ...SHARED_APP, title: `  ${'x'.repeat(80)}  ` });
   long.fab.click();
@@ -1384,7 +1474,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
       'https://onhomeroom.com/legal/privacy-notice',
       'https://app.onhomeroom.com/?report=app#app/bread-bot-3e3f5c',
     ]);
-    assert.equal(r.fetched.length, 1, 'never asked about as a custom domain');
+    assert.ok(!r.fetched.some((f) => String(f.url).includes('/api/public/app-host')), 'never asked about as a custom domain');
 
     const drawn = async (host, opts = {}) => !!(await render(block, { host, config, ...opts })).host;
     assert.ok(!(await drawn('bread-bot--s42.onhomeroom.dev')), 'a preview on the previews domain');
@@ -1647,10 +1737,11 @@ test('the page footer says the app’s own line: Homeroom’s on a custom domain
   });
   assert.deepEqual(said(older), { order: ['name', 'desc', 'line', 'acts', 'links'], name: 'Bread Bot', desc: 'Bake together.' });
 
-  // The apps domain makes one request, so both come from the page.
+  // The apps domain asks Homeroom what the project is called. For one not
+  // everyone may view it answers neither, so both come from the page.
   const shared = await render(block, { ...SHARED_APP, metaDescription: 'x'.repeat(400) });
   assert.equal(said(shared).desc.length, 200, 'clamped');
-  assert.equal(shared.fetched.length, 1);
+  assert.deepEqual(shared.fetched.map((f) => f.url), SHARED_FETCHES);
   assert.equal(said(await render(block, { ...SHARED_APP, metaDescription: '   ' })).desc, null, 'an empty one draws no line');
 
   // Text, never markup.
@@ -1960,7 +2051,7 @@ test('an apps-domain host ignores the site switches and draws both', async () =>
   });
   assert.ok(r.host, 'the companion is drawn');
   assert.ok(pageFoot(r).host, 'the footer is drawn');
-  assert.equal(r.fetched.length, 1, 'app-host was never asked');
+  assert.ok(!r.fetched.some((f) => String(f.url).includes('/api/public/app-host')), 'app-host was never asked');
 });
 
 test('the two bridge copies stay byte-identical', () => {

@@ -317,6 +317,41 @@ function publicApiRoutes(config) {
     }
   });
 
+  // GET /api/public/apps/:slug/about — what Homeroom calls a project and
+  // its one line, for the footer and the Homeroom button on the app's own
+  // page at <slug>.<apps domain> (public/usernode-bridge.js). The hostname
+  // there says which project it is but not its name, and the page's title
+  // names the page as often as the app ("Explore · ViaTales"). A custom
+  // domain reads the same two from /api/public/app-host. Answers
+  // { name, description } for an app the public directory would answer for
+  // (isPublicDirectoryApp) and nulls, never a 404, for any other, a private
+  // project and an unknown slug alike: the page then keeps its own words,
+  // and no failed request is logged on it.
+  router.get('/api/public/apps/:slug/about', publicProjectReadLimiter, async (req, res) => {
+    const slug = String(req.params.slug || '');
+    const nothing = { name: null, description: null };
+    res.set('Cache-Control', 'public, max-age=300');
+    if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return res.json(nothing);
+    try {
+      const { rows: [app] } = await pool.query(
+        `SELECT name, self_hosted, moderation_suspended_at, view_visibility, status,
+                manifest_snapshot->>'description' AS description
+           FROM apps WHERE slug = $1`,
+        [slug],
+      );
+      const publicDirectory = require('../services/public-app-directory');
+      if (!publicDirectory.isPublicDirectoryApp(app)) return res.json(nothing);
+      res.json({
+        name: typeof app.name === 'string' && app.name.trim() ? app.name.trim() : null,
+        description: publicDirectory.descriptionOf(app.description),
+      });
+    } catch (err) {
+      log.error('public-api', 'project about failed', { slug, message: err.message });
+      res.set('Cache-Control', 'no-store');
+      res.json(nothing);
+    }
+  });
+
   // POST /api/public/apps/:slug/suggestions — what a visitor wrote under
   // "Suggest an improvement" in the footer of an app opened at its own
   // address (public/usernode-bridge.js), filed as a request on the project

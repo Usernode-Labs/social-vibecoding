@@ -41,6 +41,8 @@ const APP_ROW = {
 const SELF_ROW = { ...APP_ROW, id: 22, slug: 'platform', name: 'Platform', self_hosted: true };
 // What lookupLiveHost reads off the app beside its slug and name.
 let liveHostApp = {};
+// What the about route reads off the project beside its name.
+let aboutApp = {};
 
 let currentUser;
 let rows; // app_domains rows by id
@@ -50,7 +52,7 @@ let nextId;
 function handler() {
   return async (sql, params) => {
     if (/FROM apps WHERE slug = \$1/.test(sql)) {
-      if (params[0] === 'demo') return { rows: [APP_ROW] };
+      if (params[0] === 'demo') return { rows: [{ ...APP_ROW, ...aboutApp }] };
       if (params[0] === 'platform') return { rows: [SELF_ROW] };
       return { rows: [] };
     }
@@ -393,6 +395,38 @@ test('a newly claimed domain starts with both site switches on; app-host carries
   body = await (await fetch(`${base}/api/public/app-host?host=site.example.com`)).json();
   assert.equal(body.show_companion, false);
   assert.equal(body.show_footer, false);
+});
+
+test('about answers the name and one line of a project anyone may view, and nulls for any other', async () => {
+  // The footer on <slug>.<apps domain> asks this, because the page's title
+  // names the page as often as the app ("Explore · ViaTales").
+  const about = async (slug = 'demo') => {
+    const res = await fetch(`${base}/api/public/apps/${slug}/about`);
+    assert.equal(res.status, 200, 'never a failed request on the app’s page');
+    return res.json();
+  };
+  try {
+    aboutApp = { name: '  Demo  ', description: '  Skipping classes,\n for everyone.  ', status: 'running' };
+    assert.deepEqual(await about(), { name: 'Demo', description: 'Skipping classes, for everyone.' });
+    aboutApp = { description: 'x'.repeat(300) };
+    assert.equal((await about()).description.length, 200, 'clamped as the directory clamps it');
+    aboutApp = { description: null };
+    assert.deepEqual(await about(), { name: 'Demo', description: null });
+    for (const [why, off] of [
+      ['a project not everyone may view', { view_visibility: 'private' }],
+      ['a suspended project', { moderation_suspended_at: new Date() }],
+      ['a project with no working build', { status: 'error' }],
+    ]) {
+      aboutApp = { ...off, description: 'Not for the footer.' };
+      assert.deepEqual(await about(), { name: null, description: null }, `${why} keeps its name`);
+    }
+    aboutApp = {};
+    assert.deepEqual(await about('platform'), { name: null, description: null }, 'the platform itself');
+    assert.deepEqual(await about('nobody-here'), { name: null, description: null }, 'an unknown slug answers alike');
+    assert.deepEqual(await about('Not%20A%20Slug'), { name: null, description: null });
+  } finally {
+    aboutApp = {};
+  }
 });
 
 test('GET /api/apps/:slug carries the custom domain and the share address switches once it is live', async () => {
