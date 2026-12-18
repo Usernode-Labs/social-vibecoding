@@ -38,12 +38,16 @@ function story(id, startPath, persona = 'member') {
 const intentOf = (...stories) => ({ version: 1, impact: 'ui', rationale: 'x', stories });
 
 test('the reserved path is recognised alone or with a query, and nothing else', () => {
-  for (const p of ['/app/@shots-app', '/app/@shots-app?theme=dark']) {
+  for (const p of ['/app/@shots-app', '/app/@shots-app?theme=dark', '/app/@shots-app/full',
+    '/app/@shots-app/full/inner', '/app/@shots-app/full/inner?theme=dark']) {
     assert.equal(ref.isShotsAppRef(p), true, p);
   }
   // A deeper path can normalise to another app, and a hash wins over the
   // path in Homeroom's router: neither opens the run's app.
   for (const p of ['/app/@shots-app#settings', '/app/@shots-app/../other', '/app/@shots-app/inner',
+    '/app/@shots-app/workshop', '/app/@shots-app/full/', '/app/@shots-app/full/../other',
+    '/app/@shots-app/full/./x', '/app/@shots-app/full//x', '/app/@shots-app/full/x#settings',
+    '/app/@shots-app/full/%2e%2e', '/app/@shots-app/full/x?path=/y',
     '/app/@shots-apps', '/app/shots-app', '/', null, '/app/the-best-color-f989c5']) {
     assert.equal(ref.isShotsAppRef(p), false, String(p));
   }
@@ -59,6 +63,25 @@ test('a change on /app/@shots-app opens this run\'s own app, and says so; others
   });
   assert.equal(out.stories[1], plain, 'a change that does not name it is returned as it was');
   assert.equal(intent.stories[0].intent.startPath, '/app/@shots-app?theme=dark', 'the declaration itself is not changed');
+});
+
+test('a change on an inner page opens this run\'s app full screen on that page', () => {
+  const plain = story('elsewhere', '/#communities');
+  const intent = intentOf(story('menu', '/app/@shots-app/full/inner?theme=dark'), plain);
+  const out = ref.resolveIntent(intent, [ADMIN_FIXTURE, FIXTURE], RUN_ID);
+  assert.equal(out.stories[0].intent.startPath, `${FIXTURE.path}/full?theme=dark&path=%2Finner`);
+  assert.deepEqual(out.stories[0].shotsApp, {
+    declaredStartPath: '/app/@shots-app/full/inner?theme=dark',
+    name: 'Homeroom shots app',
+    path: `${FIXTURE.path}/full?theme=dark&path=%2Finner`,
+  });
+  assert.equal(out.stories[1], plain);
+  assert.equal(intent.stories[0].intent.startPath, '/app/@shots-app/full/inner?theme=dark');
+
+  const bareFull = ref.resolveIntent(intentOf(story('full', '/app/@shots-app/full')), [FIXTURE], RUN_ID);
+  assert.equal(bareFull.stories[0].intent.startPath, `${FIXTURE.path}/full`);
+  const page = ref.resolveIntent(intentOf(story('inner', '/app/@shots-app/full/inner')), [FIXTURE], RUN_ID);
+  assert.equal(page.stories[0].intent.startPath, `${FIXTURE.path}/full?path=%2Finner`);
 });
 
 test('an intent that does not name it is returned unchanged', () => {
@@ -89,7 +112,7 @@ test('only this run\'s fixture is used: another path, or another run\'s shots ap
 test('a reserved path with a hash or a deeper path is skipped with why, never resolved', () => {
   for (const p of ['/app/@shots-app#settings', '/app/@shots-app/../other']) {
     const out = ref.resolveIntent(intentOf(story('bar', p)), [FIXTURE], RUN_ID);
-    assert.match(out.stories[0].shotsApp.unavailable, /Only "\/app\/@shots-app" itself, with a query at most/, p);
+    assert.match(out.stories[0].shotsApp.unavailable, /Only "\/app\/@shots-app", or "\/app\/@shots-app\/full\/<page>" for one of its pages, with a query at most/, p);
     assert.equal(out.stories[0].intent.startPath, p);
   }
 });
@@ -137,7 +160,7 @@ test('a Homeroom change on the reserved path is told when it will be skipped: wr
   assert.match(ref.namedAppWarnings(intentOf(story('bar', '/app/@shots-app', 'full_admin')), SELF)[0],
     /set up for the member only, so it will be skipped\. Declare persona "member"/);
   assert.match(ref.namedAppWarnings(intentOf(story('bar', '/app/@shots-app#x')), SELF)[0],
-    /only "\/app\/@shots-app" itself, with a query at most/);
+    /Only "\/app\/@shots-app", or "\/app\/@shots-app\/full\/<page>" for one of its pages, with a query at most/);
 });
 
 test('an app built on Homeroom cannot use the reserved path, and is told why', () => {

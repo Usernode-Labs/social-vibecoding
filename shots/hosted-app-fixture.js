@@ -10,7 +10,10 @@ const http = require('node:http');
 
 const PORT = Number(process.env.PORT || 3000);
 const NONCE = 'homeroom-shots-bridge-v1';
-const HTML = `<!doctype html>
+const INNER_PATH = '/inner';
+
+// Both pages share the head, style and bridge script; only the <main> differs.
+const page = (main) => `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -29,21 +32,12 @@ const HTML = `<!doctype html>
     .ready .dot{background:#16a34a;box-shadow:0 0 0 4px rgba(22,163,74,.14)}
     dl{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:0;font-size:14px}
     dt{color:#71717a}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
-    @media(prefers-color-scheme:dark){body{background:#18181b;color:#fafafa}main{background:#27272a;border-color:#3f3f46}.summary,dt{color:#a1a1aa}.status{background:#3f3f46}}
+    a{color:#2563eb;font-weight:600}
+    @media(prefers-color-scheme:dark){body{background:#18181b;color:#fafafa}main{background:#27272a;border-color:#3f3f46}.summary,dt{color:#a1a1aa}.status{background:#3f3f46}a{color:#60a5fa}}
   </style>
 </head>
 <body>
-  <main data-testid="shots-hosted-app">
-    <p class="eyebrow">Platform test app</p>
-    <h1>Hosted app frame</h1>
-    <p class="summary">This isolated app verifies Homeroom's real cross-origin frame and bridge.</p>
-    <div id="bridge-status" class="status" role="status"><span class="dot" aria-hidden="true"></span><span>Waiting for Homeroom bridge…</span></div>
-    <dl>
-      <dt>Bridge SDK</dt><dd id="sdk-value">Waiting…</dd>
-      <dt>Locale</dt><dd id="locale-value">Waiting…</dd>
-      <dt>Safe area</dt><dd id="safe-area-value">Waiting…</dd>
-    </dl>
-  </main>
+${main}
   <script src="/usernode-bridge/v1/bridge.js"></script>
   <script nonce="${NONCE}">
     (() => {
@@ -51,6 +45,10 @@ const HTML = `<!doctype html>
       const parentOrigin = (() => { try { return new URL(document.referrer).origin; } catch { return '*'; } })();
       const localeId = 'shots-locale';
       const safeAreaId = 'shots-safe-area';
+      const setText = (id, text) => {
+        const node = document.getElementById(id);
+        if (node) node.textContent = text;
+      };
       const render = () => {
         if (!state.sdk || !state.locale || !state.safeArea) return;
         const status = document.getElementById('bridge-status');
@@ -58,7 +56,7 @@ const HTML = `<!doctype html>
         status.querySelector('span:last-child').textContent = 'Bridge ready';
       };
       if (window.usernode && typeof window.usernode.getUserLocale === 'function') {
-        document.getElementById('sdk-value').textContent = 'Loaded';
+        setText('sdk-value', 'Loaded');
         state.sdk = true;
         // Exercise the public API as a normal hosted app does. The explicit
         // requests below remain the readiness signal because this API has a
@@ -70,13 +68,13 @@ const HTML = `<!doctype html>
         if (parentOrigin !== '*' && event.origin !== parentOrigin) return;
         const data = event.data || {};
         if (data.__usernode_locale === 'response' && data.id === localeId) {
-          document.getElementById('locale-value').textContent = data.value?.locale || 'Platform default';
+          setText('locale-value', data.value?.locale || 'Platform default');
           state.locale = true;
           render();
         }
         if (data.__usernode_safe_area === 'response' && data.id === safeAreaId) {
           const value = data.value || {};
-          document.getElementById('safe-area-value').textContent = [value.top,value.right,value.bottom,value.left].map((item) => Number(item) || 0).join(' / ');
+          setText('safe-area-value', [value.top,value.right,value.bottom,value.left].map((item) => Number(item) || 0).join(' / '));
           state.safeArea = true;
           render();
         }
@@ -95,6 +93,51 @@ const HTML = `<!doctype html>
 </body>
 </html>`;
 
+const HTML = page(`  <main data-testid="shots-hosted-app">
+    <p class="eyebrow">Platform test app</p>
+    <h1>Hosted app frame</h1>
+    <p class="summary">This isolated app verifies Homeroom's real cross-origin frame and bridge.</p>
+    <div id="bridge-status" class="status" role="status"><span class="dot" aria-hidden="true"></span><span>Waiting for Homeroom bridge…</span></div>
+    <dl>
+      <dt>Bridge SDK</dt><dd id="sdk-value">Waiting…</dd>
+      <dt>Locale</dt><dd id="locale-value">Waiting…</dd>
+      <dt>Safe area</dt><dd id="safe-area-value">Waiting…</dd>
+    </dl>
+    <p><a href="${INNER_PATH}" data-testid="shots-hosted-app-inner-link">Open the inner page</a></p>
+  </main>`);
+
+const INNER_HTML = page(`  <main data-testid="shots-hosted-app-inner">
+    <p class="eyebrow">Platform test app</p>
+    <h1>Inner page</h1>
+    <p class="summary">A second page of the shots app, for changes seen while an app is away from its home page.</p>
+    <div id="bridge-status" class="status" role="status"><span class="dot" aria-hidden="true"></span><span>Waiting for Homeroom bridge…</span></div>
+    <dl>
+      <dt>Bridge SDK</dt><dd id="sdk-value">Waiting…</dd>
+      <dt>Locale</dt><dd id="locale-value">Waiting…</dd>
+      <dt>Safe area</dt><dd id="safe-area-value">Waiting…</dd>
+    </dl>
+    <p><a href="/">Back to the home page</a></p>
+  </main>`);
+
+function sendPage(res, html) {
+  res.writeHead(200, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    // The bridge publishes safe-area and keyboard insets as CSS custom
+    // properties on <html>. Permit that narrow style-attribute contract
+    // while keeping every <style> element protected by this fixture's
+    // nonce. Without style-src-attr, Chromium reports the bridge's normal
+    // setProperty calls as CSP violations and shots replay rejects an
+    // otherwise healthy app frame.
+    'content-security-policy': `default-src 'none'; script-src 'self' 'nonce-${NONCE}'; style-src 'nonce-${NONCE}'; style-src-attr 'unsafe-inline'; frame-ancestors *; base-uri 'none'; form-action 'none'`,
+    // The bridge uses only the parent's origin. Never expose the path or
+    // token-bearing query, but keep the origin so replies can be fenced.
+    'referrer-policy': 'origin',
+    'x-content-type-options': 'nosniff',
+  });
+  return res.end(html);
+}
+
 function createServer() {
   return http.createServer((req, res) => {
     const path = String(req.url || '/').split('?', 1)[0];
@@ -106,26 +149,10 @@ function createServer() {
       res.writeHead(204, { 'cache-control': 'public, max-age=86400' });
       return res.end();
     }
-    if (path !== '/') {
-      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-      return res.end('Not found');
-    }
-    res.writeHead(200, {
-      'content-type': 'text/html; charset=utf-8',
-      'cache-control': 'no-store',
-      // The bridge publishes safe-area and keyboard insets as CSS custom
-      // properties on <html>. Permit that narrow style-attribute contract
-      // while keeping every <style> element protected by this fixture's
-      // nonce. Without style-src-attr, Chromium reports the bridge's normal
-      // setProperty calls as CSP violations and shots replay rejects an
-      // otherwise healthy app frame.
-      'content-security-policy': `default-src 'none'; script-src 'self' 'nonce-${NONCE}'; style-src 'nonce-${NONCE}'; style-src-attr 'unsafe-inline'; frame-ancestors *; base-uri 'none'; form-action 'none'`,
-      // The bridge uses only the parent's origin. Never expose the path or
-      // token-bearing query, but keep the origin so replies can be fenced.
-      'referrer-policy': 'origin',
-      'x-content-type-options': 'nosniff',
-    });
-    return res.end(HTML);
+    if (path === '/') return sendPage(res, HTML);
+    if (path === INNER_PATH) return sendPage(res, INNER_HTML);
+    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end('Not found');
   });
 }
 
@@ -138,4 +165,4 @@ if (require.main === module) {
   process.on('SIGINT', stop);
 }
 
-module.exports = { HTML, NONCE, createServer };
+module.exports = { HTML, INNER_HTML, INNER_PATH, NONCE, createServer };
