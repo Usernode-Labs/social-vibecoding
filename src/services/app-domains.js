@@ -221,10 +221,15 @@ async function byId(pool, id) {
   return rows[0] || null;
 }
 
-/** The app a live custom hostname serves, or null. Uncached. */
+/**
+ * The app a live custom hostname serves, or null. Uncached. `description` is
+ * dapp.json's one line and `view_visibility` says whether a visitor may read
+ * it (the footer on the app's own page shows it, routes/public-api.js).
+ */
 async function lookupLiveHost(pool, hostname) {
   const { rows } = await pool.query(
-    `SELECT d.app_id, a.slug, a.name, d.show_companion, d.show_footer
+    `SELECT d.app_id, a.slug, a.name, d.show_companion, d.show_footer,
+            a.view_visibility, a.manifest_snapshot->>'description' AS description
        FROM app_domains d JOIN apps a ON a.id = d.app_id
       WHERE d.hostname = $1 AND d.status = 'live'`,
     [hostname]

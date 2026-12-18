@@ -9483,13 +9483,22 @@
   // its page; that is why the notice, like the menu, carries nothing
   // personal and nothing but a link.
   //
-  // The page also ENDS with a slim Homeroom footer (17 Dec 2026), after the
-  // app's own content, in the page's flow: the H, "Built and voted on by its
-  // community on Homeroom" and the same Privacy and Report links. The button
-  // is easy to miss; the footer says what the app is to whoever scrolls to
-  // the end. Same conditions, same closed shadow root, its own colours (an
-  // app's background is unknown), and room on both sides so the button
-  // never covers it, plus room under it for a bar the app pins to the bottom.
+  // The page also ENDS with a Homeroom footer (17 Dec 2026), after the
+  // app's own content, in the page's flow. It says what the app is and what
+  // Homeroom is, in the words Homeroom uses for itself (18 Dec 2026): the
+  // app's name, its one-line description when there is one, "<App> is built
+  // on Homeroom, a platform for people to build shared apps together.", two
+  // links, "Open in Homeroom" (the project's page) and "Suggest an
+  // improvement" (the same link as the menu's "Suggest a change"), and the
+  // same Privacy and Report links. The button is easy to miss; the footer
+  // says what the app is to whoever scrolls to the end. Same conditions,
+  // same closed shadow root, its own colours (an app's background is
+  // unknown), and room on both sides so the button never covers it, plus
+  // room under it for a bar the app pins to the bottom.
+  //   The name and the description are the project's own, as Homeroom holds
+  // them: a custom domain's lookup carries both. An app on the apps domain
+  // makes no second request, so there the name is the page's title and the
+  // description the page's own <meta name="description">, when it has one.
   //
   // Shown ONLY when ALL of these hold:
   //   * top frame         : inside the platform an app renders in an
@@ -9553,11 +9562,15 @@
     var HOST_ID = "__un-platform-link";
     var FOOT_ID = "__un-homeroom-foot";
 
-    var ABOUT_LINE = "A Homeroom app, built and voted on by its community.";
-    var BUILT_ON = "Built on Homeroom";
-    // The page footer's line. "Homeroom" is its link, to the site.
-    var FOOT_LINE = "Built and voted on by its community on";
+    // What Homeroom is, said about this app: "<App> is built on Homeroom, a
+    // platform for people to build shared apps together." The panel says it
+    // as one line; in the page footer "Homeroom" is its link, to the site.
+    var BUILT_BEFORE = " is built on ";
     var FOOT_BRAND = "Homeroom";
+    var BUILT_AFTER = ", a platform for people to build shared apps together.";
+    var BUILT_ON = "Built on Homeroom";
+    var OPEN = "Open in Homeroom";
+    var IMPROVE = "Suggest an improvement";
     var PRIVACY = "Privacy";
     var REPORT = "Report";
     // Where the privacy notice lives on the site when platform.json does not
@@ -9758,11 +9771,15 @@
       return host;
     }
 
-    function customTargetsFrom(config, slug) {
+    function customTargetsFrom(config, answer) {
+      var slug = answer.slug;
       if (typeof slug !== "string" || !/^[a-z0-9-]+$/.test(slug)) return null;
       var platform = httpsUrl(config.platform_origin);
       if (!platform) return null;
-      return linksFor(config, platform, slug);
+      var t = linksFor(config, platform, slug);
+      t.name = oneLine(answer.name, 60);
+      t.description = oneLine(answer.description, 200);
+      return t;
     }
 
     // The app's name: what its page calls itself, trimmed and clamped, or a
@@ -9775,6 +9792,31 @@
       if (title.length > 60) title = title.slice(0, 59).trim() + "…";
       if (title) return title;
       return slug.replace(/-[0-9a-f]{6}$/, "").replace(/-/g, " ");
+    }
+
+    // One line of text, clamped: never markup.
+    function oneLine(value, max) {
+      if (typeof value !== "string") return "";
+      var text = value.replace(/\s+/g, " ").trim();
+      return text.length > max ? text.slice(0, max - 1).trim() + "…" : text;
+    }
+    // The project's name as Homeroom holds it (a custom domain's lookup
+    // carries it), else what the page calls itself.
+    function nameOf(t) {
+      return t.name || appName(t.slug);
+    }
+    // Its one-line description: Homeroom's, else the page's own.
+    function descriptionOf(t) {
+      if (t.description) return t.description;
+      var meta = null;
+      try {
+        meta = typeof document.querySelector === "function"
+          ? document.querySelector('meta[name="description"]') : null;
+      } catch (_) { meta = null; }
+      return oneLine(meta && typeof meta.getAttribute === "function" ? meta.getAttribute("content") : "", 200);
+    }
+    function aboutLine(t) {
+      return nameOf(t) + BUILT_BEFORE + FOOT_BRAND + BUILT_AFTER;
     }
 
     var CSS = [
@@ -9891,8 +9933,8 @@
       panel.setAttribute("role", "dialog");
       panel.setAttribute("aria-label", "Homeroom");
       var name = el("p", "name");
-      var about = el("p", "about", ABOUT_LINE);
-      var open = el("a", "row", "Open in Homeroom");
+      var about = el("p", "about", aboutLine(t));
+      var open = el("a", "row", OPEN);
       open.href = t.openHref;
       // setPanel's own argument is called `open` too.
       var openRow = open;
@@ -10057,7 +10099,8 @@
       }
 
       function setPanel(open) {
-        if (open) name.textContent = appName(t.slug);
+        if (open) name.textContent = nameOf(t);
+        if (open) about.textContent = aboutLine(t);
         // The page the person is on now, not the one the app loaded on.
         if (open) cont.href = t.continueHref();
         if (open) suggest.href = t.suggestHref();
@@ -10074,7 +10117,7 @@
         try { if (node && typeof node.focus === "function") node.focus(); } catch (_) { /* stays put */ }
       }
       function setHeader(show) {
-        if (show) title.textContent = appName(t.slug);
+        if (show) title.textContent = nameOf(t);
         bar.hidden = !show;
         setClass(dock, "under-bar", show);
         setClass(panel, "under-bar", show);
@@ -10255,17 +10298,23 @@
     var FOOT_CSS = [
       ":host{all:initial;display:block}",
       "*{box-sizing:border-box}",
-      ".pf{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 10px;margin:0;padding:16px calc(16px + env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px)) calc(16px + env(safe-area-inset-left,0px));background:rgba(0,0,0,0.035);color:#52525b;border-top:1px solid rgba(0,0,0,0.08);font:13px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center}",
+      ".pf{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:20px calc(16px + env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px)) calc(16px + env(safe-area-inset-left,0px));background:rgba(0,0,0,0.035);color:#52525b;border-top:1px solid rgba(0,0,0,0.08);font:13px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center}",
       ".pf.dark{background:rgba(255,255,255,0.05);color:#a1a1aa;border-top-color:rgba(255,255,255,0.1)}",
-      ".line{display:block;max-width:100%}",
+      ".pf p{margin:0;max-width:min(100%,560px);overflow-wrap:anywhere}",
+      ".pf .name{color:#18181b;font-size:15px;font-weight:650;line-height:1.35}",
+      ".pf.dark .name{color:#f4f4f5}",
+      ".pf .desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}",
+      ".line{display:block;margin-top:6px}",
       ".line img{display:inline-block;width:20px;height:20px;margin:0 6px 0 0;border-radius:5px;vertical-align:-5px}",
       ".pf a{color:inherit;text-decoration:none}",
-      ".pf a.brand{color:#18181b;font-weight:650}",
-      ".pf.dark a.brand{color:#f4f4f5}",
+      ".pf a.brand,.acts a{color:#18181b;font-weight:650}",
+      ".pf.dark a.brand,.pf.dark .acts a{color:#f4f4f5}",
       ".pf a:hover,.pf a:focus-visible{text-decoration:underline;outline:none}",
       ".pf a:focus-visible{outline:2px solid #7C3AED;outline-offset:2px;border-radius:4px}",
-      ".links{display:inline-flex;align-items:center;gap:0 6px}",
-      ".links a{display:inline-flex;align-items:center;min-height:32px}",
+      ".acts,.links{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 8px;max-width:100%}",
+      ".acts{gap:0 20px;margin-top:2px}",
+      ".acts a,.links a{display:inline-flex;align-items:center;min-height:32px}",
+      ".links{font-size:12px}",
     ].join("\n");
 
     // Is the app's ground dark? Its body's background, else the root's;
@@ -10303,41 +10352,73 @@
 
       var box = el("footer", "pf");
       box.setAttribute("aria-label", BUILT_ON);
+      // What the app is: its name, and its one line when it has one.
+      var name = el("p", "name", nameOf(t));
+      box.appendChild(name);
+      var words = descriptionOf(t);
+      var desc = words ? el("p", "desc", words) : null;
+      if (desc) box.appendChild(desc);
+      // What Homeroom is. "Homeroom" is the link, to the site.
       var icon = mark(20);
       // A missing picture leaves the words, never a torn-image box.
       icon.onerror = function () { if (icon.parentNode) icon.parentNode.removeChild(icon); };
-      var line = el("span", "line");
+      var line = el("p", "line");
       line.appendChild(icon);
-      line.appendChild(el("span", null, FOOT_LINE + " "));
+      var before = el("span", null, nameOf(t) + BUILT_BEFORE);
+      line.appendChild(before);
       var brand = el("a", "brand", FOOT_BRAND);
       brand.href = t.siteHref;
       brand.target = "_blank";
       brand.rel = "noopener";
       line.appendChild(brand);
+      line.appendChild(el("span", null, BUILT_AFTER));
       box.appendChild(line);
 
-      var links = el("span", "links");
-      function link(text, href) {
+      // Each link opens in a new tab, so the app stays where it was.
+      function linkIn(row, text, href, rel) {
         if (!href) return null;
-        if (links.children && links.children.length) {
+        // A dot between the small links; the two larger ones are spaced, so
+        // nothing is left hanging when they wrap onto two lines.
+        if (row === links && row.children && row.children.length) {
           var dot = el("span", null, "·");
           dot.setAttribute("aria-hidden", "true");
-          links.appendChild(dot);
+          row.appendChild(dot);
         }
         var a = el("a", null, text);
         a.href = href;
         a.target = "_blank";
-        a.rel = "noopener";
-        links.appendChild(a);
+        a.rel = rel || "noopener";
+        row.appendChild(a);
         return a;
       }
-      var privacy = link(PRIVACY, t.privacyHref);
-      var report = link(REPORT, t.reportHref);
+      // The project's page, and the app in Homeroom with its menu up, where
+      // suggesting is the next tap. No referrer on the second: it carries
+      // the page's path, and the address itself is not sent along.
+      var acts = el("span", "acts");
+      var links = el("span", "links");
+      var open = linkIn(acts, OPEN, t.projectHref);
+      var improve = linkIn(acts, IMPROVE, t.suggestHref(), "noopener noreferrer");
+      // The page the person is on now, not the one the app loaded on.
+      improve.addEventListener("click", function () { improve.href = t.suggestHref(); });
+      box.appendChild(acts);
+      var privacy = linkIn(links, PRIVACY, t.privacyHref);
+      var report = linkIn(links, REPORT, t.reportHref);
       box.appendChild(links);
       root.appendChild(box);
 
       document.body.appendChild(host);
-      var page = { host: host, root: root, box: box, brand: brand, privacy: privacy, report: report };
+      var page = {
+        host: host, root: root, box: box, brand: brand, open: open, improve: improve,
+        privacy: privacy, report: report,
+        // An app names its page after its data loads and changes it as
+        // people move around: the name follows it.
+        rename: function () {
+          var now = nameOf(t);
+          if (name.textContent !== now) name.textContent = now;
+          if (before.textContent !== now + BUILT_BEFORE) before.textContent = now + BUILT_BEFORE;
+          improve.href = t.suggestHref();
+        },
+      };
       setGround(page);
       return page;
     }
@@ -10432,6 +10513,7 @@
       function look() {
         try { clearOfBars(ui); } catch (_) { /* it stays where it is */ }
         try { setGround(ui.page); } catch (_) { /* it keeps its colours */ }
+        try { if (ui.page) ui.page.rename(); } catch (_) { /* it keeps its words */ }
       }
       function soon() { setTimeout(look, 350); }
       look();
@@ -10464,7 +10546,7 @@
           if (!res || !res.ok) return null;
           return res.json();
         }).then(function (answer) {
-          var ct = answer && typeof answer === "object" ? customTargetsFrom(config, answer.slug) : null;
+          var ct = answer && typeof answer === "object" ? customTargetsFrom(config, answer) : null;
           if (ct) {
             drawAll(ct, {
               companion: answer.show_companion !== false,
