@@ -3,6 +3,7 @@ import type {
   BotLiveWork,
   BotLineWords,
   BotOutcome,
+  BotPlanLabels,
   BotPlanOffer,
   BotPressed,
   DesignPin,
@@ -445,9 +446,22 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  const rawLanguage = text(pick(row, 'language')).trim();
+  const language = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/.test(rawLanguage) && rawLanguage.length <= 35
+    ? rawLanguage
+    : null;
+  const rawLabels = record(pick(row, 'labels'));
+  const labels: Partial<BotPlanLabels> = {};
+  const labelKeys: Array<keyof BotPlanLabels> = ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow'];
+  for (const key of labelKeys) {
+    const value = pick(rawLabels, key);
+    if (typeof value === 'string' && value.trim()) labels[key] = value;
+  }
   return {
     title,
     ...(steps.length ? { steps } : {}),
+    ...(language ? { language } : {}),
+    ...(Object.keys(labels).length ? { labels } : {}),
     ...(pick(row, 'join') === true ? { join: true } : {}),
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),

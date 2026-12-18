@@ -684,7 +684,13 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.equal(meta.kind, 'confirm');
     assert.deepEqual(meta.answers, ['Build it', 'Just post it']);
     assert.equal(meta.question, 'Build this on Note board?');
-    assert.deepEqual(meta.planOffer, { title: 'Add a search box', editor: true }, 'the plan card: no steps of its own here, and the editor is offered');
+    assert.deepEqual(meta.planOffer, {
+      title: 'Add a search box', editor: true,
+      labels: {
+        build: 'Build it', change: 'Change something', post: 'Just post it', editor: 'Work on it in the editor first',
+        joinBuild: 'Join and build it', joinPost: 'Join and just post it', notNow: 'Not now',
+      },
+    }, 'the plan card: no steps of its own here, and the editor is offered, with its English button words');
     assert.equal(meta.status, 'open');
     assert.notEqual(meta.mirrors, true, 'nothing about an offer is public yet');
     assert.equal(created.length, 0, 'nothing filed yet');

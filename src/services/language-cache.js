@@ -332,6 +332,40 @@ async function pack(pool, name, { now = Date.now(), source = module.exports.read
   return fresh?.files.get(name) || null;
 }
 
+const LANGUAGE_TAG_LOOKUP = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,3}$/;
+const baseLanguage = (tag) => String(tag).split('-')[0].toLowerCase();
+const sameLanguage = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * The current `messages` pack for the language a bot reply is written in:
+ * { language, messages } with the pack's key -> text map, or null when the
+ * tag is malformed, English, or no offered language matches it. Exact tag
+ * first, then the base language (`fr-CA` uses `fr`, `pt` uses `pt-BR`).
+ * Never throws: a failed lookup or parse leaves the caller on English.
+ */
+async function messagesPack(pool, tag, { now = Date.now(), source = module.exports.readSource() } = {}) {
+  try {
+    if (typeof tag !== 'string') return null;
+    const clean = tag.trim();
+    if (!LANGUAGE_TAG_LOOKUP.test(clean) || baseLanguage(clean) === 'en') return null;
+    const value = await live(pool, { now, source });
+    if (!value || !isObject(value.manifest)) return null;
+    const offered = Object.keys(value.manifest).filter((language) => baseLanguage(language) !== 'en');
+    const matched = offered.find((language) => sameLanguage(language, clean))
+      || offered.find((language) => baseLanguage(language) === baseLanguage(clean));
+    if (!matched) return null;
+    const entry = value.manifest[matched]?.messages;
+    if (!entry || typeof entry.url !== 'string' || !entry.url.startsWith(LIVE_PREFIX)) return null;
+    const name = entry.url.slice(LIVE_PREFIX.length);
+    const bytes = await pack(pool, name, { now, source });
+    if (!bytes) return null;
+    const parsed = JSON.parse(Buffer.from(bytes).toString('utf8'));
+    return isObject(parsed) ? { language: matched, messages: parsed } : null;
+  } catch {
+    return null;
+  }
+}
+
 // packs.writtenOutEscape's pattern, as a Postgres regular expression.
 const ESCAPE_CODE_SQL = '\\\\u[0-9a-fA-F]{4}';
 
@@ -394,6 +428,7 @@ module.exports = {
   importEntries,
   live,
   liveRoot,
+  messagesPack,
   overlay,
   pack,
   packsFrom,

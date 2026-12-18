@@ -15,7 +15,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { Pool } = require('pg');
+const { hash, writeSource } = require('../scripts/language-packs');
 
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL
   || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
@@ -57,12 +61,42 @@ require.cache[githubId] = {
 const conversations = require('../src/services/conversations');
 const dm = require('../src/services/homeroom-bot-dm');
 const mayor = require('../src/services/homeroom-bot-mayor');
+const languageCache = require('../src/services/language-cache');
 const homeroomBot = require('../src/services/homeroom-bot');
 const privateThreads = require('../src/services/private-threads');
 const threadChanges = require('../src/services/private-thread-changes');
 const { planHoldSql } = require('../src/workflow/rules/bot-loop.ts');
 
 const CONFIG = { openrouterApiBase: 'https://openrouter.test/api/v1', openrouterOrigin: 'https://test', openrouterDefaultCodexModel: 'z-ai/glm-5.3-flash' };
+const ENGLISH_LABELS = {
+  build: 'Build it', change: 'Change something', post: 'Just post it', editor: 'Work on it in the editor first',
+  joinBuild: 'Join and build it', joinPost: 'Join and just post it', notNow: 'Not now',
+};
+const FIXTURE_LABELS = {
+  build: 'Construire', change: 'Modifier', post: 'Publier', editor: 'Travailler dans l\'éditeur',
+  joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+};
+
+/** A build's catalogs with an obviously fake offered language, xq. */
+function fixtureSource(t, committed = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hrbot-plan-lang-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (file, data) => {
+    const target = path.join(root, 'frontend/locales', file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, JSON.stringify(data));
+  };
+  const says = (text) => ({ text, description: 'Fixture message.' });
+  put('config.json', { sourceLanguage: 'en', minimumCoverage: 0, languages: { en: 'English', xq: 'Fixture' } });
+  put('glossary.json', { doNotTranslate: [] });
+  put('en/messages.json', Object.fromEntries(Object.entries(ENGLISH_LABELS).map(([key, text]) => [`planOffer.${key}`, says(text)])));
+  const translated = {};
+  for (const [key, text] of Object.entries(committed)) {
+    translated[`planOffer.${key}`] = { text, source: hash(ENGLISH_LABELS[key]) };
+  }
+  if (Object.keys(translated).length) put('xq/messages.json', translated);
+  return JSON.parse(fs.readFileSync(writeSource(root, path.join(root, 'out')), 'utf8'));
+}
 
 /** A scripted model: each call answers with the next step's tool calls. */
 function scripted(steps, seen = []) {
@@ -80,6 +114,16 @@ function scripted(steps, seen = []) {
       usage: { inputTokens: 100, outputTokens: 10, costUsd: 0 },
     };
   };
+}
+
+function lastToolResult(request, name) {
+  const msgs = request.messages;
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    if (msgs[i].role !== 'tool') continue;
+    const call = msgs.slice(0, i).reverse().find((m) => m.tool_calls)?.tool_calls.find((c) => c.id === msgs[i].tool_call_id);
+    if (!name || call?.function.name === name) return JSON.parse(msgs[i].content);
+  }
+  return null;
 }
 
 test('the plan card, from Here is what I would build to its request, against the full PostgreSQL schema', { timeout: 180000 }, async (t) => {
@@ -223,6 +267,58 @@ test('the plan card, from Here is what I would build to its request, against the
     const words = typeof told === 'string' ? told : told?.content;
     assert.match(words, /^\[Homeroom: where this thread's changes stand right now\]/);
     assert.match(words, /- "Add a search box" on Note board \(a plan you showed, not answered yet\): at the plan step, waiting for them\./);
+  });
+
+  await t.test('the plan card\'s buttons follow the reply language, falling back to English', async () => {
+    const { change, ...committed } = FIXTURE_LABELS;
+    const source = fixtureSource(t, committed);
+    // The one word not committed is in the translation cache, as the
+    // translation step would have stored it.
+    await pool.query(
+      'INSERT INTO language_translations (language, namespace, key, source, text) VALUES ($1, $2, $3, $4, $5)',
+      ['xq', 'messages', 'planOffer.change', hash(ENGLISH_LABELS.change), change],
+    );
+    languageCache.reset();
+    const stub = t.mock.method(languageCache, 'readSource', () => source);
+    t.after(() => { stub.mock.restore(); languageCache.reset(); });
+
+    const ours = [];
+    const localized = await turn(ada, 'un thème sombre pour les notes', offer('Thème sombre', { plan: ['Ajouter un champ'], language: 'xq' }), { seen: [] });
+    const message = await messageOf(localized.sent.messageId);
+    const meta = message.metadata.homeroomBot;
+    assert.equal(meta.planOffer.language, 'xq');
+    assert.deepEqual(meta.planOffer.labels, FIXTURE_LABELS, 'all seven words, the cached one laid over the committed ones');
+    assert.deepEqual(meta.answers, ['Build it', 'Just post it'], 'the fallback answers stay English');
+    assert.deepEqual(meta.actions, [
+      { id: 'yes', label: 'Build it', style: 'primary', type: 'server' },
+      { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
+    ]);
+    const localizedCard = await cardOf(localized.sent.messageId);
+    ours.push(localizedCard.id);
+    assert.deepEqual(localizedCard.args, { plan: true, editor: true }, 'the stored card args are unchanged');
+    const shown = lastToolResult(localized.seen.at(-1), 'offer_request').shown;
+    assert.match(shown, /with Construire, Modifier and Publier, and Travailler dans l'éditeur\./, 'the tool result names the localized buttons');
+    assert.match(shown, /Nothing is posted until they tap: Construire posts the request and starts the work, Publier posts it/);
+    assert.match(shown, /name each button with the same words the card shows/);
+
+    const regional = await turn(ada, 'encore un thème', offer('Thème sombre régional', { plan: ['Un champ'], language: 'xq-ZZ' }), { seen: [] });
+    ours.push((await cardOf(regional.sent.messageId)).id);
+    const regionalMeta = await metaOf(regional.sent.messageId);
+    assert.equal(regionalMeta.planOffer.language, 'xq', 'a base tag uses the offered language');
+    assert.deepEqual(regionalMeta.planOffer.labels, FIXTURE_LABELS);
+
+    const unknown = await turn(ada, 'un thème inconnu', offer('Thème sombre inconnu', { plan: ['Un champ'], language: 'zz' }), { seen: [] });
+    ours.push((await cardOf(unknown.sent.messageId)).id);
+    const unknownMeta = await metaOf(unknown.sent.messageId);
+    assert.equal(unknownMeta.planOffer.language, undefined, 'an unknown language is not stored');
+    assert.deepEqual(unknownMeta.planOffer.labels, ENGLISH_LABELS, 'and its buttons stay English');
+
+    const missing = await turn(ada, 'un thème sans langue', offer('Thème sombre sans langue', { plan: ['Un champ'] }), { seen: [] });
+    ours.push((await cardOf(missing.sent.messageId)).id);
+    const missingMeta = await metaOf(missing.sent.messageId);
+    assert.equal(missingMeta.planOffer.language, undefined, 'no language is not stored');
+    assert.deepEqual(missingMeta.planOffer.labels, ENGLISH_LABELS, 'all seven English words');
+    await pool.query("UPDATE bot_cards SET status = 'declined' WHERE id = ANY($1::int[])", [ours]);
   });
 
   await t.test('Change something: a newer plan in the thread takes the older one\'s place', async () => {
@@ -405,7 +501,7 @@ test('the plan card, from Here is what I would build to its request, against the
     assert.deepEqual(meta.actions.map((a) => [a.id, a.label, a.style]), [
       ['yes', 'Join and build it', 'primary'], ['post', 'Join and just post it', 'secondary'], ['no', 'Not now', 'secondary'],
     ]);
-    assert.deepEqual(meta.planOffer, { title: 'Dark theme', join: true }, 'no editor before they are a member');
+    assert.deepEqual(meta.planOffer, { title: 'Dark theme', join: true, labels: ENGLISH_LABELS }, 'no editor before they are a member');
     const card = await cardOf(sent.messageId);
     assert.deepEqual(card.args, { plan: true, join: true });
     const refused = await tap(ola, card, 'editor');

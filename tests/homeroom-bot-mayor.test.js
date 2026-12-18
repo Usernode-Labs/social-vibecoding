@@ -1003,6 +1003,10 @@ test('the bot says what people see and do, never where the code is or how it ord
   assert.doesNotMatch(flat, /say which file you read/, 'the line that won over "no code"');
   const offer = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.match(offer.parameters.properties.details.description, /all told by what people see and do in the app, never by file, line or function names unless they used them\. At most 8,000 characters\./);
+  assert.equal(offer.parameters.properties.language.type, 'string');
+  assert.match(offer.parameters.properties.language.description, /ISO language tag/);
+  assert.ok(!(offer.parameters.required || []).includes('language'), 'language stays optional');
+  assert.match(mayor.planCardLines().join('\n'), /pass language/);
 
   // Where their work stands, as a person would say it.
   assert.match(flat, /Say where their work stands the way a person would: you have started it, or you start it after the one you are building now, how long that usually takes when progress gives it, and whose turn it is\./);
@@ -1179,7 +1183,7 @@ test('#6251: offer_request carries pictures, related requests, where it happened
   const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.deepEqual(Object.keys(tool.parameters.properties).sort(),
     // 4 Dec 2026 (one thread, every step): and its plan, and whether it takes an earlier plan's place.
-    ['attachmentIds', 'context', 'details', 'doneWhen', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
+    ['attachmentIds', 'context', 'details', 'doneWhen', 'language', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
   assert.ok(tool.parameters.required.includes('doneWhen'), 'a draft always says what done looks like');
   assert.deepEqual(tool.parameters.properties.related.items.properties.relation.enum,
     ['same', 'part_of', 'depends_on', 'build_together']);
@@ -1851,6 +1855,26 @@ test('the plan card: its buttons, its steps and what its message carries', () =>
   assert.match(mayor.planShown({ name: 'Note board', chosen: true, steps: 1 }),
     /Note board is the project this thread is about, so the card has no Change project link\./);
   assert.doesNotMatch(mayor.planShown({ name: 'Note board', steps: 1 }), /Change project|Wrong project/);
+
+  // 21 Dec 2026 (#7797): a plan card carries the language and the words of
+  // its answer buttons, and the tool result names those same words.
+  const labels = {
+    build: 'Construire', change: 'Modifier', post: 'Publier', editor: 'Travailler dans l\'éditeur',
+    joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+  };
+  const french = mayor.planMeta({ app, name: 'Note board', actionId: 11, title: 'Thème sombre', steps: ['Ajouter un champ'], language: 'fr', labels });
+  assert.equal(french.planOffer.language, 'fr');
+  assert.deepEqual(french.planOffer.labels, labels);
+  assert.deepEqual(french.answers, ['Build it', 'Just post it'], 'the fallback answers stay English');
+  assert.equal(mayor.planMeta({ app, name: 'Note board', actionId: 12, title: 'Thème sombre' }).planOffer.language, undefined);
+  const shownFr = mayor.planShown({ name: 'Note board', editor: true, steps: 2, labels });
+  assert.match(shownFr, /^They see your plan under your reply, "Here is what I would build", with Construire, Modifier and Publier, and Travailler dans l'éditeur\./);
+  assert.match(shownFr, /Nothing is posted until they tap: Construire posts the request and starts the work, Publier posts it/);
+  assert.match(shownFr, /name each button with the same words the card shows/);
+  assert.match(mayor.planShown({ name: 'Note board', join: true, steps: 1, labels }),
+    /with Rejoindre et construire, Rejoindre et publier and Pas maintenant: they are not a member of Note board yet/);
+  assert.match(mayor.planShown({ name: 'Note board', editor: true, steps: 2, labels: { build: 'Construire' } }),
+    /with Construire, Change something and Just post it, and Work on it in the editor first\./, 'a missing word falls back to English');
 });
 
 test('a filed request carries its plan as a numbered list, after its Done when checks', () => {

@@ -86,3 +86,60 @@ test('the plan on a thread\'s own project seed, against the full schema', { time
   const { normalizePlanOffer } = require('./lib/render-tsx').loadTsx('frontend/src/features/messages/api.ts');
   assert.equal(normalizePlanOffer(meta.planOffer).chosen, true);
 });
+
+test('the French plan card seed stores its language and button words, once', { timeout: 120000 }, async (t) => {
+  const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000 });
+  try { await admin.query('SELECT 1'); } catch (err) {
+    await admin.end();
+    if (process.env.TEST_DATABASE_URL) throw err;
+    t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
+  }
+  const dbName = 'french_plan_seed_' + crypto.randomBytes(6).toString('hex');
+  await require('./lib/schema-db').create(admin, dbName);
+  const url = new URL(DSN); url.pathname = '/' + dbName;
+  const pool = new Pool({ connectionString: String(url), max: 4 });
+  pool.on('error', () => {});
+  const env = process.env.USERNODE_ENV;
+  t.after(async () => {
+    process.env.USERNODE_ENV = env;
+    await pool.end();
+    await admin.query(`DROP DATABASE ${dbName}`);
+    await admin.end();
+  });
+  const { seedStagingFrenchPlanCard } = require('../src/db/migrate');
+  const member = (await pool.query(
+    "INSERT INTO users (username, password) VALUES ('usernode-capture', 'x') RETURNING id")).rows[0];
+  const { rows: [app] } = await pool.query(
+    `INSERT INTO apps (name, slug, status, created_by) VALUES ('Staging demo: recipe box', 'staging-demo-recipe-box', 'running', $1)
+     RETURNING id`, [member.id]);
+
+  process.env.USERNODE_ENV = 'production';
+  await seedStagingFrenchPlanCard(pool);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM conversation_messages')).rows[0].n, 0, 'nothing outside staging');
+
+  process.env.USERNODE_ENV = 'staging';
+  await seedStagingFrenchPlanCard(pool);
+  await seedStagingFrenchPlanCard(pool);
+  const { rows: messages } = await pool.query(
+    `SELECT m.id, m.content, m.metadata, c.id AS card_id, c.app_id, c.message_id
+       FROM conversation_messages m
+       JOIN bot_cards c ON c.message_id = m.id
+      WHERE c.kind = 'file_request'`);
+  assert.equal(messages.length, 1, 'one plan card, and a second boot adds nothing');
+  const [card] = messages;
+  assert.equal(Number(card.app_id), Number(app.id));
+  assert.match(card.content, /^Here is what I would build\./);
+  const meta = card.metadata.homeroomBot;
+  assert.equal(meta.actionId, Number(card.card_id));
+  assert.equal(meta.planOffer.language, 'fr');
+  assert.deepEqual(meta.planOffer.labels, {
+    build: 'Construire', change: 'Modifier', post: 'Publier', editor: 'Travailler dans l\'éditeur',
+    joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+  });
+  assert.deepEqual(meta.answers, ['Build it', 'Just post it'], 'the fallback answers stay English');
+  const conversation = (await pool.query(
+    `SELECT COUNT(*)::int AS n FROM conversation_messages m
+      JOIN conversation_direct_pairs p ON p.conversation_id = m.conversation_id
+     WHERE m.conversation_id = (SELECT conversation_id FROM bot_cards WHERE id = $1)`, [card.card_id])).rows[0].n;
+  assert.equal(conversation, 3, 'the question, the bot\'s French reply and the card, only once');
+});

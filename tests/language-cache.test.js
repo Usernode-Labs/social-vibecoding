@@ -70,6 +70,32 @@ const ALL_SPANISH = [
 ];
 const packOf = (value, language = 'es') => JSON.parse(value.files.get(value.manifest[language].core.url.slice(cache.LIVE_PREFIX.length)));
 
+const PLAN_ENGLISH = {
+  'planOffer.build': says('Build it'),
+  'planOffer.change': says('Change something'),
+  'planOffer.post': says('Just post it'),
+  'planOffer.editor': says('Work on it in the editor first'),
+  'planOffer.joinBuild': says('Join and build it'),
+  'planOffer.joinPost': says('Join and just post it'),
+  'planOffer.notNow': says('Not now'),
+};
+
+/** A build carrying only the messages namespace, for the bot's plan buttons. */
+function messagesSourceFor(t, { languages = { en: 'English', es: 'Español', 'pt-BR': 'Português (Brasil)', fr: 'Français' }, translations = {}, minimumCoverage = 0 } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'language-cache-messages-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (file, data) => {
+    const target = path.join(root, 'frontend/locales', file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, JSON.stringify(data));
+  };
+  put('config.json', { sourceLanguage: 'en', minimumCoverage, languages });
+  put('glossary.json', { doNotTranslate: [] });
+  put('en/messages.json', PLAN_ENGLISH);
+  for (const [language, catalog] of Object.entries(translations)) put(`${language}/messages.json`, catalog);
+  return JSON.parse(fs.readFileSync(writeSource(root, path.join(root, 'out')), 'utf8'));
+}
+
 test('the cache fills what the committed catalogs lack, for the English as it is now; a usable committed entry wins', async (t) => {
   cache.reset();
   const source = sourceFor(t, {
@@ -194,6 +220,55 @@ test('no source, no languages: the build\'s own catalogs stand', async () => {
   cache.reset();
   assert.equal(await cache.live(poolWith([]), { source: null }), null);
   assert.equal(await cache.pack(poolWith([]), '../../etc/passwd'), null);
+});
+
+test('messagesPack: the current messages pack for a reply language, exact tag then base, with the cache laid over it', async (t) => {
+  cache.reset();
+  const source = messagesSourceFor(t, {
+    translations: { es: { 'planOffer.post': from('Just post it', 'Publicar') } },
+  });
+  const pool = poolWith([
+    { language: 'es', namespace: 'messages', key: 'planOffer.build', source: hash('Build it'), text: 'Construir' },
+    { language: 'es', namespace: 'messages', key: 'planOffer.change', source: hash('Old wording'), text: 'Cambiar viejo' },
+  ]);
+  const es = await cache.messagesPack(pool, ' es ', { source });
+  assert.equal(es.language, 'es');
+  assert.equal(es.messages['planOffer.build'], 'Construir', 'a cached translation of the current English is used');
+  assert.equal(es.messages['planOffer.post'], 'Publicar', 'a committed translation is used');
+  assert.equal(es.messages['planOffer.change'], undefined, 'a translation of older English is left out');
+  const pt = await cache.messagesPack(pool, 'pt', { source });
+  assert.equal(pt?.language, 'pt-BR', 'a base tag picks the offered regional language');
+  assert.deepEqual(pt.messages, {}, 'untranslated words are left for the caller to fill in English');
+  assert.equal((await cache.messagesPack(pool, 'FR-ca', { source })).language, 'fr', 'a regional tag falls back to the base language');
+
+  // An exact offered tag wins over its base language, whatever the case.
+  cache.reset();
+  const regional = messagesSourceFor(t, {
+    languages: { en: 'English', fr: 'Français', 'fr-CA': 'Français (Canada)' },
+    translations: { 'fr-CA': { 'planOffer.build': from('Build it', 'Bâtir') } },
+  });
+  const exact = await cache.messagesPack(pool, 'fr-ca', { source: regional });
+  assert.equal(exact.language, 'fr-CA');
+  assert.equal(exact.messages['planOffer.build'], 'Bâtir');
+  assert.equal((await cache.messagesPack(pool, 'fr', { source: regional })).language, 'fr');
+
+  // English, malformed tags, unknown and unshipped languages: null.
+  for (const tag of ['en', 'en-GB', 'de', 'not a tag', '', 'x'.repeat(40), null, 42]) {
+    assert.equal(await cache.messagesPack(pool, tag, { source }), null, `${String(tag)} has no pack`);
+  }
+  const unshipped = messagesSourceFor(t, {
+    languages: { en: 'English', es: 'Español', de: 'Deutsch' },
+    minimumCoverage: 1,
+  });
+  cache.reset();
+  assert.equal(await cache.messagesPack(pool, 'de', { source: unshipped }), null, 'a language below its coverage does not ship');
+  assert.equal(await cache.messagesPack(pool, 'es', { source: unshipped }), null, 'nor does the only language with nothing translated');
+
+  // Never throws: a broken database or a missing source leaves the caller on English.
+  cache.reset();
+  const broken = { async query() { throw new Error('db down'); } };
+  assert.equal(await cache.messagesPack(broken, 'es', { source }), null);
+  assert.equal(await cache.messagesPack(pool, 'es', { source: null }), null);
 });
 
 test('GET /api/languages and the packs it names, for anyone, before sign-in', async (t) => {

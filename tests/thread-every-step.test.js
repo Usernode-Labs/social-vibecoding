@@ -257,6 +257,31 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   assert.ok(join.includes(`data-plan-offer="build" class="messages-bot-primary"><span>${message('messages:planOffer.joinBuild')}</span>`));
   assert.ok(join.includes(`data-plan-offer="no" class="messages-bot-secondary"><span>${message('messages:planOffer.notNow')}</span>`));
 
+  // 21 Dec 2026 (#7797): supplied button words replace the interface's English
+  // on open, join and posted cards, while the rest of the card stays as it was.
+  const labels = {
+    build: 'Construire', change: 'Modifier', post: 'Publier', editor: 'Travailler dans l\'éditeur',
+    joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+  };
+  const french = card({ planOffer: { ...PLAN_OFFER, language: 'fr', labels } });
+  assert.ok(french.includes('<span>Construire</span>'));
+  assert.ok(french.includes('data-plan-offer="change"') && french.includes('<span>Modifier</span>'));
+  assert.ok(french.includes('<span>Publier</span>'));
+  assert.ok(french.includes('<span>Travailler dans l&#x27;éditeur</span>'));
+  assert.ok(french.includes(`<p class="bot-plan-title" data-plan-offer-title="">Night theme</p>`), 'the heading and title stay as before');
+  assert.ok(french.includes(`>${message('messages:planOffer.changeProject')}<`), 'Change project stays interface text');
+  assert.doesNotMatch(french, />Build it<|>Change something<|>Just post it<|>Work on it in the editor first</);
+  const frenchJoin = card({ planOffer: { ...PLAN_OFFER, join: true, language: 'fr', labels } });
+  assert.ok(frenchJoin.includes('<span>Rejoindre et construire</span>'));
+  assert.ok(frenchJoin.includes('<span>Rejoindre et publier</span>'));
+  assert.ok(frenchJoin.includes('<span>Pas maintenant</span>'));
+  const frenchPosted = card({ planOffer: { ...PLAN_OFFER, language: 'fr', labels }, status: 'closed', outcome: { state: 'posted', issueNumber: 12, text: 'Posted.' } });
+  assert.ok(frenchPosted.includes('data-plan-offer="start"') && frenchPosted.includes('<span>Construire</span>'));
+  assert.ok(frenchPosted.includes('>Open public thread</a>') || frenchPosted.includes(message('messages:planOffer.openPublic')), 'other controls stay interface text');
+  const fewLabels = card({ planOffer: { ...PLAN_OFFER, labels: { build: 'Construire' } } });
+  assert.ok(fewLabels.includes('<span>Construire</span>'));
+  assert.ok(fewLabels.includes(`<span>${message('messages:planOffer.change')}</span>`), 'a missing word falls back to the catalog');
+
   // Settled: the buttons go, and what came of it stays. Posted keeps Build it and the way to its public thread.
   const posted = card({ planOffer: PLAN_OFFER, status: 'closed', outcome: { state: 'posted', issueNumber: 12, text: 'Posted as request #12. Nobody is building it yet.' } });
   assert.match(posted, /data-plan-state="posted"/);
@@ -296,6 +321,18 @@ test('the client reads the plan, the pressed mark, the new outcomes and Nudge fr
   const api = loadTsx(`${DIR}/api.ts`);
   assert.deepEqual(plain(api.normalizePlanOffer({ title: ' Night theme ', steps: ['One', '', 7, 'Two'], join: 1, editor: true, guess: false, extra: 'x' })),
     { title: 'Night theme', steps: ['One', 'Two'], editor: true });
+  const labels = {
+    build: 'Construire', change: 'Modifier', post: 'Publier', editor: 'Travailler dans l\'éditeur',
+    joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+  };
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Thème sombre', language: 'fr', labels })), { title: 'Thème sombre', language: 'fr', labels });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Thème sombre', language: ' pt-BR ', labels: { ...labels, extra: 'x', build: '  ', change: 7 } })),
+    { title: 'Thème sombre', language: 'pt-BR', labels: { post: labels.post, editor: labels.editor, joinBuild: labels.joinBuild, joinPost: labels.joinPost, notNow: labels.notNow } },
+    'valid tag and words kept; extras, blank and non-string values dropped');
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Thème sombre', language: 'not a tag!' })), { title: 'Thème sombre' });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Thème sombre', language: 'x'.repeat(40) })), { title: 'Thème sombre' });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Thème sombre', labels: { build: '  ' } })), { title: 'Thème sombre' });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Thème sombre', labels: ['Build it'] })), { title: 'Thème sombre' });
   assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', chosen: true })), { title: 'Night theme', chosen: true });
   assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', chosen: true, guess: true })), { title: 'Night theme', guess: true },
     'a guess is never the thread\'s own project');

@@ -258,11 +258,26 @@ export interface HomeroomBotMeta {
   inform?: boolean;
 }
 
+/** The fixed answer button words on a plan card, resolved for the chat's language. */
+export interface BotPlanLabels {
+  build: string;
+  change: string;
+  post: string;
+  editor: string;
+  joinBuild: string;
+  joinPost: string;
+  notNow: string;
+}
+
 /** 4 Dec 2026: what a plan card would build (services/homeroom-bot-mayor.js offer_request). */
 export interface BotPlanOffer {
   title: string;
   /** One to five short lines, in order. */
   steps?: string[];
+  /** The offered language tag the buttons are written in, when one matched. */
+  language?: string;
+  /** The fixed answer button words in the chat's language; absent on older cards. */
+  labels?: Partial<BotPlanLabels>;
   /** They are not a member of the project yet: the tap joins them first. */
   join?: boolean;
   /** The card offers "Work on it in the editor first". */

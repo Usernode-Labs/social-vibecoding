@@ -781,6 +781,11 @@ const STAGING_SEEDS = Object.freeze([
   // holds old threads the member fixture has already seen, so its Show more
   // folds early at them. Obviously fake, idempotent, staging only.
   stagingSeed('seedStagingQuietList', async (pool, config) => { await seedStagingQuietList(pool); }),
+  // #7797's shots: a plan card answered in French, its buttons seeded in
+  // French words, for the member fixture's chat with Homeroom bot. Staging
+  // runs no model, so the exchange and card are stored. Obviously fake,
+  // idempotent, staging only.
+  stagingSeed('seedStagingFrenchPlanCard', async (pool) => { await seedStagingFrenchPlanCard(pool); }),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
 ]);
@@ -7118,6 +7123,119 @@ async function seedStagingPlanOnThreadProject(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging plan on a thread\'s project seeding failed', { message: err.message });
+  }
+}
+
+// #7797: plan cards answer in the language of the bot's reply. Staging runs
+// no model, so a French exchange with Homeroom bot and its plan card are
+// stored for the shots: the card carries the offered language `fr` and its
+// seven French button words, which main ignores (English buttons there).
+// Obviously fake, idempotent through its message keys, and strictly a no-op
+// outside staging.
+const STAGING_FRENCH_PLAN_LABELS = Object.freeze({
+  build: 'Construire',
+  change: 'Modifier',
+  post: 'Publier',
+  editor: 'Travailler dans l\'éditeur',
+  joinBuild: 'Rejoindre et construire',
+  joinPost: 'Rejoindre et publier',
+  notNow: 'Pas maintenant',
+});
+
+async function seedStagingFrenchPlanCard(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    await pool.query(
+      `INSERT INTO users (username, password, is_synthetic, display_name)
+       VALUES ('homeroom_bot', 'staging-demo-not-a-login', TRUE, 'Homeroom bot')
+       ON CONFLICT (username) DO UPDATE SET is_synthetic = TRUE`,
+    );
+    const people = await pool.query(
+      "SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')",
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    if (!member || !bot || member.id === bot.id) return seedSkipped('no user usernode-capture or Homeroom bot');
+    const app = (await pool.query("SELECT id, name, slug FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
+    if (!app) return seedSkipped('no project staging-demo-recipe-box');
+    const name = app.name || app.slug;
+    const low = Math.min(member.id, bot.id);
+    const high = Math.max(member.id, bot.id);
+    let conversationId = (await pool.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [low, high],
+    )).rows[0]?.conversation_id;
+    if (!conversationId) {
+      const created = await pool.query(
+        "INSERT INTO conversations (kind, created_by) VALUES ('direct', $1) RETURNING id",
+        [member.id],
+      );
+      conversationId = created.rows[0].id;
+      await pool.query(
+        `INSERT INTO conversation_direct_pairs (conversation_id, user_low_id, user_high_id)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [conversationId, low, high],
+      );
+      conversationId = (await pool.query(
+        'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+        [low, high],
+      )).rows[0]?.conversation_id || conversationId;
+    }
+    await pool.query(
+      `INSERT INTO conversation_members (conversation_id, user_id, role, status)
+       VALUES ($1, $2, 'member', 'member'), ($1, $3, 'member', 'member')
+       ON CONFLICT (conversation_id, user_id) DO UPDATE SET status = 'member'`,
+      [conversationId, member.id, bot.id],
+    );
+    const cardKey = 'staging-demo-french-plan-card';
+    const already = await pool.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, bot.id, cardKey],
+    );
+    if (already.rows.length) return;
+    await pool.query(
+      `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, created_at)
+       VALUES ($1, $2, $3, 'staging-demo-french-plan-question', NOW() - INTERVAL '45 seconds')
+       ON CONFLICT (conversation_id, sender_id, idempotency_key) WHERE sender_id IS NOT NULL AND idempotency_key IS NOT NULL DO NOTHING`,
+      [conversationId, member.id, `Staging demo : peux-tu ajouter un thème sombre à ${name} ?`],
+    );
+    await pool.query(
+      `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, created_at)
+       VALUES ($1, $2, $3, 'staging-demo-french-plan-reply', NOW() - INTERVAL '40 seconds')
+       ON CONFLICT (conversation_id, sender_id, idempotency_key) WHERE sender_id IS NOT NULL AND idempotency_key IS NOT NULL DO NOTHING`,
+      [conversationId, bot.id, `Staging demo : voici le plan pour un thème sombre dans ${name}. Tape sur Construire pour que je le construise.`],
+    );
+    const title = 'Staging demo : thème sombre';
+    const details = 'Staging demo : les notes passent en couleurs sombres, plus faciles à lire le soir.';
+    const steps = ['Ajouter un bouton de thème sombre dans les réglages', 'Garder le choix pour la prochaine visite', 'Vérifier les couleurs sur un téléphone'];
+    const card = (await pool.query(
+      `INSERT INTO bot_cards (place, user_id, conversation_id, app_id, kind, title, details, status, created_at, expires_at)
+       VALUES ('dm', $1, $2, $3, 'file_request', $4, $5, 'open', NOW() - INTERVAL '35 seconds', NOW() + INTERVAL '14 days')
+       RETURNING id`,
+      [member.id, conversationId, app.id, title, details],
+    )).rows[0];
+    const message = (await pool.query(
+      `INSERT INTO conversation_messages (conversation_id, sender_id, content, metadata, idempotency_key, created_at)
+       VALUES ($1, $2, $3, $4::jsonb, $5, NOW() - INTERVAL '35 seconds')
+       ON CONFLICT (conversation_id, sender_id, idempotency_key) WHERE sender_id IS NOT NULL AND idempotency_key IS NOT NULL DO NOTHING
+       RETURNING id`,
+      [conversationId, bot.id, `Here is what I would build.\n\n**${name}** · new request: ${title}\n\n${details}`,
+        JSON.stringify({
+          homeroomBot: {
+            kind: 'confirm', appSlug: app.slug, appName: name, actionId: Number(card.id),
+            question: `Build this on ${name}?`, answers: ['Build it', 'Just post it'],
+            actions: [
+              { id: 'yes', label: 'Build it', style: 'primary', type: 'server' },
+              { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
+            ],
+            status: 'open', mirrors: false,
+            planOffer: { title, steps, language: 'fr', labels: { ...STAGING_FRENCH_PLAN_LABELS }, editor: true },
+          },
+        }), cardKey],
+    )).rows[0];
+    if (message?.id) await pool.query('UPDATE bot_cards SET message_id = $2 WHERE id = $1', [card.id, message.id]);
+  } catch (err) {
+    log.warn('db', 'Staging French plan card seeding failed', { message: err.message });
   }
 }
 
@@ -22750,6 +22868,7 @@ module.exports = {
   seedStagingVoteRowThreads,
   seedStagingThreadLive,
   seedStagingPlanOnThreadProject,
+  seedStagingFrenchPlanCard,
   migrateAppDbsToPerRole,
   markChangesWithoutWorkState,
   seedStagingTranslations,
