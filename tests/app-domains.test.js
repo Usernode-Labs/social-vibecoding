@@ -249,6 +249,54 @@ test('the API row carries what the dialog draws and nothing else', () => {
   assert.equal(appDomains.publicRow(null), null);
 });
 
+// ── Site switches (#7876) ───────────────────────────────────────────────
+
+test('setSiteSwitches passes null for an omitted switch so COALESCE leaves it unchanged, and records it', async () => {
+  const queries = [];
+  const state = { row: { ...ROW, show_companion: true, show_footer: true }, events: [] };
+  const pool = {
+    async query(sql, params = []) {
+      queries.push({ sql, params });
+      if (/^UPDATE app_domains\s+SET show_companion = COALESCE/.test(sql)) {
+        if (params[1] !== null) state.row.show_companion = params[1];
+        if (params[2] !== null) state.row.show_footer = params[2];
+        return { rows: [{ ...state.row }] };
+      }
+      if (/INSERT INTO events/.test(sql)) {
+        state.events.push({ type: params[3], metadata: JSON.parse(params[4]) });
+        return { rows: [{ id: 1 }] };
+      }
+      throw new Error(`unexpected query: ${sql}`);
+    },
+  };
+  const next = await appDomains.setSiteSwitches(pool, ROW, { showCompanion: false, showFooter: null }, { id: 9 });
+  assert.equal(next.show_companion, false);
+  assert.equal(next.show_footer, true, 'the omitted switch was left alone');
+  const update = queries.find((q) => /^UPDATE app_domains/.test(q.sql));
+  assert.match(update.sql, /show_companion = COALESCE\(\$2, show_companion\)/);
+  assert.match(update.sql, /show_footer = COALESCE\(\$3, show_footer\)/);
+  assert.deepEqual(update.params, [ROW.id, false, null]);
+  assert.deepEqual(state.events, [{
+    type: EVENT_TYPES.APP_DOMAIN_CHANGED,
+    metadata: { hostname: ROW.hostname, action: 'site_switches' },
+  }]);
+});
+
+test('lookupLiveHost selects the two site switches', async () => {
+  const queries = [];
+  const pool = {
+    async query(sql, params) {
+      queries.push({ sql, params });
+      return { rows: [{ app_id: 42, slug: 'bread-bot-3e3f5c', name: 'Bread Bot', show_companion: false, show_footer: true }] };
+    },
+  };
+  const found = await appDomains.lookupLiveHost(pool, 'app.example.com');
+  assert.match(queries[0].sql, /d\.show_companion/);
+  assert.match(queries[0].sql, /d\.show_footer/);
+  assert.equal(found.show_companion, false);
+  assert.equal(found.show_footer, true);
+});
+
 // ── Host resolution for the gate ────────────────────────────────────────
 
 test('resolveAppHost: a Homeroom host never touches the table; a live custom host is the app’s production address', async () => {

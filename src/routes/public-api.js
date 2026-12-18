@@ -579,7 +579,12 @@ function publicApiRoutes(config) {
       const found = await require('../services/app-domains').lookupLiveHost(pool, host);
       if (!found) return res.status(404).json({ error: 'Not found' });
       res.set('Cache-Control', 'public, max-age=60');
-      res.json({ slug: found.slug, name: found.name });
+      res.json({
+        slug: found.slug,
+        name: found.name,
+        show_companion: found.show_companion !== false,
+        show_footer: found.show_footer !== false,
+      });
     } catch (err) {
       log.error('public-api', 'app-host lookup failed', { host, message: err.message });
       res.status(500).json({ error: 'Internal server error' });
