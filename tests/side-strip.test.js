@@ -951,3 +951,14 @@ test('the Duo\'s cover: the preview, the action menu, the foot and Home\'s reach
   assert.match(css, /html\[data-side-strip="right"\] #home-screen \{\s*margin-right: calc\(-1 \* var\(--platform-strip-w, 0px\)\);\s*padding-right: var\(--platform-strip-w, 0px\);\s*\}/);
   assert.match(css, /html\[data-side-strip="left"\] #home-screen \{\s*margin-left: calc\(-1 \* var\(--platform-strip-w, 0px\)\);\s*padding-left: var\(--platform-strip-w, 0px\);\s*\}/);
 });
+
+// 7916: an item's page, the chat or the empty place over the Workshop, and
+// the bot tab's page over its list, ran across the column on the folded Duo:
+// the tab capsule and the back button hid under them. They end beside it now.
+test('the Duo\'s cover: a Workshop page over the list stops beside the column', () => {
+  const css = APP_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /html:root\[data-side-strip="right"\] body > \.dev-ws-side\.dev-ws-side\.dev-ws-side\.dev-ws-side \{\s*right: var\(--platform-strip-w, 0px\);\s*\}/);
+  assert.match(css, /html:root\[data-side-strip="left"\] body > \.dev-ws-side\.dev-ws-side\.dev-ws-side\.dev-ws-side \{\s*left: var\(--platform-strip-w, 0px\);\s*\}/);
+  assert.match(css, /html:root\[data-side-strip="right"\] body:has\(> #ai-screen:not\(\.hidden\) > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\) \.side-panel \{\s*right: var\(--platform-strip-w, 0px\);\s*\}/);
+  assert.match(css, /html:root\[data-side-strip="left"\] body:has\(> #ai-screen:not\(\.hidden\) > \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\) \.side-panel \{\s*left: var\(--platform-strip-w, 0px\);\s*\}/);
+});
