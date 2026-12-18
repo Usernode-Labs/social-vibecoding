@@ -859,6 +859,29 @@ function notRunSentence(lead, cause, lastLine = '') {
   return room > 20 ? `${base} Last output: ${clipChars(lastLine, room)}` : clipChars(base, NOT_RUN_DETAIL_MAX);
 }
 
+// Did a shard of a split suite stop because it was killed for time or
+// memory? OOMKilled or exit 137 is memory; DeadlineExceeded, or any other
+// killed shard, is time.
+function killedShardKind(part = {}) {
+  const stderr = String(part.stderr || '');
+  const exitCode = part.exitCode ?? part.code;
+  if (/OOMKilled/.test(stderr) || Number(exitCode) === 137) return 'memory';
+  if (/DeadlineExceeded/.test(stderr)) return 'time';
+  if (part.killed === true || part.timedOut === true) return 'time';
+  return null;
+}
+
+// The not-run outcome for one shard killed for time or memory: the plain
+// sentence the checks card shows, and the reason with the shard's own
+// stderr words kept as other not-run outcomes keep them.
+function killedShardOutcome(kind, stderr = '') {
+  const detail = notRunSentence(NOT_RUN_LEAD.run,
+    kind === 'memory' ? 'one shard ran out of memory' : 'one shard ran out of time');
+  const extra = plainText(stderr, NOT_RUN_RAW_MAX);
+  const reason = clipChars(`${detail}${extra && !detail.includes(extra) ? ` | ${extra}` : ''}`, FAILURE_DETAIL_MAX);
+  return { detail, reason };
+}
+
 // Did this run never reach `npm test`? Returns `{ detail, reason }` when it
 // did not (detail: the plain sentence for check_error_detail; reason: the
 // row's failureReason, the sentence and then the runner's or the output's
@@ -1521,8 +1544,19 @@ async function storeExpectedTests(pool, appId, total) {
 // with its last line, so the list can grow.
 function readFailure({
   sessionId = null, stdout, stderr, error = null, timedOut = false, runtime, reachedTests = false,
-  exitCode = undefined, fallback, podStart = error?.podStart ?? null,
+  exitCode = undefined, fallback, podStart = error?.podStart ?? null, shardNotRun = false,
 }) {
+  // A shard killed for time or memory is a suite that could not complete,
+  // even when other shards printed tests and summary counters.
+  const killed = (error?.shardNotRun || shardNotRun)
+    ? killedShardKind({ killed: error?.killed, timedOut, stderr, code: error?.code ?? error?.exitCode, exitCode })
+    : null;
+  const shardOutcome = error?.notRunOutcome || (killed ? killedShardOutcome(killed, stderr) : null);
+  if (shardOutcome) {
+    // A test pod that never started keeps its own start sentence.
+    const neverStarted = !String(stdout || '').trim() && require('./check-pod-start').podStartCause(podStart);
+    if (!neverStarted) return { reason: shardOutcome.reason, unitDetails: null, notRun: shardOutcome, setupFailed: false };
+  }
   const setup = notRunOutcome({ stdout, stderr, error, timedOut, runtime, reachedTests, exitCode, podStart });
   if (setup?.unrecognised) {
     log.warn('unit-suite', 'Unrecognised install failure, read as the platform\'s', {
@@ -1881,6 +1915,24 @@ async function runUnitSuiteShards(config, {
   // Each shard's phase times, read before the outputs are joined (each
   // keeps its own Pod's), and carried on what this returns or throws.
   const timings = readTimings(parts);
+  // Any shard killed for time or memory -- rejected or settled -- makes the
+  // suite one that could not complete, whatever the other shards printed.
+  const killedShard = parts.map((part) => {
+    if (!part || typeof part !== 'object') return null;
+    if (!String(part.stdout || '').trim() && require('./check-pod-start').podStartCause(part.podStart)) return null;
+    const kind = killedShardKind(part);
+    return kind ? { part, kind } : null;
+  }).find(Boolean);
+  if (killedShard) {
+    const { part, kind } = killedShard;
+    const outcome = killedShardOutcome(kind, part.stderr);
+    const err = part instanceof Error ? part : Object.assign(new Error('npm test failed'), {
+      stdout: part.stdout || '', stderr: part.stderr || '',
+      code: part.code ?? part.exitCode,
+      ...(part.killed === true ? { killed: true } : {}),
+    });
+    throw Object.assign(err, { shardNotRun: true, notRunOutcome: outcome, timings });
+  }
   if (!failed.length) {
     const joined = joinUnitShardOutputs(parts);
     joined.timings = timings;
@@ -2021,7 +2073,7 @@ async function outcomeFromLog({
   // A Job that ended in setup, or with nothing in its log, never ran the
   // suite: the same reading the live path takes (readFailure).
   const { reason = '', unitDetails = null, notRun = null, setupFailed = false } = passed ? {} : readFailure({
-    sessionId, stdout, stderr, timedOut, runtime: 'kubernetes', exitCode, podStart,
+    sessionId, stdout, stderr, timedOut, runtime: 'kubernetes', exitCode, podStart, shardNotRun,
     reachedTests: !shardNotRun && typeof t.reachedTests === 'function' && t.reachedTests(),
     fallback: `${Number(framework) === 2 ? 'app test' : 'npm test'} ${timedOut ? 'timed out' : 'failed'}`,
   });

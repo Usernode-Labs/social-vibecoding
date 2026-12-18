@@ -60,6 +60,14 @@ function joinCaptures(results) {
   };
 }
 
+function collectedShardKill(result) {
+  if (!result || typeof result !== 'object') return null;
+  const stderr = String(result.stderr || '');
+  if (/OOMKilled/.test(stderr) || Number(result.exitCode) === 137) return 'memory';
+  if (/DeadlineExceeded/.test(stderr) || result.timedOut === true || result.killed === true) return 'time';
+  return null;
+}
+
 // A run's unit-suite shards, collected, read as one Job: the outputs joined
 // as the live run joins them (unit-suite.joinUnitShardOutputs). A shard
 // that failed or ran out of time makes the suite red, whatever the others
@@ -87,6 +95,23 @@ function joinUnitResults(results, expectedShards = 1) {
   // (unit-suite.shardCoverage): a failed suite, as the live path reads it.
   const uncovered = state === 'succeeded' && !joined.coverage.ok;
   if (uncovered) state = 'failed';
+  // A shard of a split suite killed for time or memory is a suite that could
+  // not complete, even when the other shards passed their tests. Its missing
+  // file-count line is part of that reading, not a coverage failure.
+  const killedRed = expectedShards > 1
+    ? red.map((r) => ({ r, kind: collectedShardKill(r) })).find((x) => x.kind) : null;
+  const killed = killedRed || (expectedShards > 1 && uncovered
+    ? list.map((r) => ({ r, kind: collectedShardKill(r) })).find((x) => x.kind) : null);
+  if (killed) {
+    return {
+      state,
+      stdout: joined.stdout,
+      stderr: joined.stderr || String(killed.r.stderr || ''),
+      timedOut: killed.kind === 'time' || list.some((r) => r.timedOut === true),
+      exitCode: killed.r.exitCode,
+      shardNotRun: true,
+    };
+  }
   return {
     state,
     stdout: joined.stdout,

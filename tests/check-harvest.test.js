@@ -499,6 +499,38 @@ test('outcomeFromLog shapes the unit-suite row from a finished Job\'s output', a
   assert.equal(slow.history.passed, false);
 });
 
+test('a collected split run with a shard killed for time or memory reads as not run, with no history', async () => {
+  const pool = { async query(sql) {
+    return /SELECT unit_suite_last_tests/.test(sql) ? { rows: [{ unit_suite_last_tests: 5 }] } : { rows: [], rowCount: 1 };
+  } };
+  const passOut = (n) => `TAP version 13\nok 1 - a\n# tests ${n}\n# pass ${n}\n# fail 0\n`;
+  for (const [kind, killed, sentence] of [
+    ['time', { state: 'timeout', stdout: passOut(2), stderr: 'DeadlineExceeded', exitCode: null, timedOut: true },
+      'The unit suite could not run: one shard ran out of time.'],
+    ['memory', { state: 'failed', stdout: passOut(2), stderr: 'BackoffLimitExceeded: OOMKilled', exitCode: 137, timedOut: false },
+      'The unit suite could not run: one shard ran out of memory.'],
+  ]) {
+    const joined = harvest.joinUnitResults([
+      { state: 'succeeded', stdout: passOut(2), stderr: '', exitCode: 0, timedOut: false },
+      killed,
+      { state: 'succeeded', stdout: passOut(2), stderr: '', exitCode: 0, timedOut: false },
+    ], 3);
+    assert.equal(joined.shardNotRun, true, kind);
+    const out = await unitSuite.outcomeFromLog({
+      pool, appId: 9, sessionId: 42, succeeded: joined.state === 'succeeded',
+      stdout: joined.stdout, stderr: joined.stderr, timedOut: joined.timedOut,
+      exitCode: joined.exitCode, graduated: true, shardNotRun: joined.shardNotRun,
+    });
+    assert.equal(out.row.status, 'fail', kind);
+    assert.equal(out.row.couldNotRun, true, kind);
+    assert.equal(out.row.advisory, false, kind);
+    assert.equal(out.history, null, kind);
+    assert.equal(out.notRun, sentence, kind);
+    assert.ok(out.row.failureReason.startsWith(sentence), kind);
+    assert.equal(out.row.failureDetails, undefined, kind);
+  }
+});
+
 // ── kubernetes: finding and reading the Jobs ────────────────────────────
 
 test('findCheckJobs matches a run\'s Jobs by the preview-run-id label and tells the two kinds apart', async (t) => {
