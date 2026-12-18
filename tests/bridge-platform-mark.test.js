@@ -142,6 +142,10 @@ async function render(block, {
   path = '/',
   bars = null,
   ground = null,
+  pathname = '/',
+  search = '',
+  tapping = true,
+  noRegistrar = false,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -188,11 +192,11 @@ async function render(block, {
   const beforeHash = hashAt === -1 ? path : path.slice(0, hashAt);
   const hash = hashAt === -1 ? '' : path.slice(hashAt);
   const queryAt = beforeHash.indexOf('?');
-  const pathname = queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt);
-  const search = queryAt === -1 ? '' : beforeHash.slice(queryAt);
+  const parsedPath = queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt);
+  const parsedSearch = queryAt === -1 ? '' : beforeHash.slice(queryAt);
   const window = {
     document,
-    location: { host, hostname, href: `${origin}${path}`, pathname, search, hash },
+    location: path !== '/' ? { host, hostname, href: `${origin}${path}`, pathname: parsedPath, search: parsedSearch, hash } : { host, hostname, pathname, search, href: `${origin}${pathname}${search}`, hash },
     URL,
     fetch,
   };
@@ -207,11 +211,22 @@ async function render(block, {
     window.getComputedStyle = (node) => ({ ...(prev ? prev(node) : {}), backgroundColor: node === body ? ground : 'rgba(0, 0, 0, 0)' });
   }
 
-  const sandbox = { window, document, location: window.location, URL, console, Promise, setTimeout: () => 0 };
+  // `navigator.userActivation` is how the block knows the person is tapping
+  // (#7883); `registered` is what it hands the rest of the bridge, through
+  // the registrar the bridge's outer scope defines (absent when the block
+  // runs by itself, which it must survive).
+  const navigator = { userActivation: { isActive: tapping } };
+  const registered = [];
+  const sandbox = {
+    window, document, location: window.location, URL, console, Promise, setTimeout: () => 0, navigator,
+    __register: (fn) => { registered.push(fn); },
+  };
   vm.createContext(sandbox);
   for (let i = 0; i < runs; i += 1) {
     vm.runInContext(
-      `(function (_inIframe, _hasNativeChannel) {\n${block}\n})(${inIframe}, ${hasNativeChannel});`,
+      noRegistrar
+        ? `(function (_inIframe, _hasNativeChannel) {\n${block}\n})(${inIframe}, ${hasNativeChannel});`
+        : `(function (_inIframe, _hasNativeChannel, _registerHomeroomNotice) {\n${block}\n})(${inIframe}, ${hasNativeChannel}, __register);`,
       sandbox,
     );
   }
@@ -230,6 +245,8 @@ async function render(block, {
   const footLinks = foot ? foot.children.filter((el) => el.tagName === 'A') : [];
   return {
     host: hostEl, shadow, all, byClass, rows, foot, footLinks, body, head, document, listeners, fetched,
+    location: window.location, navigator, registered,
+    notice: registered[registered.length - 1] || null, need: byClass('need'),
     location: window.location,
     fab: byClass('fab'), panel: all.find((el) => /^panel\b/.test(el.className)) || null, bar: byClass('bar'),
     grip: byClass('grip'), dock: all.find((el) => /^dock\b/.test(el.className)) || null,
@@ -260,7 +277,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
   });
 }
 
-test('the panel: the app’s name, one line about Homeroom, three rows and the footer', async () => {
+test('the panel: the app’s name, one line about Homeroom, its rows and the footer', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   assert.equal(r.panel.hidden, true, 'closed until asked for');
 
@@ -270,8 +287,17 @@ test('the panel: the app’s name, one line about Homeroom, three rows and the f
   assert.equal(r.byClass('name').textContent, 'Bread Bot', 'the app’s name');
   assert.equal(r.byClass('about').textContent, 'A Homeroom app, built and voted on by its community.');
 
-  assert.equal(r.rows.length, 3);
-  const [open, suggest, toggle] = r.rows;
+  assert.deepEqual(r.rows.map((row) => row.textContent), [
+    'Open in Homeroom',
+    'Suggest a change',
+    'Continue this page in Homeroom',
+    'Requests and votes',
+    'Discussion',
+    'Project page',
+    'Show the Homeroom header',
+  ]);
+  const [open, suggest] = r.rows;
+  const toggle = r.rows[r.rows.length - 1];
   assert.equal(open.tagName, 'A');
   assert.equal(open.textContent, 'Open in Homeroom');
   assert.equal(open.href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c',
@@ -358,6 +384,489 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
   });
 }
 
+// #7880: everything Homeroom offers around an app already has an address on
+// the platform, so the button links there. Links only, each in a new tab.
+test('the rows open the project’s places on Homeroom, each in a new tab', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  r.fab.click();
+  const [, , cont, workshop, discussion, project] = r.rows;
+  const app = 'https://app.onhomeroom.com/app/bread-bot-3e3f5c';
+  assert.equal(cont.href, `${app}/full`, 'on the app’s front page: the app, running inside the platform');
+  assert.equal(workshop.href, `${app}/workshop`, 'the project’s requests and votes');
+  assert.equal(discussion.href, `${app}/dev/discussion`, 'its discussion');
+  assert.equal(project.href, `${app}/dev/hub`, 'its page, where Join is');
+  for (const row of [cont, workshop, discussion, project]) {
+    assert.equal(row.tagName, 'A', `${row.textContent}: a plain link, nothing is done from this page`);
+    assert.equal(row.target, '_blank', `${row.textContent}: the app stays where it was`);
+    assert.equal(row.rel, 'noopener noreferrer', `${row.textContent}: the new tab cannot reach back, and is not told the address it came from`);
+  }
+  assert.equal(r.rows[0].target, undefined, 'Open in Homeroom still opens in this tab');
+
+  workshop.click();
+  assert.equal(r.panel.hidden, true, 'a row that opened a tab leaves the panel closed behind it');
+});
+
+// The addresses are the shell's own: its router must read each one back as
+// the place the row names, or the row is a link to somewhere else.
+test('the shell’s router reads the rows’ addresses as the places they name', () => {
+  const app = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+  assert.match(app, /^\s*suffix = thread \? `\/workshop\/thread\/\$\{thread\}` : '\/workshop';$/m, 'App._appUrl writes /workshop');
+  assert.match(app, /parts\[3\] !== 'discussion' && parts\[3\] !== 'hub'/, 'App._placeAddress takes dev/discussion and dev/hub');
+  assert.match(app, /const fullRoute = tab === 'full';/, 'the /full route');
+  assert.match(app, /new URLSearchParams\(location\.search\)\.get\('path'\)/, 'which reads path= from a clean address');
+});
+
+test('the row that carries the page names the page the person is on when the panel opens', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/quiz/3', search: '?token=secret&step=2' });
+  r.fab.click();
+  const app = 'https://app.onhomeroom.com/app/bread-bot-3e3f5c';
+  assert.equal(r.rows[2].href, `${app}/full?path=%2Fquiz%2F3`,
+    'the pathname as ONE encoded value; the query, where a token would be, stays behind');
+  for (const row of r.rows) assert.doesNotMatch(String(row.href || ''), /secret|step=/, `${row.textContent}: nothing of the query`);
+
+  // An app moves between its pages without a load: the next open reads again.
+  r.fab.click();
+  r.location.pathname = '/a/b';
+  r.fab.click();
+  assert.equal(r.rows[2].href, `${app}/full?path=%2Fa%2Fb`);
+
+  // A browser hands the pathname over percent-encoded; it is encoded once
+  // more as a value, so the shell's one decode gives the same path back.
+  r.fab.click();
+  r.location.pathname = '/people/ana%20maria/%C3%A9t%C3%A9';
+  r.fab.click();
+  const sent = new URL(r.rows[2].href).searchParams.get('path');
+  assert.equal(sent, '/people/ana%20maria/%C3%A9t%C3%A9', 'what the shell reads back is the page’s own pathname');
+});
+
+test('a page whose path the platform’s route would refuse links to the app’s root', async () => {
+  const app = 'https://app.onhomeroom.com/app/bread-bot-3e3f5c';
+  const refused = ['//evil.example/x', '/a\\b', '/a"b', "/a'b", '/a<b>', '/a`b', '/a\tb', '/a b', `/${'x'.repeat(512)}`, 'quiz', ''];
+  for (const pathname of refused) {
+    const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname });
+    r.fab.click();
+    assert.equal(r.rows[2].href, `${app}/full`, `${JSON.stringify(pathname)}: no path`);
+  }
+  const longest = `/${'x'.repeat(511)}`;
+  const ok = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: longest });
+  ok.fab.click();
+  assert.equal(ok.rows[2].href, `${app}/full?path=${encodeURIComponent(longest)}`, '512 characters is the route’s own limit');
+});
+
+test('the rows draw nothing personal and ask the platform nothing', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/quiz/3' });
+  r.fab.click();
+  assert.equal(r.fetched.length, 1, 'platform.json and nothing else: no count, no state');
+  assert.deepEqual(r.fab.children.map((el) => el.tagName), ['IMG'], 'no badge on the button');
+  const words = ['Open in Homeroom', 'Continue this page in Homeroom', 'Requests and votes', 'Discussion', 'Project page', 'Show the Homeroom header'];
+  assert.deepEqual(r.rows.map((row) => row.textContent), words, 'fixed words, the same for everybody');
+  for (const row of r.rows) assert.equal(row.children.length, 0, `${row.textContent}: words only`);
+});
+
+test('opening the panel moves focus into it, and Escape gives it back to the button', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const focused = [];
+  for (const node of [...r.rows, r.fab]) node.focus = () => { focused.push(node); };
+  r.fab.click();
+  assert.equal(focused[focused.length - 1], r.rows[0], 'the first row: Tab then walks the rows');
+  for (const fn of r.listeners.keydown || []) fn({ key: 'Escape' });
+  assert.equal(r.panel.hidden, true);
+  assert.equal(focused[focused.length - 1], r.fab, 'back on the button');
+});
+
+test('under Homeroom’s header the panel opens below the button, not under it', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const toggle = r.rows[r.rows.length - 1];
+  r.fab.click();
+  toggle.click();
+  assert.match(r.dock.className, /\bunder-bar\b/);
+  assert.match(r.panel.className, /\bunder-bar\b/, 'the panel moves down with the button');
+  toggle.click();
+  assert.doesNotMatch(r.panel.className, /\bunder-bar\b/);
+  const css = platformLinkBlock(versioned);
+  assert.match(css, /\.panel\.under-bar\{top:calc\(96px/, '40px lower than its 56px, as the button is');
+});
+
+// #7883: "This needs Homeroom". The calls the shell answers are refused at
+// an app's own address; when one is made during a tap, the notice says so
+// and links to the same page inside Homeroom.
+const needParts = (r) => {
+  const inNeed = descendants(r.need);
+  const one = (cls) => inNeed.find((el) => el.className === cls) || null;
+  const title = one('need-title');
+  return { title: title && title.children.find((el) => el.tagName === 'SPAN'), what: one('need-what'), how: one('need-how'), go: one('need-go'), later: one('need-later') };
+};
+
+test('the notice: closed until asked for, then fixed words and one link to this page in Homeroom', async () => {
+  for (const file of [versioned, unversioned]) {
+    const r = await render(platformLinkBlock(file), { ...SHARED_APP, pathname: '/quiz/3' });
+    assert.equal(r.registered.length, 1, 'the block hands the bridge one notice');
+    assert.equal(r.need.hidden, true, 'closed until an app asks');
+    assert.equal(r.need.getAttribute('role'), 'status', 'announced, never a dialog that takes focus');
+    assert.equal(r.need.getAttribute('aria-label'), 'This needs Homeroom');
+
+    r.notice('ai');
+    const n = needParts(r);
+    assert.equal(r.need.hidden, false);
+    assert.equal(n.title.textContent, 'This needs Homeroom');
+    assert.equal(n.what.textContent, 'This app is asking to use AI.');
+    assert.equal(n.how.textContent, 'That works inside Homeroom. Continue this page there, then try again.');
+    assert.equal(n.go.tagName, 'A');
+    assert.equal(n.go.textContent, 'Continue in Homeroom');
+    assert.equal(n.go.href, 'https://app.onhomeroom.com/app/bread-bot-3e3f5c/full?path=%2Fquiz%2F3',
+      'the address the menu row "Continue this page in Homeroom" opens');
+    assert.equal(n.go.target, '_blank');
+    assert.equal(n.go.rel, 'noopener noreferrer');
+    assert.equal(n.later.tagName, 'BUTTON');
+    assert.equal(n.later.textContent, 'Not now');
+    assert.equal(r.fetched.length, 1, 'opening it asks the platform nothing');
+  }
+});
+
+test('the notice says what was asked for, in the platform’s words only', async () => {
+  const lines = {
+    ai: 'This app is asking to use AI.',
+    files: 'This app is asking to keep or open your files.',
+    people: 'This app is asking to look people up on Homeroom.',
+    permission: 'This app is asking for a permission.',
+    report: 'Reporting a post happens on Homeroom.',
+  };
+  for (const [what, line] of Object.entries(lines)) {
+    const r = await render(platformLinkBlock(versioned), SHARED_APP);
+    r.notice(what);
+    assert.equal(needParts(r).what.textContent, line, what);
+  }
+  // Anything else, an inherited name included, draws nothing: the caller
+  // picks a line, it never writes one.
+  for (const what of ['toString', 'constructor', '__proto__', '', undefined, null, { toString: () => 'ai' }, '<b>hi</b>']) {
+    const r = await render(platformLinkBlock(versioned), SHARED_APP);
+    r.notice(what);
+    assert.equal(r.need.hidden, true, `no notice for ${String(what)}`);
+  }
+});
+
+test('the notice opens only while the person is tapping, and never where the browser cannot say', async () => {
+  const quiet = await render(platformLinkBlock(versioned), { ...SHARED_APP, tapping: false });
+  quiet.notice('ai');
+  assert.equal(quiet.need.hidden, true, 'an app checking its access while it loads shows nothing');
+  quiet.navigator.userActivation.isActive = true;
+  quiet.notice('ai');
+  assert.equal(quiet.need.hidden, false);
+
+  const old = await render(platformLinkBlock(versioned), SHARED_APP);
+  delete old.navigator.userActivation;
+  old.notice('ai');
+  assert.equal(old.need.hidden, true, 'a browser without user activation');
+});
+
+test('one notice at a time, and the link names the page the person is on then', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/a' });
+  r.location.pathname = '/quiz/7';
+  r.notice('files');
+  r.notice('ai');
+  const n = needParts(r);
+  assert.equal(n.what.textContent, 'This app is asking to keep or open your files.', 'the second call changes nothing');
+  assert.equal(n.go.href, 'https://app.onhomeroom.com/app/bread-bot-3e3f5c/full?path=%2Fquiz%2F7');
+  n.go.click();
+  assert.equal(r.need.hidden, true, 'following the link closes it');
+  r.notice('ai');
+  assert.equal(r.need.hidden, false, 'and it can open again');
+});
+
+test('"Not now" and Escape are kept for that kind of request until the page loads again', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  r.notice('people');
+  needParts(r).later.click();
+  assert.equal(r.need.hidden, true);
+  r.notice('people');
+  assert.equal(r.need.hidden, true, 'a search box asks on every key: once was enough');
+  r.notice('ai');
+  assert.equal(r.need.hidden, false, 'another kind of request still says so');
+  for (const fn of r.listeners.keydown || []) fn({ key: 'Escape' });
+  assert.equal(r.need.hidden, true);
+  r.notice('ai');
+  assert.equal(r.need.hidden, true, 'Escape is "Not now"');
+  const src = platformLinkBlock(versioned);
+  assert.doesNotMatch(src, /localStorage|sessionStorage|document\.cookie/, 'kept in memory only');
+});
+
+test('the notice never takes focus: typing goes on, and Enter opens nothing', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const focused = [];
+  for (const node of [r.fab, ...r.rows, ...descendants(r.need)]) node.focus = () => { focused.push(node); };
+  // The person is typing in the app's own search box.
+  const search = { id: 'app-search', focus() { focused.push(search); } };
+  r.document.activeElement = search;
+  r.notice('people');
+  assert.equal(r.need.hidden, false);
+  assert.deepEqual(focused, [], 'no focus call: the next key still goes to the app');
+  assert.equal(r.need.getAttribute('aria-modal'), null, 'not a modal: no backdrop, nothing trapped');
+  assert.doesNotMatch(platformLinkBlock(versioned), /\.need\{[^}]*inset:0/, 'a card, not a full-screen layer');
+  // Escape while still in the search box: closed, focus untouched.
+  for (const fn of r.listeners.keydown || []) fn({ key: 'Escape' });
+  assert.equal(r.need.hidden, true);
+  assert.deepEqual(focused, []);
+});
+
+test('"Not now" tapped on the notice hands focus back to where the person was', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const focused = [];
+  const search = { id: 'app-search', focus() { focused.push(search); } };
+  const { later } = needParts(r);
+  r.document.activeElement = search;
+  r.notice('ai');
+  // The tap moved focus onto the notice's button, as its own root sees it.
+  r.shadow.activeElement = later;
+  later.click();
+  assert.deepEqual(focused, [search]);
+  // Never to the page's body.
+  r.document.activeElement = r.body;
+  r.notice('files');
+  r.shadow.activeElement = later;
+  later.click();
+  assert.deepEqual(focused, [search], 'no second focus call');
+});
+
+test('Escape with focus elsewhere in Homeroom’s own controls moves it nowhere', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const focused = [];
+  const search = { id: 'app-search', focus() { focused.push(search); } };
+  r.document.activeElement = search;
+  r.notice('people');
+  // The person then put focus on the menu's button: to the page that is the
+  // same host element the notice lives in.
+  r.document.activeElement = r.host;
+  r.shadow.activeElement = r.fab;
+  for (const fn of r.listeners.keydown || []) fn({ key: 'Escape' });
+  assert.equal(r.need.hidden, true);
+  assert.deepEqual(focused, [], 'focus stays on the button');
+});
+
+test('the menu and the notice are never open together', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  r.fab.click();
+  assert.equal(r.panel.hidden, false);
+  r.notice('permission');
+  assert.equal(r.panel.hidden, true, 'the notice replaces the menu');
+  assert.equal(r.need.hidden, false);
+  r.fab.click();
+  assert.equal(r.panel.hidden, false);
+  assert.equal(r.need.hidden, true, 'and the menu replaces the notice');
+  for (const fn of r.listeners.keydown || []) fn({ key: 'Escape' });
+  assert.equal(r.panel.hidden, true);
+  r.notice('permission');
+  assert.equal(r.need.hidden, false, 'replaced is not "Not now": it can come back');
+});
+
+test('the notice sits above a bar the app pins along the bottom', async () => {
+  const withBar = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [{ top: 780, bottom: 844 }] });
+  withBar.notice('ai');
+  assert.equal(withBar.need.style.getPropertyValue('--un-lift'), '64px');
+  const without = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [] });
+  without.notice('ai');
+  assert.equal(without.need.style.getPropertyValue('--un-lift'), '0px');
+  const css = platformLinkBlock(versioned);
+  assert.match(css, /\.need\{[^}]*bottom:calc\(16px \+ env\(safe-area-inset-bottom,0px\) \+ var\(--un-lift,0px\)\)/);
+  assert.match(css, /\.need\{[^}]*max-height:calc\(100vh[^;]*\);overflow-y:auto/, 'a short screen scrolls it');
+});
+
+test('the notice is drawn where the button is, and only there', async () => {
+  const SLUG = 'bread-bot-3e3f5c';
+  const block = platformLinkBlock(versioned);
+  const on = await render(block, { host: 'app.example.com', appHost: { slug: SLUG, show_companion: true, show_footer: true } });
+  assert.equal(on.registered.length, 1);
+  on.notice('ai');
+  assert.equal(needParts(on).go.href, 'https://app.onhomeroom.com/app/bread-bot-3e3f5c/full',
+    'a custom domain links to the platform, never to itself');
+
+  const off = await render(block, { host: 'app.example.com', appHost: { slug: SLUG, show_companion: false, show_footer: true } });
+  assert.equal(off.registered.length, 0, 'an admin turned the companion off: the refusal is all there is');
+  for (const where of [{ inIframe: true }, { hasNativeChannel: true }, { platformShell: true }, { appHost: 404, host: 'unknown.example.com' }]) {
+    const r = await render(block, { ...SHARED_APP, ...where });
+    assert.equal(r.registered.length, 0, JSON.stringify(where));
+  }
+  // The block by itself (no registrar in scope) still draws the button.
+  const alone = await render(block, { ...SHARED_APP, noRegistrar: true });
+  assert.ok(alone.fab && alone.need);
+});
+
+// The bridge's side: one code on every refusal, and the notice only for a
+// call that asks for something.
+function needsHomeroomScope(file) {
+  const src = fs.readFileSync(file, 'utf8');
+  const begin = src.indexOf('  var _homeroomNotice = null;');
+  const endMark = '    return err;\n  }\n';
+  const end = src.indexOf(endMark, begin);
+  assert.ok(begin !== -1 && end > begin, `${file}: the refusal helpers are present`);
+  return vm.runInNewContext(
+    `(function () {\n${src.slice(begin, end + endMark.length)}\n`
+    + 'return { register: _registerHomeroomNotice, needs: _needsHomeroom, note: _noteNeedsHomeroom }; })()',
+  );
+}
+
+test('a refused call carries the code needs_homeroom and announces only what asks', () => {
+  for (const file of [versioned, unversioned]) {
+    const scope = needsHomeroomScope(file);
+    const quiet = scope.needs('LLM access requires the Usernode platform shell (not available standalone).', 'ai');
+    assert.equal(quiet.code, 'needs_homeroom', 'no button on the page: the code is still there');
+    assert.equal(quiet.message, 'LLM access requires the Usernode platform shell (not available standalone).');
+
+    const seen = [];
+    scope.register((what) => { seen.push(what); });
+    assert.equal(scope.needs('x', 'files').code, 'needs_homeroom');
+    assert.equal(scope.needs('x', null).code, 'needs_homeroom');
+    scope.note('report');
+    assert.deepEqual(seen, ['files', 'report'], 'a call that only reads is refused quietly');
+
+    scope.register(() => { throw new Error('drawing failed'); });
+    assert.equal(scope.needs('x', 'ai').code, 'needs_homeroom', 'a notice that throws never replaces the refusal');
+    scope.register('not a function');
+    assert.equal(scope.needs('x', 'ai').code, 'needs_homeroom');
+  }
+});
+
+// The WHOLE bridge, as an app loads it: the public calls, the refusal and the
+// notice together. `framed` puts a Homeroom window around it; `native` gives
+// it the phone app's channel.
+async function wholeBridge(file, { framed = false, native = false, tapping = true, pathname = '/quiz/3' } = {}) {
+  const host = 'bread-bot-3e3f5c.onhomeroom.com';
+  const head = makeElement('head');
+  const body = makeElement('body');
+  const document = {
+    head, body, readyState: 'complete', title: 'Bread Bot', documentElement: makeElement('html'),
+    currentScript: { src: `https://${host}/usernode-bridge/v1/bridge.js` },
+    createElement: makeElement,
+    getElementById: (id) => [...descendants(head), ...descendants(body)].find((el) => el.id === id) || null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {},
+  };
+  const stored = new Map();
+  const posted = [];
+  const sandbox = {
+    console: { log() {}, warn() {}, error() {} }, Date, Math, Promise, URL, URLSearchParams, JSON,
+    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    navigator: { userActivation: { isActive: tapping }, userAgent: 'test' },
+    location: { href: `https://${host}${pathname}`, host, hostname: host, pathname, search: '', protocol: 'https:', origin: `https://${host}` },
+    localStorage: {
+      getItem: (k) => (stored.has(k) ? stored.get(k) : null),
+      setItem: (k, v) => { stored.set(k, String(v)); },
+      removeItem: (k) => { stored.delete(k); },
+    },
+    document,
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+    fetch: (url) => Promise.resolve(String(url).includes('platform.json')
+      ? { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(CONFIG_HOSTED)) }
+      : { ok: false, status: 404, json: async () => ({}), text: async () => '' }),
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.parent = framed ? { postMessage: (message) => { posted.push(message); } } : sandbox;
+  sandbox.top = sandbox.parent;
+  if (native) sandbox.Usernode = { postMessage() {} };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(file, 'utf8'), sandbox);
+  for (let i = 0; i < 8; i += 1) await tick();
+  const hostEl = document.getElementById('__un-platform-link');
+  const all = hostEl ? hostEl._shadow.children.flatMap((c) => [c, ...descendants(c)]) : [];
+  const one = (cls) => all.find((el) => el.className === cls) || null;
+  const outcome = (promise) => Promise.race([
+    promise.then(() => ({ settled: 'resolved' }), (err) => ({ settled: 'rejected', code: err.code, message: err.message })),
+    tick().then(tick).then(tick).then(() => ({ settled: 'pending' })),
+  ]);
+  return { usernode: sandbox.usernode, posted, button: !!hostEl, need: one('need'), what: one('need-what'), go: one('need-go'), outcome };
+}
+
+const aFile = (onRead) => ({ size: 3, name: 'a.txt', arrayBuffer() { onRead(); return Promise.resolve(new ArrayBuffer(3)); } });
+
+test('the whole bridge at an app’s own address: every refused call carries needs_homeroom, and the ones that ask say so', async () => {
+  const STANDALONE = /\(not available standalone\)\.$/;
+  for (const file of [versioned, unversioned]) {
+    const asks = [
+      ['requestLlmAccess', (u) => u.requestLlmAccess(), 'This app is asking to use AI.'],
+      ['uploadFile', (u) => u.uploadFile(aFile(() => {})), 'This app is asking to keep or open your files.'],
+      ['lookupUser', (u) => u.lookupUser('alice'), 'This app is asking to look people up on Homeroom.'],
+      ['searchUsers', (u) => u.searchUsers('ali'), 'This app is asking to look people up on Homeroom.'],
+      ['requestPermission', (u) => u.requestPermission('camera'), 'This app is asking for a permission.'],
+    ];
+    for (const [name, call, line] of asks) {
+      const b = await wholeBridge(file);
+      assert.equal(b.button, true);
+      const result = await b.outcome(call(b.usernode));
+      assert.equal(result.code, 'needs_homeroom', name);
+      assert.match(result.message, STANDALONE, `${name} keeps the message it always had`);
+      assert.equal(b.need.hidden, false, `${name} raises the notice`);
+      assert.equal(b.what.textContent, line);
+      assert.equal(b.go.href, 'https://app.onhomeroom.com/app/bread-bot-3e3f5c/full?path=%2Fquiz%2F3');
+    }
+    // Reads are refused with the code, quietly.
+    const reads = [
+      ['getLlmAccess', (u) => u.getLlmAccess()], ['getLlmUsage', (u) => u.getLlmUsage()],
+      ['getPermission', (u) => u.getPermission('camera')], ['getPermissions', (u) => u.getPermissions()],
+      ['takeSavedPlace', (u) => u.takeSavedPlace()],
+      ['getStorageUsage', (u) => u.getStorageUsage()], ['deleteFile', (u) => u.deleteFile('f1')],
+    ];
+    const quiet = await wholeBridge(file);
+    for (const [name, call] of reads) {
+      assert.equal((await quiet.outcome(call(quiet.usernode))).code, 'needs_homeroom', name);
+      assert.equal(quiet.need.hidden, true, `${name} raises nothing`);
+    }
+    // reportContent keeps the code apps already check, and says so too.
+    const report = await wholeBridge(file);
+    assert.equal((await report.outcome(report.usernode.reportContent({ id: 1 }))).code, 'unavailable_here');
+    assert.equal(report.what.textContent, 'Reporting a post happens on Homeroom.');
+  }
+});
+
+test('an upload is refused before the file is read, while the tap still counts', async () => {
+  const b = await wholeBridge(versioned);
+  let read = 0;
+  const pending = b.usernode.uploadFile(aFile(() => { read += 1; }));
+  assert.equal(b.need.hidden, false, 'raised in the same turn as the call');
+  assert.equal((await b.outcome(pending)).code, 'needs_homeroom');
+  assert.equal(read, 0, 'nothing is read for an upload that cannot be sent');
+  // A call refused for its own arguments keeps its own error and raises nothing.
+  const bad = await wholeBridge(versioned);
+  assert.equal((await bad.outcome(bad.usernode.uploadFile(null))).code, undefined);
+  assert.equal((await bad.outcome(bad.usernode.uploadFile({ size: 1e12, arrayBuffer() {} }))).code, 'file_too_large');
+  assert.equal(bad.need.hidden, true);
+});
+
+test('no tap, no notice: an app that asks while it loads only gets the code', async () => {
+  const b = await wholeBridge(versioned, { tapping: false });
+  assert.equal((await b.outcome(b.usernode.requestLlmAccess())).code, 'needs_homeroom');
+  assert.equal((await b.outcome(b.usernode.lookupUser('alice'))).code, 'needs_homeroom');
+  assert.equal(b.need.hidden, true);
+});
+
+test('inside Homeroom nothing changes: the calls go to the shell, and there is no notice to raise', async () => {
+  const b = await wholeBridge(versioned, { framed: true });
+  assert.equal(b.button, false);
+  const before = b.posted.length;
+  const calls = [
+    b.usernode.requestLlmAccess(), b.usernode.getPermissions(), b.usernode.getStorageUsage(),
+    b.usernode.lookupUser('alice'), b.usernode.reportContent({ id: 1 }),
+  ];
+  for (const call of calls) assert.equal((await b.outcome(call)).settled, 'pending', 'asked of the shell, not refused');
+  const kinds = b.posted.slice(before).map((m) => Object.keys(m).find((k) => /^__usernode_/.test(k)));
+  assert.deepEqual(kinds, ['__usernode_llm', '__usernode_permission', '__usernode_storage', '__usernode_directory', '__usernode_report']);
+});
+
+test('in the phone app’s own window the code is there and the notice is not', async () => {
+  const b = await wholeBridge(versioned, { native: true });
+  assert.equal(b.button, false, 'the native app draws its own chrome');
+  const result = await b.outcome(b.usernode.requestLlmAccess());
+  assert.equal(result.code, 'needs_homeroom', 'still no Homeroom shell around the page');
+  assert.match(result.message, /^LLM access requires the Usernode platform shell/);
+});
+
+test('the conventions tell an app what the code means, and not to count on the notice', () => {
+  const conventions = fs.readFileSync(path.join(root, 'src', 'prompts', 'app-conventions.md'), 'utf8');
+  assert.ok(conventions.includes('### Outside Homeroom: `needs_homeroom`'));
+  assert.ok(conventions.includes('Do not count on it'));
+});
+
 // #5116: "Built on Homeroom · Privacy · Report", so a person using the app at
 // its own address can find the notice and report the app.
 test('the footer: Built on Homeroom · Privacy · Report, each in a new tab', async () => {
@@ -409,7 +918,7 @@ test('the footer is never drawn inside the platform’s frame or the native app'
 
 test('the header row toggles a slim bar with the wordmark and the app’s name', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
-  const toggle = r.rows[2];
+  const toggle = r.rows[r.rows.length - 1];
   assert.equal(r.bar.hidden, true);
 
   r.fab.click();
@@ -509,6 +1018,8 @@ test('the grip and the H drag the button; it snaps to the nearer side and a drag
   r.fab.click();
   assert.equal(r.panel.hidden, false, 'a tap opens it');
   assert.equal(r.panel.style.bottom, `${844 - r.dock.getBoundingClientRect().top + 8}px`, 'in the bottom half it opens above the button');
+  assert.equal(r.panel.style.maxHeight, `${r.dock.getBoundingClientRect().top - 8 - 12}px`,
+    'and is never taller than the room above it: its rows scroll');
 
   // Arrow keys move it, and it never leaves the screen.
   for (let i = 0; i < 60; i += 1) fire(r.grip, 'keydown', { key: 'ArrowDown' });
@@ -638,6 +1149,12 @@ test('an app at its custom domain gets the button once the platform names the ap
   assert.equal(r.fetched[1].init.credentials, 'omit');
   r.fab.click();
   assert.equal(r.rows[0].href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c', 'Open in Homeroom opens THAT app');
+  assert.deepEqual(r.rows.slice(2, 6).map((row) => row.href), [
+    'https://app.onhomeroom.com/app/bread-bot-3e3f5c/full',
+    'https://app.onhomeroom.com/app/bread-bot-3e3f5c/workshop',
+    'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/discussion',
+    'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/hub',
+  ], 'the project’s places are on the platform, for the app the platform named');
   assert.equal(r.footLinks[0].href, 'https://onhomeroom.com/');
   assert.equal(r.footLinks[1].href, 'https://onhomeroom.com/legal/privacy-notice', 'Privacy on a custom domain too');
   assert.equal(r.footLinks[2].href, 'https://app.onhomeroom.com/?report=app#app/bread-bot-3e3f5c',
