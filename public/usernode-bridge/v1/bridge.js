@@ -9383,14 +9383,28 @@
   // it IS a Homeroom app, and there is no way back to it inside Homeroom.
   // The bridge is the one piece of platform code every app loads, so it
   // draws a small Homeroom button in the bottom-right corner (#3657). Tapping
-  // it opens a small panel: the app's name, one line about Homeroom, two
-  // rows, "Open in Homeroom" (the app inside the platform) and "Show the
-  // Homeroom header" (a slim bar with the wordmark and the app's name), and
-  // a footer line, "Built on Homeroom · Privacy · Report" (#5116): the
-  // site's front door, Homeroom's privacy notice, and the platform's report
-  // dialog for this app, so a person using the app at its own address or on
-  // a custom domain can find the notice and report it. Inside the platform
-  // the app menu carries the same Privacy and Report links.
+  // it opens a small panel: the app's name, one line about Homeroom, its
+  // rows, and a footer line, "Built on Homeroom · Privacy · Report" (#5116):
+  // the site's front door, Homeroom's privacy notice, and the platform's
+  // report dialog for this app, so a person using the app at its own address
+  // or on a custom domain can find the notice and report it. Inside the
+  // platform the app menu carries the same Privacy and Report links.
+  //
+  // THE ROWS (#7880). "Open in Homeroom" (the app inside the platform),
+  // then four links that each open in a NEW TAB, so the app stays open
+  // behind them: "Continue this page in Homeroom" (the page the person is
+  // on, running inside the platform, where AI, storage and permission
+  // prompts work), "Requests and votes" (the project's Workshop),
+  // "Discussion" and "Project page" (where Join is); last, "Show the
+  // Homeroom header" (a slim bar with the wordmark and the app's name).
+  // Everything Homeroom offers around an app already has an address on the
+  // platform, so the button links there instead of rebuilding any of it on
+  // the app's page. Two rules keep that safe on an address the app's own
+  // code shares, and that a custom domain's owner controls:
+  //   * LINKS ONLY. No vote, join, post or grant is ever made from this
+  //     page; each happens in a Homeroom window, signed in there.
+  //   * NOTHING PERSONAL IS DRAWN HERE. No count, no badge, no name: a
+  //     number on the button would be readable by the app's code.
   //
   // The page also ENDS with a slim Homeroom footer (17 Dec 2026), after the
   // app's own content, in the page's flow: the H, "Built and voted on by its
@@ -9472,6 +9486,10 @@
     // Where the privacy notice lives on the site when platform.json does not
     // name it (src/services/marketing-links.js PRIVACY_NOTICE_PATH).
     var PRIVACY_PATH = "/legal/privacy-notice";
+    var CONTINUE = "Continue this page in Homeroom";
+    var WORKSHOP = "Requests and votes";
+    var DISCUSSION = "Discussion";
+    var PROJECT = "Project page";
     var SHOW_HEADER = "Show the Homeroom header";
     var MOVE = "Move the Homeroom button";
     var HIDE_HEADER = "Hide the Homeroom header";
@@ -9532,21 +9550,54 @@
       return u;
     }
 
+    // The page the person is on, as the platform's chromeless route takes it
+    // (`path=`; public/js/app.js App._validateInnerPath, whose rules these
+    // are): the pathname alone, one leading slash, at most 512 characters,
+    // none of the characters that route refuses. The query and the fragment
+    // stay behind on purpose: that is where an address carries a token or a
+    // code. The pathname goes to the platform and nowhere else, and the
+    // platform's own edge already serves this page at this path. Null on
+    // the app's front page and for anything the route would refuse, which
+    // opens the app's root.
+    function innerPath() {
+      var p;
+      try { p = String(location.pathname || ""); } catch (_) { return null; }
+      if (!p || p === "/" || p.length > 512) return null;
+      if (p.charAt(0) !== "/" || p.charAt(1) === "/") return null;
+      if (/[\s\\`'"<>]/.test(p)) return null;
+      // eslint-disable-next-line no-control-regex
+      if (/[\x00-\x1f\x7f]/.test(p)) return null;
+      return p;
+    }
+
     // Every address the button links to, from the platform's own document.
     // The privacy notice is platform.json's privacy_url when it is a clean
     // https URL, else the site's own notice path. Report opens this app in
     // the platform with ?report=app, which the shell turns into its report
     // dialog for the app (public/js/app-view.js); reporting needs an account,
-    // and the platform is where that is.
+    // and the platform is where that is. The project's places are the
+    // shell's own addresses (public/js/app.js App._appUrl, _placeAddress):
+    // its Workshop, its Discussion and its page. The row that carries the
+    // page the person is on is a function, read each time the panel opens,
+    // because an app moves between its pages without a load: the same page
+    // inside the platform (`/full?path=`).
     function linksFor(config, platform, slug) {
       var site = httpsUrl(config.site_url);
       var origin = platform.protocol + "//" + platform.host;
       var privacy = httpsUrl(config.privacy_url);
       var privacyHref = privacy ? privacy.href
         : (site ? site.protocol + "//" + site.host + site.pathname.replace(/\/+$/, "") + PRIVACY_PATH : null);
+      var app = origin + "/app/" + slug;
       return {
         slug: slug,
         openHref: origin + "/#app/" + slug,
+        continueHref: function () {
+          var p = innerPath();
+          return app + "/full" + (p ? "?path=" + encodeURIComponent(p) : "");
+        },
+        workshopHref: app + "/workshop",
+        discussionHref: app + "/dev/discussion",
+        projectHref: app + "/dev/hub",
         siteHref: site ? site.href : origin + "/",
         privacyHref: privacyHref,
         reportHref: origin + "/?report=app#app/" + slug,
@@ -9647,10 +9698,13 @@
       ".fab:hover,.fab:focus-visible,.fab[aria-expanded=true]{opacity:1}",
       ".fab:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
       ".fab img{display:block;width:36px;height:36px}",
-      ".panel{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px) + var(--un-drop,0px));z-index:999998;width:min(280px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 6px 6px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left}",
+      ".panel{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px) + var(--un-drop,0px));z-index:999998;width:min(280px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 6px 6px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left;max-height:calc(100vh - 68px - env(safe-area-inset-top,0px) - var(--un-drop,0px));overflow-y:auto;overscroll-behavior:contain}",
       ".name{margin:0 10px 2px;font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".about{margin:0 10px 8px;font-size:13px;color:#52525b}",
       ".panel.left{right:auto;left:calc(12px + env(safe-area-inset-left,0px))}",
+      // Under Homeroom's own header the button sits 40px lower, and so does
+      // the panel that opens from it.
+      ".panel.under-bar{top:calc(96px + env(safe-area-inset-top,0px) + var(--un-drop,0px));max-height:calc(100vh - 108px - env(safe-area-inset-top,0px) - var(--un-drop,0px))}",
       ".row{display:flex;align-items:center;width:100%;min-height:44px;padding:0 10px;margin:0;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:550;text-align:left;text-decoration:none;cursor:pointer}",
       ".row:hover,.row:focus-visible{background:#f4f4f5;outline:none}",
       // The footer line: small, muted, wraps on a narrow panel, each link a
@@ -9724,6 +9778,22 @@
       var about = el("p", "about", ABOUT_LINE);
       var open = el("a", "row", "Open in Homeroom");
       open.href = t.openHref;
+      // setPanel's own argument is called `open` too.
+      var openRow = open;
+      // The project's places on Homeroom, each in a new tab so the app
+      // stays where it was. No referrer: the address the person is on,
+      // with whatever its query carries, is not sent along.
+      function tabRow(text, href) {
+        var a = el("a", "row", text);
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        return a;
+      }
+      var cont = tabRow(CONTINUE, t.continueHref());
+      var workshop = tabRow(WORKSHOP, t.workshopHref);
+      var discussion = tabRow(DISCUSSION, t.discussionHref);
+      var project = tabRow(PROJECT, t.projectHref);
       var toggle = el("button", "row", SHOW_HEADER);
       toggle.type = "button";
       toggle.setAttribute("aria-pressed", "false");
@@ -9752,6 +9822,10 @@
       panel.appendChild(name);
       panel.appendChild(about);
       panel.appendChild(open);
+      panel.appendChild(cont);
+      panel.appendChild(workshop);
+      panel.appendChild(discussion);
+      panel.appendChild(project);
       panel.appendChild(toggle);
       panel.appendChild(foot);
 
@@ -9811,19 +9885,24 @@
         if (spot && dock.style) dock.style.setProperty("--un-y", Math.round(spot.y) + "px");
       }
       // The panel opens toward the middle of the screen: under the button
-      // when it is in the top half, over it in the bottom half, on its side.
+      // when it is in the top half, over it in the bottom half, on its side,
+      // and never taller than the room on that side (its rows scroll).
       function placePanel() {
         setClass(panel, "left", !!(spot && spot.left));
         var box = dockBox();
         if (!spot || !box || !box.height || !panel.style) return;
         var v = viewport();
+        var room;
         if ((box.top + box.bottom) / 2 < v.h / 2) {
           panel.style.top = Math.round(box.bottom + 8) + "px";
           panel.style.bottom = "auto";
+          room = v.h - box.bottom - 8;
         } else {
           panel.style.top = "auto";
           panel.style.bottom = Math.round(v.h - box.top + 8) + "px";
+          room = box.top - 8;
         }
+        panel.style.maxHeight = Math.max(0, Math.round(room - EDGE)) + "px";
       }
       function moveTo(left, y) {
         var box = dockBox();
@@ -9834,14 +9913,23 @@
 
       function setPanel(open) {
         if (open) name.textContent = appName(t.slug);
+        // The page the person is on now, not the one the app loaded on.
+        if (open) cont.href = t.continueHref();
         if (open) placePanel();
         panel.hidden = !open;
         fab.setAttribute("aria-expanded", open ? "true" : "false");
+        // The panel comes before the button in the page's order, so focus
+        // moves into it: Tab then walks its rows instead of leaving.
+        if (open) focusOn(openRow);
+      }
+      function focusOn(node) {
+        try { if (node && typeof node.focus === "function") node.focus(); } catch (_) { /* stays put */ }
       }
       function setHeader(show) {
         if (show) title.textContent = appName(t.slug);
         bar.hidden = !show;
         setClass(dock, "under-bar", show);
+        setClass(panel, "under-bar", show);
         toggle.textContent = show ? HIDE_HEADER : SHOW_HEADER;
         toggle.setAttribute("aria-pressed", show ? "true" : "false");
       }
@@ -9923,11 +10011,15 @@
         setPanel(false);
       });
       close.addEventListener("click", function () { setHeader(false); });
+      // A row that opened a tab leaves the panel closed behind it.
+      [cont, workshop, discussion, project].forEach(function (row) {
+        row.addEventListener("click", function () { setPanel(false); });
+      });
       // Escape, or a tap anywhere outside the button and panel, closes the
       // panel. composedPath() is how a listener outside a closed root tells
       // whether the event came from inside it.
       document.addEventListener("keydown", function (e) {
-        if (e && e.key === "Escape" && !panel.hidden) setPanel(false);
+        if (e && e.key === "Escape" && !panel.hidden) { setPanel(false); focusOn(fab); }
       });
       document.addEventListener("click", function (e) {
         if (panel.hidden) return;
@@ -9940,6 +10032,7 @@
       return {
         host: host, root: root, dock: dock, grip: grip, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close,
         name: name, title: title, open: open, what: what, privacy: privacy, report: report,
+        cont: cont, workshop: workshop, discussion: discussion, project: project,
         moveTo: moveTo, moved: function () { return !!spot; },
       };
     }
