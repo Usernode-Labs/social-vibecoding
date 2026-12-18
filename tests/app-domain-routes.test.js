@@ -39,6 +39,8 @@ const APP_ROW = {
   admin_usernames: [], moderation_suspended_at: null,
 };
 const SELF_ROW = { ...APP_ROW, id: 22, slug: 'platform', name: 'Platform', self_hosted: true };
+// What lookupLiveHost reads off the app beside its slug and name.
+let liveHostApp = {};
 
 let currentUser;
 let rows; // app_domains rows by id
@@ -74,6 +76,7 @@ function handler() {
       return { rows: row ? [{
         app_id: row.app_id, slug: APP_ROW.slug, name: APP_ROW.name,
         show_companion: row.show_companion, show_footer: row.show_footer,
+        ...liveHostApp,
       }] : [] };
     }
     if (/SELECT app_id, status FROM app_domains WHERE hostname = \$1/.test(sql)) {
@@ -362,8 +365,29 @@ test('a newly claimed domain starts with both site switches on; app-host carries
   assert.equal(res.status, 200);
   body = await res.json();
   assert.deepEqual(body, {
-    slug: 'demo', name: 'Demo', show_companion: true, show_footer: true,
+    slug: 'demo', name: 'Demo', description: null, show_companion: true, show_footer: true,
   });
+
+  // The footer on the app's own page says what the app is: the one line the
+  // public directory shows, for exactly the apps the directory answers for.
+  const described = async () => (await (await fetch(`${base}/api/public/app-host?host=site.example.com`)).json()).description;
+  const LISTED = { view_visibility: 'public', self_hosted: false, moderation_suspended_at: null, status: 'running' };
+  liveHostApp = { ...LISTED, description: '  Skipping classes,\n for everyone.  ' };
+  assert.equal(await described(), 'Skipping classes, for everyone.', 'one line, trimmed');
+  liveHostApp = { ...LISTED, description: 'x'.repeat(300) };
+  assert.equal((await described()).length, 200, 'clamped as the directory clamps it');
+  for (const [why, off] of [
+    ['a project not everyone may view', { view_visibility: 'private' }],
+    ['a suspended project', { moderation_suspended_at: new Date() }],
+    ['a project with no working build', { status: 'error' }],
+    ['the platform itself', { self_hosted: true }],
+  ]) {
+    liveHostApp = { ...LISTED, ...off, description: 'Not for the footer.' };
+    assert.equal(await described(), null, `${why} keeps its description`);
+  }
+  // The name, the slug and the switches are answered as before.
+  assert.equal((await (await fetch(`${base}/api/public/app-host?host=site.example.com`)).json()).slug, 'demo');
+  liveHostApp = {};
 
   await call('POST', '/api/admin/domains/100/site', { showCompanion: false, showFooter: false });
   body = await (await fetch(`${base}/api/public/app-host?host=site.example.com`)).json();

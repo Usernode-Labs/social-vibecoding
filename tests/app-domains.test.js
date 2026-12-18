@@ -293,6 +293,9 @@ test('lookupLiveHost selects the two site switches', async () => {
   const found = await appDomains.lookupLiveHost(pool, 'app.example.com');
   assert.match(queries[0].sql, /d\.show_companion/);
   assert.match(queries[0].sql, /d\.show_footer/);
+  // The footer's one line about the app, and whether a visitor may read it.
+  assert.match(queries[0].sql, /a\.view_visibility, a\.self_hosted, a\.moderation_suspended_at, a\.status/);
+  assert.match(queries[0].sql, /a\.manifest_snapshot->>'description' AS description/);
   assert.equal(found.show_companion, false);
   assert.equal(found.show_footer, true);
 });
