@@ -56,6 +56,7 @@ function makeElement(tag) {
       return Object.prototype.hasOwnProperty.call(this.attributes, name)
         ? this.attributes[name] : null;
     },
+    removeAttribute(name) { delete this.attributes[name]; },
     appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
     removeChild(child) {
       const i = this.children.indexOf(child);
@@ -78,6 +79,23 @@ function makeElement(tag) {
 
 function descendants(el) {
   return el.children.flatMap((child) => [child, ...descendants(child)]);
+}
+
+// What a control of the menu says: the words in the node that holds them (a
+// row's `.row-text`, the card's `.card-title`), else its own text, else the
+// one span inside it. Glyphs carry no text.
+function said(el) {
+  if (!el) return null;
+  const inner = descendants(el);
+  const holder = inner.find((n) => n.className === 'row-text' || n.className === 'card-title');
+  if (holder) return holder.textContent;
+  if (el.textContent) return el.textContent;
+  const span = inner.find((n) => n.tagName === 'SPAN' && n.textContent);
+  return span ? span.textContent : '';
+}
+// Everything a person can read inside a node, in order.
+function words(el) {
+  return [el, ...descendants(el)].map((n) => n.textContent).filter(Boolean);
 }
 
 const CONFIG_HOSTED = {
@@ -113,7 +131,9 @@ function layOut({ window, document, body, bars }) {
   };
   window.innerHeight = 844;
   window.innerWidth = 390;
-  window.addEventListener = () => {};
+  // Kept, so a test can turn the phone or resize the window (`r.resize`).
+  window.resizers = [];
+  window.addEventListener = (type, fn) => { if (type === 'resize') window.resizers.push(fn); };
   window.getComputedStyle = (node) => ({ position: node.position || 'static' });
   document.elementsFromPoint = (x, y) => nodes.filter((n) => {
     const r = n.getBoundingClientRect();
@@ -146,6 +166,8 @@ async function render(block, {
   hash = '',
   tapping = true,
   noRegistrar = false,
+  noSvg = false,
+  width = 0,
   metaDescription,
   suggest,
 } = {}) {
@@ -168,6 +190,14 @@ async function render(block, {
       if (noShadow) delete el.attachShadow;
       return el;
     },
+    // The menu's glyphs. `noSvg` is a document that cannot make one.
+    ...(noSvg ? {} : {
+      createElementNS(ns, tag) {
+        const el = makeElement(tag);
+        el.namespaceURI = ns;
+        return el;
+      },
+    }),
     getElementById(id) {
       return [...descendants(head), ...descendants(body)]
         .find((el) => el.id === id) || null;
@@ -218,6 +248,9 @@ async function render(block, {
   window.window = window;
 
   if (bars) layOut({ window, document, body, bars });
+  // `width`: the window's, where a test needs the wide layout (the fake
+  // phone screen `bars` lays out is 390px).
+  if (width) window.innerWidth = width;
   // `ground`: the app's body background, as getComputedStyle reports it.
   if (ground) {
     const prev = window.getComputedStyle;
@@ -253,11 +286,26 @@ async function render(block, {
   const shadow = hostEl ? hostEl._shadow : null;
   const all = shadow ? shadow.children.flatMap((c) => [c, ...descendants(c)]) : [];
   const byClass = (cls) => all.find((el) => el.className === cls) || null;
-  const rows = all.filter((el) => el.className === 'row');
+  // The menu's controls, in the order they are drawn: the filled button,
+  // the card, then the rows.
+  const rows = all.filter((el) => ['cta', 'card', 'row'].includes(el.className));
+  const control = (text) => rows.find((el) => said(el) === text) || null;
+  const menu = {
+    suggest: byClass('cta'),
+    open: byClass('card'),
+    cont: control('Continue this page in Homeroom'),
+    community: control('Go to community'),
+    notifications: control('Notifications'),
+    toggle: rows.filter((el) => el.tagName === 'BUTTON').pop() || null,
+    shut: byClass('x'),
+    scrim: byClass('scrim'),
+  };
   const foot = byClass('foot');
   const footLinks = foot ? foot.children.filter((el) => el.tagName === 'A') : [];
   return {
-    host: hostEl, shadow, all, byClass, rows, foot, footLinks, body, head, document, listeners, fetched,
+    host: hostEl, shadow, all, byClass, rows, menu, foot, footLinks, body, head, document, listeners, fetched, window,
+    // The window becomes `width` wide and says so (needs `bars`).
+    resize(width) { window.innerWidth = width; for (const fn of window.resizers || []) fn(); },
     location: window.location, navigator, registered,
     notice: registered[registered.length - 1] || null, need: byClass('need'),
     fab: byClass('fab'), panel: all.find((el) => /^panel\b/.test(el.className)) || null, bar: byClass('bar'),
@@ -289,63 +337,197 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
   });
 }
 
-test('the panel: the app’s name, one line about Homeroom, its rows and the footer', async () => {
+// #7898: the menu is the app menu's sheet ("Feedback & info"), the one the H
+// opens over a running app inside the platform.
+test('the menu: its title, the app’s name, the filled button, one card, its rows and the foot', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   assert.equal(r.panel.hidden, true, 'closed until asked for');
+  assert.equal(r.menu.scrim.hidden, true, 'and nothing dims the page');
 
   r.fab.click();
   assert.equal(r.panel.hidden, false, 'the button opens it');
   assert.equal(r.fab.getAttribute('aria-expanded'), 'true');
-  assert.equal(r.byClass('name').textContent, 'Bread Bot', 'the app’s name');
-  assert.equal(r.byClass('about').textContent,
-    'Bread Bot is built on Homeroom, a platform for people to build shared apps together.');
+  assert.equal(r.panel.getAttribute('role'), 'dialog');
+  assert.equal(r.panel.getAttribute('aria-label'), 'Feedback & info');
+  assert.equal(r.byClass('heading').textContent, 'Feedback & info', 'the app menu’s own title');
+  assert.equal(r.byClass('name').textContent, 'Bread Bot', 'the app’s name, under it');
 
-  assert.deepEqual(r.rows.map((row) => row.textContent), [
+  assert.deepEqual(r.rows.map(said), [
+    'Suggest an improvement',
     'Open in Homeroom',
     'Continue this page in Homeroom',
-    'Suggest a change',
-    'Requests and votes',
-    'Discussion',
+    'Go to community',
     'Notifications',
-    'Project page',
     'Show the Homeroom header',
   ]);
-  const open = r.rows[0];
-  const toggle = r.rows[7];
+  assert.deepEqual(r.panel.children.map((el) => el.className), ['head', 'acts', 'list'],
+    'the head and the filled button stay put; the list under them scrolls');
+  assert.deepEqual(r.byClass('acts').children, [r.menu.suggest], 'one filled button');
+
+  const { open, toggle } = r.menu;
   assert.equal(open.tagName, 'A');
-  assert.equal(open.textContent, 'Open in Homeroom');
   assert.equal(open.href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c',
     'the app inside the platform, on the PLATFORM host');
+  assert.equal(r.byClass('card-sub').textContent,
+    'Bread Bot is built on Homeroom, a platform for people to build shared apps together.',
+    'the card says what a Homeroom app is');
+  const tile = r.byClass('tile');
+  assert.equal(tile.getAttribute('aria-hidden'), 'true');
+  assert.equal(tile.children[0].src, '/usernode-bridge/v1/homeroom-mark.png', 'the Homeroom mark, from the app’s own origin');
   assert.equal(toggle.tagName, 'BUTTON');
-  assert.equal(toggle.textContent, 'Show the Homeroom header');
+  assert.equal(said(toggle), 'Show the Homeroom header');
 
   r.fab.click();
   assert.equal(r.panel.hidden, true, 'the button closes it again');
+  assert.equal(r.menu.scrim.hidden, true);
+});
+
+// Under 640px the menu is a sheet from the foot of the screen over a dimmed
+// page; from 640px it hangs from the button. Both are the stylesheet's, and
+// the block reads the same breakpoint so a drag never pins the sheet.
+test('the menu is a sheet from the foot of a narrow screen and hangs from the button on a wide one', async () => {
+  for (const file of [versioned, unversioned]) {
+    const css = platformLinkBlock(file);
+    assert.match(css, /@media \(max-width:639\.98px\)\{\.panel\{left:0;right:0;bottom:0;top:auto;/, 'the sheet');
+    assert.match(css, /border-radius:28px 28px 0 0/, 'with the app menu’s 28px top corners');
+    assert.match(css, /@media \(min-width:640px\)\{\.scrim\{display:none\}\.panel\{right:calc\(12px/, 'the popover, undimmed');
+    assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.panel,\.scrim\{animation:none\}\}/);
+    // The sheet's own room under its last line, clear of a phone's home
+    // indicator: stated after the list's base rule, or that rule wins.
+    const room = '.list{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}';
+    assert.ok(css.includes(room), 'the sheet’s list ends above the home indicator');
+    assert.ok(css.indexOf(room) > css.indexOf('".list{'), 'and the breakpoint comes after the rule it adjusts');
+    // A window too short for the head and the button scrolls as a whole,
+    // and the list always keeps two rows' height to scroll in.
+    assert.match(css, /"\.panel\{[^"]*overflow-y:auto/);
+    assert.match(css, /"\.list\{[^"]*min-height:88px/);
+  }
+
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [] });
+  const fire = (node, type, e) => { for (const fn of node.listeners[type] || []) fn({ button: 0, pointerId: 1, target: node, preventDefault() {}, ...e }); };
+  // Dragged to the bottom half of a 390px screen, then tapped.
+  fire(r.grip, 'pointerdown', { clientX: 350, clientY: 20 });
+  fire(r.grip, 'pointermove', { clientX: 350, clientY: 700 });
+  fire(r.grip, 'pointerup', { clientX: 350, clientY: 700 });
+  fire(r.fab, 'pointerdown', { clientX: 360, clientY: 700 });
+  fire(r.fab, 'pointerup', { clientX: 360, clientY: 700 });
+  r.panel.style.top = 'auto';
+  r.panel.style.bottom = '152px';
+  r.panel.style.maxHeight = '300px';
+  r.fab.click();
+  assert.equal(r.panel.hidden, false);
+  assert.equal(r.menu.scrim.hidden, false, 'the page is dimmed behind it');
+  assert.deepEqual([r.panel.style.top, r.panel.style.bottom, r.panel.style.maxHeight], ['', '', ''],
+    'nothing inline pins the sheet to the button, whatever a wider screen left there');
+
+  r.menu.scrim.click();
+  assert.equal(r.panel.hidden, true, 'a tap on the dimmed page closes it');
+  assert.equal(r.menu.scrim.hidden, true);
+
+  // A wide window: the open menu hangs from the dragged button...
+  r.resize(1024);
+  fire(r.fab, 'pointerdown', { clientX: 360, clientY: 700 });
+  fire(r.fab, 'pointerup', { clientX: 360, clientY: 700 });
+  r.fab.click();
+  assert.equal(r.panel.hidden, false);
+  assert.match(r.panel.style.bottom, /^\d+px$/, 'placed beside the button');
+  assert.match(r.panel.style.maxHeight, /^\d+px$/);
+  // ...and, turned narrow while it is open, becomes the sheet again.
+  r.resize(390);
+  assert.deepEqual([r.panel.style.top, r.panel.style.bottom, r.panel.style.maxHeight], ['', '', ''],
+    'the resize lets go of the button');
+  assert.equal(r.panel.hidden, false, 'still open');
+});
+
+// Under the sheet's dim the H and its grip cannot be tapped, so Tab skips
+// them too: focus never goes behind the sheet.
+test('while the sheet is up, Tab does not reach the button under its dim', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [] });
+  const reach = () => [r.grip, r.fab].map((node) => node.getAttribute('tabindex'));
+  assert.deepEqual(reach(), [null, null]);
+  r.fab.click();
+  assert.deepEqual(reach(), ['-1', '-1'], 'a 390px screen: the sheet');
+  for (const fn of r.listeners.keydown || []) fn({ key: 'Escape' });
+  assert.deepEqual(reach(), [null, null], 'closed: the H takes focus back');
+
+  r.resize(1024);
+  r.fab.click();
+  assert.equal(r.panel.hidden, false);
+  assert.deepEqual(reach(), [null, null], 'a wide window: the popover hangs from an H in plain view');
+  r.resize(390);
+  assert.deepEqual(reach(), ['-1', '-1'], 'turned narrow while open: it is the sheet now');
+  r.resize(1024);
+  assert.deepEqual(reach(), [null, null]);
+});
+
+// The dim lies over the H and Homeroom's header, and the menu over the dim:
+// a button dragged down the screen can never cover the sheet's close button.
+test('the dim covers the button and the header, and the menu covers the dim', async () => {
+  for (const file of [versioned, unversioned]) {
+    const r = await render(platformLinkBlock(file), SHARED_APP);
+    const order = r.shadow.children.filter((el) => el.tagName !== 'STYLE');
+    assert.deepEqual(order, [r.bar, r.dock, r.menu.scrim, r.panel, r.need],
+      'equal levels stack in this order; the notice has the level above');
+    const css = platformLinkBlock(file);
+    const level = (cls) => Number((css.match(new RegExp(`"\\.${cls}\\{[^"]*z-index:(\\d+)`)) || [])[1]);
+    assert.equal(level('dock'), level('scrim'));
+    assert.equal(level('scrim'), level('panel'));
+    assert.equal(level('bar'), level('scrim'));
+    assert.ok(level('need') > level('panel'));
+  }
+});
+
+test('the menu’s close button closes it and hands focus back to the H', async () => {
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  const focused = [];
+  r.fab.focus = () => { focused.push(r.fab); };
+  r.fab.click();
+  const { shut } = r.menu;
+  assert.equal(shut.tagName, 'BUTTON');
+  assert.equal(shut.getAttribute('aria-label'), 'Close');
+  assert.equal(shut.parentNode, r.byClass('head'), 'on the title’s line');
+  shut.click();
+  assert.equal(r.panel.hidden, true);
+  assert.equal(r.fab.getAttribute('aria-expanded'), 'false');
+  assert.equal(focused[focused.length - 1], r.fab);
+});
+
+test('a document that cannot draw a glyph still gets every word of the menu', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, noSvg: true });
+  r.fab.click();
+  assert.equal(r.panel.hidden, false);
+  assert.deepEqual(r.rows.map(said), [
+    'Suggest an improvement', 'Open in Homeroom', 'Continue this page in Homeroom',
+    'Go to community', 'Notifications', 'Show the Homeroom header',
+  ]);
+  assert.ok(!r.all.some((el) => el.tagName === 'SVG'), 'no glyph');
+  assert.deepEqual(r.footLinks.map(said), ['Built on Homeroom', 'Privacy', 'Report app']);
 });
 
 // #7880: everything Homeroom offers around an app already has an address on
 // the platform, so the button links there. Links only, each in a new tab.
-test('the rows open the project’s places on Homeroom, each in a new tab', async () => {
+test('the links open the project’s places on Homeroom, each in a new tab', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   r.fab.click();
-  const [, cont, suggest, workshop, discussion, notifications, project] = r.rows;
+  const { suggest, cont, community, notifications } = r.menu;
   const app = 'https://app.onhomeroom.com/app/bread-bot-3e3f5c';
   assert.equal(cont.href, `${app}/full`, 'on the app’s front page: the app, running inside the platform');
   assert.equal(suggest.href, 'https://app.onhomeroom.com/?do=suggest#app/bread-bot-3e3f5c',
     'the app inside the platform with its menu up (#7887)');
-  assert.equal(workshop.href, `${app}/workshop`, 'the project’s requests and votes');
-  assert.equal(discussion.href, `${app}/dev/discussion`, 'its discussion');
+  assert.equal(community.href, `${app}/dev/hub`,
+    'the project’s hub: its Workshop, its discussion and Join are all there (#7898)');
   assert.equal(notifications.href, 'https://app.onhomeroom.com/#notifications?app=bread-bot-3e3f5c',
     'the notifications list for this project only (#7896)');
-  assert.equal(project.href, `${app}/dev/hub`, 'its page, where Join is');
-  for (const row of [cont, suggest, workshop, discussion, notifications, project]) {
-    assert.equal(row.tagName, 'A', `${row.textContent}: a plain link, nothing is done from this page`);
-    assert.equal(row.target, '_blank', `${row.textContent}: the app stays where it was`);
-    assert.equal(row.rel, 'noopener noreferrer', `${row.textContent}: the new tab cannot reach back, and is not told the address it came from`);
+  for (const row of [suggest, cont, community, notifications]) {
+    assert.equal(row.tagName, 'A', `${said(row)}: a plain link, nothing is done from this page`);
+    assert.equal(row.target, '_blank', `${said(row)}: the app stays where it was`);
+    assert.equal(row.rel, 'noopener noreferrer', `${said(row)}: the new tab cannot reach back, and is not told the address it came from`);
   }
-  assert.equal(r.rows[0].target, undefined, 'Open in Homeroom still opens in this tab');
+  assert.equal(r.menu.open.target, undefined, 'Open in Homeroom still opens in this tab');
+  // The hub stands where three rows stood: none of them is drawn twice.
+  assert.ok(!r.rows.some((row) => /\/workshop$|\/dev\/discussion$/.test(String(row.href || ''))));
 
-  workshop.click();
+  community.click();
   assert.equal(r.panel.hidden, true, 'a row that opened a tab leaves the panel closed behind it');
 });
 
@@ -353,8 +535,7 @@ test('the rows open the project’s places on Homeroom, each in a new tab', asyn
 // the place the row names, or the row is a link to somewhere else.
 test('the shell’s router reads the rows’ addresses as the places they name', () => {
   const app = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
-  assert.match(app, /^\s*suffix = thread \? `\/workshop\/thread\/\$\{thread\}` : '\/workshop';$/m, 'App._appUrl writes /workshop');
-  assert.match(app, /parts\[3\] !== 'discussion' && parts\[3\] !== 'hub'/, 'App._placeAddress takes dev/discussion and dev/hub');
+  assert.match(app, /parts\[3\] !== 'discussion' && parts\[3\] !== 'hub'/, 'App._placeAddress takes dev/hub');
   assert.match(app, /const fullRoute = tab === 'full';/, 'the /full route');
   assert.match(app, /new URLSearchParams\(location\.search\)\.get\('path'\)/, 'which reads path= from a clean address');
   assert.match(app, /App\.openNotificationsSheet\(App\._notificationsProject\(fragQuery\)\);/, '#notifications?app= opens the sheet on one project (#7884)');
@@ -372,9 +553,10 @@ test('the notifications row names this project and nothing about the page or the
   });
   assert.equal(r.location.hash, '#answer=42', 'the page has a fragment for the row to leave behind');
   r.fab.click();
-  const row = r.rows[5];
-  assert.equal(row.textContent, 'Notifications', 'the word alone: no count, no dot');
-  assert.equal(row.children.length, 0, 'nothing drawn inside the row');
+  const row = r.menu.notifications;
+  assert.deepEqual(words(row), ['Notifications'], 'the word alone: no count, no dot');
+  assert.deepEqual(row.children.map((el) => el.tagName), ['SVG', 'SPAN', 'SVG'],
+    'its glyph, the word and the chevron: nothing else is drawn inside the row');
   assert.equal(row.href, want, 'the slug is all it carries: no path, no query, no fragment of the page');
   const sent = new URL(row.href);
   assert.equal(sent.pathname, '/');
@@ -395,24 +577,25 @@ test('the notifications row names this project and nothing about the page or the
   // The legacy flat copy and a custom domain draw the same row.
   const flat = await render(platformLinkBlock(unversioned), { ...SHARED_APP, pathname: '/quiz/3' });
   flat.fab.click();
-  assert.equal(flat.rows[5].textContent, 'Notifications');
-  assert.equal(flat.rows[5].href, want);
+  assert.equal(said(flat.menu.notifications), 'Notifications');
+  assert.equal(flat.menu.notifications.href, want);
   const custom = await render(platformLinkBlock(versioned), {
     host: 'app.example.com', pathname: '/quiz/3', appHost: { slug: 'bread-bot-3e3f5c', show_companion: true, show_footer: true },
   });
   custom.fab.click();
-  assert.equal(custom.rows[5].href, want, 'on the platform, for the app the platform named: never the custom domain itself');
+  assert.equal(custom.menu.notifications.href, want, 'on the platform, for the app the platform named: never the custom domain itself');
 });
 
-// #7887: "Suggest a change" is the shell's one-shot link (#7881): the app
+// #7887: "Suggest an improvement" is the shell's one-shot link (#7881): the app
 // inside the platform, on the page the person is on, with the app's menu up.
 // A link and nothing else: the suggestion is written inside Homeroom.
 test('the suggest row carries the page’s path and nothing else, read when the panel opens', async () => {
   const platform = 'https://app.onhomeroom.com';
   const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/quiz/3', search: '?token=secret&step=2' });
   r.fab.click();
-  const suggest = r.rows[2];
-  assert.equal(suggest.textContent, 'Suggest a change');
+  const { suggest } = r.menu;
+  assert.equal(said(suggest), 'Suggest an improvement', 'the app menu’s own words for its filled button');
+  assert.equal(suggest.children.length, 0, 'words only');
   assert.equal(suggest.href, `${platform}/?do=suggest&path=%2Fquiz%2F3#app/bread-bot-3e3f5c`,
     'the pathname as ONE encoded value; the page’s query stays behind');
   const sent = new URL(suggest.href);
@@ -439,18 +622,18 @@ test('the suggest row carries the page’s path and nothing else, read when the 
   for (const pathname of ['//evil.example/x', '/a"b', '/a<b>', '/a b', `/${'x'.repeat(512)}`, '/']) {
     const bad = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname });
     bad.fab.click();
-    assert.equal(bad.rows[2].href, `${platform}/?do=suggest#app/bread-bot-3e3f5c`,
+    assert.equal(bad.menu.suggest.href, `${platform}/?do=suggest#app/bread-bot-3e3f5c`,
       `${JSON.stringify(pathname)}: a path the route would refuse is left out, and the app opens at its start`);
   }
   // The legacy flat copy and a custom domain draw the same row.
   const flat = await render(platformLinkBlock(unversioned), { ...SHARED_APP, pathname: '/quiz/3' });
   flat.fab.click();
-  assert.equal(flat.rows[2].href, `${platform}/?do=suggest&path=%2Fquiz%2F3#app/bread-bot-3e3f5c`);
+  assert.equal(flat.menu.suggest.href, `${platform}/?do=suggest&path=%2Fquiz%2F3#app/bread-bot-3e3f5c`);
   const custom = await render(platformLinkBlock(versioned), {
     host: 'app.example.com', pathname: '/quiz/3', appHost: { slug: 'bread-bot-3e3f5c', show_companion: true, show_footer: true },
   });
   custom.fab.click();
-  assert.equal(custom.rows[2].href, `${platform}/?do=suggest&path=%2Fquiz%2F3#app/bread-bot-3e3f5c`,
+  assert.equal(custom.menu.suggest.href, `${platform}/?do=suggest&path=%2Fquiz%2F3#app/bread-bot-3e3f5c`,
     'on the platform, for the app the platform named: never the custom domain itself');
 });
 
@@ -458,22 +641,22 @@ test('the row that carries the page names the page the person is on when the pan
   const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/quiz/3', search: '?token=secret&step=2' });
   r.fab.click();
   const app = 'https://app.onhomeroom.com/app/bread-bot-3e3f5c';
-  assert.equal(r.rows[1].href, `${app}/full?path=%2Fquiz%2F3`,
+  assert.equal(r.menu.cont.href, `${app}/full?path=%2Fquiz%2F3`,
     'the pathname as ONE encoded value; the query, where a token would be, stays behind');
-  for (const row of r.rows) assert.doesNotMatch(String(row.href || ''), /secret|step=/, `${row.textContent}: nothing of the query`);
+  for (const row of r.rows) assert.doesNotMatch(String(row.href || ''), /secret|step=/, `${said(row)}: nothing of the query`);
 
   // An app moves between its pages without a load: the next open reads again.
   r.fab.click();
   r.location.pathname = '/a/b';
   r.fab.click();
-  assert.equal(r.rows[1].href, `${app}/full?path=%2Fa%2Fb`);
+  assert.equal(r.menu.cont.href, `${app}/full?path=%2Fa%2Fb`);
 
   // A browser hands the pathname over percent-encoded; it is encoded once
   // more as a value, so the shell's one decode gives the same path back.
   r.fab.click();
   r.location.pathname = '/people/ana%20maria/%C3%A9t%C3%A9';
   r.fab.click();
-  const sent = new URL(r.rows[1].href).searchParams.get('path');
+  const sent = new URL(r.menu.cont.href).searchParams.get('path');
   assert.equal(sent, '/people/ana%20maria/%C3%A9t%C3%A9', 'what the shell reads back is the page’s own pathname');
 });
 
@@ -483,22 +666,40 @@ test('a page whose path the platform’s route would refuse links to the app’s
   for (const pathname of refused) {
     const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname });
     r.fab.click();
-    assert.equal(r.rows[1].href, `${app}/full`, `${JSON.stringify(pathname)}: no path`);
+    assert.equal(r.menu.cont.href, `${app}/full`, `${JSON.stringify(pathname)}: no path`);
   }
   const longest = `/${'x'.repeat(511)}`;
   const ok = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: longest });
   ok.fab.click();
-  assert.equal(ok.rows[1].href, `${app}/full?path=${encodeURIComponent(longest)}`, '512 characters is the route’s own limit');
+  assert.equal(ok.menu.cont.href, `${app}/full?path=${encodeURIComponent(longest)}`, '512 characters is the route’s own limit');
 });
 
-test('the rows draw nothing personal and ask the platform nothing', async () => {
+test('the menu draws nothing personal and asks the platform nothing', async () => {
   const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/quiz/3' });
   r.fab.click();
   assert.equal(r.fetched.length, 1, 'platform.json and nothing else: no count, no state');
   assert.deepEqual(r.fab.children.map((el) => el.tagName), ['IMG'], 'no badge on the button');
-  const words = ['Open in Homeroom', 'Continue this page in Homeroom', 'Suggest a change', 'Requests and votes', 'Discussion', 'Notifications', 'Project page', 'Show the Homeroom header'];
-  assert.deepEqual(r.rows.map((row) => row.textContent), words, 'fixed words, the same for everybody');
-  for (const row of r.rows) assert.equal(row.children.length, 0, `${row.textContent}: words only`);
+  // Every word in the menu, in order: fixed, the same for everybody, but
+  // for the name the app's own page gave itself.
+  assert.deepEqual(words(r.panel), [
+    'Feedback & info', 'Bread Bot',
+    'Suggest an improvement',
+    'Open in Homeroom', 'Bread Bot is built on Homeroom, a platform for people to build shared apps together.',
+    'Continue this page in Homeroom', 'Go to community', 'Notifications', 'Show the Homeroom header',
+    'Built on Homeroom', 'Privacy', 'Report app',
+  ], 'no count, no "to vote", no name of a person');
+  // The app menu's rows that depend on who is looking are not here.
+  for (const word of ['Start editor', 'Developer terminal', 'Quit app']) {
+    assert.ok(!platformLinkBlock(versioned).includes(`"${word}"`), `${word}: this page cannot know who is looking`);
+  }
+  // A glyph is an outline and nothing else: no text, no picture, no link.
+  for (const svg of r.all.filter((el) => el.tagName === 'SVG')) {
+    assert.equal(svg.getAttribute('aria-hidden'), 'true');
+    assert.deepEqual(svg.children.map((el) => el.tagName), ['PATH']);
+  }
+  assert.deepEqual(r.all.filter((el) => el.tagName === 'IMG').map((el) => el.src),
+    Array(4).fill('/usernode-bridge/v1/homeroom-mark.png'),
+    'the only pictures are the Homeroom mark: the header’s, the card’s, the button’s and the notice’s');
 });
 
 test('opening the panel moves focus into it, and Escape gives it back to the button', async () => {
@@ -506,7 +707,7 @@ test('opening the panel moves focus into it, and Escape gives it back to the but
   const focused = [];
   for (const node of [...r.rows, r.fab]) node.focus = () => { focused.push(node); };
   r.fab.click();
-  assert.equal(focused[focused.length - 1], r.rows[0], 'the first row: Tab then walks the rows');
+  assert.equal(focused[focused.length - 1], r.menu.suggest, 'its first action: Tab then walks the rest');
   for (const fn of r.listeners.keydown || []) fn({ key: 'Escape' });
   assert.equal(r.panel.hidden, true);
   assert.equal(focused[focused.length - 1], r.fab, 'back on the button');
@@ -514,7 +715,7 @@ test('opening the panel moves focus into it, and Escape gives it back to the but
 
 test('under Homeroom’s header the panel opens below the button, not under it', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
-  const toggle = r.rows[r.rows.length - 1];
+  const { toggle } = r.menu;
   r.fab.click();
   toggle.click();
   assert.match(r.dock.className, /\bunder-bar\b/);
@@ -907,26 +1108,30 @@ test('the conventions tell an app what the code means, and not to count on the n
 
 // #5116: "Built on Homeroom · Privacy · Report", so a person using the app at
 // its own address can find the notice and report the app.
-test('the footer: Built on Homeroom · Privacy · Report, each in a new tab', async () => {
+test('the foot: Built on Homeroom, Privacy, Report app, each in a new tab', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
-  assert.equal(r.foot.parentNode, r.panel, 'the footer is the panel’s last line');
-  assert.equal(r.panel.children[r.panel.children.length - 1], r.foot);
+  const list = r.byClass('list');
+  assert.equal(r.foot.parentNode, list, 'the foot is the menu’s last line');
+  assert.equal(list.children[list.children.length - 1], r.foot);
+  assert.equal(r.panel.children[r.panel.children.length - 1], list);
   assert.equal(r.foot.getAttribute('role'), 'navigation');
   assert.equal(r.foot.getAttribute('aria-label'), 'Built on Homeroom');
-  assert.deepEqual(r.foot.children.map((el) => el.textContent),
-    ['Built on Homeroom', '·', 'Privacy', '·', 'Report']);
-  for (const dot of r.foot.children.filter((el) => el.tagName === 'SPAN')) {
-    assert.equal(dot.getAttribute('aria-hidden'), 'true', 'the separators are not read out');
-  }
+  assert.deepEqual(r.foot.children.map(said), ['Built on Homeroom', 'Privacy', 'Report app'],
+    'three links and nothing between them: each one’s own padding is the gap');
   const [built, privacy, report] = r.footLinks;
   assert.equal(built.href, 'https://onhomeroom.com/', 'the site’s front door');
   assert.equal(privacy.href, 'https://onhomeroom.com/legal/privacy-notice', 'Homeroom’s privacy notice');
   assert.equal(report.href, 'https://app.onhomeroom.com/?report=app#app/bread-bot-3e3f5c',
     'the platform’s report dialog for THIS app');
   for (const a of r.footLinks) {
-    assert.equal(a.target, '_blank', `${a.textContent}: the app stays where it was`);
+    assert.equal(a.target, '_blank', `${said(a)}: the app stays where it was`);
     assert.equal(a.rel, 'noopener');
   }
+  // The two that leave for the site carry the mark after their word; Report
+  // app carries its flag before, as in the app menu.
+  assert.deepEqual(built.children.map((el) => el.tagName), ['SPAN', 'SVG']);
+  assert.deepEqual(privacy.children.map((el) => el.tagName), ['SPAN', 'SVG']);
+  assert.deepEqual(report.children.map((el) => el.tagName), ['SVG', 'SPAN']);
 });
 
 test('the footer’s privacy link falls back to the site’s notice path, never to a bad URL', async () => {
@@ -941,9 +1146,9 @@ test('the footer’s privacy link falls back to the site’s notice path, never 
   const none = await render(platformLinkBlock(versioned), {
     ...SHARED_APP, config: { ...CONFIG_HOSTED, privacy_url: 'http://x.test/p', site_url: 'nope' },
   });
-  assert.deepEqual(none.footLinks.map((a) => a.textContent), ['Built on Homeroom', 'Report'],
+  assert.deepEqual(none.footLinks.map(said), ['Built on Homeroom', 'Report app'],
     'no https notice to name: the link is left out, not pointed anywhere');
-  assert.deepEqual(none.foot.children.map((el) => el.textContent), ['Built on Homeroom', '·', 'Report']);
+  assert.deepEqual(none.foot.children, none.footLinks);
 });
 
 test('the footer is never drawn inside the platform’s frame or the native app', async () => {
@@ -956,7 +1161,7 @@ test('the footer is never drawn inside the platform’s frame or the native app'
 
 test('the header row toggles a slim bar with the wordmark and the app’s name', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
-  const toggle = r.rows[r.rows.length - 1];
+  const { toggle } = r.menu;
   assert.equal(r.bar.hidden, true);
 
   r.fab.click();
@@ -965,12 +1170,13 @@ test('the header row toggles a slim bar with the wordmark and the app’s name',
   assert.equal(r.panel.hidden, true, 'the panel gets out of the way');
   assert.equal(r.byClass('brand').textContent, 'Homeroom');
   assert.equal(r.byClass('title').textContent, 'Bread Bot');
-  assert.equal(toggle.textContent, 'Hide the Homeroom header');
+  assert.equal(said(toggle), 'Hide the Homeroom header');
+  assert.deepEqual(toggle.children.map((el) => el.tagName), ['SVG', 'SPAN'], 'its glyph stays; it goes nowhere, so no chevron');
   assert.equal(toggle.getAttribute('aria-pressed'), 'true');
 
   toggle.click();
   assert.equal(r.bar.hidden, true, 'the same row hides it');
-  assert.equal(toggle.textContent, 'Show the Homeroom header');
+  assert.equal(said(toggle), 'Show the Homeroom header');
 
   toggle.click();
   r.byClass('close').click();
@@ -980,7 +1186,7 @@ test('the header row toggles a slim bar with the wordmark and the app’s name',
 test('Escape and a tap outside close the panel; a tap inside does not', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   r.fab.click();
-  for (const fn of r.listeners.click || []) fn({ composedPath: () => [r.byClass('about'), r.panel, r.shadow, r.host, r.body] });
+  for (const fn of r.listeners.click || []) fn({ composedPath: () => [r.byClass('heading'), r.panel, r.shadow, r.host, r.body] });
   assert.equal(r.panel.hidden, false, 'inside the button’s tree: stays open');
   for (const fn of r.listeners.click || []) fn({ composedPath: () => [r.body] });
   assert.equal(r.panel.hidden, true, 'outside: closes');
@@ -1028,6 +1234,9 @@ test('the button starts top-right and moves below what the app pins there, and o
 
 test('the grip and the H drag the button; it snaps to the nearer side and a drag never opens the panel', async () => {
   const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [] });
+  // The fake screen is a phone's (390px), where the menu is the sheet;
+  // where it opens beside a dragged button is the wide layout's.
+  const wide = () => { r.window.innerWidth = 1024; };
   assert.equal(r.grip.tagName, 'BUTTON');
   assert.equal(r.grip.getAttribute('aria-label'), 'Move the Homeroom button');
   assert.deepEqual(r.dock.children, [r.grip, r.fab], 'the grip sits beside the H');
@@ -1053,6 +1262,7 @@ test('the grip and the H drag the button; it snaps to the nearer side and a drag
   // A press that does not move is a tap.
   fire(r.fab, 'pointerdown', { clientX: 360, clientY: 700 });
   fire(r.fab, 'pointerup', { clientX: 361, clientY: 701 });
+  wide();
   r.fab.click();
   assert.equal(r.panel.hidden, false, 'a tap opens it');
   assert.equal(r.panel.style.bottom, `${844 - r.dock.getBoundingClientRect().top + 8}px`, 'in the bottom half it opens above the button');
@@ -1077,7 +1287,7 @@ test('a single-domain deployment links to its own apex', async () => {
     },
   });
   assert.ok(r.host);
-  assert.equal(r.rows[0].href, 'https://social-vibecoding.usernodelabs.org/#app/bread-bot');
+  assert.equal(r.menu.open.href, 'https://social-vibecoding.usernodelabs.org/#app/bread-bot');
 });
 
 // Production since November 2026: apps moved to a site of their own, so the
@@ -1089,7 +1299,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
     const block = platformLinkBlock(file);
     const r = await render(block, { host: 'bread-bot-3e3f5c.onhomeroom.app', config });
     assert.ok(r.host, 'drawn');
-    assert.equal(r.rows[0].href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c');
+    assert.equal(r.menu.open.href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c');
     assert.deepEqual(r.footLinks.map((a) => a.href), [
       'https://onhomeroom.com/',
       'https://onhomeroom.com/legal/privacy-notice',
@@ -1186,14 +1396,12 @@ test('an app at its custom domain gets the button once the platform names the ap
   assert.equal(r.fetched[1].url, 'https://app.onhomeroom.com/api/public/app-host?host=app.example.com');
   assert.equal(r.fetched[1].init.credentials, 'omit');
   r.fab.click();
-  assert.equal(r.rows[0].href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c', 'Open in Homeroom opens THAT app');
-  assert.deepEqual(r.rows.slice(1, 7).map((row) => row.href), [
-    'https://app.onhomeroom.com/app/bread-bot-3e3f5c/full',
+  assert.equal(r.menu.open.href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c', 'Open in Homeroom opens THAT app');
+  assert.deepEqual([r.menu.suggest, r.menu.cont, r.menu.community, r.menu.notifications].map((row) => row.href), [
     'https://app.onhomeroom.com/?do=suggest#app/bread-bot-3e3f5c',
-    'https://app.onhomeroom.com/app/bread-bot-3e3f5c/workshop',
-    'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/discussion',
-    'https://app.onhomeroom.com/#notifications?app=bread-bot-3e3f5c',
+    'https://app.onhomeroom.com/app/bread-bot-3e3f5c/full',
     'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/hub',
+    'https://app.onhomeroom.com/#notifications?app=bread-bot-3e3f5c',
   ], 'the project’s places are on the platform, for the app the platform named');
   assert.equal(r.footLinks[0].href, 'https://onhomeroom.com/');
   assert.equal(r.footLinks[1].href, 'https://onhomeroom.com/legal/privacy-notice', 'Privacy on a custom domain too');
@@ -1350,7 +1558,7 @@ test('the page footer says the app’s own line: Homeroom’s on a custom domain
   assert.equal(custom.fetched.length, 2, 'platform.json and the lookup: no request of its own');
   custom.fab.click();
   assert.equal(custom.byClass('name').textContent, 'Class Jump', 'the menu names it the same way');
-  assert.equal(custom.byClass('about').textContent,
+  assert.equal(custom.byClass('card-sub').textContent,
     'Class Jump is built on Homeroom, a platform for people to build shared apps together.');
 
   // An older server, or a project not everyone may view: no description in
