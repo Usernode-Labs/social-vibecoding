@@ -9562,6 +9562,7 @@
     var PRIVACY_PATH = "/legal/privacy-notice";
     var CONTINUE = "Continue this page in Homeroom";
     var SUGGEST = "Suggest a change";
+    var NOTIFICATIONS = "Notifications";
     var WORKSHOP = "Requests and votes";
     var DISCUSSION = "Discussion";
     var PROJECT = "Project page";
@@ -9671,7 +9672,7 @@
     // inside the platform (`/full?path=`). So is the suggest row: the
     // shell's one-shot link (`?do=suggest`, App._holdDoLink, #7881), which
     // opens the app under the platform's header on that page and then the
-    // app's menu.
+    // app's menu. The notifications row is a fixed address, its notifications.
     function linksFor(config, platform, slug) {
       var site = httpsUrl(config.site_url);
       var origin = platform.protocol + "//" + platform.host;
@@ -9690,6 +9691,7 @@
           var p = innerPath();
           return origin + "/?do=suggest" + (p ? "&path=" + encodeURIComponent(p) : "") + "#app/" + slug;
         },
+        notificationsHref: origin + "/#notifications?app=" + slug,
         workshopHref: app + "/workshop",
         discussionHref: app + "/dev/discussion",
         projectHref: app + "/dev/hub",
@@ -9901,6 +9903,7 @@
       }
       var cont = tabRow(CONTINUE, t.continueHref());
       var suggest = tabRow(SUGGEST, t.suggestHref());
+      var notifications = tabRow(NOTIFICATIONS, t.notificationsHref);
       var workshop = tabRow(WORKSHOP, t.workshopHref);
       var discussion = tabRow(DISCUSSION, t.discussionHref);
       var project = tabRow(PROJECT, t.projectHref);
@@ -9934,6 +9937,7 @@
       panel.appendChild(open);
       panel.appendChild(cont);
       panel.appendChild(suggest);
+      panel.appendChild(notifications);
       panel.appendChild(workshop);
       panel.appendChild(discussion);
       panel.appendChild(project);
@@ -10210,7 +10214,7 @@
       }
       needLater.addEventListener("click", declineNeed);
       // A row that opened a tab leaves the panel closed behind it.
-      [cont, suggest, workshop, discussion, project].forEach(function (row) {
+      [cont, suggest, notifications, workshop, discussion, project].forEach(function (row) {
         row.addEventListener("click", function () { setPanel(false); });
       });
       // Escape, or a tap anywhere outside the button and panel, closes the
