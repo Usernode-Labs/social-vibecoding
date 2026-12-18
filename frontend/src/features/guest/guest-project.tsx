@@ -14,11 +14,13 @@
  *                     featured illustration, else its icon), its name and
  *                     what it says it is, who is around, and the buttons.
  *                     Pressing the picture opens the app ("Open full
- *                     screen"). Join is the main button; "Open app" beside
- *                     it where the app has a view for somebody with no
- *                     account (./guest-discover.tsx TryLink), else "Sign up
- *                     to open" with a line under the row saying it needs a
- *                     free account; the ⋯ holds Share and Use as template.
+ *                     screen"). "Open app" is the main button where the
+ *                     app has a view for somebody with no account
+ *                     (./guest-discover.tsx TryLink), with Join beside it;
+ *                     else Join is the main button and "Sign up to open"
+ *                     sits beside it, with a line under the row saying it
+ *                     needs a free account; the ⋯ holds Share and Use as
+ *                     template.
  *                     Over the buttons, one line of who is around: drawn
  *                     faces, how many built it and how many were active
  *                     this week, numbers only.
@@ -456,29 +458,38 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
     if (openInside || app.requires_login === false) { onOpenInside(app, from); return; }
     if (app.url && typeof window !== 'undefined') window.location.assign(app.url);
   };
-  // THE BANNER'S BUTTONS (Round 2, 15 Dec 2026). Join is the page's main
-  // action, the sun pill; Open app is the white one beside it, and the ⋯
-  // holds Share and Use as template. Where the app needs an account the
-  // second button says so ("Sign up to open") over the line that explains
-  // it. An account still waiting cannot join yet: Open is its main action,
-  // and Share stands alone (it cannot make a project of its own either).
+  // THE BANNER'S BUTTONS (Round 2, 15 Dec 2026; Open first, 18 Dec 2026).
+  // Where a visitor can open the app, Open app is the page's main action,
+  // the sun pill, first: trying it is what a visitor came for, and the
+  // picture above does the same. Join is the white one beside it. Where the
+  // app needs an account there is nothing to open yet: Join stays the sun
+  // pill and the second button says so ("Sign up to open") over the line
+  // that explains it. The ⋯ holds Share and Use as template. An account
+  // still waiting cannot join yet: Open is its main action, and Share
+  // stands alone (it cannot make a project of its own either).
   const useAsTemplate = () => onIntent({ kind: 'template', app });
+  const join = signedIn ? null : (
+    <button type="button" data-guest-join-project="" className={canTry ? CARD_SECOND_BTN : CARD_MAIN_BTN} onClick={() => onIntent({ kind: 'join', app })}>
+      <PlusIcon className="h-4 w-4" strokeWidth="2.4" aria-hidden="true" />
+      {t('auth:guest.project.join')}
+    </button>
+  );
   const actions = (
     <>
-      {signedIn ? null : (
-        <button type="button" data-guest-join-project="" className={CARD_MAIN_BTN} onClick={() => onIntent({ kind: 'join', app })}>
-          <PlusIcon className="h-4 w-4" strokeWidth="2.4" aria-hidden="true" />
-          {t('auth:guest.project.join')}
-        </button>
-      )}
       {canTry ? (
-        <TryLink app={app} inside={openInside} onOpenInside={onOpenInside} className={signedIn ? CARD_MAIN_BTN : CARD_SECOND_BTN}>
-          <span className="truncate">{signedIn ? openLabel : t('auth:guest.project.openApp')}</span>
-        </TryLink>
+        <>
+          <TryLink app={app} inside={openInside} onOpenInside={onOpenInside} className={CARD_MAIN_BTN}>
+            <span className="truncate">{signedIn ? openLabel : t('auth:guest.project.openApp')}</span>
+          </TryLink>
+          {join}
+        </>
       ) : (
-        <button type="button" data-guest-use="" className={CARD_SECOND_BTN} onClick={() => onIntent({ kind: 'use', app })}>
-          <span className="truncate">{t('auth:guest.project.signUpToOpen')}</span>
-        </button>
+        <>
+          {join}
+          <button type="button" data-guest-use="" className={CARD_SECOND_BTN} onClick={() => onIntent({ kind: 'use', app })}>
+            <span className="truncate">{t('auth:guest.project.signUpToOpen')}</span>
+          </button>
+        </>
       )}
       {signedIn ? (
         <button
