@@ -80,13 +80,34 @@ function joinUnitResults(results, expectedShards = 1) {
   if (list.length < expectedShards && !red.length) return null;
   const worst = ['gone', 'aborted'].find((state) => list.some((r) => r.state === state));
   const failed = red[0] || list.find((r) => r.state !== 'succeeded');
-  const joined = require('./unit-suite').joinUnitShardOutputs(list);
+  const unitSuite = require('./unit-suite');
+  const joined = unitSuite.joinUnitShardOutputs(list);
   let state = red.length ? (red.some((r) => r.state === 'timeout') ? 'timeout' : 'failed')
     : (worst || (failed ? 'failed' : 'succeeded'));
   // Every shard passed, but together they did not run every test file
   // (unit-suite.shardCoverage): a failed suite, as the live path reads it.
   const uncovered = state === 'succeeded' && !joined.coverage.ok;
   if (uncovered) state = 'failed';
+  // A split suite with a shard killed for time or memory could not
+  // complete, even when the other shards passed their tests: the same
+  // not-run reading the live run takes, kept with its timeout and stderr
+  // evidence for readFailure to name time or memory.
+  const killed = expectedShards > 1
+    ? (red.find((r) => unitSuite.killedShardKind(r))
+      || (uncovered ? list.find((r) => unitSuite.killedShardKind(r)) : null))
+    : null;
+  if (killed) {
+    const kind = unitSuite.killedShardKind(killed);
+    return {
+      state: red.length ? (red.some((r) => r.state === 'timeout') ? 'timeout' : 'failed') : 'failed',
+      stdout: joined.stdout,
+      stderr: joined.stderr || String(killed.stderr || ''),
+      timedOut: list.some((r) => r.timedOut || r.state === 'timeout') || kind === 'time',
+      exitCode: killed.exitCode ?? (failed ? failed.exitCode : null),
+      shardNotRun: true,
+      shardKilled: kind,
+    };
+  }
   return {
     state,
     stdout: joined.stdout,
@@ -170,7 +191,8 @@ async function collectForWorkflow(config, pool, { runKey, session, app, signal }
     unitOutcome = await unitSuite.outcomeFromLog({
       pool, appId: app.id, framework: app.framework, sessionId, succeeded: unit.state === 'succeeded',
       stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
-      exitCode: unit.exitCode, graduated, tracker: unitTracker, timings: unit.timings || null,
+      exitCode: unit.exitCode, graduated, tracker: unitTracker, shardNotRun: !!unit.shardNotRun,
+      timings: unit.timings || null,
     });
   }
   // A suite that blocks merges and cannot be read is one only a fresh run

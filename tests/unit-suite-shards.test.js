@@ -207,6 +207,107 @@ test('maybeRunUnitSuite splits a repo with test:shard on Kubernetes, and reads i
   assert.equal(calls.length, 1, 'no test:shard, no split');
 });
 
+test('a shard killed for time or memory among passing shards is a suite that could not run', async () => {
+  for (const [kind, stderr, code] of [['time', 'DeadlineExceeded', null], ['memory', 'OOMKilled', 137]]) {
+    const killed = Object.assign(new Error('unit-suite Job failed'), {
+      code, killed: true, stderr, stdout: shardOutput('/tmp/tmp.2'),
+    });
+    const { runJob } = shardRunner({ 2: killed });
+    const err = await unitSuite.runUnitSuiteShards({}, {
+      sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null), runJob,
+    }).catch((e) => e);
+    assert.equal(err.shardNotRun, true, kind);
+    assert.equal(err.notRunOutcome.detail, `The unit suite could not run: one shard ran out of ${kind}.`, kind);
+    assert.match(err.notRunOutcome.reason, new RegExp(`${stderr}$`), 'the shard\'s stderr words are kept');
+  }
+});
+
+test('maybeRunUnitSuite reports a killed shard as couldNotRun with no history, and blocking makes the run an error', async (t) => {
+  const github = require('../src/services/github');
+  const history = require('../src/services/check-history');
+  const visuals = require('../src/services/visuals');
+  const key = unitSuite.suiteIdentity(1).checkKey;
+  t.mock.method(github, 'isEnabled', () => true);
+  t.mock.method(github, 'getCloneUrl', async () => 'https://example.test/repo');
+  t.mock.method(history, 'loadGraduated', async () => new Set([key]));
+  t.mock.method(github, 'getFileContent', async () => JSON.stringify({
+    scripts: { test: 'node --test', 'test:shard': 'node --test --test-shard=$TEST_SHARD' },
+  }));
+  let killedCase = null;
+  t.mock.method(kubernetes, 'runUnitSuiteJob', async (config, opts) => {
+    const shard = Number(opts.env.TEST_SHARD.split('/')[0]);
+    if (shard === 2 && killedCase) {
+      throw Object.assign(new Error('unit-suite Job failed'), { ...killedCase, stdout: shardOutput('/tmp/tmp.2') });
+    }
+    return { stdout: shardOutput(`/tmp/tmp.${shard}`) };
+  });
+  const frame = { index: 0, status: 'pass', name: 'Loads /', path: '/', consoleErrors: [], failureReason: '' };
+  for (const [kind, stderr, code] of [['time', 'DeadlineExceeded', null], ['memory', 'OOMKilled', 137]]) {
+    killedCase = { code, killed: true, stderr };
+    process.env.UNIT_SUITE_SHARDS = '3';
+    let outcome;
+    try {
+      outcome = await unitSuite.maybeRunUnitSuite({
+        config: { workerRuntime: 'kubernetes' }, pool: { query: async () => ({ rows: [] }) },
+        appId: 1, sessionId: 9, repoOwner: 'o', repoName: 'r', ref: 'a'.repeat(40),
+      });
+    } finally { delete process.env.UNIT_SUITE_SHARDS; }
+    const sentence = `The unit suite could not run: one shard ran out of ${kind}.`;
+    assert.equal(outcome.row.status, 'fail', kind);
+    assert.equal(outcome.row.couldNotRun, true, kind);
+    assert.equal(outcome.row.advisory, false, 'graduated: blocking');
+    assert.equal(outcome.row.failureReason, `${sentence} | ${stderr}`);
+    assert.equal(outcome.row.failureDetails, undefined, 'no failing-test details');
+    assert.equal(outcome.history, null, 'nothing observed, nothing recorded');
+    assert.equal(outcome.notRun, sentence);
+    const classified = visuals.classifyTests([frame], 1, { extraRows: [outcome.row] });
+    assert.equal(classified.state, 'error', 'blocking suite that could not run');
+    assert.equal(classified.errorDetail, sentence);
+    assert.equal(classified.platformFault, true, 'the error lane keeps retrying it');
+  }
+});
+
+test('a killed shard missing its file-count line is not a coverage failure; a missing line alone still is', async () => {
+  const filesLine = (k, n) => `# shard ${k}/${n}: ran 4 of 4 planned files (12 in all, plan abc123)`;
+  const withFiles = (k, n) => `${shardOutput(`/tmp/tmp.${k}`)}\n${filesLine(k, n)}`;
+  const killed = Object.assign(new Error('unit-suite Job failed'), {
+    code: 137, killed: true, stderr: 'OOMKilled', stdout: shardOutput('/tmp/tmp.2'),
+  });
+  const { runJob } = shardRunner({ 1: withFiles(1, 3), 2: killed, 3: withFiles(3, 3) });
+  const err = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null), runJob,
+  }).catch((e) => e);
+  assert.equal(err.shardNotRun, true);
+  assert.equal(err.notRunOutcome.detail, 'The unit suite could not run: one shard ran out of memory.');
+  assert.notEqual(err.code, 1);
+  assert.doesNotMatch(err.message, /did not run every test file/);
+
+  // A fulfilled shard carrying killed evidence also takes the not-run branch
+  // before the coverage check.
+  const runFulfilled = async (opts) => {
+    const k = Number(opts.env.TEST_SHARD.split('/')[0]);
+    if (k === 2) return { stdout: shardOutput('/tmp/tmp.2'), stderr: 'OOMKilled', code: 137, killed: true };
+    return { stdout: withFiles(k, 3) };
+  };
+  const errF = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null), runJob: runFulfilled,
+  }).catch((e) => e);
+  assert.equal(errF.shardNotRun, true);
+  assert.equal(errF.notRunOutcome.detail, 'The unit suite could not run: one shard ran out of memory.');
+
+  // No shard was killed: the coverage shortfall is still a failed suite.
+  const runNoKill = async (opts) => {
+    const k = Number(opts.env.TEST_SHARD.split('/')[0]);
+    return { stdout: k === 2 ? shardOutput('/tmp/tmp.2') : withFiles(k, 3) };
+  };
+  const errC = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null), runJob: runNoKill,
+  }).catch((e) => e);
+  assert.equal(errC.shardNotRun, undefined);
+  assert.equal(errC.code, 1);
+  assert.match(errC.message, /did not run every test file: 1 of 3 shards did not say which files they ran/);
+});
+
 // ── The run script ───────────────────────────────────────────────────────
 
 const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;

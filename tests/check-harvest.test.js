@@ -499,6 +499,63 @@ test('outcomeFromLog shapes the unit-suite row from a finished Job\'s output', a
   assert.equal(slow.history.passed, false);
 });
 
+test('a split unit suite with a shard killed for time or memory is a run that could not run', async () => {
+  const pool = { async query() { return { rows: [] }; } };
+  const shardOut = (root) => [`${unitSuite.ROOT_SENTINEL}=${root}`, unitSuite.SETUP_DONE_SENTINEL,
+    'ok 1 - fine', '# tests 1', '# suites 0', '# pass 1', '# fail 0', '# cancelled 0', '# skipped 0', '# todo 0',
+    '# duration_ms 10'].join('\n');
+  for (const [kind, killed] of [
+    ['time', { state: 'timeout', stdout: shardOut('/tmp/tmp.2'), stderr: 'DeadlineExceeded', exitCode: null, timedOut: true }],
+    ['memory', { state: 'failed', stdout: shardOut('/tmp/tmp.2'), stderr: 'BackoffLimitExceeded: OOMKilled', exitCode: 137, timedOut: true }],
+  ]) {
+    const joined = harvest.joinUnitResults([
+      { state: 'succeeded', stdout: shardOut('/tmp/tmp.1'), stderr: '', exitCode: 0, timedOut: false },
+      killed,
+      { state: 'succeeded', stdout: shardOut('/tmp/tmp.3'), stderr: '', exitCode: 0, timedOut: false },
+    ], 3);
+    assert.equal(joined.shardNotRun, true, kind);
+    assert.equal(joined.timedOut, true, kind);
+    assert.match(joined.stderr, kind === 'memory' ? /OOMKilled/ : /DeadlineExceeded/);
+    const outcome = await unitSuite.outcomeFromLog({
+      pool, appId: 9, sessionId: 42, succeeded: false, stdout: joined.stdout, stderr: joined.stderr,
+      timedOut: joined.timedOut || joined.state === 'timeout', exitCode: joined.exitCode,
+      graduated: true, shardNotRun: !!joined.shardNotRun,
+    });
+    assert.equal(outcome.row.status, 'fail', kind);
+    assert.equal(outcome.row.couldNotRun, true, kind);
+    assert.equal(outcome.row.advisory, false, 'graduated: blocking');
+    assert.ok(outcome.row.failureReason.startsWith(`The unit suite could not run: one shard ran out of ${kind}.`), kind);
+    assert.equal(outcome.row.failureDetails, undefined, 'no failing-test details');
+    assert.equal(outcome.history, null, 'nothing observed, nothing recorded');
+    assert.equal(outcome.notRun, `The unit suite could not run: one shard ran out of ${kind}.`);
+  }
+});
+
+test('a killed shard missing its file-count line stays a run that could not run; one alone still fails coverage', () => {
+  const shardOut = (root) => [`${unitSuite.ROOT_SENTINEL}=${root}`, unitSuite.SETUP_DONE_SENTINEL,
+    'ok 1 - fine', '# tests 1', '# suites 0', '# pass 1', '# fail 0', '# cancelled 0', '# skipped 0', '# todo 0',
+    '# duration_ms 10'].join('\n');
+  const files = (k) => `# shard ${k}/3: ran 4 of 4 planned files (12 in all, plan abc123)`;
+  const withFiles = (k) => `${shardOut(`/tmp/tmp.${k}`)}\n${files(k)}`;
+  const joined = harvest.joinUnitResults([
+    { state: 'succeeded', stdout: withFiles(1), stderr: '', exitCode: 0, timedOut: false },
+    { state: 'timeout', stdout: shardOut('/tmp/tmp.2'), stderr: 'OOMKilled', exitCode: 137, timedOut: true },
+    { state: 'succeeded', stdout: withFiles(3), stderr: '', exitCode: 0, timedOut: false },
+  ], 3);
+  assert.equal(joined.shardNotRun, true);
+  assert.equal(joined.state, 'timeout');
+  assert.notEqual(joined.exitCode, 1);
+
+  const uncovered = harvest.joinUnitResults([
+    { state: 'succeeded', stdout: withFiles(1), stderr: '', exitCode: 0, timedOut: false },
+    { state: 'succeeded', stdout: shardOut('/tmp/tmp.2'), stderr: '', exitCode: 0, timedOut: false },
+    { state: 'succeeded', stdout: withFiles(3), stderr: '', exitCode: 0, timedOut: false },
+  ], 3);
+  assert.equal(uncovered.shardNotRun, undefined);
+  assert.equal(uncovered.state, 'failed');
+  assert.equal(uncovered.exitCode, 1);
+});
+
 // ── kubernetes: finding and reading the Jobs ────────────────────────────
 
 test('findCheckJobs matches a run\'s Jobs by the preview-run-id label and tells the two kinds apart', async (t) => {

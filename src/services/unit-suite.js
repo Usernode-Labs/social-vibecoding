@@ -859,6 +859,39 @@ function notRunSentence(lead, cause, lastLine = '') {
   return room > 20 ? `${base} Last output: ${clipChars(lastLine, room)}` : clipChars(base, NOT_RUN_DETAIL_MAX);
 }
 
+// Did this shard end killed for time or memory? Reads a rejected shard
+// error (`killed`, `code`, `stderr`) or a collected result (`timedOut`,
+// `exitCode`, `stderr`): 'memory' for OOMKilled or exit 137, 'time' for
+// DeadlineExceeded or any other killed shard, null otherwise.
+function killedShardKind(source) {
+  if (!source || typeof source !== 'object') return null;
+  const stderr = String(source.stderr || '');
+  if (/OOMKilled\b/.test(stderr)) return 'memory';
+  if (/DeadlineExceeded\b/.test(stderr)) return 'time';
+  const code = source.code ?? source.exitCode;
+  if (Number(code) === 137) return 'memory';
+  if (source.killed === true || source.timedOut === true) return 'time';
+  return null;
+}
+
+// A shard whose Pod never started its container: the existing pod-start
+// reading names that cause, not a killed shard's time or memory.
+function shardPodNeverStarted(source) {
+  return !!(source && !String(source.stdout || '').trim()
+    && require('./check-pod-start').podStartCause(source.podStart));
+}
+
+// The outcome of a split suite one of whose shards was killed for time or
+// memory: the same `{ detail, reason }` shape notRunOutcome returns, with
+// NOT_RUN_LEAD.run so the error lane treats it as the platform's.
+function shardNotRunOutcome({ kind, stderr = '' } = {}) {
+  const cause = kind === 'memory' ? 'one shard ran out of memory' : 'one shard ran out of time';
+  const detail = notRunSentence(NOT_RUN_LEAD.run, cause);
+  const said = plainText(stderr, NOT_RUN_RAW_MAX);
+  const extra = said && !detail.includes(said) ? ` | ${said}` : '';
+  return { detail, reason: clipChars(`${detail}${extra}`, FAILURE_DETAIL_MAX), kind };
+}
+
 // Did this run never reach `npm test`? Returns `{ detail, reason }` when it
 // did not (detail: the plain sentence for check_error_detail; reason: the
 // row's failureReason, the sentence and then the runner's or the output's
@@ -1521,8 +1554,33 @@ async function storeExpectedTests(pool, appId, total) {
 // with its last line, so the list can grow.
 function readFailure({
   sessionId = null, stdout, stderr, error = null, timedOut = false, runtime, reachedTests = false,
-  exitCode = undefined, fallback, podStart = error?.podStart ?? null,
+  exitCode = undefined, fallback, podStart = error?.podStart ?? null, shardNotRun = false,
 }) {
+  // A split suite with a killed shard carrying a not-run outcome: honor it
+  // before notRunOutcome can return null for the other shards' tests.
+  const prebuilt = [error?.notRunOutcome, error?.shardNotRunOutcome, error?.notRun]
+    .find((o) => o && typeof o === 'object' && (o.detail || o.reason));
+  if (prebuilt) {
+    const detail = prebuilt.detail || String(prebuilt.reason).split(' | ')[0];
+    const outcome = { ...prebuilt, detail, reason: prebuilt.reason || detail };
+    return { reason: outcome.reason, unitDetails: null, notRun: outcome, setupFailed: false };
+  }
+  const podNeverStarted = !String(stdout || '').trim()
+    && !!require('./check-pod-start').podStartCause(podStart);
+  if ((error?.shardNotRun === true || shardNotRun === true) && !podNeverStarted) {
+    const errStderr = error?.stderr != null && String(error.stderr).trim() ? error.stderr : stderr;
+    const kind = killedShardKind({
+      killed: error?.killed,
+      timedOut: timedOut || error?.timedOut === true,
+      stderr: errStderr,
+      code: error?.code,
+      exitCode: exitCode ?? error?.exitCode,
+    });
+    if (kind) {
+      const outcome = shardNotRunOutcome({ kind, stderr: errStderr });
+      return { reason: outcome.reason, unitDetails: null, notRun: outcome, setupFailed: false };
+    }
+  }
   const setup = notRunOutcome({ stdout, stderr, error, timedOut, runtime, reachedTests, exitCode, podStart });
   if (setup?.unrecognised) {
     log.warn('unit-suite', 'Unrecognised install failure, read as the platform\'s', {
@@ -1881,6 +1939,21 @@ async function runUnitSuiteShards(config, {
   // Each shard's phase times, read before the outputs are joined (each
   // keeps its own Pod's), and carried on what this returns or throws.
   const timings = readTimings(parts);
+  // A shard killed for time or memory means the suite could not complete,
+  // whatever the other shards' tests and summary say: take the not-run
+  // branch before the failed-shard join and before the coverage check.
+  const killed = [...failed, ...parts].filter((source) => !shardPodNeverStarted(source))
+    .map((source) => ({ source, kind: killedShardKind(source) }))
+    .find(({ kind }) => kind);
+  if (killed) {
+    const joined = joinUnitShardOutputs(parts);
+    const outcome = shardNotRunOutcome({ kind: killed.kind, stderr: killed.source.stderr || '' });
+    const err = killed.source instanceof Error ? killed.source : new Error(outcome.reason);
+    throw Object.assign(err, {
+      shardNotRun: true, notRunOutcome: outcome, shardKilled: killed.kind,
+      stdout: joined.stdout, stderr: joined.stderr || String(killed.source.stderr || ''), timings,
+    });
+  }
   if (!failed.length) {
     const joined = joinUnitShardOutputs(parts);
     joined.timings = timings;
@@ -2021,7 +2094,7 @@ async function outcomeFromLog({
   // A Job that ended in setup, or with nothing in its log, never ran the
   // suite: the same reading the live path takes (readFailure).
   const { reason = '', unitDetails = null, notRun = null, setupFailed = false } = passed ? {} : readFailure({
-    sessionId, stdout, stderr, timedOut, runtime: 'kubernetes', exitCode, podStart,
+    sessionId, stdout, stderr, timedOut, runtime: 'kubernetes', exitCode, podStart, shardNotRun: !!shardNotRun,
     reachedTests: !shardNotRun && typeof t.reachedTests === 'function' && t.reachedTests(),
     fallback: `${Number(framework) === 2 ? 'app test' : 'npm test'} ${timedOut ? 'timed out' : 'failed'}`,
   });
@@ -2099,6 +2172,8 @@ module.exports = {
   failureOutcomeParts,
   notRunOutcome,
   notRunSentence,
+  killedShardKind,
+  shardNotRunOutcome,
   runnerCause,
   installFault,
   INSTALL_FAILURES,
