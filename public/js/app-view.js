@@ -7129,9 +7129,6 @@ const AppView = {
       note = closed
         ? (refNumber ? t('changes:request.status.note.closedByNumber', { number: refNumber }) : t('changes:request.status.note.closedByChange'))
         : null;
-    } else if (!closed && issue.botHold && issue.botHold.visitor && AppView._planHeld(issue)) {
-      // 18 Dec 2026: a visitor's suggestion, to a member who can start it.
-      note = t('changes:request.status.note.visitor');
     } else if (!card.says && ref && ref.state === 'review' && !(st && st.key === 'in_review')) note = t('changes:request.status.note.review');
     else if (!card.says && ref && ref.state === 'underway') note = t('changes:request.status.note.underway');
 
@@ -7208,6 +7205,11 @@ const AppView = {
       lead,
       note,
       fine,
+      // 18 Dec 2026: a suggestion a visitor sent from the app's own page, to
+      // a member who can start it: said under the status card's sentence
+      // (request-head.tsx hands it to the card as its detail).
+      visitorNote: !closed && !merged && issue.botHold && issue.botHold.visitor && AppView._planHeld(issue)
+        ? t('changes:request.status.note.visitor') : null,
       // The standing's own phrase ids, where the sentence is the standing's.
       words: card.says ? card.words : null,
       action,

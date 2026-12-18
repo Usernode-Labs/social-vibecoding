@@ -200,8 +200,10 @@ test('a visitor\'s suggestion: a member is told who sent it and can let the bot 
   const held = baseIssue({ botHold: hold, fromVisitor: true, created_by_username: null, user: null, standing: waiting });
   const status = plain(AppView._requestStatusView(held));
   assert.doesNotMatch(status.lead, /Planning/, 'never "planning it with you"');
-  assert.equal(status.note, message('changes:request.status.note.visitor'));
-  assert.equal(status.note, 'A visitor sent this from the app\u2019s page. Homeroom bot starts once a member says so.'.replace('\u2019', "'"));
+  assert.equal(status.visitorNote, message('changes:request.status.note.visitor'));
+  assert.equal(status.visitorNote, 'A visitor sent this from the app\u2019s page. Homeroom bot starts once a member says so.'.replace('\u2019', "'"));
+  // The status card says it under its sentence (request-head.tsx).
+  assert.match(read('frontend/src/features/dev-board/topic/request-head.tsx'), /detail: leadParts\?\.detail \|\| r\.status\.visitorNote \|\| null,/);
   assert.deepEqual(status.action, {
     label: 'Let the bot build it now',
     title: 'Homeroom bot starts on it, and asks you if it has a question',
@@ -217,10 +219,10 @@ test('a visitor\'s suggestion: a member is told who sent it and can let the bot 
   assert.equal(AppView._requestAsker(baseIssue({ created_by_username: 'ada', fromVisitor: true })), 'ada');
   // Somebody who is not a member is told who sent it and offered no start of it.
   const reader = baseIssue({ fromVisitor: true, created_by_username: null, user: null, standing: waiting });
-  assert.equal(plain(AppView._requestStatusView(reader)).note, null);
+  assert.equal(plain(AppView._requestStatusView(reader)).visitorNote, null);
   assert.equal(AppView._planHeld(reader), false);
   // Once started (the hold is gone) or closed, the note goes.
-  assert.equal(plain(AppView._requestStatusView({ ...held, state: 'closed' })).note, null);
+  assert.equal(plain(AppView._requestStatusView({ ...held, state: 'closed' })).visitorNote, null);
 
   await AppView.letBotBuildNow(3, true);
   assert.deepEqual(fetches.map((f) => [f.url, f.options.method]), [['/api/apps/demo/issues/3/bot-go', 'POST']]);

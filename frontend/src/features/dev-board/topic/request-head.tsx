@@ -924,7 +924,8 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     // The page's own sentence for who is on it, where no row speaks for it.
     own: r.status.words ? null : r.status.lead || null,
     // What its one change's vote panel said that the card's words do not.
-    detail: leadParts?.detail || null,
+    // 18 Dec 2026: or that a visitor sent it and a member's word starts it.
+    detail: leadParts?.detail || r.status.visitorNote || null,
     viewer: { signedIn: viewer.signedIn, member: viewer.member },
     can: {
       join: viewer.canJoin,
