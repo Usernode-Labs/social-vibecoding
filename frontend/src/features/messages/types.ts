@@ -258,6 +258,17 @@ export interface HomeroomBotMeta {
   inform?: boolean;
 }
 
+/** The plan card's answer button words in the language of the chat, when not English. */
+export interface BotPlanLabels {
+  build?: string;
+  change?: string;
+  post?: string;
+  editor?: string;
+  joinBuild?: string;
+  joinPost?: string;
+  notNow?: string;
+}
+
 /** 4 Dec 2026: what a plan card would build (services/homeroom-bot-mayor.js offer_request). */
 export interface BotPlanOffer {
   title: string;
@@ -275,6 +286,10 @@ export interface BotPlanOffer {
    * offer to change it. Never with `guess`.
    */
   chosen?: boolean;
+  /** The chat's language tag Homeroom bot replied in, when its answer buttons are localized. */
+  language?: string;
+  /** The answer button words in the chat's language; missing words fall back to the UI language. */
+  labels?: BotPlanLabels;
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */

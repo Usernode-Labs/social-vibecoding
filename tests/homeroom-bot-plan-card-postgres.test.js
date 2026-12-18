@@ -15,7 +15,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { Pool } = require('pg');
+const { hash, writeSource } = require('../scripts/language-packs');
 
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL
   || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
@@ -57,12 +61,24 @@ require.cache[githubId] = {
 const conversations = require('../src/services/conversations');
 const dm = require('../src/services/homeroom-bot-dm');
 const mayor = require('../src/services/homeroom-bot-mayor');
+const languageCache = require('../src/services/language-cache');
 const homeroomBot = require('../src/services/homeroom-bot');
 const privateThreads = require('../src/services/private-threads');
 const threadChanges = require('../src/services/private-thread-changes');
 const { planHoldSql } = require('../src/workflow/rules/bot-loop.ts');
 
 const CONFIG = { openrouterApiBase: 'https://openrouter.test/api/v1', openrouterOrigin: 'https://test', openrouterDefaultCodexModel: 'z-ai/glm-5.3-flash' };
+
+/** The result of the last call to `name` in a model request. */
+function lastToolResult(request, name) {
+  const msgs = request.messages;
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    if (msgs[i].role !== 'tool') continue;
+    const call = msgs.slice(0, i).reverse().find((m) => m.tool_calls)?.tool_calls.find((c) => c.id === msgs[i].tool_call_id);
+    if (!name || call?.function.name === name) return JSON.parse(msgs[i].content);
+  }
+  return null;
+}
 
 /** A scripted model: each call answers with the next step's tool calls. */
 function scripted(steps, seen = []) {
@@ -482,5 +498,53 @@ test('the plan card, from Here is what I would build to its request, against the
       mayor.planHistoryLine({ card: { ...row, app_name: 'Note board' }, meta }),
       /They chose to work on it in the editor first, so nothing was filed: this thread's draft is where it is made\. The plan: Bigger title, as they asked\.\]$/,
     );
+  });
+
+  await t.test('offer_request with a language stores the plan card\'s answer words in that language', async (st) => {
+    const FRENCH = {
+      build: 'Construire', change: 'Modifier quelque chose', post: 'Publier', editor: "Travailler d'abord dans l'éditeur",
+      joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+    };
+    const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'frontend/locales/en/messages.json'), 'utf8'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-card-lang-'));
+    st.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const put = (file, data) => {
+      const target = path.join(root, 'frontend/locales', file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, JSON.stringify(data));
+    };
+    put('config.json', { sourceLanguage: 'en', minimumCoverage: 0.5, languages: { en: 'English', fr: 'Français' } });
+    put('glossary.json', { doNotTranslate: [] });
+    put('en/messages.json', Object.fromEntries(Object.values(mayor.PLAN_LABEL_IDS).map((id) => [id, catalog[id]])));
+    const source = JSON.parse(fs.readFileSync(writeSource(root, path.join(root, 'out')), 'utf8'));
+    for (const [key, id] of Object.entries(mayor.PLAN_LABEL_IDS)) {
+      await pool.query(
+        `INSERT INTO language_translations (language, namespace, key, source, text, model)
+         VALUES ('fr', 'messages', $1, $2, $3, 'test')`,
+        [id, hash(catalog[id].text), FRENCH[key]],
+      );
+    }
+    languageCache.reset();
+    const readStub = st.mock.method(languageCache, 'readSource', () => source);
+    st.after(() => { readStub.mock.restore(); languageCache.reset(); });
+
+    const seen = [];
+    const { sent } = await turn(ada, 'peux-tu ajouter une barre de recherche ?', offer('Ajouter une recherche', { language: 'fr' }), { seen });
+    const meta = await metaOf(sent.messageId);
+    assert.equal(meta.planOffer.language, 'fr');
+    assert.deepEqual(meta.planOffer.labels, FRENCH);
+    assert.deepEqual(meta.answers, ['Build it', 'Just post it'], 'what an older client draws is unchanged');
+    assert.deepEqual(meta.actions.map((a) => a.label), ['Build it', 'Just post it']);
+    const shown = lastToolResult(seen.at(-1), 'offer_request').shown;
+    assert.match(shown, /with Construire, Modifier quelque chose and Publier, and Travailler d'abord dans l'éditeur\./);
+    assert.match(shown, /Nothing is posted until they tap: Construire posts the request and starts the work, Publier posts it and nobody builds it until they say\./);
+
+    // No language: the card keeps its old shape and the model is told the English words.
+    const plainSeen = [];
+    const plain = await turn(ada, 'and a settings page?', offer('Settings page'), { seen: plainSeen });
+    const plainMeta = await metaOf(plain.sent.messageId);
+    assert.equal('language' in plainMeta.planOffer, false);
+    assert.equal('labels' in plainMeta.planOffer, false);
+    assert.match(lastToolResult(plainSeen.at(-1), 'offer_request').shown, /with Build it, Change something and Just post it/);
   });
 });

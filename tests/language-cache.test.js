@@ -228,3 +228,33 @@ test('GET /api/languages and the packs it names, for anyone, before sign-in', as
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'src/routes/languages.js'), 'utf8'),
     new RegExp(`router\\.get\\('${cache.LIVE_PREFIX}:name'`), 'the pack route is the prefix the manifest names');
 });
+
+test('namespaceMessages reads one language\'s pack for one namespace, or null when it is missing', async (t) => {
+  cache.reset();
+  const source = sourceFor(t, { translations: { es: { leave: from('Leave', 'Salir'), join: from('Join', 'Unirse') } } });
+  const pool = poolWith(ALL_SPANISH);
+  assert.deepEqual(await cache.namespaceMessages(pool, 'es', 'core', { source, now: 1000 }), {
+    hello: 'Hola {{name}}',
+    leave: 'Salir',
+    join: 'Unirse',
+    items_one: '{{count}} elemento',
+    items_many: '{{count}} de elementos',
+    items_other: '{{count}} elementos',
+  });
+  assert.equal(await cache.namespaceMessages(pool, 'fr', 'core', { source, now: 1001 }), null, 'a language with no pack');
+  assert.equal(await cache.namespaceMessages(pool, 'es', 'other', { source, now: 1002 }), null, 'a namespace with no pack');
+  assert.equal(await cache.namespaceMessages(pool, 'es', 'core', { source: null }), null, 'no source');
+  const untranslated = sourceFor(t);
+  assert.equal(await cache.namespaceMessages(poolWith([]), 'es', 'core', { source: untranslated, now: 1003 }), null, 'a language that does not ship');
+
+  // A pack whose bytes are not a JSON object is null, never an error.
+  const value = await cache.live(pool, { source, now: 1004 });
+  const name = value.manifest.es.core.url.slice(cache.LIVE_PREFIX.length);
+  const original = value.files.get(name);
+  value.files.set(name, Buffer.from('not json'));
+  assert.equal(await cache.namespaceMessages(pool, 'es', 'core', { source, now: 1005 }), null);
+  value.files.set(name, Buffer.from('[1, 2, 3]'));
+  assert.equal(await cache.namespaceMessages(pool, 'es', 'core', { source, now: 1006 }), null, 'JSON that is not an object');
+  value.files.set(name, original);
+  assert.equal((await cache.namespaceMessages(pool, 'es', 'core', { source, now: 1007 })).leave, 'Salir', 'and the real pack still reads');
+});

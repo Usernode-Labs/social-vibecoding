@@ -3,6 +3,7 @@ import type {
   BotLiveWork,
   BotLineWords,
   BotOutcome,
+  BotPlanLabels,
   BotPlanOffer,
   BotPressed,
   DesignPin,
@@ -435,6 +436,30 @@ const OUTCOME_STATES: ReadonlySet<string> = new Set(['done', 'declined', 'failed
 
 const PRESSED_BUTTONS: ReadonlySet<string> = new Set(['build', 'post', 'no', 'start', 'approve', 'editor']);
 
+const PLAN_LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:[-_][A-Za-z0-9]{1,8})*$/;
+const PLAN_LABEL_KEYS = ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow'] as const;
+
+/** A plan card's language tag, as the server stores it, or null. */
+function normalizePlanLanguage(input: unknown): string | null {
+  if (typeof input !== 'string') return null;
+  const tag = input.trim();
+  return tag && tag.length <= 35 && PLAN_LANGUAGE_TAG.test(tag) ? tag : null;
+}
+
+/** A plan card's localized answer words, as the server stores them, or null. */
+function normalizePlanLabels(input: unknown): BotPlanLabels | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const row = record(input);
+  const labels: BotPlanLabels = {};
+  for (const key of PLAN_LABEL_KEYS) {
+    const raw = pick(row, key);
+    if (typeof raw !== 'string') continue;
+    const word = raw.trim().slice(0, 120);
+    if (word) labels[key] = word;
+  }
+  return Object.keys(labels).length ? labels : null;
+}
+
 /** 4 Dec 2026: what a plan card would build, as the server stores it, or null. */
 export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
@@ -445,6 +470,8 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  const language = normalizePlanLanguage(pick(row, 'language'));
+  const labels = normalizePlanLabels(pick(row, 'labels'));
   return {
     title,
     ...(steps.length ? { steps } : {}),
@@ -452,6 +479,8 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),
     ...(pick(row, 'chosen') === true && pick(row, 'guess') !== true ? { chosen: true } : {}),
+    ...(language ? { language } : {}),
+    ...(labels ? { labels } : {}),
   };
 }
 

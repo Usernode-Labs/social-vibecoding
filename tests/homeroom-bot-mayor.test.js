@@ -1179,7 +1179,8 @@ test('#6251: offer_request carries pictures, related requests, where it happened
   const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.deepEqual(Object.keys(tool.parameters.properties).sort(),
     // 4 Dec 2026 (one thread, every step): and its plan, and whether it takes an earlier plan's place.
-    ['attachmentIds', 'context', 'details', 'doneWhen', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
+    // 2026-12-18: and the language it is replying in, so the plan card's buttons match.
+    ['attachmentIds', 'context', 'details', 'doneWhen', 'language', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
   assert.ok(tool.parameters.required.includes('doneWhen'), 'a draft always says what done looks like');
   assert.deepEqual(tool.parameters.properties.related.items.properties.relation.enum,
     ['same', 'part_of', 'depends_on', 'build_together']);
@@ -1965,4 +1966,109 @@ test('#7516: a report filed from a private thread goes through the board\'s fili
     [[12, 41, 4, 41, 'Two proposals for one request']],
     'the report is owed through the one filing step, as any request filed');
   assert.deepEqual(calls.wakes, [], 'no separate bare wake is needed');
+});
+
+// ── Localize the plan card's answer buttons to the chat's language ──
+
+const PLAN_ENGLISH = {
+  'planOffer.build': 'Build it',
+  'planOffer.change': 'Change something',
+  'planOffer.post': 'Just post it',
+  'planOffer.editor': 'Work on it in the editor first',
+  'planOffer.joinBuild': 'Join and build it',
+  'planOffer.joinPost': 'Join and just post it',
+  'planOffer.notNow': 'Not now',
+};
+const PLAN_FRENCH = {
+  build: 'Construire',
+  change: 'Modifier quelque chose',
+  post: 'Publier',
+  editor: "Travailler d'abord dans l'éditeur",
+  joinBuild: 'Rejoindre et construire',
+  joinPost: 'Rejoindre et publier',
+  notNow: 'Pas maintenant',
+};
+
+/** A build's catalogs for the plan words, with the given committed translations. */
+function planLanguageSource(t, translations = {}) {
+  const { hash, writeSource } = require('../scripts/language-packs');
+  const os = require('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mayor-plan-lang-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (file, data) => {
+    const target = path.join(root, 'frontend/locales', file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, JSON.stringify(data));
+  };
+  put('config.json', {
+    sourceLanguage: 'en', minimumCoverage: 0.2,
+    languages: { en: 'English', fr: 'Français', 'pt-BR': 'Português (Brasil)' },
+  });
+  put('glossary.json', { doNotTranslate: [] });
+  put('en/messages.json', Object.fromEntries(Object.entries(PLAN_ENGLISH).map(([key, text]) => [key, { text, description: 'Fixture message.' }])));
+  for (const [language, messages] of Object.entries(translations)) {
+    put(`${language}/messages.json`, Object.fromEntries(Object.entries(messages).map(([key, text]) => [
+      mayor.PLAN_LABEL_IDS[key], { text, source: hash(PLAN_ENGLISH[mayor.PLAN_LABEL_IDS[key]]) },
+    ])));
+  }
+  return JSON.parse(fs.readFileSync(writeSource(root, path.join(root, 'out')), 'utf8'));
+}
+
+test('offer_request names the language, and planLabelsFor reads the answer words in it', async (t) => {
+  const tool = mayor.TOOLS.find((tl) => tl.function.name === 'offer_request').function;
+  assert.equal(tool.parameters.properties.language.type, 'string');
+  assert.match(tool.parameters.properties.language.description, /ISO language tag/);
+  assert.deepEqual(tool.parameters.required, ['title', 'details', 'doneWhen'], 'the language is optional');
+
+  const catalog = JSON.parse(read('frontend/locales/en/messages.json'));
+  assert.deepEqual(Object.keys(mayor.PLAN_LABEL_IDS), ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow']);
+  for (const [key, id] of Object.entries(mayor.PLAN_LABEL_IDS)) {
+    assert.equal(catalog[id]?.text, PLAN_ENGLISH[id], `messages catalog entry for ${key}`);
+  }
+
+  const source = planLanguageSource(t, {
+    fr: PLAN_FRENCH,
+    'pt-BR': { ...PLAN_FRENCH, build: 'Construir' },
+  });
+  const pool = { async query() { return { rows: [] }; } };
+  assert.deepEqual(await mayor.planLabelsFor(pool, 'fr', { source }), { language: 'fr', labels: PLAN_FRENCH });
+  assert.equal((await mayor.planLabelsFor(pool, 'fr-CA', { source })).language, 'fr', 'a regional tag uses its base language');
+  assert.equal((await mayor.planLabelsFor(pool, 'fr_CA', { source })).language, 'fr', 'underscores are accepted');
+  assert.equal((await mayor.planLabelsFor(pool, 'pt-PT', { source })).language, 'pt-BR', 'the base language matches the configured tag');
+  assert.equal((await mayor.planLabelsFor(pool, 'pt-BR', { source })).labels.build, 'Construir', 'the exact tag wins');
+  assert.equal(await mayor.planLabelsFor(pool, 'en', { source }), null);
+  assert.equal(await mayor.planLabelsFor(pool, 'en-GB', { source }), null);
+  assert.equal(await mayor.planLabelsFor(pool, 'not a tag!', { source }), null);
+  assert.equal(await mayor.planLabelsFor(pool, 'ja', { source }), null, 'a language Homeroom does not configure');
+  assert.equal(await mayor.planLabelsFor(pool, undefined, { source }), null);
+  assert.equal(await mayor.planLabelsFor(pool, 'fr', { source: null }), null);
+  // A word missing from the pack is left out; the rest still ride.
+  const partial = planLanguageSource(t, { fr: { build: 'Construire', post: 'Publier' } });
+  assert.deepEqual(await mayor.planLabelsFor(pool, 'fr', { source: partial }),
+    { language: 'fr', labels: { build: 'Construire', post: 'Publier' } });
+  // A lookup that fails returns no words and never throws.
+  const broken = { async query() { throw new Error('db down'); } };
+  assert.equal(await mayor.planLabelsFor(broken, 'fr', { source }), null);
+});
+
+test('the plan card carries the chat language words in its metadata and in planShown', () => {
+  const app = { slug: 'note-board' };
+  assert.deepEqual(mayor.planMeta({ app, name: 'Note board', actionId: 7, title: 'Dark theme' }).planOffer,
+    { title: 'Dark theme' }, 'unchanged without a language');
+  const meta = mayor.planMeta({
+    app, name: 'Note board', actionId: 7, title: 'Dark theme', steps: ['One'], editor: true, language: 'fr', labels: PLAN_FRENCH,
+  });
+  assert.deepEqual(meta.answers, ['Build it', 'Just post it'], 'older clients keep their words');
+  assert.deepEqual(meta.planOffer, { title: 'Dark theme', steps: ['One'], editor: true, language: 'fr', labels: PLAN_FRENCH });
+
+  assert.match(mayor.planShown({ name: 'Note board', editor: true, steps: 2, labels: PLAN_FRENCH }),
+    /^They see your plan under your reply, "Here is what I would build", with Construire, Modifier quelque chose and Publier, and Travailler d'abord dans l'éditeur\./);
+  assert.match(mayor.planShown({ name: 'Note board', editor: true, steps: 2, labels: PLAN_FRENCH }),
+    /Nothing is posted until they tap: Construire posts the request and starts the work, Publier posts it and nobody builds it until they say\./);
+  assert.match(mayor.planShown({ name: 'Note board', join: true, steps: 1, labels: PLAN_FRENCH }),
+    /with Rejoindre et construire, Rejoindre et publier and Pas maintenant: they are not a member of Note board yet/);
+  assert.match(mayor.planShown({ name: 'Note board', editor: true, steps: 2, labels: { build: 'Construire' } }),
+    /with Construire, Change something and Just post it, and Work on it in the editor first\./, 'each missing word falls back alone');
+  assert.match(mayor.planShown({ name: 'Note board', editor: true, steps: 2 }),
+    /with Build it, Change something and Just post it, and Work on it in the editor first\./);
 });

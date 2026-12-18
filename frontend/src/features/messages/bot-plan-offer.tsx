@@ -212,28 +212,28 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
           <div className="messages-bot-answers bot-plan-acts" role="group" aria-label={meta.question || heading} aria-busy={busy || undefined}>
             <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-primary" data-plan-offer="build"
               disabled={busy} onClick={() => decide('yes')}>
-              <span>{plan.join ? t('messages:planOffer.joinBuild') : t('messages:planOffer.build')}</span>
+              <span>{plan.join ? plan.labels?.joinBuild || t('messages:planOffer.joinBuild') : plan.labels?.build || t('messages:planOffer.build')}</span>
             </Button>
             {plan.join ? null : (
               <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-secondary" data-plan-offer="change"
                 disabled={busy} onClick={() => quoteInComposer(message, conversationId)}>
-                <span>{t('messages:planOffer.change')}</span>
+                <span>{plan.labels?.change || t('messages:planOffer.change')}</span>
               </Button>
             )}
             <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-secondary" data-plan-offer="post"
               disabled={busy} onClick={() => decide('post')}>
-              <span>{plan.join ? t('messages:planOffer.joinPost') : t('messages:planOffer.post')}</span>
+              <span>{plan.join ? plan.labels?.joinPost || t('messages:planOffer.joinPost') : plan.labels?.post || t('messages:planOffer.post')}</span>
             </Button>
             {plan.editor && !plan.join ? (
               <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-secondary" data-plan-offer="editor"
                 disabled={busy} onClick={() => decide('editor')}>
-                <span>{t('messages:planOffer.editor')}</span>
+                <span>{plan.labels?.editor || t('messages:planOffer.editor')}</span>
               </Button>
             ) : null}
             {plan.join ? (
               <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-secondary" data-plan-offer="no"
                 disabled={busy} onClick={() => decide('no')}>
-                <span>{t('messages:planOffer.notNow')}</span>
+                <span>{plan.labels?.notNow || t('messages:planOffer.notNow')}</span>
               </Button>
             ) : null}
           </div>
@@ -245,7 +245,7 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
           <div className="messages-bot-answers bot-plan-acts" role="group" aria-label={t('messages:planOffer.postedActs')} aria-busy={busy || undefined}>
             <Button type="button" variant="unstyled" size="none" ink="none" className="messages-bot-primary" data-plan-offer="start"
               disabled={busy} onClick={() => decide('start')}>
-              <span>{t('messages:planOffer.build')}</span>
+              <span>{plan.labels?.build || t('messages:planOffer.build')}</span>
             </Button>
             {href ? (
               <a className="bot-plan-link" href={href} data-plan-offer="open">{t('messages:planOffer.openPublic')}</a>

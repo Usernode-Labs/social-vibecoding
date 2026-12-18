@@ -859,3 +859,57 @@ test('a private thread is placed by where its head stands, not always under Need
   // Homeroom bot's answer and the server's read are the same rule (headAsks).
   assert.match(read('src/services/ai-work.js'), /headsFor\(pool, \{ user, rootIds: open\.map\(\(p\) => p\.rootId\), deps \}\)/);
 });
+
+test('the plan card\'s answer buttons wear the chat\'s words, while the rest stays in the screen\'s language', () => {
+  const api = loadTsx(`${DIR}/api.ts`);
+  const FRENCH = {
+    build: 'Construire', change: 'Modifier quelque chose', post: 'Publier', editor: 'Éditeur',
+    joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant',
+  };
+  assert.deepEqual(plain(api.normalizePlanOffer({
+    title: 'Night theme', language: 'fr',
+    labels: { build: ' Construire ', change: '', post: 7, editor: 'Éditeur', joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant', extra: 'x' },
+  })), {
+    title: 'Night theme', language: 'fr',
+    labels: { build: 'Construire', editor: 'Éditeur', joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et publier', notNow: 'Pas maintenant' },
+  });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', language: 'not a tag!', labels: 'fr' })), { title: 'Night theme' });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', language: 'x'.repeat(50) })), { title: 'Night theme' });
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', labels: { build: `  ${'x'.repeat(300)}  ` } })).labels,
+    { build: 'x'.repeat(120) }, 'labels are trimmed and length-capped');
+  assert.deepEqual(plain(api.normalizePlanOffer({ title: 'Night theme', labels: { build: '  ', post: null } })), { title: 'Night theme' });
+
+  const card = (meta, over) => draw(PLAN, 'BotPlanOfferCard', { message: offer(meta, over), conversationId: 41, head: HEAD });
+  const french = card({ planOffer: { ...PLAN_OFFER, language: 'fr', labels: FRENCH } });
+  assert.match(french, /data-plan-offer="build" class="messages-bot-primary"><span>Construire<\/span>/);
+  assert.match(french, /data-plan-offer="change" class="messages-bot-secondary"><span>Modifier quelque chose<\/span>/);
+  assert.match(french, /data-plan-offer="post" class="messages-bot-secondary"><span>Publier<\/span>/);
+  assert.match(french, /data-plan-offer="editor" class="messages-bot-secondary"><span>Éditeur<\/span>/);
+  // Heading, Change project link, open group name and the steps stay in the UI language.
+  assert.ok(french.includes(`<p class="bot-plan-eyebrow">${message('messages:planOffer.heading')}</p>`));
+  assert.ok(french.includes(`>${message('messages:planOffer.changeProject')}</button>`));
+  assert.match(french, new RegExp(`role="group" aria-label="${message('messages:planOffer.heading')}"`));
+  assert.match(french, /<p class="bot-plan-title" data-plan-offer-title="">Night theme<\/p>/);
+
+  // Not a member: the join buttons use their own labels.
+  const join = card({ planOffer: { ...PLAN_OFFER, join: true, language: 'fr', labels: FRENCH } });
+  assert.ok(join.includes('data-plan-offer="build" class="messages-bot-primary"><span>Rejoindre et construire</span>'));
+  assert.ok(join.includes('data-plan-offer="post" class="messages-bot-secondary"><span>Rejoindre et publier</span>'));
+  assert.ok(join.includes('data-plan-offer="no" class="messages-bot-secondary"><span>Pas maintenant</span>'));
+
+  // Posted: its Build it uses the label; Open public thread stays in the UI language.
+  const posted = card({ planOffer: { ...PLAN_OFFER, language: 'fr', labels: FRENCH }, status: 'closed', outcome: { state: 'posted', issueNumber: 12, text: 'Posted as request #12. Nobody is building it yet.' } });
+  assert.match(posted, /data-plan-offer="start"[^>]*><span>Construire<\/span>/);
+  assert.ok(posted.includes(`>${message('messages:planOffer.openPublic')}</a>`));
+  assert.match(posted, new RegExp(`aria-label="${message('messages:planOffer.postedActs')}"`));
+
+  // Without labels, or with only some, each missing button keeps the UI word.
+  const plainCard = card({ planOffer: PLAN_OFFER });
+  assert.ok(plainCard.includes(`<span>${message('messages:planOffer.build')}</span>`));
+  assert.ok(plainCard.includes(`<span>${message('messages:planOffer.change')}</span>`));
+  const partial = card({ planOffer: { ...PLAN_OFFER, labels: { build: 'Construire', post: 'Publier' } } });
+  assert.ok(partial.includes('<span>Construire</span>'));
+  assert.ok(partial.includes('<span>Publier</span>'));
+  assert.ok(partial.includes(`<span>${message('messages:planOffer.change')}</span>`));
+  assert.ok(partial.includes(`<span>${message('messages:planOffer.editor')}</span>`));
+});
