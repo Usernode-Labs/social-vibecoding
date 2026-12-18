@@ -3484,7 +3484,7 @@ test('the ⋯ asks to be wired when it mounts, because the module wires it befor
   assert.match(WORKSHOP, /onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\}/);
   assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
   // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
-  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*(?:\/\/[^\n]*\n\s*)*if \(next === 'needs'\) callAppView\('clearKanbanFilters', v\.slug\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
+  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
   const setTab = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _setWorkshopTab(key, slug) {'));
   const setTabBody = setTab.slice(0, setTab.indexOf('\n  },'));
   assert.match(setTabBody, /localStorage\.setItem\(store, next\)/);
@@ -3825,7 +3825,7 @@ test('the project page opens on the page you last used', () => {
   assert.match(WORKSHOP, /onNeeds=\{\(\) => openTab\('needs'\)\}/);
   assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
   // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
-  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*(?:\/\/[^\n]*\n\s*)*if \(next === 'needs'\) callAppView\('clearKanbanFilters', v\.slug\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
+  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
 });
 
 test('a category card is raised off the pane it sits on', () => {

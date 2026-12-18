@@ -49,6 +49,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 
 import { changeHref } from '../../../lib/change-href';
 import { useMessages } from '../../../lib/i18n/react';
@@ -395,14 +396,17 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
     ? hiddenVoteCount({ entries, needs: yourNeeds, answered, shown: groups.needs })
     : 0;
   const clearFilter = hidden > 0 ? (
-    <button
+    <Button
       type="button"
+      variant="unstyled"
+      size="none"
+      ink="none"
       className={MORE}
       data-board-list-clear-filter=""
       onClick={() => callAppView('clearKanbanFilters')}
     >
       {t('project:boardList.clearFilter')}
-    </button>
+    </Button>
   ) : null;
 
   const loading = !!v.loading;

@@ -14205,6 +14205,9 @@ const AppView = {
     // Settings (16 Dec 2026) are held for this load only (_workshopTab): a
     // project opened tomorrow opens on its hub, not on its settings.
     const next = AppView._isWorkshopPlace(key) && key !== 'plan' && key !== 'settings' ? AppView._canonicalPlace(key) : 'status';
+    // A search or filter from the Workshop must not hide the votes waiting on
+    // this community when its Needs you is opened from a place or badge.
+    if (next === 'needs') AppView.clearKanbanFilters(slug || (typeof App !== 'undefined' && App && App.currentApp) || null);
     AppView._settingsUpFor = key === 'settings' ? (slug || (typeof App !== 'undefined' && App && App.currentApp) || null) : null;
     // An explicit tap retires the URL override, exactly as `_setViewMode`
     // does — otherwise `?ws=` would keep winning over every later press.
@@ -14675,7 +14678,6 @@ const AppView = {
    */
   _landOnTab(slug, tab) {
     const key = AppView._isWorkshopPlace(tab) ? AppView._canonicalPlace(tab) : 'status';
-    if (key === 'needs') AppView.clearKanbanFilters(slug);
     AppView._notePlaceDecided(slug);
     AppView._setWorkshopTab(key, slug);
     try {
