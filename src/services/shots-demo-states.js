@@ -1009,7 +1009,7 @@ const STATES = [
           { state: 'A weekly challenge scored on sending a proposal ("Sent a proposal"), open and counted hourly: its card in "This week" with its next count time.',
             path: '/#leaderboard/challenges' },
           { state: 'The same challenge\'s own page.',
-            path: `/#leaderboard/challenges/${FIXTURE_EVENT_ID}/${IDS.proposalChallenge}` },
+            path: `/#leaderboard/challenges/${FIXTURE_EVENT_ID}/${IDS.proposalChallenge}?shot=challenge-detail` },
         ],
         alsoFor: ['read_only_admin', 'full_admin'],
       };

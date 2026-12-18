@@ -10,7 +10,9 @@
 //     for one (tests/home-panels-api.test.js holds the route);
 //   * the Challenges tab says "Point challenges are paused for now" in place
 //     of the cards, under the reader's standing, and opens no challenge's
-//     page;
+//     page: not from a card tap, not from a plain deep link. The one
+//     exception is the screenshot-only address (?shot=challenge-detail), so
+//     before/after shots can still show the existing challenge page;
 //   * History and Standings are untouched: what was earned is still shown.
 // Nothing is deleted. The dormant screens are still tested with the switch
 // off: the pane's suites never set the store's `paused`, and the route's
@@ -114,13 +116,14 @@ test('the pane reads the pause from its store, which the controller writes when 
 });
 
 // The controller in a vm, as tests/challenge-groups.test.js loads it.
-function loadController({ paused }) {
+function loadController({ paused, search = '', hash = '' } = {}) {
   const context = { eventId: 10, select() {}, onChange() { return () => {}; } };
+  const location = { hash, search };
   const sandbox = {
-    window: { TopochainEventContext: context },
+    window: { TopochainEventContext: context, location },
     TopochainEventContext: context,
     console, setTimeout, clearTimeout, URLSearchParams,
-    location: { hash: '', search: '' },
+    location,
     fetch: () => new Promise(() => {}),
   };
   sandbox.window.window = sandbox.window;
@@ -133,7 +136,7 @@ function loadController({ paused }) {
   const state = { mounted: false, grid: null, history: null, detail: null, paused: false };
   pane._store = { get: () => state, set: (patch) => Object.assign(state, patch) };
   if (paused !== undefined) pane.paused = paused;
-  return { pane, state };
+  return { pane, state, location };
 }
 
 test('paused, the controller says so to the pane and opens no challenge’s page', () => {
@@ -157,6 +160,48 @@ test('paused, the controller says so to the pane and opens no challenge’s page
     dormant.pane.openChallengeDetail(challenge);
     assert.equal(dormant.pane._detailChallenge, challenge, 'not paused, the page opens as it did');
   }
+});
+
+test('paused, only the screenshot-only challenge address opens the challenge page', () => {
+  const challenge = { id: 7, card_preview: { goal: 'Try three apps', reward: '500' } };
+
+  // The demo's own cold address: the screenshot flag rides in the hash query,
+  // which openFromHash reads before the router rewrites the hash.
+  const hashShot = loadController({ paused: true });
+  hashShot.pane._open = true;
+  hashShot.pane._challenges = [challenge];
+  hashShot.location.hash = '#leaderboard/challenges/10/7?shot=challenge-detail';
+  hashShot.pane.openFromHash(10, 7);
+  assert.equal(hashShot.pane._detailChallenge, challenge, 'hash-query shot address opens the page while paused');
+  assert.notEqual(hashShot.state.detail, null, 'and publishes the detail page to the pane');
+
+  // The older document-query form still opens through _maybeShot.
+  const searchShot = loadController({ paused: true });
+  searchShot.pane._open = true;
+  searchShot.pane._challenges = [challenge];
+  searchShot.location.search = '?shot=challenge-detail';
+  searchShot.pane._maybeShot([challenge]);
+  assert.equal(searchShot.pane._detailChallenge, challenge, 'document-query shot address opens the page while paused');
+  assert.notEqual(searchShot.state.detail, null);
+
+  // A plain deep link, another shot value and a card tap all stay shut.
+  const plain = loadController({ paused: true, hash: '#leaderboard/challenges/10/7' });
+  plain.pane._open = true;
+  plain.pane._challenges = [challenge];
+  plain.pane.openFromHash(10, 7);
+  assert.equal(plain.pane._detailChallenge, null, 'a plain deep link stays blocked while paused');
+
+  const other = loadController({ paused: true, hash: '#leaderboard/challenges/10/7?shot=other' });
+  other.pane._open = true;
+  other.pane._challenges = [challenge];
+  other.pane.openFromHash(10, 7);
+  assert.equal(other.pane._detailChallenge, null, 'only the exact shot value bypasses the pause');
+
+  const tapped = loadController({ paused: true });
+  tapped.pane._open = true;
+  tapped.pane._challenges = [challenge];
+  tapped.pane._openIdx(0);
+  assert.equal(tapped.pane._detailChallenge, null, 'a card tap stays blocked while paused');
 });
 
 test('History and Standings do not ask whether challenges are paused', () => {
