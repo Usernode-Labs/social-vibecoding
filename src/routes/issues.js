@@ -1759,6 +1759,12 @@ function issueRoutes(config) {
       // (services/visitor-suggestions.js start).
       const visitor = out.lifted ? { lifted: 0 }
         : await require('../services/visitor-suggestions').start(pool, { app, issueNumber: n, user: req.user });
+      // The bot is kept from them (homeroom-bot-verified.js): its own
+      // refusal, which the page turns into the way to put it right.
+      if (visitor.refused) {
+        const { ok: _ok, status, ...body } = visitor.refused;
+        return res.status(status || 403).json(body);
+      }
       return res.json({ ok: true, lifted: out.lifted + visitor.lifted });
     } catch (err) {
       log.error('issues', 'Letting Homeroom bot build failed', { message: err.message, slug: req.params.slug });
@@ -2887,7 +2893,7 @@ function issueRoutes(config) {
       // member's card of one still waiting offers Let the bot build it now.
       const visitors = require('../services/visitor-suggestions');
       const fromVisitors = await visitors.among(pool, { appId: app.id, numbers: (result.issues || []).map((i) => i.number) });
-      const mayStartVisitors = [...fromVisitors.values()].some((v) => v.held) && await visitors.mayStart(pool, app, req.user);
+      const mayStartVisitors = [...fromVisitors.values()].some((v) => v.held) && await visitors.mayOffer(pool, app, req.user);
       const visitorHold = (issue) => (mayStartVisitors && issue.state !== 'closed' && fromVisitors.get(issue.number)?.held
         ? { rootId: null, href: null, posted: true, visitor: true } : null);
 
@@ -3278,7 +3284,7 @@ function issueRoutes(config) {
       // it now (`botHold.visitor`).
       const visitors = require('../services/visitor-suggestions');
       const fromVisitor = issue === mock ? null : (await visitors.among(pool, { appId: app.id, numbers: [number] })).get(number) || null;
-      if (!botHold && fromVisitor?.held && issue.state !== 'closed' && await visitors.mayStart(pool, app, req.user)) {
+      if (!botHold && fromVisitor?.held && issue.state !== 'closed' && await visitors.mayOffer(pool, app, req.user)) {
         botHold = { rootId: null, href: null, posted: true, visitor: true };
       }
       // #4244: a closed issue no merged change closed was closed by a

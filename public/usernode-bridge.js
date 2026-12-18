@@ -9608,6 +9608,7 @@
       links: "Links can't be sent from here. Describe it in words.",
       full: "This project has enough suggestions waiting for now. Try again another day.",
       busy: "Too many suggestions from here for now. Try again later.",
+      unavailable: "That couldn't be sent just now. Try again in a moment.",
     };
     var PRIVACY = "Privacy";
     var REPORT = "Report";
@@ -10469,6 +10470,8 @@
       function ready() {
         send.disabled = sending || takes !== true;
         send.textContent = sending ? SENDING : SEND;
+        // While it is on its way the box stays: its answer is said in it.
+        cancel.disabled = sending;
       }
       function close() {
         form.hidden = true;
@@ -10532,18 +10535,21 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text: words, website: String(trap.value || "") }),
           });
-        } catch (_) { done(); elsewhere(NOT_SENT); return; }
+        } catch (_) { done(); fail(REFUSED.unavailable); return; }
         posted.then(function (res) {
           var status = res ? res.status : 0;
           return res.json().catch(function () { return null; }).then(function (answer) {
             done();
             if (status === 201 || status === 202) { sent(answer); return; }
             var code = answer && typeof answer.code === "string" ? answer.code : (status === 429 ? "busy" : "");
-            // Their words stay in the box for what they can put right.
+            // Their words stay in the box for what they can put right, and
+            // for what may work a moment later (the network, the platform).
             if (Object.prototype.hasOwnProperty.call(REFUSED, code)) { fail(REFUSED[code]); return; }
-            elsewhere(NOT_SENT);
+            // The project takes none from this page (any more).
+            if (status === 403 || status === 404) { elsewhere(NOT_SENT); return; }
+            fail(REFUSED.unavailable);
           });
-        }).catch(function () { done(); elsewhere(NOT_SENT); });
+        }).catch(function () { done(); fail(REFUSED.unavailable); });
       }
 
       improve.setAttribute("aria-expanded", "false");
@@ -10555,9 +10561,10 @@
         if (!event || takes === false || typeof window.fetch !== "function") return;
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (event.button && event.button !== 0)) return;
         if (typeof event.preventDefault === "function") event.preventDefault();
-        if (form.hidden) open(); else close();
+        if (form.hidden) open(); else if (!sending) close();
       });
       cancel.addEventListener("click", function () {
+        if (sending) return;
         close();
         try { improve.focus(); } catch (_) {}
       });
@@ -10566,7 +10573,7 @@
         submit();
       });
       form.addEventListener("keydown", function (event) {
-        if (!event || event.key !== "Escape") return;
+        if (!event || event.key !== "Escape" || sending) return;
         close();
         try { improve.focus(); } catch (_) {}
       });

@@ -34,8 +34,18 @@ test('no links: a board is not a place to advertise from', () => {
   for (const text of [
     'see https://spam.example for more', 'see HTTP://spam.example', 'visit www.spam.example today',
     'spam.example/buy is great', 'ftp://files.example/x', '![x](//spam.example/a.png) javascript://x',
+    // Dressed up: markdown and HTML the request's page would draw as a link
+    // or a picture, schemes with no slashes, look-alike letters, an unseen
+    // character inside the name, percent signs.
+    'a [great deal](spam) here', 'a [great deal] (spam) here', 'look ![pic](x.png)', 'a [deal][1] today\n\n[1]: spam',
+    'click <a href=x>here</a> now', '<img src=x onerror=y>', 'write <spam@mail.example>', 'write spam@mail.example please',
+    'mailto:spam@x', 'javascript:alert(1)', 'data:text/html,hello', 'tel:+15550100', 'go to //spam.example now',
+    'http:/spam.example', '10.0.0.1:8080 is mine', '10.0.0.1/buy', '\uFF48\uFF54\uFF54\uFF50\uFF1A\uFF0F\uFF0Fspam.example',
+    'ww\u200Bw.spam.example', 'https%3A%2F%2Fspam.example', 'spam.example%2Fbuy',
   ]) assert.equal(visitors.hasLink(text), true, text);
   for (const text of [
+    'Note: the list is slow. Data: none shows.', 'Half the rows (the [old] ones) are cut off', 'Rows 3 < 5 and 7 > 2 sort wrong',
+    'It is 100% slower, 50%-ish', 'Open at 10:30 on 12/01', 'Version 10.0.0.1 was better', 'Mention people with @name',
     'Add a setting for and/or filters.', 'The 2.5x zoom is too much.', 'e.g. a darker crust', 'Save as .csv or .pdf',
     'It says "loading..." forever', 'Version 1.2 was better', 'Email me at night? No: just a reminder.',
   ]) assert.equal(visitors.hasLink(text), false, text);
@@ -62,11 +72,11 @@ test('every refusal has a status, a sentence and a code the footer knows what to
     assert.ok(refusal.status >= 400 && refusal.status < 600, code);
     assert.ok(refusal.error && !/—/.test(refusal.error), code);
   }
-  // The footer says these four in its own fixed words, and offers the same
-  // thing in Homeroom for every other answer.
+  // The footer says these in its own fixed words, and offers the same
+  // thing in Homeroom where the project takes none from its page.
   const bridge = read('public/usernode-bridge.js');
   const said = bridge.slice(bridge.indexOf('var REFUSED = {'), bridge.indexOf('};', bridge.indexOf('var REFUSED = {')));
-  for (const code of ['too_short', 'too_long', 'links', 'full']) {
+  for (const code of ['too_short', 'too_long', 'links', 'full', 'unavailable']) {
     assert.ok(visitors.REFUSALS[code], code);
     assert.match(said, new RegExp(`\\b${code}: "`), `the footer has words for ${code}`);
   }
@@ -82,7 +92,9 @@ test('the route is anonymous, limited per address, and hands the bot nothing', (
   assert.match(route, /body\.website\.trim\(\)\) return res\.status\(202\)\.json\(\{ ok: true \}\)/, 'a filled-in trap is answered as taken');
   assert.match(route, /origin: req\.headers\.origin/, 'the page it came from is checked');
   const limits = read('src/middleware/rate-limits.js');
-  assert.match(limits, /const publicSuggestionLimiter = makeLimiter\(\{[^}]*max: 5,[^}]*name: 'public-suggestion',[^}]*shared: true,[^}]*logIp: false/s);
+  const limiter = limits.slice(limits.indexOf('const publicSuggestionLimiter = makeLimiter({'), limits.indexOf('const publicPlayLimiter'));
+  assert.match(limiter, /max: 5,[^}]*name: 'public-suggestion',[^}]*shared: true,[^}]*logIp: false/s);
+  assert.doesNotMatch(limiter, /skipFailedRequests/, 'a refused one counts too: no refund to send without end on');
 
   const service = read('src/services/visitor-suggestions.js');
   // Held before anything else is written about it, and nobody it names is told.

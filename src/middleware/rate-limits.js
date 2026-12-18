@@ -1604,15 +1604,16 @@ const publicProjectReadLimiter = makeLimiter({
 // what a visitor with no account sends from an app's own page, filed as a
 // request on the project. Five an hour per address, counted across pods
 // (shared), since each one is a row on somebody's board; the project's own
-// limits (how many may wait, how many a day) are the service's. A refused
-// one (too short, a link in it) is refunded so a person can correct it.
+// limits (how many may wait, how many a day) are the service's. Every one
+// counts, refused or not: a refund for a refused one would let one address
+// send without end, each costing the database a few reads. The footer
+// checks the length before it sends, so a person rarely spends one on that.
 const publicSuggestionLimiter = makeLimiter({
   windowMs: 60 * 60 * 1000,
   max: 5,
   name: 'public-suggestion',
   shared: true,
   logIp: false,
-  skipFailedRequests: true,
   message: 'Too many suggestions from this address. Try again later.',
 });
 

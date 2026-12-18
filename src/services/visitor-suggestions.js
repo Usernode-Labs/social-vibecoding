@@ -16,22 +16,31 @@
 //     ours and comes first, so one typed into the suggestion is never read
 //     as who filed it (routes/issues.js creatorFromSourceLine reads the
 //     first).
-//   - Its hold (bot_request_holds, user_id NULL) is written as soon as it has
-//     a number, before anything tells Homeroom bot about it. While it stands
-//     the bot neither reads nor builds the request (bot-loop.ts
-//     postedHoldSql). A member of the project lifts it from the request's
-//     page ("Let the bot build it now", POST …/issues/:number/bot-go), and is
-//     recorded as the person the bot works for (homeroom_bot_requesters), so
-//     its plan, its questions and its cost are somebody's who has an account.
+//   - Its hold (bot_request_holds, user_id NULL) is written in the same
+//     transaction as the request, so there is never one without the other.
+//     While it stands the bot neither reads nor builds the request
+//     (bot-loop.ts postedHoldSql). A member of the project lifts it from the
+//     request's page ("Let the bot build it now", POST
+//     …/issues/:number/bot-go) or by posting a plan on it, and is recorded
+//     as the person the bot works for (homeroom_bot_requesters), so its
+//     plan, its questions and its cost are somebody's who has an account.
+//     Nothing else lifts it (private-threads.js liftPostedHold leaves a hold
+//     with no person alone), so it is never built for nobody.
 //   - Nobody it names with @ is told (no text is handed to the notices), and
-//     no model reads it before that member's go.
+//     no model reads it before that member's go: it is left out of the board
+//     Homeroom bot is shown while it reads another request
+//     (homeroom-bot-overlap.js), out of what a build's agent can list or
+//     open (routes/internal.js), and out of the signed-out project page's
+//     list (public-project.js), all through withoutWaiting / waiting below.
 //
 // What keeps a script from filling a board: an address's own limit
 // (rate-limits.js publicSuggestionLimiter), a project's limits below (how
 // many may wait for a member at once, and how many a day), the length
 // limits, no links, and a field people never see that only a script fills
 // in. Public projects only: the rule the public directory lists by
-// (public-app-directory.js isPublicDirectoryApp). One row in
+// (public-app-directory.js isPublicDirectoryApp), and only one anyone may
+// take part in (collab_visibility 'public'): a project that keeps requests
+// to the people it invited takes none from a stranger. One row in
 // platform_settings switches the whole thing off (KEY_SWITCH = 'off').
 
 const log = require('./logger');
@@ -50,7 +59,7 @@ const MAX_A_DAY = 30;
 const SOURCE_LINE = '**Source:** a visitor on the app\'s own page, with no Homeroom account';
 
 const APP_COLUMNS = `a.id, a.slug, a.name, a.repo_url, a.self_hosted, a.moderation_suspended_at,
-       a.view_visibility, a.status`;
+       a.view_visibility, a.collab_visibility, a.status`;
 
 const REFUSALS = Object.freeze({
   too_short: { status: 400, error: `Say a little more: at least ${MIN_CHARS} characters.` },
@@ -82,9 +91,35 @@ function cleanText(value) {
     .trim();
 }
 
-/** Whether the text carries a link: a scheme, a www. name, or a bare name with a path. */
+// What counts as a link, read off the text as a renderer or a reader would
+// take it (LINK_SHAPES, below). The request's page draws its words as
+// markdown, so the markdown and HTML that make a link or a picture count,
+// not only an address written out.
+const LINK_SHAPES = [
+  /[a-z][a-z0-9+.-]*:\/{1,2}/i, // a scheme: https://, ftp://, http:/
+  /\b(?:mailto|javascript|vbscript|data|tel|sms|file|blob):\S/i, // a scheme with no slashes
+  /(?:^|[\s("'[<])\/\/[a-z0-9]/i, // //name: the page's own scheme
+  /\bwww\./i,
+  /\b[a-z0-9-]+\.[a-z]{2,}\//i, // a bare name with a path
+  /\b\d{1,3}(?:\.\d{1,3}){3}[:/]\S/, // a numbered address with a port or a path
+  /[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}/i, // an email address, which markdown links
+  /\]\s*[([]/, // markdown: [words](address), ![picture](address), [words][ref]
+  /^\s{0,3}\[[^\]\n]+\]:/m, // markdown: a reference's address
+  /<\/?[a-z!][^<>]*>/i, // HTML, and <address> written as markdown links one
+];
+
+/**
+ * Whether the text carries a link. Read three ways, so a link dressed up is
+ * still one: as typed, with look-alike letters made plain and unseen
+ * characters gone (full-width "ｈｔｔｐ：／／", a zero-width space inside a
+ * name), and with percent signs decoded.
+ */
 function hasLink(text) {
-  return /(?:[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\b[a-z0-9-]+\.[a-z]{2,}\/)/i.test(text);
+  const typed = String(text);
+  const plain = typed.normalize('NFKC').replace(/[\u00AD\u200B-\u200F\u2060-\u2064\uFEFF]/g, '');
+  let decoded = plain;
+  try { decoded = decodeURIComponent(plain); } catch { /* a stray percent sign: nothing to decode */ }
+  return [typed, plain, decoded].some((read) => LINK_SHAPES.some((shape) => shape.test(read)));
 }
 
 /** The request's title: the suggestion's first line, cut at a word within TITLE_CHARS. */
@@ -127,7 +162,8 @@ async function openApp(pool, slug, deps = {}) {
   const github = deps.github || require('./github');
   const repo = app ? require('./repo-ref').ownerRepo(app.repo_url) : null;
   // A project that takes no requests answers as one that is not there.
-  if (!publicDirectory.isPublicDirectoryApp(app) || !repo || !github.isEnabled()) return null;
+  if (!publicDirectory.isPublicDirectoryApp(app) || app.collab_visibility !== 'public') return null;
+  if (!repo || !github.isEnabled()) return null;
   return { app, repo, github };
 }
 
@@ -199,26 +235,47 @@ async function file(pool, { slug, text: raw, origin = null, appsDomains = [], de
     if (!(await fromOwnPage(pool, app, origin, { appsDomains }))) return refusal('elsewhere');
     const read = readText(raw);
     if (!read.text) return refusal(read.code);
-    const room = await roomFor(pool, app.id);
-    if (room.waiting >= MAX_WAITING || room.today >= MAX_A_DAY) return refusal('full');
 
     const title = titleOf(read.text);
     const body = bodyOf(read.text);
-    const created = await github.createIssue(repo.owner, repo.repo, { title, body, createdBy: null });
-    const number = Number(created?.number);
-    if (!Number.isInteger(number) || number <= 0) throw new Error('invalid request number');
-    // Held before anything can tell the bot about it.
-    await pool.query(
-      `INSERT INTO bot_request_holds (app_id, issue_number, user_id, root_message_id)
-       VALUES ($1, $2, NULL, NULL)
-       ON CONFLICT (app_id, issue_number) DO NOTHING`,
-      [app.id, number],
-    );
-    const { rows: [issue] } = await pool.query(
-      `INSERT INTO issues (app_id, github_issue_number, title, description, kind, payload, created_by)
-       VALUES ($1, $2, $3, $4, 'general', $5, NULL) RETURNING id`,
-      [app.id, number, title, read.text, JSON.stringify({ visitor: true })],
-    );
+    // One transaction: the request, its hold and its row are stored together
+    // or not at all, so there is never an open request from nobody that
+    // nothing holds. One filing a project at a time, so two that arrive
+    // together cannot both take the last place.
+    const client = await pool.connect();
+    let number = null;
+    let issue = null;
+    try {
+      await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('visitor-suggestions:' || $1::text, 0))", [String(app.id)]);
+      const room = await roomFor(client, app.id);
+      if (room.waiting >= MAX_WAITING || room.today >= MAX_A_DAY) {
+        await client.query('ROLLBACK');
+        return refusal('full');
+      }
+      const created = await github.createIssue(repo.owner, repo.repo, { title, body, createdBy: null, db: client });
+      number = Number(created?.number);
+      if (!Number.isInteger(number) || number <= 0) throw new Error('invalid request number');
+      const { rows: [held] } = await client.query(
+        `INSERT INTO bot_request_holds (app_id, issue_number, user_id, root_message_id)
+         VALUES ($1, $2, NULL, NULL)
+         ON CONFLICT (app_id, issue_number) DO NOTHING
+         RETURNING id`,
+        [app.id, number],
+      );
+      if (!held) throw new Error('the request could not be held');
+      ({ rows: [issue = null] } = await client.query(
+        `INSERT INTO issues (app_id, github_issue_number, title, description, kind, payload, created_by)
+         VALUES ($1, $2, $3, $4, 'general', $5, NULL) RETURNING id`,
+        [app.id, number, title, read.text, JSON.stringify({ visitor: true })],
+      ));
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
     await afterFiling(pool, { app, number, issueId: issue?.id || null, deps });
     log.info('visitor-suggestions', 'A visitor\'s suggestion was filed', { app: app.slug, number });
     return { ok: true, number, slug: app.slug };
@@ -269,6 +326,63 @@ async function among(pool, { appId, numbers }) {
 }
 
 /**
+ * The numbers of `appId`'s requests a visitor sent that no member has
+ * started: a Set. Throws when it cannot be read, so a caller that keeps
+ * their words from somebody decides what a failed read means.
+ */
+async function waiting(pool, appId) {
+  const id = Number(appId);
+  if (!Number.isSafeInteger(id) || id <= 0) return new Set();
+  const { rows } = await pool.query(
+    'SELECT issue_number FROM bot_request_holds WHERE app_id = $1 AND user_id IS NULL AND lifted_at IS NULL',
+    [id],
+  );
+  return new Set(rows.map((r) => Number(r.issue_number)));
+}
+
+/**
+ * `issues` (each with a `number`) less the ones a visitor sent that no
+ * member has started. What Homeroom bot and every build's agent are handed
+ * of a project's board goes through here (homeroom-bot-overlap.js,
+ * routes/internal.js), and so does the signed-out project page's list
+ * (public-project.js): a stranger's words reach a model, or a page anyone
+ * can open, only after a member has read them. Throws when it cannot be
+ * read.
+ */
+async function withoutWaiting(pool, appId, issues) {
+  const list = Array.isArray(issues) ? issues : [];
+  if (!list.length) return list;
+  const held = await waiting(pool, appId);
+  return held.size ? list.filter((issue) => !held.has(Number(issue?.number))) : list;
+}
+
+/**
+ * Whether Homeroom bot builds on `app` at all: a project it is not paused
+ * on (homeroom-bot-live.js appsScope, the same answer whether the bot is
+ * switched on this minute, and on a staging copy, where it never runs: the
+ * hold then simply waits for it). Never throws: false.
+ */
+async function botBuildsOn(pool, app, deps = {}) {
+  try {
+    const settings = await (deps.botSvc || require('./homeroom-bot')).readSettings(pool);
+    const live = deps.live || require('./homeroom-bot-live');
+    return live.inScope(live.appsScope(settings), app?.slug) === true;
+  } catch (err) {
+    log.warn('visitor-suggestions', 'Could not read whether the bot builds here', { err: err.message });
+    return false;
+  }
+}
+
+/**
+ * Whether `user` is offered "Let the bot build it now" on a visitor's
+ * suggestion on `app`: they may start one (mayStart) and Homeroom bot
+ * builds on the project. Never throws.
+ */
+async function mayOffer(pool, app, user, deps = {}) {
+  return (await mayStart(pool, app, user)) && botBuildsOn(pool, app, deps);
+}
+
+/**
  * Whether `user` may tell Homeroom bot to build a visitor's suggestion on
  * `app`: a member of the project, its creator, or an admin. Never throws.
  */
@@ -294,14 +408,22 @@ async function mayStart(pool, app, user) {
  * "Let the bot build it now" on a visitor's suggestion, by a member: its
  * hold is lifted, once (a second tap finds none), `user` becomes the person
  * Homeroom bot works for on it, and the bot is asked to look again.
- * Resolves { lifted: 0 | 1 }. Never throws.
+ * Resolves { lifted: 0 | 1 }, with `refused` (the bot's own refusal:
+ * status, error, code) when the bot is kept from them. Never throws.
  */
 async function start(pool, { app, issueNumber, user, deps = {} }) {
   const n = Number(issueNumber);
   if (!app?.id || !user?.id || !Number.isSafeInteger(n) || n <= 0) return { lifted: 0 };
   let held = null;
   try {
-    if (!(await mayStart(pool, app, user))) return { lifted: 0 };
+    // Most requests are nobody's suggestion: one small read says so.
+    if (!(await waiting(pool, app.id)).has(n)) return { lifted: 0 };
+    if (!(await mayOffer(pool, app, user, deps))) return { lifted: 0 };
+    // The door every start of the bot's work asks first (a new thread,
+    // Build it): a person the bot is kept from starts nothing here either,
+    // and is told why.
+    const locked = await (deps.verified || require('./homeroom-bot-verified')).refusalFor(pool, user, { botSvc: deps.botSvc });
+    if (locked) return { lifted: 0, refused: locked };
     ({ rows: [held = null] } = await pool.query(
       `UPDATE bot_request_holds SET lifted_at = NOW(), lifted_by = 'go'
         WHERE app_id = $1 AND issue_number = $2 AND user_id IS NULL AND lifted_at IS NULL
@@ -339,7 +461,7 @@ async function start(pool, { app, issueNumber, user, deps = {} }) {
 }
 
 module.exports = {
-  file, isOpen, start, among, mayStart, fromOwnPage, roomFor,
+  file, isOpen, start, among, mayStart, mayOffer, waiting, withoutWaiting, fromOwnPage, roomFor,
   cleanText, hasLink, titleOf, bodyOf, readText,
   KEY_SWITCH, MIN_CHARS, MAX_CHARS, TITLE_CHARS, MAX_WAITING, MAX_A_DAY, SOURCE_LINE, REFUSALS,
 };

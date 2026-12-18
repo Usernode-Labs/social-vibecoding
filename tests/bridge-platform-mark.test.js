@@ -1533,8 +1533,23 @@ test('where the box cannot be used, one link to the same thing in Homeroom takes
     s.improve.listeners.click[0]({ preventDefault() { prevented += 1; } });
     assert.deepEqual([prevented, s.form.hidden, s.calls().length], [0, true, 1]);
   }
-  // Sent, but it never arrived, or the platform no longer takes it.
-  for (const post of ['offline', { status: 404, body: { code: 'not_found' } }, { status: 503, body: { code: 'unavailable' } }]) {
+  // Sent, but it never arrived, or the platform could not take it just
+  // then: the box stays with their words in it, to send again.
+  for (const post of ['offline', { status: 503, body: { code: 'unavailable' } }, { status: 500, body: null }]) {
+    const r = await render(block, { ...SHARED_APP, pathname: '/loaves', suggest: { open: true, post } });
+    const s = suggestion(r);
+    s.improve.click();
+    await tick();
+    s.text.value = 'Let me save a loaf as a favourite.';
+    s.submit();
+    await tick();
+    await tick();
+    assert.deepEqual([s.form.hidden, s.said.hidden, s.text.value], [false, true, 'Let me save a loaf as a favourite.']);
+    assert.deepEqual([s.err.hidden, s.err.textContent], [false, 'That couldn\u2019t be sent just now. Try again in a moment.'.replace('\u2019', "'")]);
+    assert.deepEqual([s.send.disabled, s.send.textContent, s.cancel.disabled], [false, 'Send', false]);
+  }
+  // The project no longer takes them from this page.
+  for (const post of [{ status: 404, body: { code: 'not_found' } }, { status: 403, body: { code: 'elsewhere' } }]) {
     const r = await render(block, { ...SHARED_APP, pathname: '/loaves', suggest: { open: true, post } });
     const s = suggestion(r);
     s.improve.click();

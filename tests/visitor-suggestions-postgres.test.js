@@ -29,6 +29,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const express = require('express');
 
 const DSN = process.env.TEST_DATABASE_URL
@@ -99,6 +101,9 @@ test('a visitor\'s suggestion from an app\'s own page, against the full schema',
   }
   const app = await project('vs-bread');
   const hidden = await project('vs-hidden', 'private');
+  // Anyone may see it, only the people it invited take part in building it.
+  const invited = await project('vs-invited');
+  await pool.query("UPDATE apps SET collab_visibility = 'private' WHERE id = $1", [invited.id]);
   await pool.query('INSERT INTO community_members (community_id, user_id) VALUES ($1, $2), ($1, $3) ON CONFLICT DO NOTHING',
     [app.community_id, ada.id, sam.id]);
   await pool.query(
@@ -108,7 +113,12 @@ test('a visitor\'s suggestion from an app\'s own page, against the full schema',
 
   const httpApp = express();
   httpApp.use(express.json());
-  httpApp.use((req, _res, next) => { req.user = users[Number(req.get('x-test-user'))]; next(); });
+  httpApp.use((req, _res, next) => {
+    req.user = users[Number(req.get('x-test-user'))];
+    // The address the limiter counts by (services/client-ip.js).
+    if (req.get('x-test-address')) req.clientIp = req.get('x-test-address');
+    next();
+  });
   httpApp.use(require('../src/routes/public-api').publicApiRoutes({}));
   httpApp.use(require('../src/routes/issues').issueRoutes({}));
   server = await new Promise((resolve) => {
@@ -123,9 +133,15 @@ test('a visitor\'s suggestion from an app\'s own page, against the full schema',
     });
     return { status: res.status, body: await res.json().catch(() => ({})) };
   }
-  const suggest = (slug, body, origin = `https://${slug}.apps.test`) => call('POST', `/api/public/apps/${slug}/suggestions`, {
-    body, headers: origin ? { origin } : {},
-  });
+  // Each from an address of its own, unless a test names one: an address
+  // has five an hour (rate-limits.js publicSuggestionLimiter).
+  let addresses = 0;
+  const suggest = (slug, body, origin = `https://${slug}.apps.test`, address = null) => {
+    addresses += 1;
+    return call('POST', `/api/public/apps/${slug}/suggestions`, {
+      body, headers: { ...(origin ? { origin } : {}), 'x-test-address': address || `203.0.113.${addresses}` },
+    });
+  };
   const counts = async () => (await pool.query(
     `SELECT (SELECT COUNT(*)::int FROM requests) AS requests, (SELECT COUNT(*)::int FROM bot_request_holds) AS holds,
             (SELECT COUNT(*)::int FROM issues) AS issues`)).rows[0];
@@ -199,6 +215,7 @@ test('a visitor\'s suggestion from an app\'s own page, against the full schema',
     const cases = [
       [await suggest(hidden.slug, { text: 'Something long enough.' }), 404, 'not_found'],
       [await suggest('vs-nothing', { text: 'Something long enough.' }), 404, 'not_found'],
+      [await suggest(invited.slug, { text: 'Something long enough.' }), 404, 'not_found'],
       [await suggest(app.slug, { text: 'Something long enough.' }, 'https://evil.example'), 403, 'elsewhere'],
       [await suggest(app.slug, { text: 'Something long enough.' }, 'https://old.bread.example'), 403, 'elsewhere'],
       [await suggest(app.slug, { text: 'Something long enough.' }, `https://${hidden.slug}.apps.test`), 403, 'elsewhere'],
@@ -214,6 +231,15 @@ test('a visitor\'s suggestion from an app\'s own page, against the full schema',
     assert.deepEqual([trapped.status, trapped.body], [202, { ok: true }]);
     assert.deepEqual((await call('GET', `/api/public/apps/${hidden.slug}/suggestions`)).body, { open: false });
     assert.deepEqual((await call('GET', '/api/public/apps/vs-nothing/suggestions')).body, { open: false }, 'the same answer as a private one');
+    assert.deepEqual((await call('GET', `/api/public/apps/${invited.slug}/suggestions`)).body, { open: false },
+      'and a project only its invited people build');
+    assert.deepEqual(await counts(), before);
+
+    // One address has five an hour, and a refused one counts: there is no
+    // sending without end on refusals.
+    const one = [];
+    for (let i = 0; i < 6; i += 1) one.push((await suggest(app.slug, { text: 'short' }, undefined, '198.51.100.7')).status);
+    assert.deepEqual(one, [400, 400, 400, 400, 400, 429]);
     assert.deepEqual(await counts(), before);
 
     // The platform's switch.
@@ -250,6 +276,35 @@ test('a visitor\'s suggestion from an app\'s own page, against the full schema',
     const zedSees = await page(zed);
     assert.equal(zedSees.fromVisitor, true);
     assert.equal(zedSees.botHold, null, 'somebody who is not a member is offered nothing');
+
+    // Until a member starts it, its words are handed to nobody else: not to
+    // Homeroom bot reading another request, not to a build's agent, not to
+    // the signed-out project page.
+    const board = [{ number, title: 'x', body: 'y' }, { number: number + 500, title: 'Another', body: 'z' }];
+    assert.deepEqual((await visitors.withoutWaiting(pool, app.id, board)).map((i) => i.number), [number + 500]);
+    const overlap = require('../src/services/homeroom-bot-overlap');
+    const github = { fetchPublicIssues: async () => ({ issues: board }) };
+    const full = await pool.query('SELECT id, slug, repo_url FROM apps WHERE id = $1', [app.id]);
+    assert.deepEqual((await overlap.candidatesFor(pool, { app: full.rows[0], issueNumber: 1, deps: { github } })).map((c) => c.number), [number + 500]);
+    for (const file of ['src/routes/internal.js', 'src/services/public-project.js']) {
+      assert.match(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), /visitor-suggestions'\)\.withoutWaiting\(pool, /, file);
+    }
+
+    // A plan posted "for everybody", or anybody's own go, lifts no visitor's
+    // hold: only a member's start does, which records who the bot works for.
+    const threads = require('../src/services/private-threads');
+    assert.equal(await threads.liftPostedHold(pool, { appId: app.id, issueNumber: number, by: 'plan' }), 0);
+    assert.equal(await threads.liftPostedHold(pool, { appId: app.id, issueNumber: number, by: 'go', userId: zed.id }), 0);
+    // A member the bot is kept from starts nothing, and is told why.
+    const locked = { ok: false, status: 403, code: 'bot_verify_required', error: 'Verify first.' };
+    assert.deepEqual(
+      await visitors.start(pool, { app, issueNumber: number, user: sam, deps: { verified: { refusalFor: async () => locked } } }),
+      { lifted: 0, refused: locked });
+    // A project the bot is paused on offers nothing, and nothing starts.
+    const paused = { botSvc: { readSettings: async () => ({ mode: 'auto', pausedApps: [app.slug] }) } };
+    assert.equal(await visitors.mayOffer(pool, app, sam, paused), false);
+    assert.deepEqual(await visitors.start(pool, { app, issueNumber: number, user: sam, deps: paused }), { lifted: 0 });
+    assert.equal((await visitors.waiting(pool, app.id)).has(number), true, 'still held');
 
     assert.equal((await go(zed)).body.lifted, 0, 'not a member: nothing lifted');
     assert.equal((await call('POST', `/api/apps/${app.slug}/issues/${number}/bot-go`, { body: {} })).status, 401);

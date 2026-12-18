@@ -110,6 +110,9 @@ async function isKnownHost(pool, rawDomain) {
 // comments, the request closed by its fix). Its prompt already carries the
 // request's thread as it stood, so usernode-issues answers with nothing.
 const BENCH_ISSUES_NOTE = 'Issues are not available in a benchmark trial: the request is in your prompt as it stood.';
+// 18 Dec 2026: a request a visitor with no account sent from the app's own
+// page, before any member has started it (services/visitor-suggestions.js).
+const VISITOR_WAITS_NOTE = 'This request was sent by a visitor and waits for a member of the project to start it. It is not available yet.';
 
 function internalRoutes(_config) {
   const router = Router();
@@ -761,9 +764,10 @@ function internalRoutes(_config) {
       }
 
       let repoUrl = '';
+      let appId = null;
       try {
         const { rows } = await pool.query(
-          `SELECT a.repo_url, u.username, u.is_synthetic AS user_is_synthetic
+          `SELECT a.repo_url, cs.app_id, u.username, u.is_synthetic AS user_is_synthetic
              FROM chat_sessions cs
              JOIN apps a ON a.id = cs.app_id
              LEFT JOIN users u ON u.id = cs.user_id
@@ -777,6 +781,7 @@ function internalRoutes(_config) {
           return res.json({ ok: true, issues: [], truncatedList: false, note: BENCH_ISSUES_NOTE });
         }
         repoUrl = rows[0].repo_url || '';
+        appId = rows[0].app_id;
       } catch (err) {
         log.error('internal-api', 'Issues session lookup failed', { sessionId, err: err.message });
         return res.status(500).json({ ok: false, code: 'db_error' });
@@ -792,10 +797,18 @@ function internalRoutes(_config) {
       // Clip verbose bodies for the agent's context — the cache carries
       // full bodies for the web route / Create-PR seeding (#158). The
       // marker names the CLI form that returns the full text on demand.
-      const result = github.truncateIssueBodies(
-        await github.fetchPublicIssues(owner, repo),
-        (n) => `usernode-issues ${n}`
-      );
+      const fetched = await github.fetchPublicIssues(owner, repo);
+      // 18 Dec 2026: less what a visitor with no account sent from the app's
+      // own page that no member has started (services/visitor-suggestions.js):
+      // a stranger's words are handed to no agent before a member has read
+      // them. Not readable: no list, never the whole one.
+      try {
+        fetched.issues = await require('../services/visitor-suggestions').withoutWaiting(pool, appId, fetched.issues);
+      } catch (err) {
+        log.error('internal-api', 'Could not read which requests wait for a member', { sessionId, err: err.message });
+        return res.status(500).json({ ok: false, code: 'db_error' });
+      }
+      const result = github.truncateIssueBodies(fetched, (n) => `usernode-issues ${n}`);
       return res.json({ ok: true, ...result });
     }
   );
@@ -850,6 +863,19 @@ function internalRoutes(_config) {
         appId = rows[0].app_id;
       } catch (err) {
         log.error('internal-api', 'Issue session lookup failed', { sessionId, err: err.message });
+        return res.status(500).json({ ok: false, code: 'db_error' });
+      }
+
+      // 18 Dec 2026: a request a visitor sent that no member has started is
+      // handed to no agent, as on the list above: it answers as one that
+      // waits, with none of its words.
+      try {
+        const waits = await require('../services/visitor-suggestions').waiting(pool, appId);
+        if (waits.has(Number(req.params.number))) {
+          return res.json({ ok: true, issue: null, comments: [], commentsTruncated: false, note: VISITOR_WAITS_NOTE });
+        }
+      } catch (err) {
+        log.error('internal-api', 'Could not read whether a request waits for a member', { sessionId, err: err.message });
         return res.status(500).json({ ok: false, code: 'db_error' });
       }
 

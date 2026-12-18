@@ -256,12 +256,16 @@ async function findByMarker(owner, repo, marker, { recent = 30 } = {}) {
 // ── Writes ────────────────────────────────────────────────────────────
 
 /** File a request; resolves GitHub's raw issue object. */
-async function create(owner, repo, { title, body = '', labels = [], createdBy = null, authorLogin = null } = {}) {
+// `db`: a client inside the caller's own transaction, so the request and
+// what the caller writes with it are stored together or not at all
+// (visitor-suggestions.js files a request and its hold that way).
+async function create(owner, repo, { title, body = '', labels = [], createdBy = null, authorLogin = null, db: via = null } = {}) {
   const app = await requireApp(owner, repo);
   const t = String(title || '').trim();
   if (!t) throw new RequestError('A request needs a title', 422);
-  const number = await appNumbers.next(app.id, { db: db() });
-  const { rows: [row] } = await db().query(
+  const store = via || db();
+  const number = await appNumbers.next(app.id, { db: store });
+  const { rows: [row] } = await store.query(
     `INSERT INTO requests (app_id, number, title, body, labels, created_by, author_login, source)
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'homeroom')
      RETURNING ${COLUMNS}`,
