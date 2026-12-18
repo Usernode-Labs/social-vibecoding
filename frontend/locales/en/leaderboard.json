@@ -44,8 +44,8 @@
     "description": "First sentence of the \"How points work\" card on the History tab: when points are credited."
   },
   "history.how.qualifies": {
-    "text": "An action qualifies when it matches what the challenge counts, which its page lists under What counts. Feedback that repeats what you already sent, or says too little, is left out.",
-    "description": "Second sentence of the \"How points work\" card on the History tab: what makes an action qualify. \"What counts\" is the heading of that section on a challenge's page."
+    "text": "An action qualifies when it matches what the challenge counts, which its page lists under Completion requirements. Feedback that repeats what you already sent, or says too little, is left out.",
+    "description": "Second sentence of the \"How points work\" card on the History tab: what makes an action qualify. \"Completion requirements\" is the heading of that section on a challenge's page."
   },
   "history.how.standings": {
     "text": "Standings count new points within a minute. Until then your new points show as pending.",
@@ -308,8 +308,8 @@
     "description": "The same heading on a weekly challenge's page, whose count starts again every Monday: the list holds this week's credits only."
   },
   "challenges.detail.requirements": {
-    "text": "What counts",
-    "description": "Heading on a challenge's page over the organiser's words on what counts towards it and how."
+    "text": "Completion requirements",
+    "description": "Heading on a challenge's page over the organiser's words on what completes it and how."
   },
   "challenges.invites.note": {
     "text": "An invite counts when the person joins your community through your invite link, or accepts your invite, while this challenge is open. Each person counts once, for the first invite they took. Counts run on a schedule, so a new join shows here a little later.",
@@ -481,7 +481,7 @@
   },
   "challenges.invites.heading": {
     "text": "Your invites",
-    "description": "Heading of the per-person invite list on the Invite 3 people challenge's page, before What counts."
+    "description": "Heading of the per-person invite list on the Invite 3 people challenge's page, before Completion requirements."
   },
   "challenges.invites.empty": {
     "text": "You haven't invited anyone yet.",

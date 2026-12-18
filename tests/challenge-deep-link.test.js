@@ -567,6 +567,26 @@ test('a blank task is null, so the page adds no line', () => {
   assert.equal(store.get().detail.task, null, 'whitespace-only is no task at all');
 });
 
+test('a description and requirements are trimmed, and blank ones are null', () => {
+  const { pane } = loadPane({ challenges: CH, eventId: 900500 });
+  const pageOf = (detail_modal) => {
+    pane._detailChallenge = { id: 1, completed: false, card_preview: { goal: 'Try apps' }, detail_modal };
+    return pane.detailView();
+  };
+  const full = pageOf({
+    description: '  Open two projects.\nStay a member for a day.  ',
+    requirements: '  Two projects joined while the challenge is open.  ',
+  });
+  assert.equal(full.description, 'Open two projects.\nStay a member for a day.');
+  assert.equal(full.requirements, 'Two projects joined while the challenge is open.');
+  for (const blank of ['', '   ', '\n\t ', null, undefined]) {
+    const view = pageOf({ description: blank, requirements: blank });
+    assert.equal(view.description, null, `description ${JSON.stringify(blank)} is no description`);
+    assert.equal(view.requirements, null, `requirements ${JSON.stringify(blank)} is no requirements`);
+  }
+  pane._detailChallenge = null;
+});
+
 test('per-viewer progress on the public row drives the rail, blocks included', () => {
   const { pane } = loadPane({ challenges: CH, eventId: 900500 });
   const blocks = {
@@ -893,10 +913,11 @@ test('the page descriptor: title, points, artwork, a clean rail, the action and 
   pane.openChallengeDetail(ch);
   const d = store.get().detail;
   assert.equal(d.goal, 'Join block production');
-  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under What counts');
+  assert.equal(d.description, 'Run a node.', 'the description, above the task');
+  assert.equal(d.requirements, 'A node reachable all week.', 'the requirements, under Completion requirements');
   assert.deepEqual([d.state, d.stateLabel, d.fill, d.counted], ['new', 'Not started', 0, false]);
   assert.deepEqual({ ...d.amount }, { text: '2000 pts', earned: false }, 'nothing scored yet: the reward on offer');
-  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'description', 'scoring', 'participants',
+  for (const retired of ['eyebrow', 'deadline', 'ends', 'cadence', 'scoring', 'participants',
     'pointsTotal', 'moreLabel', 'entries', 'label', 'mineNote', 'rewardLogic', 'totals', 'chip']) {
     assert.equal(retired in d, false, `${retired} retired from the descriptor`);
   }
