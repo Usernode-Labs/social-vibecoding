@@ -394,10 +394,11 @@ test('index.html stacks the three home areas in order', () => {
   // under Pinned projects, and Pinned communities (which that Home does not
   // show) keeps its host after it. Challenges sat in that row after Get
   // started; point challenges are paused (14 Dec 2026), so Home has no
-  // Challenges section and the row is Get started alone.
+  // Challenges section. Get started moved up into the welcome hero (18 Dec
+  // 2026), the hero's right column above Pinned apps.
   assert.equal(challenges, -1, 'no Challenges section on Home while point challenges are paused');
-  assert.ok(started > grid, 'Get started comes after Pinned projects');
-  assert.ok(communities > started, 'the Pinned communities host after the row');
+  assert.ok(started > 0 && started < grid, 'Get started is in the hero, above Pinned projects');
+  assert.ok(communities > grid, 'the Pinned communities host after Pinned projects');
   assert.ok(join > communities, 'Communities to join last');
   assert.equal(INDEX.indexOf('id="home-discover-section"'), -1, 'no Discover lane on Home');
   assert.equal(INDEX.indexOf('id="home-create-section"'), -1,
@@ -492,12 +493,10 @@ test('the home feed is a 1024px centred column', () => {
     INDEX.indexOf('<main id="home-screen"'),
     INDEX.indexOf('<main id="browse-screen"')
   );
-  const bar = main.slice(main.indexOf('id="home-search-bar"'), main.indexOf('id="home-body"'));
-  assert.match(bar, /home-column/, "the search bar's content sits in the same column");
-  // The gutter moved onto that inner column so its content edges match
-  // #home-body's; the bar element itself must stay full-bleed for its bg.
-  assert.match(bar, /home-column wip-topbar/, 'the gutter is on the inner column (the kit\'s top row carries it)');
-  assert.doesNotMatch(INDEX.match(/<div id="home-search-bar"[^>]*>/)[0], /px-3/);
+  // The search row is the welcome hero now (18 Dec 2026), inside that same
+  // column: the sky's box is in #home-body, and the hero keeps the row's id.
+  assert.ok(main.indexOf('id="home-body"') < main.indexOf('id="home-search-bar"'), 'the hero sits in the column');
+  assert.match(INDEX.match(/<section id="home-search-bar"[^>]*>/)[0], /class="gh-hero home-hero"/);
 
   const css = read('public/css/app.css');
   const rule = css.match(/\.home-column \{[^}]*\}/)[0];

@@ -185,44 +185,47 @@ export interface StartedGroupView {
  * tags are links (`links[0]` is <1>, `links[1]` is <2>), each either an
  * address or one of the steps' own destinations.
  */
-export interface StartedLineView {
-  kind: 'both' | 'explore' | 'build';
-  title: string;
-  /** The sentence's message id, for RichMessage. */
-  textId: string;
-  /**
-   * One per numbered tag, in order: a page's address (`hub` names the
-   * project whose page it is, so it opens on its hub), or a step whose
-   * destination the link takes (HomePanels.startedGo).
-   */
-  links: Array<{ href?: string; hub?: string; step?: string }>;
-}
-
-/**
- * Home's Get started section (HomePanels.startedView): the two groups as
- * cards, or the one line of a finished start. Null when the section is not
- * drawn at all: closed, or its line has had its week.
- */
 export interface StartedView {
   key: string;
   heading: string;
-  mode: 'cards' | 'line';
+  /** `cards` while a group has a step left; `done` once both are finished, when nothing is drawn. */
+  mode: 'cards' | 'done';
   groups: StartedGroupView[];
-  line: StartedLineView | null;
-  /** Whether the ✕ is offered: a group is finished. */
-  closable: boolean;
+}
+
+// ── The hero's week ───────────────────────────────────────────────────
+
+/** The newest change that went live in the viewer's apps this week. */
+export interface WeekLatestView {
+  number: number;
+  title: string;
+  slug: string;
+  name: string;
+  icon: { url: string | null; emoji: string | null; color: string | null };
+  picture: string | null;
+  liveAt: string | null;
+  /** The change's own page. */
+  href: string;
+}
+
+/** HomePanels.weekView: null unless something went live this week. */
+export interface WeekView {
+  changes: number;
+  latest: WeekLatestView | null;
 }
 
 export interface HomePanelsState {
   painted: boolean;
   started: StartedView | null;
   challenges: ChallengesView | null;
+  week: WeekView | null;
 }
 
 export const INITIAL_PANELS: HomePanelsState = {
   painted: false,
   started: null,
   challenges: null,
+  week: null,
 };
 
 export const panelsStore = createStore<HomePanelsState>(INITIAL_PANELS);

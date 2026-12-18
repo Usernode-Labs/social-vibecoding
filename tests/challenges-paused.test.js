@@ -61,13 +61,13 @@ test('paused, a join, a vote, a note or time in an app credits nothing, and read
   assert.equal(await scorer.scoreOnAppTime(pool, paused, { appId: 1, userId: 2, seconds: 60, daySeconds: 60 }), null);
 });
 
-test('Home draws no Challenges section while paused, and keeps the row for Get started', () => {
+test('Home draws no Challenges section while paused, and keeps its row', () => {
   const island = read('frontend/src/features/home/index.tsx');
   assert.match(island, /import \{ CHALLENGES_PAUSED \} from '\.\.\/leaderboard\/challenges-paused';/);
-  assert.match(island, /<div id="home-row" className="home-row">\s*<StartedSection \/>\s*\{CHALLENGES_PAUSED \? null : <ChallengesSection \/>\}\s*<\/div>/);
+  assert.match(island, /<div id="home-row" className="home-row">\s*\{CHALLENGES_PAUSED \? null : <ChallengesSection \/>\}\s*<\/div>/);
   const index = read('public/index.html');
-  assert.ok(index.includes('id="home-row"'), 'the row is in the document');
-  assert.ok(index.includes('id="home-started-section"'), 'with Get started in it');
+  assert.ok(index.includes('<div id="home-row" class="home-row"></div>'), 'the row is in the document, empty');
+  assert.ok(index.includes('id="home-started-section"'), 'and Get started is too, in the welcome hero');
   assert.ok(!index.includes('home-challenges-section'), 'and no Challenges section, not even its placeholder');
   assert.ok(!index.includes('data-panel-slot="challenges"'));
 });

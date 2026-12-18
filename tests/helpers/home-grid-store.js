@@ -85,6 +85,7 @@ const INITIAL_PANELS = {
   painted: false,
   started: null,
   challenges: null,
+  week: null,
 };
 
 /**

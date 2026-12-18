@@ -21,38 +21,45 @@
  *
  * ── What is drawn ──────────────────────────────────────────────────────
  *
- *   cards — a card a group, in the kit's poster (../wip-kit.tsx, app.css
- *           "STANDARD (WIP)"): a picture tile, the group's name, the step to
- *           do next, and a count and a meter once something in it is done.
- *           Pressing a card opens the group's checklist
- *           (./get-started-sheet.tsx). Once a group is finished the
- *           heading offers a ✕.
- *   line  — a finished start, as one card with a tick, a sentence that
- *           points at where the same thing carries on, and a ✕.
+ * THE WELCOME HERO'S (18 Dec 2026, ../hero.tsx): the section stands in the
+ * hero's right column from 768px, level with its words, and under the words
+ * inside the sky on a phone. A heading in the page's serif with Hide at its
+ * end, then a white card a group, both the same size in every state:
+ *
+ *   a tile (the group's glyph on its tone), the group's name over the step
+ *   to do next, then a meter and "2 of 4" once something is done; a
+ *   finished group has no line, and a green tick and "All 3 done" instead.
+ *
+ * Pressing a card opens the group's checklist (./get-started-sheet.tsx).
+ * Hide is always offered: it closes the section, as the ✕ it replaced did
+ * (HomePanels.closeStarted), and the section comes back when another step
+ * is done. With both groups finished nothing is drawn (`done`): the one
+ * line that used to say so is gone, and the hero shows the newest change
+ * in its place.
  *
  * ── `hidden` and the prerender ─────────────────────────────────────────
  *
  * A member who closed it does not see this section, and the document cannot
- * know who that is. So unlike Challenges it ships hidden and empty, with no
- * skeleton, and stays that way until HomePanels' first paint brings a view.
- * The prerender and the first client render are both the null view, so they
- * agree. Nothing but closing it takes it away: a start finished long ago
- * still draws its line.
+ * know who that is. So it ships hidden and empty, with no skeleton, and
+ * stays that way until HomePanels' first paint brings a view. The prerender
+ * and the first client render are both the null view, so they agree.
  */
 
-import { CheckIcon, CompassIcon, PencilSparklesIcon, XIcon } from '@/components/ui/icons';
+import { CheckIcon, CompassIcon, PencilSparklesIcon } from '@/components/ui/icons';
 
-import { RichMessage, useMessages } from '../../../lib/i18n/react';
+import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
 import {
-  panelsStore, type HomePanelsState, type StartedGroupView, type StartedLineView,
+  panelsStore, type HomePanelsState, type StartedGroupView,
 } from '../panels-store';
-import { WIP_CARD } from '../wip-kit';
 import { openStartedChecklist } from './get-started-sheet';
 import { SectionHeading, panels } from './ui';
 
-/** The ✕: on the heading beside the cards, on the card of the one line. */
-function CloseStarted() {
+/**
+ * Hide: on the heading's line, plain words as Pinned apps' Edit is. It keeps
+ * the ✕'s data attribute and class, which the checks and tests find it by.
+ */
+function HideStarted() {
   const t = useMessages('home');
   return (
     <button
@@ -60,10 +67,9 @@ function CloseStarted() {
       data-started-close=""
       className="home-started-close un-touch-target"
       aria-label={t('home:started.close')}
-      title={t('home:started.close')}
       onClick={() => panels()?.closeStarted?.()}
     >
-      <XIcon className="h-3.5 w-3.5" strokeWidth="2.4" aria-hidden="true" />
+      {t('home:started.hide')}
     </button>
   );
 }
@@ -71,56 +77,36 @@ function CloseStarted() {
 function GroupCard({ group }: { group: StartedGroupView }) {
   const explore = group.key === 'explore';
   const Glyph = explore ? CompassIcon : PencilSparklesIcon;
+  const done = group.state === 'done';
   const pct = Math.round((group.doneCount / Math.max(group.total, 1)) * 100);
   return (
     <button
       type="button"
-      className={`${WIP_CARD} wip-poster`}
+      className="home-started-card"
       data-started-group={group.key}
       data-state={group.state}
       aria-haspopup="dialog"
       onClick={() => openStartedChecklist(group.key)}
     >
-      <span className={`wip-poster-art ${explore ? 'home-tone-blue' : 'home-tone-yellow'}`} aria-hidden="true">
+      <span className={`home-started-tile ${explore ? 'home-started-tile-explore' : 'home-started-tile-build'}`} aria-hidden="true">
         <Glyph className="home-started-glyph" />
       </span>
-      <span className="wip-item-text">
-        <b className="wip-item-title">{group.title}</b>
-        <span className="wip-poster-facts">
-          <span className="wip-item-meta">{group.stateLabel}</span>
-          {group.count ? <span className="home-started-count">{group.count}</span> : null}
-        </span>
-        <span className="wip-meter" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+      <span className="home-started-words">
+        <b className="home-started-name">{group.title}</b>
+        {done ? null : <span className="home-started-next">{group.stateLabel}</span>}
       </span>
+      {done ? (
+        <span className="home-started-done">
+          <span className="home-started-done-mark" aria-hidden="true"><CheckIcon strokeWidth="3" /></span>
+          {group.stateLabel}
+        </span>
+      ) : group.count ? (
+        <span className="home-started-progress">
+          <span className="home-started-meter" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
+          <span className="home-started-count">{group.count}</span>
+        </span>
+      ) : null}
     </button>
-  );
-}
-
-function StartedLine({ line }: { line: StartedLineView }) {
-  // The sentence's links, in the order its numbered tags name them: a page's
-  // address, or one of the steps' own destinations (HomePanels.startedGo).
-  const links = line.links.map((link, i) => (link.step ? (
-    <button key={i} type="button" className="home-started-link" onClick={() => panels()?.startedGo?.(link.step)} />
-  ) : (
-    <a
-      key={i}
-      className="home-started-link"
-      href={link.href}
-      onClick={link.hub ? () => {
-        // The project's page opens on its hub, not on the tab it remembers.
-        try { (window as any).AppView?._landOnHub?.(link.hub); } catch { /* the page as it opens */ }
-      } : undefined}
-    />
-  )));
-  return (
-    <div className={`${WIP_CARD} home-started-line`} data-started-line={line.kind}>
-      <CheckIcon className="home-started-line-mark" strokeWidth="2.6" aria-hidden="true" />
-      <div className="home-started-line-text">
-        <p className="home-started-line-title">{line.title}</p>
-        <p className="home-started-line-body"><RichMessage id={line.textId} components={links} /></p>
-      </div>
-      <CloseStarted />
-    </div>
   );
 }
 
@@ -129,28 +115,26 @@ function StartedLine({ line }: { line: StartedLineView }) {
  * store-connected component for the reason ./sections.tsx gives: a test
  * renders what `HomePanels.render()` pushed in a sandbox.
  */
-export function StartedSectionView({ painted, started }: HomePanelsState) {
-  const view = painted ? started : null;
+export function StartedSectionView({ painted, started }: Pick<HomePanelsState, 'painted' | 'started'>) {
+  const view = painted && started && started.mode === 'cards' ? started : null;
   return (
     <section
       id="home-started-section"
       data-panel-slot="started"
-      // "none" once Home has painted with no Get started to draw (closed, or
-      // its read failed): what tells a check the empty section is the page's
-      // answer and not the prerender still waiting for one.
-      data-started-mode={view ? view.mode : painted ? 'none' : undefined}
-      className={view ? 'px-3 pb-3' : 'hidden px-3 pb-3'}
+      // What the page answered, once it has: `cards`, `done` (both groups
+      // finished, nothing drawn) or `none` (closed, or its read failed).
+      // Absent in the prerender, which is still waiting for one.
+      data-started-mode={painted ? (started ? started.mode : 'none') : undefined}
+      className={view ? 'home-started' : 'hidden home-started'}
     >
       {view ? (
         <>
-          <SectionHeading action={view.mode === 'cards' && view.closable ? <CloseStarted /> : undefined}>
+          <SectionHeading action={<HideStarted />}>
             {view.heading}
           </SectionHeading>
-          {view.line ? <StartedLine line={view.line} /> : (
-            <div className="home-started-cards" data-started-cards="">
-              {view.groups.map((group) => <GroupCard key={group.key} group={group} />)}
-            </div>
-          )}
+          <div className="home-started-cards" data-started-cards="">
+            {view.groups.map((group) => <GroupCard key={group.key} group={group} />)}
+          </div>
         </>
       ) : null}
     </section>

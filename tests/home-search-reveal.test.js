@@ -80,20 +80,24 @@ test('mobile web reads the search row using document scrolling, and parks nothin
 
 // ── index.html structure ──────────────────────────────────────────
 
-test('the bar is inside the home scroller, before the content body', () => {
+test('the bar is inside the home scroller, at the top of the content', () => {
+  // The row is the welcome hero since 18 Dec 2026 (features/home/hero.tsx),
+  // which keeps its id: the first thing in the column's sky, ahead of
+  // Pinned apps, so scrolling down takes it away.
   const main = INDEX.slice(
     INDEX.indexOf('<main id="home-screen"'),
     INDEX.indexOf('<main id="browse-screen"')
   );
   assert.ok(main.includes('id="home-search-bar"'), 'bar lives inside #home-screen');
   assert.ok(
-    main.indexOf('id="home-search-bar"') < main.indexOf('id="home-body"'),
+    main.indexOf('id="home-search-bar"') < main.indexOf('id="home-apps-section"'),
     'bar precedes the content, so scrolling down hides it'
   );
+  assert.match(main, /<div class="home-sky" data-home-sky=""><section id="home-search-bar"/);
 });
 
 test('the bar is neither sticky nor class-hidden any more', () => {
-  const barTag = INDEX.match(/<div id="home-search-bar"[^>]*>/)[0];
+  const barTag = INDEX.match(/<section id="home-search-bar"[^>]*>/)[0];
   assert.doesNotMatch(barTag, /\bsticky\b/,
     'a sticky bar could never scroll out of view');
   assert.doesNotMatch(barTag, /\bhidden\b/,
@@ -209,11 +213,12 @@ test('home PTR is still element-mode on #home-screen', () => {
 });
 
 // QA 2026-09-24 Q30c: a row scrolled under a see-through header read through
-// the logo. It is transparent while half scrolled away, never while focused,
-// and a focus brings it out.
-test('a row scrolled away is transparent, and a focus reveals it', () => {
+// the logo, so it was transparent while half scrolled away. The row is the
+// welcome hero now (18 Dec 2026), a sky of its own whose buttons a fade
+// would take with it, so nothing fades; a focus still brings it out.
+test('a row scrolled away stays drawn, and a focus reveals it', () => {
   const css = read('public/css/app.css');
-  assert.match(css, /#home-search-bar\[data-revealed="false"\]:not\(:focus-within\) \{\s*opacity: 0;\s*\}/);
+  assert.doesNotMatch(css, /#home-search-bar\[data-revealed="false"\]/);
   for (const [from, to] of [[52, 0], [30, 0], [0, 0], [800, 800]]) {
     const { Home, screen, bar } = makeHome({ barHeight: 52, scrollTop: from });
     Home._searchReveal.reveal();

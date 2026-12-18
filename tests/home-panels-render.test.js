@@ -1649,11 +1649,13 @@ test('index.html stacks the two section hosts below the grid, in order', () => {
   assert.ok(grid > 0, 'the launcher grid is there');
   const at = (id) => INDEX.indexOf(`id="${id}"`);
   // One Home (#6361), as the kit's Home stacks it (the prerendered one since 20
-  // Nov 2026): the row (Get started; Challenges followed it there until point
-  // challenges were paused, 14 Dec 2026), the Pinned communities host, then
-  // Communities to join. Discover's lane is no section of Home's any more.
+  // Nov 2026): the Pinned communities host, then Communities to join, with
+  // the row between (Challenges, until point challenges were paused, 14 Dec
+  // 2026). Get started is above the grid since 18 Dec 2026, the welcome
+  // hero's right column. Discover's lane is no section of Home's any more.
   assert.equal(at('home-challenges-section'), -1, 'no Challenges section while point challenges are paused');
-  const order = ['home-started-section', 'home-communities-section', 'home-join-section'];
+  assert.ok(at('home-started-section') > 0 && at('home-started-section') < grid, 'Get started is in the hero, above the grid');
+  const order = ['home-row', 'home-communities-section', 'home-join-section'];
   let prev = grid;
   for (const id of order) {
     const here = at(id);

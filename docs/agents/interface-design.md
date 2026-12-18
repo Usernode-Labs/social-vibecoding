@@ -306,10 +306,15 @@ carry most of them.
   join (its heading, kinds and Featured) until their own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width
   sky band (`--wip-nav-bg: #3090e1`) on every signed-in screen: the logotype,
   then the bell and the menu, and no search or New project (8 Dec 2026):
-  search stays on Home and on the Communities page. Home's search row is
-  in view when Home opens, at every width (the phone's pull-down reveal went
-  on 8 Dec 2026), with New project at its end from 768px (a phone's is
-  Pinned apps' tile); the side menu under it is see-through
+  search stays on Home and on the Communities page. Home opens on its
+  **welcome hero** (18 Dec 2026, `features/home/hero.tsx`; app.css "THE
+  SIGNED-IN HOME'S HERO"): the signed-out hero's sky, serif and pills
+  (`gh-*`), with the week's pill ("3 changes went live in your apps this
+  week", only when some did), "Good afternoon, Jo", Home's search and New
+  project with "N votes waiting on you"; from 768px its right column is Get
+  started (a serif heading with Hide, two white cards), else the newest
+  change that went live in the viewer's apps, else nothing and one column.
+  The sky runs on behind Pinned apps and fades into the page; the side menu under it is see-through
   cream with the same rows, on H's ground (cream, its five washes and
   grain; #131318 and a night-blue bar in the dark), which every signed-in
   screen paints through `--home-washes` (app.css "THE TOP BAR AND THE MENU, VERSION H").

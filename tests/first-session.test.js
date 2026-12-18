@@ -167,7 +167,8 @@ test('every id the tour points at is one the shell ships', () => {
   const { NEW_PROJECT } = loadTsx(`${DIR}/tour-steps.ts`);
   assert.equal(NEW_PROJECT, '#home-create-tile, #home-new-project-top');
   assert.equal((read('frontend/src/features/home/create-tile.tsx').match(/^\s+id="home-create-tile"$/gm) || []).length, 2);
-  assert.equal((read('frontend/src/features/home/index.tsx').match(/<WipCta id="home-new-project-top"/g) || []).length, 1);
+  // The filled one is the welcome hero's sun pill (features/home/hero.tsx).
+  assert.equal((read('frontend/src/features/home/hero.tsx').match(/\bid="home-new-project-top"/g) || []).length, 1);
   assert.match(read(`${DIR}/index.tsx`), /export function targetBox\(selectors: string\): Box \| null \{\s*return unionBox\(visibleBoxes\(selectors\)\);/,
     'only the visible one of the two is measured');
   // Signed in only: the landing draws the same section, in the same

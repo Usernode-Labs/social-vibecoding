@@ -183,11 +183,17 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   for somebody who has made nothing there yet the three builders in Your
   work's place (`dev-board/workshop/first-change.tsx`).
   **Home is the page of apps and of the communities to join (One Home,
-  #6361).** Its sections are **Pinned apps** (`app_favorites`: a tile opens
+  #6361).** It opens on the **welcome hero** (`features/home/hero.tsx`):
+  the week's changes in your apps (`src/services/home-week.js`, carried as
+  `week` by GET /api/home-panels), a greeting, Home's search, New project
+  and the votes waiting on you (the Communities tab's own count), and from
+  768px Get started or the newest change beside them. Its sections are
+  **Pinned apps** (`app_favorites`: a tile opens
   the app; hidden until the first pin), **Get started** for a member who
   has not finished their first steps (two cards of equal standing, Explore &
-  contribute and Build & collaborate; a card opens its group's checklist, a
-  finished start is one line that stays until it is closed:
+  contribute and Build & collaborate, in the hero; a card opens its group's
+  checklist, Hide closes it until another step is done, and with both groups
+  done it is not drawn:
   `features/home/panels/get-started.tsx`, `get-started-sheet.tsx`,
   `HomePanels.startedView`, read from `src/services/get-started.js`), then
   (with no Challenges row: point challenges are paused,
