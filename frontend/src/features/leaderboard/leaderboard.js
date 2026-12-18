@@ -83,6 +83,10 @@ function leaderboardSectionStore() {
   return store;
 }
 
+// While the live event socket is unavailable, an open Leaderboard re-checks
+// its numbers on this cadence so they still catch up.
+const STANDINGS_RECHECK_MS = 20000;
+
 const Leaderboard = {
   // ./kudos-pane-store.js, planted by ./mount.ts rather than imported — see
   // that store's header for why this file takes no import. Null during the
@@ -90,6 +94,9 @@ const Leaderboard = {
   // through `?.set(...)`.
   _store: null,
   _open: false,
+  STANDINGS_RECHECK_MS,
+  _standingsRecheckTimer: null,
+  _standingsUpdating: false,
   // Top-level section of the Leaderboard screen. 'kudos' is everything
   // this module renders itself; 'topochain' and 'challenges' defer to the
   // TopochainLeaderboard / TopochainChallenges modules in the sibling
@@ -133,6 +140,16 @@ const Leaderboard = {
       Leaderboard._render();
       Leaderboard._load();
     }
+    // Fallback while the live socket is down: re-check the open pane's
+    // numbers on a quiet timer, but not while the browser tab is hidden.
+    if (typeof setInterval === 'function') {
+      if (Leaderboard._standingsRecheckTimer) clearInterval(Leaderboard._standingsRecheckTimer);
+      Leaderboard._standingsRecheckTimer = setInterval(() => {
+        if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+        if (window.App?.eventsWs?.readyState === 1) return;
+        Leaderboard.applyStandingsUpdate();
+      }, STANDINGS_RECHECK_MS);
+    }
     // The drawer's kudos badge tells the user how many kudos they have
     // left; the Leaderboard screen is exactly where they're most likely to
     // want to give kudos, so refresh on mount so the badge tone is
@@ -142,6 +159,10 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    if (Leaderboard._standingsRecheckTimer && typeof clearInterval === 'function') {
+      clearInterval(Leaderboard._standingsRecheckTimer);
+    }
+    Leaderboard._standingsRecheckTimer = null;
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +318,32 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // Standings were rebuilt: re-read the open pane's numbers in place. A
+  // previous check still running, a closed screen or Kudos cost no read.
+  async applyStandingsUpdate() {
+    if (!Leaderboard._open || Leaderboard._standingsUpdating) return;
+    const section = Leaderboard.section;
+    if (section !== 'topochain' && section !== 'challenges' && section !== 'challenge-history') return;
+    Leaderboard._standingsUpdating = true;
+    try {
+      if (section === 'topochain') {
+        const standings = window.TopochainLeaderboard;
+        if (standings?.loadLeaderboard) await standings.loadLeaderboard({ quiet: true });
+        return;
+      }
+      const reads = [];
+      const standing = window.MyStanding;
+      if (standing?.load) reads.push(standing.load({ quiet: true }));
+      const challenges = window.TopochainChallenges;
+      if (challenges?.loadChallenges) reads.push(challenges.loadChallenges({ fresh: true }));
+      await Promise.all(reads);
+    } catch (_) {
+      // A failed quiet re-check keeps the numbers already on screen.
+    } finally {
+      Leaderboard._standingsUpdating = false;
+    }
   },
 
   // Drop the cached history panes so the next look at the tab reflects
@@ -965,6 +1012,8 @@ const Leaderboard = {
 // frontend/scripts/build-shell.mjs evaluates the island's whole module graph
 // in Node, where there is no window.
 if (typeof window !== 'undefined') window.Leaderboard = Leaderboard;
+
+export { STANDINGS_RECHECK_MS };
 
 // The Kudos tab's views hold their words, so a new language builds them again
 // from what is already loaded.

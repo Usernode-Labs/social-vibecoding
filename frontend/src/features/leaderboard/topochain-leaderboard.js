@@ -58,6 +58,21 @@
 //     correct privacy behavior for a public leaderboard, not a shortcut.
 'use strict';
 
+// Whether two payloads describe the same participant, for keeping an open
+// row's details attached to its fresh object after a quiet reload.
+function sameLeaderboardRow(a, b) {
+  if (!a || !b) return false;
+  if (a.row_ref && b.row_ref) return a.row_ref === b.row_ref;
+  if (a.is_viewer && b.is_viewer) return true;
+  if (a.wallet_address && b.wallet_address) return a.wallet_address === b.wallet_address;
+  if (a.bech32m && b.bech32m) return a.bech32m === b.bech32m;
+  if (a.discord && b.discord) return a.discord === b.discord;
+  if (a.identifier && b.identifier) return a.identifier === b.identifier;
+  if (a.username && b.username) return a.username === b.username;
+  if (a.display_name && b.display_name) return a.display_name === b.display_name;
+  return false;
+}
+
 const TopochainLeaderboard = {
   _open: false,
 
@@ -216,7 +231,14 @@ const TopochainLeaderboard = {
 
   // ── Data loading ─────────────────────────────────────────────────────
 
-  async loadLeaderboard() {
+  async loadLeaderboard({ quiet = false } = {}) {
+    // A quiet live re-check never blanks the table or races another walk:
+    // with rows on screen it fetches every page silently and swaps them in
+    // once; with nothing loaded yet it takes the normal path below.
+    if (quiet && TopochainLeaderboard._loading) return;
+    if (quiet && TopochainLeaderboard._data && !TopochainLeaderboard._error) {
+      return TopochainLeaderboard._reloadQuiet();
+    }
     // Every call starts a new walk over the whole board. Bumping the token
     // first means an older walk still in flight can never append its rows to
     // this one's list — an event switch or a chip flip drops it mid-way.
@@ -309,6 +331,63 @@ const TopochainLeaderboard = {
       TopochainLeaderboard._renderBody();
     }
     TopochainLeaderboard._loading = false;
+  },
+
+  // A silent re-read of a board already on screen. Every page is fetched
+  // into a local list before anything is painted, so the rows never empty
+  // or jump; any failure keeps the rows already shown and sets no error.
+  async _reloadQuiet() {
+    const seq = (TopochainLeaderboard._loadSeq += 1);
+    const params = new URLSearchParams();
+    const eventId = TopochainLeaderboard._eventId();
+    if (eventId != null) params.set('season_event_id', String(eventId));
+    params.set('per_page', String(TopochainLeaderboard._perPage));
+    if (TopochainLeaderboard._showNonPodium) params.set('include_non_podium', '1');
+    const fetchPage = (page) => {
+      const p = new URLSearchParams(params);
+      p.set('page', String(page));
+      return TopochainLeaderboard.fetchJson(`/api/v4/leaderboard?${p.toString()}`);
+    };
+
+    try {
+      const { ok, data } = await fetchPage(1);
+      if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+      if (!(ok && data?.success && Array.isArray(data.data?.leaderboard))) return;
+      const rows = data.data.leaderboard.slice();
+      const totalPages = Math.min(
+        Math.max(Number(data.meta?.total_pages) || 1, 1),
+        TopochainLeaderboard._maxPages,
+      );
+      for (let page = 2; page <= totalPages; page += 1) {
+        const next = await fetchPage(page);
+        if (!TopochainLeaderboard._open || seq !== TopochainLeaderboard._loadSeq) return;
+        if (!(next.ok && next.data?.success && Array.isArray(next.data.data?.leaderboard))) return;
+        for (const row of next.data.data.leaderboard) rows.push(row);
+      }
+      const fresh = { ...data.data, leaderboard: rows };
+      TopochainLeaderboard._data = fresh;
+      TopochainLeaderboard._meta = data.meta || null;
+      if (fresh.event?.id != null && window.TopochainEventContext?.select) {
+        TopochainEventContext.select(fresh.event.id, { silent: true });
+      }
+      // Keep an open drill-down attached to the participant's fresh row so
+      // its numbers move with the table; a row no longer on the board is
+      // left untouched rather than closing the panel.
+      const open = TopochainLeaderboard._drillRow;
+      let swapped = null;
+      if (open) {
+        swapped = rows.find((row) => sameLeaderboardRow(open, row)) || null;
+        if (!swapped && open.is_viewer && fresh.viewer_row
+            && sameLeaderboardRow(open, fresh.viewer_row)) {
+          swapped = fresh.viewer_row;
+        }
+        if (swapped) TopochainLeaderboard._drillRow = swapped;
+      }
+      TopochainLeaderboard._renderBody();
+      if (swapped) TopochainLeaderboard._renderDrill();
+    } catch (_) {
+      // Quiet re-check failed: the numbers already on screen stay.
+    }
   },
 
   // The selected event's challenge tally, for the cross-link above the table

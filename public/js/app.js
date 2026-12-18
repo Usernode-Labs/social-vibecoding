@@ -3546,6 +3546,10 @@ const App = {
             // to Kudos so app.js stays thin.
             if (window.Kudos) Kudos.applyLiveUpdate(data);
             break;
+          case 'standings_update':
+            // Standings were rebuilt — re-read the open Leaderboard pane.
+            if (window.Leaderboard?.applyStandingsUpdate) Leaderboard.applyStandingsUpdate(data);
+            break;
           case 'session_event':
             App.handleSessionEvent(data);
             break;

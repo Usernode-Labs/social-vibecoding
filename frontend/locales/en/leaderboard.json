@@ -48,8 +48,8 @@
     "description": "Second sentence of the \"How points work\" card on the History tab: what makes an action qualify. \"What counts\" is the heading of that section on a challenge's page."
   },
   "history.how.standings": {
-    "text": "Standings count new points within a minute. Until then your new points show as pending.",
-    "description": "Third sentence of the \"How points work\" card on the History tab: how soon the ranking counts new points."
+    "text": "Standings update live as new points are counted. Until then your new points show as pending.",
+    "description": "Third sentence of the \"How points work\" card on the History tab: that the ranking updates live as new points are counted."
   },
   "history.credited": {
     "text": "Credited {{day}}",
@@ -792,8 +792,8 @@
     "description": "On the \"Your standing\" card, under the viewer's rank: what the rank is based on."
   },
   "standing.updateNote": {
-    "text": "Your place updates within a minute of new points being counted, so it can move even when you did nothing.",
-    "description": "On the \"Your standing\" card at the top of the Challenges tab, under the note on points: why the viewer's place can change without them doing anything, and how soon the standings catch up."
+    "text": "Your place updates live as new points are counted, so it can move even when you did nothing.",
+    "description": "On the \"Your standing\" card at the top of the Challenges tab, under the note on points: why the viewer's place can change without them doing anything, and that standings update live."
   },
   "standing.pending_one": {
     "text": "{{points}} pts earned, not in the standings yet",
