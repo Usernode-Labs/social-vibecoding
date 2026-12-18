@@ -1468,13 +1468,11 @@ function authRoutes(config) {
   });
 
   // 10 Dec 2026: Settings › Experimental, "Short, simple answers from
-  // Homeroom bot". How the bot writes to this account: 'detailed' (today's
-  // answers, the default) or 'simple' (services/homeroom-bot-style.js).
-  // Admins only while it is tried: anybody else is refused, and the bot
-  // honours a stored 'simple' only while the account is an admin.
+  // Homeroom bot". How the bot writes to this account: 'simple' (one short
+  // line and the next step, the default) or 'detailed' (the longer
+  // answers) (services/homeroom-bot-style.js). Open to any signed-in account.
   router.get('/api/me/bot-style', async (req, res) => {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-    if (!req.user.isAdmin) return res.status(403).json({ error: 'Admins only' });
     res.set('Cache-Control', 'private, no-store');
     try {
       const settings = await botReplyStyle.readSettings(pool, req.user.id);
@@ -1488,7 +1486,6 @@ function authRoutes(config) {
 
   router.post('/api/me/bot-style', sameOriginBrowserOnly, async (req, res) => {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-    if (!req.user.isAdmin) return res.status(403).json({ error: 'Admins only' });
     const parsed = botReplyStyle.parseUpdate(req.body);
     if (!parsed.ok) return res.status(400).json({ error: parsed.error });
     try {
