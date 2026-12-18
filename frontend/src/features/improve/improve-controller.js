@@ -151,7 +151,7 @@ const Improve = {
       // And which LAYOUT the Dev screen is in, for the document's title
       // (../header/document-title-model.ts). Captured on every route change
       // rather than subscribed to.
-      boardView: Improve._boardView(),
+      boardView: 'workshop',
     });
   },
 
@@ -170,7 +170,7 @@ const Improve = {
    * is what reaches `App.switchTab` and therefore `setTab` above.
    */
   _boardView() {
-    return window.AppView?._getViewMode?.() === 'kanban' ? 'kanban' : 'workshop';
+    return 'workshop';
   },
 
   /**

@@ -301,7 +301,8 @@ const AppView = {
   // Was this page opened by the retired Board view's own deep link?
   _retiredBoardLink() {
     try {
-      return new URLSearchParams(window.location.search).get('view') === 'kanban';
+      const p = new URLSearchParams(window.location.search);
+      return p.get('view') === 'kanban' || p.get('board') === 'board';
     } catch { return false; }
   },
   // Did this viewer last leave the Dev screen ON the Board? Read-time, and it
@@ -472,9 +473,6 @@ const AppView = {
       if (window.localStorage.getItem(key)) return false;
       const search = String((window.location && window.location.search) || '');
       if (/[?&]demo=1(&|$)/.test(search)) return false;
-      // The same three addresses list/prefs.ts reads as "the board, this visit".
-      if (AppView._boardViewForVisit === 'board' || /[?&](?:view=kanban|ws=all|board=board)(&|$)/.test(search)) return false;
-      if (window.localStorage.getItem('devBoardView') === 'board' || AppView._storedBoardPreference()) return false;
       window.localStorage.setItem(key, '1');
       return true;
     } catch { return false; }
@@ -1400,7 +1398,7 @@ const AppView = {
         const tick = setInterval(() => {
           if (App.currentApp !== slug || (tries += 1) > 40) { done(); return; }
           if (document.querySelector('.dev-ws-side[data-ws-side]')) { done(); return; }
-          const row = document.querySelector('#dev-kanban .dev-ws-wrow-link');
+          const row = document.querySelector('#dev-board-list [data-ai-row] button[data-ai-line]');
           if (row) row.click();
         }, 300);
       }
@@ -12750,41 +12748,6 @@ const AppView = {
     // below therefore ends in _reanchorCardMenu() rather than dismissing an
     // open menu outright; see that function for why that distinction is the
     // difference between the ⋯ working and appearing not to.
-    if (AppView._getViewMode() === 'kanban') {
-      // #482: two-node shell — the filter bar is built + wired once per
-      // mount and kept stable across repaints (so search-input focus and
-      // typed text survive WS-driven refreshes); only the board region
-      // re-renders. Switching list → kanban rebuilds the bar from the
-      // surviving _kanbanFilters, so filter state outlives the toggle.
-      // Keyed on the BOARD alone. #dev-kanban-filterbar used to be built into
-      // #dev-body beside it, so its absence was a fair "not mounted yet"
-      // signal; it is a permanent host in the React frame's action row now
-      // (#1367 follow-up) and is always present, so testing for it here would
-      // never rebuild the bar. The board is still the node this branch owns.
-      if (!document.getElementById('dev-kanban-board')) {
-        // Restore this app's persisted filters before building the bar, so
-        // the controls (and the board) come back exactly as the user left
-        // them across navigation / reload. Keyed per slug, so switching apps
-        // shows that app's own filters (or a clean board).
-        //
-        // #7481: not with no project open. A refresh can repaint the board
-        // while `App.currentApp` is null (a merge landed while the viewer was
-        // elsewhere); loading defaults then would replace the saved set, and a
-        // later save under the real slug would clear the stored key.
-        if (App.currentApp) {
-          AppView._kanbanFilters = AppView._loadKanbanFilters(App.currentApp);
-          AppView._kanbanFiltersSlug = App.currentApp;
-          // #814: restore this app's active mobile tab alongside its filters,
-          // so switching apps shows that app's own column (or Issues).
-          AppView._kanbanTab = AppView._loadKanbanTab(App.currentApp);
-        }
-        body.innerHTML = '<div id="dev-kanban-board"></div>';
-        AppView._renderKanbanFilterBar();
-      }
-      AppView._repaintKanbanBoard();
-      AppView._rewirePlusMenu();
-      return;
-    }
     // Workshop mode: ONE container. The retired List mode built a two-node
     // shell — #dev-feed plus a #gc-merged "Completed" block underneath it —
     // and the Activity feed that replaced it had one; the Workshop that
@@ -13650,13 +13613,6 @@ const AppView = {
   // changes) asks for the board's columns for that visit
   // (frontend/src/features/dev-board/list/prefs.ts reads it when it loads,
   // and hears it while it is up). Never stored.
-  _boardViewForVisit: null,
-  _askBoardView() {
-    AppView._boardViewForVisit = 'board';
-    try {
-      window.dispatchEvent(new CustomEvent('usernode:board-view', { detail: { view: 'board' } }));
-    } catch {}
-  },
   _workshopModels() {
     const src = (typeof PlatformModels !== 'undefined' && PlatformModels && PlatformModels.MODELS) || null;
     if (!src || typeof src !== 'object') return { list: [], selected: null };
@@ -13693,9 +13649,6 @@ const AppView = {
   // _setWorkshopTab.
   _overrideWorkshopTab(tab) {
     if (!AppView._isWorkshopPlace(tab)) return;
-    // `all` is what the board's old addresses ask for: the Workshop, as the
-    // board's columns.
-    if (tab === 'all') AppView._askBoardView();
     AppView._workshopTabUrlOverride = AppView._canonicalPlace(tab);
   },
   /**
@@ -15207,20 +15160,6 @@ const AppView = {
     AppView._loadWorkshopThemes(slug, 0, { force: true });
   },
 
-  // "Open on Board" from a theme: narrow the board to that theme and go
-  // there. The hash is the navigation — the same route the strip's Board
-  // segment is an anchor to — so Back returns to the Workshop.
-  openBoardForTheme(themeId) {
-    const slug = App.currentApp;
-    if (!slug) return;
-    AppView._kanbanFilters = AppView._loadKanbanFilters(slug);
-    AppView._kanbanFilters.theme = themeId || null;
-    // #7481: the set now belongs to this slug, so its save passes the guard.
-    AppView._kanbanFiltersSlug = slug;
-    AppView._saveKanbanFilters(slug);
-    location.hash = `#app/${slug}/board`;
-  },
-
   // Nobody is on this issue: no live claim, no session working it, nobody
   // assigned. `in_progress` is the server's own composition of the first two
   // (routes/issues.js composeInProgress), already expiry-filtered, so this
@@ -16641,11 +16580,8 @@ const AppView = {
 
   _kanbanFiltersActive() {
     const f = AppView._kanbanFilters || {};
-    // The List applies only its search and Yours (see `_kanbanMatchFilters`),
-    // so only those count as active there.
-    if (AppView._kanbanListView) return !!((f.q && f.q.trim()) || f.yours);
-    return !!((f.q && f.q.trim()) || f.priority || f.category || f.assignee || f.needsVote || f.theme
-      || f.yours || AppView._kanbanStageValue(f.stage) || f.kind);
+    // All items is the list now, so only its search and Yours count.
+    return !!((f.q && f.q.trim()) || f.yours);
   },
 
   // The stored `stage` filter, or null for anything that is not one of the
@@ -16784,14 +16720,10 @@ const AppView = {
   // not published on it and do not narrow it: a filter nobody can see must
   // not hide work. They stay in `_kanbanFilters` — and its saving is
   // untouched — so the Board gets them all back, chips and count included.
-  _kanbanListView: false,
-  _setKanbanListView(on) {
-    const next = !!on;
-    if (AppView._kanbanListView === next) return;
-    AppView._kanbanListView = next;
-    // Rows and the strip both follow: the List's rows are built from the
-    // filters this changes, and the strip stops drawing the Filters chip.
-    AppView._repaintBoardSurface();
+  _kanbanListView: true,
+  _setKanbanListView(_on) {
+    // All items is always the list now; kept as a harmless seam.
+    AppView._kanbanListView = true;
   },
 
   /**
@@ -16892,12 +16824,8 @@ const AppView = {
     // loaded for no project.
     AppView._syncKanbanFiltersSlug();
     AppView._saveKanbanFilters(App.currentApp);
-    if (AppView._getViewMode() === 'workshop') {
-      AppView._rerenderWorkshop();
-      AppView._updateKanbanFilterBarUI();
-      return;
-    }
-    AppView._repaintKanbanBoard();
+    AppView._rerenderWorkshop();
+    AppView._updateKanbanFilterBarUI();
   },
 
   // The filter bar is features/dev-board/kanban-filters.tsx's. Mounted on entry
@@ -16934,23 +16862,14 @@ const AppView = {
       // On the List there is no Filters button and no chip row, so neither
       // the count nor the chips are published: what cannot be seen must not
       // claim to narrow anything.
-      count: AppView._kanbanListView ? 0 : AppView._kanbanFilterCount(),
-      chips: AppView._kanbanListView ? [] : AppView._kanbanActiveChips(),
-      // #1935: the quick toggle, Yours, only for someone who has a "you" —
-      // and only while the STRIP owns it. Null once it has moved into the
-      // Filters dialog for want of room; the strip measures and says so
-      // through `_setQuickFiltersInDialog`. The List has no dialog to move
-      // it into, so there it stays on the strip whenever the viewer is
-      // signed in.
-      quick: AppView._viewerUsername() && (AppView._kanbanListView || !AppView._quickFiltersInDialog)
-        ? { yours: !!f.yours }
-        : null,
+      count: 0,
+      chips: [],
+      quick: AppView._viewerUsername() ? { yours: !!f.yours } : null,
       // Yours, wherever its toggle is drawn: the List reads it to draw the Homeroom bot tab's own bands for the
       // project (features/dev-board/list/board-list.tsx). Nobody's signed out.
       yours: !!(AppView._viewerUsername() && f.yours),
-      // The List's own flag, so the strip and the List can tell which they
-      // are drawing (frontend/src/features/dev-board/kanban-filters-store.ts).
-      listView: AppView._kanbanListView,
+      // The List is the only view now.
+      listView: true,
     };
   },
 
@@ -17023,14 +16942,9 @@ const AppView = {
       try { AppView._backfillMergedForSearch(); } catch { /* a paint never fails for the back-fill */ }
     }, 0);
     const f = AppView._kanbanFilters || {};
-    // On the Workshop's List only the search and Yours apply: the strip there
-    // draws no Filters button and no chips, so the Board's other filters must
-    // not hide rows the reader cannot explain. They stay in `_kanbanFilters`
-    // for the Board, which gets them back unchanged.
-    if (AppView._kanbanListView) {
-      return { q: f.q, yours: f.yours, commentHits: AppView._kanbanCommentHitsFor(f.q) };
-    }
-    return { ...f, commentHits: AppView._kanbanCommentHitsFor(f.q) };
+    // Only the list's search and Yours apply; board-only stored fields have no
+    // control and are ignored.
+    return { q: f.q, yours: f.yours, commentHits: AppView._kanbanCommentHitsFor(f.q) };
   },
 
   // #4650: whether the filters on the board deserve older Done history — a
@@ -17309,38 +17223,7 @@ const AppView = {
     AppView._publishKanbanFilters(AppView._kanbanFilterView());
   },
 
-  // Repaint only the board region (#dev-kanban-board) from cached data,
-  // leaving the filter bar node untouched. Every filter-control event and
-  // WS-driven kanban refresh routes through here.
-  //
-  // This used to take a `remount` flag, because the retired drag recognizer
-  // physically rearranged a column's nodes and React reconciling keyed
-  // children over DOM that already moved left cards where the gesture put
-  // them. Nothing moves nodes behind React any more, so every repaint is a
-  // plain publish. See card/dev-kanban.tsx.
-  _repaintKanbanBoard() {
-    const board = document.getElementById('dev-kanban-board');
-    if (!board) return;
-    // _repaintBoardSurface saves before it forks (it is the point BOTH
-    // surfaces' controls funnel through); this covers the callers that come
-    // straight here — the WS-driven kanban refreshes — and re-saves the same
-    // values, which is idempotent. #7481: sync first, so a refresh that lands
-    // while no project is open does not save (or clear) a defaults set.
-    AppView._syncKanbanFiltersSlug();
-    AppView._saveKanbanFilters(App.currentApp);
-    const react = AppView._reactDevBoard();
-    AppView._lastKanbanView = AppView._kanbanView();
-    if (react) {
-      react.mountKanban(board);
-      react.publishKanban(AppView._lastKanbanView);
-    }
-    AppView._fillKudosHosts(board);
-    AppView._refreshAiAvailability();
-    AppView._updateKanbanFilterBarUI();
-    AppView._reanchorCardMenu();
-  },
-
-  // The kanban board's VIEW MODEL (card/model.ts DevKanbanView). Reuses the
+  // The list's VIEW MODEL (card/model.ts DevKanbanView). Reuses the
   // exact per-card builders the feed uses, so every card keeps its buttons,
   // badges and data-*-row open hooks.
   _kanbanView() {

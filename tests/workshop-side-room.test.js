@@ -56,9 +56,9 @@ test('it is measured off the page\'s box beside the rail, and again as that box 
   assert.match(src, /useSyncExternalStore\(subscribe, workshopSideRoom, \(\) => null\)/);
 });
 
-test('the Workshop takes the compact room on its List view only; the Board keeps the chat over it', () => {
+test('the Workshop takes the compact room on its list only', () => {
   assert.match(WORKSHOP, /const sideRoom = useWorkshopSideRoom\(\);/);
-  assert.match(WORKSHOP, /const listView = tab === 'all' && group === 'stage' && boardPrefs\.view === 'list';[\s\S]{0,600}const sideWide = sideRoom === 'wide' \|\| \(sideRoom === 'compact' && listView\);/);
+  assert.match(WORKSHOP, /const listView = tab === 'all';[\s\S]{0,600}const sideWide = sideRoom === 'wide' \|\| \(sideRoom === 'compact' && listView\);/);
   // The chat stands beside the List wherever `sideWide` does, as from 1180px.
   assert.match(WORKSHOP, /const chatBeside = listView && sideWide;/);
   assert.match(WORKSHOP, /data-ws-list-split=\{listView && sideWide \? '' : undefined\}/);

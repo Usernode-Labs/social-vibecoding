@@ -265,19 +265,16 @@ test('#dev-body stays a legacy host — a constant dangerouslySetInnerHTML', () 
   );
   assert.match(FRAME, /const DEV_BODY_WORKSHOP_INITIAL = \{ __html:/,
     'the Workshop form is a module constant');
-  assert.match(FRAME, /const DEV_BODY_KANBAN_INITIAL = \{ __html: skeletonKanbanHtml\(\) \}/,
-    'and so is the kanban form — evaluated once, never per render');
+  assert.doesNotMatch(FRAME, /DEV_BODY_KANBAN_INITIAL|DevKanban|useDevViewMode/,
+    'the Board by stage is gone, so the frame has one form');
   assert.match(FRAME, /const chosen = useRef<\{ __html: string \} \| null>\(null\);/,
     'the CHOICE is frozen at mount: a ref, not the live store value');
 
-  // Constant means constant: both are module-level consts with no
-  // interpolation, so React writes each once and never looks inside again.
+  // Constant means constant: the one form is a module-level const with no
+  // interpolation, so React writes it once and never looks inside again.
   const feed = /^const DEV_BODY_WORKSHOP_INITIAL = (.*);$/m.exec(FRAME);
-  const kanban = /^const DEV_BODY_KANBAN_INITIAL = (.*);$/m.exec(FRAME);
-  assert.ok(feed && kanban, 'both forms are module-level constants');
-  for (const [name, decl] of [['workshop', feed[1]], ['kanban', kanban[1]]]) {
-    assert.ok(!decl.includes('${'), `${name}: no interpolation — the string never changes`);
-  }
+  assert.ok(feed, 'the one form is a module-level constant');
+  assert.ok(!feed[1].includes('${'), 'workshop: no interpolation — the string never changes');
   // The list form ships the Workshop's host, as the feed form shipped #dev-feed.
   assert.ok(feed[1].includes('<div id="dev-workshop">'), 'the Workshop form ships #dev-workshop');
   // The placeholder is a SKELETON, not the word "Loading…". Eleven characters
@@ -287,13 +284,11 @@ test('#dev-body stays a legacy host — a constant dangerouslySetInnerHTML', () 
   // components the board paints a moment later cannot drift apart.
   assert.ok(feed[1].includes('skeletonListHtml('),
     'the Workshop rows come from the shared builder');
-  assert.ok(kanban[1].includes('skeletonKanbanHtml('),
-    'and the columns from the same file');
   // On the DECLARATIONS, not the file: two comments here name the string
   // while explaining what replaced it, and prose about a placeholder is not
   // one.
-  assert.ok(!feed[1].includes('Loading…') && !kanban[1].includes('Loading…'),
-    'the bare "Loading…" text is not what stands in for either view');
+  assert.ok(!feed[1].includes('Loading…'),
+    'the bare "Loading…" text is not what stands in for the view');
   const SKELETON = read('frontend/src/features/dev-board/card/skeleton.tsx');
   assert.match(SKELETON, /role="status"/,
     'the skeleton carries one live-region label for the decorative rows');
@@ -303,7 +298,7 @@ test('#dev-body stays a legacy host — a constant dangerouslySetInnerHTML', () 
   // into the Feed's own stream (AppView._feedItems), so the second node the
   // template used to ship — the "Completed" block parked below the feed — is
   // gone. The kanban Done column renders its own.
-  assert.ok(!feed[1].includes('gc-merged') && !kanban[1].includes('gc-merged'),
+  assert.ok(!feed[1].includes('gc-merged'),
     'the retired Completed block must not come back as a second host');
   // The module still owns it.
   assert.match(APP_VIEW, /_repaintDevBody\(\)/, '_repaintDevBody is still the swap owner');
@@ -373,8 +368,8 @@ test('the view toggle is real React state, and the className writer is gone', ()
   // itself then retired to a plain "Go to workshop" row (#2761).
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'frontend/src/features/improve/view-tabs.tsx')),
     'the view strip is retired, so nothing there reads the store');
-  assert.match(FRAME_ONLY, /useDevViewMode\(\)/,
-    'the board frame does, which is the half that is unchanged');
+  assert.ok(!/useDevViewMode\(\)/.test(FRAME),
+    'the frame no longer reads a view it cannot switch to');
   assert.ok(!/useDevViewMode\(\)/.test(SHEET),
     'and the menu that hosted the strip does not read it either');
   // The FRAME reads the mode too, and for something that is not a control:
@@ -383,8 +378,8 @@ test('the view toggle is real React state, and the className writer is gone', ()
   // must stay true of the frame is that it renders no view SWITCH — asserted
   // by the retired ids and the absent data-view-segment below — not that it
   // never asks which view is on screen.
-  assert.match(FRAME, /const mode = useDevViewMode\(\);[\s\S]{0,220}mode !== 'kanban'/,
-    'the frame reads the mode only to decide whether the discussion card draws');
+  assert.ok(!FRAME.includes('useDevViewMode'),
+    'the frame draws no view and asks for none');
   // TWO readers now, and the second is not a control either: `useBodyInitial`
   // asks which view is coming so `#dev-body` can open with a skeleton of the
   // right SHAPE — four columns on a board route, a list on the feed. It used
@@ -400,11 +395,8 @@ test('the view toggle is real React state, and the className writer is gone', ()
   // rendered by workshop/workshop.tsx), so the frame draws it only on the
   // Board — still not a view SWITCH, just a second thing whose placement
   // depends on which surface is up.
-  const frameCode = FRAME.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  assert.equal((frameCode.match(/useDevViewMode\(\)/g) || []).length, 3,
-    'the discussion card, the body skeleton and the toolbar\u2019s home, and nothing else');
-  assert.match(frameCode, /mode === 'workshop' \? null : \(\s*<DevActionsRow/,
-    'and the third reader is exactly that: no toolbar on the Workshop');
+  assert.doesNotMatch(FRAME_ONLY, /DevActionsRow|DiscussionCard/,
+    'the frame draws neither the board toolbar nor the kanban-only discussion card');
   assert.ok(!SHEET.includes('id="improve-board-layouts"'),
     'the Kanban|Feed sub-strip that sat under the Board row is retired, and '
     + 'did not follow the strip into the mark\u2019s menu');

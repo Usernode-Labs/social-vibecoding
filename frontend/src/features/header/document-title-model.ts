@@ -24,7 +24,7 @@ export interface TitleFacts {
   name: string;
   tab: string | null;
   subTab: string | null;
-  /** The board's layout: the project page (places) or the Kanban board. */
+  /** The Dev layout, kept for the store shape; the workshop list is the only one. */
   boardView: string | null;
   /** The project page that is mounted, and the place it shows, as words. */
   placeSlug: string | null;
@@ -40,8 +40,7 @@ export function pageTitle(facts: TitleFacts, words: TitleWords): string | null {
   if (facts.screen !== 'app-view' || facts.tab !== 'dev') return null;
   const project = String(facts.name || '').trim();
   if (!facts.slug || !project) return null;
-  if (facts.subTab === 'forum' && facts.boardView !== 'kanban'
-    && facts.placeSlug === facts.slug && facts.place) {
+  if (facts.subTab === 'forum' && facts.placeSlug === facts.slug && facts.place) {
     return words.place(project, facts.place);
   }
   return project;

@@ -309,7 +309,8 @@ test('#852: a project page leads with its tabs, and All items with its way back 
   assert.match(page('workshop'), /^<div class="dev-ws" data-ws-tab="all" data-ws-slug="notes-ab12"[^>]*><div class="dev-ws-tabs dev-ws-band dev-ws-placebar" data-ws-band="" data-place-bar="all">/);
   // #4486: its pinned head is one row with the view switch and the search,
   // under the place bar (#4417), with no way back of its own.
-  assert.match(page('all'), /^<div class="dev-ws" data-ws-tab="all" data-ws-slug="notes-ab12"[^>]*><div class="dev-ws-tabs dev-ws-band dev-ws-placebar" data-ws-band="" data-place-bar="all">[\s\S]*?<\/h2><\/div><\/div><div class="dev-ws-tabbody"><section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-viewbar" data-ws-viewbar="">/);
+  assert.match(page('all'), /^<div class="dev-ws" data-ws-tab="all" data-ws-slug="notes-ab12"[^>]*><div class="dev-ws-tabs dev-ws-band dev-ws-placebar" data-ws-band="" data-place-bar="all">[\s\S]*?<\/h2><\/div><\/div><div class="dev-ws-tabbody"><section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div id="dev-actions"/);
+  assert.doesNotMatch(read(WORKSHOP_PATH), /data-ws-viewbar|data-board-view/);
   const ws = read(WORKSHOP_PATH);
   assert.doesNotMatch(ws, /AppWorkshopScope|useScopeInline|scopeFitsInline|data-ws-scope-inline|SCOPE_INLINE_/);
   const css = read('public/css/app.css');
@@ -345,7 +346,7 @@ test('#2768, #3295, #852: on the app\'s Workshop the header\'s name opens Your c
   const header = read('frontend/src/features/header/header-title.tsx');
   // Which screen: the Dev half's board route in its Workshop layout.
   assert.match(header,
-    /const onWorkshop = inApp && tab === 'dev' && subTab === 'forum' && viewMode === 'workshop';/);
+    /const onWorkshop = inApp && tab === 'dev' && subTab === 'forum';/);
   // NO WIDTH IN IT. Until #3295 this was `onWorkshop && phone`, and a desktop
   // kept the name alone in the bar beside a chip in the page.
   // #3602: a card opened from it switched community too, on its own page;
@@ -365,12 +366,6 @@ test('#2768, #3295, #852: on the app\'s Workshop the header\'s name opens Your c
   const html = renderHeader();
   assert.match(html,
     /<button id="header-app-switch" type="button" class="pointer-events-auto [^"]*" data-community-switch="" aria-haspopup="dialog" aria-expanded="false" aria-controls="community-switcher" aria-label="Recipe Box, switch community"><span id="header-app-tile"[^>]*>[\s\S]*?<\/span><\/span><span id="header-title-name" class="min-w-0 truncate">Recipe Box<\/span><svg/);
-
-  // The Kanban layout has no scope panel, so there the strip is a tile and a
-  // name, not a control.
-  const kanban = renderHeader({ viewMode: 'kanban' });
-  assert.doesNotMatch(kanban, /header-app-switch/);
-  assert.match(kanban, /<span id="header-app-tile"[^>]*>[\s\S]*?<\/span><\/span><span class="min-w-0 flex items-baseline gap-1\.5"><span id="header-title-name" class="min-w-0 truncate">Recipe Box<\/span>/);
 
   // #3602: a card opened from the Workshop kept the switcher on its own
   // page. A card opens beside the Workshop's list now (one thread host,

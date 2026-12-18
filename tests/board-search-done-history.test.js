@@ -150,15 +150,14 @@ test('no filter, or a one-letter search only, fetches nothing older', async () =
   assert.equal(av._merged.length, 20);
 });
 
-test('a non-`q` filter alone starts the back-fill even with no search text', async () => {
-  const { av, state, load, settle, backfillCalls } = fixture();
-  state.rows.find(r => r.id === 80).pr_title = 'Transfer the balance between wallets';
+test('a board-only filter is ignored and does not start the back-fill', async () => {
+  const { av, load, settle, backfillCalls } = fixture();
   await load();
   av._kanbanFilters = { assignee: 'viewer' };
   av._kanbanView();
   await settle();
-  assert.ok(backfillCalls().length >= 1, 'a filter without a query still looks through older history');
-  assert.equal(av._merged.length, 170);
+  assert.equal(backfillCalls().length, 0, 'only the list search looks through older history');
+  assert.equal(av._merged.length, 20);
 });
 
 test('the back-fill stops at its page cap and leaves Show more in place', async () => {

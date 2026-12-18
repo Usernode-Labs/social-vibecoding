@@ -90,7 +90,6 @@ import { useMessages } from '../../../lib/i18n/react';
 import { pushDismissible } from '../../../lib/back-stack';
 import { useMediaMatch } from '../../../lib/use-narrow';
 import { useStoreState } from '../../../lib/use-store-state';
-import { devWorkshopStore } from '../card/cards-store';
 import type { TranscriptMarker } from '../../group-chat/transcript-store';
 import { channelPlace, channelsOf, findChannel, mergedInto, type PlaceKey } from './places';
 import { TopicHead } from './topic-head';
@@ -340,12 +339,10 @@ function TopicChannel({ slug, name, data, topic, readOnly, onPlace }: {
   }, [slug, ref]);
 
   const openRequests = () => {
-    // All items, narrowed to the topic: the Workshop's own filter by
-    // category (AppView.openBoardForTheme), under the theme the grouping
-    // drew the topic as.
-    const themes = devWorkshopStore.get().themes || [];
-    const theme = themes.find((t) => t.topic && t.topic.key === topic.key);
-    (window as any).AppView?.openBoardForTheme?.(theme ? theme.id : topic.key);
+    // All items, now the plain list. The theme filter that narrowed the old
+    // board went with the board; the link opens the project's list.
+    if (onPlace) onPlace('all');
+    else if (typeof window !== 'undefined') window.location.hash = `#app/${encodeURIComponent(slug)}/workshop`;
   };
 
   // `data-discussion-app` names the room as #general's place does, so the

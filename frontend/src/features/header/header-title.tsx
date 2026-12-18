@@ -99,7 +99,6 @@ import { headerTitleStore } from './header-title-store.js';
 import { improveStore } from '../improve/improve-store.js';
 import { navStore, TAB_FOR_SCREEN } from '../nav/nav-store.js';
 import { AppIconContent, AppIconLink, PLATFORM_MARK_SRC, appIconKind } from '../apps/app-card-view';
-import { useDevViewMode } from '../dev-board/view-mode-store';
 import { communityScopeStore, toggleSwitcher } from '../workshop/community-scope';
 import { HeaderPlaceName } from '../dev-board/workshop/place-bar';
 import { DrawerTitles, useDrawerMode } from '../nav-drawer/header-drawer';
@@ -118,7 +117,6 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
   const { text, subtitle } = useStoreState(headerTitleStore);
   const { slug, tab, subTab, name, iconUrl, iconEmoji, selfHosted } = useStoreState(improveStore);
   const { screen } = useStoreState(navStore);
-  const viewMode = useDevViewMode();
     // "Your communities" (features/workshop/community-switcher.tsx): the
   // app's name opens it.
   const { switcher } = useStoreState(communityScopeStore);
@@ -143,10 +141,9 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
   const record = selfHosted
     ? { icon_url: PLATFORM_MARK_SRC, icon_emoji: null, name: name || text }
     : { icon_url: iconUrl, icon_emoji: iconEmoji, name: name || text };
-  // The app's Workshop: the Dev half's board route in its Workshop layout.
-  // Its Kanban layout and the general chat have no scope panel,
-  // so the strip is left alone there.
-  const onWorkshop = inApp && tab === 'dev' && subTab === 'forum' && viewMode === 'workshop';
+  // The app's Workshop: the Dev half's project route. The general chat has no
+  // scope panel, so the strip is left alone there.
+  const onWorkshop = inApp && tab === 'dev' && subTab === 'forum';
   // D (18 Oct 2026): ON A DESKTOP THE SIDEBAR LISTS YOUR COMMUNITIES
   // (../nav/sidebar-rows.ts, from 768px), so the bar's name is a name again
   // there: the community's tile and name, no chevron, and on All communities

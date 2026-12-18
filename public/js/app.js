@@ -4824,18 +4824,12 @@ const App = {
           : norm.ref.kind === 'proposal' ? 'proposals'
           : norm.ref.kind === 'session' ? 'shared' : 'governance';
         suffix = `/dev/${seg}/${norm.ref.id}`;
-      } else if (opts.boardView === 'workshop') {
-        // 7 Dec 2026: a private thread open beside the list has its own
-        // address, `/workshop/thread/<id>`. Any other id stays the Workshop.
+      } else {
+        // The Workshop list is the one Dev surface now; the Board by stage
+        // is gone, so no address is minted as `/board` any more.
         const thread = Number.isSafeInteger(opts.workshopThread) && opts.workshopThread > 0
           ? opts.workshopThread : null;
         suffix = thread ? `/workshop/thread/${thread}` : '/workshop';
-      } else if (opts.boardView === 'kanban') {
-        suffix = '/board';
-      } else {
-        const kanban = typeof AppView !== 'undefined' && AppView._getViewMode
-          && AppView._getViewMode() === 'kanban';
-        suffix = `/${kanban ? 'board' : 'workshop'}`;
       }
     }
     return `/app/${safeSlug}${suffix}${App._routeSearch(

@@ -284,11 +284,10 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   project's threads (`list/project-search.ts`,
   `GET /api/apps/:slug/message-search`), its Filters add that page's kinds, a
   search with no match anywhere is one note, a failed read that page's card
-  with Try again, and an archived session is a picture row. It reads two
-  ways, the viewer's choice and kept in their browser: **List**, the cards,
-  or **Board**, the four columns (`features/dev-board/card/dev-kanban.tsx`), which a
-  board link (`#app/<slug>/board`, `?view=kanban`, `?ws=all`) opens for
-  that visit. The list marks what is
+  with Try again, and an archived session is a picture row. All items is the
+  list alone: the board by stage and its Board/List switch were removed, and
+  old board links (`#app/<slug>/board`, `?view=kanban`, `?ws=all`) land on
+  this list. The list marks what is
   new since your last visit to THAT project's list (1 Dec 2026) as the tab
   marks its own, with that page's code: a dot on each new row, the new rows
   first under the accent line ("New since 9:40"), "2 new" on a card's tag.

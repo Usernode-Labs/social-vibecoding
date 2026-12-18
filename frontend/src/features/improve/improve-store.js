@@ -62,7 +62,7 @@ import { createStore } from '../../lib/plain-store.js';
  *   happened to read the store in a way that widened it to `string`.
  * @property {boolean} appUpdateReady
  * @property {'forum'|'chat'|'topic'|null} subTab
- * @property {'workshop'|'kanban'} boardView
+ * @property {'workshop'} boardView
  */
 
 /** @type {ImproveState} */

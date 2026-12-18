@@ -43,7 +43,7 @@ function openingTag(src, name) {
 }
 
 test('the two row chevrons are out of the accessibility tree', () => {
-  assert.match(openingTag(read(F.frame), 'ChevronRightIcon'), /aria-hidden="true"/);
+  assert.doesNotMatch(read(F.frame), /ChevronRightIcon/, 'the board frame and its chevron went with the board');
   // dev-card's is the exported `Chevron()` helper, the tap-through affordance.
   const card = read(F.card);
   const chevron = card.slice(card.indexOf('export function Chevron('));

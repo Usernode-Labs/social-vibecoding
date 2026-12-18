@@ -28,7 +28,6 @@ import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { useStoreState } from '../../lib/use-store-state';
 import { isPlaceKey } from '../dev-board/workshop/places';
 import { cachedTopics, livePlace, placeStore } from '../dev-board/workshop/place-store';
-import { useDevViewMode } from '../dev-board/view-mode-store';
 import { improveStore } from '../improve/improve-store.js';
 import { navStore } from '../nav/nav-store.js';
 import { keepPlace } from './drawer-math';
@@ -62,10 +61,9 @@ function usePhone(): boolean {
  */
 export function drawerApplies(at: {
   phone: boolean; screen: string | null; slug: string | null; tab: string | null; subTab: string | null;
-  viewMode: string;
 }): boolean {
   if (!at.phone || at.screen !== 'app-view') return false;
-  if (!at.slug || at.tab !== 'dev' || at.viewMode !== 'workshop') return false;
+  if (!at.slug || at.tab !== 'dev') return false;
   return at.subTab === 'forum';
 }
 
@@ -75,10 +73,9 @@ export function NavDrawer(): ReactNode {
   const improve = useStoreState(improveStore) as {
     slug: string | null; tab: string | null; subTab: string | null; name: string | null; selfHosted: boolean;
   };
-  const viewMode = useDevViewMode();
   const placed = useStoreState(placeStore);
   const on = drawerApplies({
-    phone, screen, slug: improve.slug, tab: improve.tab, subTab: improve.subTab, viewMode,
+    phone, screen, slug: improve.slug, tab: improve.tab, subTab: improve.subTab,
   });
 
   // Before paint, so the header draws its arrow and titles in the same

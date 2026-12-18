@@ -344,27 +344,18 @@ function loadImprove(initial) {
 // thread host, and with them `boardHref`, `topicBackHref` and the topic
 // origin (`enterTopicFrom`, `topicOrigin`) that only that page read.
 
-test('the route publishes the layout it is in', () => {
-  for (const [mode, expected] of [['workshop', 'workshop'], ['kanban', 'kanban']]) {
-    const { Improve, store, sandbox } = loadImprove({ slug: 'demo-app' });
-    sandbox.AppView = { _getViewMode: () => mode };
-    Improve.setTab('dev', 'forum');
-    assert.equal(store.state.boardView, expected, `the ${mode} layout`);
-  }
-});
-
-test('the layout is read from AppView, not from the board frame', () => {
-  // A cold deep link never mounts a board, so the view-mode store in
-  // features/dev-board/view-mode-store.ts — which is seeded at mount — would
-  // answer with its own default instead of this viewer's preference.
-  // `_getViewMode()` resolves the ?view= override and then localStorage, and
-  // needs no board.
+test('the route publishes the one layout: the workshop', () => {
   const { Improve, store, sandbox } = loadImprove({ slug: 'demo-app' });
   sandbox.AppView = { _getViewMode: () => 'kanban' };
   Improve.setTab('dev', 'forum');
-  assert.equal(store.state.boardView, 'kanban');
-  assert.match(IMPROVE_CONTROLLER, /window\.AppView\?\._getViewMode\?\.\(\) === 'kanban'/,
-    'and it is that function it asks, through the window bridge');
+  assert.equal(store.state.boardView, 'workshop', 'the one layout');
+});
+
+test('the layout is no longer read from AppView\'s board mode', () => {
+  const { Improve, store } = loadImprove({ slug: 'demo-app' });
+  Improve.setTab('dev', 'forum');
+  assert.equal(store.state.boardView, 'workshop');
+  assert.ok(!/=== 'kanban'/.test(IMPROVE_CONTROLLER), 'no kanban check survives');
 });
 
 test('with no AppView at all the layout is the Workshop', () => {

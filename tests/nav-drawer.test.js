@@ -126,7 +126,7 @@ test('it applies on a phone, on a community\'s own page', () => {
   // the list, on the forum sub-view above), and its topic origin with it.
   assert.equal(drawerApplies({ ...page, subTab: 'topic' }), false, 'no topic sub-view is drawn');
   assert.equal(drawerApplies({ ...page, subTab: 'sessions' }), false, 'a change\'s own session');
-  assert.equal(drawerApplies({ ...page, viewMode: 'kanban' }), false, 'the Kanban board');
+  assert.equal(drawerApplies({ ...page, viewMode: 'kanban' }), true, 'no board layout any more: it is the same page');
   assert.equal(drawerApplies({ ...page, slug: null }), false, 'no community, no header of one');
   assert.equal(renderToHtml(createElement(NavDrawer)), '', 'nothing in the prerender, and nothing drawn after it');
 });

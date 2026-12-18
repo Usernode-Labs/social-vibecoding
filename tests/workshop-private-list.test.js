@@ -149,9 +149,9 @@ test('it stands after Waiting on someone and before the tray, on a project\'s Li
   assert.match(cards, /const onlyInTray = narrowed && !needs\.held\.length && !others\.held\.length && !afterSome && /, 'a match here keeps the tray shut');
   // All workshop threads passes none.
   assert.doesNotMatch(read('frontend/src/features/ai/lists.tsx'), /PrivateCard|after=\{/);
-  // The Board's quiet row to the page stays; the List draws the section instead.
+  // The Board's quiet row went with the Board; the List draws the section.
   const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.match(ws, /\{slug && !listView \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => openFrontPage\(PRIVATE_PAGE\)\} \/> : null\}/);
+  assert.doesNotMatch(ws, /PrivateRequestsDoor/);
   assert.match(ws, /\{weekPages && frontPage === PRIVATE_PAGE && slug \? <PrivateRequestsPage slug=\{slug\} onBack=\{closeFrontPage\} \/> : null\}/);
 });
 
