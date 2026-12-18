@@ -374,6 +374,11 @@ const STAGING_SEEDS = Object.freeze([
   // reply is the plan card. Staging has no model, so the cards are stored,
   // on the fake project the two seeds above use. Obviously fake, staging only.
   stagingSeed('seedStagingThreadChanges', async (pool, config) => { await seedStagingThreadChanges(pool); }),
+  // 18 Dec 2026: a suggestion a visitor sent from the app's own page, still
+  // waiting for a member's go, on the same fake project: its page names "a
+  // visitor" and offers the member Let the bot build it now. Obviously fake,
+  // staging only.
+  stagingSeed('seedStagingVisitorSuggestion', async (pool, config) => { await seedStagingVisitorSuggestion(pool); }),
   // 10 Dec 2026 (pinned bar, plain card): a private thread whose change is up
   // for the reader's own vote, with its plan, the card that followed it and
   // its ready card, so the bar under the head says Vote and the ready card is
@@ -6686,6 +6691,48 @@ async function seedStagingThreadChanges(pool) {
     ).catch(() => {});
   } catch (err) {
     log.warn('db', 'Staging thread changes seeding failed', { message: err.message });
+  }
+}
+
+// 18 Dec 2026: a suggestion a visitor sent from an app's own page (the
+// footer's "Suggest an improvement", services/visitor-suggestions.js), as it
+// stands before any member has answered it: request #9144 on the shots'
+// member fixture's own fake project, filed by nobody, its body opening with
+// the Source line such a request carries, and its hold with no person. Its
+// page names its asker "a visitor" and, to usernode-capture (the project is
+// theirs), says Homeroom bot starts once a member says so, with Let the bot
+// build it now.
+//
+// A hold with no person needs this proposal's migration: a copy without it
+// (the before side of the shots) refuses that one row and keeps the request,
+// which reads there as an ordinary one by "someone". Nothing here is a
+// signal the bot reads to decide anything: staging runs no bot. Idempotent;
+// strictly a no-op outside staging.
+const STAGING_VISITOR_SUGGESTION = Object.freeze({
+  number: 9144,
+  title: 'Staging demo: print a recipe on one page',
+  words: 'Staging demo: obviously fake. Print a recipe on one page, so it can sit on the counter while cooking.',
+});
+async function seedStagingVisitorSuggestion(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const app = (await pool.query("SELECT id FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
+    if (!app) return seedSkipped('no project staging-demo-recipe-box');
+    const { number, title, words } = STAGING_VISITOR_SUGGESTION;
+    const body = require('../services/visitor-suggestions').bodyOf(words);
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, $2, $3, $4, NULL, NOW() - INTERVAL '25 minutes', NOW() - INTERVAL '25 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [app.id, number, title, body],
+    );
+    await pool.query(
+      `INSERT INTO bot_request_holds (app_id, issue_number, user_id, root_message_id)
+       VALUES ($1, $2, NULL, NULL) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [app.id, number],
+    ).catch(() => {});
+  } catch (err) {
+    log.warn('db', 'Staging visitor suggestion seeding failed', { message: err.message });
   }
 }
 
@@ -23243,6 +23290,8 @@ module.exports = {
   seedStagingBehindLiveDraft,
   // 4 Dec 2026 (one thread, every step): its own suite runs it (tests/thread-changes-seed-postgres.test.js).
   seedStagingThreadChanges,
+  seedStagingVisitorSuggestion,
+  STAGING_VISITOR_SUGGESTION,
   seedStagingThreadAtVote,
   seedStagingThreadAtVoteShots,
   // 11 Dec 2026: its own suite runs it (tests/vote-row-seed-postgres.test.js).

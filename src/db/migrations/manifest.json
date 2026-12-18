@@ -925,6 +925,11 @@
       "id": "app-domain-site-switches",
       "sha256": "037a30e454b4049dd9e48a1b61082135b9d2d839bc0b1d7c5b87ebc5a288f9e3",
       "schemaSha256": "4755cd2f33379e59cdb16f4352dc914c8ea80d87e2671012d78c4e5755bce5f3"
+    },
+    {
+      "id": "bot-request-holds-visitor",
+      "sha256": "8994235a0adcc7819462f5b3cc39a8d277e3c5cac6905f02934d63be186c67b0",
+      "schemaSha256": "9e1cd8c986fa8fe06fadd776cb8836f610951fc983d9d1964b0da3ce25ecacdf"
     }
   ]
 }

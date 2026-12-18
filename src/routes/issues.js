@@ -1739,6 +1739,7 @@ function issueRoutes(config) {
   // viewer's own private thread about their request no longer holds the
   // bot (services/private-threads.js liftHold, by 'go'), and the lane looks
   // again. Their own tap only: same-origin, on no connector's list.
+  // The same button on a visitor's suggestion (below) is any member's.
   //
   //   POST /api/apps/:slug/issues/:number/bot-go → { ok, lifted }
   router.post('/api/apps/:slug/issues/:number/bot-go', issueKindLimiter, sameOriginBrowserOnly, async (req, res) => {
@@ -1752,7 +1753,19 @@ function issueRoutes(config) {
       const out = await require('../services/private-threads').liftHold(pool, {
         appId: app.id, issueNumber: n, by: 'go', userId: req.user.id,
       });
-      return res.json({ ok: true, lifted: out.lifted });
+      // 18 Dec 2026: a suggestion a visitor sent from the app's own page
+      // waits for a member's word, not its filer's (it has none): any member
+      // of the project starts it, and becomes the person the bot works for
+      // (services/visitor-suggestions.js start).
+      const visitor = out.lifted ? { lifted: 0 }
+        : await require('../services/visitor-suggestions').start(pool, { app, issueNumber: n, user: req.user });
+      // The bot is kept from them (homeroom-bot-verified.js): its own
+      // refusal, which the page turns into the way to put it right.
+      if (visitor.refused) {
+        const { ok: _ok, status, ...body } = visitor.refused;
+        return res.status(status || 403).json(body);
+      }
+      return res.json({ ok: true, lifted: out.lifted + visitor.lifted });
     } catch (err) {
       log.error('issues', 'Letting Homeroom bot build failed', { message: err.message, slug: req.params.slug });
       return res.status(500).json({ error: 'Internal server error' });
@@ -2876,6 +2889,13 @@ function issueRoutes(config) {
         appId: app.id, userId: req.user.id,
         numbers: (result.issues || []).filter((i) => i.state !== 'closed').map((i) => i.number),
       }).catch(() => new Map());
+      // 18 Dec 2026: the ones a visitor sent from the app's own page; a
+      // member's card of one still waiting offers Let the bot build it now.
+      const visitors = require('../services/visitor-suggestions');
+      const fromVisitors = await visitors.among(pool, { appId: app.id, numbers: (result.issues || []).map((i) => i.number) });
+      const mayStartVisitors = [...fromVisitors.values()].some((v) => v.held) && await visitors.mayOffer(pool, app, req.user);
+      const visitorHold = (issue) => (mayStartVisitors && issue.state !== 'closed' && fromVisitors.get(issue.number)?.held
+        ? { rootId: null, href: null, posted: true, visitor: true } : null);
 
       const issues = (result.issues || []).map((issue) => {
         const b = byNumber.get(issue.number);
@@ -2910,7 +2930,8 @@ function issueRoutes(config) {
           // #4530: the bot's note there that nobody has answered yet
           // ({ kind: 'question' | 'person' | 'empty', messageId }), or null.
           botAwaits: botWaiting.get(issue.number) || null,
-          botHold: planHolds.get(issue.number) || null,
+          botHold: planHolds.get(issue.number) || visitorHold(issue),
+          fromVisitor: fromVisitors.has(issue.number),
           // #287: per-viewer proposal session id, or null. Drives the
           // "Create proposal" → "Create new proposal" swap on the issue row.
           myPrSessionId: myPrSessionByNumber.get(issue.number) || null,
@@ -3253,10 +3274,19 @@ function issueRoutes(config) {
         : null;
       // 1 Nov 2026: and whether the viewer's own private thread about it
       // holds the bot, as the list says it.
-      const botHold = issue.state !== 'closed' && req.user?.id
+      let botHold = issue.state !== 'closed' && req.user?.id
         ? (await require('../services/private-threads').holdsFor(pool, { appId: app.id, userId: req.user.id, numbers: [number] })
           .catch(() => new Map())).get(number) || null
         : null;
+      // 18 Dec 2026: a visitor sent it from the app's own page
+      // (services/visitor-suggestions.js). Its page says so, and while it
+      // waits for a member's go, a member's page offers Let the bot build
+      // it now (`botHold.visitor`).
+      const visitors = require('../services/visitor-suggestions');
+      const fromVisitor = issue === mock ? null : (await visitors.among(pool, { appId: app.id, numbers: [number] })).get(number) || null;
+      if (!botHold && fromVisitor?.held && issue.state !== 'closed' && await visitors.mayOffer(pool, app, req.user)) {
+        botHold = { rootId: null, href: null, posted: true, visitor: true };
+      }
       // #4244: a closed issue no merged change closed was closed by a
       // close_issue vote, or an admin forcing one through. The applied row's
       // audit payload says which, so the page's status band can too.
@@ -3389,6 +3419,7 @@ function issueRoutes(config) {
           bot,
           botAwaits,
           botHold,
+          fromVisitor: !!fromVisitor,
           standing,
           fromThread,
           track,

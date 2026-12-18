@@ -553,6 +553,11 @@ async function liftHold(pool, { appId, issueNumber, by = 'plan', userId = null, 
  * (bot_request_holds) is lifted, for everybody or only when it is
  * `userId`'s. Resolves how many it lifted (0 or 1: one hold per request).
  * The first to lift it wins: a second finds none. Never throws.
+ *
+ * 18 Dec 2026: a hold with no person is a visitor's suggestion waiting for a
+ * member (services/visitor-suggestions.js). "For everybody" does not lift
+ * it: only that service's start does, which records the member the bot then
+ * works for, so it is never built for nobody.
  */
 async function liftPostedHold(pool, { appId, issueNumber, by = 'go', userId = null }) {
   const n = Number(issueNumber);
@@ -562,7 +567,7 @@ async function liftPostedHold(pool, { appId, issueNumber, by = 'go', userId = nu
       `UPDATE bot_request_holds
           SET lifted_at = NOW(), lifted_by = $3
         WHERE app_id = $1 AND issue_number = $2 AND lifted_at IS NULL
-          AND ($4::int IS NULL OR user_id = $4)
+          AND (($4::int IS NULL AND user_id IS NOT NULL) OR user_id = $4)
         RETURNING id`,
       [Number(appId), n, by === 'go' ? 'go' : 'plan', userId == null ? null : Number(userId)],
     );

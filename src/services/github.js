@@ -1807,8 +1807,8 @@ async function getIssue(owner, repo, issueNumber) {
 }
 
 // File a request. `createdBy` is the person, when the caller knows them.
-async function createIssue(owner, repo, { title, body, labels = [], createdBy = null } = {}) {
-  return requests().create(owner, repo, { title, body, labels, createdBy });
+async function createIssue(owner, repo, { title, body, labels = [], createdBy = null, db = null } = {}) {
+  return requests().create(owner, repo, { title, body, labels, createdBy, db });
 }
 
 async function createIssueComment(owner, repo, issueNumber, body) {

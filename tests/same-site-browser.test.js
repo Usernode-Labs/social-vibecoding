@@ -282,6 +282,9 @@ const EXEMPT = new Map([
   ['proposal-handoff.js POST /api/sessions/:id/proposal-handoff/context', JSON_FIELD],
   ['proposal-handoff.js POST /api/sessions/:id/proposal-handoff/commits', JSON_FIELD],
   ['proposal-handoff.js POST /api/sessions/:id/proposal-handoff/build', JSON_FIELD],
+  // A visitor's suggestion from an app's own page (services/visitor-suggestions.js):
+  // under the anonymous prefix, it reads no session and acts as nobody.
+  ['public-api.js POST /api/public/apps/:slug/suggestions', TOKEN],
   ['public-api.js POST /api/public/waitlist', JSON_FIELD],
   ['public-api.js POST /api/public/waitlist/resend', JSON_FIELD],
   ['public-api.js POST /api/public/waitlist/status', JSON_FIELD],

@@ -4843,6 +4843,10 @@
     "text": "Homeroom bot starts on it without waiting for your plan",
     "description": "Tooltip of the \"Let the bot build it now\" button on a request's card and page. Homeroom bot is the platform's assistant."
   },
+  "issue.action.letBotBuildVisitorTitle": {
+    "text": "Homeroom bot starts on it, and asks you if it has a question",
+    "description": "Tooltip of the \"Let the bot build it now\" button on a request's card and page, when the request is a suggestion a visitor sent from the app's own page with no account, and the viewer is a member of the project. Homeroom bot (the platform's assistant) waits for a member to say it may build it; \"you\" is that member, who then follows the work."
+  },
   "issue.action.stopWorking": {
     "text": "Stop working on this",
     "description": "Second button on a request's card in the Workshop list, shown to someone who said they are working on it: takes their name off it."
@@ -4882,6 +4886,10 @@
   "issue.bot.letBuildDone": {
     "text": "Homeroom bot no longer waits for your plan.",
     "description": "Toast after \"Let the bot build it now\" on a request: Homeroom bot, the platform's assistant, may now pick the request up without a plan."
+  },
+  "issue.bot.letBuildVisitorDone": {
+    "text": "Homeroom bot will start on it. It is yours to follow now.",
+    "description": "Toast after a member of a project pressed \"Let the bot build it now\" on a suggestion a visitor sent from the app's own page: Homeroom bot, the platform's assistant, may now build it, and the member is the person it reports to."
   },
   "issue.bot.letBuildFailed": {
     "text": "That did not go through. Try again in a minute.",
@@ -8139,6 +8147,10 @@
     "text": "someone",
     "description": "Stands in for the name of the person who filed a request, at the top of the request's page, when that person is not known. Lower case, as a username would sit there."
   },
+  "request.page.askerVisitor": {
+    "text": "a visitor",
+    "description": "Stands in for the name of the person who filed a request, at the top of the request's page, when it was sent from the app's own page by somebody with no Homeroom account. Lower case, as a username would sit there."
+  },
   "request.status.lead.live": {
     "text": "Live.",
     "description": "The one sentence on the status card of a request's page that says where the request stands. The change that fulfils the request was approved by the group's vote and is now part of the running app (\"live\")."
@@ -8270,6 +8282,10 @@
   "request.status.note.review": {
     "text": "A change for it is waiting for approval.",
     "description": "Second sentence on the status card of a request's page, after the one that says where the request stands. \"It\" is the request; a change (a proposal that fulfils it) is up for the group's vote."
+  },
+  "request.status.note.visitor": {
+    "text": "A visitor sent this from the app's page. Homeroom bot starts once a member says so.",
+    "description": "Second sentence on the status card of a request's page, shown to a member of the project when the request is a suggestion somebody with no Homeroom account sent from the app's own page. Homeroom bot (the platform's assistant) does not read or build it until a member presses \"Let the bot build it now\" under this sentence."
   },
   "request.status.note.underway": {
     "text": "A change for it is underway.",

@@ -6684,7 +6684,7 @@ const AppView = {
       number: n,
       category,
       menuKey: AppView._registerCardMenu(`request:${n}`, AppView._requestMenuItems(issue)),
-      asker: issue.created_by_username || issue.user || PlatformI18n.t('changes:request.page.askerUnknown'),
+      asker: AppView._requestAsker(issue),
       askedAt,
       askedTime: stamp.text,
       askedTitle: stamp.title,
@@ -6737,7 +6737,7 @@ const AppView = {
       number: n,
       label: PlatformI18n.t('changes:governance.closes.title'),
       title: issue.title || '',
-      asker: issue.created_by_username || issue.user || PlatformI18n.t('changes:request.page.askerUnknown'),
+      asker: AppView._requestAsker(issue),
       askedAt,
       askedTime: stamp.text,
       askedTitle: stamp.title,
@@ -6752,6 +6752,14 @@ const AppView = {
   // the root post already names who asked, so the page draws the words
   // after it, and the editor puts it back on save. Display only: the stored
   // body keeps the line.
+  // Who asked, as the request's page names them: their username; "a
+  // visitor" for a suggestion sent from the app's own page with no account
+  // (`issue.fromVisitor`, services/visitor-suggestions.js); else "someone".
+  _requestAsker(issue) {
+    if (issue && issue.fromVisitor && !issue.created_by_username) return PlatformI18n.t('changes:request.page.askerVisitor');
+    return (issue && (issue.created_by_username || issue.user)) || PlatformI18n.t('changes:request.page.askerUnknown');
+  },
+
   _requestWords(body) {
     const text = typeof body === 'string' ? body : '';
     const m = /^\s*(\*\*Source:\*\*[^\n]*)(?:\n\s*)*/.exec(text);
@@ -6797,7 +6805,7 @@ const AppView = {
     const mine = bot && typeof bot.mine === 'boolean' ? { mine: bot.mine } : {};
     // The viewer's own private thread holds it for their plan, while the bot
     // is at most waiting in its queue for it.
-    if (issue.botHold && issue.state !== 'closed' && (!bot || (bot.what === 'queued' && !bot.plan && !bot.held))) {
+    if (issue.botHold && !issue.botHold.visitor && issue.state !== 'closed' && (!bot || (bot.what === 'queued' && !bot.plan && !bot.held))) {
       return { stage: 'planning', line: { code: 'planning_with_you' }, whoseMove: 'requester', since, mine: true };
     }
     if (bot && bot.plan) return { stage: 'waiting_for_you', why: 'plan', line: null, whoseMove: 'requester', since, ...mine };
@@ -7197,6 +7205,11 @@ const AppView = {
       lead,
       note,
       fine,
+      // 18 Dec 2026: a suggestion a visitor sent from the app's own page, to
+      // a member who can start it: said under the status card's sentence
+      // (request-head.tsx hands it to the card as its detail).
+      visitorNote: !closed && !merged && issue.botHold && issue.botHold.visitor && AppView._planHeld(issue)
+        ? t('changes:request.status.note.visitor') : null,
       // The standing's own phrase ids, where the sentence is the standing's.
       words: card.says ? card.words : null,
       action,
@@ -24581,10 +24594,13 @@ const AppView = {
     // which waits for their plan (services/private-threads.js): letting it
     // go ahead is the one thing to do here.
     if (AppView._planHeld(issue)) {
+      // 18 Dec 2026: or a visitor sent it from the app's own page, and it
+      // waits for a member's word (`botHold.visitor`).
+      const visitor = !!issue.botHold.visitor;
       return {
         key: 'primary', cls: 'gc-vote-btn', label: PlatformI18n.t('changes:issue.action.letBotBuild'),
-        title: PlatformI18n.t('changes:issue.action.letBotBuildTitle'),
-        act: { fn: 'letBotBuildNow', args: [n] },
+        title: PlatformI18n.t(visitor ? 'changes:issue.action.letBotBuildVisitorTitle' : 'changes:issue.action.letBotBuildTitle'),
+        act: { fn: 'letBotBuildNow', args: visitor ? [n, true] : [n] },
       };
     }
     // The Homeroom bot is on this request (its standing, _botOn). Like a run
@@ -24708,8 +24724,12 @@ const AppView = {
     }
   },
 
-  /** 1 Nov 2026: "Let the bot build it now": the bot waits for their plan no longer (POST …/issues/:number/bot-go). */
-  async letBotBuildNow(issueNumber) {
+  /**
+   * 1 Nov 2026: "Let the bot build it now": the bot waits for their plan no
+   * longer (POST …/issues/:number/bot-go). `visitor`: it is a visitor's
+   * suggestion a member is starting, which says so when it is done.
+   */
+  async letBotBuildNow(issueNumber, visitor) {
     const slug = AppView.appData && AppView.appData.slug;
     if (!slug || AppView.readOnly || AppView._lettingBotBuild) return;
     AppView._lettingBotBuild = true;
@@ -24723,7 +24743,7 @@ const AppView = {
         PlatformUI.toast(PlatformI18n.t('changes:issue.bot.letBuildFailed'));
         return;
       }
-      PlatformUI.toast(PlatformI18n.t('changes:issue.bot.letBuildDone'));
+      PlatformUI.toast(PlatformI18n.t(visitor ? 'changes:issue.bot.letBuildVisitorDone' : 'changes:issue.bot.letBuildDone'));
       AppView.refreshDevData('issue');
     } catch (err) {
       PlatformUI.toast(PlatformI18n.t('changes:issue.bot.letBuildFailed'));

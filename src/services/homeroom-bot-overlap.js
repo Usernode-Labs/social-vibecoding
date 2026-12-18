@@ -75,7 +75,9 @@ async function candidatesFor(pool, { app, bot, issueNumber, deps = {} } = {}) {
   let issues = [];
   try {
     const fetched = await (deps.github || require('./github')).fetchPublicIssues(repo.owner, repo.repo);
-    issues = list(fetched?.issues);
+    // 18 Dec 2026: less what a visitor sent that no member has started, whose
+    // words no model reads yet. Not readable: no candidates at all.
+    issues = await (deps.visitorSuggestions || require('./visitor-suggestions')).withoutWaiting(pool, app.id, list(fetched?.issues));
   } catch (err) {
     log.warn('homeroom-bot-overlap', 'Could not read the open requests (no overlap note)', {
       app: app?.slug, issueNumber: n, err: err.message,

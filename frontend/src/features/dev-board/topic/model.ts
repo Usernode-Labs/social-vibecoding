@@ -611,6 +611,12 @@ export interface RequestStatusView {
   lead: string;
   /** Said instead of the spec half when the row knows more ("A change is waiting for approval."). */
   note: string | null;
+  /**
+   * 18 Dec 2026: a visitor sent it from the app's own page and it waits for a
+   * member's go (services/visitor-suggestions.js): the sentence that says so,
+   * to a member who can start it; else null or absent.
+   */
+  visitorNote?: string | null;
   /** The claim's lapse, in small words. */
   fine: string | null;
   /**

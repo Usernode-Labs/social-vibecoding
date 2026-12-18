@@ -169,6 +169,7 @@ async function render(block, {
   noSvg = false,
   width = 0,
   metaDescription,
+  suggest,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -218,6 +219,23 @@ async function render(block, {
         return Promise.resolve({ ok: false, status: appHost === undefined ? 404 : appHost, json: async () => ({}) });
       }
       return Promise.resolve({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(appHost)) });
+    }
+    // The footer's suggestion box: `suggest.open` is what the platform says
+    // when asked whether this project takes one (a status number for a
+    // refusal; absent, the path 404s as on an older platform), and
+    // `suggest.post` what it answers when one is sent ({ status, body }, or
+    // 'offline' for a request that never arrives).
+    if (String(url).includes('/api/public/apps/') && String(url).endsWith('/suggestions')) {
+      if (init && init.method === 'POST') {
+        const post = suggest && suggest.post;
+        if (post === 'offline') return Promise.reject(new TypeError('Failed to fetch'));
+        const status = post ? post.status : 404;
+        return Promise.resolve({ ok: status >= 200 && status < 300, status, json: async () => JSON.parse(JSON.stringify((post && post.body) || {})) });
+      }
+      if (!suggest || typeof suggest.open === 'number' || suggest.open === undefined) {
+        return Promise.resolve({ ok: false, status: (suggest && suggest.open) || 404, json: async () => ({}) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ open: suggest.open }) });
     }
     if (typeof config === 'number') return Promise.resolve({ ok: false, status: config, json: async () => ({}) });
     return Promise.resolve({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(config)) });
@@ -1485,15 +1503,17 @@ const BUILT_ON_HOMEROOM = ['', 'Bread Bot is built on ', 'Homeroom', ', a platfo
 test('the page footer: the app’s name, what Homeroom is, two links into Homeroom, Privacy and Report', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   const { all, box } = pageFoot(r);
-  assert.deepEqual(box.children.map((el) => el.className), ['name', 'line', 'acts', 'links'],
+  assert.deepEqual(box.children.map((el) => el.className), ['name', 'line', 'acts', 'sg', 'said', 'links'],
     'no description line when the app has none');
+  assert.deepEqual(box.children.filter((el) => /^(sg|said)$/.test(el.className)).map((el) => el.hidden), [true, true],
+    'the suggestion box and what it says after are closed until asked for');
   assert.equal(box.children[0].textContent, 'Bread Bot');
   const img = all.find((el) => el.tagName === 'IMG');
   assert.equal(img.src, '/usernode-bridge/v1/homeroom-mark.png', 'the same H as the button');
   assert.equal(img.alt, '', 'decorative: the words say it');
   const line = all.find((el) => el.className === 'line');
   assert.deepEqual(line.children.map((el) => el.textContent), BUILT_ON_HOMEROOM);
-  const links = all.filter((el) => el.tagName === 'A');
+  const links = all.filter((el) => el.tagName === 'A' && el.parentNode.className !== 'said');
   assert.deepEqual(links.map((a) => [a.textContent, a.href]), [
     ['Homeroom', 'https://onhomeroom.com/'],
     ['Open in Homeroom', 'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/hub'],
@@ -1519,7 +1539,10 @@ test('the page footer says the app’s own line: Homeroom’s on a custom domain
   const said = (r) => {
     const { box } = pageFoot(r);
     const desc = box.children.find((el) => el.className === 'desc');
-    return { order: box.children.map((el) => el.className), name: box.children[0].textContent, desc: desc ? desc.textContent : null };
+    return {
+      order: box.children.map((el) => el.className).filter((c) => c !== 'sg' && c !== 'said'),
+      name: box.children[0].textContent, desc: desc ? desc.textContent : null,
+    };
   };
 
   // A custom domain: the lookup it already makes carries the project's name
@@ -1572,6 +1595,201 @@ test('"Suggest an improvement" carries the page the person is on when they follo
   r.location.pathname = '/teachers';
   improve.click();
   assert.equal(improve.href, `https://app.onhomeroom.com/?do=suggest&path=${encodeURIComponent('/teachers')}#app/bread-bot-3e3f5c`);
+});
+
+// "Suggest an improvement" (18 Dec 2026): a text box in the footer for a
+// visitor with no account. What they write is the one thing this page sends.
+
+function suggestion(r) {
+  const { all } = pageFoot(r);
+  const form = all.find((el) => el.className === 'sg');
+  const said = all.find((el) => el.className === 'said');
+  return {
+    improve: all.find((el) => el.textContent === 'Suggest an improvement'),
+    form,
+    label: form.children.find((el) => el.tagName === 'LABEL'),
+    text: form.children.find((el) => el.tagName === 'TEXTAREA'),
+    trap: form.children.find((el) => el.className === 'hp'),
+    err: form.children.find((el) => el.className === 'err'),
+    send: all.find((el) => el.tagName === 'BUTTON' && el.className === 'go'),
+    cancel: all.find((el) => el.tagName === 'BUTTON' && el.className !== 'go'),
+    said,
+    saidWords: said.children[0],
+    link: said.children[1],
+    submit: () => form.listeners.submit[0]({ preventDefault() {} }),
+    calls: () => r.fetched.filter((f) => String(f.url).endsWith('/suggestions')),
+  };
+}
+const SUGGEST_API = 'https://app.onhomeroom.com/api/public/apps/bread-bot-3e3f5c/suggestions';
+const SUGGEST_LINK = 'https://app.onhomeroom.com/?do=suggest#app/bread-bot-3e3f5c';
+
+test('"Suggest an improvement" opens a box in the footer and asks whether this project takes one', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, suggest: { open: true } });
+  const s = suggestion(r);
+  assert.equal(s.calls().length, 0, 'nothing is asked until somebody opens it');
+  assert.equal(s.improve.getAttribute('aria-expanded'), 'false');
+  let prevented = 0;
+  s.improve.listeners.click[0]({ preventDefault() { prevented += 1; } });
+  assert.equal(prevented, 1, 'the link does not navigate');
+  assert.equal(s.form.hidden, false);
+  assert.equal(s.improve.getAttribute('aria-expanded'), 'true');
+  assert.equal(s.label.textContent, 'What would make Bread Bot better?');
+  assert.equal(s.label.getAttribute('for'), s.text.id);
+  assert.equal(s.send.disabled, true, 'not until the platform says it takes one');
+  assert.deepEqual(s.calls().map((f) => [f.url, f.init.method, f.init.credentials, f.init.referrerPolicy]),
+    [[SUGGEST_API, 'GET', 'omit', 'no-referrer']], 'asked without a cookie or the page\u2019s address');
+  await tick();
+  assert.equal(s.send.disabled, false);
+  // A field no person reaches.
+  assert.equal(s.trap.tabIndex, -1);
+  assert.equal(s.trap.getAttribute('aria-hidden'), 'true');
+  // Cancel closes it; opening again asks nothing more.
+  s.cancel.click();
+  assert.equal(s.form.hidden, true);
+  assert.equal(s.improve.getAttribute('aria-expanded'), 'false');
+  s.improve.click();
+  assert.equal(s.form.hidden, false);
+  assert.equal(s.calls().length, 1);
+});
+
+test('a suggestion is sent as nobody, and the footer then offers the request\u2019s page to follow', async () => {
+  const r = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP,
+    suggest: { open: true, post: { status: 201, body: { ok: true, number: 12, path: '/#app/bread-bot-3e3f5c/dev/issues/12', error: '<b>x</b>' } } },
+  });
+  const s = suggestion(r);
+  s.improve.click();
+  await tick();
+  s.text.value = '  Let me save a loaf as a favourite.  ';
+  s.submit();
+  assert.equal(s.send.disabled, true, 'one at a time');
+  const post = s.calls()[1];
+  assert.deepEqual([post.url, post.init.method, post.init.credentials, post.init.referrerPolicy, JSON.stringify(post.init.headers)],
+    [SUGGEST_API, 'POST', 'omit', 'no-referrer', '{"Content-Type":"application/json"}']);
+  assert.deepEqual(JSON.parse(post.init.body), { text: 'Let me save a loaf as a favourite.', website: '' });
+  await tick();
+  await tick();
+  assert.equal(s.form.hidden, true);
+  assert.equal(s.said.hidden, false);
+  assert.equal(s.saidWords.textContent.trim(), 'Thanks. Your suggestion is with the people who build it.');
+  assert.deepEqual([s.link.textContent, s.link.href, s.link.target, s.link.rel],
+    ['Sign in to follow it and hear when it is built', 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c/dev/issues/12', '_blank', 'noopener']);
+  assert.equal(s.text.value, '', 'what they wrote is not kept on the page');
+  assert.equal(pageFoot(r).all.some((el) => /<b>/.test(el.textContent)), false, 'nothing the platform answers is drawn');
+
+  // A path that is not this project's own request is not followed.
+  for (const path of ['/#app/other-app/dev/issues/12', '//evil.example/x', 'https://evil.example/', '/#app/bread-bot-3e3f5c/dev/issues/12/../../x', 7]) {
+    const odd = await render(platformLinkBlock(versioned), { ...SHARED_APP, suggest: { open: true, post: { status: 201, body: { path } } } });
+    const o = suggestion(odd);
+    o.improve.click();
+    await tick();
+    o.text.value = 'Let me save a loaf as a favourite.';
+    o.submit();
+    await tick();
+    await tick();
+    assert.equal(o.link.href, 'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/hub', `${path}: the project\u2019s page instead`);
+  }
+});
+
+test('a suggestion that cannot be taken says why in fixed words and keeps what was written', async () => {
+  const block = platformLinkBlock(versioned);
+  // Too short: nothing is sent.
+  const short = await render(block, { ...SHARED_APP, suggest: { open: true } });
+  const a = suggestion(short);
+  a.improve.click();
+  await tick();
+  a.text.value = 'more';
+  a.submit();
+  assert.equal(a.calls().length, 1, 'only the question');
+  assert.deepEqual([a.err.hidden, a.err.textContent], [false, 'Say a little more, so it can be understood.']);
+  assert.equal(a.err.getAttribute('role'), 'alert');
+
+  for (const [post, words] of [
+    [{ status: 400, body: { code: 'links', error: 'server words' } }, 'Links can\u2019t be sent from here. Describe it in words.'.replace('\u2019', "'")],
+    [{ status: 429, body: { code: 'full', error: 'server words' } }, 'This project has enough suggestions waiting for now. Try again another day.'],
+    [{ status: 429, body: { error: 'Too many suggestions from this address. Try again later.' } }, 'Too many suggestions from here for now. Try again later.'],
+  ]) {
+    const r = await render(block, { ...SHARED_APP, suggest: { open: true, post } });
+    const s = suggestion(r);
+    s.improve.click();
+    await tick();
+    s.text.value = 'Let me save a loaf as a favourite.';
+    s.submit();
+    await tick();
+    await tick();
+    assert.deepEqual([s.form.hidden, s.err.hidden, s.err.textContent], [false, false, words]);
+    assert.equal(s.text.value, 'Let me save a loaf as a favourite.', 'their words stay');
+    assert.equal(s.send.disabled, false, 'and can be sent again');
+    assert.equal(s.said.hidden, true);
+  }
+});
+
+test('where the box cannot be used, one link to the same thing in Homeroom takes its place', async () => {
+  const block = platformLinkBlock(versioned);
+  // A private project, an older platform (404), a refused question.
+  for (const suggest of [{ open: false }, undefined, { open: 500 }]) {
+    const r = await render(block, { ...SHARED_APP, suggest });
+    const s = suggestion(r);
+    s.improve.click();
+    await tick();
+    await tick();
+    assert.equal(s.form.hidden, true);
+    assert.equal(s.saidWords.textContent.trim(), 'Suggestions for this app are made in Homeroom.');
+    assert.deepEqual([s.link.textContent, s.link.href, s.link.rel], ['Suggest it in Homeroom', SUGGEST_LINK, 'noopener noreferrer']);
+    // From then on the footer's own link is a link again.
+    let prevented = 0;
+    s.improve.listeners.click[0]({ preventDefault() { prevented += 1; } });
+    assert.deepEqual([prevented, s.form.hidden, s.calls().length], [0, true, 1]);
+  }
+  // Sent, but it never arrived, or the platform could not take it just
+  // then: the box stays with their words in it, to send again.
+  for (const post of ['offline', { status: 503, body: { code: 'unavailable' } }, { status: 500, body: null }]) {
+    const r = await render(block, { ...SHARED_APP, pathname: '/loaves', suggest: { open: true, post } });
+    const s = suggestion(r);
+    s.improve.click();
+    await tick();
+    s.text.value = 'Let me save a loaf as a favourite.';
+    s.submit();
+    await tick();
+    await tick();
+    assert.deepEqual([s.form.hidden, s.said.hidden, s.text.value], [false, true, 'Let me save a loaf as a favourite.']);
+    assert.deepEqual([s.err.hidden, s.err.textContent], [false, 'That couldn\u2019t be sent just now. Try again in a moment.'.replace('\u2019', "'")]);
+    assert.deepEqual([s.send.disabled, s.send.textContent, s.cancel.disabled], [false, 'Send', false]);
+  }
+  // The project no longer takes them from this page.
+  for (const post of [{ status: 404, body: { code: 'not_found' } }, { status: 403, body: { code: 'elsewhere' } }]) {
+    const r = await render(block, { ...SHARED_APP, pathname: '/loaves', suggest: { open: true, post } });
+    const s = suggestion(r);
+    s.improve.click();
+    await tick();
+    s.text.value = 'Let me save a loaf as a favourite.';
+    s.submit();
+    await tick();
+    await tick();
+    assert.equal(s.saidWords.textContent.trim(), 'That couldn\u2019t be sent from here.'.replace('\u2019', "'"));
+    assert.equal(s.link.href, `https://app.onhomeroom.com/?do=suggest&path=${encodeURIComponent('/loaves')}#app/bread-bot-3e3f5c`);
+  }
+});
+
+test('a new-tab click on "Suggest an improvement" follows the link and opens no box', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, suggest: { open: true } });
+  const s = suggestion(r);
+  for (const event of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }]) {
+    let prevented = 0;
+    s.improve.listeners.click[0]({ ...event, preventDefault() { prevented += 1; } });
+    assert.deepEqual([prevented, s.form.hidden], [0, true]);
+  }
+  assert.equal(s.calls().length, 0);
+});
+
+test('the suggestion box follows the page\u2019s name, and Escape closes it', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, suggest: { open: true } });
+  const s = suggestion(r);
+  s.improve.click();
+  s.form.listeners.keydown[0]({ key: 'a' });
+  assert.equal(s.form.hidden, false);
+  s.form.listeners.keydown[0]({ key: 'Escape' });
+  assert.equal(s.form.hidden, true);
 });
 
 test('the page footer keeps its words when the H cannot load', async () => {
