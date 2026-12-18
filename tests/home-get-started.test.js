@@ -8,16 +8,18 @@
 //   1. The view: a card a group; "First: …" and no count with nothing done
 //      ("0 of 3" is never said, and nothing adds the seven together);
 //      "Next: …" and a count once something is; "All 4 done" at the end.
-//   2. A finished start is one line: both groups, or one with the other
-//      untouched. The ✕ is offered once a group is finished.
+//   2. Hide is always offered (the welcome hero, 18 Dec 2026). With both
+//      groups finished nothing is drawn; with one finished and the other
+//      untouched it is still the two cards (the one line is gone).
 //   3. The section is hidden and empty in the prerender and until the first
 //      paint, so hydration agrees and members who never see it get nothing.
 //   4. A card is one button that opens the group's checklist; the checklist
 //      lists every step with its description, a tick on the done ones and a
 //      button on the rest, filled on the first step still to do.
-//   5. Where each step's button goes, and that the ✕ leaves at once, is
+//   5. Where each step's button goes, and that Hide leaves at once, is
 //      kept by the account, and writes nothing in the staging demo.
-//   6. Its place on the page: above Challenges, and aside while searching.
+//   6. Its place on the page: the welcome hero's right column, and aside
+//      while searching.
 //
 // The server's half (which steps are done, when the section shows) is
 // tests/get-started.test.js.
@@ -94,8 +96,8 @@ test('nothing done: each card names its first step, and counts nothing', () => {
   const view = viewOf([]);
   assert.equal(view.heading, 'Get started');
   assert.equal(view.mode, 'cards');
-  assert.equal(view.line, null);
-  assert.equal(view.closable, false);
+  assert.equal('line' in view, false, 'the one line is gone');
+  assert.equal('closable' in view, false, 'Hide is always offered: nothing decides it');
   assert.deepEqual(view.groups.map((g) => g.key), ['explore', 'build']);
   const [explore, build] = view.groups;
   assert.equal(explore.title, 'Explore & contribute');
@@ -117,55 +119,35 @@ test('part-way: the step to do next, and a count of the group\'s own', () => {
   assert.deepEqual([build.state, build.stateLabel, build.count, build.progress, build.nextId],
     ['progress', 'Next: Make your first improvement', '1 of 3', '1 of 3', 'improve']);
   assert.equal(view.mode, 'cards');
-  assert.equal(view.closable, false, 'no ✕ until a group is finished');
   // Steps can be done in any order: the next one is the first not done.
   assert.equal(viewOf(['join', 'suggest']).groups[0].stateLabel, 'Next: Try an app');
 });
 
-test('one group finished and the other under way: the cards, with the ✕', () => {
+test('one group finished and the other under way: the cards', () => {
   const view = viewOf([...EXPLORE, 'start', 'improve']);
   const [explore, build] = view.groups;
   assert.deepEqual([explore.state, explore.stateLabel, explore.count, explore.progress, explore.nextId],
     ['done', 'All 4 done', null, 'All 4 done', null]);
   assert.equal(build.stateLabel, 'Next: Invite someone to collaborate');
   assert.equal(view.mode, 'cards');
-  assert.equal(view.closable, true);
 });
 
-test('a finished start is one line: both groups, or one with the other untouched', () => {
+test('both groups finished: nothing to draw; one finished and the other untouched: the cards', () => {
   const both = viewOf([...EXPLORE, ...BUILD], { app: { slug: 'trail-log', name: 'Trail log' } });
-  assert.equal(both.mode, 'line');
-  assert.deepEqual(both.line, {
-    kind: 'both',
-    title: 'That\'s everything to get started',
-    textId: 'home:started.line.both.text',
-    links: [{ href: '#communities' }],
-  });
+  assert.equal(both.mode, 'done');
+  assert.deepEqual(both.groups.map((g) => g.state), ['done', 'done']);
 
   const explore = viewOf(EXPLORE);
-  assert.deepEqual(explore.line, {
-    kind: 'explore',
-    title: 'Explore & contribute, all 4 done',
-    textId: 'home:started.line.explore.text',
-    links: [{ href: '#communities' }, { step: 'start' }],
-  });
+  assert.equal(explore.mode, 'cards');
+  assert.deepEqual(explore.groups.map((g) => [g.state, g.stateLabel]),
+    [['done', 'All 4 done'], ['new', 'First: Start an app']]);
 
-  const build = viewOf(BUILD, { app: { slug: 'trail log', name: 'Trail log' } });
-  assert.deepEqual(build.line, {
-    kind: 'build',
-    title: 'Build & collaborate, all 3 done',
-    textId: 'home:started.line.build.text',
-    links: [{ href: '#app/trail%20log/dev/hub', hub: 'trail log' }, { step: 'try' }],
-  });
-  // The project was deleted since: the first link is Communities.
-  assert.deepEqual(viewOf(BUILD).line.links[0], { href: '#communities' });
-  for (const view of [both, explore, build]) assert.equal(view.closable, true);
-  // The other group is named as a link in the sentence, never as a count.
-  assert.equal(message('home:started.line.explore.text'),
-    'What needs your vote is under <0>Communities</0>. Got an idea of your own? <1>Start an app</1>.');
-  assert.equal(message('home:started.line.build.text'),
-    'What needs you is on <0>your app\'s hub</0>. To see what others make, <1>browse apps</1>.');
-  assert.equal(message('home:started.line.both.text'), 'What needs you from here is under <0>Communities</0>.');
+  const build = viewOf(BUILD);
+  assert.equal(build.mode, 'cards');
+  assert.deepEqual(build.groups.map((g) => [g.state, g.stateLabel]),
+    [['new', 'First: Try an app'], ['done', 'All 3 done']]);
+  // The one line's words are gone from the catalog with it.
+  assert.ok(!/started\.line\./.test(read('frontend/locales/en/home.json')));
 });
 
 test('hidden by the server, or no panel at all: no section', () => {
@@ -194,64 +176,49 @@ test('render() pushes the section\'s view with the Challenges block\'s, and only
 // ── The section ───────────────────────────────────────────────────────
 
 test('the prerender, and every paint with no view, is the section hidden and empty', () => {
-  const hidden = '<section id="home-started-section" data-panel-slot="started" class="hidden px-3 pb-3"></section>';
+  const hidden = '<section id="home-started-section" data-panel-slot="started" class="hidden home-started"></section>';
   assert.equal(section({ painted: false, challenges: null, started: null }), hidden);
   // Painted with nothing to draw says so, so a check can tell it from the prerender.
   assert.equal(section({ painted: true, challenges: null, started: null }),
-    '<section id="home-started-section" data-panel-slot="started" data-started-mode="none" class="hidden px-3 pb-3"></section>');
+    '<section id="home-started-section" data-panel-slot="started" data-started-mode="none" class="hidden home-started"></section>');
+  // Both groups finished: nothing drawn either, and it says why.
+  assert.equal(sectionOf([...EXPLORE, ...BUILD]),
+    '<section id="home-started-section" data-panel-slot="started" data-started-mode="done" class="hidden home-started"></section>');
   // A view that arrives before the first paint waits for it, as Challenges' does.
   assert.equal(section({ painted: false, challenges: null, started: viewOf(['try']) }), hidden);
   assert.ok(read('public/index.html').includes(hidden), 'the document ships it that way');
 });
 
-test('the cards: one button a group, its line, its count and its meter', () => {
+test('the cards: a heading with Hide, then one white card a group: its tile, its line, its meter and count', () => {
   const html = sectionOf(['try', 'join', 'start']);
-  assert.match(html, /^<section id="home-started-section" data-panel-slot="started" data-started-mode="cards" class="px-3 pb-3"><h2 class="home-area-label[^"]*"><span [^>]*>Get started<\/span><\/h2><div class="home-started-cards" data-started-cards="">/);
-  const cards = [...html.matchAll(/<button type="button" class="wip-card wip-poster" data-started-group="(explore|build)" data-state="(\w+)" aria-haspopup="dialog">([\s\S]*?)<\/button>/g)];
+  assert.match(html, /^<section id="home-started-section" data-panel-slot="started" data-started-mode="cards" class="home-started"><h2 class="home-area-label[^"]*"><span [^>]*>Get started<\/span><button type="button" data-started-close="" class="home-started-close un-touch-target" aria-label="Hide Get started">Hide<\/button><\/h2><div class="home-started-cards" data-started-cards="">/);
+  const cards = [...html.matchAll(/<button type="button" class="home-started-card" data-started-group="(explore|build)" data-state="(\w+)" aria-haspopup="dialog">([\s\S]*?)<\/button>/g)];
   assert.deepEqual(cards.map((m) => [m[1], m[2]]), [['explore', 'progress'], ['build', 'progress']]);
   const [explore, build] = cards.map((m) => m[3]);
-  assert.match(explore, /<b class="wip-item-title">Explore &amp; contribute<\/b><span class="wip-poster-facts"><span class="wip-item-meta">Next: Vote on a change<\/span><span class="home-started-count">2 of 4<\/span><\/span><span class="wip-meter" aria-hidden="true"><span style="width:50%"><\/span><\/span>/);
-  assert.match(build, /Next: Make your first improvement<\/span><span class="home-started-count">1 of 3<\/span>/);
-  assert.match(build, /<span style="width:33%"><\/span>/);
-  // Each has a picture tile on a tone of its own, decorative.
-  assert.match(explore, /^<span class="wip-poster-art home-tone-blue" aria-hidden="true"><svg /);
-  assert.match(build, /^<span class="wip-poster-art home-tone-yellow" aria-hidden="true"><svg /);
-  assert.doesNotMatch(html, /data-started-close/, 'no ✕ until a group is finished');
+  assert.match(explore, /<span class="home-started-words"><b class="home-started-name">Explore &amp; contribute<\/b><span class="home-started-next">Next: Vote on a change<\/span><\/span><span class="home-started-progress"><span class="home-started-meter" aria-hidden="true"><span style="width:50%"><\/span><\/span><span class="home-started-count">2 of 4<\/span><\/span>$/);
+  assert.match(build, /Next: Make your first improvement<\/span><\/span><span class="home-started-progress">/);
+  assert.match(build, /<span style="width:33%"><\/span><\/span><span class="home-started-count">1 of 3<\/span>/);
+  // Each has a tile on a tone of its own, decorative.
+  assert.match(explore, /^<span class="home-started-tile home-started-tile-explore" aria-hidden="true"><svg /);
+  assert.match(build, /^<span class="home-started-tile home-started-tile-build" aria-hidden="true"><svg /);
+  assert.equal((html.match(/data-started-close/g) || []).length, 1, 'Hide, once, before anything is finished');
   // The button's own words are its name: nothing overrides them.
   assert.doesNotMatch(html, /<button[^>]*data-started-group[^>]*aria-label/);
 });
 
-test('nothing done: no count is drawn and the meter is empty; nothing says "0 of"', () => {
+test('nothing done: no count and no meter; nothing says "0 of"', () => {
   const html = sectionOf([]);
   assert.match(html, /First: Try an app/);
   assert.match(html, /First: Start an app/);
-  assert.doesNotMatch(html, /home-started-count|0 of|of 7/);
+  assert.doesNotMatch(html, /home-started-count|home-started-meter|0 of|of 7/);
   assert.equal((html.match(/data-state="new"/g) || []).length, 2);
-  assert.equal((html.match(/<span style="width:0%"><\/span>/g) || []).length, 2);
+  assert.match(html, /data-started-close/, 'Hide is offered all the same');
 });
 
-test('a finished group says so on a full meter, and the heading offers the ✕', () => {
+test('a finished group has no line: a green tick and "All 4 done" instead', () => {
   const html = sectionOf([...EXPLORE, 'start']);
-  assert.match(html, /data-started-group="explore" data-state="done"[\s\S]*?<span class="wip-item-meta">All 4 done<\/span><\/span><span class="wip-meter" aria-hidden="true"><span style="width:100%">/);
-  assert.match(html, /<h2 class="home-area-label[^"]*"><span [^>]*>Get started<\/span><button type="button" data-started-close="" class="home-started-close un-touch-target" aria-label="Close Get started" title="Close Get started">/);
+  assert.match(html, /data-started-group="explore" data-state="done" aria-haspopup="dialog"><span [^>]*><svg [\s\S]*?<\/span><span class="home-started-words"><b class="home-started-name">Explore &amp; contribute<\/b><\/span><span class="home-started-done"><span class="home-started-done-mark" aria-hidden="true"><svg [\s\S]*?<\/span>All 4 done<\/span><\/button>/);
   assert.equal((html.match(/data-started-close/g) || []).length, 1);
-});
-
-test('the one line: a tick, the sentence with its links, and the ✕ on the card', () => {
-  const both = sectionOf([...EXPLORE, ...BUILD]);
-  assert.match(both, /data-started-mode="line"/);
-  assert.match(both, /<div class="wip-card home-started-line" data-started-line="both"><svg [^>]*class="home-started-line-mark"/);
-  assert.match(both, /<p class="home-started-line-title">That&#x27;s everything to get started<\/p><p class="home-started-line-body">What needs you from here is under <a class="home-started-link" href="#communities">Communities<\/a>\.<\/p>/);
-  assert.doesNotMatch(both, /data-started-group/, 'the cards are gone');
-  assert.equal((both.match(/data-started-close/g) || []).length, 1, 'one ✕, on the card');
-  assert.match(both, /<\/span><\/h2><div class="wip-card home-started-line"/, 'and none on the heading');
-
-  const explore = sectionOf(EXPLORE);
-  assert.match(explore, /data-started-line="explore"/);
-  assert.match(explore, /Got an idea of your own\? <button type="button" class="home-started-link">Start an app<\/button>\./);
-
-  const build = sectionOf(BUILD, { app: { slug: 'trail-log', name: 'Trail log' } });
-  assert.match(build, /What needs you is on <a class="home-started-link" href="#app\/trail-log\/dev\/hub">your app&#x27;s hub<\/a>\. To see what others make, <button type="button" class="home-started-link">browse apps<\/button>\./);
 });
 
 // ── The checklist ─────────────────────────────────────────────────────
@@ -337,7 +304,7 @@ test('each step\'s button goes to where the step is done', () => {
   assert.doesNotThrow(() => go('teleport'));
 });
 
-test('the ✕ takes the section away at once, is kept by the account, and then reads again', async () => {
+test('Hide takes the section away at once, is kept by the account, and then reads again', async () => {
   const { HP, sandbox, calls } = makeHomePanels();
   HP._data = { registry: [], hidden: [], panels: [started([...EXPLORE, 'start'])] };
   HP._fetchedAt = Date.now();
@@ -351,7 +318,7 @@ test('the ✕ takes the section away at once, is kept by the account, and then r
   assert.equal(sandbox.panelsStore.get().started, null);
 });
 
-test('in the staging demo the ✕ writes nothing and reads nothing', async () => {
+test('in the staging demo Hide writes nothing and reads nothing', async () => {
   const { HP, sandbox, calls } = makeHomePanels({ search: '?demo=1&started=onward' });
   HP._data = { registry: [], hidden: [], panels: [started([...EXPLORE, 'start'])] };
   HP.render();
@@ -366,14 +333,13 @@ test('the demo\'s state rides the block\'s read, beside the Challenges variant',
 
 // ── Its place on the page ─────────────────────────────────────────────
 
-test('Get started is the row above Challenges, and steps aside while searching', () => {
-  // Challenges is not drawn while point challenges are paused; its place in
-  // the row, after Get started, is kept for when it is.
-  assert.match(ISLAND, /<div id="home-row" className="home-row">\s*<StartedSection \/>\s*\{CHALLENGES_PAUSED \? null : <ChallengesSection \/>\}\s*<\/div>/);
-  assert.ok(CSS.includes('html:root #home-screen .home-row > #home-started-section { order: 1; }'));
-  assert.ok(CSS.includes('html:root #home-screen .home-row > #home-challenges-section { order: 2; }'));
-  assert.ok(CSS.includes('html:root .home-row > #home-started-section { margin-top: calc(var(--wip-row-gap) - var(--wip-card-gap)); }'));
+test('Get started is the welcome hero\'s right column, and steps aside while searching', () => {
+  assert.match(ISLAND, /<div className="home-hero-aside" data-home-hero-aside="">\s*<StartedSection \/>\s*<HeroLatest \/>\s*<\/div>/);
+  // Challenges keeps its row (not drawn while point challenges are paused).
+  assert.match(ISLAND, /<div id="home-row" className="home-row">\s*\{CHALLENGES_PAUSED \? null : <ChallengesSection \/>\}\s*<\/div>/);
+  assert.ok(!CSS.includes('.home-row > #home-started-section'), 'no rule places it in the row any more');
   assert.match(CSS, /#home-screen:has\(#home-search-input\[placeholder\]:not\(\[placeholder=""\]\):not\(:placeholder-shown\)\) #home-started-section \{\s*display: none;\s*\}/);
-  // Both cards are on screen at every width: one column, two from 640px.
-  assert.match(CSS, /\.home-started-cards \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\);\s*gap: var\(--wip-card-gap\);\s*\}\s*@media \(min-width: 640px\) \{\s*\.home-started-cards \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}\s*\}/);
+  // The two cards are one column, stretched in the hero's right column from 768px.
+  assert.ok(CSS.includes('html:root #home-screen .home-started-cards { display: flex; flex-direction: column; gap: 10px; }'));
+  assert.ok(CSS.includes('html:root #home-screen .home-hero-aside .home-started-card { flex: 1 1 0; }'));
 });

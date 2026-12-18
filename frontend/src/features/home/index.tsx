@@ -4,8 +4,9 @@
  *
  * ── What the island owns ───────────────────────────────────────────────
  *
- * The screen's STRUCTURE, and nothing else: the pull-to-reveal search bar, the
- * `.home-column` body, and the hosts inside it. THIS component renders once and
+ * The screen's STRUCTURE, and nothing else: the `.home-column` body, the
+ * welcome hero at its top with Home's search in it (./hero.tsx), and the
+ * hosts inside it. THIS component renders once and
  * never again — it holds no state, and the only effect it runs is the
  * visibility subscription below. What lives inside it has moved on, one host at
  * a time:
@@ -31,8 +32,8 @@
  *
  *   * **The search input keeps its focus and caret.** `Home.render()` replaces
  *     `#app-list`'s innerHTML on every WS app event and every keystroke, so the
- *     input has always had to live OUTSIDE the grid — that is why the bar is the
- *     scroller's first child and not part of it. Rendering it from React would
+ *     input has always had to live OUTSIDE the grid — that is why it is in the
+ *     hero above it and not part of it. Rendering it from React would
  *     regress the same thing in a new way if the island ever re-rendered, so it
  *     doesn't: `#home-search-input` is emitted once at hydration and no React
  *     update ever touches it again.
@@ -61,11 +62,12 @@
  * Nothing on this screen is an `innerHTML` host any more. The data, the
  * fetches and the gestures all stayed where they were.
  *
- * `data-revealed` on the search bar is written by `home.js` at runtime through
- * `dataset`, which is safe for exactly the reason
+ * `data-revealed` on the hero is written by `home.js` at runtime through
+ * `dataset` (Home._searchReveal; the hero keeps the id `#home-search-bar` of
+ * the search row it replaced, so the controller and its tests find it
+ * unchanged), which is safe for exactly the reason
  * `frontend/src/lib/legacy-dom.ts` documents: React renders its `className`
- * once, as a constant prop, and never writes the attribute again. The two
- * `hidden` toggles that used to sit beside it are React's own state now.
+ * once, as a constant prop, and never writes the attribute again.
  *
  * ── Visibility ─────────────────────────────────────────────────────────
  *
@@ -85,13 +87,14 @@
 
 import { useEffect, useRef } from 'react';
 
-import { SearchIcon } from '@/components/ui/icons';
+import { SearchIcon, SparkleIcon } from '@/components/ui/icons';
 
 import { AppGrid } from './app-grid';
 import { openAddAppsSheet } from './add-apps-sheet';
 import { chromeStore } from './chrome-store';
 import { useHomeSearchPlaceholder } from './search-hint';
 import { CreateCompact } from './create-tile';
+import { HeroActions, HeroGreeting, HeroLatest, HeroStat } from './hero';
 import { StartedSection } from './panels/get-started';
 import { ChallengesSection } from './panels/sections';
 import { CHALLENGES_PAUSED } from '../leaderboard/challenges-paused';
@@ -100,7 +103,7 @@ import { HomeFooter } from './home-footer';
 import { HomeCommunityMatches } from './pinned-communities';
 import { HomeSearchMake } from './search-make';
 import { SectionHeading } from './panels/ui';
-import { WipCard, WipCta, WipHeadMore } from './wip-kit';
+import { WipCard, WipHeadMore } from './wip-kit';
 import { VerifyCard } from './verify-card';
 import { WaitlistCard } from './waitlist-card';
 import { WidgetStrip } from './widget-strip';
@@ -173,80 +176,6 @@ export function HomeScreen() {
   return (
     <main ref={screenRef} id="home-screen" className="flex-1 overflow-y-auto" style={{ position: 'relative' }} data-page-bounce="">
       {/*
-          Home's search row. The FIRST child of the scroller and NOT
-          sticky: it is in view when Home opens, at every width, and scrolls
-          away with the page. Until 8 Dec 2026 a phone parked the scroller at
-          the row's height and a pull brought it out; with no search in the
-          top bar, the row stays in sight instead (Home._searchReveal). From
-          scrollTop 0 a pull is the kit's pull-to-refresh, as before.
-          Still OUTSIDE #app-list: Home.render() wholesale-replaces the
-          grid's innerHTML on every WS app event and every keystroke, and the
-          input must keep its focus/caret through those re-renders. Wired
-          once by Home._wireSearch().
-      */}
-      {/*
-          NO background of its own. It carried `bg-white dark:bg-zinc-950`,
-          and in light mode that painted a white band across a #eaeaea page —
-          a slab around the input rather than a field sitting on the ground.
-          The bar is a real scroll-space child and never sticky, so nothing
-          passes underneath it and there is nothing for an opaque fill to
-          hide. Letting the page ground show through is both the correct
-          colour and the one that cannot drift if the ground ever moves.
-      */}
-      <div id="home-search-bar" data-revealed="true">
-        {/*
-            The bar's box stays full-bleed; only its content sits in the
-            1024px column, and the px-3 gutter lives here (not on the bar) so
-            this column's content edges match #home-body's exactly.
-        */}
-        {/*
-            #1951: the field spans the column. It was capped at `max-w-xl`
-            (576px) and sat against the column's LEFT edge, so on anything
-            wider than a phone it read as off-centre and short of the content
-            below it. Uncapped, it lines up edge to edge with #home-body, and
-            the column itself is what centres it.
-        */}
-        {/*
-            `md:pt-5` (overnight audit W06 / D19): from 768px the header is
-            the rounded bar with its 8px notch (`-mb-2`), and `pt-3` left the
-            field ~4px under it, so it read as clipped by the bar. 8 for the
-            notch and 12 of air, the step Discover, Communities and Settings
-            already take. A phone keeps `pt-3`.
-        */}
-        {/* The field is a short one at the row's start, and New project, the
-            page's one filled action, ends the row. */}
-        <div className="home-column wip-topbar">
-          <div className="relative wip-search">
-            <SearchIcon
-              className="w-4 h-4 absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none dark:text-zinc-400"
-              aria-hidden="true"
-            />
-            <input
-              id="home-search-input"
-              type="text"
-              autoComplete="off"
-              placeholder={searchPlaceholder}
-              aria-label={t('home:search.label')}
-              aria-keyshortcuts={HOME_SEARCH_SHORTCUT_KEYS}
-              className="w-full rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 ps-9 pe-9 py-2 text-sm text-zinc-800 dark:text-zinc-200 placeholder-zinc-400 focus:outline-none focus:border-violet-400 dark:focus:border-violet-600"
-            />
-            <button
-              id="home-search-clear"
-              className="hidden absolute end-2 top-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center rounded-full text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-500/10 text-base leading-none dark:text-zinc-400"
-              title={t('home:search.clear')}
-              aria-label={t('home:search.clear')}
-            >
-              &times;
-            </button>
-          </div>
-          {grid.ready && grid.create ? (
-            <WipCta id="home-new-project-top" onClick={() => { (window as any).App?.showCreateModal?.(); }}>
-              {t('home:create.label')}
-            </WipCta>
-          ) : null}
-        </div>
-      </div>
-      {/*
           .home-body-fill (app.css) makes this a flex column and clears the
           tab bar.
           (It used to do double duty as the flex context for
@@ -255,6 +184,58 @@ export function HomeScreen() {
       */}
       <div id="home-body" className="home-column home-body-fill">
         <div className="home-main">
+        {/*
+            THE WELCOME HERO, AND THE SKY PINNED APPS SIT IN (18 Dec 2026,
+            ./hero.tsx). The sky runs from the hero down behind Pinned apps
+            and fades into the page (app.css "THE SIGNED-IN HOME'S HERO").
+            The hero took the place of the search row that topped the page:
+            its words are the week's pill, the greeting, Home's search and
+            the actions; its right column, from 768px, is Get started, else
+            the newest change, else nothing.
+
+            THE SEARCH FIELD IS EMITTED HERE, ONCE. Home.render() never
+            touches it (it is outside #app-list, which home.js re-renders on
+            every WS app event and every keystroke), and this component's own
+            renders leave it be: everything beside it that changes (the pill,
+            the greeting, the actions, the right column) is its own island
+            reading its own store. Wired once by Home._wireSearch().
+        */}
+        <div className="home-sky" data-home-sky="">
+          <section id="home-search-bar" className="gh-hero home-hero" data-home-hero="" data-revealed="true">
+            <SparkleIcon className="gh-sparkle home-hero-sparkle" aria-hidden="true" />
+            <div className="home-hero-words">
+              <HeroStat />
+              <HeroGreeting />
+              <div className="relative home-hero-search">
+                <SearchIcon
+                  className="home-hero-search-glyph absolute start-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="home-search-input"
+                  type="text"
+                  autoComplete="off"
+                  placeholder={searchPlaceholder}
+                  aria-label={t('home:search.label')}
+                  aria-keyshortcuts={HOME_SEARCH_SHORTCUT_KEYS}
+                  className="w-full focus:outline-none"
+                />
+                <button
+                  id="home-search-clear"
+                  className="hidden absolute end-3 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded-full text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-200 hover:bg-zinc-500/10 text-base leading-none dark:text-zinc-400"
+                  title={t('home:search.clear')}
+                  aria-label={t('home:search.clear')}
+                >
+                  &times;
+                </button>
+              </div>
+              <HeroActions />
+            </div>
+            <div className="home-hero-aside" data-home-hero-aside="">
+              <StartedSection />
+              <HeroLatest />
+            </div>
+          </section>
         {/*
             #1561's once-per-account explainer stood here, above everything,
             because it was the thing a first-time viewer needed before the
@@ -418,6 +399,7 @@ export function HomeScreen() {
           <AppGrid />
           </WipCard>
         </section>
+        </div>
         {/*
             A SEARCH NOTHING ANSWERS IS AN IDEA (./search-make.tsx, #5928):
             under the grid's own no-match line, once your communities and
@@ -425,15 +407,14 @@ export function HomeScreen() {
             want to make?" with the words typed in. Null in the prerender.
         */}
         <HomeSearchMake />
-        {/* Home is one column, and under Pinned projects comes Get started
-            (hidden and empty once it is closed, and in the prerender), at
-            every width. Challenges followed it here; while point challenges
-            are paused (../leaderboard/challenges-paused.ts) Home draws no
-            Challenges section at all, not even its loading placeholder, and
-            /api/home-panels sends no panel for one. The row stays so its
-            `display: contents` and ordering rules keep their markup. */}
+        {/* Challenges' row. Get started stood here until the welcome hero
+            took it into its right column (18 Dec 2026). While point
+            challenges are paused (../leaderboard/challenges-paused.ts) Home
+            draws no Challenges section at all, not even its loading
+            placeholder, and /api/home-panels sends no panel for one. The row
+            stays so its `display: contents` and ordering rules keep their
+            markup. */}
         <div id="home-row" className="home-row">
-          <StartedSection />
           {CHALLENGES_PAUSED ? null : <ChallengesSection />}
         </div>
         {/*

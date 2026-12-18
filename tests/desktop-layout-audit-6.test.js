@@ -26,7 +26,8 @@ test('W06, reversed by #6154: My apps keeps four columns across the whole column
   const className = grid[0].match(/class="([^"]*)"/)[1].split(/\s+/);
   assert.ok(className.includes('grid-cols-4'), 'four columns, the count a stored layout is keyed by');
   assert.deepEqual(className.filter((c) => /(^|:)max-w-/.test(c)), [], 'and no cap at any width');
-  assert.match(read('frontend/src/features/home/index.tsx'), /<div className="home-column wip-topbar">/);
+  // The search row is the welcome hero now (18 Dec 2026), the sky's own column under the bar.
+  assert.match(read('frontend/src/features/home/index.tsx'), /<div className="home-sky" data-home-sky="">\s*<section id="home-search-bar"/);
 });
 
 test('W07: an empty Challenges tab is the card Home draws, on the tabs\' edge', () => {

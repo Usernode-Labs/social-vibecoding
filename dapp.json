@@ -1101,21 +1101,20 @@
       "expectSelector": "body:has(#feedback-modal:not(.hidden)):has(#feedback-target-platform[aria-checked=\"true\"]):has(#feedback-target-hint.hidden):has(#feedback-target-chip.hidden + #feedback-target-plain:not(.hidden)) #feedback-submit:not(:disabled)"
     },
     {
-      "name": "Home: Get started is a card for each of its two groups, and Home draws no Challenges area while point challenges are paused",
+      "name": "Home: the welcome hero greets the member, with Home's search and New project, and Get started is its right column: a card for each of its two groups and Hide, with no Challenges area while point challenges are paused",
       "path": "/?demo=1",
-      "expectSelector": "#home-row:not(:has(#home-challenges-section, [data-panel-slot=\"challenges\"])) > #home-started-section[data-started-mode=\"cards\"] > [data-started-cards] > button.wip-poster[data-started-group=\"explore\"][data-state=\"progress\"] + button.wip-poster[data-started-group=\"build\"][data-state=\"progress\"]",
+      "expectSelector": "#home-body:not(:has(#home-challenges-section, [data-panel-slot=\"challenges\"])) [data-home-sky] > #home-search-bar[data-home-hero]:has([data-home-hero-title]:not(:empty)):has(#home-search-input) > [data-home-hero-aside] > #home-started-section[data-started-mode=\"cards\"]:has(> h2.home-area-label > [data-started-close]) > [data-started-cards] > button.home-started-card[data-started-group=\"explore\"][data-state=\"progress\"] + button.home-started-card[data-started-group=\"build\"][data-state=\"progress\"]",
       "expectText": "Next: Vote on a change"
     },
     {
-      "name": "Get started, closed, is not on Home at all, and no Challenges area stands in for it",
+      "name": "Get started, closed, is not on Home at all, and the hero's right column shows the newest change that went live in the member's apps instead",
       "path": "/?demo=1&started=closed",
-      "expectSelector": "#home-body:not(:has(#home-challenges-section, [data-panel-slot=\"challenges\"], [data-wip-challenges])) #home-row > #home-started-section.hidden:empty[data-started-mode=\"none\"]"
+      "expectSelector": "#home-body:not(:has(#home-challenges-section, [data-panel-slot=\"challenges\"], [data-wip-challenges])) [data-home-hero-aside]:has(> #home-started-section.hidden:empty[data-started-mode=\"none\"]) > a[data-home-hero-latest][href^=\"#app/demo-trail-log/dev/changes/\"]"
     },
     {
-      "name": "A finished start is one line that can be closed, and it is the whole row: no Challenges block under it",
-      "path": "/?demo=1&started=both",
-      "expectSelector": "#home-row:not(:has(#home-challenges-section, [data-wip-challenges])) > #home-started-section[data-started-mode=\"line\"] .home-started-line[data-started-line=\"both\"] > [data-started-close]",
-      "expectText": "That's everything to get started"
+      "name": "A finished start draws no Get started: with both groups done the section is empty, and a quiet week leaves the hero one column with no pill and no newest change",
+      "path": "/?demo=1&started=both&week=none",
+      "expectSelector": "#home-body:not(:has(#home-challenges-section, [data-panel-slot=\"challenges\"])) #home-search-bar[data-home-hero]:not(:has([data-home-hero-stat], [data-home-hero-latest])) > [data-home-hero-aside] > #home-started-section.hidden:empty[data-started-mode=\"done\"]"
     },
     {
       "name": "#4455: a change’s page is a Messages thread, in its project’s Workshop panel: no “‹ Workshop” chip (the panel’s × is the way back) and one header pill (the project’s tile first, \"Change #N\", the project and its category, the ⋯ disc, then close; the header draws no arrow), the change as the root post (who, when, the title, its summary as a quote), the Votes card above the Testing card in the layer its steps open, no vote panel of its own under the summary, and the status card over the reply box as the one place to vote (10 Dec 2026) (one thread host, stage 5: at the item’s address, in its project’s Workshop)",
@@ -1322,7 +1321,7 @@
     {
       "name": "One Home (#6361): Home's last section is Discover more apps (Open apps until #7528; Communities to join before), after Pinned apps, and Home draws no Discover lane, no continue card and no list of the viewer's communities",
       "path": "/?demo=1",
-      "expectSelector": "#home-body:not(:has(#home-discover-section)):not(:has(#home-continue-card)) #home-apps-section ~ #home-communities-section[hidden] ~ #home-join-section:not([hidden]) > h2.home-area-label",
+      "expectSelector": "#home-body:not(:has(#home-discover-section)):not(:has(#home-continue-card)) [data-home-sky]:has(> #home-apps-section) ~ #home-communities-section[hidden] ~ #home-join-section:not([hidden]) > h2.home-area-label",
       "expectText": "Discover more apps"
     },
     {

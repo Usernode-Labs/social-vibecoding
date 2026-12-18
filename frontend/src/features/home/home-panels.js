@@ -5,9 +5,9 @@
 //
 //   started    — Get started: two groups of first steps of equal standing,
 //                Explore & contribute and Build & collaborate, as a card
-//                each, or the one line of a finished start (startedView).
-//                A card opens a checklist; the section stays until it is
-//                closed.
+//                each, in the welcome hero (startedView). A card opens a
+//                checklist; the section stays until Hide, or until both
+//                groups are done.
 //   challenges — what the viewer can do next: up to three open challenges,
 //                in the Challenges tab's order, or one line when nothing is
 //                open. "See all" in its heading goes to the Challenges tab.
@@ -289,6 +289,9 @@ const HomePanels = {
         // Get started's demo state rides the same way (`started=new|…`).
         const started = here.get('started');
         if (started) params.set('started', started);
+        // And the hero's week (`week=none` for a quiet one).
+        const week = here.get('week');
+        if (week) params.set('week', week);
       }
     } catch (err) { /* ignore */ }
     const qs = params.toString() ? `?${params.toString()}` : '';
@@ -407,6 +410,7 @@ const HomePanels = {
       painted: true,
       started: viewFor('started', HomePanels.startedView),
       challenges: viewFor('challenges', HomePanels.challengesView),
+      week: signedIn ? HomePanels.weekView(HomePanels._data && HomePanels._data.week) : null,
     });
   },
 
@@ -601,15 +605,18 @@ const HomePanels = {
   //   cards — a card a group: its name, the step to do next, and a count
   //           and a meter once something in it is done. With nothing done
   //           a card names its first step and counts nothing: "0 of 3" is
-  //           never drawn, and nothing adds the seven together. The ✕ is
-  //           offered once either group is finished.
-  //   line  — a finished start, in one line that can be closed: both groups
-  //           done, or one done with the other never touched. The line
-  //           points at where the same thing carries on, and names the
-  //           other group as a link, never as a count.
+  //           never drawn, and nothing adds the seven together. A finished
+  //           group says "All 3 done" with a tick. Hide is always offered
+  //           (the welcome hero, 18 Dec 2026): it was a ✕ shown only once a
+  //           group was finished.
+  //   done  — both groups finished: nothing to draw. The hero's right
+  //           column shows the newest change instead (./hero.tsx). One
+  //           group finished and the other untouched is still the cards,
+  //           the untouched one saying "First: …" (the one line that used
+  //           to stand for both is gone).
   //
   // Null (no section) when the server says it is hidden, which is closed
-  // and nothing else: a finished start keeps its line until then.
+  // and nothing else.
   STARTED_GROUPS: {
     explore: ['try', 'join', 'vote', 'suggest'],
     build: ['start', 'improve', 'invite'],
@@ -662,47 +669,45 @@ const HomePanels = {
     if (!panel || panel.hidden === true) return null;
     const doneSet = new Set(Array.isArray(panel.done) ? panel.done.map(String) : []);
     const groups = ['explore', 'build'].map((key) => HomePanels.startedGroupView(key, doneSet));
-    const [explore, build] = groups;
     const whole = (g) => g.doneCount === g.total;
-    const none = (g) => g.doneCount === 0;
-    // The hub of the project they made, for the Build line's first link;
-    // without one (it was deleted since) the link is Home's own Communities.
-    const slug = panel.app && typeof panel.app.slug === 'string' ? panel.app.slug : '';
-    const hub = slug ? `#app/${encodeURIComponent(slug)}/dev/hub` : '#communities';
-    let line = null;
-    if (whole(explore) && whole(build)) {
-      line = {
-        kind: 'both',
-        title: message('home:started.line.both.title'),
-        textId: 'home:started.line.both.text',
-        links: [{ href: '#communities' }],
-      };
-    } else if (whole(explore) && none(build)) {
-      line = {
-        kind: 'explore',
-        title: message('home:started.line.explore.title', { count: explore.total }),
-        textId: 'home:started.line.explore.text',
-        links: [{ href: '#communities' }, { step: 'start' }],
-      };
-    } else if (whole(build) && none(explore)) {
-      line = {
-        kind: 'build',
-        title: message('home:started.line.build.title', { count: build.total }),
-        textId: 'home:started.line.build.text',
-        links: [slug ? { href: hub, hub: slug } : { href: hub }, { step: 'try' }],
-      };
-    }
     return {
       key: panel.key,
       heading: message('home:started.heading'),
-      mode: line ? 'line' : 'cards',
+      mode: groups.every(whole) ? 'done' : 'cards',
       groups,
-      line,
-      closable: whole(explore) || whole(build),
     };
   },
 
-  // The ✕. The section leaves at once, from the copy on hand, and the
+  // ── The hero's week ────────────────────────────────────────────────
+  //
+  // GET /api/home-panels' `week` (src/services/home-week.js): how many
+  // changes went live in the viewer's apps this week, and the newest. Null
+  // when it was not read or nothing went live: the hero then draws no pill
+  // and no newest change, never a zero.
+  weekView(week) {
+    if (!week || typeof week !== 'object') return null;
+    const changes = Math.trunc(Number(week.changes)) || 0;
+    if (changes <= 0) return null;
+    const l = week.latest;
+    const number = l ? Math.trunc(Number(l.number)) : 0;
+    const latest = l && typeof l.slug === 'string' && l.slug && typeof l.title === 'string' && l.title && number > 0 ? {
+      number,
+      title: l.title,
+      slug: l.slug,
+      name: typeof l.name === 'string' && l.name ? l.name : l.slug,
+      icon: {
+        url: l.icon && typeof l.icon.url === 'string' ? l.icon.url : null,
+        emoji: l.icon && typeof l.icon.emoji === 'string' ? l.icon.emoji : null,
+        color: l.icon && typeof l.icon.color === 'string' ? l.icon.color : null,
+      },
+      picture: typeof l.picture === 'string' && l.picture ? l.picture : null,
+      liveAt: typeof l.liveAt === 'string' ? l.liveAt : null,
+      href: `#app/${encodeURIComponent(l.slug)}/dev/changes/${number}`,
+    } : null;
+    return { changes, latest };
+  },
+
+  // Hide. The section leaves at once, from the copy on hand, and the
   // account keeps it (POST /api/me/get-started/close), so it is closed on
   // every device. It comes back by itself when another step is done
   // (src/services/get-started.js decide). Then the block is read again, past
@@ -711,8 +716,8 @@ const HomePanels = {
   // not shown: the section is gone for this visit and offered again on the
   // next read.
   //
-  // The staging demo (?demo=1) is a picture of a state, not an account: the
-  // ✕ takes the section away for the visit and writes nothing, and no
+  // The staging demo (?demo=1) is a picture of a state, not an account:
+  // Hide takes the section away for the visit and writes nothing, and no
   // re-read brings the demo's fixed answer back.
   closeStarted() {
     const panel = HomePanels.panelFor('started');

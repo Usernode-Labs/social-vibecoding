@@ -1963,8 +1963,10 @@ const Home = {
 
   // ===== Home's search row =====
   //
-  // The row is the first child INSIDE #home-screen and is not sticky, so
-  // it scrolls away with the page. It is always in view when Home opens,
+  // Since 18 Dec 2026 the row is the welcome hero, which holds the search
+  // and keeps the row's id (#home-search-bar; features/home/hero.tsx). It
+  // is at the top of #home-screen and is not sticky, so it scrolls away
+  // with the page. It is always in view when Home opens,
   // at every width (8 Dec 2026): the phone's pull-to-reveal, which parked
   // the scroller at the row's height until a pull brought it out (phone
   // review, 23 Nov 2026), is gone now that the top bar has no search to

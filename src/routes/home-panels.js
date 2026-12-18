@@ -13,6 +13,7 @@ const { getPool } = require('../db/pool');
 const log = require('../services/logger');
 const { translatedReads } = require('../services/admin-text-translations');
 const getStarted = require('../services/get-started');
+const homeWeek = require('../services/home-week');
 const { challengesPaused } = require('../services/challenges-paused');
 const { TEMPLATE_JOIN_COLUMNS_SQL } = require('./topochain/challenge-view');
 
@@ -805,7 +806,19 @@ function homePanelRoutes(config) {
           });
         }
       }
-      return res.json({ registry, hidden: [], panels });
+      // THE HERO'S WEEK (services/home-week.js): changes that went live in
+      // the viewer's apps this week, and the newest of them. Beside the
+      // panels rather than one of them: it is no block of its own, the hero
+      // reads it. A failed read is no week, never a broken Home.
+      let week = null;
+      try {
+        week = demo
+          ? homeWeek.demoWeek({ week: typeof req.query.week === 'string' ? req.query.week : '' })
+          : await homeWeek.buildWeek(pool, req.user);
+      } catch (err) {
+        log.error('home-panels', 'week read failed', { userId: req.user.id, message: err.message });
+      }
+      return res.json({ registry, hidden: [], panels, week });
     } catch (err) {
       log.error('home-panels', 'GET /api/home-panels failed', {
         userId: req.user.id, message: err.message,

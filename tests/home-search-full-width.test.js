@@ -15,14 +15,13 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const HOME = read('frontend/src/features/home/index.tsx');
 const CSS = read('public/css/app.css');
 
-test('the search field has no width cap of its own: it fills the bar\'s column up to the kit\'s field width', () => {
-  // The kit's Home (the standard look's since 20 Nov 2026, the only look since
-  // 26 Nov 2026) draws a short field beside New project
-  // (tests/standard-wip-look.test.js): no Tailwind cap on the wrapper, and the
-  // kit's own rule sizes it.
-  assert.match(HOME, /<div className="home-column wip-topbar">\s*<div className="relative wip-search">\s*<SearchIcon/,
-    'the search field sits in a wrapper inside the bar\'s .home-column');
-  assert.match(CSS, /\n\.wip-search \{ width: 100%; max-width: var\(--wip-search-w\); \}/, 'spans the column, up to the kit\'s field');
+test('the search field has no width cap of its own: it fills the welcome hero\'s words column', () => {
+  // The welcome hero (18 Dec 2026) holds Home's search, the whole width of
+  // its words column on a computer too: no cap on the wrapper or the field.
+  assert.match(HOME, /<div className="relative home-hero-search">\s*<SearchIcon/,
+    'the search field sits in a wrapper of its own in the hero');
+  assert.ok(CSS.includes('html:root #home-screen .home-hero-search { width: 100%; }'), 'spans the column');
+  assert.doesNotMatch(CSS, /\.home-hero-search \{[^}]*max-width/);
   assert.match(HOME, /id="home-search-input"[\s\S]{0,300}?className="w-full /, 'and the input fills it');
 });
 

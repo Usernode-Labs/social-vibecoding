@@ -137,6 +137,12 @@ function makeMockPool(state) {
       // done none of its steps, unless a test says otherwise. Its own rules
       // are tests/get-started.test.js's.
       if (sql.includes('AS try_at')) return { rows: [state.started || {}] };
+      // The hero's week (services/home-week.js): a quiet one unless a test
+      // says otherwise. Its own rules are tests/home-hero.test.js's.
+      if (sql.includes('WITH mine AS')) {
+        if (state.weekThrows) throw new Error('week exploded');
+        return { rows: sql.includes('COUNT(*)') ? [{ changes: state.weekChanges || 0 }] : (state.weekRows || []) };
+      }
       throw new Error(`unexpected query: ${sql.slice(0, 80)}`);
     },
   };
@@ -358,6 +364,24 @@ test('GET /api/home-panels: 401 without a signed-in user', async () => {
   const { app } = makeApp({ season: SEASON, rows: [] });
   const { status } = await get(app, '/api/home-panels');
   assert.equal(status, 401);
+});
+
+test('GET /api/home-panels: the hero\'s week rides beside the panels, and a failed read is no week', async () => {
+  const at = new Date('2026-12-18T10:00:00Z');
+  const { app } = makeApp({
+    season: null,
+    rows: [],
+    weekChanges: 2,
+    weekRows: [{ pr_number: 41, title: 'Darker header', live_at: at, slug: 'recipes', name: 'Recipes' }],
+  }, { user: USER });
+  const { status, body } = await get(app, '/api/home-panels');
+  assert.equal(status, 200);
+  assert.equal(body.week.changes, 2);
+  assert.deepEqual([body.week.latest.number, body.week.latest.title, body.week.latest.slug], [41, 'Darker header', 'recipes']);
+  const failed = await get(makeApp({ season: null, rows: [], weekThrows: true }, { user: USER }).app, '/api/home-panels');
+  assert.equal(failed.status, 200, 'Home still answers');
+  assert.equal(failed.body.week, null);
+  assert.ok(failed.body.panels.some((p) => p.key === 'started'), 'with every panel');
 });
 
 test('GET /api/home-panels: no live season -> an empty panel, not an error', async () => {
@@ -1142,7 +1166,7 @@ test('dapp.json checks the new state, and the reader keeps it', () => {
   const paused = kept.filter((t) => t.path.startsWith('/?demo=1')
     && typeof t.expectSelector === 'string' && t.expectSelector.includes('#home-started-section'));
   assert.deepEqual(paused.map((t) => t.path).sort(),
-    ['/?demo=1', '/?demo=1&started=both', '/?demo=1&started=closed']);
+    ['/?demo=1', '/?demo=1&started=both&week=none', '/?demo=1&started=closed']);
   for (const t of paused) {
     assert.match(t.expectSelector, /:not\(:has\(#home-challenges-section[^)]*\)\)/,
       `${t.path}: the check holds that no Challenges section is there`);
