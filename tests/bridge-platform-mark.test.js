@@ -143,6 +143,7 @@ async function render(block, {
   ground = null,
   pathname = '/',
   search = '',
+  hash = '',
   tapping = true,
   noRegistrar = false,
 } = {}) {
@@ -187,7 +188,7 @@ async function render(block, {
   };
 
   const hostname = host.replace(/:\d+$/, '');
-  const window = { document, location: { host, hostname, pathname, search, href: `${origin}${pathname}${search}` }, URL, fetch };
+  const window = { document, location: { host, hostname, pathname, search, hash, href: `${origin}${pathname}${search}${hash}` }, URL, fetch };
   if (platformShell) window.__usernodePlatformShell = true;
   if (legacyUsernodeGlobal) window.Usernode = {};
   window.window = window;
@@ -341,12 +342,15 @@ test('the shell’s router reads the rows’ addresses as the places they name',
 test('the notifications row names this project and nothing about the page or the person', async () => {
   const platform = 'https://app.onhomeroom.com';
   const want = `${platform}/#notifications?app=bread-bot-3e3f5c`;
-  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/quiz/3', search: '?token=secret&step=2' });
+  const r = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP, pathname: '/quiz/3', search: '?token=secret&step=2', hash: '#answer=42',
+  });
+  assert.equal(r.location.hash, '#answer=42', 'the page has a fragment for the row to leave behind');
   r.fab.click();
   const row = r.rows[5];
   assert.equal(row.textContent, 'Notifications', 'the word alone: no count, no dot');
   assert.equal(row.children.length, 0, 'nothing drawn inside the row');
-  assert.equal(row.href, want, 'the slug is all it carries: neither the page’s path nor its query');
+  assert.equal(row.href, want, 'the slug is all it carries: no path, no query, no fragment of the page');
   const sent = new URL(row.href);
   assert.equal(sent.pathname, '/');
   assert.equal(sent.search, '', 'the project rides the fragment, which is not sent to the server');
