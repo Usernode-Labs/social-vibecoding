@@ -565,7 +565,10 @@ function publicApiRoutes(config) {
   });
 
   // GET /api/public/app-host?host= — which app a LIVE custom domain serves
-  // (#4405): the slug and the name, nothing else. The hosted bridge asks
+  // (#4405): the slug, the name and, for an app the public directory would
+  // answer for (isPublicDirectoryApp: viewable by anyone, not suspended, not
+  // broken), the one-line description it shows there (the footer on the
+  // app's own page says what the app is). Nothing else. The hosted bridge asks
   // from the app's own page to draw its Homeroom button there, which is why
   // this is anonymous and under the CORS-open prefix. 404 for anything that
   // is not a live custom host, a Homeroom host included (the bridge already
@@ -579,9 +582,12 @@ function publicApiRoutes(config) {
       const found = await require('../services/app-domains').lookupLiveHost(pool, host);
       if (!found) return res.status(404).json({ error: 'Not found' });
       res.set('Cache-Control', 'public, max-age=60');
+      const publicDirectory = require('../services/public-app-directory');
       res.json({
         slug: found.slug,
         name: found.name,
+        description: publicDirectory.isPublicDirectoryApp(found)
+          ? publicDirectory.descriptionOf(found.description) : null,
         show_companion: found.show_companion !== false,
         show_footer: found.show_footer !== false,
       });

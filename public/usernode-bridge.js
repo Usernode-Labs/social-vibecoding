@@ -9439,19 +9439,33 @@
   // or on a custom domain can find the notice and report it. Inside the
   // platform the app menu carries the same Privacy and Report links.
   //
-  // THE ROWS (#7880). "Open in Homeroom" (the app inside the platform),
-  // then six links that each open in a NEW TAB, so the app stays open
-  // behind them: "Continue this page in Homeroom" (the page the person is
-  // on, running inside the platform, where AI, storage and permission
-  // prompts work), "Suggest a change" (#7887: the same page inside the
-  // platform with the app's menu up, where suggesting is the next tap; the
-  // link opens things and carries the page's path, nothing is written or
-  // captured here), "Requests and votes" (the project's Workshop),
-  // "Discussion", "Notifications" (#7896: the platform's notifications
-  // list showing this project only; a link, never a count or a dot here,
-  // because an unread figure drawn on this page could be read by the app's
-  // code) and "Project page" (where Join is); last, "Show the Homeroom
-  // header" (a slim bar with the wordmark and the app's name).
+  // THE MENU IS THE APP MENU'S SHEET (#7898). Inside the platform the H over
+  // a running app opens "Feedback & info"
+  // (frontend/src/features/app-context/app-context-sheet.tsx), and somebody
+  // who knows the app from there met a second, plainer menu here. This is
+  // that sheet, drawn by hand in the closed root with its measures: under
+  // 640px it rises from the foot of the screen over a dimmed page, from
+  // 640px it hangs from the button; the title, the app's name in small caps
+  // and a close button; the filled "Suggest an improvement" (#7887: the page
+  // the person is on, inside the platform with the app's menu up, where
+  // suggesting is the next tap; the link carries the page's path, nothing is
+  // written or captured here); one card, "Open in Homeroom" (the app inside
+  // the platform, in this tab) over the line that says what a Homeroom app
+  // is; then rows with a glyph and a chevron, each a link that opens in a
+  // NEW TAB so the app stays open behind it: "Continue this page in
+  // Homeroom" (#7880: this page running inside the platform, where AI,
+  // storage and permission prompts work), "Go to community" (the project's
+  // hub, which holds its Workshop, its discussion and Join, so one row
+  // stands where "Requests and votes", "Discussion" and "Project page"
+  // stood, as the sheet inside the platform did before it) and
+  // "Notifications" (#7896: the platform's list showing this project only;
+  // a link, never a count or a dot here, because an unread figure drawn on
+  // this page could be read by the app's code); last, "Show the Homeroom
+  // header" (a slim bar with the wordmark and the app's name). Under them,
+  // in small text: Built on Homeroom, Privacy, Report app.
+  //   Three rows of that sheet are not here, because this page cannot know
+  // who is looking and has nothing around the app to leave: Start editor,
+  // Developer terminal and Quit app.
   // Everything Homeroom offers around an app already has an address on the
   // platform, so the button links there instead of rebuilding any of it on
   // the app's page. Two rules keep that safe on an address the app's own
@@ -9483,13 +9497,22 @@
   // its page; that is why the notice, like the menu, carries nothing
   // personal and nothing but a link.
   //
-  // The page also ENDS with a slim Homeroom footer (17 Dec 2026), after the
-  // app's own content, in the page's flow: the H, "Built and voted on by its
-  // community on Homeroom" and the same Privacy and Report links. The button
-  // is easy to miss; the footer says what the app is to whoever scrolls to
-  // the end. Same conditions, same closed shadow root, its own colours (an
-  // app's background is unknown), and room on both sides so the button
-  // never covers it, plus room under it for a bar the app pins to the bottom.
+  // The page also ENDS with a Homeroom footer (17 Dec 2026), after the
+  // app's own content, in the page's flow. It says what the app is and what
+  // Homeroom is, in the words Homeroom uses for itself (18 Dec 2026): the
+  // app's name, its one-line description when there is one, "<App> is built
+  // on Homeroom, a platform for people to build shared apps together.", two
+  // links, "Open in Homeroom" (the project's page) and "Suggest an
+  // improvement" (the same link as the menu's "Suggest a change"), and the
+  // same Privacy and Report links. The button is easy to miss; the footer
+  // says what the app is to whoever scrolls to the end. Same conditions,
+  // same closed shadow root, its own colours (an app's background is
+  // unknown), and room on both sides so the button never covers it, plus
+  // room under it for a bar the app pins to the bottom.
+  //   The name and the description are the project's own, as Homeroom holds
+  // them: a custom domain's lookup carries both. An app on the apps domain
+  // makes no second request, so there the name is the page's title and the
+  // description the page's own <meta name="description">, when it has one.
   //
   // Shown ONLY when ALL of these hold:
   //   * top frame         : inside the platform an app renders in an
@@ -9553,22 +9576,31 @@
     var HOST_ID = "__un-platform-link";
     var FOOT_ID = "__un-homeroom-foot";
 
-    var ABOUT_LINE = "A Homeroom app, built and voted on by its community.";
-    var BUILT_ON = "Built on Homeroom";
-    // The page footer's line. "Homeroom" is its link, to the site.
-    var FOOT_LINE = "Built and voted on by its community on";
+    // What Homeroom is, said about this app: "<App> is built on Homeroom, a
+    // platform for people to build shared apps together." The panel says it
+    // as one line; in the page footer "Homeroom" is its link, to the site.
+    var BUILT_BEFORE = " is built on ";
     var FOOT_BRAND = "Homeroom";
+    var BUILT_AFTER = ", a platform for people to build shared apps together.";
+    var BUILT_ON = "Built on Homeroom";
+    var OPEN = "Open in Homeroom";
+    var IMPROVE = "Suggest an improvement";
     var PRIVACY = "Privacy";
     var REPORT = "Report";
     // Where the privacy notice lives on the site when platform.json does not
     // name it (src/services/marketing-links.js PRIVACY_NOTICE_PATH).
     var PRIVACY_PATH = "/legal/privacy-notice";
+    // The menu's words are the app menu's own, where it has them
+    // (frontend/locales/en/agent.json, appContext.title, row.community,
+    // reportApp; menu.suggestImprovement).
+    var MENU_TITLE = "Feedback & info";
+    var CLOSE_MENU = "Close";
+    var OPEN = "Open in Homeroom";
     var CONTINUE = "Continue this page in Homeroom";
-    var SUGGEST = "Suggest a change";
-    var WORKSHOP = "Requests and votes";
-    var DISCUSSION = "Discussion";
+    var SUGGEST = "Suggest an improvement";
+    var COMMUNITY = "Go to community";
     var NOTIFICATIONS = "Notifications";
-    var PROJECT = "Project page";
+    var REPORT_APP = "Report app";
     var SHOW_HEADER = "Show the Homeroom header";
     var MOVE = "Move the Homeroom button";
     var HIDE_HEADER = "Hide the Homeroom header";
@@ -9585,6 +9617,20 @@
     var NEEDS_HOW = "That works inside Homeroom. Continue this page there, then try again.";
     var NEEDS_GO = "Continue in Homeroom";
     var NEEDS_LATER = "Not now";
+
+    // The rows' glyphs: the outlines the app menu draws, 24 by 24, one path
+    // each (frontend/@/components/ui/icons.tsx: ArrowTopRightOnSquareIcon,
+    // UserGroupIcon, BellIcon, AppWindowIcon, ChevronRightIcon, XIcon,
+    // FlagIcon).
+    var GLYPH = {
+      out: "M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25",
+      people: "M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zm8-1a3 3 0 010 6m4 5v-2a4 4 0 00-3-3.9",
+      bell: "M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9",
+      header: "M4 6a1 1 0 011-1h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V6zM4 9.5h16",
+      chevron: "M9 5l7 7-7 7",
+      close: "M6 18L18 6M6 6l12 12",
+      flag: "M3 3v1.5M3 21v-6m0 0 2.77-.693a9 9 0 0 1 6.208.682l.108.054a9 9 0 0 0 6.086.71l3.114-.732a48.524 48.524 0 0 1-.005-10.499l-3.11.732a9 9 0 0 1-6.085-.711l-.108-.054a9 9 0 0 0-6.208-.682L3 4.5M3 15V4.5",
+    };
 
     // The host a tag NAMES, or null when the tag is relative (the
     // conventional form) and so names nothing at all.
@@ -9668,10 +9714,11 @@
     // the platform with ?report=app, which the shell turns into its report
     // dialog for the app (public/js/app-view.js); reporting needs an account,
     // and the platform is where that is. The project's places are the
-    // shell's own addresses (public/js/app.js App._appUrl, _placeAddress):
-    // its Workshop, its Discussion, its notifications (`#notifications?app=`,
+    // shell's own addresses (public/js/app.js App._placeAddress): its hub
+    // (`/dev/hub`, the page "Go to community" opens inside the platform too)
+    // and its notifications (`#notifications?app=`,
     // App._notificationsProject, #7884: the list for this one project; the
-    // slug is all the address carries) and its page. The row that carries the
+    // slug is all the address carries). The row that carries the
     // page the person is on is a function, read each time the panel opens,
     // because an app moves between its pages without a load: the same page
     // inside the platform (`/full?path=`). So is the suggest row: the
@@ -9696,10 +9743,9 @@
           var p = innerPath();
           return origin + "/?do=suggest" + (p ? "&path=" + encodeURIComponent(p) : "") + "#app/" + slug;
         },
-        workshopHref: app + "/workshop",
-        discussionHref: app + "/dev/discussion",
-        notificationsHref: origin + "/#notifications?app=" + slug,
+        communityHref: app + "/dev/hub",
         projectHref: app + "/dev/hub",
+        notificationsHref: origin + "/#notifications?app=" + slug,
         siteHref: site ? site.href : origin + "/",
         privacyHref: privacyHref,
         reportHref: origin + "/?report=app#app/" + slug,
@@ -9758,11 +9804,15 @@
       return host;
     }
 
-    function customTargetsFrom(config, slug) {
+    function customTargetsFrom(config, answer) {
+      var slug = answer.slug;
       if (typeof slug !== "string" || !/^[a-z0-9-]+$/.test(slug)) return null;
       var platform = httpsUrl(config.platform_origin);
       if (!platform) return null;
-      return linksFor(config, platform, slug);
+      var t = linksFor(config, platform, slug);
+      t.name = oneLine(answer.name, 60);
+      t.description = oneLine(answer.description, 200);
+      return t;
     }
 
     // The app's name: what its page calls itself, trimmed and clamped, or a
@@ -9775,6 +9825,31 @@
       if (title.length > 60) title = title.slice(0, 59).trim() + "…";
       if (title) return title;
       return slug.replace(/-[0-9a-f]{6}$/, "").replace(/-/g, " ");
+    }
+
+    // One line of text, clamped: never markup.
+    function oneLine(value, max) {
+      if (typeof value !== "string") return "";
+      var text = value.replace(/\s+/g, " ").trim();
+      return text.length > max ? text.slice(0, max - 1).trim() + "…" : text;
+    }
+    // The project's name as Homeroom holds it (a custom domain's lookup
+    // carries it), else what the page calls itself.
+    function nameOf(t) {
+      return t.name || appName(t.slug);
+    }
+    // Its one-line description: Homeroom's, else the page's own.
+    function descriptionOf(t) {
+      if (t.description) return t.description;
+      var meta = null;
+      try {
+        meta = typeof document.querySelector === "function"
+          ? document.querySelector('meta[name="description"]') : null;
+      } catch (_) { meta = null; }
+      return oneLine(meta && typeof meta.getAttribute === "function" ? meta.getAttribute("content") : "", 200);
+    }
+    function aboutLine(t) {
+      return nameOf(t) + BUILT_BEFORE + FOOT_BRAND + BUILT_AFTER;
     }
 
     var CSS = [
@@ -9800,20 +9875,57 @@
       ".fab:hover,.fab:focus-visible,.fab[aria-expanded=true]{opacity:1}",
       ".fab:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
       ".fab img{display:block;width:36px;height:36px}",
-      ".panel{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px) + var(--un-drop,0px));z-index:999998;width:min(280px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 6px 6px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left;max-height:calc(100vh - 68px - env(safe-area-inset-top,0px) - var(--un-drop,0px));overflow-y:auto;overscroll-behavior:contain}",
-      ".name{margin:0 10px 2px;font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-      ".about{margin:0 10px 8px;font-size:13px;color:#52525b}",
-      ".panel.left{right:auto;left:calc(12px + env(safe-area-inset-left,0px))}",
-      // Under Homeroom's own header the button sits 40px lower, and so does
-      // the panel that opens from it.
-      ".panel.under-bar{top:calc(96px + env(safe-area-inset-top,0px) + var(--un-drop,0px));max-height:calc(100vh - 108px - env(safe-area-inset-top,0px) - var(--un-drop,0px))}",
-      ".row{display:flex;align-items:center;width:100%;min-height:44px;padding:0 10px;margin:0;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:550;text-align:left;text-decoration:none;cursor:pointer}",
-      ".row:hover,.row:focus-visible{background:#f4f4f5;outline:none}",
-      // The footer line: small, muted, wraps on a narrow panel, each link a
-      // 32px-tall target.
-      ".foot{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;margin:6px 10px 2px;padding-top:6px;border-top:1px solid rgba(0,0,0,0.08);font-size:12px;color:#71717a}",
-      ".foot a{display:inline-flex;align-items:center;min-height:32px;color:inherit;text-decoration:none}",
-      ".foot a:hover,.foot a:focus-visible{color:#18181b;text-decoration:underline;outline:none}",
+      // The menu (#7898), in the app menu's own measures
+      // (#apps-switcher-sheet in public/css/app.css and its classes): white,
+      // 15/650 title over the name in small caps, a 36px close button, the
+      // filled button, one 20px card with an inset hairline, 44px rows with a
+      // 20px glyph and a 16px chevron, 13px links at the foot.
+      ".panel{position:fixed;z-index:999998;display:flex;flex-direction:column;margin:0;padding:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#1c1c1e;font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:start}",
+      // Under 640px it is a sheet from the foot of the screen, over a dimmed
+      // page; nothing about where the button sits moves it. The dim covers
+      // the button and Homeroom's own header too (the root holds them before
+      // it, at the same level), so a button dragged down the screen never
+      // lies over the sheet's close button or its rows.
+      ".scrim{position:fixed;top:0;right:0;bottom:0;left:0;z-index:999998;margin:0;padding:0;border:0;background:rgba(0,0,0,0.4);-webkit-tap-highlight-color:transparent}",
+      ".head{display:flex;flex:none;align-items:center;gap:12px;padding:16px 20px 4px}",
+      ".head-text{flex:1;min-width:0}",
+      ".heading{display:block;margin:0;font-size:15px;line-height:20px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".name{display:block;margin:0;font-size:11.2px;line-height:17px;font-weight:600;letter-spacing:0.28px;text-transform:uppercase;color:#68686c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".x{display:inline-flex;flex:none;align-items:center;justify-content:center;width:36px;height:36px;margin:0 -8px 0 0;padding:0;border:0;border-radius:999px;background:transparent;color:#68686c;cursor:pointer;-webkit-tap-highlight-color:transparent}",
+      ".x svg{display:block;width:24px;height:24px}",
+      ".acts{display:flex;flex:none;padding:4px 16px 8px}",
+      ".cta{display:inline-flex;flex:1;min-width:0;align-items:center;justify-content:center;height:40px;padding:0 12px;border:1px solid #121a0e;border-radius:999px;background:#ffee6f;color:#121a0e;box-shadow:2px 2px 0 #121a0e;font:inherit;font-size:16px;font-weight:600;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}",
+      ".cta:hover{background:#ffe74a}",
+      ".list{flex:1 1 auto;min-height:88px;overflow-y:auto;overscroll-behavior:contain;padding:0 0 12px}",
+      ".card{display:flex;align-items:center;gap:12px;margin:4px 16px 8px;padding:12px 14px;border-radius:20px;background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,0.1);color:inherit;text-decoration:none}",
+      ".tile{display:block;flex:none;width:40px;height:40px;border-radius:11px;overflow:hidden;line-height:0}",
+      ".tile img{display:block;width:40px;height:40px}",
+      ".card-text{flex:1;min-width:0}",
+      ".card-title{display:block;font-size:15px;font-weight:650;color:#1c1c1e}",
+      ".card-sub{display:block;font-size:13px;color:#68686c}",
+      ".row{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 20px;margin:0;border:0;border-radius:0;background:transparent;color:#3a3a3c;font:inherit;text-align:start;text-decoration:none;cursor:pointer}",
+      ".row-text{flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".ico{display:block;flex:none;width:20px;height:20px;color:#68686c}",
+      ".chev{display:block;flex:none;width:16px;height:16px;color:#c7c7cc}",
+      ".row:hover,.card:hover,.x:hover{background:#f4f4f5}",
+      // The keyboard's ring, drawn inside the control as the app menu's is.
+      ".x:focus-visible,.cta:focus-visible,.card:focus-visible,.row:focus-visible,.foot a:focus-visible{outline:2px solid #7C3AED;outline-offset:-2px}",
+      ".cta:focus-visible{outline-offset:2px}",
+      // The foot: 13px links, each a 44px-tall target with its own side
+      // padding, which is the gap between them.
+      ".foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 4px;margin:0;padding:8px 20px 0;font-size:13px;color:#48484a}",
+      ".foot a{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:8px;color:inherit;text-decoration:none}",
+      ".foot a:hover{color:#18181b;text-decoration:underline}",
+      ".foot svg{display:block;flex:none;width:14px;height:14px}",
+      // The two layouts, after the parts they adjust so that they win.
+      "@keyframes un-rise{from{transform:translateY(100%)}to{transform:none}}",
+      "@keyframes un-dim{from{opacity:0}to{opacity:1}}",
+      "@media (max-width:639.98px){.panel{left:0;right:0;bottom:0;top:auto;max-height:min(80vh,calc(100vh - env(safe-area-inset-top,0px) - 48px));max-height:min(80dvh,calc(100dvh - env(safe-area-inset-top,0px) - 48px));border-top:1px solid rgba(0,0,0,0.1);border-radius:28px 28px 0 0;box-shadow:0 -6px 12px -6px rgba(24,39,75,0.12),0 -8px 24px -4px rgba(24,39,75,0.08);animation:un-rise 200ms ease-out}.scrim{animation:un-dim 200ms ease-out}.list{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}}",
+      // From 640px it hangs from the button, undimmed, on the button's side;
+      // under Homeroom's own header the button sits 40px lower, and so does
+      // the menu that opens from it.
+      "@media (min-width:640px){.scrim{display:none}.panel{right:calc(12px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px) + var(--un-drop,0px));width:min(384px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100vh - 68px - env(safe-area-inset-top,0px) - var(--un-drop,0px));border:1px solid rgba(0,0,0,0.1);border-radius:12px;box-shadow:0 6px 12px -6px rgba(24,39,75,0.12),0 8px 24px -4px rgba(24,39,75,0.08)}.panel.left{right:auto;left:calc(12px + env(safe-area-inset-left,0px))}.panel.under-bar{top:calc(96px + env(safe-area-inset-top,0px) + var(--un-drop,0px));max-height:calc(100vh - 108px - env(safe-area-inset-top,0px) - var(--un-drop,0px))}}",
+      "@media (prefers-reduced-motion:reduce){.panel,.scrim{animation:none}}",
       // The notice: a small card at the foot of the screen, over the app,
       // which stays usable behind it.
       ".need{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px));transform:translateX(-50%);z-index:999999;box-sizing:border-box;width:min(360px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100vh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - var(--un-lift,0px));overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 12px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:start}",
@@ -9835,7 +9947,7 @@
       ".title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#52525b}",
       ".close{width:32px;height:32px;padding:0;margin:0;border:0;border-radius:8px;background:transparent;color:#52525b;font:20px/1 system-ui,sans-serif;cursor:pointer}",
       ".close:hover,.close:focus-visible{background:#f4f4f5;outline:none}",
-      "@media (prefers-color-scheme: dark){.panel,.bar,.need{background:#18181b;color:#f4f4f5;box-shadow:0 10px 30px rgba(0,0,0,0.5),0 0 0 1px rgba(255,255,255,0.08)}.about,.title,.close,.foot,.need-how,.need-later{color:#a1a1aa}.need-go{background:#f4f4f5;color:#18181b}.need-go:hover,.need-go:focus-visible{background:#e4e4e7}.need-later:hover,.need-later:focus-visible{background:#27272a}.foot{border-top-color:rgba(255,255,255,0.1)}.foot a:hover,.foot a:focus-visible{color:#f4f4f5}.row:hover,.row:focus-visible,.close:hover,.close:focus-visible{background:#27272a}}",
+      "@media (prefers-color-scheme: dark){.bar,.need{background:#18181b;color:#f4f4f5;box-shadow:0 10px 30px rgba(0,0,0,0.5),0 0 0 1px rgba(255,255,255,0.08)}.title,.close,.need-how,.need-later{color:#a1a1aa}.need-go{background:#f4f4f5;color:#18181b}.need-go:hover,.need-go:focus-visible{background:#e4e4e7}.need-later:hover,.need-later:focus-visible{background:#27272a}.close:hover,.close:focus-visible{background:#27272a}.panel{background:#18181b;color:#f4f4f5;border-color:rgba(255,255,255,0.1)}.scrim{background:rgba(0,0,0,0.6)}.name,.x,.ico,.card-sub{color:#a1a1aa}.chev{color:#52525b}.card{background:#18181b;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.1)}.card-title{color:#f4f4f5}.row{color:#e4e4e7}.row:hover,.card:hover,.x:hover{background:#27272a}.foot{color:#d4d4d8}.foot a:hover{color:#f4f4f5}}",
     ].join("\n");
 
     function el(tag, cls, text) {
@@ -9853,6 +9965,29 @@
       img.width = size;
       img.height = size;
       return img;
+    }
+
+    // An outline glyph, or null where the document cannot make one (the
+    // words stand without it). Built node by node: nothing is parsed.
+    var SVG_NS = "http://www.w3.org/2000/svg";
+    function glyph(cls, d) {
+      if (typeof document.createElementNS !== "function") return null;
+      try {
+        var svg = document.createElementNS(SVG_NS, "svg");
+        if (cls) svg.setAttribute("class", cls);
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2");
+        svg.setAttribute("aria-hidden", "true");
+        svg.setAttribute("focusable", "false");
+        var path = document.createElementNS(SVG_NS, "path");
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-linejoin", "round");
+        path.setAttribute("d", d);
+        svg.appendChild(path);
+        return svg;
+      } catch (_) { return null; }
     }
 
     function draw(t) {
@@ -9884,70 +10019,115 @@
       bar.appendChild(title);
       bar.appendChild(close);
 
-      // The panel.
+      // The menu (#7898): the app menu's sheet.
       var panel = el("div", "panel");
       panel.id = "un-homeroom-panel";
       panel.hidden = true;
       panel.setAttribute("role", "dialog");
-      panel.setAttribute("aria-label", "Homeroom");
+      panel.setAttribute("aria-label", MENU_TITLE);
+      // The dim behind the sheet on a narrow screen. A tap on it closes.
+      var scrim = el("div", "scrim");
+      scrim.hidden = true;
+      scrim.setAttribute("aria-hidden", "true");
+      function put(parent, child) {
+        if (child) parent.appendChild(child);
+        return child;
+      }
+      // What the sheet is, the app it is about, and the way out of it.
+      var head = el("div", "head");
+      var headText = el("div", "head-text");
+      var heading = el("p", "heading", MENU_TITLE);
       var name = el("p", "name");
-      var about = el("p", "about", ABOUT_LINE);
-      var open = el("a", "row", "Open in Homeroom");
-      open.href = t.openHref;
-      // setPanel's own argument is called `open` too.
-      var openRow = open;
-      // The project's places on Homeroom, each in a new tab so the app
-      // stays where it was. No referrer: the address the person is on,
-      // with whatever its query carries, is not sent along.
-      function tabRow(text, href) {
-        var a = el("a", "row", text);
+      headText.appendChild(heading);
+      headText.appendChild(name);
+      var shut = el("button", "x");
+      shut.type = "button";
+      shut.setAttribute("aria-label", CLOSE_MENU);
+      put(shut, glyph(null, GLYPH.close));
+      head.appendChild(headText);
+      head.appendChild(shut);
+      // A link that opens in a new tab, so the app stays where it was. No
+      // referrer: the address the person is on, with whatever its query
+      // carries, is not sent along.
+      function newTab(a, href) {
         a.href = href;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         return a;
       }
-      var cont = tabRow(CONTINUE, t.continueHref());
-      var suggest = tabRow(SUGGEST, t.suggestHref());
-      var workshop = tabRow(WORKSHOP, t.workshopHref);
-      var discussion = tabRow(DISCUSSION, t.discussionHref);
-      var notifications = tabRow(NOTIFICATIONS, t.notificationsHref);
-      var project = tabRow(PROJECT, t.projectHref);
-      var toggle = el("button", "row", SHOW_HEADER);
+      // The one filled button.
+      var acts = el("div", "acts");
+      var suggest = newTab(el("a", "cta", SUGGEST), t.suggestHref());
+      acts.appendChild(suggest);
+      // The one card: the app inside the platform, in this tab, over the
+      // line that says what a Homeroom app is.
+      var open = el("a", "card");
+      open.href = t.openHref;
+      var tile = el("span", "tile");
+      tile.setAttribute("aria-hidden", "true");
+      var tileMark = mark(40);
+      // A missing picture leaves the words, never a torn-image box.
+      tileMark.onerror = function () { if (tile.parentNode) tile.parentNode.removeChild(tile); };
+      tile.appendChild(tileMark);
+      var openText = el("span", "card-text");
+      openText.appendChild(el("span", "card-title", OPEN));
+      var aboutSub = el("span", "card-sub", aboutLine(t));
+      openText.appendChild(aboutSub);
+      open.appendChild(tile);
+      open.appendChild(openText);
+      put(open, glyph("chev", GLYPH.chevron));
+      // A row: its glyph, its words, and a chevron on the ones that go
+      // somewhere. `said` is the node that holds the words.
+      function menuRow(tag, d, text, goes) {
+        var row = el(tag, "row");
+        put(row, glyph("ico", d));
+        row.said = el("span", "row-text", text);
+        row.appendChild(row.said);
+        if (goes) put(row, glyph("chev", GLYPH.chevron));
+        return row;
+      }
+      // The project's places on Homeroom.
+      function tabRow(d, text, href) {
+        return newTab(menuRow("a", d, text, true), href);
+      }
+      var cont = tabRow(GLYPH.out, CONTINUE, t.continueHref());
+      var community = tabRow(GLYPH.people, COMMUNITY, t.communityHref);
+      var notifications = tabRow(GLYPH.bell, NOTIFICATIONS, t.notificationsHref);
+      var toggle = menuRow("button", GLYPH.header, SHOW_HEADER, false);
       toggle.type = "button";
       toggle.setAttribute("aria-pressed", "false");
-      // Built on Homeroom · Privacy · Report. Each opens in a new tab, so
-      // the app stays where it was.
+      // Built on Homeroom, Privacy, Report app. Each opens in a new tab, so
+      // the app stays where it was; the first two leave for the site, and
+      // carry the mark the app menu's Terms and Privacy carry.
       var foot = el("div", "foot");
       foot.setAttribute("role", "navigation");
       foot.setAttribute("aria-label", BUILT_ON);
-      function footLink(text, href) {
+      function footLink(text, href, before, after) {
         if (!href) return null;
-        var a = el("a", null, text);
+        var a = el("a");
         a.href = href;
         a.target = "_blank";
         a.rel = "noopener";
-        if (foot.children && foot.children.length) {
-          var dot = el("span", null, "·");
-          dot.setAttribute("aria-hidden", "true");
-          foot.appendChild(dot);
-        }
+        if (before) put(a, glyph(null, before));
+        a.appendChild(el("span", null, text));
+        if (after) put(a, glyph(null, after));
         foot.appendChild(a);
         return a;
       }
-      var what = footLink(BUILT_ON, t.siteHref);
-      var privacy = footLink(PRIVACY, t.privacyHref);
-      var report = footLink(REPORT, t.reportHref);
-      panel.appendChild(name);
-      panel.appendChild(about);
-      panel.appendChild(open);
-      panel.appendChild(cont);
-      panel.appendChild(suggest);
-      panel.appendChild(workshop);
-      panel.appendChild(discussion);
-      panel.appendChild(notifications);
-      panel.appendChild(project);
-      panel.appendChild(toggle);
-      panel.appendChild(foot);
+      var what = footLink(BUILT_ON, t.siteHref, null, GLYPH.out);
+      var privacy = footLink(PRIVACY, t.privacyHref, null, GLYPH.out);
+      var report = footLink(REPORT_APP, t.reportHref, GLYPH.flag, null);
+      // The only part that scrolls: the head and the button stay put.
+      var list = el("div", "list");
+      list.appendChild(open);
+      list.appendChild(cont);
+      list.appendChild(community);
+      list.appendChild(notifications);
+      list.appendChild(toggle);
+      list.appendChild(foot);
+      panel.appendChild(head);
+      panel.appendChild(acts);
+      panel.appendChild(list);
 
       // The button.
       var fab = el("button", "fab");
@@ -10000,9 +10180,13 @@
       need.appendChild(needHow);
       need.appendChild(needActs);
 
+      // The order is the stacking order: the dim over the header and the
+      // button, the menu over the dim. It is the reading order too: Tab
+      // goes from the H into the menu it opened.
       root.appendChild(bar);
-      root.appendChild(panel);
       root.appendChild(dock);
+      root.appendChild(scrim);
+      root.appendChild(panel);
       root.appendChild(need);
 
       // Where the dock is: null until it is dragged (the corner, from CSS),
@@ -10029,11 +10213,23 @@
         setClass(dock, "left", !!(spot && spot.left));
         if (spot && dock.style) dock.style.setProperty("--un-y", Math.round(spot.y) + "px");
       }
-      // The panel opens toward the middle of the screen: under the button
-      // when it is in the top half, over it in the bottom half, on its side,
-      // and never taller than the room on that side (its rows scroll).
+      // Under 640px the menu is the sheet at the foot of the screen, wherever
+      // the button is (the stylesheet's own breakpoint, read the same way).
+      function asSheet() {
+        var w = viewport().w;
+        return w > 0 && w < 640;
+      }
+      // From 640px the menu opens toward the middle of the screen: under the
+      // button when it is in the top half, over it in the bottom half, on its
+      // side, and never taller than the room on that side (its rows scroll).
       function placePanel() {
         setClass(panel, "left", !!(spot && spot.left));
+        if (asSheet()) {
+          // Whatever a drag on a wider screen left inline would pin the
+          // sheet to the button.
+          if (panel.style) { panel.style.top = ""; panel.style.bottom = ""; panel.style.maxHeight = ""; }
+          return;
+        }
         var box = dockBox();
         if (!spot || !box || !box.height || !panel.style) return;
         var v = viewport();
@@ -10056,8 +10252,20 @@
         if (!panel.hidden) placePanel();
       }
 
+      // While the sheet is up, the dim lies over the H and its grip: a tap
+      // cannot reach them, so Tab does not either, or focus would go where
+      // nobody can see it. They come back when the sheet closes, or becomes
+      // the popover on a wider window.
+      function shelveDock() {
+        var away = !panel.hidden && asSheet();
+        [grip, fab].forEach(function (node) {
+          if (away) node.setAttribute("tabindex", "-1");
+          else if (typeof node.removeAttribute === "function") node.removeAttribute("tabindex");
+        });
+      }
       function setPanel(open) {
-        if (open) name.textContent = appName(t.slug);
+        if (open) name.textContent = nameOf(t);
+        if (open) aboutSub.textContent = aboutLine(t);
         // The page the person is on now, not the one the app loaded on.
         if (open) cont.href = t.continueHref();
         if (open) suggest.href = t.suggestHref();
@@ -10065,20 +10273,22 @@
         // One thing open at a time: the menu replaces the notice (#7883).
         if (open) need.hidden = true;
         panel.hidden = !open;
+        scrim.hidden = !open;
+        shelveDock();
         fab.setAttribute("aria-expanded", open ? "true" : "false");
-        // The panel comes before the button in the page's order, so focus
-        // moves into it: Tab then walks its rows instead of leaving.
-        if (open) focusOn(openRow);
+        // Focus moves into the menu, onto its first action: Tab then walks
+        // the rest.
+        if (open) focusOn(suggest);
       }
       function focusOn(node) {
         try { if (node && typeof node.focus === "function") node.focus(); } catch (_) { /* stays put */ }
       }
       function setHeader(show) {
-        if (show) title.textContent = appName(t.slug);
+        if (show) title.textContent = nameOf(t);
         bar.hidden = !show;
         setClass(dock, "under-bar", show);
         setClass(panel, "under-bar", show);
-        toggle.textContent = show ? HIDE_HEADER : SHOW_HEADER;
+        toggle.said.textContent = show ? HIDE_HEADER : SHOW_HEADER;
         toggle.setAttribute("aria-pressed", show ? "true" : "false");
       }
 
@@ -10147,7 +10357,11 @@
         if (e.preventDefault) e.preventDefault();
       });
       window.addEventListener && window.addEventListener("resize", function () {
+        // A turned phone, or a window dragged across 640px, changes which
+        // of the two the open menu is: placing it again lets the sheet go
+        // of a dragged button, and hangs the popover from it.
         if (spot) moveTo(spot.left, spot.y);
+        shelveDock();
       });
 
       fab.addEventListener("click", function () {
@@ -10158,6 +10372,10 @@
         setHeader(bar.hidden);
         setPanel(false);
       });
+      // The sheet's own ways out: its close button, which hands focus back
+      // to the H, and a tap on the dimmed page.
+      shut.addEventListener("click", function () { setPanel(false); focusOn(fab); });
+      scrim.addEventListener("click", function () { setPanel(false); });
       close.addEventListener("click", function () { setHeader(false); });
       // The notice. `declined` is "Not now", per kind of request, for this
       // page load. Is the person tapping? Only the browser can say
@@ -10219,7 +10437,7 @@
       }
       needLater.addEventListener("click", declineNeed);
       // A row that opened a tab leaves the panel closed behind it.
-      [cont, suggest, workshop, discussion, notifications, project].forEach(function (row) {
+      [suggest, cont, community, notifications].forEach(function (row) {
         row.addEventListener("click", function () { setPanel(false); });
       });
       // Escape, or a tap anywhere outside the button and panel, closes the
@@ -10240,8 +10458,8 @@
       return {
         host: host, root: root, dock: dock, grip: grip, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close,
         name: name, title: title, open: open, what: what, privacy: privacy, report: report,
-        cont: cont, suggest: suggest, workshop: workshop, discussion: discussion, notifications: notifications,
-        project: project,
+        cont: cont, suggest: suggest, community: community, notifications: notifications,
+        scrim: scrim, shut: shut,
         need: need, showNeed: showNeed,
         moveTo: moveTo, moved: function () { return !!spot; },
       };
@@ -10255,17 +10473,23 @@
     var FOOT_CSS = [
       ":host{all:initial;display:block}",
       "*{box-sizing:border-box}",
-      ".pf{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 10px;margin:0;padding:16px calc(16px + env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px)) calc(16px + env(safe-area-inset-left,0px));background:rgba(0,0,0,0.035);color:#52525b;border-top:1px solid rgba(0,0,0,0.08);font:13px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center}",
+      ".pf{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:20px calc(16px + env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px)) calc(16px + env(safe-area-inset-left,0px));background:rgba(0,0,0,0.035);color:#52525b;border-top:1px solid rgba(0,0,0,0.08);font:13px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center}",
       ".pf.dark{background:rgba(255,255,255,0.05);color:#a1a1aa;border-top-color:rgba(255,255,255,0.1)}",
-      ".line{display:block;max-width:100%}",
+      ".pf p{margin:0;max-width:min(100%,560px);overflow-wrap:anywhere}",
+      ".pf .name{color:#18181b;font-size:15px;font-weight:650;line-height:1.35}",
+      ".pf.dark .name{color:#f4f4f5}",
+      ".pf .desc{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}",
+      ".line{display:block;margin-top:6px}",
       ".line img{display:inline-block;width:20px;height:20px;margin:0 6px 0 0;border-radius:5px;vertical-align:-5px}",
       ".pf a{color:inherit;text-decoration:none}",
-      ".pf a.brand{color:#18181b;font-weight:650}",
-      ".pf.dark a.brand{color:#f4f4f5}",
+      ".pf a.brand,.acts a{color:#18181b;font-weight:650}",
+      ".pf.dark a.brand,.pf.dark .acts a{color:#f4f4f5}",
       ".pf a:hover,.pf a:focus-visible{text-decoration:underline;outline:none}",
       ".pf a:focus-visible{outline:2px solid #7C3AED;outline-offset:2px;border-radius:4px}",
-      ".links{display:inline-flex;align-items:center;gap:0 6px}",
-      ".links a{display:inline-flex;align-items:center;min-height:32px}",
+      ".acts,.links{display:inline-flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0 8px;max-width:100%}",
+      ".acts{gap:0 20px;margin-top:2px}",
+      ".acts a,.links a{display:inline-flex;align-items:center;min-height:32px}",
+      ".links{font-size:12px}",
     ].join("\n");
 
     // Is the app's ground dark? Its body's background, else the root's;
@@ -10303,41 +10527,73 @@
 
       var box = el("footer", "pf");
       box.setAttribute("aria-label", BUILT_ON);
+      // What the app is: its name, and its one line when it has one.
+      var name = el("p", "name", nameOf(t));
+      box.appendChild(name);
+      var words = descriptionOf(t);
+      var desc = words ? el("p", "desc", words) : null;
+      if (desc) box.appendChild(desc);
+      // What Homeroom is. "Homeroom" is the link, to the site.
       var icon = mark(20);
       // A missing picture leaves the words, never a torn-image box.
       icon.onerror = function () { if (icon.parentNode) icon.parentNode.removeChild(icon); };
-      var line = el("span", "line");
+      var line = el("p", "line");
       line.appendChild(icon);
-      line.appendChild(el("span", null, FOOT_LINE + " "));
+      var before = el("span", null, nameOf(t) + BUILT_BEFORE);
+      line.appendChild(before);
       var brand = el("a", "brand", FOOT_BRAND);
       brand.href = t.siteHref;
       brand.target = "_blank";
       brand.rel = "noopener";
       line.appendChild(brand);
+      line.appendChild(el("span", null, BUILT_AFTER));
       box.appendChild(line);
 
-      var links = el("span", "links");
-      function link(text, href) {
+      // Each link opens in a new tab, so the app stays where it was.
+      function linkIn(row, text, href, rel) {
         if (!href) return null;
-        if (links.children && links.children.length) {
+        // A dot between the small links; the two larger ones are spaced, so
+        // nothing is left hanging when they wrap onto two lines.
+        if (row === links && row.children && row.children.length) {
           var dot = el("span", null, "·");
           dot.setAttribute("aria-hidden", "true");
-          links.appendChild(dot);
+          row.appendChild(dot);
         }
         var a = el("a", null, text);
         a.href = href;
         a.target = "_blank";
-        a.rel = "noopener";
-        links.appendChild(a);
+        a.rel = rel || "noopener";
+        row.appendChild(a);
         return a;
       }
-      var privacy = link(PRIVACY, t.privacyHref);
-      var report = link(REPORT, t.reportHref);
+      // The project's page, and the app in Homeroom with its menu up, where
+      // suggesting is the next tap. No referrer on the second: it carries
+      // the page's path, and the address itself is not sent along.
+      var acts = el("span", "acts");
+      var links = el("span", "links");
+      var open = linkIn(acts, OPEN, t.projectHref);
+      var improve = linkIn(acts, IMPROVE, t.suggestHref(), "noopener noreferrer");
+      // The page the person is on now, not the one the app loaded on.
+      improve.addEventListener("click", function () { improve.href = t.suggestHref(); });
+      box.appendChild(acts);
+      var privacy = linkIn(links, PRIVACY, t.privacyHref);
+      var report = linkIn(links, REPORT, t.reportHref);
       box.appendChild(links);
       root.appendChild(box);
 
       document.body.appendChild(host);
-      var page = { host: host, root: root, box: box, brand: brand, privacy: privacy, report: report };
+      var page = {
+        host: host, root: root, box: box, brand: brand, open: open, improve: improve,
+        privacy: privacy, report: report,
+        // An app names its page after its data loads and changes it as
+        // people move around: the name follows it.
+        rename: function () {
+          var now = nameOf(t);
+          if (name.textContent !== now) name.textContent = now;
+          if (before.textContent !== now + BUILT_BEFORE) before.textContent = now + BUILT_BEFORE;
+          improve.href = t.suggestHref();
+        },
+      };
       setGround(page);
       return page;
     }
@@ -10432,6 +10688,7 @@
       function look() {
         try { clearOfBars(ui); } catch (_) { /* it stays where it is */ }
         try { setGround(ui.page); } catch (_) { /* it keeps its colours */ }
+        try { if (ui.page) ui.page.rename(); } catch (_) { /* it keeps its words */ }
       }
       function soon() { setTimeout(look, 350); }
       look();
@@ -10464,7 +10721,7 @@
           if (!res || !res.ok) return null;
           return res.json();
         }).then(function (answer) {
-          var ct = answer && typeof answer === "object" ? customTargetsFrom(config, answer.slug) : null;
+          var ct = answer && typeof answer === "object" ? customTargetsFrom(config, answer) : null;
           if (ct) {
             drawAll(ct, {
               companion: answer.show_companion !== false,

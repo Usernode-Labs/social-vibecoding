@@ -53,7 +53,12 @@ async function connect() {
   const pool = new Pool({ connectionString: DSN, max: 4, options: `-c search_path=${SCHEMA_NAME}` });
   await pool.query(`
     CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT);
-    CREATE TABLE apps (id INTEGER PRIMARY KEY, slug TEXT UNIQUE, name TEXT, runtime_name TEXT);
+    CREATE TABLE apps (
+      id INTEGER PRIMARY KEY, slug TEXT UNIQUE, name TEXT, runtime_name TEXT,
+      -- What lookupLiveHost reads for the footer's one line about the app.
+      view_visibility VARCHAR(10) NOT NULL DEFAULT 'public', self_hosted BOOLEAN NOT NULL DEFAULT FALSE,
+      moderation_suspended_at TIMESTAMPTZ, status VARCHAR(32) DEFAULT 'running', manifest_snapshot JSONB
+    );
     CREATE TABLE chat_sessions (id INTEGER PRIMARY KEY, staging_url TEXT);
     CREATE TABLE events (
       id SERIAL PRIMARY KEY, user_id INTEGER, app_id INTEGER, session_id INTEGER,
@@ -150,7 +155,12 @@ test('only a LIVE row serves a host; only verified or live may cost a certificat
   await setStatus('live');
   assert.deepEqual(await serves(), {
     app_id: 10, slug: 'bread-bot', name: 'Bread Bot', show_companion: true, show_footer: true,
+    view_visibility: 'public', self_hosted: false, moderation_suspended_at: null, status: 'running',
+    description: null,
   });
+  // dapp.json's one line, for the footer on the app's own page.
+  await ctx.pool.query(`UPDATE apps SET manifest_snapshot = '{"description":"Bake together."}' WHERE id = 10`);
+  assert.equal((await serves()).description, 'Bake together.');
   assert.equal(await issues(), true);
   assert.deepEqual(await appDomains.resolveAppHost(ctx.pool, 'app.example.com'),
     { slug: 'bread-bot', label: 'bread-bot', host: 'app.example.com', custom: true });
