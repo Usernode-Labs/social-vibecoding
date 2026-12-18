@@ -41197,6 +41197,12 @@ html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line]:hover { background: var(--ws-panel-hover); }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-row] [data-ai-line][data-ai-lit],
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line][data-ai-lit] { background: var(--lit-tint); }
+/* 17 Dec 2026: a row lit whole (its button with Dismiss, Unarchive or the
+   tray's close chip at its end, lists.tsx LIT_ROW_WHOLE) is tinted once, on
+   the row. Its button adds none, or the see-through dark tint doubles over
+   the button and the chip sits on a lighter shade than its row. */
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-row][data-ai-row-whole] [data-ai-line][data-ai-lit],
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row][data-ai-row-whole] [data-ai-line][data-ai-lit] { background: none; }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-row] [data-ai-line][data-ai-lit] .ai-row-title,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line][data-ai-lit] .ai-row-title { color: var(--lit-ink); }
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-row]::before,
@@ -41336,9 +41342,12 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
    sheet's sides ran on under the bar. Open and half open, it ends at the
    same foot.
 
-   Open, it is at most half the panel and never taller than the room under
-   the head, measured by the tray (`--ai-tray-room`, list-tray.tsx trayCap);
-   the viewport arithmetic is only its first frame's guess. Its bar is a
+   Open, it is as tall as what it holds (list-tray.tsx THE TRAY FITS WHAT
+   IT HOLDS, 17 Dec 2026; it was at most half the panel) and never taller
+   than the room under the head, measured by the tray (`--ai-tray-room`,
+   list-tray.tsx trayCap); the viewport arithmetic is only its first frame's
+   guess. It opens in two stops (list-tray.tsx TWO STOPS): In progress, with
+   Done folded under it as one summary row, then Done's rows too. Its bar is a
    handle too: dragged, the sheet follows the pointer up to the room under
    the head, and the height let go at is kept for the next time it opens
    (list-tray.tsx DRAG THE BAR); dragged up from shut, it opens under the
@@ -41449,16 +41458,46 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-sheet {
   height: auto;
   max-height: var(--ai-tray-room, calc((100dvh - var(--platform-header-h, 3.25rem) - var(--platform-foot, 0px)) / 2));
+}
+/* NOTHING JUMPS AS IT MOVES (17 Dec 2026, list-tray.tsx): the sheet's and
+   the bar's colours follow what is asked (`data-ai-tray-to`), not what is
+   drawn, and fade over the sheet's motion (TRAY_MOTION_MS, 300ms), so
+   neither changes in one frame at the start of opening or the end of
+   shutting. Not before the person has pressed or typed on the page
+   (`data-ai-tray-armed`), and not under reduced motion. */
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-to="open"] .ai-tray-sheet {
   border-color: var(--ws-tray-line);
   background: var(--ws-tray-open);
 }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-armed] .ai-tray-sheet { transition: background-color 300ms ease, border-color 300ms ease; }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-armed] .ai-tray-toggle { transition: background-color 300ms ease, box-shadow 300ms ease; }
 /* HALF OPEN (11 Dec 2026, list-tray.tsx): the shut bar and, under it, the
    one row of the tray open beside the list, on the bar's own sheet. The slot
    grows by the row (`--ai-tray-peek`, measured), so the row covers nothing
-   of the list. Its height is the script's to move (IT MOVES BOTH WAYS). */
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="half"] { height: calc(60px + var(--ai-tray-peek, 52px)); }
+   of the list. Its height is the script's to move (IT MOVES BOTH WAYS).
+   Since 17 Dec 2026 the slot keeps the row's room while there is such a row,
+   open or half (`data-ai-tray-row-room`), so the list behind does not move as
+   the tray opens and shuts; the row keeps the rows' gutter, so it is as
+   wide as it is in the open tray it slides to (NOTHING JUMPS AS IT MOVES). */
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-row-room] { height: calc(60px + var(--ai-tray-peek, 52px)); }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="half"] .ai-tray-sheet { height: auto; max-height: none; }
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-peek { flex: none; padding: 0 8px 8px; }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-peek { flex: none; padding: 0 8px 8px; overflow: hidden; scrollbar-gutter: stable; }
+/* THE CLOSE CHIP (17 Dec 2026, task-cards.tsx, list-tray.tsx): the half-open
+   row ends in × in a small disc, the lit row's own ink (lists.tsx ROW_CLOSE)
+   and a tint of it, as Dismiss is a quiet tag on a row; the tray names no
+   accent of its own. It closes the thread beside the list.
+   In the open tray the same row's chip is folded away (no width, unseen,
+   unfocusable): the tray folds it as the row slides up into the list and
+   unfolds it as it slides back, so the row's end never jumps. */
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray .ai-row-close-disc {
+  display: flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 9999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray .ai-row-close-disc svg { width: 14px; height: 14px; }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray .ai-row-close:hover .ai-row-close-disc { background: color-mix(in srgb, currentColor 26%, transparent); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray .ai-row-close:active .ai-row-close-disc { background: color-mix(in srgb, currentColor 34%, transparent); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-body .ai-row-close-room { width: 0; overflow: hidden; visibility: hidden; }
 /* The bar: the whole of it is the button. */
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-toggle {
   position: relative; flex: none;
@@ -41495,13 +41534,14 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-chev { flex: none; width: 18px; height: 18px; color: var(--one-ink-2); transition: transform 150ms ease; }
 /* Open: the bar stays, the open tray's head (list-tray.tsx THE BAR IS THE
    OPEN TRAY'S HEAD), on its shut colour and with a hairline under it, as
-   the rows scroll under it; only its chevron turns down. */
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle {
+   the rows scroll under it; only its chevron turns down. All of it as
+   soon as it is asked (`data-ai-tray-to`, NOTHING JUMPS AS IT MOVES). */
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-to="open"] .ai-tray-toggle {
   background: var(--ws-tray-rest); box-shadow: inset 0 -1px 0 var(--ws-tray-line);
 }
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle:hover { background: var(--ws-panel-hover); }
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-chev { transform: rotate(180deg); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-to="open"] .ai-tray-toggle:hover { background: var(--ws-panel-hover); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-to="open"] .ai-tray-toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-to="open"] .ai-tray-chev { transform: rotate(180deg); }
 /* DRAG THE BAR (12 Dec 2026, list-tray.tsx). The bar is a handle too:
    open, a drag makes the tray taller or shorter; shut or half open, a drag
    up opens it under the finger. Open, a short rounded grip, muted, on the
@@ -41512,7 +41552,7 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
    the sheet follows the pointer alone: nothing under it is selected, and
    the pointer says what it is doing. */
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-toggle { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
-.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"] .ai-tray-toggle::before {
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray="open"][data-ai-tray-to="open"] .ai-tray-toggle::before {
   content: ''; position: absolute; top: 5px; inset-inline: 0; width: 36px; height: 4px; margin-inline: auto;
   border-radius: 2px; background: var(--one-ink-2); opacity: 0.4;
   pointer-events: none;
@@ -41526,13 +41566,25 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-drag] .ai-tray-toggle:active { transform: none; }
 @media (prefers-reduced-motion: reduce) {
   .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-chev { transition: none; }
+  /* The colours (NOTHING JUMPS AS IT MOVES, above) and Done's summary chevron (below): no fade, no turn. */
+  .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-armed] :is(.ai-tray-sheet, .ai-tray-toggle) { transition: none; }
+  html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-chev.board-card-sum-chev,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-chev.board-card-sum-chev { transition: none; }
 }
 :where(html[data-motion="reduce"]) .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-chev { transition: none; }
-/* The two sections, under their own heads, scrolling inside the tray. */
+:where(html[data-motion="reduce"]) .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-armed] :is(.ai-tray-sheet, .ai-tray-toggle) { transition: none; }
+html:root:where([data-motion="reduce"]) body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-chev.board-card-sum-chev,
+html:root:where([data-motion="reduce"]) body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-chev.board-card-sum-chev { transition: none; }
+/* The two sections, under their own heads, scrolling inside the tray. Its
+   gutter is kept whether it scrolls or not, and it does not scroll while
+   the sheet moves (list-tray.tsx, for the motion's length) or is dragged,
+   so no scroll bar comes and goes as it moves and the rows never narrow and
+   widen again on the way (NOTHING JUMPS AS IT MOVES). */
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-body {
   flex: 1 1 auto; min-height: 0; padding: 7px 8px 12px;
-  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable;
 }
+.dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray[data-ai-tray-drag] .ai-tray-body { overflow-y: hidden; }
 .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .ai-tray-body[hidden] { display: none; }
 /* In the tray the sheet is what moves (list-tray.tsx IT MOVES BOTH WAYS):
    its sections do not unfold themselves as well (A SECTION UNFOLDS ITS
@@ -41548,8 +41600,61 @@ html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-head .board-card-badge,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-head > .board-card-n,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-head .board-card-badge { display: none; }
-html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body > .board-card.board-card + .board-card,
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body > .board-card.board-card + .board-card { margin-block-start: 10px; }
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-in > .board-card.board-card + .board-card,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-in > .board-card.board-card + .board-card { margin-block-start: 10px; }
+/* DONE IN THE TRAY IS ONE SUMMARY ROW (17 Dec 2026, list-card.tsx, the
+   summary look; list-tray.tsx TWO STOPS): under In progress, set apart by a
+   hairline, a row of its own and not a small-caps head: a green tick in a
+   ring (a Done row's own tick colour, `--state-ok`, never a fill), its
+   number and its line at the bar's weight, today's number after them in
+   the muted ink, and a chevron at its end that points up while Done is
+   folded (the way the tray grows) and down while it is open. */
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-in > .board-card.board-card + .board-card[data-board-card-sum],
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-in > .board-card.board-card + .board-card[data-board-card-sum] {
+  margin-block-start: 8px; padding-block-start: 6px; border-block-start: 1px solid var(--ws-tray-line);
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-head.board-card-sum,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-head.board-card-sum {
+  height: auto; min-height: 44px; gap: 10px; padding: 6px 12px 6px 8px; border-radius: 12px; color: var(--one-ink-2);
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body button.board-card-head.board-card-sum:hover,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body button.board-card-head.board-card-sum:hover { background: var(--ws-panel-hover); color: var(--one-ink-2); }
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-mark,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-mark {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px; color: var(--state-ok);
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-tick,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-tick {
+  box-sizing: content-box; width: 12px; height: 12px; padding: 3px; border: 1.5px solid currentColor; border-radius: 9999px;
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-text,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-text {
+  display: flex; flex: 1 1 auto; align-items: baseline; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap;
+  font-size: 0.8125rem; line-height: 1.125rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: inherit;
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-text > .board-card-n,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-text > .board-card-n {
+  flex: none; width: auto; min-width: 0; margin: 0; font: inherit; letter-spacing: 0; text-align: start; font-variant-numeric: tabular-nums; color: inherit;
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-text > .board-card-n:empty,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-text > .board-card-n:empty { display: none; }
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-text > .board-card-line,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-text > .board-card-line {
+  display: block; flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: inherit; letter-spacing: 0; text-transform: none; color: inherit;
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-extra,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-extra {
+  flex: none; font-size: 0.78125rem; line-height: 1.125rem; font-weight: 500; color: var(--one-ink-3);
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-extra::before,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-extra::before { content: "\00B7\00A0"; }
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum .board-card-sum-chev,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum .board-card-sum-chev {
+  flex: none; width: 16px; height: 16px; color: var(--one-ink-3); transition: transform 150ms ease;
+}
+html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list .ai-tray-body .board-card-sum[aria-expanded="false"] > .board-card-sum-chev,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-tray-body .board-card-sum[aria-expanded="false"] > .board-card-sum-chev { transform: rotate(180deg); }
 /* The Workshop's card from 768px: the corner under the tray is rounded only
    a little, so the tray's foot is not cut by the card's curve. Only where
    the tray is drawn (a list with its sections). */

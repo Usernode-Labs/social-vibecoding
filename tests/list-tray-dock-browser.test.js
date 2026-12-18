@@ -41,7 +41,9 @@
 // nothing written, and never drawn fully open while the lists are read. The
 // bar opens it, the row lit in Done; shut, it is half again; a Needs you
 // thread gives the plain bar; opened by the person, it stays open whichever
-// thread is picked. A reload is half again, an In progress thread is half
+// thread is picked. 17 Dec 2026: the row under the bar ends in a close chip,
+// folded away while the tray is open; pressed, it closes the thread beside
+// the list, as the thread's own × does, and the bar is plain again. A reload is half again, an In progress thread is half
 // too, New chat is shut, and `?cards=done` opens it, writing nothing. Before
 // the fix the Done and In progress loads drew the tray open and wrote it open
 // twice.
@@ -61,6 +63,12 @@
 // and a press on the bar's words, not its chevron, shutting it: to half with
 // a Done thread beside the list, to the bar alone without one. Enter on the
 // bar opens and shuts it as it does shut, and Escape shuts it.
+//
+// TWO STOPS (17 Dec 2026, list-tray.tsx): the bar opens In progress, and
+// Done is one summary row under it, folded; where the row under the
+// half-open bar was Done's, the bar opens Done with it, so that thread is
+// still in sight. The fourth test reads In progress's head and the summary
+// row, with its number and line, folded or unfolded as that says.
 //
 // A ZERO IS SAID ON THE BAR (list-tray.tsx): with nothing in progress, the
 // second test's bar reads "In progress 0", and no "0 new".
@@ -119,6 +127,8 @@ function bundle() {
     (window as any).mount = (el: Element) => createRoot(el).render(<AiScreen />);
     // A page open beside the list, as the shell's side panel holds it after a reload.
     (window as any).openBeside = (route: string) => sidePanelStore.set({ open: true, route });
+    // The shell's side panel controller, as far as closing it (the close chip, the thread's own ×).
+    (window as any).UsernodeReact = { sidePanel: { close: () => sidePanelStore.set({ open: false, native: null }) } };
   `);
   try {
     const result = esbuild.buildSync({
@@ -341,6 +351,14 @@ const READ_TRAY = () => {
     expanded: toggle ? toggle.getAttribute('aria-expanded') : null,
     read: !!document.querySelector('#ai-board-list [data-ai-tray-part="done"] [data-ai-tray-count]'),
     peek: peek ? [...peek.querySelectorAll('[data-ai-row]')].map((el) => ({ lit: !!el.querySelector('[data-ai-lit]'), text: el.textContent })) : null,
+    // The close chip (17 Dec 2026): its name and width under the bar, and its room's width in the open tray.
+    chip: peek && peek.querySelector('[data-ai-row-close]')
+      ? { label: peek.querySelector('[data-ai-row-close]').getAttribute('aria-label'), width: peek.querySelector('[data-ai-row-close-room]').getBoundingClientRect().width }
+      : null,
+    // Its width as app.css gives it: this page loads no Tailwind, so the room is not the flex box the shell draws.
+    folded: [...(tray ? tray.querySelectorAll('[data-ai-tray-body] [data-ai-row-close-room]') : [])].map((el) => ({
+      width: getComputedStyle(el).width, seen: getComputedStyle(el).visibility, motion: el.getAnimations().length,
+    })),
     heads: tray ? tray.querySelectorAll('[data-ai-tray-body]:not([hidden]) .board-card-head').length : 0,
     lit: [...document.querySelectorAll('#ai-board-list .ai-tray [data-ai-tray-body] [data-ai-lit]')].map((el) => ({
       sheet: el.closest('[data-ai-sheet]')?.getAttribute('data-ai-sheet') || null,
@@ -448,6 +466,8 @@ test('a thread of the tray open beside the list half opens it, and nothing is ke
     assert.equal(half.peek.length, 1, 'one row under the bar');
     assert.ok(half.peek[0].lit && half.peek[0].text.includes(BESIDE.done.title), 'the thread open beside the list, lit as the list draws it');
     assert.equal(half.heads, 0, 'and nothing else of the tray: no section heads');
+    assert.ok(half.chip && half.chip.width >= 36, `its row ends in the close chip (${JSON.stringify(half.chip)})`);
+    assert.equal(half.chip.label, `Close ${BESIDE.done.title}`);
     assert.ok(half.peek && half.sheet.top >= half.listFoot, `the row covers nothing of the list (sheet ${Math.round(half.sheet.top)}, list ${Math.round(half.listFoot)})`);
     assert.deepEqual(half.writes, [], 'nothing is written on load');
     assert.equal(half.saved, SHUT_SAVE, 'the person\'s shut tray is what is kept');
@@ -459,10 +479,24 @@ test('a thread of the tray open beside the list half opens it, and nothing is ke
     assert.equal(opened.expanded, 'true');
     assert.equal(opened.peek, null, 'the row is in its section, not under the bar');
     assert.deepEqual(opened.lit.map((l) => l.sheet), [BESIDE.done.sheet], 'lit in Done');
+    assert.deepEqual(opened.folded, [{ width: '0px', seen: 'hidden', motion: 0 }], 'in the open tray the lit row\'s chip is folded away, and nothing holds it');
     await press(page);
     const back = await page.evaluate(READ_TRAY);
     assert.equal(back.state, 'half', 'shut while the thread is still open beside the list: half again');
     assert.equal(back.saved, SHUT_SAVE, 'kept shut');
+    assert.ok(back.chip && back.chip.width >= 36, 'and the chip unfolded under the bar again');
+
+    // The close chip closes the thread beside the list, as its header's × does: the plain bar.
+    await page.click('#ai-board-list [data-ai-tray-peek] [data-ai-row-close]');
+    await page.waitForTimeout(400);
+    const closed = await page.evaluate(READ_TRAY);
+    assert.equal(closed.state, 'shut', 'the close chip: nothing beside the list, the plain bar');
+    assert.equal(closed.peek, null);
+    // Focus is not lost with the row: the bar has it, and then, as after the thread's own ×, the tab's New chat box.
+    assert.equal(await page.evaluate(() => !!document.activeElement && document.activeElement !== document.body && document.activeElement.isConnected), true, 'focus not dropped on the page');
+    assert.equal(closed.saved, SHUT_SAVE, 'nothing written by it');
+    await pick(page, BESIDE.done.route);
+    assert.equal((await page.evaluate(READ_TRAY)).state, 'half', 'and the thread opened again: half again');
 
     // A thread not in the tray: the plain bar.
     await pick(page, BESIDE.needs.route);
@@ -617,11 +651,18 @@ const READ_HEAD = () => {
   const shown = (el) => !!el && getComputedStyle(el).display !== 'none' && box(el).width > 0;
   const words = [...bar.querySelectorAll(':scope > .ai-tray-parts:not(.ai-tray-measure) [data-ai-tray-part]')]
     .map((part) => [...part.children].filter(shown).map((el) => el.textContent).filter(Boolean).join(' '));
-  const heads = [...body.querySelectorAll('.board-card-head')].filter(shown).map((head) => ({
+  const heads = [...body.querySelectorAll('.board-card-head:not(.board-card-sum)')].filter(shown).map((head) => ({
     name: head.querySelector('.board-card-name .truncate')?.textContent || '',
     number: shown(head.querySelector('.board-card-n')),
     tag: shown(head.querySelector('.board-card-badge')),
   }));
+  // TWO STOPS: Done is one summary row under In progress, which unfolds its rows.
+  const sum = body.querySelector('.board-card-sum');
+  const summary = sum && shown(sum) ? {
+    n: sum.querySelector('.board-card-n')?.textContent || '',
+    line: sum.querySelector('[data-board-card-line]')?.textContent || '',
+    expanded: sum.getAttribute('aria-expanded'),
+  } : null;
   return {
     state: tray.getAttribute('data-ai-tray'),
     expanded: bar.getAttribute('aria-expanded'),
@@ -631,6 +672,8 @@ const READ_HEAD = () => {
     barAt: Math.round(box(bar).top),
     barWide: Math.round(box(bar).width) >= Math.round(box(sheet).width) - 2,
     heads,
+    summary,
+    height: Math.round(box(sheet).height),
     scrolls: body.scrollHeight > body.clientHeight + 4,
     scrollTop: body.scrollTop,
   };
@@ -657,16 +700,32 @@ test('open, the bar is the tray\'s head, and pressing anywhere on it shuts the t
       assert.ok(open.barTop >= 0 && open.barTop <= 1, `${which}: the bar is the open tray's head, at its top, inside its 1px edge (${open.barTop})`);
       assert.ok(open.barWide, `${which}: the whole width of it, as when shut`);
       assert.deepEqual(open.words, ['In progress 1', 'Done 6'], `${which}: its words in sight, as when shut`);
-      assert.deepEqual(open.heads.map((h) => h.name), ['In progress', 'Done'], `${which}: each section keeps its name`);
+      assert.deepEqual(open.heads.map((h) => h.name), ['In progress'], `${which}: In progress keeps its name`);
       assert.ok(open.heads.every((h) => !h.number && !h.tag), `${which}: but not its number or tag, which the bar says just over it`);
+      // TWO STOPS: Done is one summary row under it, unfolded where the row under the half-open bar was Done's.
+      assert.ok(open.summary, `${which}: Done is one summary row`);
+      assert.equal(open.summary.n, '6', `${which}: which says Done's number`);
+      assert.ok(open.summary.line, `${which}: and its line`);
+      assert.equal(open.summary.expanded, beside ? 'true' : 'false', `${which}: ${beside ? 'unfolded, so the thread beside the list is in sight' : 'folded'}`);
+
+      // A press on the summary row unfolds Done, and the tray grows by what unfolds.
+      if (open.summary.expanded === 'false') {
+        await page.click('#ai-board-list .board-card-sum');
+        await page.waitForTimeout(500);
+      }
+      const full = await page.evaluate(READ_HEAD);
+      assert.equal(full.summary.expanded, 'true', `${which}: Done unfolded`);
+      assert.equal(full.state, 'open', `${which}: and the tray still open`);
+      assert.ok(full.height >= open.height, `${which}: no shorter for it (${open.height} to ${full.height})`);
+      if (!beside) assert.ok(full.height > open.height + 40, `${which}: it grew by what unfolded (${open.height} to ${full.height})`);
 
       // The rows scroll under the bar, which stays put.
-      assert.ok(open.scrolls, `${which}: the open tray's rows scroll here`);
+      assert.ok(full.scrolls, `${which}: the open tray's rows scroll here`);
       await page.evaluate(() => { document.querySelector('#ai-board-list [data-ai-tray-body]').scrollTop = 120; });
       await page.waitForTimeout(100);
       const scrolled = await page.evaluate(READ_HEAD);
       assert.ok(scrolled.scrollTop > 0, `${which}: the rows scrolled`);
-      assert.equal(scrolled.barAt, open.barAt, `${which}: the bar did not move`);
+      assert.equal(scrolled.barAt, full.barAt, `${which}: the bar did not move`);
       assert.ok(scrolled.barTop >= 0 && scrolled.barTop <= 1, `${which}: still the head`);
 
       // A press on the bar's words, not its chevron, shuts it.

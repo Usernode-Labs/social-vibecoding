@@ -250,6 +250,8 @@ const READ = ({ list, panel }) => {
     dragging: tray.dataset.aiTrayDrag != null,
     expanded: tray.querySelector('[data-ai-tray-toggle]').getAttribute('aria-expanded'),
     drawn: !tray.querySelector('[data-ai-tray-body]').hidden,
+    // Done unfolded in the tray (TWO STOPS): its summary row says so.
+    full: tray.querySelector('.board-card-sum')?.getAttribute('aria-expanded') ?? null,
     // Frames in which the sheet was taller than the bar with nothing drawn in it (an empty sheet), counted by `watchEmpty`.
     empty: window.__trayEmptyFrames || 0,
     firstRow: box(rows.firstElementChild),
@@ -340,15 +342,19 @@ async function grip(page, at, handle, list) {
   assert.ok(Math.abs(now - was - 60) <= 2, `${at}: a drag along it widens the list (${Math.round(was)} to ${Math.round(now)})`);
 }
 
-// D.3: the open bar is a handle. Dragged by a finger (and by a mouse with
-// `mouse`), the sheet follows it, down and up, and no higher than just
-// under the head (8px of air, list-tray.tsx TRAY_AIR); let go, the tray is
-// still open at that height, which is kept as a share of the room; a press
-// without moving shuts it; opened again it is the height kept; Arrow Up and
-// Arrow Down step it by 48px; dragged down past the bar it shuts, the kept
-// height as it was. While it is dragged the head and the document hold and
-// the page is not pulled (the opened Duo's pull is armed: its card is at
-// its top).
+// D.3: the open bar is a handle, and the tray has TWO STOPS (list-tray.tsx).
+// The bar opens In progress, Done folded under it as one summary row, the
+// tray as tall as that up to the room (the first stop), nothing kept.
+// Dragged by a finger (and by a mouse with `mouse`), Done unfolds as the drag
+// starts and the sheet follows it, down and up, and no higher than just under
+// the head (8px of air, list-tray.tsx TRAY_AIR); let go, the tray is still
+// open at that height, kept as a share of the room, unless it is within
+// TRAY_STOP_SLACK of the first stop, where it lands, Done folded and nothing
+// kept. A press without moving shuts it, which forgets the height, so it
+// opens to the first stop again; Arrow Down and Arrow Up step it by 48px,
+// and Arrow Up at the first stop unfolds Done; dragged down past the bar it
+// shuts. While it is dragged the head and the document hold and the page is
+// not pulled (the opened Duo's pull is armed: its card is at its top).
 async function resize(page, cdp, read, route, at, mouse = false, open = false) {
   const bar = `${route.list} [data-ai-tray-toggle]`;
   if (!open) {
@@ -357,8 +363,14 @@ async function resize(page, cdp, read, route, at, mouse = false, open = false) {
   }
   const o = await read();
   assert.equal(o.state, 'open', `${at}: the bar opens the tray`);
+  assert.equal(o.full, 'false', `${at}: to In progress, Done folded under it as one row`);
+  assert.equal(o.kept, null, `${at}: nothing is kept by opening it`);
   const room = Math.floor(o.sheet.bottom - o.head.bottom - 8);
   const height = (r) => r.sheet.bottom - r.sheet.top;
+  const stop = height(o);
+  assert.ok(stop <= room + 1, `${at}: the first stop is no taller than the room (${Math.round(stop)} of ${room})`);
+  // Let go within TRAY_STOP_SLACK (40px) of the first stop, it lands there.
+  const nearStop = (h) => Math.abs(h - stop) < 40;
   const centre = (r) => [(r.bar.left + r.bar.right) / 2, (r.bar.top + r.bar.bottom) / 2];
   const mouseDrag = async (x, y, dy) => {
     await page.mouse.move(x, y);
@@ -370,15 +382,18 @@ async function resize(page, cdp, read, route, at, mouse = false, open = false) {
     return seen;
   };
   // Down to 140px, up by 60px, then up past the head: the sheet follows, held under the head.
-  const steps = [['down', (r) => height(r) - 140, 140], ['up', () => -60, 200], ['up past the head', (r) => -(centre(r)[1] - 4), room]];
+  const steps = [['down', () => 140], ['up', (r) => height(r) + 60], ['up past the head', () => room]];
+  const landed = { stop: 0, kept: 0 };
   for (const way of mouse ? ['finger', 'mouse'] : ['finger']) {
-    for (const [name, dyOf, to] of steps) {
+    for (const [name, toOf] of steps) {
       const before = await read();
       const [x, y] = centre(before);
-      const dy = dyOf(before);
+      const to = Math.round(toOf(before));
+      const dy = name === 'up past the head' ? -(y - 4) : height(before) - to;
       const what = `${at}: the open bar dragged ${name} by a ${way}`;
       const during = way === 'mouse' ? await mouseDrag(x, y, dy) : await finger(page, cdp, x, y, dy, read);
       assert.ok(during.dragging, `${what}: is dragged`);
+      assert.equal(during.full, 'true', `${what}: Done is unfolded while it is`);
       near(height(during), to, `${what}: the sheet follows it`);
       assert.ok(during.sheet.top >= during.head.bottom + 8 - 1, `${what}: no higher than just under the head`);
       near(during.sheet.bottom, o.sheet.bottom, `${what}: its foot stays the panel's`);
@@ -389,40 +404,68 @@ async function resize(page, cdp, read, route, at, mouse = false, open = false) {
       const after = await read();
       assert.equal(after.state, 'open', `${what}: let go, it is still open (a drag is not a press)`);
       assert.ok(!after.dragging, `${what}: and no longer dragged`);
+      if (nearStop(to)) {
+        landed.stop += 1;
+        near(height(after), stop, `${what}: let go near the first stop (${to}), it lands there`);
+        assert.equal(after.full, 'false', `${what}: Done folded again`);
+        assert.equal(after.kept, null, `${what}: and nothing kept`);
+        continue;
+      }
+      landed.kept += 1;
       near(after.room, to, `${what}: the height let go at is the open tray's`);
       assert.ok(height(after) <= after.room + 1, `${what}: and the sheet is no taller`);
+      assert.equal(after.full, 'true', `${what}: Done stays unfolded`);
       assert.ok(Math.abs(after.kept - to / room) <= 0.01, `${what}: kept as a share of the room (${after.kept})`);
     }
   }
-  // A press without moving shuts it; opened again it is the height kept.
+  assert.ok(landed.kept > 0, `${at}: some drag was kept at its height`);
+  // A press without moving shuts it, and forgets the height: opened again it is the first stop.
   const [x, y] = centre(await read());
   if (mouse) await page.mouse.click(x, y);
   else await page.touchscreen.tap(x, y);
   await page.waitForTimeout(700);
-  assert.equal((await read()).state, 'shut', `${at}: a press on the open bar shuts it`);
+  const pressedShut = await read();
+  assert.equal(pressedShut.state, 'shut', `${at}: a press on the open bar shuts it`);
+  assert.equal(pressedShut.kept, null, `${at}: and the height is forgotten`);
   await page.click(bar);
   await page.waitForTimeout(700);
   const again = await read();
   assert.equal(again.state, 'open', `${at}: opened again`);
-  near(again.room, room, `${at}: at the height kept`);
-  // Arrow Down and Arrow Up, with the bar focused: 48px a step, kept.
+  near(height(again), stop, `${at}: at the first stop`);
+  assert.equal(again.full, 'false', `${at}: Done folded`);
+  // With the bar focused: Arrow Up at the first stop unfolds Done; then Arrow
+  // Down and Arrow Up step it by 48px, kept, or land on the first stop near it.
   await page.focus(bar);
-  await page.keyboard.press('ArrowDown');
-  await page.waitForTimeout(500);
-  near((await read()).room, room - 48, `${at}: Arrow Down makes it 48px shorter`);
   await page.keyboard.press('ArrowUp');
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(700);
+  const unfolded = await read();
+  assert.equal(unfolded.full, 'true', `${at}: Arrow Up at the first stop unfolds Done`);
+  assert.ok(height(unfolded) >= stop - 1, `${at}: and the tray is no shorter for it (${Math.round(stop)} to ${Math.round(height(unfolded))})`);
+  assert.equal(unfolded.kept, null, `${at}: nothing kept`);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(700);
+  const lower = await read();
+  const want = height(unfolded) - 48;
+  if (nearStop(want)) {
+    near(height(lower), stop, `${at}: Arrow Down near the first stop lands on it`);
+    assert.equal(lower.full, 'false', `${at}: Done folded`);
+  } else {
+    near(height(lower), want, `${at}: Arrow Down makes it 48px shorter`);
+    assert.ok(Math.abs(lower.kept - want / room) <= 0.01, `${at}: kept (${lower.kept})`);
+    await page.keyboard.press('ArrowUp');
+    await page.waitForTimeout(700);
+    near(height(await read()), height(unfolded), `${at}: Arrow Up 48px taller`);
+  }
   const keyed = await read();
-  near(keyed.room, room, `${at}: Arrow Up 48px taller`);
-  assert.equal(keyed.state, 'open', `${at}: and neither shuts it`);
-  // Dragged down past the bar: shut, the height kept as it was.
+  assert.equal(keyed.state, 'open', `${at}: and no key shuts it`);
+  // Dragged down past the bar: shut, nothing kept.
   const [sx, sy] = centre(keyed);
   const low = await finger(page, cdp, sx, sy, height(keyed) - 60, read);
   near(height(low), 60, `${at}: dragged down to the bar, the sheet follows`);
   await page.waitForTimeout(700);
   const shut = await read();
   assert.equal(shut.state, 'shut', `${at}: let go under the bar and a little, it shuts`);
-  assert.ok(Math.abs(shut.kept - 1) <= 0.01, `${at}: and the height kept is as it was (${shut.kept})`);
+  assert.equal(shut.kept, null, `${at}: and nothing is kept`);
   near(height(shut), 48, `${at}: down to the one bar`);
 
   // From the shut bar: a drag down does nothing; a drag up opens it under the pointer.
@@ -444,26 +487,27 @@ async function resize(page, cdp, read, route, at, mouse = false, open = false) {
     assert.equal(seen.pull, '', `${at}: and the page is not pulled ${when}`);
     near(seen.head.top, o.head.top, `${at}: the head holds ${when}`);
   }
-  const kept = (await read()).kept;
   for (const way of mouse ? ['finger', 'mouse'] : ['finger']) {
     const what = `${at}: a ${way} drawn up from the shut bar`;
     const from = await read();
     assert.equal(from.state, 'shut', `${what}: starts shut`);
     const [ux, uy] = centre(from);
-    const up = way === 'mouse' ? await mouseDrag(ux, uy, -150) : await finger(page, cdp, ux, uy, -150, read);
+    const up = way === 'mouse' ? await mouseDrag(ux, uy, -200) : await finger(page, cdp, ux, uy, -200, read);
     assert.equal(up.state, 'open', `${what}: opens it in the same gesture`);
     assert.equal(up.expanded, 'true', `${what}: and says so`);
     assert.ok(up.drawn, `${what}: its sections are drawn`);
+    assert.equal(up.full, 'true', `${what}: Done unfolded with them`);
     assert.ok(up.dragging, `${what}: and it is still being dragged`);
-    near(height(up), 48 + 150, `${what}: the sheet's top follows the pointer from the bar`);
+    near(height(up), 48 + 200, `${what}: the sheet's top follows the pointer from the bar`);
     near(up.sheet.bottom, o.sheet.bottom, `${what}: its foot stays the panel's`);
     near(up.head.top, o.head.top, `${what}: the head holds`);
     assert.equal(up.pull, '', `${what}: the page is not pulled`);
     await page.waitForTimeout(600);
     const after = await read();
     assert.equal(after.state, 'open', `${what}: let go, it stays open`);
-    near(after.room, 198, `${what}: at the height let go at`);
-    assert.ok(Math.abs(after.kept - 198 / room) <= 0.01 && after.kept !== kept, `${what}: kept (${after.kept})`);
+    assert.ok(!nearStop(248), `${what}: let go well away from the first stop (${Math.round(stop)})`);
+    near(after.room, 248, `${what}: at the height let go at`);
+    assert.ok(Math.abs(after.kept - 248 / room) <= 0.01, `${what}: kept (${after.kept})`);
     assert.equal(after.empty, 0, `${what}: no frame showed an empty sheet`);
     // Back to shut for the next, by a press.
     const [cx, cy] = centre(after);
@@ -472,12 +516,12 @@ async function resize(page, cdp, read, route, at, mouse = false, open = false) {
     await page.waitForTimeout(700);
     assert.equal((await read()).state, 'shut', `${what}: a press shuts it again`);
   }
-  // A press on the shut bar still opens it, at the height kept.
+  // A press on the shut bar still opens it, to the first stop.
   await page.click(bar);
   await page.waitForTimeout(700);
   const pressed = await read();
   assert.equal(pressed.state, 'open', `${at}: a press on the shut bar opens it`);
-  near(pressed.room, 198, `${at}: at the height kept`);
+  near(height(pressed), stop, `${at}: at the first stop, the dragged height forgotten`);
 }
 
 test('the Workshop\'s list: the tray runs to the panel\'s foot, and under 768px only the rows scroll', { timeout: 240_000 }, async (t) => {

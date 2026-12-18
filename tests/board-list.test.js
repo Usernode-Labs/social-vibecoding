@@ -577,7 +577,9 @@ test('the new Workshop\'s sections: each rests as its name and its number, and o
   assert.match(read('frontend/src/features/dev-board/list/open-cards.ts'), /const KEY = 'devBoardCardsOpen';/);
 
   const card = read('frontend/src/features/dev-board/list/list-card.tsx');
-  assert.match(card, /<h3 className="m-0">\s*\{toggles \? \(\s*<button\s+type="button"\s+className="board-card-head"\s+aria-expanded=\{shown\}/);
+  assert.match(card, /<h3 className="m-0">\s*\{toggles \? \(\s*<button\s+type="button"\s+className=\{headClass\}\s+aria-expanded=\{said\}/);
+  // 17 Dec 2026 (TWO STOPS): a section's head says what is drawn; Done's summary row in the tray says where it is going.
+  assert.match(card, /const said = summary && toward != null \? toward && toggles : shown;\s*const headClass = summary \? 'board-card-head board-card-sum' : 'board-card-head';/);
   assert.match(card, /const shown = !loading && some && \(open \|\| held\);\s*const toggles = !loading && some && !held;/);
   // 10 Dec 2026: the Communities page's cards are a card of their own now (../communities/summary-card.tsx).
   assert.doesNotMatch(card, /href|data-board-card-door/, 'a list\'s card always opens in place');
@@ -605,8 +607,9 @@ test('the new Workshop\'s sections: each rests as its name and its number, and o
   assert.match(list, /narrowed=\{filtering\}/, 'while the filter bar narrows the list, every card with a match is open');
   // 11 Dec 2026: In progress and Done are in the tray, open while it is (./list-tray.tsx).
   const cardsSrc = read('frontend/src/features/dev-board/list/task-cards.tsx');
-  assert.equal((cardsSrc.match(/held=\{inTray \? trayOpen : narrowed\}/g) || []).length, 1, 'the list\'s cards, held open by a match; the tray\'s by the tray');
-  assert.equal((cardsSrc.match(/held=\{trayOpen\}/g) || []).length, 1, 'and Done, in the tray');
+  // 17 Dec 2026 (TWO STOPS, ./list-tray.tsx): the tray's as it is drawn, open while it is; Done is its summary row, held unfolded by a match.
+  assert.equal((cardsSrc.match(/held=\{inTray \? inTray\.open : narrowed\}/g) || []).length, 1, 'the list\'s cards, held open by a match; the tray\'s by the tray');
+  assert.equal((cardsSrc.match(/held=\{drawn\.open && doneHeld\}/g) || []).length, 1, 'and Done, in the tray, while a match holds it unfolded');
   // Picture rows.
   assert.match(list, /pic: b\.pic \|\| null,/);
   assert.match(list, /project: '',/);

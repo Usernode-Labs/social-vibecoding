@@ -37,11 +37,26 @@
  * after that but a cold load that hydrated without the List's
  * `data-ws-view` (../../../lib/visibility-store.ts useVisibility), so the
  * deck, the faces, the bar, its label and the days went with their rules.
+ *
+ * DONE IN THE TRAY IS ONE SUMMARY ROW (17 Dec 2026, ./list-tray.tsx TWO
+ * STOPS; `summary`). Under In progress in the open tray, Done is not
+ * a small-caps head but one row that sums it up, set apart by a hairline:
+ *
+ *   (✓) 41 went live this week · 8 today                              ⌃
+ *
+ * a green tick in a ring (the colour of a Done row's own tick), its number
+ * and its line ("went live this week", the same words the head carried for
+ * the page's checks), today's number after them in the muted ink, and a
+ * chevron that points up while it is folded, the way the tray grows when it
+ * unfolds, and down while it is open. Its number is drawn only when there is
+ * one: with nothing this week the line says so in words ("None this week ·
+ * 12 before"). Its head says where it is going at once (`toward`), while its
+ * rows stay drawn until the tray's sheet has moved (`open`).
  */
 
 import { useId, useState, type ReactNode, type Ref } from 'react';
 
-import { ChevronDownIcon } from '@/components/ui/icons';
+import { CheckIcon, ChevronDownIcon } from '@/components/ui/icons';
 import { StateTag, type TagState } from '@/components/ui/state-tag';
 
 import { useMessages } from '../../../lib/i18n/react';
@@ -77,12 +92,16 @@ export interface ListCardProps {
   /** Open whatever the viewer chose (the filter bar narrows the list). */
   held?: boolean;
   onToggle: (open: boolean) => void;
+  /** 17 Dec 2026: Done in the tray, drawn as one summary row (DONE IN THE TRAY IS ONE SUMMARY ROW, above). */
+  summary?: boolean;
+  /** Where it is going (the summary row): what its head says at once, while its rows are drawn as `open` says. */
+  toward?: boolean;
   children?: ReactNode;
 }
 
 export function ListCard({
   id, sheet, cardRef, list, name, count, line, badge = null, aside = null,
-  owe = false, open, some, held = false, onToggle, children = null,
+  owe = false, open, some, held = false, onToggle, summary = false, toward, children = null,
 }: ListCardProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
@@ -98,7 +117,24 @@ export function ListCard({
   if (shown && !unfolded) setUnfolded(true);
   const mounted = shown || unfolded;
   const spoken = count ? t('project:boardList.heading.count', { count, group: name }) : name;
-  const head = (
+  // What the head says: as drawn; the summary row's says where it is going,
+  // at once (`toward`), while its rows are drawn as `open` says.
+  const said = summary && toward != null ? toward && toggles : shown;
+  const headClass = summary ? 'board-card-head board-card-sum' : 'board-card-head';
+  const head = summary ? (
+    <>
+      <span className="board-card-sum-mark" aria-hidden="true">
+        <CheckIcon className="board-card-sum-tick" strokeWidth="2.5" />
+      </span>
+      <span className="board-card-sum-text">
+        <span className="sr-only">{spoken}</span>
+        <span className="board-card-n" aria-hidden="true" data-board-card-n="">{!loading && count ? count : ''}</span>
+        <span className="board-card-line" data-board-card-line="">{line}</span>
+        {!loading && count && badge ? <span className="board-card-sum-extra" data-board-card-badge="">{badge.text}</span> : null}
+      </span>
+      {toggles ? <ChevronDownIcon className="board-card-sum-chev" aria-hidden="true" /> : null}
+    </>
+  ) : (
     <>
       <span className="board-card-n" aria-hidden="true" data-board-card-n="">{loading ? '' : count}</span>
       <span className="board-card-text">
@@ -130,22 +166,23 @@ export function ListCard({
       data-board-card={shown ? 'open' : 'shut'}
       data-owe={owe && count ? '' : undefined}
       data-empty={!loading && !some ? '' : undefined}
+      data-board-card-sum={summary ? '' : undefined}
     >
       <section data-ai-list={list} data-board-list-group={id}>
         <h3 className="m-0">
           {toggles ? (
             <button
               type="button"
-              className="board-card-head"
-              aria-expanded={shown}
+              className={headClass}
+              aria-expanded={said}
               aria-controls={mounted ? bodyId : undefined}
-              onClick={() => onToggle(!shown)}
+              onClick={() => onToggle(!said)}
               data-board-card-toggle=""
             >
               {head}
             </button>
           ) : (
-            <span className="board-card-head">{head}</span>
+            <span className={headClass}>{head}</span>
           )}
         </h3>
         {mounted ? (

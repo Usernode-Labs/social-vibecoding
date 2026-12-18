@@ -5959,6 +5959,10 @@
     "text": "Show more",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). Button under the Done band's rows: shows twenty more, reading older work as it runs out. It has no count because the size of the person's whole history is not known."
   },
+  "ai.row.closeLabel": {
+    "text": "Close {{title}}",
+    "description": "The thread lists (All workshop threads and a project's Workshop), whose In progress and Done sit in a tray docked at the foot of the list. While a thread from the tray is open beside the list and the tray is shut, that thread's row shows under the tray's bar with a small × button at its end. This is that button's accessible name, followed by the thread's title: pressing it closes the thread beside the list, as the × in the thread's own header does."
+  },
   "ai.row.newSpoken": {
     "text": "New since your last visit",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). Said by a screen reader on a row marked with a small blue dot because it arrived in its band, moved stage or has unread messages since the person last looked at this list. Not shown on screen."

@@ -144,7 +144,8 @@ test('only an admin\'s page asks for them, and no rows draw no section', () => {
 test('it stands after Waiting on someone and before the tray, on a project\'s List alone', () => {
   const cards = read('frontend/src/features/dev-board/list/task-cards.tsx');
   const others = cards.indexOf("{cardShown('others'");
-  const after = cards.indexOf('{after}\n      {found}\n      <ListTray');
+  // 17 Dec 2026: the tray inside what gives its rows their close chip (TrayClose).
+  const after = cards.search(/\{after\}\n      \{found\}\n(?:\s*\{\/\*[\s\S]*?\*\/\}\n)?\s*<TrayClose\.Provider value=\{closeLit\}>\n\s*<ListTray/);
   assert.ok(others > 0 && after > others, 'after Waiting on someone, before the messages found and the tray');
   assert.match(cards, /const onlyInTray = narrowed && !needs\.held\.length && !others\.held\.length && !afterSome && /, 'a match here keeps the tray shut');
   // All workshop threads passes none.

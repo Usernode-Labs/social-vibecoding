@@ -1657,8 +1657,11 @@ test('there is no Main Chat row: Needs you leads the lists, a private thread\'s 
   assert.match(src, /const LIT_ROW_WHOLE = '[^']*rounded-xl bg-\[color:var\(--lit-tint\)\]';/);
   assert.match(src, /const LIT_INK_ROW = `(?![^`]*bg-\[)[^`]*text-\[color:var\(--lit-ink\)\] \$\{FOCUS\}`;/, 'its button keeps the ink and no fill of its own');
   // Mobile 04: lit whole with its Dismiss too. 2 Dec 2026 (#7377): and its own action (Unarchive).
-  assert.match(src, /const whole = !!line\.lit && \(!!done \|\| !!dismiss \|\| !!action\);/);
-  assert.match(src, /<div className=\{whole \? LIT_ROW_WHOLE : 'flex min-w-0 items-center'\} data-ai-row="" data-ai-line-done=\{done \? '' : undefined\}>/);
+  // 17 Dec 2026: and its close chip (the tray's row under its shut bar).
+  assert.match(src, /const whole = !!line\.lit && \(!!done \|\| !!dismiss \|\| !!action \|\| !!close\);/);
+  // 17 Dec 2026: marked, so its button adds no tint of its own over the row's (app.css).
+  assert.match(src, /<div className=\{whole \? LIT_ROW_WHOLE : 'flex min-w-0 items-center'\} data-ai-row="" data-ai-line-done=\{done \? '' : undefined\} data-ai-row-whole=\{whole \? '' : undefined\}>/);
+  assert.match(read('public/css/app.css'), /#ai-board-list \[data-ai-row\]\[data-ai-row-whole\] \[data-ai-line\]\[data-ai-lit\],\n[^\n]*#dev-board-list \[data-ai-row\]\[data-ai-row-whole\] \[data-ai-line\]\[data-ai-lit\] \{ background: none; \}/, 'a row lit whole is tinted once');
   // 10 Dec 2026 (#7628): the row's stripes reach its button through `striped`.
   assert.match(src, /<RowButton line=\{line\} inLitRow=\{whole\} striped=\{striped\} \/>/);
   assert.doesNotMatch(src, /MainChatRow|MAIN_LIT|main\.(lit|unread|open)/);
