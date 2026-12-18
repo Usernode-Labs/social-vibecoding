@@ -4783,6 +4783,33 @@ const App = {
     }
   },
 
+  // A project's `#app/<slug>…` address as the same clean path,
+  // `/app/<slug>…` with the address's query (less `path`, as every write
+  // drops it), or '' for any other fragment and for one with a query of its
+  // own (`#app/<slug>/full?path=…`, which the router reads off the fragment).
+  // Nothing after a `#` reaches the server, so a link copied with one showed
+  // Homeroom's general card in a chat app; at the clean path the server
+  // answers with the project's own (routes/project-preview.js).
+  _appPathForHash(hash) {
+    const route = String(hash || '').replace(/^#/, '');
+    if (!route || route.includes('?')) return '';
+    const clean = `/${route}`;
+    return App._appRouteFromPath(clean) ? `${clean}${App._routeSearch(null)}` : '';
+  },
+
+  // Write a project's `#app/<slug>…` address as its clean path in place, for
+  // somebody signed out or still waiting (restoreFromHash's anonymous
+  // branches; a member's app route writes its own canonical path):
+  // replaceState adds no Back step and keeps the entry's state. Whatever is
+  // remembered for after the sign-in is read from the address afterwards
+  // (_deepLinkTarget), so it is the clean path too.
+  _cleanAppAddress() {
+    const next = App._appPathForHash(location.hash);
+    if (!next) return false;
+    try { history.replaceState(history.state ?? null, '', next); } catch (_) { return false; }
+    return true;
+  },
+
   // Preserve every platform query parameter byte-for-byte, except `path`,
   // which belongs exclusively to the chromeless app route. The inner child
   // path is encoded as ONE query value so its own `?`, `&`, and `=` survive.
@@ -5442,7 +5469,10 @@ const App = {
               return;
             }
             // Remembered for after the sign-in, and answered with the
-            // landing's sign-in sheet titled for where it leads (#5264).
+            // landing's sign-in sheet titled for where it leads (#5264). A
+            // project's `#app/…` address is its clean path first, so the
+            // address bar holds a link that previews as the project.
+            App._cleanAppAddress();
             AuthScreens.showSignInFor(App._deepLinkTarget());
             return;
           }
@@ -5474,6 +5504,7 @@ const App = {
               // it waits, signed in (features/auth/landing.tsx, the guest
               // pages). The link is still remembered for the day it is let in.
               if (!authRoute && /^(?:apps|discover|app\/[^/]+)(?:\/|$)/.test(hash)) {
+                App._cleanAppAddress();
                 AuthScreens.showGuestPagesFor(App._deepLinkTarget());
                 return;
               }

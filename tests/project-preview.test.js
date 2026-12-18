@@ -16,6 +16,7 @@ const express = require('express');
 const sharp = require('sharp');
 
 const preview = require('../src/services/project-preview');
+const searchRobots = require('../src/services/search-robots');
 const { loadTsx } = require('./lib/render-tsx');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
@@ -476,6 +477,41 @@ test('GET /app/<slug>: a public project\'s page carries its preview; anything el
   const member = await startServer({ user: { id: 1 } });
   try {
     const own = await fetch(`${member.base}/app/game-corner`, { headers: { accept: 'text/html' } });
+    assert.equal(await own.text(), 'catch-all', 'a member\'s own load is the plain shell');
+  } finally { await member.close(); }
+});
+
+test('GET /app/<slug>/…: every address inside a public project carries its card, names its page, and stays unlisted', async (t) => {
+  if (!fs.existsSync(path.join(__dirname, '..', 'public', 'index.html'))) { t.skip('no built shell'); return; }
+  const srv = await startServer();
+  try {
+    // Its Hub (the address the shell writes for a `#app/<slug>/dev/hub`
+    // link), its Workshop, a channel, the app full screen, and a change
+    // nobody may see: the project's card, never the change's.
+    for (const address of ['/app/game-corner/dev/hub', '/app/game-corner/workshop', '/app/game-corner/dev/c/ideas',
+      '/app/game-corner/full', '/app/game-corner/dev/changes/12']) {
+      const res = await fetch(`${srv.base}${address}`, { headers: { accept: 'text/html' } });
+      assert.equal(res.status, 200, address);
+      assert.equal(res.headers.get('x-robots-tag'), searchRobots.NOINDEX, `${address}: not listed`);
+      const html = await res.text();
+      assert.match(html, /<title>Game Corner · Homeroom<\/title>/, address);
+      assert.match(html, /<meta property="og:title" content="Game Corner">/, address);
+      assert.match(html, /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/api\/public\/apps\/game-corner\/cover\.jpg\?v=[0-9a-f]{10}">/, address);
+      // One address: the project's page, whichever address inside it was shared.
+      assert.match(html, /<meta property="og:url" content="http:\/\/127\.0\.0\.1:\d+\/app\/game-corner">/, address);
+      assert.match(html, /<link rel="canonical" href="http:\/\/127\.0\.0\.1:\d+\/app\/game-corner">/, address);
+      assert.doesNotMatch(html, /<noscript>/, `${address}: the page in words is the project page's own`);
+      assert.doesNotMatch(html, /link-preview\.jpg/, `${address}: not the front page's card`);
+    }
+    // The project's page itself is listed, as before.
+    assert.equal((await fetch(`${srv.base}/app/game-corner`, { headers: { accept: 'text/html' } })).headers.get('x-robots-tag'), null);
+    // Nothing is said about a project that is not public, or to a request that is not for a page.
+    assert.equal(await (await fetch(`${srv.base}/app/secret-thing/dev/hub`, { headers: { accept: 'text/html' } })).text(), 'catch-all');
+    assert.equal(await (await fetch(`${srv.base}/app/game-corner/dev/hub`, { headers: { accept: 'application/json' } })).text(), 'catch-all');
+  } finally { await srv.close(); }
+  const member = await startServer({ user: { id: 1 } });
+  try {
+    const own = await fetch(`${member.base}/app/game-corner/dev/hub`, { headers: { accept: 'text/html' } });
     assert.equal(await own.text(), 'catch-all', 'a member\'s own load is the plain shell');
   } finally { await member.close(); }
 });

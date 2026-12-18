@@ -980,8 +980,8 @@ app.use(communityInviteRoutes(config));
 // the same reasons.
 app.use(accessLinkRoutes(config));
 // A shared public project's link preview (routes/project-preview.js): the
-// `/app/<slug>` page with the project's name, description and cover in its
-// head, and the cover itself under /api/public/. AFTER authMiddleware, so a
+// `/app/<slug>` page, and every address inside it, with the project's name,
+// description and cover in its head, and the cover itself under /api/public/. AFTER authMiddleware, so a
 // signed-in person's own load passes straight to the catch-all, and BEFORE
 // the catch-all, which would answer an unfurler with a bare "Homeroom".
 app.use(projectPreviewRoutes(config));
