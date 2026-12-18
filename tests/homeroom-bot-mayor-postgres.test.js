@@ -159,14 +159,14 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     await c.query("DELETE FROM wf_instances WHERE machine = 'bot-request' AND key LIKE $1", [keys]);
     await c.query('DELETE FROM homeroom_bot_queue WHERE app_id = $1 AND ($2::int IS NULL OR issue_number = $2)', [appId, issueNumber]);
   });
-  const until = async (check, what) => {
-    const deadline = Date.now() + 15000;
+  const until = async (check, what, ms = 15000, describe = null) => {
+    const deadline = Date.now() + ms;
     for (;;) {
       if (await check()) return;
       if (Date.now() >= deadline) break;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    assert.fail(`timed out waiting: ${what}`);
+    assert.fail(`timed out waiting: ${what}${describe ? `: ${await describe()}` : ''}`);
   };
   // A request's machine, as the pipeline leaves it. The bot records the look
   // an enqueue asks for in the background (enqueueFront waits at most 3 s for
@@ -176,16 +176,24 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
   // bot-lane, and the lane's Granted event moves the request again. A
   // transition writes its emitted events in the transaction that commits it,
   // so in one snapshot some link of the chain is pending until it is done:
-  // wait until a single query finds no due pending event for the request or
-  // for the lane, then drain the work states those projections mark.
+  // wait until a single query finds no pending event for the request or for
+  // the lane, then drain the work states those projections mark. A retryable
+  // failure leaves its event pending with a future retry_at (RECORD_TIMEOUT in
+  // src/workflow/kernel/pipeline.ts), and a pipeline slot still applies it, so
+  // a backed-off event counts as unfinished: wait for it with a 30 s deadline.
+  const CHAIN_PENDING = `SELECT id, machine, key, type, attempts, retry_at, error FROM wf_events
+      WHERE status = 'pending'
+        AND ((machine = 'bot-request' AND key = $1) OR machine = 'bot-lane')
+      ORDER BY id LIMIT 5`;
   const requestSettled = async (appId, issueNumber, what) => {
     const key = `request:${Number(appId)}:${Number(issueNumber)}`;
-    await until(async () => (await pool.query(
-      `SELECT 1 FROM wf_events
-        WHERE status = 'pending' AND (retry_at IS NULL OR retry_at <= now())
-          AND ((machine = 'bot-request' AND key = $1) OR machine = 'bot-lane')
-        LIMIT 1`, [key],
-    )).rows.length === 0, what || `request #${issueNumber}'s look recorded`);
+    const pending = async () => (await pool.query(CHAIN_PENDING, [key])).rows;
+    await until(
+      async () => (await pending()).length === 0,
+      what || `request #${issueNumber}'s look recorded`,
+      30000,
+      async () => JSON.stringify(await pending()),
+    );
     await settleWorkStates(pool);
   };
 
