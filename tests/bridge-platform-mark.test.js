@@ -168,6 +168,7 @@ async function render(block, {
   noRegistrar = false,
   noSvg = false,
   width = 0,
+  metaDescription,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -202,6 +203,11 @@ async function render(block, {
     },
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
   };
+  // `metaDescription`: the page's own <meta name="description">, when it has one.
+  if (metaDescription !== undefined) {
+    document.querySelector = (selector) => (selector === 'meta[name="description"]'
+      ? { getAttribute: (key) => (key === 'content' ? metaDescription : null) } : null);
+  }
 
   const fetch = (url, init) => {
     fetched.push({ url, init });
@@ -344,7 +350,8 @@ test('the menu: its title, the app’s name, the filled button, one card, its ro
   assert.equal(open.tagName, 'A');
   assert.equal(open.href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c',
     'the app inside the platform, on the PLATFORM host');
-  assert.equal(r.byClass('card-sub').textContent, 'A Homeroom app, built and voted on by its community.',
+  assert.equal(r.byClass('card-sub').textContent,
+    'Bread Bot is built on Homeroom, a platform for people to build shared apps together.',
     'the card says what a Homeroom app is');
   const tile = r.byClass('tile');
   assert.equal(tile.getAttribute('aria-hidden'), 'true');
@@ -659,7 +666,7 @@ test('the menu draws nothing personal and asks the platform nothing', async () =
   assert.deepEqual(words(r.panel), [
     'Feedback & info', 'Bread Bot',
     'Suggest an improvement',
-    'Open in Homeroom', 'A Homeroom app, built and voted on by its community.',
+    'Open in Homeroom', 'Bread Bot is built on Homeroom, a platform for people to build shared apps together.',
     'Continue this page in Homeroom', 'Go to community', 'Notifications', 'Show the Homeroom header',
     'Built on Homeroom', 'Privacy', 'Report app',
   ], 'no count, no "to vote", no name of a person');
@@ -1449,7 +1456,8 @@ test('the copy carries no em dash', () => {
 });
 
 // ---------------------------------------------------------------------------
-// The page footer (17 Dec 2026): the page ends with the H, one line about
+// The page footer (17 Dec 2026): the page ends with what the app is (its
+// name and its one line), what Homeroom is (one sentence), two links into
 // Homeroom and the same Privacy and Report links, after the app's content.
 
 function pageFoot(r) {
@@ -1472,27 +1480,98 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
   });
 }
 
-test('the page footer: the H, "Built and voted on by its community on Homeroom", Privacy and Report', async () => {
+const BUILT_ON_HOMEROOM = ['', 'Bread Bot is built on ', 'Homeroom', ', a platform for people to build shared apps together.'];
+
+test('the page footer: the app’s name, what Homeroom is, two links into Homeroom, Privacy and Report', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
-  const { all } = pageFoot(r);
+  const { all, box } = pageFoot(r);
+  assert.deepEqual(box.children.map((el) => el.className), ['name', 'line', 'acts', 'links'],
+    'no description line when the app has none');
+  assert.equal(box.children[0].textContent, 'Bread Bot');
   const img = all.find((el) => el.tagName === 'IMG');
   assert.equal(img.src, '/usernode-bridge/v1/homeroom-mark.png', 'the same H as the button');
   assert.equal(img.alt, '', 'decorative: the words say it');
   const line = all.find((el) => el.className === 'line');
-  assert.deepEqual(line.children.map((el) => el.textContent),
-    ['', 'Built and voted on by its community on ', 'Homeroom']);
+  assert.deepEqual(line.children.map((el) => el.textContent), BUILT_ON_HOMEROOM);
   const links = all.filter((el) => el.tagName === 'A');
   assert.deepEqual(links.map((a) => [a.textContent, a.href]), [
     ['Homeroom', 'https://onhomeroom.com/'],
+    ['Open in Homeroom', 'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/hub'],
+    ['Suggest an improvement', 'https://app.onhomeroom.com/?do=suggest#app/bread-bot-3e3f5c'],
     ['Privacy', 'https://onhomeroom.com/legal/privacy-notice'],
     ['Report', 'https://app.onhomeroom.com/?report=app#app/bread-bot-3e3f5c'],
   ]);
   for (const a of links) {
     assert.equal(a.target, '_blank', `${a.textContent}: the app stays where it was`);
-    assert.equal(a.rel, 'noopener');
+    assert.match(a.rel, /^noopener( noreferrer)?$/);
   }
-  const dot = all.find((el) => el.textContent === '·');
-  assert.equal(dot.getAttribute('aria-hidden'), 'true');
+  assert.equal(links[2].rel, 'noopener noreferrer', 'the page’s address is not sent along with its path');
+  // One dot, between Privacy and Report. The two links above them are
+  // spaced instead, so nothing hangs when they wrap on a narrow phone.
+  const dots = all.filter((el) => el.textContent === '·');
+  assert.equal(dots.length, 1);
+  assert.equal(dots[0].getAttribute('aria-hidden'), 'true');
+  assert.deepEqual(all.find((el) => el.className === 'acts').children.map((el) => el.tagName), ['A', 'A']);
+});
+
+test('the page footer says the app’s own line: Homeroom’s on a custom domain, else the page’s', async () => {
+  const block = platformLinkBlock(versioned);
+  const said = (r) => {
+    const { box } = pageFoot(r);
+    const desc = box.children.find((el) => el.className === 'desc');
+    return { order: box.children.map((el) => el.className), name: box.children[0].textContent, desc: desc ? desc.textContent : null };
+  };
+
+  // A custom domain: the lookup it already makes carries the project's name
+  // and description, and they win over what the page calls itself.
+  const custom = await render(block, {
+    host: 'www.class-jump.example', title: 'Home | Class Jump', metaDescription: 'The page’s own words.',
+    appHost: { slug: 'class-jump-fba00e', name: 'Class Jump', description: 'Skipping classes for everyone.' },
+  });
+  assert.deepEqual(said(custom), {
+    order: ['name', 'desc', 'line', 'acts', 'links'], name: 'Class Jump', desc: 'Skipping classes for everyone.',
+  });
+  assert.equal(pageFoot(custom).all.find((el) => el.className === 'line').children[1].textContent, 'Class Jump is built on ');
+  assert.equal(custom.fetched.length, 2, 'platform.json and the lookup: no request of its own');
+  custom.fab.click();
+  assert.equal(custom.byClass('name').textContent, 'Class Jump', 'the menu names it the same way');
+  assert.equal(custom.byClass('card-sub').textContent,
+    'Class Jump is built on Homeroom, a platform for people to build shared apps together.');
+
+  // An older server, or a project not everyone may view: no description in
+  // the answer, so the page's own stands in.
+  const older = await render(block, {
+    host: 'app.example.com', metaDescription: '  Bake\n together. ', appHost: { slug: 'bread-bot-3e3f5c', description: null },
+  });
+  assert.deepEqual(said(older), { order: ['name', 'desc', 'line', 'acts', 'links'], name: 'Bread Bot', desc: 'Bake together.' });
+
+  // The apps domain makes one request, so both come from the page.
+  const shared = await render(block, { ...SHARED_APP, metaDescription: 'x'.repeat(400) });
+  assert.equal(said(shared).desc.length, 200, 'clamped');
+  assert.equal(shared.fetched.length, 1);
+  assert.equal(said(await render(block, { ...SHARED_APP, metaDescription: '   ' })).desc, null, 'an empty one draws no line');
+
+  // Text, never markup.
+  const markup = await render(block, {
+    host: 'app.example.com',
+    appHost: { slug: 'bread-bot-3e3f5c', name: '<b>Bread</b>', description: '<img src=x onerror=alert(1)>' },
+  });
+  assert.deepEqual([said(markup).name, said(markup).desc], ['<b>Bread</b>', '<img src=x onerror=alert(1)>']);
+  assert.equal(pageFoot(markup).all.some((el) => el.tagName === 'B'), false);
+  assert.equal(pageFoot(markup).all.filter((el) => el.tagName === 'IMG').length, 1, 'only the H');
+  const odd = await render(block, { host: 'app.example.com', appHost: { slug: 'bread-bot-3e3f5c', name: 7, description: { a: 1 } } });
+  assert.deepEqual(said(odd), { order: ['name', 'line', 'acts', 'links'], name: 'Bread Bot', desc: null }, 'anything but text is ignored');
+});
+
+test('"Suggest an improvement" carries the page the person is on when they follow it', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/classes' });
+  const improve = pageFoot(r).all.find((el) => el.textContent === 'Suggest an improvement');
+  assert.equal(improve.href,
+    `https://app.onhomeroom.com/?do=suggest&path=${encodeURIComponent('/classes')}#app/bread-bot-3e3f5c`);
+  // The app moves to another page without a load; the link follows on the tap.
+  r.location.pathname = '/teachers';
+  improve.click();
+  assert.equal(improve.href, `https://app.onhomeroom.com/?do=suggest&path=${encodeURIComponent('/teachers')}#app/bread-bot-3e3f5c`);
 });
 
 test('the page footer keeps its words when the H cannot load', async () => {
@@ -1503,7 +1582,8 @@ test('the page footer keeps its words when the H cannot load', async () => {
   const after = pageFoot(r);
   assert.ok(after.host === host && host.parentNode === r.body, 'the footer stays');
   assert.equal(after.all.some((el) => el.tagName === 'IMG'), false, 'no torn-image box');
-  assert.ok(after.all.some((el) => el.textContent === 'Built and voted on by its community on '));
+  assert.deepEqual(after.all.find((el) => el.className === 'line').children.map((el) => el.textContent),
+    BUILT_ON_HOMEROOM.slice(1));
 });
 
 test('the page footer is drawn where the button is, and nowhere else', async () => {
