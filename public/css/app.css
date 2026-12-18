@@ -41010,6 +41010,34 @@ html.dark:root {
   html:root[data-ws-chat-over] body > :is(#dev-ws-chat, [data-ws-side]).dev-ws-side::before { bottom: var(--foot-over-safe); }
 }
 
+/* AN OPEN WORKSHOP PAGE STOPS AT THE DUO'S COLUMN (7916, iPhone Duo
+   folded, 18 Dec 2026). On the folded Duo the column's tab capsule and
+   back disc stand in the 84px strip at z-index 30 (THE SIDE STRIP above).
+   The Workshop's column (`body > .dev-ws-side`: an item's page, the chat
+   or the empty place) is fixed at z-index 40 and, under 768px, placed over
+   the whole screen (A PHONE HAS NO CARD and THE CHAT OVER THE WORKSHOP),
+   and the Homeroom bot tab's page over its list is the shell's `.side-panel`
+   placed `inset-inline: 0` (A PAGE OVER THE LIST). Both covered the strip's
+   capsule and back button, so neither could be seen or tapped over an open
+   change, request or decision. They end beside the column now, as the
+   header, the sheets and a project's other pages already do. Physical
+   right/left, as every strip rule: the column does not mirror in Arabic.
+   Without `data-side-strip` nothing here applies. */
+@media (max-width: 767.98px) {
+  html:root[data-side-strip="right"] body > .dev-ws-side.dev-ws-side.dev-ws-side.dev-ws-side {
+    right: var(--platform-strip-w, 0px);
+  }
+  html:root[data-side-strip="left"] body > .dev-ws-side.dev-ws-side.dev-ws-side.dev-ws-side {
+    left: var(--platform-strip-w, 0px);
+  }
+  html:root[data-side-strip="right"] body:has(> #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) .side-panel {
+    right: var(--platform-strip-w, 0px);
+  }
+  html:root[data-side-strip="left"] body:has(> #ai-screen:not(.hidden) > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) .side-panel {
+    left: var(--platform-strip-w, 0px);
+  }
+}
+
 /* THE WORKSHOP'S COLUMN RESTS ON ITS CARD'S FOOT (iPhone Duo held
    sideways, 10 Dec 2026). From 768px to 1179px the column (the chat over
    the Workshop, or the chat or an item's page beside a compact List, THE
