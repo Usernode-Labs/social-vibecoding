@@ -1164,9 +1164,11 @@ async function recordedPlanState(pool, { botRunId, versionId }) {
 
 /**
  * What writing a recorded plan cost, read off its build session's ledger
- * (stage-costs.js ledgerParts): { usd, model, inputTokens, outputTokens },
- * or null when that session ran no spec turn (the plan was approved or
- * posted before the build, and paid for elsewhere). Never throws.
+ * (stage-costs.js ledgerParts): { usd, model, inputTokens, outputTokens,
+ * turnIds }, the turn ids so the bench report can time the plan
+ * (bench/report.js stageParts), or null when that session ran no spec turn
+ * (the plan was approved or posted before the build, and paid for
+ * elsewhere). Never throws.
  */
 async function recordedPlanCost(pool, sessionId) {
   try {
@@ -1175,6 +1177,7 @@ async function recordedPlanCost(pool, sessionId) {
     return {
       usd: Number(spec.usd), model: spec.model || null,
       inputTokens: Number(spec.inputTokens) || 0, outputTokens: Number(spec.outputTokens) || 0,
+      ...(Array.isArray(spec.turnIds) && spec.turnIds.length ? { turnIds: spec.turnIds } : {}),
     };
   } catch {
     return null;

@@ -372,11 +372,19 @@ async function servingTurns(pool, runId) {
 // plan counts that plan's cost and time under its own spec part too
 // (`shared`), so every arm reads as what one build of it costs, plan
 // included, whichever trial happened to write the plan.
+//
+// A trial built from its task's RECORDED plan (runner.recordedPlanFor) paid
+// for none either: that plan's turns are on the live build's session, which
+// the trial names (`parsed.recordedPlan.sessionId`). Their times are read
+// from there, so the plan's part and the arm's time with its plan (withPlan
+// p50Ms/p95Ms) count the planning the run itself did not do.
 const PART_NAMES = Object.freeze(['triage', 'spec', 'build', 'review_reviewer', 'review_fixes', 'other']);
 const PART_TIMES_SQL = `SELECT t.logical_turn_id::text AS id,
             EXTRACT(EPOCH FROM (MAX(t.completed_at) - MIN(t.started_at))) * 1000 AS ms
        FROM bench_trials tr
-       JOIN agent_turns t ON t.session_id = ANY(array_append(tr.session_ids, tr.session_id))
+       JOIN agent_turns t ON t.session_id = ANY(array_append(array_append(tr.session_ids, tr.session_id),
+              CASE WHEN tr.parsed->'recordedPlan'->>'sessionId' ~ '^[0-9]{1,9}$'
+                   THEN (tr.parsed->'recordedPlan'->>'sessionId')::int END))
       WHERE tr.run_id = $1 AND t.logical_turn_id IS NOT NULL AND t.completed_at IS NOT NULL
       GROUP BY t.logical_turn_id`;
 
@@ -394,6 +402,36 @@ async function partTimes(pool, runId) {
 }
 
 /**
+ * The plan turns of each recorded plan a run's trials built from whose
+ * record names no turns (a trial from before recordedPlanCost kept them):
+ * the spec part's turn ids on the live build's session, as
+ * stage-costs.js ledgerParts reads them, by that session's id. An empty
+ * map when there are none or they could not be read. Never throws.
+ */
+async function recordedPlanTurns(pool, trials) {
+  const sessions = new Set();
+  for (const t of trials || []) {
+    const kept = t.recorded_plan;
+    if (!kept || kept.used !== true || !kept.cost || Array.isArray(kept.cost.turnIds)) continue;
+    const id = Number(kept.sessionId);
+    if (Number.isInteger(id) && id > 0) sessions.add(id);
+  }
+  const out = new Map();
+  if (!sessions.size) return out;
+  const stageCosts = require('../stage-costs');
+  for (const id of sessions) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const spec = (await stageCosts.ledgerParts(pool, id)).parts.spec;
+      if (Array.isArray(spec?.turnIds) && spec.turnIds.length) out.set(String(id), spec.turnIds);
+    } catch (err) {
+      log.warn('bench', 'Could not read a recorded plan\'s turns', { sessionId: id, err: err.message });
+    }
+  }
+  return out;
+}
+
+/**
  * The parts of one cell's trials, added up: per part { trials, usd, avgUsd,
  * avgMs (over the trials whose turns' times are known, else null),
  * inputTokens, outputTokens, models, shared (the trials whose part is
@@ -405,11 +443,22 @@ async function partTimes(pool, runId) {
  * and how many of those plans have a cost on record (the rest were approved
  * or posted before their build, so `withPlan` counts nothing for them).
  * Null when no trial of the cell kept its parts (a triage, a run from
- * before they were kept). `byId` is every trial of the run by id, for the
- * maker of a shared plan; `turnMs` is partTimes' map. Pure.
+ * before they were kept). `withPlan` also carries, where any trial's time
+ * is known, `p50Ms` and `p95Ms`: how long a trial took from start to
+ * finish with the plan it built from but did not write added (its turns'
+ * time), over the `timed` trials whose plan time is known or that wrote
+ * their own. `byId` is every trial of the run by id, for the maker of a
+ * shared plan; `turnMs` is partTimes' map; `recordedTurns` is
+ * recordedPlanTurns' map, for a recorded plan whose record names no
+ * turns. Pure.
  */
-function stageParts(trials, byId = new Map(), turnMs = new Map()) {
+function stageParts(trials, byId = new Map(), turnMs = new Map(), recordedTurns = new Map()) {
   const parts = {};
+  // How long a part's turns took, or null when none of its turns' times is known.
+  const msOf = (part) => {
+    const times = (Array.isArray(part?.turnIds) ? part.turnIds : []).map((id) => turnMs.get(String(id).toLowerCase())).filter((ms) => Number.isFinite(ms));
+    return times.length ? times.reduce((a, b) => a + b, 0) : null;
+  };
   const add = (name, part, { shared = false } = {}) => {
     const cost = Number(part?.usd);
     if (!PART_NAMES.includes(name) || !Number.isFinite(cost)) return 0;
@@ -420,17 +469,21 @@ function stageParts(trials, byId = new Map(), turnMs = new Map()) {
     p.inputTokens += Number(part.inputTokens) || 0;
     p.outputTokens += Number(part.outputTokens) || 0;
     if (typeof part.model === 'string' && part.model) p.models.add(part.model);
-    const times = (Array.isArray(part.turnIds) ? part.turnIds : []).map((id) => turnMs.get(String(id).toLowerCase())).filter((ms) => Number.isFinite(ms));
-    if (times.length) { p.ms += times.reduce((a, b) => a + b, 0); p.timed += 1; }
+    const ms = msOf(part);
+    if (ms != null) { p.ms += ms; p.timed += 1; }
     return cost;
   };
   let withPlanUsd = 0;
   let withPlanTrials = 0;
+  const withPlanMs = [];
   let any = false;
   const recorded = { trials: 0, priced: 0 };
   for (const t of trials) {
     const own = t.cost_parts && typeof t.cost_parts === 'object' ? t.cost_parts : null;
     let borrowed = 0;
+    // The plan this trial built from but did not write: 0 when it wrote
+    // its own or built from none, null when its time is not known.
+    let borrowedMs = 0;
     if (own) {
       any = true;
       for (const [name, part] of Object.entries(own)) add(name, part);
@@ -438,22 +491,29 @@ function stageParts(trials, byId = new Map(), turnMs = new Map()) {
     // Built from a plan another trial of the run wrote: that plan's part.
     const plan = t.shared_plan;
     if (plan && plan.made === false && !(own && own.spec)) {
+      borrowedMs = null;
       const maker = byId.get(Number(plan.makerTrialId));
       const spec = maker && maker.cost_parts ? maker.cost_parts.spec : null;
-      if (spec) { any = true; borrowed = add('spec', spec, { shared: true }); }
+      if (spec) { any = true; borrowed = add('spec', spec, { shared: true }); borrowedMs = msOf(spec); }
     }
     // Built from the plan its task's recorded build built from: what that
     // build paid for it, where its ledger says.
     const kept = t.recorded_plan;
     if (kept && kept.used === true && !(own && own.spec)) {
       recorded.trials += 1;
+      borrowedMs = null;
       if (kept.cost && Number.isFinite(Number(kept.cost.usd))) {
         any = true;
         recorded.priced += 1;
-        borrowed = add('spec', kept.cost);
+        const turnIds = Array.isArray(kept.cost.turnIds) ? kept.cost.turnIds : recordedTurns.get(String(kept.sessionId));
+        const recordedSpec = turnIds ? { ...kept.cost, turnIds } : kept.cost;
+        borrowed = add('spec', recordedSpec);
+        borrowedMs = msOf(recordedSpec);
       }
     }
     if (Number.isFinite(t.cost_usd)) { withPlanUsd += t.cost_usd + borrowed; withPlanTrials += 1; }
+    const ran = ['ok', 'model_fail', 'timeout'].includes(t.status) && t.duration_ms != null && Number.isFinite(Number(t.duration_ms));
+    if (ran && borrowedMs != null) withPlanMs.push(Number(t.duration_ms) + borrowedMs);
   }
   if (!any) return null;
   const round = (n) => Math.round(n * 1e6) / 1e6;
@@ -470,7 +530,14 @@ function stageParts(trials, byId = new Map(), turnMs = new Map()) {
   }
   return {
     parts: out,
-    withPlan: withPlanTrials ? { trials: withPlanTrials, usd: round(withPlanUsd), avgUsd: round(withPlanUsd / withPlanTrials) } : null,
+    withPlan: withPlanTrials ? {
+      trials: withPlanTrials, usd: round(withPlanUsd), avgUsd: round(withPlanUsd / withPlanTrials),
+      ...(withPlanMs.length ? {
+        timed: withPlanMs.length,
+        p50Ms: Math.round(stats.percentile(withPlanMs, 50)),
+        p95Ms: Math.round(stats.percentile(withPlanMs, 95)),
+      } : {}),
+    } : null,
     ...(recorded.trials ? { recordedPlans: recorded } : {}),
   };
 }
@@ -587,6 +654,7 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
   const trials = loaded || await runTrials(pool, runId);
   const served = await servingTurns(pool, runId);
   const turnMs = await partTimes(pool, runId);
+  const recordedTurns = await recordedPlanTurns(pool, trials);
   const byId = new Map(trials.map((t) => [Number(t.id), t]));
   const rows = [];
   const paired = [];
@@ -609,7 +677,7 @@ async function runReport(pool, runId, { slice = 'verdict', trials: loaded = null
         ...(stage === 'first_version' || stage === 'capture' ? { taste: tasteAggregates(mine) } : {}),
         serving: served ? servingOf(mine.flatMap((t) => served.get(t.id) || [])) : null,
         // What its spec, its build and its review each cost and took.
-        stageParts: stageParts(mine, byId, turnMs),
+        stageParts: stageParts(mine, byId, turnMs, recordedTurns),
         ...(reference ? { reference: true } : {}),
         ...(mine[0].context_pack_id ? { packId: Number(mine[0].context_pack_id) } : {}),
       };
@@ -875,6 +943,7 @@ module.exports = {
   servingOf,
   PART_NAMES,
   partTimes,
+  recordedPlanTurns,
   stageParts,
   sameModel,
   answerSource,

@@ -124,12 +124,16 @@ test('a core run that builds from recorded plans, against the full PostgreSQL sc
     }
     recorded.push({ runId: r.id, sessionId: session.id });
   }
-  // What the first build's plan cost it, on its session's ledger.
+  // What the first build's plan cost it, and took (four minutes), on its
+  // session's ledger.
+  const planTurn = crypto.randomUUID();
   await pool.query(
-    `INSERT INTO agent_turns (id, session_id, user_id, backend, status, requested_model, estimated_cost_usd, logical_turn_id, attempt_number, metadata)
-     VALUES ($1, $3, $4, 'codex_openrouter', 'completed', $5, 0.7, $1, 1, '{"telemetry_component":"homeroom_bot_spec"}'::jsonb),
-            ($2, $3, $4, 'codex_openrouter', 'completed', $6, 0.2, $2, 1, '{"telemetry_component":"homeroom_bot_build"}'::jsonb)`,
-    [crypto.randomUUID(), crypto.randomUUID(), recorded[0].sessionId, user.id, OPUS, BUILDER_B],
+    `INSERT INTO agent_turns (id, session_id, user_id, backend, status, requested_model, estimated_cost_usd, logical_turn_id, attempt_number, metadata, started_at, completed_at)
+     VALUES ($1, $3, $4, 'codex_openrouter', 'completed', $5, 0.7, $1, 1, '{"telemetry_component":"homeroom_bot_spec"}'::jsonb,
+             NOW() - INTERVAL '10 minutes', NOW() - INTERVAL '6 minutes'),
+            ($2, $3, $4, 'codex_openrouter', 'completed', $6, 0.2, $2, 1, '{"telemetry_component":"homeroom_bot_build"}'::jsonb,
+             NOW() - INTERVAL '6 minutes', NOW())`,
+    [planTurn, crypto.randomUUID(), recorded[0].sessionId, user.id, OPUS, BUILDER_B],
   );
 
   const settings = await bot.readSettings(pool);
@@ -149,7 +153,8 @@ test('a core run that builds from recorded plans, against the full PostgreSQL sc
       { spec: { sessionId: recorded[2].sessionId, version: 1 } }, 'a run that names no configuration: its build snapshot says Opus planned it');
     assert.match((await botConfigs.recordedPlanState(pool, { botRunId: recorded[2].runId, versionId: idOf(self) })).why, /plans differently/);
     assert.match((await botConfigs.recordedPlanState(pool, { botRunId: 999999, versionId: idOf(opusA) })).why, /is gone/);
-    assert.deepEqual(await botConfigs.recordedPlanCost(pool, recorded[0].sessionId), { usd: 0.7, model: OPUS, inputTokens: 0, outputTokens: 0 });
+    assert.deepEqual(await botConfigs.recordedPlanCost(pool, recorded[0].sessionId), { usd: 0.7, model: OPUS, inputTokens: 0, outputTokens: 0, turnIds: [planTurn] },
+      'its turns too, so the report can time the plan');
     assert.equal(await botConfigs.recordedPlanCost(pool, recorded[2].sessionId), null, 'no spec turn on record');
   });
 
@@ -221,8 +226,9 @@ test('a core run that builds from recorded plans, against the full PostgreSQL sc
       budgets: { turnMs: 60000, buildMs: 60000, specMs: 60000 }, title: 'bench', ...studio,
     });
   };
+  // Each trial is recorded as having taken five minutes.
   const record = async (trial, out) => asTransition(pool,
-    "UPDATE bench_trials SET status = $2, cost_usd = $3, parsed = $4::jsonb, finished_at = NOW() WHERE id = $1",
+    "UPDATE bench_trials SET status = $2, cost_usd = $3, parsed = $4::jsonb, duration_ms = 300000, finished_at = NOW() WHERE id = $1",
     [trial.id, out.status, out.cost_usd ?? null, JSON.stringify(out.parsed || {})]);
 
   await t.test('an arm that plans as the recorded build did builds from that build\'s plan, with no spec turn; the others plan as they would have', async () => {
@@ -232,7 +238,7 @@ test('a core run that builds from recorded plans, against the full PostgreSQL sc
     assert.deepEqual(seen[0], { trialId: a.id, model: BUILDER_A, specModel: OPUS, presetSpec: specOf(1), presetSpecHtml: '<main>Recorded</main>' });
     assert.deepEqual(built.parsed.recordedPlan, {
       used: true, botRunId: recorded[0].runId, sessionId: recorded[0].sessionId, version: 1,
-      cost: { usd: 0.7, model: OPUS, inputTokens: 0, outputTokens: 0 },
+      cost: { usd: 0.7, model: OPUS, inputTokens: 0, outputTokens: 0, turnIds: [planTurn] },
     });
     assert.equal(built.parsed.sharedPlan, undefined, 'no shared plan was claimed for it');
     assert.equal(built.parsed.costParts.spec, undefined, 'it paid for no plan');
@@ -282,11 +288,22 @@ test('a core run that builds from recorded plans, against the full PostgreSQL sc
     assert.deepEqual(a.recordedPlans, { trials: 2, priced: 1 });
     assert.deepEqual([a.parts.spec.trials, a.parts.spec.usd, a.parts.spec.shared, a.parts.spec.models], [2, 1.2, 0, [OPUS]],
       'the recorded plan at $0.70 and the one written at $0.50');
-    assert.deepEqual(a.withPlan, { trials: 3, usd: 1.5, avgUsd: 0.5 }, '$0.10 + $0.70, $0.60, and $0.10 with nothing on record');
+    assert.equal(a.parts.spec.avgMs, 240000, 'the recorded plan timed off the live build\'s session; the written one ran no turn on record');
+    assert.deepEqual(a.withPlan, { trials: 3, usd: 1.5, avgUsd: 0.5, timed: 2, p50Ms: 420000, p95Ms: 528000 },
+      '$0.10 + $0.70, $0.60, and $0.10 with nothing on record; five minutes and four for its plan, five that planned itself, and one whose plan has no time on record');
+
+    // A trial from before a recorded plan's turns were kept: read off the session.
+    const kept = await pool.query("SELECT id, parsed FROM bench_trials WHERE run_id = $1 AND parsed->'recordedPlan'->'cost' IS NOT NULL", [run.id]);
+    assert.equal(kept.rows.length, 1);
+    const parsed = kept.rows[0].parsed;
+    delete parsed.recordedPlan.cost.turnIds;
+    await pool.query('UPDATE bench_trials SET parsed = $2::jsonb WHERE id = $1', [kept.rows[0].id, JSON.stringify(parsed)]);
+    const before = (await report.runReport(pool, run.id)).rows.find((r) => r.stage === 'build' && r.model === opusA).stageParts;
+    assert.deepEqual([before.parts.spec.avgMs, before.withPlan.p50Ms], [240000, 420000], 'the same, from the session\'s own spec turns');
     assert.ok(Math.abs(row(opusA).costPerAttempt - 0.8 / 3) < 1e-9, 'the trials\' own charge is untouched: this run paid for no recorded plan');
     assert.equal(row(self).stageParts.recordedPlans, undefined, 'only where a trial built from one');
 
     const agg = await report.runAggregates(pool, run.id, {});
-    assert.deepEqual(agg.cells.find((c) => c.stage === 'build' && c.model === opusA).stageParts, a);
+    assert.deepEqual(agg.cells.find((c) => c.stage === 'build' && c.model === opusA).stageParts, before);
   });
 });

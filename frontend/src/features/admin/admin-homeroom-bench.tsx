@@ -154,14 +154,16 @@ interface Row {
 // fixes): dollars in total and per trial, the average time where the turns'
 // times are known, the models that ran it, and `shared`, the trials that
 // built from a plan another trial of the run wrote, whose cost and time are
-// counted here too. `withPlan` is the cost per trial with that plan added.
+// counted here too. `withPlan` is the cost per trial with that plan added,
+// and, where times are known, the median and 95th-percentile time from start
+// to finish with that plan's time added (over `timed` trials).
 export interface StagePart {
   trials: number; usd: number; avgUsd: number; avgMs: number | null;
   inputTokens: number; outputTokens: number; models: string[]; shared: number;
 }
 export interface StageParts {
   parts: Record<string, StagePart>;
-  withPlan: { trials: number; usd: number; avgUsd: number } | null;
+  withPlan: { trials: number; usd: number; avgUsd: number; timed?: number; p50Ms?: number; p95Ms?: number } | null;
   // In a run launched to build from recorded plans: the trials that built
   // from their task's recorded plan, and how many of those plans have a
   // cost on record (counted under the plan and in `withPlan`).
@@ -2414,6 +2416,11 @@ function RunPage({ runId, run, models, canWrite, say, go, onCancel }: {
                         <td className={DENSE_TD}>
                           {sp.withPlan ? usd(sp.withPlan.avgUsd, 3) : 'not yet'}
                           <span className={`${AdminUI.muted} block`}>{sp.withPlan ? `over ${plural(sp.withPlan.trials, 'trial')}` : ''}</span>
+                          {sp.withPlan?.p50Ms != null ? (
+                            <span className={`${AdminUI.muted} block`} data-bench-with-plan-time={`${row.stage}:${row.model}`}>
+                              {`${duration(sp.withPlan.p50Ms)} median, ${duration(sp.withPlan.p95Ms)} slowest 5%`}
+                            </span>
+                          ) : null}
                         </td>
                       </tr>
                     );
