@@ -256,6 +256,10 @@ export function TaskCards({
   const card = (key: OpenKey, lines: Line[], body: ReactNode, inTray: { open: boolean } | null = null) => {
     const settled = ready[key];
     const fresh = newCount(lines);
+    // An empty card's action (the Needs you hidden-votes notice) sits under
+    // its head: the card still reads as empty, so its line stays visible and
+    // there is no fold to open.
+    const underHead = key === 'needs' && !lines.length ? extra[key] || null : null;
     // Each section says when the last visit was in its tag, and no line is drawn for it.
     const freshWords = since
       ? tp('project:boardList.card.freshSince', { count: fresh, time: since })
@@ -273,12 +277,13 @@ export function TaskCards({
         // In the tray a section is open while the tray is drawn open: its
         // head is a heading there, not a second fold (Done's is its summary row).
         open={inTray ? inTray.open : opened[key]}
-        some={lines.length > 0 || !!extra[key] || !!more[key]}
+        some={lines.length > 0 || (!!extra[key] && !underHead) || !!more[key]}
         held={inTray ? inTray.open : narrowed}
         onToggle={(next) => onToggle(key, next)}
+        underHead={underHead}
       >
         {body}
-        {extra[key] || null}
+        {underHead ? null : extra[key] || null}
       </ListCard>
     );
   };

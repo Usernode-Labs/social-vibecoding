@@ -37,7 +37,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { loadTsx, renderComponent } = require('./lib/render-tsx');
+const { loadTsx, renderComponent, createElement } = require('./lib/render-tsx');
 const { message } = require('./lib/platform-i18n');
 
 const ROOT = path.join(__dirname, '..');
@@ -305,6 +305,30 @@ test('rule 19: Waiting on someone is drawn only with something in it; Needs you,
   const some = render([line('c', { stage: 'notStarted' }, 'Somebody else')]);
   assert.match(some, /data-board-list-group="others"/, 'something waits: drawn');
   assert.doesNotMatch(read('frontend/src/features/ai/lists.tsx') + read('frontend/src/features/dev-board/list/board-list.tsx'), /card\.others\.none/, 'neither list has words for an empty Waiting on someone');
+});
+
+test('an empty Needs you card keeps its hidden-votes line when it carries a Clear filter action', () => {
+  const noop = () => {};
+  const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', {
+    rows: [],
+    ready: { needs: true, others: true, progress: true },
+    reading: () => 'Reading',
+    names: { needs: 'Needs you', others: 'Waiting on someone', progress: 'In progress', done: 'Done' },
+    lists: { needs: 'work', others: 'others', progress: 'busy', done: 'done' },
+    opened: { needs: true, others: false, progress: false, done: false },
+    onToggle: noop,
+    narrowed: true,
+    none: (key) => (key === 'needs' ? '2 waiting votes hidden by your filter' : `none:${key}`),
+    extra: { needs: createElement('button', { type: 'button', 'data-board-list-clear-filter': '' }, 'Clear filter') },
+    plane: '',
+    done: { count: 0, line: 'none:done', some: false, open: false, onToggle: noop, children: null },
+  });
+  const at = html.indexOf('data-board-list-group="needs"');
+  const needs = html.slice(at, html.indexOf('data-board-list-group="others"', at));
+  assert.match(needs, /data-empty=""/, 'the card stays in its empty form');
+  assert.doesNotMatch(needs, /data-board-card-body/, 'no fold opens for an empty card');
+  assert.match(needs, /2 waiting votes hidden by your filter[\s\S]*?<\/h3>\s*<button[^>]*data-board-list-clear-filter=""[^>]*>Clear filter<\/button>/,
+    'the line stays in the head and the action follows it');
 });
 
 test('rules 8 to 14: the heads, the search, one Filters, one note, a failed read, and no old-style rows on the Workshop\'s cards', () => {

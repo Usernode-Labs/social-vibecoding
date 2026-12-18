@@ -56,7 +56,7 @@ import { useStoreState } from '../../../lib/use-store-state';
 import { forgetDesk, readDesk, type DeskFailure } from '../../ai/desk';
 import { botTabAddress } from '../../ai/door';
 import { useAiLines, verbOf, type Glyph, type Line, type LineEnd } from '../../ai/lines';
-import { BandNote, FoundCards, PLANE_FLUSH, type BandMore } from '../../ai/lists';
+import { BandNote, FoundCards, MORE, PLANE_FLUSH, type BandMore } from '../../ai/lists';
 import { useLiveLists, withoutVoted, type Voted } from '../../ai/live';
 import { useMessagesSnapshot } from '../../messages/store';
 import { postMentionDismiss } from '../../ai/mention-dismiss';
@@ -70,7 +70,7 @@ import { pillWithSavedVote, savedSideFor, shownPill, votedSide } from '../card/m
 import { kanbanFiltersStore } from '../kanban-filters-store';
 import { codeWords, rowWords, type TopicRef } from '../workshop/work-row';
 import {
-  entriesOf, entryKind, entryTask, groupAll, restOf, threadOfHref,
+  entriesOf, entryKind, entryTask, groupAll, hiddenVoteCount, restOf, threadOfHref,
   type Entry, type Item, type YourNeed,
 } from './model';
 import type { WorkStatePush } from '../../../lib/work-state';
@@ -389,6 +389,21 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   // board copy predates the vote leaves Needs you at once (./model.ts groupAll).
   const answered = new Set(entries.filter((e) => rowVoteOf(e, savedVotes, t)?.answered).map((e) => e.key));
   const groups = groupAll<Line>({ entries, needs: yourNeeds, filtering, answered });
+  // Votes waiting on the viewer that a search or filter hides: the Needs you
+  // card names how many and offers Clear filter instead of "Nothing here matches".
+  const hidden = filtering && read
+    ? hiddenVoteCount({ entries, needs: yourNeeds, answered, shown: groups.needs })
+    : 0;
+  const clearFilter = hidden > 0 ? (
+    <button
+      type="button"
+      className={MORE}
+      data-board-list-clear-filter=""
+      onClick={() => callAppView('clearKanbanFilters')}
+    >
+      {t('project:boardList.clearFilter')}
+    </button>
+  ) : null;
 
   const loading = !!v.loading;
 
@@ -650,6 +665,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   const narrowed = filtering || yoursOn;
   // An empty card's words: the one wording both lists use (./task-model.ts noneWordsOf).
   const noneId = (key: 'needs' | 'progress' | '') => noneWordsOf(key, { narrowed: filtering, yours: yoursOn });
+  const noneText = (key: 'needs' | 'progress') => (
+    key === 'needs' && hidden > 0
+      ? t('project:boardList.card.votesHidden', { count: hidden })
+      : t(noneId(key))
+  );
   // Every open row, whichever band the board had it in, for the rules to place.
   const openRows = [...needsMarked, ...othersMarked, ...movingMarked];
 
@@ -697,11 +717,20 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
   const nothingMatches = !!q && !loading && desk.settled && found.settled
     && !openRows.length && !doneLines.length && !found.foundLines.length && !priv.shown.length;
   const noMatches = nothingMatches ? (
-    <SearchEmpty
-      plane={PLANE_FLUSH}
-      text={t(found.foundFailed ? 'project:boardList.search.noneRows' : 'project:boardList.search.none', { query: q })}
-      data-board-list-empty=""
-    />
+    hidden > 0 ? (
+      <div className={`${PLANE_FLUSH} px-4 py-3`} data-ai-search-empty="" data-board-list-empty="">
+        <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
+          {t('project:boardList.card.votesHidden', { count: hidden })}
+        </p>
+        {clearFilter}
+      </div>
+    ) : (
+      <SearchEmpty
+        plane={PLANE_FLUSH}
+        text={t(found.foundFailed ? 'project:boardList.search.noneRows' : 'project:boardList.search.none', { query: q })}
+        data-board-list-empty=""
+      />
+    )
   ) : null;
 
   return (
@@ -718,9 +747,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
           opened={opened}
           onToggle={(key, next) => setCardOpen(key, next)}
           narrowed={filtering}
-          none={(key) => t(noneId(key))}
+          none={noneText}
           since={newSince}
-          extra={{ progress: progressExtra, others: othersNote }}
+          extra={{ progress: progressExtra, others: othersNote, needs: clearFilter }}
           more={{ others: othersMore }}
           // RULE 13: the tab's lists could not be read: the tab's card, with Try again.
           failed={desk.settled ? desk.failed : null}

@@ -1500,6 +1500,113 @@ test('the Workshop restores the stored filters on an app switch, not on every re
     'a null project touches nothing; a different project reloads its set');
 });
 
+test('switching communities shows the new community\'s filter and never writes a stale search into it', () => {
+  const App = { user: { id: 1, username: 'me' }, currentApp: 'app-a', currentSubTab: 'forum' };
+  const stored = { 'devKanbanYoursGiven:app-a': '1', 'devKanbanYoursGiven:app-b': '1' };
+  const input = { value: 'dark mode' };
+  const timers = [];
+  let cleared = 0;
+  const AppView = makeAppView({
+    App,
+    localStorage: stored,
+    document: {
+      getElementById: (id) => (id === 'dev-kanban-search' ? input : null),
+      querySelector: () => null,
+      querySelectorAll: () => ({ forEach: () => {} }),
+      addEventListener: () => {},
+      createElement: () => ({ style: {}, classList: { add: () => {}, remove: () => {} } }),
+      body: { appendChild: () => {} },
+    },
+    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    globals: {
+      clearTimeout: (id) => { if (timers[id - 1]) { timers[id - 1] = null; cleared += 1; } },
+    },
+  });
+  const def = AppView._defaultKanbanFilters();
+  stored['devKanbanFilters:app-a'] = JSON.stringify({ ...def, q: 'dark' });
+  stored['devKanbanFilters:app-b'] = JSON.stringify({ ...def, q: 'blue' });
+  let repaints = 0;
+  AppView._repaintBoardSurface = () => { repaints += 1; };
+
+  assert.equal(AppView._syncKanbanFiltersSlug(), true);
+  assert.equal(AppView._kanbanFilters.q, 'dark');
+  const seqA = AppView._kanbanFilterSeq;
+  // A search typed here is still waiting on its debounce when the community switches.
+  AppView._onKanbanSearchInput();
+  assert.equal(timers.length, 1);
+  const stale = timers[0];
+  App.currentApp = 'app-b';
+  assert.equal(AppView._syncKanbanFiltersSlug(), true);
+  assert.equal(AppView._kanbanFilters.q, 'blue', 'the box belongs to the new community');
+  assert.equal(AppView._kanbanFilterSeq, seqA + 1, 'a new key re-creates the uncontrolled search field');
+  assert.equal(cleared, 1, 'the old community\'s pending debounce is cleared');
+  // Even a timer that still fires writes nothing into B and saves nothing under B.
+  input.value = 'from app a';
+  stale();
+  assert.equal(AppView._kanbanFilters.q, 'blue');
+  assert.equal(repaints, 0);
+  assert.equal(JSON.parse(stored['devKanbanFilters:app-b']).q, 'blue');
+  // Returning to A restores its own search.
+  const seqB = AppView._kanbanFilterSeq;
+  App.currentApp = 'app-a';
+  assert.equal(AppView._syncKanbanFiltersSlug(), true);
+  assert.equal(AppView._kanbanFilters.q, 'dark');
+  assert.equal(AppView._kanbanFilterSeq, seqB + 1);
+});
+
+test('clearing a community\'s filter keeps Yours only, for the open and another community', () => {
+  const App = { user: { id: 1, username: 'me' }, currentApp: 'app-a', currentSubTab: 'forum' };
+  const stored = { 'devKanbanYoursGiven:app-a': '1' };
+  const AppView = makeAppView({ App, localStorage: stored });
+  const def = AppView._defaultKanbanFilters();
+  stored['devKanbanFilters:app-a'] = JSON.stringify({ ...def, q: 'dark', priority: 'high', yours: true });
+  stored['devKanbanFilters:app-b'] = JSON.stringify({ ...def, q: 'blue', category: 'bug', yours: true });
+  AppView._syncKanbanFiltersSlug();
+  const seq = AppView._kanbanFilterSeq;
+
+  AppView.clearKanbanFilters();
+  assert.equal(AppView._kanbanFilters.q, '');
+  assert.equal(AppView._kanbanFilters.priority, null);
+  assert.equal(AppView._kanbanFilters.yours, true, 'Yours is its own toggle, left as it was');
+  assert.equal(AppView._kanbanFilterSeq, seq + 1);
+  assert.deepEqual(plain(JSON.parse(stored['devKanbanFilters:app-a'])), { ...plain(def), yours: true });
+
+  AppView.clearKanbanFilters('app-b');
+  assert.deepEqual(plain(JSON.parse(stored['devKanbanFilters:app-b'])), { ...plain(def), yours: true },
+    'another community\'s stored set loses everything but Yours');
+  assert.equal(AppView._kanbanFilters.yours, true, 'the open community is untouched');
+
+  stored['devKanbanFilters:app-b'] = JSON.stringify({ ...def, q: 'blue', yours: false });
+  AppView.clearKanbanFilters('app-b');
+  assert.equal(stored['devKanbanFilters:app-b'], undefined, 'with Yours off, the key goes');
+
+  AppView._kanbanFilters = { ...def, q: 'dark', yours: false };
+  stored['devKanbanFilters:app-a'] = JSON.stringify({ ...def, q: 'dark', yours: false });
+  AppView.clearKanbanFilters();
+  assert.equal(stored['devKanbanFilters:app-a'], undefined, 'the open community\'s key goes too');
+});
+
+test('landing on Needs you clears that community\'s card filter', () => {
+  const App = { user: { id: 1, username: 'me' }, currentApp: 'app-a', currentSubTab: 'forum' };
+  const stored = { 'devKanbanYoursGiven:app-a': '1' };
+  const AppView = makeAppView({ App, localStorage: stored });
+  const def = AppView._defaultKanbanFilters();
+  stored['devKanbanFilters:app-a'] = JSON.stringify({ ...def, q: 'dark' });
+  stored['devKanbanFilters:app-b'] = JSON.stringify({ ...def, q: 'blue' });
+  AppView._syncKanbanFiltersSlug();
+
+  AppView._landOnTab('app-a', 'needs');
+  assert.equal(AppView._kanbanFilters.q, '', 'the open community opens Needs you unfiltered');
+  assert.equal(stored['devKanbanFilters:app-a'], undefined, 'and its saved key is removed');
+
+  AppView._landOnTab('app-b', 'needs');
+  assert.equal(stored['devKanbanFilters:app-b'], undefined, 'another community being landed on is cleared too');
+
+  stored['devKanbanFilters:app-b'] = JSON.stringify({ ...def, q: 'blue' });
+  AppView._landOnTab('app-b', 'workshop');
+  assert.equal(JSON.parse(stored['devKanbanFilters:app-b']).q, 'blue', 'other places leave the filter alone');
+});
+
 test('the theme filter constrains sessions too, not just issues and proposals', () => {
   const AppView = makeAppView();
   seed(AppView);
@@ -3377,7 +3484,7 @@ test('the ⋯ asks to be wired when it mounts, because the module wires it befor
   assert.match(WORKSHOP, /onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\}/);
   assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
   // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
-  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
+  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*(?:\/\/[^\n]*\n\s*)*if \(next === 'needs'\) callAppView\('clearKanbanFilters', v\.slug\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
   const setTab = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _setWorkshopTab(key, slug) {'));
   const setTabBody = setTab.slice(0, setTab.indexOf('\n  },'));
   assert.match(setTabBody, /localStorage\.setItem\(store, next\)/);
@@ -3718,7 +3825,7 @@ test('the project page opens on the page you last used', () => {
   assert.match(WORKSHOP, /onNeeds=\{\(\) => openTab\('needs'\)\}/);
   assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
   // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
-  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
+  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*(?:\/\/[^\n]*\n\s*)*if \(next === 'needs'\) callAppView\('clearKanbanFilters', v\.slug\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
 });
 
 test('a category card is raised off the pane it sits on', () => {

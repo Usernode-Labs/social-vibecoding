@@ -7823,6 +7823,18 @@
     "text": "Nothing here matches",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view, while a search or filter narrows the list and nothing in that section matches: the card shows 0."
   },
+  "boardList.card.votesHidden_one": {
+    "text": "{{count}} waiting vote hidden by your filter",
+    "description": "On a project's Workshop list and on the Homeroom bot tab, the one line under the Needs you card's name when a search or filter hides a vote waiting on the viewer: the card shows 0 until the filter is cleared."
+  },
+  "boardList.card.votesHidden_other": {
+    "text": "{{count}} waiting votes hidden by your filter",
+    "description": "On a project's Workshop list and on the Homeroom bot tab, the one line under the Needs you card's name when a search or filter hides votes waiting on the viewer: the card shows 0 until the filter is cleared."
+  },
+  "boardList.clearFilter": {
+    "text": "Clear filter",
+    "description": "On a project's Workshop list and on the Homeroom bot tab, the button under the hidden-votes notice that empties the search box and turns off the Filters choices so the hidden votes show again."
+  },
   "boardList.card.yoursNone": {
     "text": "Nothing of yours here",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view, while the filters' Yours switch narrows the list to the viewer's own work and nothing in that section is theirs: the card shows 0."

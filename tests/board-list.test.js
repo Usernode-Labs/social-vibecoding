@@ -147,6 +147,55 @@ test('the groups: the tab\'s Needs you first, then the board\'s own votes, hand-
   assert.deepEqual(keys(m.groupAll({ entries, needs: [] }).needs), ['proposal:9141', 'proposal:9144']);
 });
 
+test('hiddenVoteCount: how many waiting votes a search hides, with answered votes left out', () => {
+  const m = loadTsx(MODEL);
+  const entries = m.entriesOf(cols({
+    inreview: [
+      change(9141, 41, { vote: { yes: 0, need: 2, ask: true } }),
+      change(9142, 42, { vote: { yes: 1, need: 2, ask: true } }),
+    ],
+  }));
+  const needs = [
+    { key: 'need:proposal:9141', thread: 'c:9141', vote: true, line: 'L-1' },
+    { key: 'need:proposal:9142', thread: 'c:9142', vote: true, line: 'L-2' },
+  ];
+  // No filter: every waiting vote is shown, so none is hidden.
+  const shownAll = m.groupAll({ entries, needs, filtering: false }).needs;
+  assert.equal(m.hiddenVoteCount({ entries, needs, shown: shownAll }), 0);
+  // A search hiding both board rows hides the two feed votes too.
+  const noneShown = m.groupAll({ entries: [], needs, filtering: true }).needs;
+  assert.deepEqual(keys(noneShown), []);
+  assert.equal(m.hiddenVoteCount({ entries: [], needs, shown: noneShown }), 2);
+  // One row still matches: only the other vote is hidden.
+  const oneEntry = entries.filter((e) => e.key === 'proposal:9141');
+  const shownOne = m.groupAll({ entries: oneEntry, needs, filtering: true }).needs;
+  assert.equal(m.hiddenVoteCount({ entries: oneEntry, needs, shown: shownOne }), 1);
+  // A vote the viewer just cast is answered, so it is never counted as hidden.
+  const answeredEntry = entries.filter((e) => e.key === 'proposal:9141');
+  assert.equal(m.hiddenVoteCount({
+    entries: answeredEntry,
+    needs: [needs[0]],
+    answered: new Set(['proposal:9141']),
+    shown: [],
+  }), 0);
+  assert.equal(m.hiddenVoteCount({ entries: answeredEntry, needs: [needs[0]], shown: [] }), 1,
+    'the same vote without the saved answer would count as hidden');
+});
+
+test('hidden waiting votes: the Needs you card names them and offers Clear filter', () => {
+  const list = read(LIST);
+  assert.match(list, /const hidden = filtering && read\s*\?\s*hiddenVoteCount\(\{ entries, needs: yourNeeds, answered, shown: groups\.needs \}\)\s*:\s*0;/);
+  assert.match(list, /const noneText = \(key: 'needs' \| 'progress'\) => \(\s*key === 'needs' && hidden > 0\s*\?\s*t\('project:boardList\.card\.votesHidden', \{ count: hidden \}\)\s*:\s*t\(noneId\(key\)\)\s*\);/);
+  assert.match(list, /className=\{MORE\}[\s\S]{0,160}data-board-list-clear-filter=""[\s\S]{0,160}onClick=\{\(\) => callAppView\('clearKanbanFilters'\)\}/);
+  assert.match(list, /extra=\{\{ progress: progressExtra, others: othersNote, needs: clearFilter \}\}/);
+  assert.match(list, /hidden > 0 \? \([\s\S]*?data-board-list-empty=""[\s\S]*?votesHidden[\s\S]*?clearFilter/,
+    'a search that matches nothing anywhere names the hidden votes and keeps the note\'s marker');
+  assert.equal(message('project:boardList.card.votesHidden', { count: 1 }), '1 waiting vote hidden by your filter');
+  assert.equal(message('project:boardList.card.votesHidden', { count: 2 }), '2 waiting votes hidden by your filter');
+  assert.equal(message('project:boardList.clearFilter'), 'Clear filter');
+  assert.equal(message('project:boardList.card.filtered'), 'Nothing here matches');
+});
+
 // 11 Dec 2026: Fire Race's PR 34 merged with the owner's yes, and the List
 // still asked for a Vote on it: the tab's feed had been read before the merge
 // was recorded. A vote the feed asks for on a thread this board has only in
@@ -223,7 +272,7 @@ test('one renderer: the list\'s rows are the Homeroom bot tab\'s row, and nothin
   // 2026: the bands the old Workshop drew went with it, and the cards
   // (task-cards.tsx) are what is left.
   const list = read(LIST);
-  assert.match(list, /import \{ BandNote, FoundCards, PLANE_FLUSH, type BandMore \} from '\.\.\/\.\.\/ai\/lists';/);
+  assert.match(list, /import \{ BandNote, FoundCards, MORE, PLANE_FLUSH, type BandMore \} from '\.\.\/\.\.\/ai\/lists';/);
   assert.doesNotMatch(list, /AiBands|BotHero|HeadCard|<Band /, 'no band of the old Workshop is left');
   // No row of this file's own, no fold, no run divider, no Show all of its own.
   for (const gone of [/foldGroup/, /function RowBody/, /const lineRow/, /board-list-run/, /data-board-list-more/, /aria-expanded/]) {

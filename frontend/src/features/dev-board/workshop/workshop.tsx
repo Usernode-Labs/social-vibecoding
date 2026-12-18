@@ -1557,6 +1557,9 @@ export function DevWorkshop(): ReactNode {
   tabRef.current = tab;
   const openTab = (asked: TabKey) => {
     const next = canonicalTab(asked);
+    // A search or filter from the Workshop must not hide the votes waiting on
+    // this community when its Needs you is opened from a place or badge.
+    if (next === 'needs') callAppView('clearKanbanFilters', v.slug);
     setTab(next);
     callAppView('_setWorkshopTab', next, v.slug);
     const was = tabRef.current;

@@ -266,6 +266,21 @@ export function progressCount<L>(g: Groups<L>): number {
   return g.making.length + g.review.length + g.backlog.length;
 }
 
+/**
+ * Pure: how many votes waiting on the viewer a search or filter is hiding:
+ * the unfiltered Needs you vote count less the votes the filtered list still
+ * shows, floored at zero. `answered` is the same set groupAll skips.
+ */
+export function hiddenVoteCount<L>({ entries, needs, answered, shown }: {
+  entries: readonly Entry[];
+  needs: readonly YourNeed<L>[] | null;
+  answered?: ReadonlySet<string>;
+  shown: readonly Item<L>[];
+}): number {
+  const all = groupAll({ entries, needs, filtering: false, answered }).needs;
+  return Math.max(0, needsTally(all).votes - needsTally(shown).votes);
+}
+
 /* ── The cards' one line (30 Nov 2026, ./board-list.tsx) ──────────────── */
 
 /** The Needs you feed's kinds that ask for a vote, by their row's key (../../ai/model.ts needsYou). */

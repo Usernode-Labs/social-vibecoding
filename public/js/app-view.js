@@ -602,9 +602,38 @@ const AppView = {
     if (AppView._kanbanFiltersSlug !== App.currentApp) {
       AppView._kanbanFilters = AppView._loadKanbanFilters(App.currentApp);
       AppView._kanbanFiltersSlug = App.currentApp;
+      // The search box is uncontrolled, so a different community needs a new
+      // key on it: otherwise the previous community's typed text stays on
+      // screen and gets written into this one's filter set. Drop any pending
+      // debounce from the old box as well.
+      clearTimeout(AppView._kanbanSearchDebounce);
+      AppView._kanbanFilterSeq += 1;
       return true;
     }
     return false;
+  },
+  // Empty a community's card filter (its search and Filters-dialog choices),
+  // leaving the Yours quick toggle alone: opening Needs you from a badge or
+  // place starts unfiltered, and the hidden-votes notice offers this too.
+  clearKanbanFilters(slug = App.currentApp) {
+    if (!slug) return;
+    if (slug === AppView._kanbanFiltersSlug) {
+      AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: !!AppView._kanbanFilters.yours };
+      AppView._kanbanFilterSeq += 1;
+      AppView._repaintBoardSurface();
+      return;
+    }
+    const key = `${AppView.KANBAN_FILTERS_KEY}:${slug}`;
+    try {
+      let stored = null;
+      try { stored = JSON.parse(window.localStorage.getItem(key) || 'null'); } catch { stored = null; }
+      if (stored && typeof stored === 'object' && stored.yours) {
+        window.localStorage.setItem(key, JSON.stringify({ ...AppView._defaultKanbanFilters(), yours: true }));
+      } else {
+        window.localStorage.removeItem(key);
+        try { window.sessionStorage.removeItem(key); } catch {}
+      }
+    } catch {}
   },
   // Persist the current filters under the app slug. Clears the key when the
   // filters are at their defaults so a cleared board leaves no residue.
@@ -14646,6 +14675,7 @@ const AppView = {
    */
   _landOnTab(slug, tab) {
     const key = AppView._isWorkshopPlace(tab) ? AppView._canonicalPlace(tab) : 'status';
+    if (key === 'needs') AppView.clearKanbanFilters(slug);
     AppView._notePlaceDecided(slug);
     AppView._setWorkshopTab(key, slug);
     try {
@@ -17062,8 +17092,12 @@ const AppView = {
   _onKanbanSearchInput() {
     const input = document.getElementById('dev-kanban-search');
     if (!input) return;
+    const slug = App.currentApp;
     clearTimeout(AppView._kanbanSearchDebounce);
     AppView._kanbanSearchDebounce = setTimeout(() => {
+      // The community may have changed before the debounce fired: the box is
+      // no longer this community's, so its text must not become B's filter.
+      if (!slug || App.currentApp !== slug || AppView._kanbanFiltersSlug !== slug) return;
       AppView._kanbanFilters.q = input.value;
       AppView._repaintBoardSurface();
     }, 150);
