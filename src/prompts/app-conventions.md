@@ -2082,7 +2082,8 @@ The hosted bridge (see "Bridge") provides:
 
 All of these reject when there's no platform shell (standalone/dev) —
 treat a rejection like `LLM_ENABLED === false` (for `getLlmUsage`,
-"usage unavailable").
+"usage unavailable"). Opened at the app's own address the rejection's
+`code` is `needs_homeroom`: see "Outside Homeroom: `needs_homeroom`".
 
 Recommended pattern: call the proxy; on `grant_required`, have the
 frontend `await usernode.requestLlmAccess()` and retry once granted.
@@ -2289,7 +2290,8 @@ try {
 
 All three reject when there's no platform shell (standalone/dev) —
 treat a rejection as "uploads unavailable here", same stance as
-`usernode.requestLlmAccess()`. This path **works in staging
+`usernode.requestLlmAccess()` (and the same `needs_homeroom` code at the
+app's own address). This path **works in staging
 previews** (uploads are marked as staging test data and cleaned up
 automatically), so testers can exercise the full flow.
 
@@ -2716,6 +2718,42 @@ Both **reject** when the app isn't running inside the platform shell
 quietly answered "nobody" would be worse than one that says it couldn't
 ask. Catch it and **degrade open**: accept the handle the user typed and
 carry on. Never block a user's action on a lookup you couldn't perform.
+
+### Outside Homeroom: `needs_homeroom`
+
+An app opened at its own address or on a custom domain has no Homeroom
+around it (the same is true on a developer's machine). AI access
+(`requestLlmAccess`, `getLlmAccess`, `getLlmUsage`), file storage
+(`uploadFile`, `deleteFile`, `getStorageUsage`), the user directory
+(`lookupUser`, `searchUsers`) and app permissions (`requestPermission`,
+`getPermission`, `getPermissions`, `takeSavedPlace`) are answered by
+Homeroom, so there they reject with an error whose `code` is
+`needs_homeroom`. (`reportContent` keeps its own `unavailable_here`. A call
+refused for its own arguments, such as a file that is too large or a bad
+handle, keeps the error it always had.)
+
+```js
+try {
+  await usernode.requestLlmAccess();
+} catch (err) {
+  if (err.code === 'needs_homeroom') {
+    // Not inside Homeroom: leave the feature off, or say it works on Homeroom.
+  }
+}
+```
+
+**The app handles the code; Homeroom's notice is extra.** On a page that
+shows the Homeroom button, a call that asks for something
+(`requestLlmAccess`, `uploadFile`, `lookupUser`, `searchUsers`,
+`requestPermission`, `reportContent`) made while the person taps, clicks or
+types may also raise Homeroom's own notice, "This needs Homeroom", with a
+link that opens the same page inside Homeroom. Do not count on it: it is
+not shown where the button is not (a site that turned it off, an older
+browser), after the person answered "Not now", or when the call comes long
+after the tap. So keep the app's own fallback (hide the feature, or one
+plain line), do not build a second dialog that opens Homeroom, and do not
+log the refusal as an error. The calls that only read (`getLlmAccess`,
+`getPermissions`, `getStorageUsage`) never raise it.
 
 ```js
 let known = true; // assume valid unless the platform says otherwise

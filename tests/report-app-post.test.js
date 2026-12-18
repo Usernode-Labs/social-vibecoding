@@ -23,9 +23,12 @@ function bridge({ framed = true } = {}) {
   const window = { usernode: {}, addEventListener: (name, fn) => { listener = fn; } };
   window.parent = framed ? parent : window;
   const timers = [];
+  // #7883: outside Homeroom the call also tells the bridge's notice what was
+  // asked for ("This needs Homeroom"); the bridge's outer scope defines it.
+  const noted = [];
   vm.runInNewContext(block, { window, Promise, Error, String, Date, Math, clearTimeout() {},
-    setTimeout: (fn) => timers.push(fn) });
-  return { report: window.usernode.reportContent, posted, parent, timers,
+    setTimeout: (fn) => timers.push(fn), _noteNeedsHomeroom: (what) => { noted.push(what); } });
+  return { report: window.usernode.reportContent, posted, parent, timers, noted,
     answer: (data, source = parent) => listener({ source, data }) };
 }
 
@@ -51,7 +54,12 @@ test('every refusal carries a code', async () => {
   await assert.rejects(bridge().report({ text: 'no id' }), { code: 'invalid_content' });
   await assert.rejects(bridge().report(), { code: 'invalid_content' });
   await assert.rejects(bridge().report({ id: 'x'.repeat(201) }), { code: 'invalid_content' });
-  await assert.rejects(bridge({ framed: false }).report({ id: 1 }), { code: 'unavailable_here' });
+  const outside = bridge({ framed: false });
+  await assert.rejects(outside.report({ id: 1 }), { code: 'unavailable_here' });
+  assert.deepEqual(outside.noted, ['report'], 'and the person is told it needs Homeroom');
+  const inside = bridge();
+  await assert.rejects(inside.report({ text: 'no id' }), { code: 'invalid_content' });
+  assert.deepEqual(inside.noted, [], 'a bad call, or one inside Homeroom, raises no notice');
   const b = bridge();
   const refused = b.report({ id: 1 });
   b.answer({ __usernode_report: 'response', id: b.posted[0].id, error: 'Busy', code: 'busy' });
