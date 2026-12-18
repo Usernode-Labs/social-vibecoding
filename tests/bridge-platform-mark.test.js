@@ -289,14 +289,14 @@ test('the panel: the app’s name, one line about Homeroom, its rows and the foo
 
   assert.deepEqual(r.rows.map((row) => row.textContent), [
     'Open in Homeroom',
-    'Suggest a change',
     'Continue this page in Homeroom',
+    'Suggest a change',
     'Requests and votes',
     'Discussion',
     'Project page',
     'Show the Homeroom header',
   ]);
-  const [open, suggest] = r.rows;
+  const [open, cont, suggest] = r.rows;
   const toggle = r.rows[r.rows.length - 1];
   assert.equal(open.tagName, 'A');
   assert.equal(open.textContent, 'Open in Homeroom');
@@ -323,7 +323,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
   test(`${name} bridge: Suggest a change opens Homeroom on the current pathname in a new tab`, async () => {
     const r = await render(platformLinkBlock(file), { ...SHARED_APP, path: '/menu/rye?token=abc#secret' });
     r.fab.click();
-    const suggest = r.rows[1];
+    const suggest = r.rows[2];
     assert.equal(suggest.tagName, 'A');
     assert.equal(suggest.textContent, 'Suggest a change');
     assert.equal(suggest.href,
@@ -341,7 +341,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
       appHost: { slug: 'bread-bot-3e3f5c', name: 'Bread Bot' },
     });
     r.fab.click();
-    const suggest = r.rows[1];
+    const suggest = r.rows[2];
     assert.equal(suggest.href,
       'https://app.onhomeroom.com/?do=suggest&path=%2Fbakes#app/bread-bot-3e3f5c');
   });
@@ -349,7 +349,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
   test(`${name} bridge: Suggest a change reads the path each time the panel opens`, async () => {
     const r = await render(platformLinkBlock(file), { ...SHARED_APP, path: '/first' });
     r.fab.click();
-    const suggest = r.rows[1];
+    const suggest = r.rows[2];
     assert.equal(suggest.href,
       'https://app.onhomeroom.com/?do=suggest&path=%2Ffirst#app/bread-bot-3e3f5c');
     r.fab.click();
@@ -370,7 +370,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
     for (const path of refused) {
       const r = await render(block, { ...SHARED_APP, path });
       r.fab.click();
-      assert.equal(r.rows[1].href,
+      assert.equal(r.rows[2].href,
         'https://app.onhomeroom.com/?do=suggest#app/bread-bot-3e3f5c',
         `omits ${JSON.stringify(path)}`);
     }
@@ -379,7 +379,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
   test(`${name} bridge: the start page counts as an ordinary path`, async () => {
     const r = await render(platformLinkBlock(file), { ...SHARED_APP, path: '/' });
     r.fab.click();
-    assert.equal(r.rows[1].href,
+    assert.equal(r.rows[2].href,
       'https://app.onhomeroom.com/?do=suggest&path=%2F#app/bread-bot-3e3f5c');
   });
 }
@@ -389,7 +389,7 @@ for (const [name, file] of [['versioned', versioned], ['legacy flat', unversione
 test('the rows open the project’s places on Homeroom, each in a new tab', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   r.fab.click();
-  const [, , cont, workshop, discussion, project] = r.rows;
+  const [, cont, , workshop, discussion, project] = r.rows;
   const app = 'https://app.onhomeroom.com/app/bread-bot-3e3f5c';
   assert.equal(cont.href, `${app}/full`, 'on the app’s front page: the app, running inside the platform');
   assert.equal(workshop.href, `${app}/workshop`, 'the project’s requests and votes');
@@ -420,7 +420,7 @@ test('the row that carries the page names the page the person is on when the pan
   const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/quiz/3', search: '?token=secret&step=2' });
   r.fab.click();
   const app = 'https://app.onhomeroom.com/app/bread-bot-3e3f5c';
-  assert.equal(r.rows[2].href, `${app}/full?path=%2Fquiz%2F3`,
+  assert.equal(r.rows[1].href, `${app}/full?path=%2Fquiz%2F3`,
     'the pathname as ONE encoded value; the query, where a token would be, stays behind');
   for (const row of r.rows) assert.doesNotMatch(String(row.href || ''), /secret|step=/, `${row.textContent}: nothing of the query`);
 
@@ -428,14 +428,14 @@ test('the row that carries the page names the page the person is on when the pan
   r.fab.click();
   r.location.pathname = '/a/b';
   r.fab.click();
-  assert.equal(r.rows[2].href, `${app}/full?path=%2Fa%2Fb`);
+  assert.equal(r.rows[1].href, `${app}/full?path=%2Fa%2Fb`);
 
   // A browser hands the pathname over percent-encoded; it is encoded once
   // more as a value, so the shell's one decode gives the same path back.
   r.fab.click();
   r.location.pathname = '/people/ana%20maria/%C3%A9t%C3%A9';
   r.fab.click();
-  const sent = new URL(r.rows[2].href).searchParams.get('path');
+  const sent = new URL(r.rows[1].href).searchParams.get('path');
   assert.equal(sent, '/people/ana%20maria/%C3%A9t%C3%A9', 'what the shell reads back is the page’s own pathname');
 });
 
@@ -445,12 +445,12 @@ test('a page whose path the platform’s route would refuse links to the app’s
   for (const pathname of refused) {
     const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname });
     r.fab.click();
-    assert.equal(r.rows[2].href, `${app}/full`, `${JSON.stringify(pathname)}: no path`);
+    assert.equal(r.rows[1].href, `${app}/full`, `${JSON.stringify(pathname)}: no path`);
   }
   const longest = `/${'x'.repeat(511)}`;
   const ok = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: longest });
   ok.fab.click();
-  assert.equal(ok.rows[2].href, `${app}/full?path=${encodeURIComponent(longest)}`, '512 characters is the route’s own limit');
+  assert.equal(ok.rows[1].href, `${app}/full?path=${encodeURIComponent(longest)}`, '512 characters is the route’s own limit');
 });
 
 test('the rows draw nothing personal and ask the platform nothing', async () => {
@@ -458,7 +458,7 @@ test('the rows draw nothing personal and ask the platform nothing', async () => 
   r.fab.click();
   assert.equal(r.fetched.length, 1, 'platform.json and nothing else: no count, no state');
   assert.deepEqual(r.fab.children.map((el) => el.tagName), ['IMG'], 'no badge on the button');
-  const words = ['Open in Homeroom', 'Continue this page in Homeroom', 'Requests and votes', 'Discussion', 'Project page', 'Show the Homeroom header'];
+  const words = ['Open in Homeroom', 'Continue this page in Homeroom', 'Suggest a change', 'Requests and votes', 'Discussion', 'Project page', 'Show the Homeroom header'];
   assert.deepEqual(r.rows.map((row) => row.textContent), words, 'fixed words, the same for everybody');
   for (const row of r.rows) assert.equal(row.children.length, 0, `${row.textContent}: words only`);
 });
@@ -1149,7 +1149,7 @@ test('an app at its custom domain gets the button once the platform names the ap
   assert.equal(r.fetched[1].init.credentials, 'omit');
   r.fab.click();
   assert.equal(r.rows[0].href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c', 'Open in Homeroom opens THAT app');
-  assert.deepEqual(r.rows.slice(2, 6).map((row) => row.href), [
+  assert.deepEqual([r.rows[1], r.rows[3], r.rows[4], r.rows[5]].map((row) => row.href), [
     'https://app.onhomeroom.com/app/bread-bot-3e3f5c/full',
     'https://app.onhomeroom.com/app/bread-bot-3e3f5c/workshop',
     'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/discussion',

@@ -9943,8 +9943,8 @@
       panel.appendChild(name);
       panel.appendChild(about);
       panel.appendChild(open);
-      panel.appendChild(suggest);
       panel.appendChild(cont);
+      panel.appendChild(suggest);
       panel.appendChild(workshop);
       panel.appendChild(discussion);
       panel.appendChild(project);
