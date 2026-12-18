@@ -32,6 +32,14 @@
 //   GET /api/public/apps/:slug/changes/:id/picture.jpg   its 1200 x 630
 //                                     picture: its public stills or title,
 //                                     and its project (picture.png too).
+//   GET /app/:slug/dev/issues/:n      a request's page: the shell with the
+//                                     request's link preview in its head
+//                                     (services/request-preview.js), its
+//                                     title and nothing else of it, on a
+//                                     public project or Homeroom's own, and
+//                                     the catch-all's noindex header.
+//   GET /api/public/apps/:slug/requests/:n/picture.jpg   its 1200 x 630
+//                                     picture: its title and its project.
 //   GET /api/public/link-preview.jpg  the front page's 1200 x 630 picture,
 //                                     which every page without its own card
 //                                     shows (link-preview.png too).
@@ -70,6 +78,7 @@ const log = require('../services/logger');
 const { listPublicApps } = require('../services/public-app-directory');
 const preview = require('../services/project-preview');
 const changePreview = require('../services/change-preview');
+const requestPreview = require('../services/request-preview');
 const linkPicture = require('../services/link-picture');
 const { publicStillsFor, publicChangelogStills } = require('../services/shots-public');
 const mediaStore = require('../services/media-store');
@@ -179,6 +188,7 @@ function projectPreviewRoutes(config) {
   const entries = new Map();
   const covers = new Map();
   const changes = new Map();
+  const requests = new Map();
   const pictures = new Map();
   let sitemap = null;
   let landingLinks = null;
@@ -223,9 +233,9 @@ function projectPreviewRoutes(config) {
     return entry;
   }
 
-  // Homeroom's own project, as a change's link names it: for the changes
-  // its public changelog lists (services/changelog.js), and nothing else.
-  // Null for any other address.
+  // Homeroom's own project, as a change's or a request's link names it: for
+  // the changes its public changelog lists (services/changelog.js) and its
+  // requests' titles, and nothing else. Null for any other address.
   let platform = null;
   async function platformEntryFor(slug) {
     if (!platform || platform.expiresAt <= Date.now()) {
@@ -596,12 +606,95 @@ function projectPreviewRoutes(config) {
     return serveChange(req, res, next, { id: Number(id) });
   });
 
-  // Every other address inside a public project, after the change pages so
-  // they keep their own card: its Hub (`/app/<slug>/dev/hub`, the address the
-  // shell writes for a `#app/<slug>/dev/hub` link), its Workshop, a channel,
-  // the app full screen. A change page that answered with nothing (a change
-  // nobody may see) gets the project's card here too, which names nothing
-  // of the change.
+  // ── A request's link preview (services/request-preview.js) ──
+  // A request on a project the public directory lists, or on Homeroom's own
+  // (changeEntryFor), open or closed: anybody who can open the project reads
+  // it once signed in, and the card says only its title. A private request
+  // (private_requests, full admins only) is not in this table. A number that
+  // is no request (the app's one sequence numbers its changes too), and
+  // anything on a private project, fall through: to the project's card on a
+  // public project, to the front page's on Homeroom's own or a private one.
+  // Static text, whole, so the SQL checker reads it (sql-validation).
+  const REQUEST_SQL = 'SELECT number, title, state FROM requests WHERE app_id = $1 AND number = $2';
+  // requests.number is an INTEGER: a longer number is no request.
+  const NUMBER_MAX = 2147483647;
+  const requestNumber = (value) => {
+    const n = String(value || '');
+    return NUMBER_RE.test(n) && Number(n) <= NUMBER_MAX ? Number(n) : null;
+  };
+
+  async function requestFor(entry, number) {
+    const key = `${entry.app.slug}|${number}`;
+    const hit = requests.get(key);
+    if (hit && hit.expiresAt > Date.now()) return hit.row;
+    const { rows } = await pool.query(REQUEST_SQL, [entry.app.id, number]);
+    const row = rows[0] || null;
+    if (requests.size >= ENTRY_MAX) requests.clear();
+    requests.set(key, { row, expiresAt: Date.now() + ENTRY_TTL_MS });
+    return row;
+  }
+
+  router.get('/app/:slug/dev/issues/:n', signedOut, publicProjectReadLimiter, async (req, res, next) => {
+    if (!req.accepts('html')) return next();
+    const slug = String(req.params.slug || '');
+    const number = requestNumber(req.params.n);
+    if (!SLUG_RE.test(slug) || number === null) return next();
+    try {
+      const entry = await changeEntryFor(slug);
+      const row = entry ? await requestFor(entry, number) : null;
+      if (!row) return next();
+      const html = await fs.promises.readFile(INDEX_PATH, 'utf8');
+      const tags = requestPreview.requestTags(row, entry.app, {
+        origin: requestOrigin(req) || '',
+        canonical: listedOrigin(req),
+      });
+      res.setHeader('Cache-Control', shellAssetCacheControl('index.html'));
+      applyShellDocumentHeaders(res, INDEX_PATH);
+      // An address inside a project: shared, never listed.
+      const robots = searchRobots.shellRobots({ path: req.path });
+      if (robots) res.setHeader('X-Robots-Tag', robots);
+      return res.type('html').send(preview.withHead(html, tags, requestPreview.requestDocumentTitle(row, entry.app)));
+    } catch (err) {
+      log.error('project-preview', 'Serving a request page failed', { slug, err: err.message });
+      return next();
+    }
+  });
+
+  router.get('/api/public/apps/:slug/requests/:n/picture.jpg', publicProjectReadLimiter, async (req, res) => {
+    const slug = String(req.params.slug || '');
+    const number = requestNumber(req.params.n);
+    if (!SLUG_RE.test(slug) || number === null) return res.status(404).end();
+    try {
+      const entry = await changeEntryFor(slug);
+      const row = entry ? await requestFor(entry, number) : null;
+      if (!row) return res.status(404).end();
+      const address = pictureAddress(req);
+      const app = entry.app;
+      const key = ['request', slug, number, requestPreview.requestTitle(row),
+        app.name || '', app.icon_url || '', app.icon_emoji || '', address].join('|');
+      let jpeg = pictures.get(key);
+      if (!jpeg) {
+        const icon = entry.platform ? await linkPicture.homeroomMark() : await preview.iconPng(app, entry.icon);
+        jpeg = await requestPreview.requestJpeg(row, app, { icon, address });
+        if (pictures.size >= PICTURE_MAX) pictures.clear();
+        pictures.set(key, jpeg);
+      }
+      res.set('Content-Type', 'image/jpeg');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Cache-Control', 'public, max-age=3600');
+      return res.send(jpeg);
+    } catch (err) {
+      log.error('project-preview', 'Drawing a request picture failed', { slug, number, err: err.message });
+      return res.status(500).end();
+    }
+  });
+
+  // Every other address inside a public project, after the change and
+  // request pages so they keep their own cards: its Hub (`/app/<slug>/dev/hub`,
+  // the address the shell writes for a `#app/<slug>/dev/hub` link), its
+  // Workshop, a channel, the app full screen. A change or request page that
+  // answered with nothing (a change nobody may see, a number that is no
+  // request) gets the project's card here too, which names nothing of it.
   router.get('/app/:slug/*', signedOut, publicProjectReadLimiter, (req, res, next) => serveProject(req, res, next, { inside: true }));
 
   // The front page's picture (project-preview.js LANDING_PICTURE), which

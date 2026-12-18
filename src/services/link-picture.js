@@ -24,6 +24,10 @@
 //                             after stills, else its after still beside its
 //                             title, else its title alone, and the project's
 //                             icon and "A change to <project>" at the foot.
+//   requestJpeg({ title, fallback, project, icon, address })
+//                             a request's: a change's picture with its title
+//                             alone, and "A request on <project>" at the
+//                             foot. Open or closed, it is the same picture.
 //   addressOf(origin)         the address a picture names: the origin's host.
 //
 // No picture says a status or a count. A pasted card is drawn once and kept,
@@ -430,7 +434,7 @@ function titleMiddle(parts, heading) {
  * title is wholly in a script the fonts leave out.
  */
 async function changeJpeg({ title = '', fallback = 'A change', project = '', icon = null, before = null, after = null, address = '' } = {}) {
-  const { serif, sans } = loadFonts();
+  const { serif } = loadFonts();
   const heading = drawable(serif, title) || fallback;
   let parts = [];
   let layers = [];
@@ -445,7 +449,13 @@ async function changeJpeg({ title = '', fallback = 'A change', project = '', ico
     titleMiddle(parts, heading);
   }
   await topRow(parts, layers, address);
-  // The project at the foot: its icon and "A change to <project>".
+  await footRow(parts, layers, icon, `A change to ${oneLine(project)}`);
+  return sharp(await skyPng()).composite([...layers, { input: svgDoc(parts) }]).jpeg({ quality: 86 }).toBuffer();
+}
+
+// The project at the foot: its icon and one line saying what the card is.
+async function footRow(parts, layers, icon, line) {
+  const { sans } = loadFonts();
   const footY = 520;
   let x = PAD;
   if (icon) {
@@ -456,8 +466,23 @@ async function changeJpeg({ title = '', fallback = 'A change', project = '', ico
     }
   }
   const size = 26;
-  const foot = fitOne(sans, drawable(sans, `A change to ${oneLine(project)}`), size, WIDTH - PAD - x);
+  const foot = fitOne(sans, drawable(sans, line), size, WIDTH - PAD - x);
   parts.push(`<path d="${runPath(sans, foot, x, footY + 26 + size * 0.36, size).d}" fill="#000"/>`);
+}
+
+/**
+ * A request's picture: its title on the sky, as a change's is when it has no
+ * stills, and "A request on <project>" at the foot. `fallback` names the
+ * request when its title is wholly in a script the fonts leave out. Nothing
+ * says whether it is open or closed: a pasted card is kept.
+ */
+async function requestJpeg({ title = '', fallback = 'A request', project = '', icon = null, address = '' } = {}) {
+  const { serif } = loadFonts();
+  const parts = [];
+  const layers = [];
+  titleMiddle(parts, drawable(serif, title) || fallback);
+  await topRow(parts, layers, address);
+  await footRow(parts, layers, icon, `A request on ${oneLine(project)}`);
   return sharp(await skyPng()).composite([...layers, { input: svgDoc(parts) }]).jpeg({ quality: 86 }).toBuffer();
 }
 
@@ -465,6 +490,7 @@ module.exports = {
   generalJpeg,
   projectJpeg,
   changeJpeg,
+  requestJpeg,
   homeroomMark,
   addressOf,
   loadFonts,

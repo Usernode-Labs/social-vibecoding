@@ -713,7 +713,8 @@ test('#7000: a request\'s ⋯ menu copies the request\'s address, never its titl
   await row.act();
   // The row's copy runs in a `.then`, as a change's does; let it land.
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(copied, ['https://homeroom.test/#app/demo/dev/issues/3']);
+  // Its clean path, which a link previewer can read (the request's own card).
+  assert.deepEqual(copied, ['https://homeroom.test/app/demo/dev/issues/3']);
   assert.ok(!copied[0].includes('Fix the thing'), 'the title is never what is copied');
   assert.deepEqual(toasts, ['Link copied']);
 

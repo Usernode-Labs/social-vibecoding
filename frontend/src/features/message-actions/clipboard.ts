@@ -90,9 +90,10 @@ export function toast(text: string): void {
  * instead (request 7407): a browser never sends what follows `#` to the
  * server, so a link previewer (Slack, iMessage, X) fetching a `#app/…` link
  * gets the front page and its card. The path is served with the change's own
- * title, status and picture, and opens the same page in the app.
+ * title and picture, and opens the same page in the app. A request's page
+ * (`/app/<slug>/dev/issues/<N>`) is copied the same way, for its own card.
  */
-const CHANGE_ROUTE_RE = /^app\/[a-z0-9][a-z0-9-]{0,254}\/dev\/(?:changes|proposals)\/\d+(?:\/\d+)?$/;
+const CHANGE_ROUTE_RE = /^app\/[a-z0-9][a-z0-9-]{0,254}\/dev\/(?:changes|proposals|issues)\/\d+(?:\/\d+)?$/;
 
 export function absoluteLink(hash: string): string {
   const { origin, pathname } = window.location;
