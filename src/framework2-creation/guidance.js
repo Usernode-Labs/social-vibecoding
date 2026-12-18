@@ -12,11 +12,20 @@ const project = [
   `Table read and write access is fixed (read=${TABLE_POLICY.read}, write=${TABLE_POLICY.write}). Homeroom supplies the spec disclosure. Filters never restrict access.`,
   'Keep entries and all existing tables, columns, types and permissions. Only add tables and columns. New required columns on existing tables need defaults. No custom functions, server, migrations, drops or renames.',
   'Preserve the approved scope and accessible names. Keep the default project icon and card. If the creator explicitly requested artwork, include it in final acceptance and handle unavailable assets gracefully.',
+  // What builds otherwise read Homeroom's own source to find out (runs 352
+  // and 353: every measured build read it before its first edit).
+  'PLATFORM FACTS. These, the starter files and get_platform_conventions are complete. Do not read Homeroom\'s own source under /opt/homeroom or ~/.claude.',
+  '- Column types: text, int, number, bool, timestamp, date, json, ref (with "to": a table). Options: required, default, oneOf (text, int, number), maxLength (text), min and max (int, number). Every row has id, owner_id, created_at and updated_at; never declare them.',
+  '- list(), count() and live() take { where, order, limit, mine }. where maps a column to a value or to { eq, ne, lt, lte, gt, gte, in, null }. order is a column list such as "-created_at,title" (minus for descending, at most two). mine: true keeps your own rows.',
+  '- homeroom.me() resolves { id, username, role }. To show who added a row, store me().username in a text column when creating it.',
+  '- Report: usernode.reportContent({ id: String(row.id), text, author }) opens Homeroom\'s own form and resolves { opened: true }. Leave it off the viewer\'s own rows and never show "Reported". It rejects with code unavailable_here in previews; ignore that.',
+  '- Theme: Homeroom does not set it for you. After the bridge script in index.html, set the dark class on <html> from usernode.theme ("light", "dark", or null outside Homeroom: fall back to prefers-color-scheme), and update it on the window event usernode:theme-changed (event.detail.theme). The native kit and your CSS style dark under .dark.',
+  '- tests/project.test.js imports as, guest and reset from homeroom/test. as(name, role) acts as that person, role member (default), admin or signed_in (signed in, not a member). guest() is signed out. Errors carry status and code: a non-member write is 403 join_required.',
 ].join('\n');
 
 const design = 'Use a centered column on wide screens. Give each screen one job and at most one filled primary action. Use a distinctive detail from the subject, consistent type and spacing, readable contrast and a restrained accent. Support light and dark themes, narrow phones and desktop. Label fields, support keyboard focus and 44px touch targets, keep actions above the keyboard and prevent clipping. Reserve content space during loading. Give the empty state its own action and errors a Retry button. Show success and handle long text.';
 const reviewSample = 'For populated review captures only, provide a labelled Sample data view at ?demo=1 on staging. Put data-usernode-demo-note on the single Sample data label. Use realistic fictional rows and isolated in-memory React state for interactions. Never mix samples with table reads or writes, seed live data or change the plain route.';
-const checks = 'Declare two or three independent signed-in browser checks in the top-level dapp.json tests array. They run concurrently with one account and database. Cover the plain route as well as any sample route.';
+const checks = 'Declare two or three independent signed-in browser checks in the top-level dapp.json tests array. They run concurrently with one account and database. Cover the plain route as well as any sample route. Each check is { "name", "path", "expectSelector" or "expectText" }: it opens the path and waits for that element or text. Checks cannot click or type; cover interactions in tests/project.test.js.';
 const tests = 'Cover persistence and two-member behavior in tests/project.test.js. Run social-vibecoding app test after edits for types, lint and behavior.';
 const preview = 'Use the managed preview at http://127.0.0.1:$INLOOP_PORT and .homeroom/preview.log for diagnostics. Do not start a second server.';
 
