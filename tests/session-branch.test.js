@@ -712,3 +712,81 @@ test('the recovery starter shares a stream on retry, clears failed reads and sto
   retry();
   assert.equal(listeners.size, 0);
 });
+
+// The bridge's types (react-toolchain.js BRIDGE_TYPES) are generated with the
+// tables, so a build never looks them up in bridge.js. Checked with the
+// TypeScript compiler over both starters; react is a two-hook stand-in.
+test('both React starters type window.homeroom and window.usernode from the generated file, and an older project keeps its own', t => {
+  const ts = require('typescript');
+  const tooling = require('../src/framework2/react-toolchain');
+  const starter = require('../src/framework2/starter');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-types-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.copyFileSync(path.join(starter.FILES_DIR, 'dapp.json'), path.join(root, 'dapp.json'));
+  tooling.writeTableTypes(root);
+  const generated = fs.readFileSync(path.join(root, 'src/tables.gen.d.ts'), 'utf8');
+  assert.doesNotMatch(generated, /declare global/, 'globals stay with the project\'s own tables.ts');
+
+  const react = `declare module 'react' {
+    export function useState<T>(value: T): [T, (next: T) => void];
+    export function useEffect(start: () => void | (() => void), deps?: unknown[]): void;
+  }`;
+  const good = `import { table, type Me, type Row, type Theme } from './tables';
+    export async function probe(row: Row<'entries'>): Promise<number> {
+      const me: Me | null = await window.homeroom.me();
+      const theme: Theme | null = window.usernode.theme;
+      window.addEventListener('usernode:theme-changed', event => event.detail.theme satisfies Theme);
+      const opened: true = (await window.usernode.reportContent({ id: String(row.id), text: row.text, author: 'ana' })).opened;
+      const page = await table('entries').list({ where: { text: { ne: '' }, id: [1, 2] }, order: '-created_at', limit: 5, mine: true });
+      const made: Row<'entries'>[] = await table('entries').create([{ text: 'a' }]);
+      table('entries').live(rows => rows.length)();
+      return page.rows.length + made.length + (me?.role === 'admin' ? 1 : 0) + (theme ? 1 : 0) + (opened ? 1 : 0);
+    }`;
+  const bad = `import { table } from './tables';
+    export async function bad() {
+      await window.usernode.reportContent({ text: 'no id' });
+      await table('entries').list({ where: { nope: 1 } });
+      return (await window.homeroom.me()).username;
+    }`;
+  const check = files => {
+    const dir = path.join(root, 'check');
+    const host = ts.createCompilerHost({});
+    const own = name => files[path.relative(dir, path.resolve(name))];
+    const options = { strict: true, noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler, lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'], types: [] };
+    Object.assign(host, {
+      fileExists: name => own(name) != null || ts.sys.fileExists(name),
+      directoryExists: name => path.resolve(name) === dir || ts.sys.directoryExists(name),
+      realpath: name => name,
+      readFile: name => own(name) ?? ts.sys.readFile(name),
+      getSourceFile: (name, version) => {
+        const text = own(name) ?? ts.sys.readFile(name);
+        return text == null ? undefined : ts.createSourceFile(name, text, version);
+      },
+    });
+    const program = ts.createProgram(Object.keys(files).map(f => path.join(dir, f)), options, host);
+    return ts.getPreEmitDiagnostics(program).map(d => ts.flattenDiagnosticMessageText(d.messageText, ' '));
+  };
+
+  const base = starter.starterFiles();
+  const recovery = starter.starterFiles();
+  require('../src/framework2-creation/starter').addRecovery(recovery);
+  for (const files of [base, recovery]) {
+    const tables = files.find(f => f.path === 'src/tables.ts').content;
+    const project = { 'tables.gen.d.ts': generated, 'tables.ts': tables, 'react.d.ts': react };
+    assert.deepEqual(check({ ...project, 'probe.ts': good }), []);
+    const errors = check({ ...project, 'probe.ts': bad }).join('\n');
+    assert.match(errors, /Property 'id' is missing/);
+    assert.match(errors, /'nope' does not exist/);
+    assert.match(errors, /possibly 'null'/);
+  }
+
+  // A project made before: its tables.ts declares window.homeroom itself and
+  // it wrote its own usernode declarations. The new exports change neither.
+  const older = `import type { Tables } from './tables.gen';
+    declare global { interface Window { homeroom: { table<N extends keyof Tables>(name: N): unknown } } }
+    export {};`;
+  const ownUsernode = 'export {}; declare global { interface Window { usernode?: { theme?: string | null } } }';
+  assert.deepEqual(check({ 'tables.gen.d.ts': generated, 'tables.ts': older, 'usernode.d.ts': ownUsernode }), []);
+});

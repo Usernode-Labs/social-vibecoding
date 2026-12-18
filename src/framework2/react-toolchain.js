@@ -47,6 +47,92 @@ const TYPES = {
   zone: 'string',
 };
 
+// What the page's bridge (public/usernode-bridge/v1/bridge.js) gives a React
+// tables project: window.homeroom, the parts of window.usernode its platform
+// facts name (framework2-creation/guidance.js) and their window events. Types
+// only, as exports: a project's src/tables.ts puts them on Window, so a
+// project whose tables.ts predates them keeps its own declarations untouched.
+const BRIDGE_TYPES = `
+// What window.homeroom and window.usernode give the page. src/tables.ts puts
+// them on Window.
+export type TableName = keyof Tables;
+export type Input<N extends TableName> = Tables[N]['input'];
+export type Row<N extends TableName> = Tables[N]['row'];
+/** A column's condition: a value (equal), null (is null), a list (in) or operators. */
+export type Filter<T> =
+  | T
+  | null
+  | T[]
+  | { eq?: T; ne?: T; lt?: T; lte?: T; gt?: T; gte?: T; in?: T[]; null?: boolean };
+export interface Query<N extends TableName> {
+  where?: { [K in keyof Row<N>]?: Filter<NonNullable<Row<N>[K]>> };
+  /** Columns, minus for descending, at most two: "-created_at,title". */
+  order?: string | string[];
+  limit?: number;
+  /** The next a previous list() answered. */
+  cursor?: string;
+  /** Only the viewer's own rows. */
+  mine?: boolean;
+}
+export interface Table<N extends TableName> {
+  get(id: number): Promise<Row<N> | null>;
+  /** Counted up to 10,000; more is true past it. */
+  count(query?: Query<N>): Promise<{ count: number; more: boolean }>;
+  list(query?: Query<N>): Promise<{ rows: Row<N>[]; next: string | null }>;
+  create(values: Input<N>): Promise<Row<N>>;
+  create(values: Input<N>[]): Promise<Row<N>[]>;
+  update(id: number, values: Partial<Input<N>>): Promise<Row<N>>;
+  remove(id: number): Promise<unknown>;
+  /** Calls receive now and after every change; the returned function stops it. */
+  live(query: Query<N>, receive: (rows: Row<N>[]) => void, fail?: (error: HomeroomError) => void): () => void;
+  live(receive: (rows: Row<N>[]) => void, fail?: (error: HomeroomError) => void): () => void;
+}
+/** Every refusal: its HTTP status (0 offline) and code, such as join_required. */
+export interface HomeroomError extends Error {
+  name: 'HomeroomError';
+  status: number;
+  code: string | null;
+  field: string | null;
+}
+export type Role = 'signed_in' | 'member' | 'admin';
+/** The viewer. role signed_in: signed in but not a member. */
+export interface Me {
+  id: number;
+  username: string;
+  role: Role;
+}
+export interface Homeroom {
+  apiVersion: number;
+  table<N extends TableName>(name: N): Table<N>;
+  /** The viewer, or null when signed out. */
+  me(): Promise<Me | null>;
+  HomeroomError: new (message: string, status: number, code: string | null, field: string | null) => HomeroomError;
+}
+export type Theme = 'light' | 'dark';
+export interface ReportContent {
+  /** The app's own id for the post. */
+  id: string;
+  text?: string;
+  /** The name the app shows on the post. */
+  author?: string;
+}
+export interface Usernode {
+  /** Homeroom's light or dark theme; null outside Homeroom (use prefers-color-scheme). */
+  theme: Theme | null;
+  /**
+   * Opens Homeroom's report form for a post; resolves once it is open. Rejects
+   * with code invalid_content, sign_in_required, busy or unavailable_here (in
+   * previews and outside Homeroom).
+   */
+  reportContent(content: ReportContent): Promise<{ opened: true }>;
+}
+export interface HomeroomEvents {
+  'usernode:theme-changed': CustomEvent<{ theme: Theme }>;
+  'usernode:visibility-changed': CustomEvent<{ hidden: boolean }>;
+  'homeroom:join-required': CustomEvent<{ status: number; code: string }>;
+}
+`;
+
 function writeTableTypes(root) {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'dapp.json'), 'utf8'));
   const checked = D.checkDeclarations(manifest);
@@ -77,7 +163,7 @@ function writeTableTypes(root) {
       );
     lines.push('} };');
   }
-  lines.push('}', '');
+  lines.push('}', BRIDGE_TYPES.trimStart());
   const file = path.join(root, 'src/tables.gen.d.ts');
   const text = lines.join('\n');
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text);

@@ -1,34 +1,16 @@
 import { useEffect, useState } from 'react';
-import type { Tables } from './tables.gen';
+import type { Homeroom, HomeroomEvents, Row, TableName, Usernode } from './tables.gen';
 
-type TableName = keyof Tables;
-type Input<N extends TableName> = Tables[N]['input'];
-type Row<N extends TableName> = Tables[N]['row'];
-type Query<N extends TableName> = {
-  where?: Partial<Row<N>>;
-  limit?: number;
-  cursor?: string;
-  mine?: boolean;
-};
-
-interface Table<N extends TableName> {
-  get(id: number): Promise<Row<N> | null>;
-  count(query?: Query<N>): Promise<{ count: number; more: boolean }>;
-  list(query?: Query<N>): Promise<{ rows: Row<N>[]; next: string | null }>;
-  create(values: Input<N>): Promise<Row<N>>;
-  update(id: number, values: Partial<Input<N>>): Promise<Row<N>>;
-  remove(id: number): Promise<unknown>;
-  live(
-    query: Query<N>,
-    receive: (rows: Row<N>[]) => void,
-    fail: (error: Error) => void,
-  ): () => void;
-}
+// Homeroom generates tables.gen.d.ts from dapp.json: each table's row and
+// input, and what window.homeroom and window.usernode give the page.
+export type { HomeroomError, Input, Me, Query, Row, Theme } from './tables.gen';
 
 declare global {
   interface Window {
-    homeroom: { table<N extends TableName>(name: N): Table<N> };
+    homeroom: Homeroom;
+    usernode: Usernode;
   }
+  interface WindowEventMap extends HomeroomEvents {}
 }
 
 export function table<N extends TableName>(name: N) {
