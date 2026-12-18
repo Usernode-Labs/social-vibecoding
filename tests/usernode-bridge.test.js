@@ -413,8 +413,8 @@ test('hosted bridge draws the Homeroom button on an app opened at its own addres
   // Where the platform is comes from the platform's own document on this
   // origin, never from the hostname alone or from the app.
   assert.match(bridge, /"\/usernode-bridge\/v1\/platform\.json"/);
-  // Open in Homeroom: https://<platform>/#app/<slug>.
-  assert.match(bridge, /"\/#app\/" \+ slug/);
+  // The app inside Homeroom: https://<platform>/?...#app/<slug>.
+  assert.match(bridge, /"#app\/" \+ slug/);
   // Staging previews (<slug>--s<id>) must not get the button.
   assert.match(bridge, /label\.indexOf\("--"\) !== -1/);
   // Never inside the platform iframe or the Flutter WebView.

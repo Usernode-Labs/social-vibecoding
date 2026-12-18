@@ -38,9 +38,10 @@ test('the Homeroom button on an app\u2019s own address names the platform', () =
   for (const p of BRIDGE_COPIES) {
     const src = read(p);
     assert.match(src, /fab\.setAttribute\("aria-label", "Homeroom"\);/, `${p}: accessible name`);
-    assert.match(src, /"A Homeroom app, built and voted on by its community\."/, `${p}: about line`);
-    assert.match(src, /"Open in Homeroom"/, `${p}: open row`);
-    assert.match(src, /"Built on Homeroom"/, `${p}: the footer's first link (#5116)`);
+    assert.match(src, /var SHEET_TITLE = "Feedback & info";/, `${p}: sheet title`);
+    assert.match(src, /"Suggest an improvement"/, `${p}: primary action`);
+    assert.match(src, /"Continue in Homeroom"/, `${p}: the card`);
+    assert.match(src, /"Built on Homeroom"/, `${p}: the foot's last link (#5116)`);
     assert.doesNotMatch(src, /Open in Usernode|Open this app on Usernode/, `${p}: no stale brand`);
   }
 });
