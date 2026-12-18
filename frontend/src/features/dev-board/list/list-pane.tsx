@@ -7,13 +7,14 @@
  *   ┌ [▣] Homeroom ⌄                      ← Back to Hub ┐  the title line
  *   │ [              + New chat              ]          │  (ListHeadHero)
  *   │ [ 🔍 Search requests, changes…         ]          │  the controls
- *   │ Yours only        [Board | List]  ⚙              │
+ *   │ Yours only        [Board | List]                  │
  *   ├────────────────────────────────────────────────────┤
  *   │ NEEDS YOU · 2 …                                    │  the body
  *
- * What a scope puts in it is its own: a project's Workshop its switch, its
- * board filters and its Board/List views; All workshop threads its project
- * picker, its search and its kinds. Where each stands, the classes app.css
+ * No gear is part of the shared pane: it is drawn only on the Homeroom bot
+ * tab's bar with one project picked. What a scope puts in it is its own: a
+ * project's Workshop its switch, its board filters and its Board/List views;
+ * All workshop threads its project picker, its search and its kinds. Where each stands, the classes app.css
  * draws them by, and the ids and `data-*` the declared checks find them by
  * are this pane's. The page around it (`.dev-ws[data-ws-tab="all"]
  * [data-ws-view="list"]`, its root) is the caller's, because a project's
