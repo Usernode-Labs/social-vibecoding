@@ -60,7 +60,7 @@ test('a Meta ad landing sends one PageView, with only the tags and the click id,
   const [view] = sent;
   assert.equal(`${view.url.origin}${view.url.pathname}`, 'https://www.facebook.com/tr');
   assert.deepEqual(params(view), {
-    id: '1871008037427016',
+    id: '1123401247416099',
     ev: 'PageView',
     dl: 'https://app.onhomeroom.com/communities?utm_source=meta-clubs&utm_medium=paid_social&utm_campaign=r1-yellow&fbclid=IwAR0abc_DEF-1',
     fbc: `fb.1.${NOW}.IwAR0abc_DEF-1`,
@@ -75,7 +75,7 @@ test('an ad landing with no click id sends no fbc, and an app page keeps its pat
   const { win, sent } = page('https://app.onhomeroom.com/app/community-tier-lists?utm_source=meta-games&utm_medium=paid_social');
   assert.equal(pixel.noteMetaAdLanding(win, NOW), true);
   assert.deepEqual(params(sent[0]), {
-    id: '1871008037427016',
+    id: '1123401247416099',
     ev: 'PageView',
     dl: 'https://app.onhomeroom.com/app/community-tier-lists?utm_source=meta-games&utm_medium=paid_social',
   });
@@ -124,7 +124,7 @@ test('an account made after the ad visit sends CompleteRegistration once, and a 
   assert.equal(pixel.noteMetaAdJoin(user, win, NOW + 11 * MIN), true);
   assert.equal(sent.length, 2);
   assert.deepEqual(params(sent[1]), {
-    id: '1871008037427016',
+    id: '1123401247416099',
     ev: 'CompleteRegistration',
     dl: 'https://app.onhomeroom.com/',
     fbc: `fb.1.${NOW}.IwAR0abc_DEF-1`,
