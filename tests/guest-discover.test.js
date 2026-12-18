@@ -172,9 +172,11 @@ test('Try it where it can open here: the viewer anywhere, the app\'s own address
   assert.match(read(DISCOVER), /<TryLink app=\{app\} className="flex min-w-0 flex-col items-center gap-1\.5 no-underline" onOpenInside=\{open\} inside=\{signedIn\}>/);
   assert.match(read(PROJECT), /const canTry = signedIn \|\| canTryHere\(app, inHomeroomApp\(\)\);/);
   assert.match(read(PROJECT), /const openInside = signedIn \|\| preview \|\| app\.guest_ready === true;/);
-  // Round 2 (15 Dec 2026): Open is the white second button beside Join, and
-  // the main one for somebody signed in (who has no Join).
-  assert.match(read(PROJECT), /\{canTry \? \(\s+<TryLink app=\{app\} inside=\{openInside\} onOpenInside=\{onOpenInside\} className=\{signedIn \? CARD_MAIN_BTN : CARD_SECOND_BTN\}>/);
+  // Open first (18 Dec 2026): where the app can be opened, Open is the main
+  // button, signed in or not, and Join is the white one beside it; where it
+  // cannot, Join stays the main one.
+  assert.match(read(PROJECT), /\{canTry \? \(\s+<>\s+<TryLink app=\{app\} inside=\{openInside\} onOpenInside=\{onOpenInside\} className=\{CARD_MAIN_BTN\}>/);
+  assert.match(read(PROJECT), /data-guest-join-project="" className=\{canTry \? CARD_SECOND_BTN : CARD_MAIN_BTN\}/);
   // The opener is handed the link that was pressed, for the app to grow out of.
   assert.match(read(DISCOVER), /e\.preventDefault\(\);\s+onOpenInside\(app, e\.currentTarget\);/);
   // Rendered as a visitor with no account: an app with a guest's view keeps
@@ -860,7 +862,7 @@ test('while the directory loads, placeholders; when it cannot be read, a line an
 
 const projectProps = (app) => ({ app, primaryClass: 'pill', onIntent() {}, onOpenInside() {}, onShare() {} });
 
-test('a project page: All communities, the banner with Join, Open app and the ⋯ that holds Share and Use as template, and no Pin or tabs', () => {
+test('a project page: All communities, the banner with Open app, Join and the ⋯ that holds Share and Use as template, and no Pin or tabs', () => {
   const html = renderComponent(PROJECT, 'GuestProject', projectProps(APPS[0]));
   assert.match(html, /data-guest-project="game-corner"/);
   assert.match(html, /<button type="button" data-guest-all-communities=""[^>]*><svg[^>]*>[\s\S]*?<\/svg>All communities<\/button>/);
@@ -878,9 +880,10 @@ test('a project page: All communities, the banner with Join, Open app and the �
   assert.equal(message('auth:guest.project.card.openFullScreen'), 'Open full screen');
   assert.match(html, /<h1 data-project-card-name="" class="apb-name [^"]*">Game Corner<\/h1>/);
   assert.match(html, /<p data-project-card-description="" class="apb-desc line-clamp-2">Classic games, fresh every day\.<\/p>/);
-  // Its row: Join, the main button; Open app, the white one, where the app
-  // has a view for somebody with no account; then the ⋯.
-  assert.match(html, /<div data-project-card-actions="" class="apb-actions"><button type="button" data-guest-join-project="" class="apb-btn apb-btn-sun apb-btn-grow"><svg[^>]*>[\s\S]*?<\/svg>Join<\/button><a href="https:\/\/game-corner\.example" data-guest-try="game-corner" class="apb-btn apb-btn-white apb-btn-grow"><span class="truncate">Open app<\/span><\/a><div class="apb-more relative shrink-0" data-banner-more=""><button type="button" data-banner-more-button="" aria-haspopup="menu" aria-expanded="false" aria-label="More options" title="More options" class="apb-btn apb-btn-white apb-btn-round">/);
+  // Its row (Open first, 18 Dec 2026): Open app, the main button, where the
+  // app has a view for somebody with no account; Join, the white one beside
+  // it; then the ⋯.
+  assert.match(html, /<div data-project-card-actions="" class="apb-actions"><a href="https:\/\/game-corner\.example" data-guest-try="game-corner" class="apb-btn apb-btn-sun apb-btn-grow"><span class="truncate">Open app<\/span><\/a><button type="button" data-guest-join-project="" class="apb-btn apb-btn-white apb-btn-grow"><svg[^>]*>[\s\S]*?<\/svg>Join<\/button><div class="apb-more relative shrink-0" data-banner-more=""><button type="button" data-banner-more-button="" aria-haspopup="menu" aria-expanded="false" aria-label="More options" title="More options" class="apb-btn apb-btn-white apb-btn-round">/);
   assert.equal(message('auth:guest.project.openApp'), 'Open app');
   assert.equal(message('auth:guest.project.more'), 'More options');
   assert.doesNotMatch(html, /data-guest-use=|data-guest-needs-account=/);
@@ -1042,6 +1045,9 @@ test('an app with no view for visitors yet: Sign up to open, with a line saying 
   const html = renderComponent(PROJECT, 'GuestProject', projectProps(APPS[1]));
   assert.doesNotMatch(html, /data-guest-try=/);
   assert.match(html, /data-guest-use=""[^>]*><span class="truncate">Sign up to open<\/span>/);
+  // Nothing to open yet: Join stays the main button, first, and Sign up to
+  // open is the white one beside it.
+  assert.match(html, /<div data-project-card-actions="" class="apb-actions"><button type="button" data-guest-join-project="" class="apb-btn apb-btn-sun apb-btn-grow"><svg[^>]*>[\s\S]*?<\/svg>Join<\/button><button type="button" data-guest-use="" class="apb-btn apb-btn-white apb-btn-grow">/);
   assert.match(html, /data-guest-needs-account=""[^>]*>Todo List needs a free account to use\.</);
   // A game says "to play".
   const game = renderComponent(PROJECT, 'GuestProject', projectProps({ ...APPS[1], category: 'games' }));

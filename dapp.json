@@ -4388,10 +4388,10 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "Signed out: a public project's page loads (#6003) under the signed-out site's own bar, as one page with no tabs: the banner with Join first and the ⋯ that holds Share and Use as template last, and no Pin (the hand-off of 11 Nov 2026; #6433; Round 2)",
+      "name": "Signed out: a public project's page loads (#6003) under the signed-out site's own bar, as one page with no tabs: the banner with Open app first as its main button, Join beside it and the ⋯ that holds Share and Use as template last, and no Pin (the hand-off of 11 Nov 2026; #6433; Round 2; Open first, 18 Dec 2026)",
       "path": "/app/staging-landing-open?shot=anon",
       "persona": "guest",
-      "expectSelector": "#auth-landing-screen:not(.hidden):has(#landing-header[data-guest-top] [data-landing-sign-in]:not(.hidden)) [data-guest-project=\"staging-landing-open\"]:not(:has([data-guest-pin-project], [data-guest-tab])) [data-guest-project-band] [data-project-card-actions] > [data-guest-join-project] ~ [data-banner-more]:last-child > button[data-banner-more-button]",
+      "expectSelector": "#auth-landing-screen:not(.hidden):has(#landing-header[data-guest-top] [data-landing-sign-in]:not(.hidden)) [data-guest-project=\"staging-landing-open\"]:not(:has([data-guest-pin-project], [data-guest-tab])) [data-guest-project-band] [data-project-card-actions] > [data-guest-try].apb-btn-sun:first-child + [data-guest-join-project].apb-btn-white ~ [data-banner-more]:last-child > button[data-banner-more-button]",
       "allowConsoleErrors": true
     },
     {
