@@ -1442,3 +1442,12 @@ test('every moving piece has a Pause / Play button, holds under keyboard focus, 
   assert.equal((demo.match(/\{still \? null : \(/g) || []).length, 2);
   assert.match(home, /\{still \? null : \(/);
 });
+
+
+test('the signed-out Home frame keeps its footer in the menu\'s column wrapper', () => {
+  const src = read(DISCOVER);
+  assert.match(src, /<div data-guest-discover="" data-guest-h="" className="gh-page">\s+<div className="gh-lay">\s+<GuestMenu [^>]*\/>\s+<div className="gh-body">\s+<div className="gh-main">/);
+  const footer = src.indexOf('<HomeFooter');
+  assert.ok(footer > src.indexOf('<div className="gh-body">'));
+  assert.doesNotMatch(src, /gh-grass/);
+});

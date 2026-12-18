@@ -345,6 +345,7 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
     <div data-guest-discover="" data-guest-h="" className="gh-page">
       <div className="gh-lay">
         <GuestMenu apps={all} kind={kind} onKind={setKind} month={month} account={signedIn ? null : account} />
+        <div className="gh-body">
         <div className="gh-main">
           <div className="gh-col">
             {hero}
@@ -419,12 +420,13 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
             {signedIn ? null : <GuestHow />}
           </div>
         </div>
+        <HomeFooter
+          id="guest-footer"
+          actions={signedIn ? undefined : <GuestFooterActions onStart={start} />}
+          small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
+        />
+        </div>
       </div>
-      <HomeFooter
-        id="guest-footer"
-        actions={signedIn ? undefined : <GuestFooterActions onStart={start} />}
-        small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
-      />
     </div>
   );
 }

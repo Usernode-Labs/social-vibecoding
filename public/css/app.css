@@ -37370,6 +37370,18 @@ html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [da
 /* THE PAGE: the menu and the column side by side, the footer across both. */
 .gh-page { display: flex; flex-direction: column; min-height: 100%; font-family: var(--gh-font); color: var(--home-h-ink); letter-spacing: -0.005em; }
 .gh-lay { display: flex; flex: 1 0 auto; min-width: 0; }
+.gh-body { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
+/* THE GRASS: the brand's hill with four people on it closes the page, below Home's footer. */
+.gh-grass { position: relative; flex: none; overflow: hidden; pointer-events: none; }
+.gh-grass img { display: block; width: 100%; height: auto; transform-origin: 50% 100%; animation: gh-grass-sway 9s ease-in-out infinite; }
+@keyframes gh-grass-sway {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh-grass img { animation: none; transform: none; }
+}
+:where(html[data-motion="reduce"]) .gh-grass img { animation: none; transform: none; }
 .gh-main { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 16px 16px 40px; }
 .gh-col { max-width: 1160px; margin-inline: auto; display: flex; flex-direction: column; gap: 32px; }
 @media (min-width: 768px) {
@@ -37645,7 +37657,7 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
 .gc-sec-head-col p { margin: 0; font-size: 1rem; color: var(--gc-soft); }
 .gc-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .gc-link-quiet { font-weight: 500; color: var(--gc-soft); }
-.gc-link:focus-visible, .gc-kind:focus-visible, .gc-round:focus-visible, .gc-join:focus-visible, .gc-tcard-use:focus-visible, .gc-rule-opt:focus-visible, .gc-need-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gc-link:focus-visible, .gc-kind:focus-visible, .gc-round:focus-visible, .gc-join:focus-visible, .gc-tag[href]:focus-visible, .gc-tcard-use:focus-visible, .gc-rule-opt:focus-visible, .gc-need-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Faces: the made-up people (public/brand/groups/avatar-*.webp). */
 .cp-face { display: inline-block; width: 26px; height: 26px; flex: none; border-radius: 50%; background: #e5e4d5 center / cover no-repeat; box-shadow: 0 0 0 2px #ffffff; }
@@ -37673,10 +37685,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 14px;
 }
 .gc-hero-label {
-  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px; border-radius: 999px;
   background: var(--gh-stat-bg); color: var(--gh-stat-ink); box-shadow: var(--gh-stat-edge); font-size: 0.875rem; font-weight: 600;
 }
-.gc-hero-label .cp-face { width: 24px; height: 24px; }
 .gc-hero-title { margin: 0; max-width: 11em; font-family: var(--gh-serif); font-weight: 440; letter-spacing: -0.025em; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.03; text-wrap: balance; }
 .gc-hero-sub { margin: 0; max-width: 460px; font-size: 1.0625rem; line-height: 1.45; }
 .gc-hero-sub strong { font-weight: 600; }
@@ -37758,7 +37769,9 @@ html:root.dark #auth-landing-screen[data-guest-h] [data-guest-groups] :is(.gc-he
 .gc-tcard h3 { margin: 0; font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
 .gc-tcard p { margin: 0; font-size: 0.875rem; line-height: 1.4; color: var(--gc-soft); }
 .gc-tcard-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 6px; }
-.gc-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 0.75rem; font-weight: 500; background: var(--gc-tag); color: var(--gc-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gc-tag { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 12px; font-size: 0.75rem; font-weight: 500; background: var(--gc-tag); color: var(--gc-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; text-decoration: none; }
+.gc-tag[href] { cursor: pointer; }
+.gc-tag[href]:hover { text-decoration: underline; }
 .gc-tag-onHomeroom { background: var(--gc-tag-live); color: var(--gc-tag-live-ink); }
 .gc-tag-remix { background: var(--gc-tag-remix); color: var(--gc-tag-remix-ink); }
 .gc-tcard-use { display: inline-flex; align-items: center; gap: 2px; min-height: 36px; padding: 0 4px; border: 0; background: none; color: var(--gc-on); font: inherit; font-size: 0.875rem; font-weight: 600; white-space: nowrap; cursor: pointer; }

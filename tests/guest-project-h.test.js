@@ -153,3 +153,12 @@ test('the project page\'s menu has Home\'s sign-in corner, and none for a waitin
   assert.match(page, /month=\{month\} onHow=\{onHow\} account=\{project\.signedIn \? null : account\} \/>/);
   assert.match(read(LANDING), /onStart=\{startFromHome\}\n\s*account=\{menuAccount\}\n\s*\/>/);
 });
+
+
+test('the project page footer sits in the same column wrapper as the menu, with no grass band', () => {
+  const html = renderComponent(PAGE, 'GuestProjectPage', pageProps());
+  assert.match(html, /<div class="gh-lay"><aside class="gh-menu" data-guest-h-menu="">/);
+  assert.match(html, /<\/aside><div class="gh-body"><div class="gh-main">/);
+  assert.ok(html.indexOf('id="guest-project-footer"') > html.indexOf('<div class="gh-body">'));
+  assert.doesNotMatch(html, /gh-grass/);
+});

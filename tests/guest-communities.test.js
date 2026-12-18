@@ -64,8 +64,20 @@ const demoOf = (html) => html.slice(html.indexOf('<div class="hr-demo"'), html.i
 
 test('its frame is the signed-out Home\'s: the Browse menu with this page as its row, Home\'s column and footer', () => {
   const html = render({ account: { waitlist: true, onSignIn() {}, onSignUp() {} } });
-  assert.match(html, /^<div data-guest-h="" data-guest-groups="" class="gh-page"><div class="gh-lay">/);
-  assert.match(html, /<div class="gh-main"><div class="gh-col gc-col">/);
+  assert.match(html, /^<div data-guest-h="" data-guest-groups="" class="gh-page"><div class="gh-lay"><aside class="gh-menu" data-guest-h-menu="">/);
+  assert.match(html, /<\/aside><div class="gh-body"><div class="gh-main"><div class="gh-col gc-col">/);
+  // The footer sits in the right column beside the menu, so the menu's sticky
+  // containing block reaches the footer's foot.
+  assert.ok(html.indexOf('id="guest-groups-footer"') > html.indexOf('<div class="gh-body">'));
+  assert.ok(html.indexOf('id="guest-groups-footer"') < html.indexOf('<div class="gh-grass"'));
+  // The grass closes the page after the layout, decorative and from the brand picture.
+  assert.equal([...html.matchAll(/class="gh-grass"/g)].length, 1);
+  assert.match(html, /<div class="gh-grass" aria-hidden="true"><img src="\/brand\/editorial\/grass-cut\.webp" alt="" width="1000" height="516" loading="lazy" draggable="false"\/><\/div><\/div>$/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gh-body \{ display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; \}/);
+  assert.match(css, /@keyframes gh-grass-sway \{/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s+\.gh-grass img \{ animation: none; transform: none; \}/);
+  assert.match(css, /:where\(html\[data-motion="reduce"\]\) \.gh-grass img \{ animation: none; transform: none; \}/);
   // Private communities is the page the menu stands beside.
   assert.match(html, /<a href="\/communities" class="gh-row" aria-current="page">/);
   assert.equal([...html.matchAll(/aria-current="page"/g)].length, 1);
@@ -327,4 +339,37 @@ test('its pictures: each one drawn is shipped, each one shipped is drawn, and th
     const bytes = shipped.reduce((sum, file) => sum + fs.statSync(path.join(ROOT, 'public/brand', dir, file)).size, 0);
     assert.ok(bytes < 260 * 1024, `${dir}: ${bytes} bytes of pictures`);
   }
+});
+
+
+test('On Homeroom stickers open the matching public app once the directory has it; others stay plain', () => {
+  const live = [app('homeroom-tier-list'), app('homeroom-group-poll')];
+  const html = render({ apps: live });
+  assert.match(html, /<a class="gc-tag gc-tag-onHomeroom" href="\/app\/homeroom-tier-list">On Homeroom<\/a>/);
+  // No matching live app (splitBill) stays a plain span.
+  const split = html.slice(html.indexOf('data-guest-groups-template="splitBill"'), html.indexOf('data-guest-groups-template="potluck"'));
+  assert.match(split, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  assert.doesNotMatch(split, /<a /);
+  // Before the directory loads, every sticker is plain.
+  const loading = render();
+  assert.match(loading, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  assert.doesNotMatch(loading, /class="gc-tag[^"]*" href=/);
+  // A template and a remix tag are never links; and every linked template names a directory slug.
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  for (const t of Object.values(TEMPLATES).flat()) {
+    if (t.tag !== 'onHomeroom') assert.equal(t.app, undefined, `${t.key} has no app`);
+  }
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-tag\[href\]:hover \{ text-decoration: underline; \}/);
+  assert.match(css, /\.gc-tag\[href\]:focus-visible/);
+});
+
+test('the hero sticker keeps its words and loses the faces', () => {
+  const html = render();
+  const label = html.slice(html.indexOf('class="gc-hero-label"'), html.indexOf('id="gc-hero-title"'));
+  assert.match(label, /Private communities/);
+  assert.doesNotMatch(label, /cp-face|gc-faces/);
+  const css = read('public/css/app.css');
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
 });
