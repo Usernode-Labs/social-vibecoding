@@ -290,6 +290,43 @@
   var _inIframe = false;
   try { _inIframe = window !== window.parent; } catch (_) { _inIframe = false; }
 
+  // ── "This needs Homeroom" (#7883) ─────────────────────────────────────
+  //
+  // AI access, file storage, the user directory, app permissions and
+  // reporting a post are answered by the platform shell around the app:
+  // consent and a person's files stay in a Homeroom window. An app opened
+  // at its own address has no shell, so those calls are refused at once.
+  // The refusal carries ONE code, `needs_homeroom`, so an app can tell "not
+  // inside Homeroom" from any other failure (reportContent keeps its
+  // `unavailable_here`). That holds wherever the page is the top window
+  // (the app's own address, a custom domain, a developer's machine): the
+  // message is the one these calls always rejected with, the code is new. Where the Homeroom button is drawn, the block that
+  // draws it also registers a notice: when the call was made during a tap,
+  // the person is shown where it works (see that block). Everywhere else
+  // the refusal is all there is.
+  //
+  // Only a call that ASKS for something is announced (`what`): asking for
+  // AI access or a permission, uploading a file, looking a person up,
+  // reporting a post. A call that only reads where things stand
+  // (getLlmAccess, getLlmUsage, getPermission(s), getStorageUsage,
+  // deleteFile) is refused quietly: apps make those while drawing a screen,
+  // and a tap stays "active" for seconds after it, so opening a page would
+  // otherwise raise the notice by itself.
+  var _homeroomNotice = null;
+  function _registerHomeroomNotice(fn) {
+    _homeroomNotice = typeof fn === "function" ? fn : null;
+  }
+  function _noteNeedsHomeroom(what) {
+    if (!what) return;
+    try { if (_homeroomNotice) _homeroomNotice(what); } catch (_) { /* the refusal stands by itself */ }
+  }
+  function _needsHomeroom(message, what) {
+    var err = new Error(message);
+    err.code = "needs_homeroom";
+    _noteNeedsHomeroom(what);
+    return err;
+  }
+
   // Frame-tagged log prefix: see usernode-echo-dapp's bridge for the
   // full rationale. Lets us tell parent-frame and iframe-frame logs
   // apart in the merged Flutter console output.
@@ -6135,8 +6172,9 @@
     function llmCall(type, extra) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "LLM access requires the Usernode platform shell (not available standalone)."
+          reject(_needsHomeroom(
+            "LLM access requires the Usernode platform shell (not available standalone).",
+            type === "request-access" ? "ai" : null
           ));
           return;
         }
@@ -6293,8 +6331,9 @@
     function permissionCall(type, capability, extra) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "App permissions require the Usernode platform shell (not available standalone)."
+          reject(_needsHomeroom(
+            "App permissions require the Usernode platform shell (not available standalone).",
+            type === "request" ? "permission" : null
           ));
           return;
         }
@@ -6452,8 +6491,9 @@
     function storageCall(type, payload, transfer) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "File storage requires the Usernode platform shell (not available standalone)."
+          reject(_needsHomeroom(
+            "File storage requires the Usernode platform shell (not available standalone).",
+            type === "upload" ? "files" : null
           ));
           return;
         }
@@ -6511,6 +6551,14 @@
         }
         var filename = String(opts.filename || file.name || "upload").slice(0, 256);
         var visibility = opts.visibility === "private" ? "private" : "public";
+        // Outside Homeroom there is nowhere to send it: refuse now, while the
+        // tap that chose the file still counts as one (#7883), instead of
+        // reading the whole file first.
+        if (window === window.parent) {
+          return Promise.reject(_needsHomeroom(
+            "File storage requires the Usernode platform shell (not available standalone).", "files"
+          ));
+        }
         return file.arrayBuffer().then(function (buf) {
           return storageCall("upload", {
             filename: filename,
@@ -6579,6 +6627,7 @@
             "reportContent expects the post's id (at most 200 characters).", "invalid_content"));
         }
         if (window === window.parent) {
+          _noteNeedsHomeroom("report");
           return Promise.reject(reportError(
             "Reporting a post needs Homeroom around the app.", "unavailable_here"));
         }
@@ -6665,8 +6714,8 @@
     function directoryCall(type, payload) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
-          reject(new Error(
-            "User directory requires the Usernode platform shell (not available standalone)."
+          reject(_needsHomeroom(
+            "User directory requires the Usernode platform shell (not available standalone).", "people"
           ));
           return;
         }
@@ -9383,14 +9432,50 @@
   // it IS a Homeroom app, and there is no way back to it inside Homeroom.
   // The bridge is the one piece of platform code every app loads, so it
   // draws a small Homeroom button in the bottom-right corner (#3657). Tapping
-  // it opens a small panel: the app's name, one line about Homeroom, two
-  // rows, "Open in Homeroom" (the app inside the platform) and "Show the
-  // Homeroom header" (a slim bar with the wordmark and the app's name), and
-  // a footer line, "Built on Homeroom · Privacy · Report" (#5116): the
-  // site's front door, Homeroom's privacy notice, and the platform's report
-  // dialog for this app, so a person using the app at its own address or on
-  // a custom domain can find the notice and report it. Inside the platform
-  // the app menu carries the same Privacy and Report links.
+  // it opens a small panel: the app's name, one line about Homeroom, its
+  // rows, and a footer line, "Built on Homeroom · Privacy · Report" (#5116):
+  // the site's front door, Homeroom's privacy notice, and the platform's
+  // report dialog for this app, so a person using the app at its own address
+  // or on a custom domain can find the notice and report it. Inside the
+  // platform the app menu carries the same Privacy and Report links.
+  //
+  // THE ROWS (#7880). "Open in Homeroom" (the app inside the platform),
+  // then four links that each open in a NEW TAB, so the app stays open
+  // behind them: "Continue this page in Homeroom" (the page the person is
+  // on, running inside the platform, where AI, storage and permission
+  // prompts work), "Requests and votes" (the project's Workshop),
+  // "Discussion" and "Project page" (where Join is); last, "Show the
+  // Homeroom header" (a slim bar with the wordmark and the app's name).
+  // Everything Homeroom offers around an app already has an address on the
+  // platform, so the button links there instead of rebuilding any of it on
+  // the app's page. Two rules keep that safe on an address the app's own
+  // code shares, and that a custom domain's owner controls:
+  //   * LINKS ONLY. No vote, join, post or grant is ever made from this
+  //     page; each happens in a Homeroom window, signed in there.
+  //   * NOTHING PERSONAL IS DRAWN HERE. No count, no badge, no name: a
+  //     number on the button would be readable by the app's code.
+  //
+  // "THIS NEEDS HOMEROOM" (#7883). AI access, file storage, the user
+  // directory, app permissions and reporting a post are refused at an app's
+  // own address (they are answered by the shell around the app). When the
+  // app makes such a call WHILE THE PERSON IS TAPPING, a small notice opens
+  // from the same closed root: what was asked for, in fixed words, and one
+  // link, "Continue in Homeroom", to this page inside the platform, where
+  // the person repeats what they were doing and it works. A link and
+  // nothing else: no popup, no message between windows, no state carried.
+  // Nothing the app supplies is drawn in it. Without a tap (an app checking
+  // its access while it loads) nothing is shown, one notice shows at a
+  // time, and "Not now" is kept for that kind of request until the page is
+  // loaded again (a search box asks on every key). In memory only: nothing
+  // is stored.
+  //   It never takes focus: a tap "counts" for seconds and typing counts
+  // too, so the app decides when it appears, and a notice that focused its
+  // link would turn the person's next Enter into a new tab. It is announced
+  // (a status region) and left for the person to reach.
+  //   The closed root keeps the app's styles and honest code out. It is not
+  // a wall against the page's own script, which can reach into anything on
+  // its page; that is why the notice, like the menu, carries nothing
+  // personal and nothing but a link.
   //
   // The page also ENDS with a slim Homeroom footer (17 Dec 2026), after the
   // app's own content, in the page's flow: the H, "Built and voted on by its
@@ -9472,9 +9557,26 @@
     // Where the privacy notice lives on the site when platform.json does not
     // name it (src/services/marketing-links.js PRIVACY_NOTICE_PATH).
     var PRIVACY_PATH = "/legal/privacy-notice";
+    var CONTINUE = "Continue this page in Homeroom";
+    var WORKSHOP = "Requests and votes";
+    var DISCUSSION = "Discussion";
+    var PROJECT = "Project page";
     var SHOW_HEADER = "Show the Homeroom header";
     var MOVE = "Move the Homeroom button";
     var HIDE_HEADER = "Hide the Homeroom header";
+    var NEEDS_TITLE = "This needs Homeroom";
+    // What was asked for. Fixed words: the app chooses which line, never
+    // what it says.
+    var NEEDS_WHAT = {
+      ai: "This app is asking to use AI.",
+      files: "This app is asking to keep or open your files.",
+      people: "This app is asking to look people up on Homeroom.",
+      permission: "This app is asking for a permission.",
+      report: "Reporting a post happens on Homeroom.",
+    };
+    var NEEDS_HOW = "That works inside Homeroom. Continue this page there, then try again.";
+    var NEEDS_GO = "Continue in Homeroom";
+    var NEEDS_LATER = "Not now";
 
     // The host a tag NAMES, or null when the tag is relative (the
     // conventional form) and so names nothing at all.
@@ -9532,21 +9634,54 @@
       return u;
     }
 
+    // The page the person is on, as the platform's chromeless route takes it
+    // (`path=`; public/js/app.js App._validateInnerPath, whose rules these
+    // are): the pathname alone, one leading slash, at most 512 characters,
+    // none of the characters that route refuses. The query and the fragment
+    // stay behind on purpose: that is where an address carries a token or a
+    // code. The pathname goes to the platform and nowhere else, and the
+    // platform's own edge already serves this page at this path. Null on
+    // the app's front page and for anything the route would refuse, which
+    // opens the app's root.
+    function innerPath() {
+      var p;
+      try { p = String(location.pathname || ""); } catch (_) { return null; }
+      if (!p || p === "/" || p.length > 512) return null;
+      if (p.charAt(0) !== "/" || p.charAt(1) === "/") return null;
+      if (/[\s\\`'"<>]/.test(p)) return null;
+      // eslint-disable-next-line no-control-regex
+      if (/[\x00-\x1f\x7f]/.test(p)) return null;
+      return p;
+    }
+
     // Every address the button links to, from the platform's own document.
     // The privacy notice is platform.json's privacy_url when it is a clean
     // https URL, else the site's own notice path. Report opens this app in
     // the platform with ?report=app, which the shell turns into its report
     // dialog for the app (public/js/app-view.js); reporting needs an account,
-    // and the platform is where that is.
+    // and the platform is where that is. The project's places are the
+    // shell's own addresses (public/js/app.js App._appUrl, _placeAddress):
+    // its Workshop, its Discussion and its page. The row that carries the
+    // page the person is on is a function, read each time the panel opens,
+    // because an app moves between its pages without a load: the same page
+    // inside the platform (`/full?path=`).
     function linksFor(config, platform, slug) {
       var site = httpsUrl(config.site_url);
       var origin = platform.protocol + "//" + platform.host;
       var privacy = httpsUrl(config.privacy_url);
       var privacyHref = privacy ? privacy.href
         : (site ? site.protocol + "//" + site.host + site.pathname.replace(/\/+$/, "") + PRIVACY_PATH : null);
+      var app = origin + "/app/" + slug;
       return {
         slug: slug,
         openHref: origin + "/#app/" + slug,
+        continueHref: function () {
+          var p = innerPath();
+          return app + "/full" + (p ? "?path=" + encodeURIComponent(p) : "");
+        },
+        workshopHref: app + "/workshop",
+        discussionHref: app + "/dev/discussion",
+        projectHref: app + "/dev/hub",
         siteHref: site ? site.href : origin + "/",
         privacyHref: privacyHref,
         reportHref: origin + "/?report=app#app/" + slug,
@@ -9647,10 +9782,13 @@
       ".fab:hover,.fab:focus-visible,.fab[aria-expanded=true]{opacity:1}",
       ".fab:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
       ".fab img{display:block;width:36px;height:36px}",
-      ".panel{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px) + var(--un-drop,0px));z-index:999998;width:min(280px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 6px 6px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left}",
+      ".panel{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));top:calc(56px + env(safe-area-inset-top,0px) + var(--un-drop,0px));z-index:999998;width:min(280px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));padding:14px 6px 6px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:left;max-height:calc(100vh - 68px - env(safe-area-inset-top,0px) - var(--un-drop,0px));overflow-y:auto;overscroll-behavior:contain}",
       ".name{margin:0 10px 2px;font-size:15px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".about{margin:0 10px 8px;font-size:13px;color:#52525b}",
       ".panel.left{right:auto;left:calc(12px + env(safe-area-inset-left,0px))}",
+      // Under Homeroom's own header the button sits 40px lower, and so does
+      // the panel that opens from it.
+      ".panel.under-bar{top:calc(96px + env(safe-area-inset-top,0px) + var(--un-drop,0px));max-height:calc(100vh - 108px - env(safe-area-inset-top,0px) - var(--un-drop,0px))}",
       ".row{display:flex;align-items:center;width:100%;min-height:44px;padding:0 10px;margin:0;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:550;text-align:left;text-decoration:none;cursor:pointer}",
       ".row:hover,.row:focus-visible{background:#f4f4f5;outline:none}",
       // The footer line: small, muted, wraps on a narrow panel, each link a
@@ -9658,6 +9796,20 @@
       ".foot{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;margin:6px 10px 2px;padding-top:6px;border-top:1px solid rgba(0,0,0,0.08);font-size:12px;color:#71717a}",
       ".foot a{display:inline-flex;align-items:center;min-height:32px;color:inherit;text-decoration:none}",
       ".foot a:hover,.foot a:focus-visible{color:#18181b;text-decoration:underline;outline:none}",
+      // The notice: a small card at the foot of the screen, over the app,
+      // which stays usable behind it.
+      ".need{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px));transform:translateX(-50%);z-index:999999;box-sizing:border-box;width:min(360px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100vh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - var(--un-lift,0px));overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 12px;border-radius:16px;background:#fff;color:#18181b;box-shadow:0 10px 30px rgba(0,0,0,0.22),0 0 0 1px rgba(0,0,0,0.06);font:14px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:start}",
+      ".need-title{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:15px;font-weight:650}",
+      ".need-title img{display:block;width:22px;height:22px;border-radius:6px}",
+      ".need-what{margin:0 0 2px}",
+      ".need-how{margin:0 0 12px;color:#52525b}",
+      ".need-acts{display:flex;flex-wrap:wrap;gap:8px}",
+      ".need-go,.need-later{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;margin:0;border:0;border-radius:10px;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}",
+      ".need-go{flex:1;background:#18181b;color:#fff}",
+      ".need-later{background:transparent;color:#52525b}",
+      ".need-go:hover,.need-go:focus-visible{background:#27272a;outline:none}",
+      ".need-later:hover,.need-later:focus-visible{background:#f4f4f5;outline:none}",
+      ".need-go:focus-visible,.need-later:focus-visible{outline:2px solid #7C3AED;outline-offset:2px}",
       ".bar{position:fixed;left:0;right:0;top:0;z-index:999998;display:flex;align-items:center;gap:8px;min-height:calc(40px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) calc(8px + env(safe-area-inset-right,0px)) 0 calc(12px + env(safe-area-inset-left,0px));background:#fff;color:#18181b;box-shadow:0 1px 0 rgba(0,0,0,0.08);font:14px/1.2 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}",
       ".bar img{display:block;width:22px;height:22px}",
       ".brand{font-weight:700}",
@@ -9665,7 +9817,7 @@
       ".title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#52525b}",
       ".close{width:32px;height:32px;padding:0;margin:0;border:0;border-radius:8px;background:transparent;color:#52525b;font:20px/1 system-ui,sans-serif;cursor:pointer}",
       ".close:hover,.close:focus-visible{background:#f4f4f5;outline:none}",
-      "@media (prefers-color-scheme: dark){.panel,.bar{background:#18181b;color:#f4f4f5;box-shadow:0 10px 30px rgba(0,0,0,0.5),0 0 0 1px rgba(255,255,255,0.08)}.about,.title,.close,.foot{color:#a1a1aa}.foot{border-top-color:rgba(255,255,255,0.1)}.foot a:hover,.foot a:focus-visible{color:#f4f4f5}.row:hover,.row:focus-visible,.close:hover,.close:focus-visible{background:#27272a}}",
+      "@media (prefers-color-scheme: dark){.panel,.bar,.need{background:#18181b;color:#f4f4f5;box-shadow:0 10px 30px rgba(0,0,0,0.5),0 0 0 1px rgba(255,255,255,0.08)}.about,.title,.close,.foot,.need-how,.need-later{color:#a1a1aa}.need-go{background:#f4f4f5;color:#18181b}.need-go:hover,.need-go:focus-visible{background:#e4e4e7}.need-later:hover,.need-later:focus-visible{background:#27272a}.foot{border-top-color:rgba(255,255,255,0.1)}.foot a:hover,.foot a:focus-visible{color:#f4f4f5}.row:hover,.row:focus-visible,.close:hover,.close:focus-visible{background:#27272a}}",
     ].join("\n");
 
     function el(tag, cls, text) {
@@ -9724,6 +9876,22 @@
       var about = el("p", "about", ABOUT_LINE);
       var open = el("a", "row", "Open in Homeroom");
       open.href = t.openHref;
+      // setPanel's own argument is called `open` too.
+      var openRow = open;
+      // The project's places on Homeroom, each in a new tab so the app
+      // stays where it was. No referrer: the address the person is on,
+      // with whatever its query carries, is not sent along.
+      function tabRow(text, href) {
+        var a = el("a", "row", text);
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        return a;
+      }
+      var cont = tabRow(CONTINUE, t.continueHref());
+      var workshop = tabRow(WORKSHOP, t.workshopHref);
+      var discussion = tabRow(DISCUSSION, t.discussionHref);
+      var project = tabRow(PROJECT, t.projectHref);
       var toggle = el("button", "row", SHOW_HEADER);
       toggle.type = "button";
       toggle.setAttribute("aria-pressed", "false");
@@ -9752,6 +9920,10 @@
       panel.appendChild(name);
       panel.appendChild(about);
       panel.appendChild(open);
+      panel.appendChild(cont);
+      panel.appendChild(workshop);
+      panel.appendChild(discussion);
+      panel.appendChild(project);
       panel.appendChild(toggle);
       panel.appendChild(foot);
 
@@ -9782,9 +9954,34 @@
       dock.appendChild(grip);
       dock.appendChild(fab);
 
+      // The notice (#7883), closed until an app's call asks for it.
+      var need = el("div", "need");
+      need.hidden = true;
+      need.setAttribute("role", "status");
+      need.setAttribute("aria-label", NEEDS_TITLE);
+      var needTitle = el("p", "need-title");
+      needTitle.appendChild(mark(22));
+      needTitle.appendChild(el("span", null, NEEDS_TITLE));
+      var needWhat = el("p", "need-what");
+      var needHow = el("p", "need-how", NEEDS_HOW);
+      var needGo = el("a", "need-go", NEEDS_GO);
+      needGo.href = t.continueHref();
+      needGo.target = "_blank";
+      needGo.rel = "noopener noreferrer";
+      var needLater = el("button", "need-later", NEEDS_LATER);
+      needLater.type = "button";
+      var needActs = el("div", "need-acts");
+      needActs.appendChild(needGo);
+      needActs.appendChild(needLater);
+      need.appendChild(needTitle);
+      need.appendChild(needWhat);
+      need.appendChild(needHow);
+      need.appendChild(needActs);
+
       root.appendChild(bar);
       root.appendChild(panel);
       root.appendChild(dock);
+      root.appendChild(need);
 
       // Where the dock is: null until it is dragged (the corner, from CSS),
       // then { left, y } for this load only.
@@ -9811,19 +10008,24 @@
         if (spot && dock.style) dock.style.setProperty("--un-y", Math.round(spot.y) + "px");
       }
       // The panel opens toward the middle of the screen: under the button
-      // when it is in the top half, over it in the bottom half, on its side.
+      // when it is in the top half, over it in the bottom half, on its side,
+      // and never taller than the room on that side (its rows scroll).
       function placePanel() {
         setClass(panel, "left", !!(spot && spot.left));
         var box = dockBox();
         if (!spot || !box || !box.height || !panel.style) return;
         var v = viewport();
+        var room;
         if ((box.top + box.bottom) / 2 < v.h / 2) {
           panel.style.top = Math.round(box.bottom + 8) + "px";
           panel.style.bottom = "auto";
+          room = v.h - box.bottom - 8;
         } else {
           panel.style.top = "auto";
           panel.style.bottom = Math.round(v.h - box.top + 8) + "px";
+          room = box.top - 8;
         }
+        panel.style.maxHeight = Math.max(0, Math.round(room - EDGE)) + "px";
       }
       function moveTo(left, y) {
         var box = dockBox();
@@ -9834,14 +10036,25 @@
 
       function setPanel(open) {
         if (open) name.textContent = appName(t.slug);
+        // The page the person is on now, not the one the app loaded on.
+        if (open) cont.href = t.continueHref();
         if (open) placePanel();
+        // One thing open at a time: the menu replaces the notice (#7883).
+        if (open) need.hidden = true;
         panel.hidden = !open;
         fab.setAttribute("aria-expanded", open ? "true" : "false");
+        // The panel comes before the button in the page's order, so focus
+        // moves into it: Tab then walks its rows instead of leaving.
+        if (open) focusOn(openRow);
+      }
+      function focusOn(node) {
+        try { if (node && typeof node.focus === "function") node.focus(); } catch (_) { /* stays put */ }
       }
       function setHeader(show) {
         if (show) title.textContent = appName(t.slug);
         bar.hidden = !show;
         setClass(dock, "under-bar", show);
+        setClass(panel, "under-bar", show);
         toggle.textContent = show ? HIDE_HEADER : SHOW_HEADER;
         toggle.setAttribute("aria-pressed", show ? "true" : "false");
       }
@@ -9923,11 +10136,75 @@
         setPanel(false);
       });
       close.addEventListener("click", function () { setHeader(false); });
+      // The notice. `declined` is "Not now", per kind of request, for this
+      // page load. Is the person tapping? Only the browser can say
+      // (transient user activation); where it cannot, nothing is shown.
+      var declined = {};
+      var asked = null;
+      var cameFrom = null;
+      // A bar the app pins along the bottom (its tab bar): the notice sits
+      // above it, not on it.
+      function liftNeed() {
+        var lift = 0;
+        try {
+          if (typeof document.elementsFromPoint === "function"
+            && typeof window.getComputedStyle === "function") {
+            var bar = pinnedAt(window.innerWidth / 2, window.innerHeight - 2, host);
+            if (bar && bar.top > window.innerHeight / 2) lift = Math.round(window.innerHeight - bar.top);
+          }
+        } catch (_) { lift = 0; }
+        try { need.style.setProperty("--un-lift", lift + "px"); } catch (_) { /* stays at the foot */ }
+      }
+      function tapping() {
+        try {
+          return typeof navigator !== "undefined" && !!navigator.userActivation
+            && navigator.userActivation.isActive === true;
+        } catch (_) { return false; }
+      }
+      function setNeed(show) {
+        need.hidden = !show;
+      }
+      function showNeed(what) {
+        if (typeof what !== "string" || !Object.prototype.hasOwnProperty.call(NEEDS_WHAT, what)) return;
+        if (!need.hidden || declined[what] === true || !tapping()) return;
+        asked = what;
+        needWhat.textContent = NEEDS_WHAT[what];
+        // The page the person is on now.
+        needGo.href = t.continueHref();
+        // Where the person was (a search box, say), to hand focus back if
+        // they answer "Not now" with a tap on it.
+        try { cameFrom = document.activeElement || null; } catch (_) { cameFrom = null; }
+        setPanel(false);
+        liftNeed();
+        setNeed(true);
+      }
+      needGo.addEventListener("click", function () { setNeed(false); });
+      function declineNeed() {
+        if (asked) declined[asked] = true;
+        // Focus sits in the notice only if the person put it there. Read it
+        // before the notice hides, and from this root: to the page, focus on
+        // the menu's button looks the same.
+        var inside = false;
+        try {
+          var at = root.activeElement;
+          inside = !!at && (at === needGo || at === needLater);
+        } catch (_) { inside = false; }
+        setNeed(false);
+        var back = cameFrom;
+        cameFrom = null;
+        if (inside && back && back !== host && back !== document.body) focusOn(back);
+      }
+      needLater.addEventListener("click", declineNeed);
+      // A row that opened a tab leaves the panel closed behind it.
+      [cont, workshop, discussion, project].forEach(function (row) {
+        row.addEventListener("click", function () { setPanel(false); });
+      });
       // Escape, or a tap anywhere outside the button and panel, closes the
       // panel. composedPath() is how a listener outside a closed root tells
       // whether the event came from inside it.
       document.addEventListener("keydown", function (e) {
-        if (e && e.key === "Escape" && !panel.hidden) setPanel(false);
+        if (e && e.key === "Escape" && !need.hidden) { declineNeed(); return; }
+        if (e && e.key === "Escape" && !panel.hidden) { setPanel(false); focusOn(fab); }
       });
       document.addEventListener("click", function (e) {
         if (panel.hidden) return;
@@ -9940,6 +10217,8 @@
       return {
         host: host, root: root, dock: dock, grip: grip, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close,
         name: name, title: title, open: open, what: what, privacy: privacy, report: report,
+        cont: cont, workshop: workshop, discussion: discussion, project: project,
+        need: need, showNeed: showNeed,
         moveTo: moveTo, moved: function () { return !!spot; },
       };
     }
@@ -10048,6 +10327,9 @@
       if (companion) {
         var ui = draw(t);
         if (!ui) return;
+        // The notice lives where the button does, and only there: a domain
+        // whose companion an admin turned off shows neither.
+        if (typeof _registerHomeroomNotice === "function") _registerHomeroomNotice(ui.showNeed);
         ui.page = footer ? drawFoot(t) : null;
         keepClear(ui);
         return;
