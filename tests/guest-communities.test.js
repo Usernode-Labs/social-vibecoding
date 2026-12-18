@@ -265,6 +265,60 @@ test('every way in opens the start sheet, says what it does, and notes where the
   assert.match(src, /<Wordmark className="hx-logo" \/>/);
 });
 
+test('the hero label keeps its words only: no faces', () => {
+  const html = render();
+  const label = html.match(/<span class="gc-hero-label">[\s\S]*?<\/span>/);
+  assert.ok(label, 'the hero label is drawn');
+  assert.match(label[0], /Private communities/);
+  assert.doesNotMatch(label[0], /cp-face|gc-faces/);
+  assert.doesNotMatch(read('public/css/app.css'), /\.gc-hero-label \.cp-face/);
+});
+
+test('On Homeroom stickers link to a real public app when the directory lists one', () => {
+  const html = render({ apps: [app('homeroom-tier-list')] });
+  const tier = html.slice(html.indexOf('data-guest-groups-template="tier"'), html.indexOf('data-guest-groups-template="findTime"'));
+  assert.match(tier, /<a href="\/app\/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom" data-guest-groups-tag-app="homeroom-tier-list">On Homeroom<\/a>/);
+  // A tag whose app is missing from the directory stays plain text.
+  const missing = render({ apps: [app('some-other-app')] });
+  assert.doesNotMatch(missing, /data-guest-groups-tag-app/);
+  assert.match(missing, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  // While the directory is still loading: plain tags, every one a span.
+  const loading = render();
+  assert.doesNotMatch(loading, /data-guest-groups-tag-app/);
+  assert.doesNotMatch(loading, /<a [^>]*class="gc-tag /);
+  assert.ok(loading.includes('<span class="gc-tag gc-tag-onHomeroom">On Homeroom</span>'));
+});
+
+test('every LIVE_APP key is an On Homeroom template in the source', () => {
+  const { LIVE_APP, TEMPLATES } = loadTsx(PAGE, STUBS);
+  const templates = Object.fromEntries(Object.values(TEMPLATES).flat().map((t) => [t.key, t]));
+  const keys = Object.keys(LIVE_APP);
+  assert.ok(keys.length > 0);
+  for (const key of keys) {
+    assert.ok(templates[key], `${key} is a template`);
+    assert.equal(templates[key].tag, 'onHomeroom', `${key} is tagged On Homeroom`);
+    assert.ok(LIVE_APP[key], `${key} names an app`);
+  }
+  for (const t of Object.values(templates)) {
+    if (t.tag === 'onHomeroom') assert.ok(LIVE_APP[t.key], `${t.key} has a live app`);
+  }
+  assert.match(read(PAGE), /export const LIVE_APP: Record<string, string> = \{/);
+});
+
+test('the menu runs to the footer and the communities foot ends on the brand grass', () => {
+  const css = read('public/css/app.css');
+  // Sticky menu's containing block is the whole page grid, footer beside it.
+  assert.match(css, /@media \(min-width: 860px\) \{\s+\.gh-page \{ display: grid; grid-template-columns: 264px minmax\(0, 1fr\); grid-template-rows: 1fr auto; \}\s+\.gh-lay \{ display: contents; \}\s+\.gh-lay > \.gh-menu \{ grid-column: 1; grid-row: 1 \/ -1; \}\s+\.gh-lay > \.gh-main \{ grid-column: 2; grid-row: 1; \}\s+\.gh-page > \.home-h-foot \{ grid-column: 2; grid-row: 2; min-width: 0; \}\s+\}/);
+  // The /communities footer uses the brand grass picture.
+  assert.match(css, /--ed-grass: url\('\/brand\/editorial\/grass-cut\.webp'\);/);
+  assert.match(css, /html:root #guest-groups-footer \.home-h-hill::before \{[^}]*background: var\(--ed-grass\)/);
+  // Its rise-on-scroll animation only runs when motion is welcome, and is still without scroll timelines.
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s+@supports \(animation-timeline: view\(\)\) \{\s+html:root #guest-groups-footer \.home-h-hill::before \{\s+animation: gc-grass-rise linear both; animation-timeline: view\(\); animation-range: entry 0% entry 100%;/);
+  assert.match(css, /@keyframes gc-grass-rise \{ from \{ transform: translateY\(80px\); opacity: 0; \} to \{ transform: none; opacity: 1; \} \}/);
+  // The sticker link is underlined on hover and rings on focus.
+  assert.match(css, /a\.gc-tag \{ text-decoration: none; \}\s+a\.gc-tag:hover \{ text-decoration: underline; \}\s+a\.gc-tag:focus-visible \{ outline: 2px solid currentColor; outline-offset: 2px; \}/);
+});
+
 test('its address: the landing draws it at /communities in Discover\'s place, in H\'s frame, and anybody may open that document', () => {
   assert.equal(loadTsx(STORY).COMMUNITIES_PATH, '/communities');
   const landing = read(LANDING);

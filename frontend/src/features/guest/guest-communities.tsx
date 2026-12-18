@@ -37,9 +37,9 @@
  * EVERY GROUP, PERSON AND NUMBER ON IT IS MADE UP (the design's own note),
  * BUT THE COMMUNITIES: the wheel's groups and the supper club in the
  * walk-through are made up; Communities on Homeroom are real (above).
- * Templates tagged On Homeroom are kinds of app that run on Homeroom today;
- * the rest are ideas. Its people's handles are constants here, never an
- * account's.
+ * Templates tagged On Homeroom are kinds of app that run on Homeroom today,
+ * and each links to a real public app of that kind (LIVE_APP); the rest are
+ * ideas. Its people's handles are constants here, never an account's.
  *
  * ONE WAY IN: every Start, Use template and Use as template
  * opens the landing's own start sheet (`onStart`, noted as 'groups'), and
@@ -477,6 +477,26 @@ export const TEMPLATES: Record<KindKey, Template[]> = {
 };
 const ALL_TEMPLATES = Object.values(TEMPLATES).flat();
 
+/** The real public app each On Homeroom template links to, by template key. */
+export const LIVE_APP: Record<string, string> = {
+  tier: 'homeroom-tier-list',
+  findTime: 'homeroom-find-a-time',
+  splitBill: 'split-bill-315f1e',
+  potluck: 'homeroom-potluck-planner',
+  studyTimer: 'homeroom-study-timer',
+  signUp: 'homeroom-signup-sheet',
+  clubPoll: 'homeroom-group-poll',
+  miles: 'homeroom-group-challenge',
+  bookClub: 'homeroom-find-a-time',
+  volunteers: 'homeroom-signup-sheet',
+  teamPoll: 'homeroom-group-poll',
+  toolLibrary: 'homeroom-lending-library',
+  streetPotluck: 'homeroom-potluck-planner',
+  noticeBoard: 'event-board-147eb3',
+  fund: 'kas-komunitas-6c1025',
+  townPoll: 'poll-kilat-12dfb0',
+};
+
 /** The hero's wheel: a template, the made-up group using it (`names.*`), its size, a face, and what the group did (`wheel.note.*`). */
 const WHEEL: { tpl: string; group: string; count: number; face: Parameters<typeof Face>[0]['who']; note: string }[] = [
   { tpl: 'potluck', group: 'supper', count: 12, face: 'f1', note: 'supper' },
@@ -549,7 +569,7 @@ function CommunityWheel() {
 }
 
 /** A template's card: its picture, name, line, tag, and Use template. */
-function TemplateCard({ item, onUse }: { item: Template; onUse: () => void }) {
+function TemplateCard({ item, onUse, live = null }: { item: Template; onUse: () => void; live?: string | null }) {
   const t = useMessages('auth');
   const w = (part: string) => t(`auth:guest.groups.tpl.${item.key}.${part}` as 'auth:guest.groups.tpl.trip.name');
   const tag = item.tag === 'remix'
@@ -562,7 +582,11 @@ function TemplateCard({ item, onUse }: { item: Template; onUse: () => void }) {
         <h3>{w('name')}</h3>
         <p>{w('body')}</p>
         <span className="gc-tcard-foot">
-          <span className={`gc-tag gc-tag-${item.tag}`}>{tag}</span>
+          {live ? (
+            <a href={projectPath(live)} className={`gc-tag gc-tag-${item.tag}`} data-guest-groups-tag-app={live}>{tag}</a>
+          ) : (
+            <span className={`gc-tag gc-tag-${item.tag}`}>{tag}</span>
+          )}
           <button type="button" className="gc-tcard-use" data-guest-groups-start="" onClick={onUse}>
             {t('auth:guest.groups.templates.use')}<ArrowRightShortIcon aria-hidden="true" />
           </button>
@@ -605,6 +629,7 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
 
   // The featured communities, as Home's wheel takes them (guest-home wheelApps).
   const communities = featuredApps(apps || []).slice(0, COMMUNITIES_MAX);
+  const listed = new Set((apps || []).map((a) => a.slug));
   const shown = words
     ? ALL_TEMPLATES.filter((x) => `${name(x.key)} ${body(x.key)}`.toLowerCase().includes(words))
     : TEMPLATES[kind];
@@ -632,7 +657,6 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
             <section className="gc-hero" data-guest-groups-hero="" aria-labelledby="gc-hero-title">
               <div className="gc-hero-words">
                 <span className="gc-hero-label">
-                  <span className="gc-faces"><Face who="kai" /><Face who="zoe" /></span>
                   {t('auth:guest.groups.label')}
                 </span>
                 <h1 id="gc-hero-title" className="gc-hero-title">{t('auth:guest.groups.title')}</h1>
@@ -698,7 +722,10 @@ export function GuestCommunities({ waitlist, onStart, apps = null, month = null,
                     </span>
                   </div>
                   <ul ref={rail} className="gc-rail">
-                    {shown.map((item) => <TemplateCard key={item.key} item={item} onUse={start} />)}
+                    {shown.map((item) => {
+                      const live = item.tag === 'onHomeroom' && LIVE_APP[item.key] && listed.has(LIVE_APP[item.key]) ? LIVE_APP[item.key] : null;
+                      return <TemplateCard key={item.key} item={item} onUse={start} live={live} />;
+                    })}
                   </ul>
                 </div>
               </div>
