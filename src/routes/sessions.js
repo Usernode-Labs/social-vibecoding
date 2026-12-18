@@ -1078,6 +1078,12 @@ function previewAccess(pool, config) {
       // opens a preview from a slug alone (the bot's ready card, an agent
       // session) has no name to show; this answer does.
       appName: session.app_name || null,
+      // The project the change belongs to, and whether it is the platform
+      // itself. Try it can be pressed on a page that holds no project (All
+      // workshop threads, a chat) or a different one; the preview signs in
+      // with this project instead of guessing from the page.
+      appSlug: session.app_slug || null,
+      selfHosted: !!session.app_slug && session.app_slug === config.selfAppSlug,
       // A change that only shows at certain times declares the moment to see
       // it at (services/preview-clock.js). Try it opens the preview there and
       // the bar says so. Absent when nothing is declared.

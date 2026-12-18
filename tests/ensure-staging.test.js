@@ -249,11 +249,11 @@ function loadSessions({
   };
 }
 
-async function startServer(loaded, user = { id: 1, username: 'alice' }) {
+async function startServer(loaded, user = { id: 1, username: 'alice' }, config = {}) {
   const app = express();
   app.use(express.json());
   app.use((req, _res, next) => { req.user = user; next(); });
-  app.use(loaded.subject.sessionRoutes({ jwtSecret: 'test' }));
+  app.use(loaded.subject.sessionRoutes({ jwtSecret: 'test', ...config }));
   return new Promise((resolve) => {
     const server = app.listen(0, () => resolve({
       baseUrl: `http://127.0.0.1:${server.address().port}`,
@@ -284,12 +284,33 @@ test('ensure-staging returns {ready,url} when the preview is live', async () => 
     const body = await res.json();
     assert.deepEqual(body, {
       status: 'ready', url: 'https://stg.example', verified: true, checksRunning: false,
-      appName: 'My App',
+      appName: 'My App', appSlug: 'my-app', selfHosted: false,
     });
     assert.equal(loaded.getRebuildCalls(), 0, 'no rebuild when already live');
     assert.equal(loaded.edgeProbes.length, 1, 'public edge verified before ready');
     assert.equal(loaded.rebuildChecks[0][1].headSha, 'submitted-head',
       'the stored runtime is checked against the submitted revision');
+  } finally { await srv.close(); loaded.restore(); }
+});
+
+test('#7889 the ready answer names the change\'s project, and marks the self-app as self-hosted', async () => {
+  // Try it pressed outside the project's page signs in to the project this
+  // answer names. The platform's own app is flagged so the client takes its
+  // self-app path even when the page holds no project record.
+  const loaded = loadSessions({
+    pool: makePool({ ...OWNED_ACTIVE, app_slug: 'usernode-2d5619', app_name: 'Homeroom' }),
+    needsRebuild: false, rebuild: async () => 'built',
+  });
+  const srv = await startServer(loaded, undefined, { selfAppSlug: 'usernode-2d5619' });
+  try {
+    const res = await fetch(`${srv.baseUrl}/api/sessions/42/ensure-staging`, { method: 'POST' });
+    const body = await res.json();
+    assert.equal(body.appSlug, 'usernode-2d5619');
+    assert.equal(body.selfHosted, true);
+    const status = await fetch(`${srv.baseUrl}/api/sessions/42/preview-status`);
+    const read = await status.json();
+    assert.equal(read.appSlug, 'usernode-2d5619');
+    assert.equal(read.selfHosted, true);
   } finally { await srv.close(); loaded.restore(); }
 });
 
@@ -321,7 +342,7 @@ test('a change that declares a preview moment is answered with it, on both route
   try {
     const expected = {
       status: 'ready', url: 'https://stg.example', verified: true, checksRunning: false,
-      appName: 'My App',
+      appName: 'My App', appSlug: 'my-app', selfHosted: false,
       previewAt: { at: '2026-10-08T18:00:00.000Z', label: 'Thursday 8 Oct, 7 pm', zone: 'Europe/London' },
     };
     const ensured = await fetch(`${srv.baseUrl}/api/sessions/42/ensure-staging`, { method: 'POST' });
@@ -352,7 +373,7 @@ test('#4917 the ready answer carries the page the change is about, on both route
   try {
     const expected = {
       status: 'ready', url: 'https://stg.example', verified: true, checksRunning: false,
-      appName: 'My App', startPath: '/settings',
+      appName: 'My App', appSlug: 'my-app', selfHosted: false, startPath: '/settings',
     };
     const ensured = await fetch(`${srv.baseUrl}/api/sessions/42/ensure-staging`, { method: 'POST' });
     assert.deepEqual(await ensured.json(), expected);
@@ -373,7 +394,7 @@ test('#4917 the testing deep link starts the preview when nothing is declared', 
     const ensured = await fetch(`${srv.baseUrl}/api/sessions/42/ensure-staging`, { method: 'POST' });
     assert.deepEqual(await ensured.json(), {
       status: 'ready', url: 'https://stg.example', verified: true, checksRunning: false,
-      appName: 'My App', startPath: '/rota?week=2',
+      appName: 'My App', appSlug: 'my-app', selfHosted: false, startPath: '/rota?week=2',
     });
   } finally { await srv.close(); loaded.restore(); }
 });
@@ -389,7 +410,7 @@ test('#2328 preview-status gives read-only reviewers the same verified readiness
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), {
       status: 'ready', url: 'https://stg.example', verified: true, checksRunning: false,
-      appName: 'My App',
+      appName: 'My App', appSlug: 'my-app', selfHosted: false,
     });
     assert.equal(loaded.getRebuildCalls(), 0, 'the GET route never changes preview state');
     assert.equal(loaded.healthProbes.length, 1);
