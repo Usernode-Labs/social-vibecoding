@@ -3390,6 +3390,19 @@ test('a membership refusal keeps its code and the app, not a scope error', () =>
   assert.equal(tools.platformError({ ok: false, status: 403, body: { error: 'nope' } }).structuredContent.code, 'insufficient_scope');
 });
 
+test('a 403 insufficient_scope carries the route’s sentence and keeps its code', () => {
+  const sentence = 'This connection is tied to the project "usernode-2d5619" and cannot read the project "snail-derby" from here.';
+  const err = tools.platformError({
+    ok: false,
+    status: 403,
+    body: { error: 'insufficient_scope', message: sentence },
+  });
+  assert.equal(err.isError, true);
+  assert.equal(err.structuredContent.code, 'insufficient_scope');
+  assert.equal(err.structuredContent.message, sentence);
+  assert.equal(err.content[0].text, `insufficient_scope: ${sentence}`);
+});
+
 test('platform failures pass the platform’s own wording through', () => {
   const cases = [
     [{ ok: false, status: 401, body: {} }, 'not_connected'],

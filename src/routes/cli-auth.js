@@ -338,21 +338,41 @@ function connectorApiBearerChain(config) {
   const bindingRefusal = async (delegation, method, pathname) => {
     if (delegation.appId == null && delegation.changeId == null) return null;
     const binding = delegatedRouteBinding(delegation.kind, method, pathname);
-    if (!binding) return 'outside_binding';
+    if (!binding) return { kind: 'outside_binding' };
     if (binding.slug !== null && delegation.appId != null && binding.slug !== delegation.appSlug) {
-      return 'outside_binding';
+      return { kind: 'other_project', asked: binding.slug };
     }
     if (binding.sessionId === null) return null;
-    if (!Number.isSafeInteger(binding.sessionId)) return 'outside_binding';
+    if (!Number.isSafeInteger(binding.sessionId)) return { kind: 'outside_binding' };
     if (delegation.kind === 'agent_mayor' && delegation.changeId != null) {
-      return binding.sessionId === delegation.changeId ? null : 'outside_binding';
+      return binding.sessionId === delegation.changeId
+        ? null
+        : { kind: 'other_change', changeId: binding.sessionId };
     }
     if (delegation.appId == null) return null;
     const { rows } = await pool.query(
       'SELECT app_id FROM chat_sessions WHERE id = $1',
       [binding.sessionId]
     );
-    return rows.length && rows[0].app_id === delegation.appId ? null : 'outside_binding';
+    return rows.length && rows[0].app_id === delegation.appId
+      ? null
+      : { kind: 'change_outside_project', changeId: binding.sessionId };
+  };
+  const refuseScope = (res, message, code = 'insufficient_scope') => (
+    res.status(403).json({ error: code, message })
+  );
+  const refusalMessage = (refused, delegation) => {
+    const bound = delegation.appSlug;
+    switch (refused.kind) {
+      case 'other_project':
+        return `This connection is tied to the project "${bound}" and cannot read the project "${refused.asked}" from here. Nothing in this thread can grant that: open it on that project's own page, or ask Homeroom bot in a thread on that project.`;
+      case 'change_outside_project':
+        return `Change ${refused.changeId} is not part of the project "${bound}", which this connection is tied to, so it cannot be read from here. Read it from its own project's page, or ask Homeroom bot in a thread on that project.`;
+      case 'other_change':
+        return `This connection is tied to change ${delegation.changeId} and cannot read change ${refused.changeId}.`;
+      default:
+        return 'This connection is not allowed to use this Homeroom route.';
+    }
   };
   // The tool handlers call these same routes over loopback, and every such
   // call arrives from the platform container's own address — so bucketing
@@ -390,10 +410,10 @@ function connectorApiBearerChain(config) {
     // bearer's shape could ever reach.
     if (bearer.delegated) {
       if (!onAnyDelegatedList(req.method, req.path)) {
-        return res.status(403).json({ error: 'insufficient_scope' });
+        return refuseScope(res, 'This connection is not allowed to use this Homeroom route.', 'insufficient_scope');
       }
     } else if (!isConnectorApiRequest(req.method, req.path)) {
-      return res.status(403).json({ error: 'insufficient_scope' });
+      return refuseScope(res, 'This connection is not allowed to use this Homeroom route.', 'insufficient_scope');
     }
     if (bearer.error) {
       res.setHeader('WWW-Authenticate', `Bearer error="${bearer.error}"`);
@@ -412,7 +432,7 @@ function connectorApiBearerChain(config) {
     }
     if (auth.delegation) {
       if (!isDelegatedApiRequest(auth.delegation.kind, req.method, req.path)) {
-        return res.status(403).json({ error: 'insufficient_scope' });
+        return refuseScope(res, 'This connection is not allowed to use this Homeroom route.', 'insufficient_scope');
       }
       let refused;
       try {
@@ -421,17 +441,27 @@ function connectorApiBearerChain(config) {
         log.error('cli-auth', 'delegation binding check failed', { message: err.message });
         return res.status(503).json({ error: 'temporarily_unavailable' });
       }
-      if (refused) return res.status(403).json({ error: 'insufficient_scope' });
+      if (refused) {
+        return refuseScope(res, refusalMessage(refused, auth.delegation), 'insufficient_scope');
+      }
     }
     // Writes need the write scope; reads need only the read scope. The
     // per-token request budget is enforced once, at the /mcp edge — these
     // loopback calls are downstream of a request that already paid it.
     const needsWrite = req.method !== 'GET';
     if (needsWrite && !auth.scopes.includes(CONNECTOR_WRITE_SCOPE)) {
-      return res.status(403).json({ error: 'insufficient_scope' });
+      return refuseScope(
+        res,
+        `This connection was not given permission to propose changes (${CONNECTOR_WRITE_SCOPE}). The person who connected Homeroom can reconnect it and approve the "Propose changes" permission.`,
+        'insufficient_scope'
+      );
     }
     if (!needsWrite && !auth.scopes.includes(CONNECTOR_READ_SCOPE)) {
-      return res.status(403).json({ error: 'insufficient_scope' });
+      return refuseScope(
+        res,
+        `This connection was not given permission to read your apps (${CONNECTOR_READ_SCOPE}). The person who connected Homeroom can reconnect it and approve that permission.`,
+        'insufficient_scope'
+      );
     }
     req.user = auth.user;
     // The existing req.cliAuthenticated guards (issues.js's secret_change
