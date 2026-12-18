@@ -280,11 +280,12 @@ test('the panel: the app’s name, one line about Homeroom, its rows and the foo
     'Suggest a change',
     'Requests and votes',
     'Discussion',
+    'Notifications',
     'Project page',
     'Show the Homeroom header',
   ]);
   const open = r.rows[0];
-  const toggle = r.rows[6];
+  const toggle = r.rows[7];
   assert.equal(open.tagName, 'A');
   assert.equal(open.textContent, 'Open in Homeroom');
   assert.equal(open.href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c',
@@ -301,15 +302,17 @@ test('the panel: the app’s name, one line about Homeroom, its rows and the foo
 test('the rows open the project’s places on Homeroom, each in a new tab', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   r.fab.click();
-  const [, cont, suggest, workshop, discussion, project] = r.rows;
+  const [, cont, suggest, workshop, discussion, notifications, project] = r.rows;
   const app = 'https://app.onhomeroom.com/app/bread-bot-3e3f5c';
   assert.equal(cont.href, `${app}/full`, 'on the app’s front page: the app, running inside the platform');
   assert.equal(suggest.href, 'https://app.onhomeroom.com/?do=suggest#app/bread-bot-3e3f5c',
     'the app inside the platform with its menu up (#7887)');
   assert.equal(workshop.href, `${app}/workshop`, 'the project’s requests and votes');
   assert.equal(discussion.href, `${app}/dev/discussion`, 'its discussion');
+  assert.equal(notifications.href, 'https://app.onhomeroom.com/#notifications?app=bread-bot-3e3f5c',
+    'the notifications list for this project only (#7896)');
   assert.equal(project.href, `${app}/dev/hub`, 'its page, where Join is');
-  for (const row of [cont, suggest, workshop, discussion, project]) {
+  for (const row of [cont, suggest, workshop, discussion, notifications, project]) {
     assert.equal(row.tagName, 'A', `${row.textContent}: a plain link, nothing is done from this page`);
     assert.equal(row.target, '_blank', `${row.textContent}: the app stays where it was`);
     assert.equal(row.rel, 'noopener noreferrer', `${row.textContent}: the new tab cannot reach back, and is not told the address it came from`);
@@ -328,6 +331,48 @@ test('the shell’s router reads the rows’ addresses as the places they name',
   assert.match(app, /parts\[3\] !== 'discussion' && parts\[3\] !== 'hub'/, 'App._placeAddress takes dev/discussion and dev/hub');
   assert.match(app, /const fullRoute = tab === 'full';/, 'the /full route');
   assert.match(app, /new URLSearchParams\(location\.search\)\.get\('path'\)/, 'which reads path= from a clean address');
+  assert.match(app, /App\.openNotificationsSheet\(App\._notificationsProject\(fragQuery\)\);/, '#notifications?app= opens the sheet on one project (#7884)');
+});
+
+// #7896: "Notifications" is the platform's list for this one project
+// (#7884). A link and nothing else: an unread count or a dot drawn on the
+// app's page could be read by the app's code, so there is none, and the
+// button asks Homeroom nothing to draw the row.
+test('the notifications row names this project and nothing about the page or the person', async () => {
+  const platform = 'https://app.onhomeroom.com';
+  const want = `${platform}/#notifications?app=bread-bot-3e3f5c`;
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, pathname: '/quiz/3', search: '?token=secret&step=2' });
+  r.fab.click();
+  const row = r.rows[5];
+  assert.equal(row.textContent, 'Notifications', 'the word alone: no count, no dot');
+  assert.equal(row.children.length, 0, 'nothing drawn inside the row');
+  assert.equal(row.href, want, 'the slug is all it carries: neither the page’s path nor its query');
+  const sent = new URL(row.href);
+  assert.equal(sent.pathname, '/');
+  assert.equal(sent.search, '', 'the project rides the fragment, which is not sent to the server');
+  assert.equal(sent.hash, '#notifications?app=bread-bot-3e3f5c');
+  assert.deepEqual(r.fetched.map((f) => f.url), ['/usernode-bridge/v1/platform.json'],
+    'the button’s one fetch, on the app’s own origin: nothing is asked of Homeroom to draw the row');
+
+  // The address is fixed: moving inside the app does not change it.
+  r.fab.click();
+  r.location.pathname = '/a&app=other%23x';
+  r.fab.click();
+  assert.equal(row.href, want);
+
+  row.click();
+  assert.equal(r.panel.hidden, true, 'following it leaves the panel closed behind it');
+
+  // The legacy flat copy and a custom domain draw the same row.
+  const flat = await render(platformLinkBlock(unversioned), { ...SHARED_APP, pathname: '/quiz/3' });
+  flat.fab.click();
+  assert.equal(flat.rows[5].textContent, 'Notifications');
+  assert.equal(flat.rows[5].href, want);
+  const custom = await render(platformLinkBlock(versioned), {
+    host: 'app.example.com', pathname: '/quiz/3', appHost: { slug: 'bread-bot-3e3f5c', show_companion: true, show_footer: true },
+  });
+  custom.fab.click();
+  assert.equal(custom.rows[5].href, want, 'on the platform, for the app the platform named: never the custom domain itself');
 });
 
 // #7887: "Suggest a change" is the shell's one-shot link (#7881): the app
@@ -422,7 +467,7 @@ test('the rows draw nothing personal and ask the platform nothing', async () => 
   r.fab.click();
   assert.equal(r.fetched.length, 1, 'platform.json and nothing else: no count, no state');
   assert.deepEqual(r.fab.children.map((el) => el.tagName), ['IMG'], 'no badge on the button');
-  const words = ['Open in Homeroom', 'Continue this page in Homeroom', 'Suggest a change', 'Requests and votes', 'Discussion', 'Project page', 'Show the Homeroom header'];
+  const words = ['Open in Homeroom', 'Continue this page in Homeroom', 'Suggest a change', 'Requests and votes', 'Discussion', 'Notifications', 'Project page', 'Show the Homeroom header'];
   assert.deepEqual(r.rows.map((row) => row.textContent), words, 'fixed words, the same for everybody');
   for (const row of r.rows) assert.equal(row.children.length, 0, `${row.textContent}: words only`);
 });
@@ -1113,11 +1158,12 @@ test('an app at its custom domain gets the button once the platform names the ap
   assert.equal(r.fetched[1].init.credentials, 'omit');
   r.fab.click();
   assert.equal(r.rows[0].href, 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c', 'Open in Homeroom opens THAT app');
-  assert.deepEqual(r.rows.slice(1, 6).map((row) => row.href), [
+  assert.deepEqual(r.rows.slice(1, 7).map((row) => row.href), [
     'https://app.onhomeroom.com/app/bread-bot-3e3f5c/full',
     'https://app.onhomeroom.com/?do=suggest#app/bread-bot-3e3f5c',
     'https://app.onhomeroom.com/app/bread-bot-3e3f5c/workshop',
     'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/discussion',
+    'https://app.onhomeroom.com/#notifications?app=bread-bot-3e3f5c',
     'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/hub',
   ], 'the project’s places are on the platform, for the app the platform named');
   assert.equal(r.footLinks[0].href, 'https://onhomeroom.com/');
