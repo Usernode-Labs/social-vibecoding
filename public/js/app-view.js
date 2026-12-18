@@ -602,9 +602,38 @@ const AppView = {
     if (AppView._kanbanFiltersSlug !== App.currentApp) {
       AppView._kanbanFilters = AppView._loadKanbanFilters(App.currentApp);
       AppView._kanbanFiltersSlug = App.currentApp;
+      // The search box is uncontrolled, so a different community needs a new
+      // key on it: otherwise the previous community's typed text stays on
+      // screen and gets written into this one's filter set. Drop any pending
+      // debounce from the old box as well.
+      clearTimeout(AppView._kanbanSearchDebounce);
+      AppView._kanbanFilterSeq += 1;
       return true;
     }
     return false;
+  },
+  // Empty a community's card filter (its search and Filters-dialog choices),
+  // leaving the Yours quick toggle alone: opening Needs you from a badge or
+  // place starts unfiltered, and the hidden-votes notice offers this too.
+  clearKanbanFilters(slug = App.currentApp) {
+    if (!slug) return;
+    if (slug === AppView._kanbanFiltersSlug) {
+      AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: !!AppView._kanbanFilters.yours };
+      AppView._kanbanFilterSeq += 1;
+      AppView._repaintBoardSurface();
+      return;
+    }
+    const key = `${AppView.KANBAN_FILTERS_KEY}:${slug}`;
+    try {
+      let stored = null;
+      try { stored = JSON.parse(window.localStorage.getItem(key) || 'null'); } catch { stored = null; }
+      if (stored && typeof stored === 'object' && stored.yours) {
+        window.localStorage.setItem(key, JSON.stringify({ ...AppView._defaultKanbanFilters(), yours: true }));
+      } else {
+        window.localStorage.removeItem(key);
+        try { window.sessionStorage.removeItem(key); } catch {}
+      }
+    } catch {}
   },
   // Persist the current filters under the app slug. Clears the key when the
   // filters are at their defaults so a cleared board leaves no residue.
@@ -14189,6 +14218,9 @@ const AppView = {
     // Settings (16 Dec 2026) are held for this load only (_workshopTab): a
     // project opened tomorrow opens on its hub, not on its settings.
     const next = AppView._isWorkshopPlace(key) && key !== 'plan' && key !== 'settings' ? AppView._canonicalPlace(key) : 'status';
+    // A search or filter from the Workshop must not hide the votes waiting on
+    // this community when its Needs you is opened from a place or badge.
+    if (next === 'needs') AppView.clearKanbanFilters(slug || (typeof App !== 'undefined' && App && App.currentApp) || null);
     AppView._settingsUpFor = key === 'settings' ? (slug || (typeof App !== 'undefined' && App && App.currentApp) || null) : null;
     // An explicit tap retires the URL override, exactly as `_setViewMode`
     // does — otherwise `?ws=` would keep winning over every later press.
@@ -17075,8 +17107,12 @@ const AppView = {
   _onKanbanSearchInput() {
     const input = document.getElementById('dev-kanban-search');
     if (!input) return;
+    const slug = App.currentApp;
     clearTimeout(AppView._kanbanSearchDebounce);
     AppView._kanbanSearchDebounce = setTimeout(() => {
+      // The community may have changed before the debounce fired: the box is
+      // no longer this community's, so its text must not become B's filter.
+      if (!slug || App.currentApp !== slug || AppView._kanbanFiltersSlug !== slug) return;
       AppView._kanbanFilters.q = input.value;
       AppView._repaintBoardSurface();
     }, 150);

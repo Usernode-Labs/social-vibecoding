@@ -96,12 +96,14 @@ export interface ListCardProps {
   summary?: boolean;
   /** Where it is going (the summary row): what its head says at once, while its rows are drawn as `open` says. */
   toward?: boolean;
+  /** Under the head, outside the fold: an action for a card that is empty and has no rows to open. */
+  underHead?: ReactNode;
   children?: ReactNode;
 }
 
 export function ListCard({
   id, sheet, cardRef, list, name, count, line, badge = null, aside = null,
-  owe = false, open, some, held = false, onToggle, summary = false, toward, children = null,
+  owe = false, open, some, held = false, onToggle, summary = false, toward, underHead = null, children = null,
 }: ListCardProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
@@ -185,6 +187,7 @@ export function ListCard({
             <span className={headClass}>{head}</span>
           )}
         </h3>
+        {underHead}
         {mounted ? (
           <div id={bodyId} className="board-card-fold" data-board-card-body="" data-fold={shown ? 'open' : 'shut'} inert={!shown}>
             <div className="board-card-fold-in">
