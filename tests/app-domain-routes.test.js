@@ -369,14 +369,24 @@ test('a newly claimed domain starts with both site switches on; app-host carries
   });
 
   // The footer on the app's own page says what the app is: the one line the
-  // public directory shows, for an app anyone may view and no other.
+  // public directory shows, for exactly the apps the directory answers for.
   const described = async () => (await (await fetch(`${base}/api/public/app-host?host=site.example.com`)).json()).description;
-  liveHostApp = { view_visibility: 'public', description: '  Skipping classes,\n for everyone.  ' };
+  const LISTED = { view_visibility: 'public', self_hosted: false, moderation_suspended_at: null, status: 'running' };
+  liveHostApp = { ...LISTED, description: '  Skipping classes,\n for everyone.  ' };
   assert.equal(await described(), 'Skipping classes, for everyone.', 'one line, trimmed');
-  liveHostApp = { view_visibility: 'public', description: 'x'.repeat(300) };
+  liveHostApp = { ...LISTED, description: 'x'.repeat(300) };
   assert.equal((await described()).length, 200, 'clamped as the directory clamps it');
-  liveHostApp = { view_visibility: 'private', description: 'A private plan.' };
-  assert.equal(await described(), null, 'a project not everyone may view keeps its description');
+  for (const [why, off] of [
+    ['a project not everyone may view', { view_visibility: 'private' }],
+    ['a suspended project', { moderation_suspended_at: new Date() }],
+    ['a project with no working build', { status: 'error' }],
+    ['the platform itself', { self_hosted: true }],
+  ]) {
+    liveHostApp = { ...LISTED, ...off, description: 'Not for the footer.' };
+    assert.equal(await described(), null, `${why} keeps its description`);
+  }
+  // The name, the slug and the switches are answered as before.
+  assert.equal((await (await fetch(`${base}/api/public/app-host?host=site.example.com`)).json()).slug, 'demo');
   liveHostApp = {};
 
   await call('POST', '/api/admin/domains/100/site', { showCompanion: false, showFooter: false });
