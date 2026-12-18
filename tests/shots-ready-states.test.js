@@ -34,6 +34,24 @@ test('every demo state is a ready-made state with a name, in the same order, for
   }
 });
 
+test('the proposal challenge demo state keeps its screenshot-only challenge page address', async () => {
+  const id = 'shots-demo-proposal-challenge-v1';
+  const state = readyStates.READY_STATES.find((each) => each.id === id);
+  assert.ok(state, 'the state is listed');
+  assert.match(state.name, /a weekly challenge scored on sending a proposal/);
+  assert.deepEqual([...state.personas], ['member', 'read_only_admin', 'full_admin']);
+  assert.deepEqual(readyStates.READY_STATES.map((each) => each.id), demoStates.STATE_IDS,
+    'the two state lists still match');
+  const demo = demoStates.STATES.find((each) => each.id === id);
+  const client = { query: async () => ({ rowCount: 1, rows: [{}] }) };
+  const result = await demo.install(client);
+  const pageShow = result.shows.find((show) => /own page/.test(show.state));
+  assert.ok(pageShow, 'the state shows the challenge\'s own page');
+  assert.equal(pageShow.path, '/#leaderboard/challenges/900501/990865?shot=challenge-detail');
+  assert.match(pageShow.path, /\/900501\/990865\?shot=challenge-detail$/);
+  assert.deepEqual(result.alsoFor, ['read_only_admin', 'full_admin']);
+});
+
 // #7512: Home's list of communities failing to load is not a demo row (a
 // broken directory would break every change's Home shots) but a read the
 // shots agent fails itself, on a change that declares it.

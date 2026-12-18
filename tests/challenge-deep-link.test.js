@@ -243,7 +243,7 @@ test('a deep link registered before the pane loads survives until it does', () =
   pane._open = false;
   pane.openFromHash(900500, 900511);
   assert.equal(context.eventId, 900500, 'the event bar is pointed at the right event');
-  assert.deepEqual(pending(pane), { eventId: 900500, challengeId: 900511 });
+  assert.deepEqual(pending(pane), { eventId: 900500, challengeId: 900511, shot: false });
 
   // Mount + first paint.
   pane._open = true;
@@ -265,7 +265,7 @@ test('a mid-reload render cannot spend the link on the previous event’s grid',
 
   pane._challengesLoading = true;
   pane._renderGrid();
-  assert.deepEqual(pending(pane), { eventId: 900502, challengeId: 900777 },
+  assert.deepEqual(pending(pane), { eventId: 900502, challengeId: 900777, shot: false },
     'still pending — that grid was not the one it asked for');
   assert.equal(overlayOpen(store), false);
 });

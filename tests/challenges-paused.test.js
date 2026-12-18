@@ -10,7 +10,8 @@
 //     for one (tests/home-panels-api.test.js holds the route);
 //   * the Challenges tab says "Point challenges are paused for now" in place
 //     of the cards, under the reader's standing, and opens no challenge's
-//     page;
+//     page, except through the screenshot-only address (?shot=challenge-detail)
+//     so before/after shots can still capture the challenge page;
 //   * History and Standings are untouched: what was earned is still shown.
 // Nothing is deleted. The dormant screens are still tested with the switch
 // off: the pane's suites never set the store's `paused`, and the route's
@@ -114,13 +115,13 @@ test('the pane reads the pause from its store, which the controller writes when 
 });
 
 // The controller in a vm, as tests/challenge-groups.test.js loads it.
-function loadController({ paused }) {
-  const context = { eventId: 10, select() {}, onChange() { return () => {}; } };
+function loadController({ paused, eventId = 10, hash = '', search = '' } = {}) {
+  const context = { eventId, select() {}, onChange() { return () => {}; } };
   const sandbox = {
     window: { TopochainEventContext: context },
     TopochainEventContext: context,
     console, setTimeout, clearTimeout, URLSearchParams,
-    location: { hash: '', search: '' },
+    location: { hash, search },
     fetch: () => new Promise(() => {}),
   };
   sandbox.window.window = sandbox.window;
@@ -157,6 +158,49 @@ test('paused, the controller says so to the pane and opens no challenge’s page
     dormant.pane.openChallengeDetail(challenge);
     assert.equal(dormant.pane._detailChallenge, challenge, 'not paused, the page opens as it did');
   }
+});
+
+test('paused, only the screenshot-only address opens the challenge page', () => {
+  const challenge = { id: 990865, card_preview: { goal: 'Send a proposal', reward: '500' } };
+
+  // The hash-query screenshot address: captured when the address arrives,
+  // before the router rewrites the hash.
+  const hashShot = loadController({
+    paused: true, eventId: 900501,
+    hash: '#leaderboard/challenges/900501/990865?shot=challenge-detail',
+  });
+  hashShot.pane._open = true;
+  hashShot.pane._challenges = [challenge];
+  hashShot.pane.openFromHash(900501, 990865);
+  assert.equal(hashShot.pane._detailChallenge, challenge,
+    'openFromHash plus _maybeDeepLink opens the page from the hash-query screenshot address');
+  assert.ok(hashShot.state.detail, 'the page is handed to the pane');
+
+  // The document-query screenshot address opens through _maybeShot.
+  const searchShot = loadController({ paused: true, search: '?shot=challenge-detail' });
+  searchShot.pane._maybeShot([challenge]);
+  assert.equal(searchShot.pane._detailChallenge, challenge,
+    'the document-query screenshot address opens the page');
+
+  // A plain deep link carries no permission and stays shut.
+  const plainLink = loadController({
+    paused: true, eventId: 900501, hash: '#leaderboard/challenges/900501/990865',
+  });
+  plainLink.pane._open = true;
+  plainLink.pane._challenges = [challenge];
+  plainLink.pane.openFromHash(900501, 990865);
+  assert.equal(plainLink.pane._detailChallenge, null, 'a plain deep link stays shut while paused');
+  assert.equal(plainLink.state.detail, null);
+
+  // Any other shot value is not the screenshot address either.
+  const otherShot = loadController({
+    paused: true, eventId: 900501,
+    hash: '#leaderboard/challenges/900501/990865?shot=other',
+  });
+  otherShot.pane._open = true;
+  otherShot.pane._challenges = [challenge];
+  otherShot.pane.openFromHash(900501, 990865);
+  assert.equal(otherShot.pane._detailChallenge, null, 'only the exact challenge-detail value opens the page');
 });
 
 test('History and Standings do not ask whether challenges are paused', () => {

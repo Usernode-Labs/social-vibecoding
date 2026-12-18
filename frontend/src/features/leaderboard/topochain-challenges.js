@@ -93,8 +93,10 @@ const TopochainChallenges = {
   // Whether point challenges are paused (./challenges-paused.ts), planted by
   // ./mount.ts with the store. Paused, the tab draws its one "paused" card
   // (./challenges-pane.tsx) and no challenge's page opens: not from a deep
-  // link, not from the screenshot address. The season still loads, because
-  // History lists what earned the viewer's points from the same rows.
+  // link, not from a card tap, not from a plain challenge address. The one
+  // exception is the screenshot-only address (?shot=challenge-detail), so
+  // before/after shots can still show the page. The season still loads,
+  // because History lists what earned the viewer's points from the same rows.
   paused: false,
 
   _open: false,
@@ -151,9 +153,11 @@ const TopochainChallenges = {
   // re-render (event switch, personalization landing) doesn't reopen it.
   _shotFired: false,
   // Pending #leaderboard/challenges/<eventId>/<challengeId> request (#982),
-  // as { eventId, challengeId }, or null. Held rather than acted on
+  // as { eventId, challengeId, shot }, or null. Held rather than acted on
   // immediately because the router registers it before the pane has
-  // mounted, let alone fetched the event's challenge list.
+  // mounted, let alone fetched the event's challenge list. `shot` is true
+  // only for the screenshot-only address, and travels with that one request
+  // so the paused guard lets the page open for shots.
   _pendingDeepLink: null,
   // The address a card tap pushed for the detail page it opened
   // (#leaderboard/challenges/<eventId>/<challengeId>), or null. The detail is
@@ -1129,7 +1133,8 @@ const TopochainChallenges = {
   // first unfinished card is `ordered[0]` whenever there is one; it is still
   // looked up rather than assumed. Scoped to that one param value so a real
   // user's grid never auto-opens a page. Pure UI state — no writes, no env
-  // gate.
+  // gate. This is also the one path that opens the page while point
+  // challenges are paused, for before/after shots.
   _maybeShot(ordered) {
     if (TopochainChallenges._shotFired) return;
     if (!ordered.length) return;
@@ -1140,8 +1145,34 @@ const TopochainChallenges = {
     if (shot !== 'challenge-detail') return;
     TopochainChallenges._shotFired = true;
     TopochainChallenges.openChallengeDetail(
-      ordered.find((c) => !TopochainChallenges._isDone(c)) || ordered[0]
+      ordered.find((c) => !TopochainChallenges._isDone(c)) || ordered[0],
+      { shot: true }
     );
+  },
+
+  // Whether this address carries the screenshot-only challenge page flag:
+  // the exact value `challenge-detail` on the `shot` parameter, either in
+  // location.search or in the query part of location.hash. The fragment
+  // query is read here, when the address arrives, because
+  // Leaderboard._syncHash rewrites a cold arrival's hash before the grid
+  // paints. Any other value, missing param or malformed address is false.
+  _shotChallengeDetail() {
+    const read = (part) => {
+      if (typeof part !== 'string' || !part) return false;
+      try {
+        return new URLSearchParams(part).get('shot') === 'challenge-detail';
+      } catch (err) {
+        return false;
+      }
+    };
+    try {
+      if (read(location.search)) return true;
+      const hash = typeof location.hash === 'string' ? location.hash : '';
+      const q = hash.indexOf('?');
+      return q !== -1 && read(hash.slice(q + 1));
+    } catch (err) {
+      return false;
+    }
   },
 
   // ── Challenge deep link (#982) ───────────────────────────────────────
@@ -1152,12 +1183,20 @@ const TopochainChallenges = {
   // intent and point the shared event bar at the right event; the detail
   // overlay opens later, from the render that first paints that event's
   // grid. A bare eventId (no challenge) is a valid, useful address too —
-  // it just selects the event.
+  // it just selects the event. When the challenge has the screenshot-only
+  // flag in the address, it is captured now, before _syncHash rewrites the
+  // hash, and travels with the pending request.
   openFromHash(eventId, challengeId) {
     const ev = Number.isInteger(eventId) ? eventId : null;
     const ch = Number.isInteger(challengeId) ? challengeId : null;
     if (ev == null && ch == null) return;
-    if (ch != null) TopochainChallenges._pendingDeepLink = { eventId: ev, challengeId: ch };
+    if (ch != null) {
+      TopochainChallenges._pendingDeepLink = {
+        eventId: ev,
+        challengeId: ch,
+        shot: TopochainChallenges._shotChallengeDetail(),
+      };
+    }
     // select() is a no-op when the event is already the selected one, so
     // this neither reloads nor re-renders in the common "already looking at
     // this event" case — which is exactly why the grid below may already be
@@ -1175,7 +1214,10 @@ const TopochainChallenges = {
   // ONCE, whether or not the challenge is there: an id that doesn't exist
   // (deleted challenge, hand-edited hash, wrong event) leaves the viewer on
   // the grid with no overlay and no error, which is the honest answer —
-  // the challenges they CAN open are all on screen.
+  // the challenges they CAN open are all on screen. A screenshot-only
+  // request passes its `shot` permission on, so it is the one page that
+  // opens while paused; a plain deep link carries no permission and stays
+  // shut under the paused card.
   _maybeDeepLink(ordered) {
     const want = TopochainChallenges._pendingDeepLink;
     if (!want) return;
@@ -1189,7 +1231,7 @@ const TopochainChallenges = {
     TopochainChallenges._pendingDeepLink = null;
     const match = ordered.find((c) => c && Number(c.id) === want.challengeId);
     if (!match) return;
-    TopochainChallenges.openChallengeDetail(match);
+    TopochainChallenges.openChallengeDetail(match, { shot: want.shot });
     // Reached by a history step while the Challenges tab is already showing
     // (a card tap's own push, or forward after back): the address still
     // names this page, so the page owns that entry exactly as a tap would.
@@ -1211,10 +1253,13 @@ const TopochainChallenges = {
 
   // ── Challenge detail page ───────────────────────────────────────────
 
-  openChallengeDetail(challenge) {
+  openChallengeDetail(challenge, { shot = false } = {}) {
     if (!challenge) return;
     // Paused: the tab has no cards, so there is no page behind one either.
-    if (TopochainChallenges.paused) return;
+    // The one exception is the screenshot-only address (shot: true), so
+    // before/after shots can still capture the page while paused; card taps
+    // and plain links pass no option and stay blocked.
+    if (TopochainChallenges.paused && !shot) return;
     // Already the open page. A card tap opens the page and then pushes its
     // address, and the router answers that push (twice: popstate and
     // hashchange) by resolving the same challenge again; without this each
