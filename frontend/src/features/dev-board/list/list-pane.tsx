@@ -7,7 +7,7 @@
  *   ┌ [▣] Homeroom ⌄                      ← Back to Hub ┐  the title line
  *   │ [              + New chat              ]          │  (ListHeadHero)
  *   │ [ 🔍 Search requests, changes…         ]          │  the controls
- *   │ Yours only        [Board | List]  ⚙              │
+ *   │ Yours only        [Board | List]                  │
  *   ├────────────────────────────────────────────────────┤
  *   │ NEEDS YOU · 2 …                                    │  the body
  *
@@ -15,7 +15,8 @@
  * board filters and its Board/List views; All workshop threads its project
  * picker, its search and its kinds. Where each stands, the classes app.css
  * draws them by, and the ids and `data-*` the declared checks find them by
- * are this pane's. The page around it (`.dev-ws[data-ws-tab="all"]
+ * are this pane's. The gear that opens a project's Settings & rules is drawn
+ * only on the Homeroom bot tab's bar, while one project is picked. The page around it (`.dev-ws[data-ws-tab="all"]
  * [data-ws-view="list"]`, its root) is the caller's, because a project's
  * Workshop draws its places around it.
  */
