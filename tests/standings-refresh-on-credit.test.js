@@ -157,3 +157,48 @@ test('every ledger writer outside a scheduled pass asks for the standings after 
   assert.ok(insert > 0);
   assert.ok(partner.indexOf('refreshStandingsSoon(pool, config)', insert) > insert, 'the partner API, after its insert');
 });
+
+// #7803: each successful rebuild notifies open Leaderboard tabs, and a failed
+// notification never fails the rebuild or the credit that queued it.
+test('each successful rebuild path notifies once even when the broadcast fails', async (t) => {
+  const ws = require('../src/services/ws');
+  const builder = require('../src/services/topochain/snapshot-builder');
+  const realWs = ws.pushStandingsUpdate;
+  const realBuilder = builder.buildSnapshots;
+  t.after(() => {
+    ws.pushStandingsUpdate = realWs;
+    builder.buildSnapshots = realBuilder;
+  });
+  builder.buildSnapshots = async () => ({ events: [{}] });
+
+  for (const [label, pool] of [
+    ['scheduled', { ...standingsPool(), query: async () => ({ rows: [] }) }],
+    ['ledger newer', { ...standingsPool(), query: async (sql, params) => {
+      if (sql === scorer.LAST_AGGREGATE_SQL) {
+        const at = new Date(Date.now() - 10 * 60_000);
+        return { rows: [{ at, fresh: at }] };
+      }
+      if (sql === scorer.LEDGER_NEWER_SQL) return { rows: [{ newer: true }] };
+      return { rows: [] };
+    } }],
+    ['ledger ahead', { ...standingsPool(), query: async (sql) => {
+      if (sql === scorer.LAST_AGGREGATE_SQL) {
+        const at = new Date(Date.now() - 10 * 60_000);
+        return { rows: [{ at, fresh: at }] };
+      }
+      if (sql === scorer.LEDGER_NEWER_SQL) return { rows: [{ newer: false }] };
+      if (sql === scorer.LEDGER_AHEAD_SQL) return { rows: [{ ahead: true }] };
+      return { rows: [] };
+    } }],
+  ]) {
+    let calls = 0;
+    ws.pushStandingsUpdate = () => { calls += 1; };
+    const result = await scorer.maybeAggregate(pool, { hours: 6, now: Date.now() });
+    assert.ok(result, `${label}: rebuilt`);
+    assert.equal(calls, 1, `${label}: notified once`);
+
+    ws.pushStandingsUpdate = () => { throw new Error('broadcast failed'); };
+    const failed = await scorer.maybeAggregate(pool, { hours: 6, now: Date.now() });
+    assert.ok(failed, `${label}: broadcast failure is non-fatal`);
+  }
+});

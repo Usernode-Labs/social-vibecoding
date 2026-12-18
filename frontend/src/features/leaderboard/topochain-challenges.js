@@ -432,13 +432,16 @@ const TopochainChallenges = {
   // current answer rather than the service worker's saved copy, and when the
   // same event's grid is already up it re-reads in place (_reread) instead
   // of blanking the cards to a skeleton first.
-  async loadChallenges({ fresh = false } = {}) {
+  async loadChallenges({ fresh = false, quiet = false } = {}) {
     const eventId = TopochainChallenges._eventId();
-    if (fresh && eventId != null && eventId === TopochainChallenges._loadedEventId
+    if ((fresh || quiet) && eventId != null && eventId === TopochainChallenges._loadedEventId
         && TopochainChallenges._challenges.length && !TopochainChallenges._challengesLoading
         && !TopochainChallenges._challengesError) {
       return TopochainChallenges._reread(eventId);
     }
+    // A quiet refresh never replaces the grid with a skeleton or an error:
+    // with nothing up to re-read it simply does nothing.
+    if (quiet) return;
     const init = fresh ? TopochainChallenges.FRESH : undefined;
     // The event `_challenges` reflects (or is being fetched for). The
     // onChange subscriber above compares against it to tell a real event

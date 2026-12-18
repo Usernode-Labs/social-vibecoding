@@ -2977,6 +2977,19 @@ const App = {
     }
   },
 
+  // Whether a screen section is on screen (present and not hidden).
+  visible(id) {
+    const el = document.getElementById(id);
+    return !!el && !el.classList.contains('hidden');
+  },
+
+  // True only while the global events socket is open and not waiting on a
+  // pong: the Leaderboard's quiet fallback polls only when this is false.
+  eventsLive() {
+    const socket = App.eventsWs;
+    return !!socket && socket.readyState === 1 && !App._eventsAwaiting;
+  },
+
   // The Leaderboard screen hosts three panes with three different loaders.
   // Extracted so pull-to-refresh and the late-arrival correction above
   // cannot drift apart.
@@ -3545,6 +3558,13 @@ const App = {
             // any visible buttons + the leaderboard if open. Delegated
             // to Kudos so app.js stays thin.
             if (window.Kudos) Kudos.applyLiveUpdate(data);
+            break;
+          case 'standings_update':
+            // Standings were rebuilt after points were counted. The event
+            // carries no figures; the open Leaderboard re-reads its own.
+            if (App.visible('leaderboard-screen')) {
+              window.Leaderboard?.refreshStandings?.();
+            }
             break;
           case 'session_event':
             App.handleSessionEvent(data);

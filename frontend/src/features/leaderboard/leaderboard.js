@@ -121,6 +121,12 @@ const Leaderboard = {
   _cache: new Map(),
   _loadingKey: null,
   _moreLoading: false,
+  // The quiet re-check that runs only while the screen is open, visible and
+  // the events socket is not live (#7803).
+  STANDINGS_FALLBACK_MS: 20000,
+  _standingsTimer: null,
+  _standingsRefreshing: null,
+  _standingsQueued: false,
 
   isOpen() { return Leaderboard._open; },
 
@@ -129,6 +135,7 @@ const Leaderboard = {
     Leaderboard._renderSectionTabs();
     Leaderboard._applySection();
     Leaderboard._syncTitle();
+    Leaderboard._startStandingsFallback();
     if (Leaderboard.section === 'kudos') {
       Leaderboard._render();
       Leaderboard._load();
@@ -142,6 +149,7 @@ const Leaderboard = {
 
   close() {
     Leaderboard._open = false;
+    Leaderboard._stopStandingsFallback();
     // The two Topochain panes and the event bar are guests in this screen —
     // tear them down with us so their `_open` guards stop in-flight fetches
     // from painting into a hidden pane, and re-mount on the next visit to
@@ -297,6 +305,63 @@ const Leaderboard = {
     const k = Leaderboard._key(Leaderboard.sub, Leaderboard.window);
     Leaderboard._cache.delete(k);
     Leaderboard._load();
+  },
+
+  // ── Live standings (#7803) ────────────────────────────────────────────
+  //
+  // A `standings_update` event (or the fallback timer) re-reads the viewer's
+  // standing and whichever of the two Topochain panes is open, in place.
+  // Triggers arriving during a read collapse into one trailing re-read, so a
+  // burst of points costs one refresh instead of one per event.
+  refreshStandings({ quiet = true } = {}) {
+    if (!Leaderboard._open) return Promise.resolve();
+    if (Leaderboard.section !== 'topochain' && Leaderboard.section !== 'challenges') {
+      return Promise.resolve();
+    }
+    if (Leaderboard._standingsRefreshing) {
+      Leaderboard._standingsQueued = true;
+      return Leaderboard._standingsRefreshing;
+    }
+    const run = async () => {
+      do {
+        Leaderboard._standingsQueued = false;
+        const section = Leaderboard.section;
+        const reads = [];
+        if (window.LeaderboardStanding?.load) {
+          reads.push(window.LeaderboardStanding.load({ quiet }));
+        }
+        if (section === 'topochain' && window.TopochainLeaderboard?.loadLeaderboard) {
+          reads.push(window.TopochainLeaderboard.loadLeaderboard({ quiet }));
+        } else if (section === 'challenges' && window.TopochainChallenges?.loadChallenges) {
+          reads.push(window.TopochainChallenges.loadChallenges({ quiet }));
+        }
+        await Promise.allSettled(reads);
+      } while (Leaderboard._standingsQueued && Leaderboard._open
+        && (Leaderboard.section === 'topochain' || Leaderboard.section === 'challenges'));
+    };
+    Leaderboard._standingsRefreshing = run().finally(() => {
+      Leaderboard._standingsRefreshing = null;
+    });
+    return Leaderboard._standingsRefreshing;
+  },
+
+  _startStandingsFallback() {
+    if (Leaderboard._standingsTimer) return;
+    if (typeof setInterval !== 'function') return;
+    Leaderboard._standingsTimer = setInterval(() => {
+      if (!Leaderboard._open) return;
+      if (Leaderboard.section !== 'topochain' && Leaderboard.section !== 'challenges') return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      const app = window.App;
+      if (app && typeof app.eventsLive === 'function' && app.eventsLive()) return;
+      Leaderboard.refreshStandings({ quiet: true });
+    }, Leaderboard.STANDINGS_FALLBACK_MS);
+  },
+
+  _stopStandingsFallback() {
+    if (!Leaderboard._standingsTimer) return;
+    if (typeof clearInterval === 'function') clearInterval(Leaderboard._standingsTimer);
+    Leaderboard._standingsTimer = null;
   },
 
   // Drop the cached history panes so the next look at the tab reflects

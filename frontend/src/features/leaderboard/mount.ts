@@ -25,6 +25,7 @@ import { flushSync } from 'react-dom';
 import './leaderboard.js';
 import './topochain-leaderboard.js';
 import './topochain-challenges.js';
+import { MyStanding } from './my-standing.js';
 import { kudosPaneStore } from './kudos-pane-store.js';
 import { topochainStandingsStore } from './topochain-standings-store.js';
 import { topochainChallengesStore } from './topochain-challenges-store.js';
@@ -39,11 +40,13 @@ export { kudosPaneStore, topochainStandingsStore, topochainChallengesStore };
 if (typeof window !== 'undefined') {
   const host = window as unknown as {
     Leaderboard?: Record<string, unknown>;
+    LeaderboardStanding?: Record<string, unknown>;
     TopochainLeaderboard?: Record<string, unknown>;
     TopochainChallenges?: Record<string, unknown>;
     UsernodeReact?: Record<string, unknown>;
   };
   if (host.Leaderboard) host.Leaderboard._store = kudosPaneStore;
+  host.LeaderboardStanding = MyStanding as unknown as Record<string, unknown>;
   if (host.TopochainLeaderboard) host.TopochainLeaderboard._store = topochainStandingsStore;
   if (host.TopochainChallenges) {
     host.TopochainChallenges._store = topochainChallengesStore;

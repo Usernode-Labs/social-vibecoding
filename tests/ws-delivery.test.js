@@ -183,3 +183,20 @@ test('a late older check cannot overwrite a newer action\'s demoted identity', a
   assert.equal((await older).isAdmin, true);
   assert.equal(current.isAdmin, false, 'the action keeps the identity its own check returned');
 });
+
+// #7803: standings_update is one of the few content-free platform-wide
+// events, and must carry nothing beyond its type.
+test('the global allowlist carries standings_update with no app scope', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'ws.js'), 'utf8');
+  const deliver = src.slice(src.indexOf('function deliverGlobal(data) {'), src.indexOf('function broadcastGlobal(data) {'));
+  assert.match(deliver, /data\?\.type === 'standings_update'\) publicData = \{ type: 'standings_update' \}/,
+    'only the type survives delivery');
+  assert.doesNotMatch(deliver.slice(deliver.indexOf("data?.type === 'standings_update'"), deliver.indexOf("data?.type === 'platform_version'")),
+    /appId|appSlug|userId|rank|points/,
+    'no app scope or personal fields on the global event');
+  const broadcast = src.slice(src.indexOf('function broadcastGlobal(data) {'), src.indexOf('function broadcastGlobal(data) {') + 900);
+  assert.match(broadcast, /\['resync_hint', 'platform_version', 'standings_update'\]/);
+  assert.match(src, /function pushStandingsUpdate\(\) \{\s*broadcastGlobal\(\{ type: 'standings_update' \}\);/);
+});

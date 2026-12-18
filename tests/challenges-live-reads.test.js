@@ -354,3 +354,74 @@ test('Home\'s pull reads the block again, fresh, past its minute', () => {
   assert.match(pull, /Promise\.all\(\[\s*window\.HomePanels\?\.ensureLoaded\?\.\(\{ force: true, fresh: true \}\),\s*(?:window\.UsernodeReact\?\.homePins\?\.refresh\?\.\(\{ force: true \}\),\s*)?Home\.load\(\),/,
     'and the pull waits for that read, so the spinner stops on the new numbers');
 });
+
+// ── Quiet refresh from live standings updates (#7803) ────────────────────
+//
+// A standings broadcast asks the open Challenges pane to re-read quietly:
+// cards, summary and any open detail page update in place with no skeleton or
+// error state, and a failed quiet read leaves everything on screen alone.
+
+test('a quiet refresh updates cards, summary and an open detail page in place', async () => {
+  const { pane, reads, server, state, grids, settle } = loadPane();
+  pane.open();
+  await settle();
+  assert.equal(state.grid.kind, 'cards');
+  assert.equal(state.grid.progress.points, 100);
+  const opened = pane._challenges[0];
+  pane._detailChallenge = opened;
+  pane._renderDetailOverlay();
+  const beforeDetail = state.detail;
+  reads.length = 0;
+  grids.length = 0;
+
+  server.credits = 3;
+  await pane.loadChallenges({ quiet: true });
+  await settle();
+
+  assert.deepEqual(reads.map((r) => r.cache), ['no-cache', 'no-cache'],
+    'both the list and the viewer\'s own rows read fresh');
+  assert.ok(grids.every((g) => g.kind === 'cards'), 'no skeleton replaces the cards');
+  assert.equal(state.grid.progress.points, 300, 'the summary total updates');
+  assert.equal(state.grid.progress.done, 1, 'the card state updates');
+  assert.equal(pane._detailChallenge, opened, 'the open detail page keeps its row object');
+  assert.notEqual(state.detail, beforeDetail, 'the detail overlay re-renders with the new figures');
+  pane.close();
+});
+
+test('a failed quiet refresh leaves the grid and open detail page unchanged', async () => {
+  const { pane, server, state, settle } = loadPane();
+  pane.open();
+  await settle();
+  const opened = pane._challenges[0];
+  pane._detailChallenge = opened;
+  pane._renderDetailOverlay();
+  const beforeGrid = state.grid;
+  const beforeDetail = state.detail;
+  const beforeChallenges = pane._challenges;
+
+  server.fail = true;
+  await pane.loadChallenges({ quiet: true });
+  await settle();
+
+  assert.equal(state.grid, beforeGrid, 'the grid is untouched');
+  assert.equal(state.detail, beforeDetail, 'the overlay is untouched');
+  assert.equal(pane._challenges, beforeChallenges);
+  assert.equal(pane._challengesError, null);
+  pane.close();
+});
+
+test('a quiet refresh with nothing on screen does nothing', async () => {
+  const { pane, reads, state, settle } = loadPane();
+  pane.open();
+  await settle();
+  pane.close();
+  state.grid = null;
+  reads.length = 0;
+  pane._open = true;
+  pane._challenges = [];
+  pane._loadedEventId = 10;
+  await pane.loadChallenges({ quiet: true });
+  await settle();
+  assert.deepEqual(reads, [], 'no fetch, no skeleton and no error');
+  pane.close();
+});

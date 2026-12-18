@@ -1610,3 +1610,56 @@ test('the Kudos ranked lists say ranks move when other people act (#4782)', () =
     more: null,
   }).includes(note), 'My history is not a ranking and carries no note');
 });
+
+// ─── Live standings updates (#7803) ──────────────────────────────────────
+
+function loadLeaderboardScreen() {
+  const intervals = [];
+  const win = { TopochainEventContext: {}, App: { eventsLive: () => false } };
+  const doc = { getElementById: () => null, visibilityState: 'visible' };
+  const LB = new Function('window', 'document', 'setInterval', 'clearInterval', 'console', 'QRCode',
+    `${lbJs}\nreturn Leaderboard;`)(
+    win, doc,
+    (fn, ms) => { const t = { fn, ms, cleared: false }; intervals.push(t); return t; },
+    (t) => { if (t) t.cleared = true; },
+    console, () => {}
+  );
+  return { LB, win, intervals };
+}
+
+test('#7803: refreshStandings reloads MyStanding and only the active pane, skipping Kudos and History', async () => {
+  const { LB, win } = loadLeaderboardScreen();
+  const calls = [];
+  win.LeaderboardStanding = { load: (opts) => { calls.push(['standing', opts]); return Promise.resolve(); } };
+  win.TopochainLeaderboard = { loadLeaderboard: (opts) => { calls.push(['standings', opts]); return Promise.resolve(); } };
+  win.TopochainChallenges = { loadChallenges: (opts) => { calls.push(['challenges', opts]); return Promise.resolve(); } };
+  LB._open = true;
+  LB.section = 'kudos';
+  await LB.refreshStandings();
+  LB.section = 'challenge-history';
+  await LB.refreshStandings();
+  assert.deepEqual(calls, [], 'Kudos and History are skipped');
+  LB.section = 'topochain';
+  await LB.refreshStandings({ quiet: true });
+  assert.deepEqual(calls.map((c) => c[0]), ['standing', 'standings']);
+  calls.length = 0;
+  LB.section = 'challenges';
+  await LB.refreshStandings({ quiet: true });
+  assert.deepEqual(calls.map((c) => c[0]), ['standing', 'challenges']);
+});
+
+test('#7803: close() clears the standings fallback timer, and kudos_update behaviour is unchanged', () => {
+  const { LB, intervals } = loadLeaderboardScreen();
+  LB._open = true;
+  LB.section = 'challenges';
+  LB._startStandingsFallback();
+  assert.equal(intervals.length, 1, 'one fallback interval while open');
+  assert.equal(intervals[0].ms, 20000);
+  LB.close();
+  assert.equal(intervals[0].cleared, true, 'close clears it');
+  assert.equal(LB._standingsTimer, null);
+  // kudos_update still reaches only the Kudos pane's refresh().
+  const refresh = lbJs.slice(lbJs.indexOf('  refresh() {'), lbJs.indexOf('  invalidateHistory()'));
+  assert.match(refresh, /if \(Leaderboard\.section !== 'kudos'\) return;/,
+    'a kudos_update still ignores the Topochain tabs');
+});
