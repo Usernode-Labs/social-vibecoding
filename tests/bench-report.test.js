@@ -263,3 +263,39 @@ test('a cell\'s parts: what the plan, the build and a review each cost and took,
   // A part name the report does not know is dropped, never passed on.
   assert.deepEqual(Object.keys(report.stageParts([{ id: 8, cost_usd: 0.1, cost_parts: { build: part(0.1, 'a/b', 'y'), trial_secret: part(9, 'z', 'q') } }]).parts), ['build']);
 });
+
+// Dec 2026: a recorded plan's time was never counted, so an arm built from
+// recorded Opus plans read minutes faster than one that planned for itself.
+test('a recorded plan is timed by its turns on the live build\'s session, and an attempt\'s time with its plan is said beside its cost', () => {
+  const part = (usd, model, turnId) => ({ usd, model, turnIds: [turnId] });
+  const min = 60000;
+  const turnMs = new Map([['plan1', 4 * min], ['plan2', 2 * min], ['plan3', 3 * min], ['own4', 3 * min]]);
+  // Built from a recorded plan whose record names its turns, or names none
+  // (from before they were kept: recordedPlanTurns reads them off the
+  // session), or whose time is not known; and one that wrote its own.
+  const kept = (id, cost, duration) => ({
+    id, status: 'ok', duration_ms: duration, cost_usd: 0.1, cost_parts: { build: part(0.1, 'b/builder', `b${id}`) },
+    recorded_plan: { used: true, botRunId: 40 + id, sessionId: 900 + id, version: 1, cost },
+  });
+  const trials = [
+    kept(1, { usd: 0.7, model: 'a/planner', turnIds: ['PLAN1'] }, 5 * min),
+    kept(2, { usd: 0.7, model: 'a/planner' }, 6 * min),
+    kept(3, { usd: 0.7, model: 'a/planner' }, 7 * min),
+    { id: 4, status: 'ok', duration_ms: 9 * min, cost_usd: 0.2, cost_parts: { spec: part(0.1, 'a/planner', 'own4'), build: part(0.1, 'b/builder', 'b4') } },
+  ];
+  const recordedTurns = new Map([['902', ['plan2']]]);
+  const out = report.stageParts(trials, new Map(), turnMs, recordedTurns);
+  assert.equal(out.parts.spec.avgMs, 3 * min, 'plans 1 and 2 timed off their sessions, and the one trial 4 wrote: (4 + 2 + 3) / 3');
+  assert.deepEqual(out.withPlan, { trials: 4, usd: 2.6, avgUsd: 0.65, timed: 3, p50Ms: 9 * min, p95Ms: 9 * min },
+    '5 + 4 and 6 + 2 minutes with their plans, 9 that planned itself; trial 3\'s plan has no known time and is left out');
+  // A trial that has not run says nothing of time, and nothing timed leaves the fields out.
+  const pending = report.stageParts([{ ...trials[0], status: 'pending', duration_ms: null }], new Map(), turnMs);
+  assert.deepEqual(pending.withPlan, { trials: 1, usd: 0.8, avgUsd: 0.8 });
+  // A trial built from another trial's plan adds that plan's time.
+  const maker = { id: 5, status: 'ok', duration_ms: 8 * min, cost_usd: 0.2, cost_parts: { spec: part(0.1, 'a/planner', 'plan3'), build: part(0.1, 'b/builder', 'b5') }, shared_plan: { made: true, makerTrialId: 5 } };
+  const waiter = { id: 6, status: 'ok', duration_ms: 4 * min, cost_usd: 0.1, cost_parts: { build: part(0.1, 'b/builder', 'b6') }, shared_plan: { made: false, makerTrialId: 5 } };
+  const shared = report.stageParts([waiter], new Map([[5, maker]]), turnMs);
+  assert.equal(shared.withPlan.p50Ms, 7 * min, 'its own 4 minutes and the 3 its plan took');
+  const orphan = report.stageParts([{ ...waiter, cost_parts: { build: part(0.1, 'b/builder', 'b6') } }], new Map(), turnMs);
+  assert.equal(orphan.withPlan.p50Ms, undefined, 'a plan it did not write and whose time is not known is not counted as no time');
+});

@@ -439,14 +439,18 @@ beside the model ids (`services/bench/arms.js`; the launcher lists them, and
   and `why` when not). The results count what the recorded build paid for
   the plan under the arm's plan and its "attempt, plan included"
   (`stageParts.recordedPlans`: the trials built from one, and how many of
-  those plans have a cost on record). The launch estimate still prices a
-  plan for every build, so it is an upper bound.
+  those plans have a cost on record), and what it took: its turns on the
+  live build's session are timed like the run's own. The launch estimate
+  still prices a plan for every build, so it is an upper bound.
 - **The results say what each part cost and took** (`report.js`
   `stageParts`; "What each part cost" on a run's page, `stageParts` in
   `get_bench_run`): the plan, the build and a review, in dollars and time
   per trial, with the model that ran each. A trial that built from another
   trial's plan counts that plan under its own, so every arm reads as what
-  one build of it costs, plan included.
+  one build of it costs, plan included. A cell's median time counts only
+  the trial itself; `withPlan.p50Ms` and `p95Ms` add the time of a plan it
+  built from but did not write, so an arm built from recorded or shared
+  plans compares with one that plans for itself.
 
 To compare planners, save one side version per candidate under Homeroom bot,
 Configurations (later changes), each with the same build model and a
