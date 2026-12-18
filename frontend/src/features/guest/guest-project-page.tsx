@@ -38,17 +38,19 @@ export function GuestProjectPage({ apps, month, onKind, onHow, onStart, account 
     <div data-guest-h="" data-guest-project-page="" className="gh-page">
       <div className="gh-lay">
         <GuestMenu apps={apps || []} kind={undefined} onKind={onKind} month={month} onHow={onHow} account={project.signedIn ? null : account} />
+        <div className="gh-body">
         <div className="gh-main">
           <div className="gh-col">
             <GuestProject {...project} />
           </div>
         </div>
+        <HomeFooter
+          id="guest-project-footer"
+          actions={project.signedIn ? undefined : <GuestFooterActions onStart={onStart} />}
+          small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
+        />
+        </div>
       </div>
-      <HomeFooter
-        id="guest-project-footer"
-        actions={project.signedIn ? undefined : <GuestFooterActions onStart={onStart} />}
-        small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
-      />
     </div>
   );
 }

@@ -65,7 +65,18 @@ const demoOf = (html) => html.slice(html.indexOf('<div class="hr-demo"'), html.i
 test('its frame is the signed-out Home\'s: the Browse menu with this page as its row, Home\'s column and footer', () => {
   const html = render({ account: { waitlist: true, onSignIn() {}, onSignUp() {} } });
   assert.match(html, /^<div data-guest-h="" data-guest-groups="" class="gh-page"><div class="gh-lay">/);
-  assert.match(html, /<div class="gh-main"><div class="gh-col gc-col">/);
+  assert.match(html, /<div class="gh-body"><div class="gh-main"><div class="gh-col gc-col">/);
+  // The footer is in the same column as the page, so the sticky menu's
+  // containing block runs beside it all the way down.
+  const lay = html.slice(html.indexOf('<div class="gh-lay">'), html.indexOf('<div class="gh-grass"'));
+  assert.ok(lay.indexOf('data-guest-h-menu=""') < lay.indexOf('<div class="gh-body">'), 'menu before body');
+  assert.ok(lay.indexOf('<div class="gh-body">') < lay.indexOf('<div class="gh-main">'), 'main inside body');
+  assert.ok(lay.indexOf('<div class="gh-main">') < lay.indexOf('id="guest-groups-footer"'), 'footer inside body after main');
+  assert.equal(lay.split('id="guest-groups-footer"').length - 1, 1);
+  // Decorative grass closes the page after the footer, once.
+  assert.equal([...html.matchAll(/class="gh-grass"/g)].length, 1);
+  assert.match(html, /<div class="gh-grass" aria-hidden="true"><img src="\/brand\/editorial\/grass-cut\.webp" alt="" width="1000" height="516" loading="lazy" draggable="false"\/><\/div><\/div>$/);
+  assert.ok(html.indexOf('class="gh-grass"') > html.indexOf('id="guest-groups-footer"'));
   // Private communities is the page the menu stands beside.
   assert.match(html, /<a href="\/communities" class="gh-row" aria-current="page">/);
   assert.equal([...html.matchAll(/aria-current="page"/g)].length, 1);
@@ -129,6 +140,57 @@ test('Browse templates: five kinds of group, the first one\'s photograph and row
   }
   // A search looks through every kind's templates by name and line.
   assert.match(read(PAGE), /\? ALL_TEMPLATES\.filter\(\(x\) => `\$\{name\(x\.key\)\} \$\{body\(x\.key\)\}`\.toLowerCase\(\)\.includes\(words\)\)\s+: TEMPLATES\[kind\];/);
+});
+
+test('On Homeroom tags link to their real example app when the public directory has it, and stay plain otherwise', () => {
+  const { TEMPLATES } = loadTsx(PAGE, STUBS);
+  const all = Object.values(TEMPLATES).flat();
+  const expected = {
+    tier: 'homeroom-tier-list', findTime: 'homeroom-find-a-time', splitBill: null, potluck: 'homeroom-potluck-planner',
+    studyTimer: 'homeroom-study-timer', signUp: 'homeroom-signup-sheet', clubPoll: 'homeroom-group-poll',
+    miles: 'homeroom-group-challenge', bookClub: 'homeroom-find-a-time', volunteers: 'homeroom-signup-sheet',
+    teamPoll: 'homeroom-group-poll', toolLibrary: 'homeroom-lending-library', streetPotluck: 'homeroom-potluck-planner',
+    noticeBoard: null, fund: null, townPoll: 'homeroom-group-poll',
+  };
+  for (const t of all) {
+    if (t.tag === 'onHomeroom') assert.equal(t.app ?? null, expected[t.key], `${t.key}'s app`);
+    else assert.equal(t.app, undefined, `${t.key} keeps no example link`);
+  }
+  // With the directory loaded, tier (the first kind's second card) is an anchor.
+  const linked = render({ apps: [app('homeroom-tier-list')] });
+  assert.match(linked, /<a href="\/app\/homeroom-tier-list" class="gc-tag gc-tag-onHomeroom">On Homeroom<\/a>/);
+  // While the directory is loading, or the slug is not in it, it is plain text.
+  assert.match(render(), /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  assert.doesNotMatch(render({ apps: DIRECTORY }), /<a href="\/app\/homeroom-/);
+  // The unmatched kind (split the bill) stays plain even with every other example present.
+  const every = all.filter((t) => t.app).map((t) => app(t.app));
+  const plain = render({ apps: every });
+  assert.match(plain, /<span class="gc-tag gc-tag-onHomeroom">On Homeroom<\/span>/);
+  // Template and remix tags are never links.
+  const { KINDS } = loadTsx(PAGE, STUBS);
+  assert.ok(KINDS.length > 0);
+  const src = read(PAGE);
+  assert.match(src, /const href = item\.tag === 'onHomeroom' && item\.app && live\.has\(item\.app\) \? projectPath\(item\.app\) : null;/);
+  const anchorCount = [...plain.matchAll(/<a href="\/app\/homeroom-/g)].length;
+  const onHomeroomInFriends = TEMPLATES.friends.filter((t) => t.tag === 'onHomeroom' && t.app).length;
+  assert.equal(anchorCount, onHomeroomInFriends, 'only tagged cards with a live matching app link');
+  // Link styles and focus ring live on the tag itself.
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-tag \{[^}]*text-decoration: none;/);
+  assert.match(css, /\.gc-tag\[href\] \{ cursor: pointer; \}/);
+  assert.match(css, /\.gc-tag\[href\]:hover \{ text-decoration: underline; \}/);
+  assert.match(css, /\.gc-tag\[href\]:focus-visible/);
+});
+
+test('the hero label keeps its words and pill look without the row of faces', () => {
+  const html = render();
+  const hero = html.slice(html.indexOf('data-guest-groups-hero=""'), html.indexOf('id="gc-templates-title"'));
+  const label = hero.slice(hero.indexOf('class="gc-hero-label"'), hero.indexOf('class="gc-hero-title"'));
+  assert.match(label, /Private communities/);
+  assert.doesNotMatch(label, /cp-face|gc-faces|Face/);
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gc-hero-label \{[^}]*padding: 0 15px;/);
+  assert.doesNotMatch(css, /\.gc-hero-label \.cp-face/);
 });
 
 test('the pictures of made-up apps: one for each kind, hidden from assistive tech, every word from the catalog', () => {
@@ -291,6 +353,26 @@ test('its address: the landing draws it at /communities in Discover\'s place, in
   assert.equal(isSpaDocumentPath('/communities/'), false);
   assert.equal(isSpaDocumentPath('/communities/anything'), false);
   assert.equal(isSpaDocumentPath('/community'), false);
+});
+
+test('the shared layout and grass styles: .gh-body, the swaying grass band, and reduced motion', () => {
+  const css = read('public/css/app.css');
+  assert.match(css, /\.gh-body \{ display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; \}/);
+  assert.match(css, /\.gh-grass \{[^}]*overflow: hidden;[^}]*pointer-events: none;/);
+  assert.match(css, /\.gh-grass img \{[^}]*display: block;[^}]*width: 100%;[^}]*height: auto;/);
+  assert.match(css, /@keyframes gh-grass-sway \{/);
+  assert.match(css, /\.gh-grass img \{[^}]*animation: gh-grass-sway 9s ease-in-out infinite;/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s+\.gh-grass img \{ animation: none; transform: none; \}/);
+  assert.match(css, /:where\(html\[data-motion="reduce"\]\) \.gh-grass img \{ animation: none; transform: none; \}/);
+  // Only the communities page gets the grass; Home and project pages stay as they are.
+  const discover = read('frontend/src/features/guest/guest-discover.tsx');
+  const project = read('frontend/src/features/guest/guest-project-page.tsx');
+  const page = read(PAGE);
+  assert.equal((page.match(/className="gh-grass"/g) || []).length, 1);
+  assert.doesNotMatch(discover, /gh-grass/);
+  assert.doesNotMatch(project, /gh-grass/);
+  assert.match(discover, /<div className="gh-body">/);
+  assert.match(project, /<div className="gh-body">/);
 });
 
 test('its look: every --gc- token used is declared for light and for dark, and the walk-through keeps its own palette', () => {

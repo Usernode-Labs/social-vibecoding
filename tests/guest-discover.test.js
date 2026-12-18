@@ -1442,3 +1442,14 @@ test('every moving piece has a Pause / Play button, holds under keyboard focus, 
   assert.equal((demo.match(/\{still \? null : \(/g) || []).length, 2);
   assert.match(home, /\{still \? null : \(/);
 });
+
+test('signed-out Home keeps its footer inside the shared body column beside the Browse menu', () => {
+  const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
+  assert.match(html, /<div data-guest-discover="" data-guest-h="" class="gh-page"><div class="gh-lay">/);
+  const bodyAt = html.indexOf('<div class="gh-body">');
+  assert.ok(bodyAt > 0, 'the body column');
+  assert.ok(html.indexOf('data-guest-h-menu=""') < bodyAt, 'the menu is beside the body');
+  assert.match(html, /<div class="gh-body"><div class="gh-main"><div class="gh-col">/);
+  assert.ok(html.indexOf('id="guest-footer"') > html.indexOf('<div class="gh-main">'), 'the footer is inside the body');
+  assert.equal([...html.matchAll(/class="gh-grass"/g)].length, 0, 'no grass band on Home');
+});

@@ -46,10 +46,15 @@ test('landing turns H on for a project page: the screen, its bar and a full-widt
 test('the project page stands in Home\'s frame: the Browse menu, the page in the column, and Home\'s footer', () => {
   const html = renderComponent(PAGE, 'GuestProjectPage', pageProps());
   assert.match(html, /^<div data-guest-h="" data-guest-project-page="" class="gh-page"><div class="gh-lay"><aside class="gh-menu" data-guest-h-menu="">/);
+  assert.match(html, /<div class="gh-body"><div class="gh-main"><div class="gh-col">/);
   const col = html.indexOf('class="gh-col"');
   assert.ok(col > 0, 'the column');
   assert.ok(html.indexOf('data-guest-project="game-corner"') > col, 'the page in the column');
   assert.match(html, /id="guest-project-footer"/);
+  // The footer sits inside the body beside the menu; no grass band here.
+  const body = html.slice(html.indexOf('<div class="gh-body">'));
+  assert.ok(body.indexOf('id="guest-project-footer"') > body.indexOf('<div class="gh-main">'));
+  assert.doesNotMatch(html, /gh-grass/);
   assert.match(html, /data-guest-h-foot-join/);
   const waiting = renderComponent(PAGE, 'GuestProjectPage', pageProps({ signedIn: true }));
   assert.doesNotMatch(waiting, /data-guest-h-foot-join/);
