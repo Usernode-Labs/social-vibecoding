@@ -4242,14 +4242,19 @@ async function draftAttachments(pool, { ids, conversationId, userId }) {
   return { ok: true, pictures, files: kept };
 }
 
-/** The open requests on `app`'s board ({ number, title }), or [] when it cannot be read. */
-async function draftBoard(app, deps) {
+/**
+ * The open requests on `app`'s board ({ number, title }), or [] when it
+ * cannot be read. 18 Dec 2026: less what a visitor sent that no member has
+ * started, whose words the bot is not handed (visitor-suggestions.js).
+ */
+async function draftBoard(pool, app, deps) {
   try {
     const github = deps.github || require('./github');
     const repo = require('./homeroom-bot').parseRepo(app.repo_url);
     if (!repo || typeof github.fetchPublicIssues !== 'function') return [];
     const board = await github.fetchPublicIssues(repo.owner, repo.repo);
-    return Array.isArray(board?.issues) ? board.issues : [];
+    const issues = Array.isArray(board?.issues) ? board.issues : [];
+    return await (deps.visitorSuggestions || require('./visitor-suggestions')).withoutWaiting(pool, app.id, issues);
   } catch {
     return [];
   }
@@ -4262,7 +4267,7 @@ async function draftRelated(pool, { app, list, deps }) {
   if (!list.length) return { ok: [] };
   if (list.length > MAX_RELATED) return { ok: false, error: `At most ${MAX_RELATED} related requests.` };
   const name = app.name || app.slug;
-  const board = await draftBoard(app, deps);
+  const board = await draftBoard(pool, app, deps);
   const titles = new Map(board.map((issue) => [Number(issue.number), String(issue.title || '').trim()]));
   const kept = [];
   for (const item of list) {
@@ -8858,6 +8863,15 @@ async function startRequest(pool, ctx, args) {
   // for it to be built (a plan card's Just post it) is held until its person
   // says so. Their own word here is that; anybody else's is not.
   const postedHold = await postedHoldOf(pool, app.id, n);
+  // 18 Dec 2026: a hold with no person is a visitor's suggestion from the
+  // app's own page (services/visitor-suggestions.js). A member starts it on
+  // its page, where they read what was sent first.
+  if (postedHold && postedHold.user_id == null) {
+    return {
+      ok: false,
+      error: `A visitor sent it from the app's own page, with no account, so it waits for a member of ${name} to read it: "Let the bot build it now" on its page starts it. Nothing was started.`,
+    };
+  }
   if (postedHold && Number(postedHold.user_id) !== Number(user.id)) {
     const who = requester?.username ? `@${requester.username}` : 'Whoever posted it';
     return {

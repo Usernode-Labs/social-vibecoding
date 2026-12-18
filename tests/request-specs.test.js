@@ -158,9 +158,17 @@ function fakePool({ existing = null, failOn = null } = {}) {
 }
 
 function fakeDeps({ cardThrows = false, commentThrows = false, planUpdates = null } = {}) {
-  const sent = { cards: [], comments: [], newerPlans: [] };
+  const sent = { cards: [], comments: [], newerPlans: [], visitorStarts: [] };
   return {
     sent,
+    // 18 Dec 2026: a member's plan on a visitor's suggestion is their word
+    // to start it (visitor-suggestions.js start).
+    visitorSuggestions: {
+      async start(pool, { app, issueNumber, user }) {
+        sent.visitorStarts.push({ appId: app.id, issueNumber, userId: user.id });
+        return { lifted: 0 };
+      },
+    },
     // #6406: the bot is told about a newer plan after the post is stored.
     planUpdates: planUpdates || {
       async noticeNewerPlan(pool, args) { sent.newerPlans.push(args); return null; },
@@ -225,6 +233,11 @@ test('the first post opens a paused, branchless record linked to the request, an
   // 4 Dec 2026: and so does the hold of a request posted without asking for
   // it to be built (bot_request_holds, liftPostedHold).
   assert.ok(sqls.slice(committed + 1).every((sql) => /^UPDATE (?:private_threads|bot_request_holds)\b/.test(sql)), 'nothing else after the commit');
+  // 18 Dec 2026: a visitor's suggestion is started by the member who posted
+  // the plan, and by nothing else: the lift "for everybody" leaves a hold
+  // with no person alone.
+  assert.deepEqual(deps.sent.visitorStarts, [{ appId: 9, issueNumber: 4041, userId: ADA.id }]);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src/services/private-threads.js'), 'utf8'), /AND \(\(\$4::int IS NULL AND user_id IS NOT NULL\) OR user_id = \$4\)\s+RETURNING id/);
   const posted = pool.calls.find((c) => /^UPDATE bot_request_holds\b/.test(c.sql));
   assert.match(posted.sql, /SET lifted_at = NOW\(\), lifted_by = \$3\s+WHERE app_id = \$1 AND issue_number = \$2 AND lifted_at IS NULL/);
   assert.deepEqual(posted.params, [9, 4041, 'plan', null]);

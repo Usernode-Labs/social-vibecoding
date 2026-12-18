@@ -58,7 +58,11 @@ async function buildReportInput(pool, app, opts) {
   if (or) {
     try {
       const res = await github.fetchPublicIssues(or.owner, or.repo);
-      ghIssues = Array.isArray(res && res.issues) ? res.issues : [];
+      // 18 Dec 2026: less what a visitor with no account sent that no member
+      // has started (services/visitor-suggestions.js): a model reads a
+      // stranger's words only after a member has. Not readable: none.
+      ghIssues = await require('./visitor-suggestions').withoutWaiting(
+        pool, appId, Array.isArray(res && res.issues) ? res.issues : []);
       issuesTruncated = !!(res && res.truncatedList);
     } catch (err) {
       log.warn('report-ai', 'issue fetch failed', { app: app.slug, message: err.message });

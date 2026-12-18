@@ -46,6 +46,7 @@ const {
   waitlistStatusIpLimiter,
   publicProjectReadLimiter,
   publicPlayLimiter,
+  publicSuggestionLimiter,
 } = require('../middleware/rate-limits');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
 const { waitlistIntegratorAuth } = require('../services/waitlist-integrator');
@@ -314,6 +315,49 @@ function publicApiRoutes(config) {
       log.error('public-api', 'project overview failed', { slug, message: err.message });
       res.status(500).json({ error: 'Internal server error' });
     }
+  });
+
+  // POST /api/public/apps/:slug/suggestions — what a visitor wrote under
+  // "Suggest an improvement" in the footer of an app opened at its own
+  // address (public/usernode-bridge.js), filed as a request on the project
+  // with nobody behind it and held from Homeroom bot until a member of the
+  // project says so (services/visitor-suggestions.js, which holds the rules
+  // and the limits). Body: { text, website }: `website` is a field people
+  // never see, so one that arrives filled in is a script's, answered as if
+  // it had been taken and never written. Called from the app's own page, on
+  // another origin, which is why it is under the CORS-open prefix; like
+  // everything here it reads no session. Answers
+  // { ok, number, path }: `path` is the request's page on Homeroom, for the
+  // footer's "Sign in to follow it".
+  //
+  // GET the same address answers { open }: whether the box may send for this
+  // project, asked when a visitor opens it. False alike for a private
+  // project, an unknown one and one that takes none.
+  router.get('/api/public/apps/:slug/suggestions', publicProjectReadLimiter, async (req, res) => {
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({ open: await require('../services/visitor-suggestions').isOpen(pool, String(req.params.slug || '')) });
+  });
+
+  router.post('/api/public/apps/:slug/suggestions', publicSuggestionLimiter, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const slug = String(req.params.slug || '');
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    if (typeof body.website === 'string' && body.website.trim()) return res.status(202).json({ ok: true });
+    const out = await require('../services/visitor-suggestions').file(pool, {
+      slug,
+      text: body.text,
+      origin: req.headers.origin,
+      appsDomains: [
+        process.env.USERNODE_APPS_DOMAIN || process.env.USERNODE_DOMAIN,
+        require('../services/apps-domain-move').legacyAppsDomain(),
+      ],
+    });
+    if (!out.ok) return res.status(out.status).json({ error: out.error, code: out.code });
+    return res.status(201).json({
+      ok: true,
+      number: out.number,
+      path: `/#app/${encodeURIComponent(out.slug)}/dev/issues/${out.number}`,
+    });
   });
 
   // POST /api/public/apps/:slug/plays — a visitor with no account kept a

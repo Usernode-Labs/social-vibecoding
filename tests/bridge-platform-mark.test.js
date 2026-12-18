@@ -124,8 +124,12 @@ function layOut({ window, document, body, bars }) {
       const top = /\bmoved\b/.test(el.className)
         ? parseFloat(props['--un-y'])
         : 12 + (parseFloat(props['--un-drop']) || 0);
-      const left = el.style.left ? parseFloat(el.style.left) : 342;
-      return { left, right: left + 36, top, bottom: top + 36, height: 36 };
+      // The tab: 63 by 48 against an edge of a 390px screen (60 wide
+      // while a finger carries it), the right one unless it is `left`.
+      const width = /\bdragging\b/.test(el.className) ? 60 : 63;
+      const left = el.style.left ? parseFloat(el.style.left)
+        : (/\bleft\b/.test(el.className) ? 0 : 390 - width);
+      return { left, right: left + width, top, bottom: top + 48, height: 48 };
     };
     return el;
   };
@@ -169,6 +173,7 @@ async function render(block, {
   noSvg = false,
   width = 0,
   metaDescription,
+  suggest,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -218,6 +223,23 @@ async function render(block, {
         return Promise.resolve({ ok: false, status: appHost === undefined ? 404 : appHost, json: async () => ({}) });
       }
       return Promise.resolve({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(appHost)) });
+    }
+    // The footer's suggestion box: `suggest.open` is what the platform says
+    // when asked whether this project takes one (a status number for a
+    // refusal; absent, the path 404s as on an older platform), and
+    // `suggest.post` what it answers when one is sent ({ status, body }, or
+    // 'offline' for a request that never arrives).
+    if (String(url).includes('/api/public/apps/') && String(url).endsWith('/suggestions')) {
+      if (init && init.method === 'POST') {
+        const post = suggest && suggest.post;
+        if (post === 'offline') return Promise.reject(new TypeError('Failed to fetch'));
+        const status = post ? post.status : 404;
+        return Promise.resolve({ ok: status >= 200 && status < 300, status, json: async () => JSON.parse(JSON.stringify((post && post.body) || {})) });
+      }
+      if (!suggest || typeof suggest.open === 'number' || suggest.open === undefined) {
+        return Promise.resolve({ ok: false, status: (suggest && suggest.open) || 404, json: async () => ({}) });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ open: suggest.open }) });
     }
     if (typeof config === 'number') return Promise.resolve({ ok: false, status: config, json: async () => ({}) });
     return Promise.resolve({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(config)) });
@@ -373,7 +395,7 @@ test('the menu is a sheet from the foot of a narrow screen and hangs from the bu
     assert.match(css, /@media \(max-width:639\.98px\)\{\.panel\{left:0;right:0;bottom:0;top:auto;/, 'the sheet');
     assert.match(css, /border-radius:28px 28px 0 0/, 'with the app menu’s 28px top corners');
     assert.match(css, /@media \(min-width:640px\)\{\.scrim\{display:none\}\.panel\{right:calc\(12px/, 'the popover, undimmed');
-    assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.panel,\.scrim\{animation:none\}\}/);
+    assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.panel,\.scrim\{animation:none\}/);
     // The sheet's own room under its last line, clear of a phone's home
     // indicator: stated after the list's base rule, or that rule wins.
     const room = '.list{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}';
@@ -705,7 +727,8 @@ test('under Homeroom’s header the panel opens below the button, not under it',
   toggle.click();
   assert.doesNotMatch(r.panel.className, /\bunder-bar\b/);
   const css = platformLinkBlock(versioned);
-  assert.match(css, /\.panel\.under-bar\{top:calc\(96px/, '40px lower than its 56px, as the button is');
+  assert.match(css, /\.panel\{right:calc\(12px \+ env\(safe-area-inset-right,0px\)\);top:calc\(68px/, '8px under the 48px tab, which starts 12px down');
+  assert.match(css, /\.panel\.under-bar\{top:calc\(108px/, '40px lower than its 68px, as the tab is');
 });
 
 // #7883: "This needs Homeroom". The calls the shell answers are refused at
@@ -1205,13 +1228,72 @@ test('the button starts top-right and moves below what the app pins there, and o
   assert.equal(await drop([header]), 52, '8px below a header');
   assert.equal(await drop([header, { top: 56, bottom: 240 }]), 236, 'and below a bar pinned under the header');
   assert.equal(await drop([{ top: 12, bottom: 60, left: 330, right: 378 }]), 56, 'a menu button in the corner');
+  assert.equal(await drop([{ top: 6, bottom: 34, left: 350, right: 378 }]), 30,
+    'a small one that stops 12px short of the edge and above the tab’s middle: the tab is looked under all along');
+  assert.equal(await drop([{ top: 40, bottom: 70, left: 300, right: 340 }]), 66, 'one under the tab’s inner end only');
   assert.equal(await drop([{ top: 0, bottom: 56, left: 0, right: 200 }]), 0, 'a bar that stops short of the corner');
   assert.equal(await drop([{ top: 0, bottom: 844 }]), 0, 'a full-screen layer is not a bar');
   assert.equal(await drop([{ top: 0, bottom: 56, position: 'static' }]), 0, 'the page’s own content');
   assert.ok(await drop([header, { top: 56, bottom: 260 }, { top: 260, bottom: 470 }]) <= 422, 'never past the middle');
   const css = platformLinkBlock(versioned);
-  assert.match(css, /\.dock\{position:fixed;top:calc\(12px \+ env\(safe-area-inset-top,0px\) \+ var\(--un-drop,0px\)\);right:calc\(12px/,
-    'the corner is the top right');
+  assert.match(css, /\.dock\{position:fixed;top:calc\(12px \+ env\(safe-area-inset-top,0px\) \+ var\(--un-drop,0px\)\);right:0;/,
+    'the top of the right edge');
+});
+
+// One tab on the edge (18 Dec 2026): the pill of dots and the floating tile
+// were two objects; the handle and the H now share one black tab, flush
+// against the screen's edge.
+test('the button is one black tab against the edge: a grab line, then the H', async () => {
+  for (const file of [versioned, unversioned]) {
+    const css = platformLinkBlock(file);
+    const rule = (start) => {
+      const at = css.indexOf(`"${start}`);
+      assert.ok(at >= 0, `${start} is styled`);
+      return css.slice(at + 1, css.indexOf('"', at + 1));
+    };
+    const dock = rule('.dock{');
+    assert.match(dock, /right:0;/, 'flush against the edge');
+    assert.match(dock, /direction:ltr;/, 'the H is at the edge on a page that reads right to left too');
+    assert.match(dock, /height:48px/);
+    assert.match(dock, /border-radius:14px 0 0 14px/, 'rounded on its inner side only');
+    assert.match(dock, /background:#171717/, 'the H tile’s own black, so the two are one shape');
+    assert.match(dock, /padding:0 0 0 3px/, 'nothing of the tab’s own between the H and the edge');
+    assert.match(dock, /box-shadow:0 0 0 1px rgba\(255,254,244,0\.22\)/, 'a hairline keeps it apart from a dark page');
+    const left = rule('.dock.left{');
+    assert.match(left, /right:auto;left:0;flex-direction:row-reverse/, 'on the left edge it mirrors');
+    assert.match(left, /border-radius:0 14px 14px 0/);
+    // The room to the edge is the H's own, so a press at the very edge
+    // is a press on the H, at rest and slid out; it runs under a notch.
+    const fab = rule('.fab{');
+    assert.match(fab, /box-sizing:content-box;.*width:36px;height:48px;padding:0 calc\(6px \+ env\(safe-area-inset-right,0px\)\) 0 0/);
+    assert.doesNotMatch(fab, /box-shadow/, 'the tab casts the one shadow');
+    assert.doesNotMatch(fab, /border-radius/, 'no rounding cuts its corners at the edge out of the press');
+    assert.ok(css.includes('.fab:focus-visible img{outline:2px solid #FFFEF4;outline-offset:2px}'), 'the focus ring goes round the H');
+    assert.ok(css.includes('.dock.left .fab{padding:0 0 0 calc(6px + env(safe-area-inset-left,0px))}'));
+    assert.ok(css.includes('.dock:hover .fab,.dock:focus-within .fab,.dock.open .fab{padding-right:calc(11px + env(safe-area-inset-right,0px))}'),
+      'a pointer over it, focus inside it or its menu open: 5px further out');
+    assert.ok(css.includes('.dock.left:hover .fab,.dock.left:focus-within .fab,.dock.left.open .fab{padding-right:0;padding-left:calc(11px + env(safe-area-inset-left,0px))}'));
+    // The handle is a line, not a second button's worth of dots.
+    const grip = rule('.grip{');
+    assert.match(grip, /background:transparent/);
+    assert.doesNotMatch(css, /radial-gradient/, 'no dots');
+    assert.match(rule('.grip::before{'), /width:3px;height:18px;.*background:#FFFEF4;opacity:0\.45/);
+    assert.ok(css.includes('.fab img{display:block;width:34px;height:34px;border-radius:9px}'));
+    // Carried by a finger it is off its edge: a whole pill, and nothing slides.
+    assert.match(rule('.dock.dragging,.dock.left.dragging{'), /padding:0 3px;border-radius:14px/);
+    assert.ok(css.includes('.dock.dragging .fab,.dock.left.dragging .fab{padding:0;transition:none}'));
+    assert.ok(css.indexOf('".dock.dragging .fab,.dock.left.dragging') > css.indexOf('".dock.left:hover .fab'), 'stated after the rules it overrules');
+    assert.ok(css.includes('@media (prefers-reduced-motion:reduce){.panel,.scrim{animation:none}.fab,.grip::before{transition:none}}'));
+  }
+
+  const r = await render(platformLinkBlock(versioned), SHARED_APP);
+  assert.deepEqual(r.dock.children, [r.grip, r.fab], 'the line, then the H');
+  assert.deepEqual([r.fab.children[0].width, r.fab.children[0].height], [34, 34]);
+  assert.doesNotMatch(r.dock.className, /\bopen\b/);
+  r.fab.click();
+  assert.match(r.dock.className, /\bopen\b/, 'it stays out while its menu is open');
+  r.fab.click();
+  assert.doesNotMatch(r.dock.className, /\bopen\b/);
 });
 
 test('the grip and the H drag the button; it snaps to the nearer side and a drag never opens the panel', async () => {
@@ -1221,17 +1303,32 @@ test('the grip and the H drag the button; it snaps to the nearer side and a drag
   const wide = () => { r.window.innerWidth = 1024; };
   assert.equal(r.grip.tagName, 'BUTTON');
   assert.equal(r.grip.getAttribute('aria-label'), 'Move the Homeroom button');
-  assert.deepEqual(r.dock.children, [r.grip, r.fab], 'the grip sits beside the H');
+  assert.deepEqual(r.dock.children, [r.grip, r.fab], 'the grab line sits beside the H');
   const fire = (node, type, e) => { for (const fn of node.listeners[type] || []) fn({ button: 0, pointerId: 1, target: node, preventDefault() {}, ...e }); };
 
-  // From the corner (342, 12) down and to the left half.
-  fire(r.grip, 'pointerdown', { clientX: 350, clientY: 20 });
+  // From the edge (327, 12) down and to the left half.
+  fire(r.grip, 'pointerdown', { clientX: 335, clientY: 20 });
+  fire(r.grip, 'pointermove', { clientX: 300, clientY: 200 });
+  assert.match(r.dock.className, /\bdragging\b/);
+  assert.equal(r.dock.style.left, '292px', 'off its edge, under the finger');
+  assert.doesNotMatch(r.dock.className, /\bleft\b/, 'its middle is still in the right half');
+  fire(r.grip, 'pointermove', { clientX: 900, clientY: 200 });
+  assert.equal(r.dock.style.left, `${390 - 60}px`, 'never past the edge: the whole tab, as wide as it is while carried, stays on screen');
   fire(r.grip, 'pointermove', { clientX: 120, clientY: 420 });
   fire(r.grip, 'pointerup', { clientX: 120, clientY: 420 });
+  assert.doesNotMatch(r.dock.className, /\bdragging\b/);
   assert.match(r.dock.className, /\bmoved\b/);
   assert.match(r.dock.className, /\bleft\b/, 'snapped to the left side');
   assert.equal(r.dock.style.getPropertyValue('--un-y'), '412px');
   assert.equal(r.dock.style.left, '', 'the side comes from the class once released');
+
+  // Let go with its middle just left of the screen's: it is measured as
+  // carried (60px: 164 + 30 = 194), not as it will be at rest (63px).
+  fire(r.grip, 'pointerdown', { clientX: 8, clientY: 420 });
+  fire(r.grip, 'pointermove', { clientX: 172, clientY: 420 });
+  assert.equal(r.dock.style.left, '164px');
+  fire(r.grip, 'pointerup', { clientX: 172, clientY: 420 });
+  assert.match(r.dock.className, /\bleft\b/, 'the nearer edge is the left one');
 
   // A drag on the H moves it too, and its closing click is swallowed.
   fire(r.fab, 'pointerdown', { clientX: 30, clientY: 420 });
@@ -1253,7 +1350,7 @@ test('the grip and the H drag the button; it snaps to the nearer side and a drag
 
   // Arrow keys move it, and it never leaves the screen.
   for (let i = 0; i < 60; i += 1) fire(r.grip, 'keydown', { key: 'ArrowDown' });
-  assert.equal(r.dock.style.getPropertyValue('--un-y'), `${844 - 36 - 12}px`);
+  assert.equal(r.dock.style.getPropertyValue('--un-y'), `${844 - 48 - 12}px`);
   fire(r.grip, 'keydown', { key: 'ArrowLeft' });
   assert.match(r.dock.className, /\bleft\b/);
 });
@@ -1485,15 +1582,17 @@ const BUILT_ON_HOMEROOM = ['', 'Bread Bot is built on ', 'Homeroom', ', a platfo
 test('the page footer: the app’s name, what Homeroom is, two links into Homeroom, Privacy and Report', async () => {
   const r = await render(platformLinkBlock(versioned), SHARED_APP);
   const { all, box } = pageFoot(r);
-  assert.deepEqual(box.children.map((el) => el.className), ['name', 'line', 'acts', 'links'],
+  assert.deepEqual(box.children.map((el) => el.className), ['name', 'line', 'acts', 'sg', 'said', 'links'],
     'no description line when the app has none');
+  assert.deepEqual(box.children.filter((el) => /^(sg|said)$/.test(el.className)).map((el) => el.hidden), [true, true],
+    'the suggestion box and what it says after are closed until asked for');
   assert.equal(box.children[0].textContent, 'Bread Bot');
   const img = all.find((el) => el.tagName === 'IMG');
   assert.equal(img.src, '/usernode-bridge/v1/homeroom-mark.png', 'the same H as the button');
   assert.equal(img.alt, '', 'decorative: the words say it');
   const line = all.find((el) => el.className === 'line');
   assert.deepEqual(line.children.map((el) => el.textContent), BUILT_ON_HOMEROOM);
-  const links = all.filter((el) => el.tagName === 'A');
+  const links = all.filter((el) => el.tagName === 'A' && el.parentNode.className !== 'said');
   assert.deepEqual(links.map((a) => [a.textContent, a.href]), [
     ['Homeroom', 'https://onhomeroom.com/'],
     ['Open in Homeroom', 'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/hub'],
@@ -1519,7 +1618,10 @@ test('the page footer says the app’s own line: Homeroom’s on a custom domain
   const said = (r) => {
     const { box } = pageFoot(r);
     const desc = box.children.find((el) => el.className === 'desc');
-    return { order: box.children.map((el) => el.className), name: box.children[0].textContent, desc: desc ? desc.textContent : null };
+    return {
+      order: box.children.map((el) => el.className).filter((c) => c !== 'sg' && c !== 'said'),
+      name: box.children[0].textContent, desc: desc ? desc.textContent : null,
+    };
   };
 
   // A custom domain: the lookup it already makes carries the project's name
@@ -1572,6 +1674,201 @@ test('"Suggest an improvement" carries the page the person is on when they follo
   r.location.pathname = '/teachers';
   improve.click();
   assert.equal(improve.href, `https://app.onhomeroom.com/?do=suggest&path=${encodeURIComponent('/teachers')}#app/bread-bot-3e3f5c`);
+});
+
+// "Suggest an improvement" (18 Dec 2026): a text box in the footer for a
+// visitor with no account. What they write is the one thing this page sends.
+
+function suggestion(r) {
+  const { all } = pageFoot(r);
+  const form = all.find((el) => el.className === 'sg');
+  const said = all.find((el) => el.className === 'said');
+  return {
+    improve: all.find((el) => el.textContent === 'Suggest an improvement'),
+    form,
+    label: form.children.find((el) => el.tagName === 'LABEL'),
+    text: form.children.find((el) => el.tagName === 'TEXTAREA'),
+    trap: form.children.find((el) => el.className === 'hp'),
+    err: form.children.find((el) => el.className === 'err'),
+    send: all.find((el) => el.tagName === 'BUTTON' && el.className === 'go'),
+    cancel: all.find((el) => el.tagName === 'BUTTON' && el.className !== 'go'),
+    said,
+    saidWords: said.children[0],
+    link: said.children[1],
+    submit: () => form.listeners.submit[0]({ preventDefault() {} }),
+    calls: () => r.fetched.filter((f) => String(f.url).endsWith('/suggestions')),
+  };
+}
+const SUGGEST_API = 'https://app.onhomeroom.com/api/public/apps/bread-bot-3e3f5c/suggestions';
+const SUGGEST_LINK = 'https://app.onhomeroom.com/?do=suggest#app/bread-bot-3e3f5c';
+
+test('"Suggest an improvement" opens a box in the footer and asks whether this project takes one', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, suggest: { open: true } });
+  const s = suggestion(r);
+  assert.equal(s.calls().length, 0, 'nothing is asked until somebody opens it');
+  assert.equal(s.improve.getAttribute('aria-expanded'), 'false');
+  let prevented = 0;
+  s.improve.listeners.click[0]({ preventDefault() { prevented += 1; } });
+  assert.equal(prevented, 1, 'the link does not navigate');
+  assert.equal(s.form.hidden, false);
+  assert.equal(s.improve.getAttribute('aria-expanded'), 'true');
+  assert.equal(s.label.textContent, 'What would make Bread Bot better?');
+  assert.equal(s.label.getAttribute('for'), s.text.id);
+  assert.equal(s.send.disabled, true, 'not until the platform says it takes one');
+  assert.deepEqual(s.calls().map((f) => [f.url, f.init.method, f.init.credentials, f.init.referrerPolicy]),
+    [[SUGGEST_API, 'GET', 'omit', 'no-referrer']], 'asked without a cookie or the page\u2019s address');
+  await tick();
+  assert.equal(s.send.disabled, false);
+  // A field no person reaches.
+  assert.equal(s.trap.tabIndex, -1);
+  assert.equal(s.trap.getAttribute('aria-hidden'), 'true');
+  // Cancel closes it; opening again asks nothing more.
+  s.cancel.click();
+  assert.equal(s.form.hidden, true);
+  assert.equal(s.improve.getAttribute('aria-expanded'), 'false');
+  s.improve.click();
+  assert.equal(s.form.hidden, false);
+  assert.equal(s.calls().length, 1);
+});
+
+test('a suggestion is sent as nobody, and the footer then offers the request\u2019s page to follow', async () => {
+  const r = await render(platformLinkBlock(versioned), {
+    ...SHARED_APP,
+    suggest: { open: true, post: { status: 201, body: { ok: true, number: 12, path: '/#app/bread-bot-3e3f5c/dev/issues/12', error: '<b>x</b>' } } },
+  });
+  const s = suggestion(r);
+  s.improve.click();
+  await tick();
+  s.text.value = '  Let me save a loaf as a favourite.  ';
+  s.submit();
+  assert.equal(s.send.disabled, true, 'one at a time');
+  const post = s.calls()[1];
+  assert.deepEqual([post.url, post.init.method, post.init.credentials, post.init.referrerPolicy, JSON.stringify(post.init.headers)],
+    [SUGGEST_API, 'POST', 'omit', 'no-referrer', '{"Content-Type":"application/json"}']);
+  assert.deepEqual(JSON.parse(post.init.body), { text: 'Let me save a loaf as a favourite.', website: '' });
+  await tick();
+  await tick();
+  assert.equal(s.form.hidden, true);
+  assert.equal(s.said.hidden, false);
+  assert.equal(s.saidWords.textContent.trim(), 'Thanks. Your suggestion is with the people who build it.');
+  assert.deepEqual([s.link.textContent, s.link.href, s.link.target, s.link.rel],
+    ['Sign in to follow it and hear when it is built', 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c/dev/issues/12', '_blank', 'noopener']);
+  assert.equal(s.text.value, '', 'what they wrote is not kept on the page');
+  assert.equal(pageFoot(r).all.some((el) => /<b>/.test(el.textContent)), false, 'nothing the platform answers is drawn');
+
+  // A path that is not this project's own request is not followed.
+  for (const path of ['/#app/other-app/dev/issues/12', '//evil.example/x', 'https://evil.example/', '/#app/bread-bot-3e3f5c/dev/issues/12/../../x', 7]) {
+    const odd = await render(platformLinkBlock(versioned), { ...SHARED_APP, suggest: { open: true, post: { status: 201, body: { path } } } });
+    const o = suggestion(odd);
+    o.improve.click();
+    await tick();
+    o.text.value = 'Let me save a loaf as a favourite.';
+    o.submit();
+    await tick();
+    await tick();
+    assert.equal(o.link.href, 'https://app.onhomeroom.com/app/bread-bot-3e3f5c/dev/hub', `${path}: the project\u2019s page instead`);
+  }
+});
+
+test('a suggestion that cannot be taken says why in fixed words and keeps what was written', async () => {
+  const block = platformLinkBlock(versioned);
+  // Too short: nothing is sent.
+  const short = await render(block, { ...SHARED_APP, suggest: { open: true } });
+  const a = suggestion(short);
+  a.improve.click();
+  await tick();
+  a.text.value = 'more';
+  a.submit();
+  assert.equal(a.calls().length, 1, 'only the question');
+  assert.deepEqual([a.err.hidden, a.err.textContent], [false, 'Say a little more, so it can be understood.']);
+  assert.equal(a.err.getAttribute('role'), 'alert');
+
+  for (const [post, words] of [
+    [{ status: 400, body: { code: 'links', error: 'server words' } }, 'Links can\u2019t be sent from here. Describe it in words.'.replace('\u2019', "'")],
+    [{ status: 429, body: { code: 'full', error: 'server words' } }, 'This project has enough suggestions waiting for now. Try again another day.'],
+    [{ status: 429, body: { error: 'Too many suggestions from this address. Try again later.' } }, 'Too many suggestions from here for now. Try again later.'],
+  ]) {
+    const r = await render(block, { ...SHARED_APP, suggest: { open: true, post } });
+    const s = suggestion(r);
+    s.improve.click();
+    await tick();
+    s.text.value = 'Let me save a loaf as a favourite.';
+    s.submit();
+    await tick();
+    await tick();
+    assert.deepEqual([s.form.hidden, s.err.hidden, s.err.textContent], [false, false, words]);
+    assert.equal(s.text.value, 'Let me save a loaf as a favourite.', 'their words stay');
+    assert.equal(s.send.disabled, false, 'and can be sent again');
+    assert.equal(s.said.hidden, true);
+  }
+});
+
+test('where the box cannot be used, one link to the same thing in Homeroom takes its place', async () => {
+  const block = platformLinkBlock(versioned);
+  // A private project, an older platform (404), a refused question.
+  for (const suggest of [{ open: false }, undefined, { open: 500 }]) {
+    const r = await render(block, { ...SHARED_APP, suggest });
+    const s = suggestion(r);
+    s.improve.click();
+    await tick();
+    await tick();
+    assert.equal(s.form.hidden, true);
+    assert.equal(s.saidWords.textContent.trim(), 'Suggestions for this app are made in Homeroom.');
+    assert.deepEqual([s.link.textContent, s.link.href, s.link.rel], ['Suggest it in Homeroom', SUGGEST_LINK, 'noopener noreferrer']);
+    // From then on the footer's own link is a link again.
+    let prevented = 0;
+    s.improve.listeners.click[0]({ preventDefault() { prevented += 1; } });
+    assert.deepEqual([prevented, s.form.hidden, s.calls().length], [0, true, 1]);
+  }
+  // Sent, but it never arrived, or the platform could not take it just
+  // then: the box stays with their words in it, to send again.
+  for (const post of ['offline', { status: 503, body: { code: 'unavailable' } }, { status: 500, body: null }]) {
+    const r = await render(block, { ...SHARED_APP, pathname: '/loaves', suggest: { open: true, post } });
+    const s = suggestion(r);
+    s.improve.click();
+    await tick();
+    s.text.value = 'Let me save a loaf as a favourite.';
+    s.submit();
+    await tick();
+    await tick();
+    assert.deepEqual([s.form.hidden, s.said.hidden, s.text.value], [false, true, 'Let me save a loaf as a favourite.']);
+    assert.deepEqual([s.err.hidden, s.err.textContent], [false, 'That couldn\u2019t be sent just now. Try again in a moment.'.replace('\u2019', "'")]);
+    assert.deepEqual([s.send.disabled, s.send.textContent, s.cancel.disabled], [false, 'Send', false]);
+  }
+  // The project no longer takes them from this page.
+  for (const post of [{ status: 404, body: { code: 'not_found' } }, { status: 403, body: { code: 'elsewhere' } }]) {
+    const r = await render(block, { ...SHARED_APP, pathname: '/loaves', suggest: { open: true, post } });
+    const s = suggestion(r);
+    s.improve.click();
+    await tick();
+    s.text.value = 'Let me save a loaf as a favourite.';
+    s.submit();
+    await tick();
+    await tick();
+    assert.equal(s.saidWords.textContent.trim(), 'That couldn\u2019t be sent from here.'.replace('\u2019', "'"));
+    assert.equal(s.link.href, `https://app.onhomeroom.com/?do=suggest&path=${encodeURIComponent('/loaves')}#app/bread-bot-3e3f5c`);
+  }
+});
+
+test('a new-tab click on "Suggest an improvement" follows the link and opens no box', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, suggest: { open: true } });
+  const s = suggestion(r);
+  for (const event of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }]) {
+    let prevented = 0;
+    s.improve.listeners.click[0]({ ...event, preventDefault() { prevented += 1; } });
+    assert.deepEqual([prevented, s.form.hidden], [0, true]);
+  }
+  assert.equal(s.calls().length, 0);
+});
+
+test('the suggestion box follows the page\u2019s name, and Escape closes it', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, suggest: { open: true } });
+  const s = suggestion(r);
+  s.improve.click();
+  s.form.listeners.keydown[0]({ key: 'a' });
+  assert.equal(s.form.hidden, false);
+  s.form.listeners.keydown[0]({ key: 'Escape' });
+  assert.equal(s.form.hidden, true);
 });
 
 test('the page footer keeps its words when the H cannot load', async () => {

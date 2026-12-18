@@ -342,6 +342,14 @@ async function postRequestSpec(pool, { app, repo, issueNumber, issueTitle = null
   // 1 Nov 2026: a plan on the request is what Homeroom bot waits for while
   // its requester works on it in a private thread (private-threads.js):
   // posted, the bot may build it.
+  // 18 Dec 2026: on a suggestion a visitor sent, a member's plan is that
+  // member's word for it: they become the person the bot works for
+  // (visitor-suggestions.js start; nothing for anybody it would refuse).
+  try {
+    await (deps.visitorSuggestions || require('./visitor-suggestions')).start(pool, { app, issueNumber, user, deps });
+  } catch (err) {
+    log.warn('request-specs', 'Could not start a visitor\'s suggestion on its plan', { appId: app.id, issueNumber, err: err.message });
+  }
   try {
     await (deps.privateThreads || require('./private-threads')).liftHold(pool, { appId: app.id, issueNumber, by: 'plan' });
   } catch (err) {

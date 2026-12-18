@@ -232,6 +232,20 @@ test('a private thread holding it for the requester\'s plan wins over waiting in
   assert.deepEqual([held.stage, held.line, held.whoseMove], ['planning', { code: 'planning_with_you' }, 'requester']);
 });
 
+// 18 Dec 2026: a suggestion a visitor sent from the app's own page waits for
+// a member to say Homeroom bot may build it (services/visitor-suggestions.js).
+// Its hold is a posted hold with no person, so the lane's own question
+// (awaiting_plan) is true of it too; it is nobody's plan, and its place in
+// the queue means nothing until then.
+test('a visitor\'s suggestion waiting for a member reads as not started, never as a plan or a place in line', () => {
+  const waiting = derive({ queue_id: 3, enqueued_at: ago(5), verdict: null, mode: null, awaiting_plan: true, visitor_hold: true });
+  assert.deepEqual([waiting.stage, waiting.line], ['reading', { code: 'waiting' }]);
+  assert.deepEqual(derive({ verdict: null, mode: null, run_at: null, awaiting_plan: true, visitor_hold: true }).line, { code: 'waiting' });
+  // Started by a member (the hold is lifted): the queue's own words again.
+  const started = derive({ queue_id: 3, enqueued_at: ago(5), verdict: null, mode: null });
+  assert.notDeepEqual(started.line, { code: 'waiting' });
+});
+
 // 13 Nov 2026: a tester's request read "Ready to build · Number 1 in line"
 // beside Let the bot build it now. Its build had reached the line, and their
 // own private thread held it: the lane starts no such build, so it waited

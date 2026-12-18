@@ -1830,9 +1830,25 @@ test('the stored guide follows generated and supplied specs on live first versio
     const enabled = !Object.keys(patch).length || !!patch.presetSpec || patch === BENCH_TRIAL;
     const prompt = h.calls.exec.opts.prompt;
     assert.equal(prompt.includes('REACT TABLES FIRST VERSION'), enabled);
+    // The platform facts ride with the guide, so a build answers its own
+    // questions about checks, columns, reports, theme and test personas
+    // without reading Homeroom's source.
+    assert.equal(prompt.includes('PLATFORM FACTS'), enabled);
+    assert.equal(/Each check is \{ "name", "path", "expectSelector" or "expectText" \}/.test(prompt), enabled);
     assert.ok(prompt.includes(require('../src/framework2-creation/spec-contract').paragraph));
     if (!patch.presetSpec) assert.equal(h.calls.writer.includes('REACT TABLES FIRST VERSION'), enabled);
   }
+});
+
+test('the platform facts name only what the platform accepts', () => {
+  const guide = require('../src/framework2-creation/guidance');
+  const { TYPES } = require('../src/framework2/declarations');
+  const named = guide.project.match(/Column types: ([^.]+)\./)[1].split(/, | \(/).map(s => s.trim()).filter(s => /^[a-z]+$/.test(s));
+  for (const type of named) assert.ok(TYPES.includes(type), type);
+  assert.match(guide.project, /signed_in/);
+  assert.match(guide.project, /usernode\.reportContent/);
+  assert.match(guide.project, /usernode:theme-changed/);
+  assert.match(guide.checks, /Checks cannot click or type/);
 });
 
 test('compact first specs keep approved choices and reuse the Markdown contract only on the assigned live path and its bench trials', async () => {

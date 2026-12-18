@@ -81,14 +81,21 @@ function parseOwnerRepo(repoUrl) {
 // The open requests: their titles and how many there are, or null when the
 // list cannot be read right now (the page then says nothing about them
 // rather than "none").
-async function openRequests(repoUrl, gh = github) {
+//
+// 18 Dec 2026: less what a visitor with no account sent from the app's own
+// page that no member has started (services/visitor-suggestions.js). This
+// page is open to anyone and search engines read it, so a stranger's words
+// are not on it before a member has read them. `held`: resolves that list
+// less those; with none given, the list as it is.
+async function openRequests(repoUrl, gh = github, held = null) {
   const parsed = parseOwnerRepo(repoUrl);
   if (!parsed || !gh.isEnabled()) return null;
   try {
     const result = await gh.fetchPublicIssues(parsed.owner, parsed.repo);
     const issues = Array.isArray(result && result.issues) ? result.issues : null;
     if (!issues || (result.stale && !issues.length) || (result.note && !issues.length)) return null;
-    const open = issues.filter((i) => i && !i.pull_request && typeof i.title === 'string');
+    const shown = held ? await held(issues) : issues;
+    const open = shown.filter((i) => i && !i.pull_request && typeof i.title === 'string');
     return {
       total: open.length,
       more: Boolean(result.truncatedList),
@@ -155,7 +162,8 @@ async function loadProjectOverview(pool, slug, { gh = github } = {}) {
     pool.query('SELECT repo_url FROM apps WHERE id = $1', [app.id]),
   ]);
   const [requests, stills, liveStills, counts] = await Promise.all([
-    openRequests(repo.rows[0] && repo.rows[0].repo_url, gh),
+    openRequests(repo.rows[0] && repo.rows[0].repo_url, gh,
+      (issues) => require('./visitor-suggestions').withoutWaiting(pool, app.id, issues)),
     publicStillsFor(pool, votes.rows.map((r) => r.id)),
     publicStillsFor(pool, merged.rows.map((r) => r.id), { live: true }),
     // Numbers only, never who; a read that fails says nothing rather than zero.
