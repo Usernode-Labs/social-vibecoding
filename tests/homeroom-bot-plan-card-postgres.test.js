@@ -483,4 +483,16 @@ test('the plan card, from Here is what I would build to its request, against the
       /They chose to work on it in the editor first, so nothing was filed: this thread's draft is where it is made\. The plan: Bigger title, as they asked\.\]$/,
     );
   });
+
+  await t.test('the plan card carries the chat\'s language for its answer buttons', async () => {
+    const { sent } = await turn(ada, 'could the buttons be bigger?', offer('Bigger buttons', { language: 'en' }));
+    const meta = await metaOf(sent.messageId);
+    assert.deepEqual(meta.planOffer.labels, {
+      language: 'en', build: 'Build it', change: 'Change something', post: 'Just post it',
+      editor: 'Work on it in the editor first', joinBuild: 'Join and build it',
+      joinPost: 'Join and just post it', notNow: 'Not now',
+    }, 'the chat\'s language on the card');
+    assert.deepEqual(meta.answers, ['Build it', 'Just post it'], 'stored answers stay English');
+    assert.deepEqual(meta.actions, mayor.planActions(false), 'server actions stay English');
+  });
 });

@@ -445,6 +445,16 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     .filter((step): step is string => typeof step === 'string' && !!step.trim())
     .map((step) => step.trim().slice(0, 300))
     .slice(0, 5);
+  const rawLabels = pick(row, 'labels');
+  const labelsRow = rawLabels && typeof rawLabels === 'object' && !Array.isArray(rawLabels) ? record(rawLabels) : null;
+  const label = (key: string) => text(labelsRow ? pick(labelsRow, key) : undefined).trim().slice(0, 120);
+  const labels: NonNullable<BotPlanOffer['labels']> = {};
+  const language = label('language');
+  if (language) labels.language = language;
+  for (const key of ['build', 'change', 'post', 'editor', 'joinBuild', 'joinPost', 'notNow'] as const) {
+    const word = label(key);
+    if (word) labels[key] = word;
+  }
   return {
     title,
     ...(steps.length ? { steps } : {}),
@@ -452,6 +462,7 @@ export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
     ...(pick(row, 'editor') === true ? { editor: true } : {}),
     ...(pick(row, 'guess') === true ? { guess: true } : {}),
     ...(pick(row, 'chosen') === true && pick(row, 'guess') !== true ? { chosen: true } : {}),
+    ...(Object.keys(labels).length ? { labels } : {}),
   };
 }
 

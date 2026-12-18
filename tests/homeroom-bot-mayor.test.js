@@ -1179,7 +1179,7 @@ test('#6251: offer_request carries pictures, related requests, where it happened
   const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.deepEqual(Object.keys(tool.parameters.properties).sort(),
     // 4 Dec 2026 (one thread, every step): and its plan, and whether it takes an earlier plan's place.
-    ['attachmentIds', 'context', 'details', 'doneWhen', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
+    ['attachmentIds', 'context', 'details', 'doneWhen', 'language', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
   assert.ok(tool.parameters.required.includes('doneWhen'), 'a draft always says what done looks like');
   assert.deepEqual(tool.parameters.properties.related.items.properties.relation.enum,
     ['same', 'part_of', 'depends_on', 'build_together']);
@@ -1851,6 +1851,55 @@ test('the plan card: its buttons, its steps and what its message carries', () =>
   assert.match(mayor.planShown({ name: 'Note board', chosen: true, steps: 1 }),
     /Note board is the project this thread is about, so the card has no Change project link\./);
   assert.doesNotMatch(mayor.planShown({ name: 'Note board', steps: 1 }), /Change project|Wrong project/);
+
+  // #7797: the card's buttons are worded in the language of the chat.
+  const labels = {
+    language: 'fr', build: 'Construire', change: 'Modifier quelque chose', post: 'Juste le publier',
+    editor: 'Y travailler d\'abord dans l\'éditeur', joinBuild: 'Rejoindre et construire', joinPost: 'Rejoindre et juste publier',
+    notNow: 'Pas maintenant',
+  };
+  const withLabels = mayor.planMeta({ app, name: 'Note board', actionId: 10, title: 'Thème sombre', editor: true, labels });
+  assert.deepEqual(withLabels.planOffer.labels, labels);
+  assert.deepEqual(withLabels.answers, ['Build it', 'Just post it'], 'typed answers stay English');
+  assert.deepEqual(withLabels.actions, mayor.planActions(false), 'server actions stay English');
+  const localized = mayor.planShown({ name: 'Note board', editor: true, steps: 2, labels });
+  assert.match(localized, /with "Construire", "Modifier quelque chose" and "Juste le publier", and "Y travailler d'abord dans l'éditeur"\./);
+  assert.match(localized, /Nothing is posted until they tap: "Construire" posts the request and starts the work, "Juste le publier" posts it and nobody builds it until they say\./);
+  assert.match(localized, /Name the buttons exactly as the card shows them\./);
+  const localizedJoin = mayor.planShown({ name: 'Note board', join: true, steps: 1, labels });
+  assert.match(localizedJoin, /with "Rejoindre et construire", "Rejoindre et juste publier" and "Pas maintenant"/);
+  assert.match(localizedJoin, /Nothing is posted until they tap: "Rejoindre et construire" posts the request and starts the work, "Rejoindre et juste publier" posts it/);
+});
+
+test('#7797: a plan card\'s buttons are worded in the chat\'s language, never throwing', async (t) => {
+  const pushLanguage = require('../src/services/push-language');
+  assert.equal(await mayor.planLabels({}, undefined), null);
+  assert.equal(await mayor.planLabels({}, ''), null);
+  assert.equal(await mayor.planLabels({}, 42), null);
+  const english = await mayor.planLabels({}, 'en');
+  assert.deepEqual(english, {
+    language: 'en', build: 'Build it', change: 'Change something', post: 'Just post it',
+    editor: 'Work on it in the editor first', joinBuild: 'Join and build it', joinPost: 'Join and just post it', notNow: 'Not now',
+  });
+
+  t.mock.method(pushLanguage, 'translator', async (_pool, tag, options) => {
+    assert.equal(tag, 'fr');
+    assert.equal(options.namespace, 'messages');
+    return (id) => ({
+      'messages:planOffer.build': 'Construire',
+      'messages:planOffer.post': 'Juste le publier',
+      'messages:planOffer.notNow': 'Pas maintenant',
+    })[id] || '';
+  });
+  assert.deepEqual(await mayor.planLabels({}, 'fr'), {
+    language: 'fr', build: 'Construire', post: 'Juste le publier', notNow: 'Pas maintenant',
+  }, 'empty words are dropped');
+
+  t.mock.method(pushLanguage, 'translator', async () => null);
+  assert.equal(await mayor.planLabels({}, 'xx'), null, 'a language Homeroom does not have leaves the card as it was');
+
+  t.mock.method(pushLanguage, 'translator', async () => { throw new Error('lost'); });
+  assert.equal(await mayor.planLabels({}, 'fr'), null, 'a failed lookup leaves the card as it was');
 });
 
 test('a filed request carries its plan as a numbered list, after its Done when checks', () => {

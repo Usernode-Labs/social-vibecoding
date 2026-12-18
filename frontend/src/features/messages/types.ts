@@ -275,6 +275,22 @@ export interface BotPlanOffer {
    * offer to change it. Never with `guess`.
    */
   chosen?: boolean;
+  /**
+   * The answer buttons' words in the chat's language, resolved once when the
+   * plan was offered (services/homeroom-bot-mayor.js planLabels). Missing
+   * words fall back to the interface language's own text; `language` is their
+   * BCP 47 tag, for `lang`.
+   */
+  labels?: {
+    language?: string;
+    build?: string;
+    change?: string;
+    post?: string;
+    editor?: string;
+    joinBuild?: string;
+    joinPost?: string;
+    notNow?: string;
+  };
 }
 
 /** 4 Dec 2026: the button a person's typed words pressed. */
