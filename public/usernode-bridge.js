@@ -9440,15 +9440,18 @@
   // platform the app menu carries the same Privacy and Report links.
   //
   // THE ROWS (#7880). "Open in Homeroom" (the app inside the platform),
-  // then five links that each open in a NEW TAB, so the app stays open
+  // then six links that each open in a NEW TAB, so the app stays open
   // behind them: "Continue this page in Homeroom" (the page the person is
   // on, running inside the platform, where AI, storage and permission
   // prompts work), "Suggest a change" (#7887: the same page inside the
   // platform with the app's menu up, where suggesting is the next tap; the
   // link opens things and carries the page's path, nothing is written or
   // captured here), "Requests and votes" (the project's Workshop),
-  // "Discussion" and "Project page" (where Join is); last, "Show the
-  // Homeroom header" (a slim bar with the wordmark and the app's name).
+  // "Discussion", "Notifications" (#7896: the platform's notifications
+  // list showing this project only; a link, never a count or a dot here,
+  // because an unread figure drawn on this page could be read by the app's
+  // code) and "Project page" (where Join is); last, "Show the Homeroom
+  // header" (a slim bar with the wordmark and the app's name).
   // Everything Homeroom offers around an app already has an address on the
   // platform, so the button links there instead of rebuilding any of it on
   // the app's page. Two rules keep that safe on an address the app's own
@@ -9564,6 +9567,7 @@
     var SUGGEST = "Suggest a change";
     var WORKSHOP = "Requests and votes";
     var DISCUSSION = "Discussion";
+    var NOTIFICATIONS = "Notifications";
     var PROJECT = "Project page";
     var SHOW_HEADER = "Show the Homeroom header";
     var MOVE = "Move the Homeroom button";
@@ -9665,7 +9669,9 @@
     // dialog for the app (public/js/app-view.js); reporting needs an account,
     // and the platform is where that is. The project's places are the
     // shell's own addresses (public/js/app.js App._appUrl, _placeAddress):
-    // its Workshop, its Discussion and its page. The row that carries the
+    // its Workshop, its Discussion, its notifications (`#notifications?app=`,
+    // App._notificationsProject, #7884: the list for this one project; the
+    // slug is all the address carries) and its page. The row that carries the
     // page the person is on is a function, read each time the panel opens,
     // because an app moves between its pages without a load: the same page
     // inside the platform (`/full?path=`). So is the suggest row: the
@@ -9692,6 +9698,7 @@
         },
         workshopHref: app + "/workshop",
         discussionHref: app + "/dev/discussion",
+        notificationsHref: origin + "/#notifications?app=" + slug,
         projectHref: app + "/dev/hub",
         siteHref: site ? site.href : origin + "/",
         privacyHref: privacyHref,
@@ -9903,6 +9910,7 @@
       var suggest = tabRow(SUGGEST, t.suggestHref());
       var workshop = tabRow(WORKSHOP, t.workshopHref);
       var discussion = tabRow(DISCUSSION, t.discussionHref);
+      var notifications = tabRow(NOTIFICATIONS, t.notificationsHref);
       var project = tabRow(PROJECT, t.projectHref);
       var toggle = el("button", "row", SHOW_HEADER);
       toggle.type = "button";
@@ -9936,6 +9944,7 @@
       panel.appendChild(suggest);
       panel.appendChild(workshop);
       panel.appendChild(discussion);
+      panel.appendChild(notifications);
       panel.appendChild(project);
       panel.appendChild(toggle);
       panel.appendChild(foot);
@@ -10210,7 +10219,7 @@
       }
       needLater.addEventListener("click", declineNeed);
       // A row that opened a tab leaves the panel closed behind it.
-      [cont, suggest, workshop, discussion, project].forEach(function (row) {
+      [cont, suggest, workshop, discussion, notifications, project].forEach(function (row) {
         row.addEventListener("click", function () { setPanel(false); });
       });
       // Escape, or a tap anywhere outside the button and panel, closes the
@@ -10231,7 +10240,8 @@
       return {
         host: host, root: root, dock: dock, grip: grip, fab: fab, panel: panel, bar: bar, toggle: toggle, close: close,
         name: name, title: title, open: open, what: what, privacy: privacy, report: report,
-        cont: cont, suggest: suggest, workshop: workshop, discussion: discussion, project: project,
+        cont: cont, suggest: suggest, workshop: workshop, discussion: discussion, notifications: notifications,
+        project: project,
         need: need, showNeed: showNeed,
         moveTo: moveTo, moved: function () { return !!spot; },
       };
