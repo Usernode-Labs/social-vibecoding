@@ -1242,7 +1242,7 @@ test('inside the Homeroom app the full story stays the front door, with Look aro
 test('an account on the waitlist looks around: its card over Discover, every public app, and voting and joining later', () => {
   // Routed to the guest pages, not the waiting room, for Discover and a project's page.
   const app = read('public/js/app.js');
-  assert.match(app, /if \(!authRoute && \/\^\(\?:apps\|discover\|app\\\/\[\^\/\]\+\)\(\?:\\\/\|\$\)\/\.test\(hash\)\) \{\s+AuthScreens\.showGuestPagesFor\(App\._deepLinkTarget\(\)\);/);
+  assert.match(app, /if \(!authRoute && \/\^\(\?:apps\|discover\|app\\\/\[\^\/\]\+\)\(\?:\\\/\|\$\)\/\.test\(hash\)\) \{\s+App\._cleanAppAddress\(\);\s+AuthScreens\.showGuestPagesFor\(App\._deepLinkTarget\(\)\);/);
   assert.ok(app.indexOf('AuthScreens.showGuestPagesFor(') < app.indexOf("if (!authRoute && hash) AuthScreens.rememberDeepLink(App._deepLinkTarget());"),
     'before the waiting room takes the link');
   assert.match(read('public/js/auth-screens.js'), /showGuestPagesFor\(fullHash\) \{\s+AuthScreens\.rememberDeepLink\(fullHash\);\s+AuthScreens\._deepLinkSignIn = fullHash \|\| '';\s+AuthScreens\.show\('landing'\);/);

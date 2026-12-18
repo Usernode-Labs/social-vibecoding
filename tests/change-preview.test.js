@@ -284,7 +284,7 @@ const jpegOf = async (res) => {
   return bytes;
 };
 
-test('GET a change\'s page: a listed change carries its preview; private ones and signed-in loads are the catch-all\'s', async (t) => {
+test('GET a change\'s page: a listed change carries its preview; one nobody may see gets its project\'s card; a private project and signed-in loads are the catch-all\'s', async (t) => {
   if (!fs.existsSync(path.join(__dirname, '..', 'public', 'index.html'))) { t.skip('no built shell'); return; }
   const srv = await startServer();
   try {
@@ -298,14 +298,18 @@ test('GET a change\'s page: a listed change carries its preview; private ones an
       assert.equal((html.match(/name="description"/g) || []).length, 1, address);
       assert.ok(html.indexOf('og:title') < html.indexOf('</head>'), address);
     }
-    for (const address of [
-      '/app/game-corner/dev/proposals/1', // not on the board (a private draft)
-      '/app/secret-thing/dev/changes/7404', // a project that is not public
-      '/app/game-corner/dev/changes/abc',
-    ]) {
-      const page = await fetch(`${srv.base}${address}`, { headers: { accept: 'text/html' } });
-      assert.equal(await page.text(), 'catch-all', address);
+    // A change the public board does not show (a private draft), or no
+    // change at all: the public project's own card, naming nothing of it
+    // (routes/project-preview.js, every address inside a public project).
+    for (const address of ['/app/game-corner/dev/proposals/1', '/app/game-corner/dev/changes/abc']) {
+      const html = await (await fetch(`${srv.base}${address}`, { headers: { accept: 'text/html' } })).text();
+      assert.match(html, /<title>Game Corner · Homeroom<\/title>/, address);
+      assert.match(html, /<meta property="og:image" content="http:\/\/127\.0\.0\.1:\d+\/api\/public\/apps\/game-corner\/cover\.jpg\?v=[0-9a-f]{10}">/, address);
+      assert.doesNotMatch(html, /\/changes\/\d+\/picture\.jpg/, address);
     }
+    // A project that is not public: nothing said about it.
+    const secret = await fetch(`${srv.base}/app/secret-thing/dev/changes/7404`, { headers: { accept: 'text/html' } });
+    assert.equal(await secret.text(), 'catch-all');
     await jpegOf(await fetch(`${srv.base}/api/public/apps/game-corner/changes/15827/picture.jpg?v=live-x`));
     // The address cards pasted before this one name still answers.
     await jpegOf(await fetch(`${srv.base}/api/public/apps/game-corner/changes/15827/picture.png?v=live-x`));

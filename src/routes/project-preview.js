@@ -11,6 +11,13 @@
 //                                     with the project's link preview in its
 //                                     head and its page in words in its
 //                                     body: for a public project only.
+//   GET /app/:slug/*                  any other address inside a public
+//                                     project (its Hub, Workshop, a
+//                                     channel, the app full screen, a
+//                                     change nobody may see): the shell
+//                                     with the project's own link preview,
+//                                     naming the project's page, and the
+//                                     catch-all's noindex header.
 //   GET /api/public/apps/:slug/cover.jpg   its 1200 x 630 picture: its
 //                                     Discover picture filling the card, with
 //                                     its icon and name (cover.png, the
@@ -269,10 +276,13 @@ function projectPreviewRoutes(config) {
     }
   });
 
-  // A signed-in person's own load of the address goes straight to the
-  // catch-all: the preview is for whoever unfurls a link, and they carry no
-  // session.
-  router.get('/app/:slug', (req, res, next) => (req.user ? next('route') : next()), publicProjectReadLimiter, async (req, res, next) => {
+  // A public project's page, or (`inside`) any other address in it: the
+  // shell with the project's card in its head, so a link to its Hub or its
+  // Workshop shows the project, as a link to its page does. Both name the
+  // project's page as the one address (previewTags). Only the page itself is
+  // listed and carries the page in words; an address inside it keeps the
+  // noindex header the catch-all gives it (search-robots.js shellRobots).
+  async function serveProject(req, res, next, { inside = false } = {}) {
     if (!req.accepts('html')) return next();
     const slug = String(req.params.slug || '');
     if (!SLUG_RE.test(slug)) return next();
@@ -287,12 +297,22 @@ function projectPreviewRoutes(config) {
       res.setHeader('Cache-Control', shellAssetCacheControl('index.html'));
       applyShellDocumentHeaders(res, INDEX_PATH);
       const page = preview.withPreview(html, tags, entry.app.name || slug);
+      if (inside) {
+        const robots = searchRobots.shellRobots({ path: req.path });
+        if (robots) res.setHeader('X-Robots-Tag', robots);
+        return res.type('html').send(page);
+      }
       return res.type('html').send(preview.withBody(page, preview.projectContent(entry.app)));
     } catch (err) {
       log.error('project-preview', 'Serving a project page failed', { slug, err: err.message });
       return next();
     }
-  });
+  }
+
+  // A signed-in person's own load of the address goes straight to the
+  // catch-all: the preview is for whoever unfurls a link, and they carry no
+  // session.
+  router.get('/app/:slug', (req, res, next) => (req.user ? next('route') : next()), publicProjectReadLimiter, (req, res, next) => serveProject(req, res, next));
 
   // The project's picture (project-preview.js coverJpeg), drawn from its
   // icon and the picture its group chose for its card (the public
@@ -575,6 +595,14 @@ function projectPreviewRoutes(config) {
     if (!NUMBER_RE.test(id)) return next();
     return serveChange(req, res, next, { id: Number(id) });
   });
+
+  // Every other address inside a public project, after the change pages so
+  // they keep their own card: its Hub (`/app/<slug>/dev/hub`, the address the
+  // shell writes for a `#app/<slug>/dev/hub` link), its Workshop, a channel,
+  // the app full screen. A change page that answered with nothing (a change
+  // nobody may see) gets the project's card here too, which names nothing
+  // of the change.
+  router.get('/app/:slug/*', signedOut, publicProjectReadLimiter, (req, res, next) => serveProject(req, res, next, { inside: true }));
 
   // The front page's picture (project-preview.js LANDING_PICTURE), which
   // every page without its own card shows too: drawn once per address, the

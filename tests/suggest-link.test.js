@@ -399,9 +399,11 @@ test('signed out, the link is read at once, taken off the address and held for t
 
   assert.deepEqual(v.calls[0], ['replace', '/?lang=fr#app/notes-ab12', { kept: true }],
     'the entry the link came in on is rewritten in place, first: no history entry keeps the link');
-  assert.equal(v.address(), '/?lang=fr#app/notes-ab12');
-  assert.equal(v.auth._pendingHash, '#app/notes-ab12', 'the normal sign-in, for that app');
-  assert.equal(v.auth._deepLinkSignIn, '#app/notes-ab12');
+  assert.deepEqual(v.calls[1], ['replace', '/app/notes-ab12?lang=fr', { kept: true }],
+    'then as the project\'s clean path, in place (App._cleanAppAddress): a copy of it previews as the project');
+  assert.equal(v.address(), '/app/notes-ab12?lang=fr');
+  assert.equal(v.auth._pendingHash, '/app/notes-ab12?lang=fr', 'the normal sign-in, for that app');
+  assert.equal(v.auth._deepLinkSignIn, '/app/notes-ab12?lang=fr');
   assert.equal(v.auth._current, 'landing');
   assert.deepEqual(launches(v.calls), [], 'nothing is opened');
   assert.equal(v.held(), null);
@@ -421,8 +423,8 @@ test('the inner path reaches the app after a sign-in by emailed code', async () 
   assert.equal(v.App.user.id, 7);
   assert.deepEqual(v.calls.filter(([kind]) => kind === 'replace').map(([, url]) => url), [
     '/?lang=fr#app/notes-ab12', // the link, read
-    '/?lang=fr#app/notes-ab12', // finishLogin: AuthScreens.deepLinkUrl(_pendingHash)
-    '/app/notes-ab12?lang=fr', // the signed-in route's canonical address
+    '/app/notes-ab12?lang=fr', // the project's clean path (App._cleanAppAddress)
+    '/app/notes-ab12?lang=fr', // finishLogin: AuthScreens.deepLinkUrl(_pendingHash)
   ]);
   assert.equal(v.App.currentApp, 'notes-ab12');
   assert.equal(v.App.chromeless, false);
@@ -440,7 +442,7 @@ test('the sign-in sheet closed and opened again: the link is still held', async 
   v.history.replaceState(v.history.state, '', v.App._rootUrl('#landing'));
   v.App.restoreFromHash();
   assert.equal(v.address(), '/?lang=fr#landing');
-  assert.equal(v.auth._pendingHash, '#app/notes-ab12', 'the link stays remembered (landing.tsx)');
+  assert.equal(v.auth._pendingHash, '/app/notes-ab12?lang=fr', 'the link stays remembered (landing.tsx)');
   // Get started from the story: the sheet's own addresses, each a route pass.
   for (const step of ['#signup', '#login', '#landing', '#signup']) {
     v.location.hash = step;
@@ -468,7 +470,7 @@ test('a new account: the username step is minutes long, and the shell may reload
   v.App._moveToLiveShell = () => { reloaded = v.address(); return new Promise(() => {}); };
   void v.auth.finishLogin();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(reloaded, '/?lang=fr#app/notes-ab12', 'the reload\'s address: no `do`, no `path`');
+  assert.equal(reloaded, '/app/notes-ab12?lang=fr', 'the reload\'s address: no `do`, no `path`');
   assert.deepEqual(launches(v.calls), [], 'this document never entered the shell');
 
   const next = loadApp({ search: '?lang=fr', hash: '#app/notes-ab12', user: EVAN, storage: v.storage, now: () => v.clock.at });
@@ -523,7 +525,7 @@ test('a held link is for the app it named, for the first signed-in route, and no
   other.App.restoreFromHash();
   other.location.hash = '#app/other-cd34';
   other.App.restoreFromHash();
-  assert.equal(other.auth._pendingHash, '#app/other-cd34', 'the visitor looked at another project and signed in there');
+  assert.equal(other.auth._pendingHash, '/app/other-cd34?lang=fr', 'the visitor looked at another project and signed in there');
   await other.auth.finishLogin();
   assert.equal(other.App.currentApp, 'other-cd34');
   assert.deepEqual(launches(other.calls), [null], 'that app opens at its root: the path was never its own');
@@ -551,7 +553,7 @@ test('a held link is for the app it named, for the first signed-in route, and no
   twice.location.search = '?do=vote&path=%2Fz';
   twice.App.restoreFromHash();
   assert.equal(twice.App._heldDoLink(), null);
-  assert.equal(twice.address(), '/#app/notes-ab12');
+  assert.equal(twice.address(), '/app/notes-ab12');
 });
 
 test('a held link goes with the account that saw it: a sign-out, or another account on the tab, ends it', () => {
@@ -669,7 +671,7 @@ test('with no sessionStorage the link is still held, in the document', async () 
   r.App.clearSessionSnapshot = () => {};
   r.App.saveSessionSnapshot = () => {};
   r.App.restoreFromHash();
-  assert.equal(r.address(), '/#app/notes-ab12');
+  assert.equal(r.address(), '/app/notes-ab12');
   await r.windowAuth().finishLogin();
   assert.deepEqual(launches(r.calls), ['/x']);
 });

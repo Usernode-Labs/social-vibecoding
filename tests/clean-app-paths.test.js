@@ -190,6 +190,36 @@ test('clean pathname parsing is narrow and legacy hashes remain router inputs', 
     'legacy app hashes normalize without a new history entry');
 });
 
+test('signed out, a project\'s #app/ address becomes its clean path in place, so a copied link previews as the project', () => {
+  const { App, location, history, calls } = loadApp({ search: '?demo=1&path=stale', hash: '#app/ember-run-fd03ee/dev/hub' });
+  assert.equal(App._appPathForHash('#app/ember-run-fd03ee/dev/hub'), '/app/ember-run-fd03ee/dev/hub?demo=1');
+  assert.equal(App._appPathForHash('app/notes-9206f8/workshop'), '/app/notes-9206f8/workshop?demo=1');
+  // Anything that is not a project's address, or carries a query of its own, stays as it is.
+  for (const other of ['', '#', '#apps', '#settings/connectors', '#app/', '#app/Not A Slug/dev/hub', '#app/notes-9206f8/full?path=/t/1']) {
+    assert.equal(App._appPathForHash(other), '', other);
+  }
+  // In place: no Back step, and the entry keeps its state (the signed-out
+  // app viewer's marker, the guest search).
+  const kept = { svAnonAppViewer: true };
+  history.state = kept;
+  let stateWritten = null;
+  const write = history.replaceState;
+  history.replaceState = (state, title, value) => { stateWritten = state; write(state, title, value); };
+  assert.equal(App._cleanAppAddress(), true);
+  assert.equal(`${location.pathname}${location.search}${location.hash}`, '/app/ember-run-fd03ee/dev/hub?demo=1');
+  assert.equal(stateWritten, kept);
+  assert.deepEqual(calls.filter(([kind]) => kind === 'push'), []);
+  // What is remembered for after the sign-in is read off the address: the clean path.
+  assert.equal(App._deepLinkTarget(), '/app/ember-run-fd03ee/dev/hub?demo=1');
+  // A second pass has nothing left to write.
+  assert.equal(App._cleanAppAddress(), false);
+  // The anonymous branches write it before they read the link, and only those
+  // (a member's app route writes its own canonical path).
+  assert.match(appSource, /App\._cleanAppAddress\(\);\s*AuthScreens\.showSignInFor\(App\._deepLinkTarget\(\)\);/);
+  assert.match(appSource, /App\._cleanAppAddress\(\);\s*AuthScreens\.showGuestPagesFor\(App\._deepLinkTarget\(\)\);/);
+  assert.equal((appSource.match(/App\._cleanAppAddress\(\)/g) || []).length, 2);
+});
+
 test('interaction-gated app shots survive legacy-hash normalization', () => {
   assert.doesNotMatch(appViewSource, /location\.hash[^\n]*includes\(`app\/\$\{slug\}`\)/,
     'shot hooks must not depend on the legacy app fragment after it self-heals');
