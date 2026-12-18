@@ -109,14 +109,16 @@ test('a row read while the sheet is open stays listed; one the viewer clears lea
 test('the sheet lists the held rows, counts the unread ones, and dims what was read', () => {
   const body = SHEET_SRC.slice(SHEET_SRC.indexOf('export function NotificationsSheetView('));
   // #18: plain messages are the Messages tab's, as the bell leaves them out.
-  assert.match(body, /const held = useHeldUnread\(open, all\);[\s\S]{0,300}const unread = all\.filter\(\(view\) => held\.listed\(view\) && !view\.plainMessage\);\s*const unreadNow = all\.filter\(\(view\) => view\.unread && !view\.plainMessage\);/);
+  assert.match(body, /const held = useHeldUnread\(open, all, scope\);[\s\S]{0,300}const unread = all\.filter\(\(view\) => held\.listed\(view\) && !view\.plainMessage\);\s*const unreadNow = all\.filter\(\(view\) => view\.unread && !view\.plainMessage\);/);
   // #5289: the tab prints the bell's number, which leaves plain messages out
   // too (_badgeTotal, less messageUnread), so list and count agree.
   assert.match(body, /const unreadCount = snap\.badgeTotal \|\| 0;/, 'the tab says what the bell says');
   assert.match(body, /disabled=\{!unreadNow\.length\}/, 'Mark all read has nothing to do once all of it is read');
   assert.match(body, /held=\{tab === 'unread' && !entry\.view\.unread && !olderShown\}/,
     'dim only on collapsed Unread: on All and in the older rows a read row is an ordinary row');
-  assert.match(body, /held\.release\(unread\.map\(\(view\) => view\.id\)\);\s*void controller\(\)\?\.markAllRead\(\);/);
+  // #7884: `list()` is the feed's controller, or one project's list while
+  // the sheet is showing one (tests/notifications-project-view.test.js).
+  assert.match(body, /held\.release\(unread\.map\(\(view\) => view\.id\)\);\s*void list\(\)\?\.markAllRead\(\);/);
   // #6579: a project's Mark read still clears that app; the app-less group's
   // ("Across Homeroom") reaches the controller's project-less clear.
   assert.match(SHEET_SRC, /onRead\?\.\(\);\s*Promise\.resolve\(appId != null\s*\?\s*controller\(\)\?\.markAppRead\(appId\)\s*:\s*controller\(\)\?\.markNoAppRead\(\)\)/);

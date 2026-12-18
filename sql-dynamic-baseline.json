@@ -2126,16 +2126,16 @@
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "2143c30b78b24f117d56",
+      "fingerprint": "13e7d25a8ef9e6cff169",
       "count": 1,
-      "preview": "`${HYDRATE_SELECT_SQL} WHERE n.id = $1 AND ${HYDRATE_LISTED_SQL}`"
+      "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
     },
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "7739a212a9142292815f",
+      "fingerprint": "2143c30b78b24f117d56",
       "count": 1,
-      "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
+      "preview": "`${HYDRATE_SELECT_SQL} WHERE n.id = $1 AND ${HYDRATE_LISTED_SQL}`"
     },
     {
       "source": "src/services/notifications.js",
@@ -2154,9 +2154,9 @@
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "8e93c851e1c9586cfcda",
+      "fingerprint": "992d03f2d1daf8ec46b5",
       "count": 1,
-      "preview": "`SELECT (COUNT(*) FILTER (WHERE ${PLAIN_MESSAGE_SQL}))::int AS m, COUNT(*)::int AS c FROM notifications AS n WHERE n.user_id = $1 AND n.read_at IS NULL AND NOT "
+      "preview": "`UPDATE notifications AS n SET read_at = NOW() WHERE n.user_id = $1 AND n.read_at IS NULL AND NOT ${DECIDED_ASK_SETTLED_SQL} AND ${CONVERSATION_ACCESS_SQL} AND "
     },
     {
       "source": "src/services/notifications.js",
@@ -2164,6 +2164,13 @@
       "fingerprint": "a2887d78f8c7ca35824d",
       "count": 1,
       "preview": "`UPDATE notifications n SET read_at = NOW() WHERE n.user_id = $1 AND n.conversation_id = $2 AND n.read_at IS NULL AND ${CONVERSATION_ACCESS_SQL} AND ${APP_ACCES"
+    },
+    {
+      "source": "src/services/notifications.js",
+      "kind": "structural-template",
+      "fingerprint": "aa5b5e380a12bdcc6a4e",
+      "count": 1,
+      "preview": "`SELECT (COUNT(*) FILTER (WHERE ${PLAIN_MESSAGE_SQL}))::int AS m, COUNT(*)::int AS c FROM notifications AS n WHERE n.user_id = $1 AND n.read_at IS NULL AND NOT "
     },
     {
       "source": "src/services/notifications.js",

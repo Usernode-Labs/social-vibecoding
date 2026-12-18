@@ -799,6 +799,16 @@ function notificationsRoutes(config) {
     return { ...app, isAdmin: !!app.is_admin || app.created_by === user.id };
   }
 
+  // #7884: the project a filtered sheet names (`?app=<slug>` on the list,
+  // `{ app }` on the read). The slug is the client's; the project is
+  // resolved here, through resolveApp's view check, so a slug that names
+  // nothing, a deleted project and one this person may not see are the same
+  // null, and the routes answer each with the same empty reply.
+  async function resolveProject(slug, user) {
+    if (typeof slug !== 'string' || !slug || slug.length > 255) return null;
+    return resolveApp(slug, user);
+  }
+
   router.get('/api/apps/:slug/notification-preferences', async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
@@ -1003,6 +1013,15 @@ function notificationsRoutes(config) {
   // to `if (!before && !unreadOnly)` — no unread, invites, saved lists,
   // badge sync or staging mocks, which are first-page concerns and here
   // would only re-send what the client already has.
+  //
+  // #7884: `?app=<slug>` is the sheet showing ONE project. The filter is in
+  // the query (listForUser's `appId`), so `before` and `unread=1` page
+  // inside the project, and the first page's `unread` / `messageUnread`
+  // count that project's rows by the same predicate. It carries no account
+  // aggregate (the bell's count, invites, saved rows), which the unfiltered
+  // read still owns, and names the project it resolved. A slug that
+  // resolves to nothing (resolveProject) is answered 200 with no rows and
+  // zero counts, never a 403 or 404 that would say whether it exists.
   router.get('/api/notifications', async (req, res) => {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
     res.set('Cache-Control', 'private, no-store');
@@ -1032,6 +1051,32 @@ function notificationsRoutes(config) {
       const kinds = !unreadOnly && req.query.kind === 'conversation'
         ? [...notifications.CONVERSATION_NOTIFICATION_KINDS]
         : null;
+
+      const filtered = req.query.app !== undefined;
+      const project = filtered ? await resolveProject(req.query.app, req.user) : null;
+      if (filtered) {
+        const firstPage = !before && !unreadOnly;
+        if (!project) {
+          return res.json({
+            notifications: [], hasMore: false, nextBefore: null,
+            ...(firstPage ? { unread: 0, messageUnread: 0 } : {}),
+          });
+        }
+        const scoped = await notifications.listForUser(pool, req.user.id, {
+          limit, before, kinds, unreadOnly, appId: project.id,
+        });
+        const more = scoped.length === limit;
+        const tail = scoped[scoped.length - 1];
+        return res.json({
+          notifications: scoped.map(notifications.serialize),
+          hasMore: more,
+          nextBefore: more && tail ? { createdAt: tail.created_at, id: tail.id } : null,
+          ...(firstPage ? {
+            ...(await notifications.countUnreadSplit(pool, req.user.id, { appId: project.id })),
+            project: { id: project.id, slug: project.slug, name: project.name },
+          } : {}),
+        });
+      }
 
       const rows = await notifications.listForUser(pool, req.user.id, { limit, before, kinds, unreadOnly });
       const serialized = rows.map(notifications.serialize);
@@ -1280,7 +1325,7 @@ function notificationsRoutes(config) {
     const {
       id, ids, all, chat_message_id: chatMessageId, app_id: appId,
       conversation_id: conversationId, session_id: sessionId,
-      no_app: noApp,
+      no_app: noApp, app: projectSlug,
       kinds, exclude_kinds: excludeKinds, older_than_days: olderThanDays,
       keep_plain_messages: keepPlainMessages,
     } = req.body || {};
@@ -1317,6 +1362,38 @@ function notificationsRoutes(config) {
     const kindList = Array.isArray(kinds) ? kinds.filter((k) => typeof k === 'string') : null;
     const excludeList = Array.isArray(excludeKinds) ? excludeKinds.filter((k) => typeof k === 'string') : null;
     try {
+      // `{ app: '<slug>' }` is "Mark all read" while the sheet shows ONE
+      // project (#7884): it clears the unread rows that view's Unread tab
+      // lists and counts (markReadForProject, the list's and the counts' own
+      // predicate, less plain messages) and nothing else. Its own scope,
+      // refused beside any other, so a stray key cannot widen it into the
+      // account's clear. A slug that resolves to nothing clears nothing and
+      // answers as any clear does. `project` is that project's counts
+      // afterwards; `unread` stays the account's.
+      if (projectSlug !== undefined) {
+        if (typeof projectSlug !== 'string' || id != null || idList != null || all != null
+          || appId != null || conversationId != null || sessionId != null || chatMessageId != null
+          || noApp != null || kinds != null || excludeKinds != null || keepPlainMessages != null) {
+          return res.status(400).json({ error: 'Invalid app' });
+        }
+        const project = await resolveProject(projectSlug, req.user);
+        const cleared = project
+          ? await notifications.markReadForProject(pool, req.user.id, project.id) : 0;
+        const { unread, messageUnread } = await notifications.countUnreadSplit(pool, req.user.id);
+        const scoped = project
+          ? await notifications.countUnreadSplit(pool, req.user.id, { appId: project.id })
+          : { unread: 0, messageUnread: 0 };
+        if (cleared > 0) {
+          try {
+            const { pushNotificationToUser } = require('../services/ws');
+            pushNotificationToUser(req.user.id, { type: 'notifications_changed' });
+          } catch (err) {
+            log.warn('notifications', 'cross-tab push failed', { message: err.message });
+          }
+        }
+        return res.json({ unread, messageUnread, cleared, project: scoped });
+      }
+
       // `{ no_app: true }` is the Unread tab's "Across Homeroom" group Mark
       // read (#6579): clear every unread notification this user has that
       // belongs to no app. It is its own scope, refused beside any other

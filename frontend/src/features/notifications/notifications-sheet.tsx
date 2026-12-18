@@ -127,12 +127,13 @@ import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import type { SheetResult } from '../../lib/sheet';
 import { useStoreState } from '../../lib/use-store-state';
 import { notificationsStore } from './notifications-store.js';
+import { notificationsProjectStore } from './notifications-project-store.js';
 import { matchesNotificationQuery, normalizeNotificationQuery } from './notifications-search.js';
 import { matchesSearch } from '../../lib/search-rank.js';
 import { COUNT_CAP, capCount } from '../../lib/count-cap';
 import { NOTIFICATION_KIND_FILTER_KEYS, matchesKindFilter } from './notifications-kinds.js';
 import { notificationsSheetStore } from './notifications-sheet-store.js';
-import { NotificationsSheet } from './notifications-sheet-controller.js';
+import { NotificationsSheet, showAllNotifications } from './notifications-sheet-controller.js';
 import { NotificationsPinnedSections } from './notifications-list';
 import { PlatformLimitsArea } from './platform-limits';
 import type { NotificationRowView } from './notifications-list';
@@ -943,8 +944,15 @@ export function releaseHeld(sets: HoldSets, ids: Iterable<ScreenRowView['id']>):
   }
 }
 
-export function useHeldUnread(open: boolean, all: ScreenRowView[]): HeldUnread {
+export function useHeldUnread(open: boolean, all: ScreenRowView[], scope: string | null = null): HeldUnread {
   const sets = useRef<HoldSets>({ held: new Set(), released: new Set(), asked: new Set() });
+  // #7884: another scope (one project, or everything) is another list, so
+  // what was held in the last one is let go as a close lets it go.
+  const scopeRef = useRef(scope);
+  if (scopeRef.current !== scope) {
+    scopeRef.current = scope;
+    holdUnread(sets.current, false, all);
+  }
   // Kept in step with the render, not in an effect: an effect runs after the
   // frame that drew the list, and that frame would already be missing the row.
   holdUnread(sets.current, open, all);
@@ -1715,18 +1723,30 @@ export function NotificationsSheetView({ sheet }: {
   /** Its presentation (./index.tsx `useSheet`); left out where it is only rendered. */
   sheet?: Pick<SheetResult, 'panelRef' | 'adopted' | 'scrimProps'>;
 } = {}) {
-  const { open, tab: wantedTab } = useStoreState(notificationsSheetStore) as {
+  const { open, tab: wantedTab, project } = useStoreState(notificationsSheetStore) as {
     open: boolean;
     /** The tab a caller outside the sheet asked for (`#6816`: Home's card). */
     tab?: Tab | null;
+    /** #7884: the slug of the one project the sheet is showing, else null. */
+    project?: string | null;
   };
+  // #7884: ONE PROJECT. `#notifications?app=<slug>` opens the sheet on that
+  // project's notifications alone. They are a list of their own
+  // (./notifications-project.js, with its own rows, cursors and counts), so
+  // this component reads one of two stores and asks one of two lists to page
+  // and to mark read; the feed underneath is never narrowed, and "Show all"
+  // is the ordinary sheet again, as it was. A row's own actions (open, clear,
+  // save) stay the controller's, which finds the row in either list.
+  const filtered = !!project;
   // Held by the kit (a phone): its backdrop dims, and the web overlay stays down.
   const adopted = !!sheet?.adopted;
 
   // Pull-to-refresh went with the screen root. A kit sheet owns the vertical
   // drag for its own dismiss gesture, so a pull-down inside one cannot also
   // mean "reload" — the controller refreshes on open instead.
-  const snap = useStoreState(notificationsStore) as {
+  const feedSnap = useStoreState(notificationsStore);
+  const projectSnap = useStoreState(notificationsProjectStore) as { name?: string | null; loaded?: boolean };
+  const snap = (filtered ? projectSnap : feedSnap) as {
     screenList: ScreenRowView[] | null;
     screenCanLoadMore?: boolean;
     loadingMore: boolean;
@@ -1742,8 +1762,15 @@ export function NotificationsSheetView({ sheet }: {
     /** #3538: the rows' clear is a swipe on touch and a × everywhere else. */
     touch?: boolean;
   };
+  // The list that pages and marks read: the project's while one is showing.
+  const list = (): any => (filtered ? controller()?._project : controller());
   // Unread, not All: the bell is tapped because it has a count.
   const [tab, setTab] = useState<Tab>('unread');
+  // #7884: Recent threads is every project's, so one project's view has no
+  // such tab; an opening that lands there starts on Unread.
+  useEffect(() => {
+    if (filtered && tab === 'threads') setTab('unread');
+  }, [filtered, tab]);
   // A door straight to this tab: Home's Recent threads card asks for it by
   // leaving the tab it wants on the sheet's store, then opens the sheet
   // (#6816). Read once per opening and cleared, so the next opening starts on
@@ -1792,6 +1819,24 @@ export function NotificationsSheetView({ sheet }: {
   // the next opening after a close starts over: an empty box, on Unread
   // (the reset below). The box has a clear button while it holds text.
   const [query, setQuery] = useState('');
+  // #7884: A CHANGE OF SCOPE STARTS OVER, as an opening does (#21): from
+  // everything to one project, back with "Show all", or from one project to
+  // another. The search text, the kind chip and the expanded Unread view were
+  // chosen over the other list, so none of them is carried across; reset
+  // while rendering (not in an effect), so no frame draws the new list
+  // through the old one's filter. The rows themselves remount with the
+  // scroller, which is keyed by scope below, so a row's own open state and
+  // the scroll position are the scope's too.
+  const scope = project || null;
+  const [scopeSeen, setScopeSeen] = useState<string | null>(scope);
+  if (scopeSeen !== scope) {
+    setScopeSeen(scope);
+    setQuery('');
+    setKindFilter(null);
+    setOlderShown(false);
+    // One project's view has no Recent threads tab (the effect above).
+    if (scope && tab === 'threads') setTab('unread');
+  }
   const searchRef = useRef<HTMLInputElement | null>(null);
   const t = useMessages('notifications');
 
@@ -1954,13 +1999,13 @@ export function NotificationsSheetView({ sheet }: {
     if (unreadFillTickRef.current === snap.refreshTick) return;
     unreadFillTickRef.current = snap.refreshTick;
     if (!snap.unreadCanLoadMore) return;
-    controller()?.loadMoreUnread();
-  }, [open, tab, snap.refreshTick, snap.unreadCanLoadMore]);
+    list()?.loadMoreUnread();
+  }, [open, tab, snap.refreshTick, snap.unreadCanLoadMore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = snap.screenList || [];
   // Unread LISTS what was unread while the sheet has been open (polish #7,
   // useHeldUnread); its count and Mark all read follow what still is.
-  const held = useHeldUnread(open, all);
+  const held = useHeldUnread(open, all, scope);
   // #18 (19 Oct 2026 polish board): plain messages are the Messages
   // screen's, as the bell's count (_badgeTotal, less messageUnread) leaves
   // them out, so Unread lists what the number it prints counts. All still
@@ -2063,7 +2108,8 @@ export function NotificationsSheetView({ sheet }: {
             appId={group.appId}
             // N6 (polish board): with one group on the tab its Mark read is Mark
             // all read again, a pill's width apart, so the title row's is the one.
-            canRead={appGroups.length > 1}
+            // #7884: one project showing is one group, by the same rule.
+            canRead={!filtered && appGroups.length > 1}
             onRead={() => held.release(group.entries.flatMap((entry) => (entry.type === 'notif'
               ? entry.view.groupIds || [entry.view.id] : [])))}
             onShowLess={showLess}
@@ -2202,7 +2248,7 @@ export function NotificationsSheetView({ sheet }: {
             disabled={!unreadNow.length}
             onClick={() => {
               held.release(unread.map((view) => view.id));
-              void controller()?.markAllRead();
+              void list()?.markAllRead();
             }}
           >
             {t('notifications:sheet.markAllRead')}
@@ -2227,6 +2273,35 @@ export function NotificationsSheetView({ sheet }: {
           its limit is back under its line. Nothing renders until its figures
           arrive, so the prerendered sheet is unchanged.
       */}
+      {/* #7884: which project this is, and the one tap back to everything.
+          Drawn only while one project is showing, so the ordinary sheet and
+          the prerender are unchanged. The name is the server's, for a
+          project this person may see; an address that names nothing reads
+          the plain line over an empty list. */}
+      {filtered ? (
+        <div id="notifications-project-scope" className="flex items-center gap-2 px-4 py-1 shrink-0">
+          <p className="flex-1 min-w-0 truncate text-sm text-zinc-600 dark:text-zinc-400">
+            {projectSnap.name
+              ? t('notifications:sheet.project.showing', { project: projectSnap.name })
+              : t('notifications:sheet.project.showingUnnamed')}
+          </p>
+          <Button
+            id="notifications-project-show-all"
+            type="button"
+            layout="shrink"
+            variant="link"
+            size="link"
+            ink="link"
+            className="-my-1"
+            onClick={(event) => {
+              event.stopPropagation();
+              showAllNotifications();
+            }}
+          >
+            {t('notifications:sheet.project.showAll')}
+          </Button>
+        </div>
+      ) : null}
       <PlatformLimitsArea open={!!open} />
       {/*
           #5405: the search field, between the title and the tab strip — the
@@ -2292,9 +2367,11 @@ export function NotificationsSheetView({ sheet }: {
               : unreadCount ? t('notifications:sheet.tab.unreadCount', { count: unreadCount })
                 : t('notifications:sheet.tab.unread')}
           </TabsTrigger>
-          <TabsTrigger id="notifications-tab-threads" value="threads">
-            {t('notifications:sheet.tab.threads')}
-          </TabsTrigger>
+          {filtered ? null : (
+            <TabsTrigger id="notifications-tab-threads" value="threads">
+              {t('notifications:sheet.tab.threads')}
+            </TabsTrigger>
+          )}
           <TabsTrigger id="notifications-tab-all" value="all">
             {t('notifications:sheet.tab.all')}
           </TabsTrigger>
@@ -2331,7 +2408,7 @@ export function NotificationsSheetView({ sheet }: {
       {/* The sheet's own scroller. The screen root used to be the scroller;
           a sheet's head has to stay put while its rows move, so the rows get
           a box of their own. */}
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain platform-safe-scroll" data-notif-scroller="">
+      <div key={scope || ''} className="flex-1 min-h-0 overflow-y-auto overscroll-contain platform-safe-scroll" data-notif-scroller="">
       {/*
           Saved messages + collaborator invites, pinned above the rows — they
           moved here with the list from the drawer's notifications block.
@@ -2356,7 +2433,9 @@ export function NotificationsSheetView({ sheet }: {
       */}
       {/* A kind chip shows only that kind, so the pinned sections step aside too.
           #6785: Recent threads is not the feed, so it has nothing pinned. */}
-      {searching || kindOn || isThreads ? null : <NotificationsPinnedSections />}
+      {/* #7884: Saved rows and invites are the account's, so one project's
+          view leaves them to the ordinary sheet. */}
+      {searching || kindOn || isThreads || filtered ? null : <NotificationsPinnedSections />}
       {/* #5405: while searching the list is ONLY the matches — no headings,
           no pager — and a query with no matches gets one line saying so.
           #6785: on Recent threads the matches are thread rows. */}
@@ -2388,7 +2467,8 @@ export function NotificationsSheetView({ sheet }: {
           {olderSections.map(renderOlderSection)}
         </>
       ) : allSections.map(renderOlderSection))}
-      {!searching && !isThreads && !entries.length ? (
+      {/* #7884: one project's list says it is empty only once it has been read. */}
+      {!searching && !isThreads && !entries.length && !(filtered && !projectSnap.loaded) ? (
         <p className="px-4 py-8 text-sm text-zinc-500 text-center">
           {tab === 'unread' ? t('notifications:sheet.empty.unread')
             : kindOn ? t('notifications:sheet.empty.kind') : t('notifications:sheet.empty.other')}
@@ -2430,7 +2510,8 @@ export function NotificationsSheetView({ sheet }: {
       {/* #5929 (item 13): under the groups, above the way on — only on the
           collapsed Unread tab, and only while an unread row older than a
           week is listed, so a tab with nothing that old never offers it. */}
-      {!searching && groupedUnread && olderUnread.length ? (
+      {/* #7884: its clear is the account's, so one project's view does not offer it. */}
+      {!searching && !filtered && groupedUnread && olderUnread.length ? (
         <MarkOlderRead
           onRead={() => held.release(olderUnread.flatMap((view) => view.groupIds || [view.id]))}
         />
@@ -2472,7 +2553,7 @@ export function NotificationsSheetView({ sheet }: {
                 type="button"
                 className="w-full text-center text-sm font-semibold text-violet-700 dark:text-violet-400 hover:underline disabled:opacity-40"
                 disabled={snap.loadingUnread}
-                onClick={() => controller()?.loadMoreUnread()}
+                onClick={() => list()?.loadMoreUnread()}
               >
                 {snap.loadingUnread ? t('notifications:sheet.older.loading') : t('notifications:sheet.older.unread')}
               </button>
@@ -2487,7 +2568,7 @@ export function NotificationsSheetView({ sheet }: {
                 disabled={snap.loadingMore}
                 onClick={() => {
                   setOlderShown(true);
-                  controller()?.loadOlder();
+                  list()?.loadOlder();
                 }}
               >
                 {snap.loadingMore ? t('notifications:sheet.older.loading') : t('notifications:sheet.older.reveal')}
@@ -2499,13 +2580,13 @@ export function NotificationsSheetView({ sheet }: {
         <>
           {snap.screenCanLoadMore ? (
             <div className="px-4 py-3">
-              <LoadAtEnd active={!!open} rows={shown.length} onReach={() => controller()?.loadOlder()} />
+              <LoadAtEnd active={!!open} rows={shown.length} onReach={() => list()?.loadOlder()} />
               <button
                 id="notifications-load-older"
                 type="button"
                 className="w-full text-center text-sm font-semibold text-violet-700 dark:text-violet-400 hover:underline disabled:opacity-40"
                 disabled={snap.loadingMore}
-                onClick={() => controller()?.loadOlder()}
+                onClick={() => list()?.loadOlder()}
               >
                 {snap.loadingMore ? t('notifications:sheet.older.loading') : t('notifications:sheet.older.load')}
               </button>
@@ -2524,13 +2605,13 @@ export function NotificationsSheetView({ sheet }: {
         </>
       ) : tab === 'all' && snap.screenCanLoadMore ? (
         <div className="px-4 py-3">
-          <LoadAtEnd active={!!open} rows={shown.length} onReach={() => controller()?.loadOlder()} />
+          <LoadAtEnd active={!!open} rows={shown.length} onReach={() => list()?.loadOlder()} />
           <button
             id="notifications-load-older"
             type="button"
             className="w-full text-center text-sm font-semibold text-violet-700 dark:text-violet-400 hover:underline disabled:opacity-40"
             disabled={snap.loadingMore}
-            onClick={() => controller()?.loadOlder()}
+            onClick={() => list()?.loadOlder()}
           >
             {snap.loadingMore ? t('notifications:sheet.older.loading') : t('notifications:sheet.older.load')}
           </button>

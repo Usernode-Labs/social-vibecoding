@@ -64,7 +64,10 @@ declare global {
      * header glyphs reach them here.
      */
     NotificationsSheet?: {
-      open(): void;
+      /** The slug of the one project it is showing, else null (#7884). */
+      project?(): string | null;
+      /** `{ project: slug }` shows that one project's notifications (#7884). */
+      open(options?: { project?: string | null }): void;
       close(): Promise<void> | void;
       toggle(): void;
       isOpen(): boolean;

@@ -223,6 +223,18 @@
     "text": "Recent threads",
     "description": "Filter button between Unread and All at the top of the notifications sheet: lists every discussion the viewer took part in, newest activity first, whatever has or has not been read."
   },
+  "sheet.project.showing": {
+    "text": "Showing {{project}} only",
+    "description": "Line under the title of the notifications sheet while it lists one project's notifications alone, opened from a link for that project. {{project}} is the project's name."
+  },
+  "sheet.project.showingUnnamed": {
+    "text": "Showing one project only",
+    "description": "The same line under the notifications sheet's title when the link's project could not be named: it does not exist, or the viewer may not see it. The list under it is empty."
+  },
+  "sheet.project.showAll": {
+    "text": "Show all",
+    "description": "Button beside the line saying the notifications sheet shows one project only: goes back to the notifications of every project."
+  },
   "sheet.empty.threads": {
     "text": "Threads you take part in show up here.",
     "description": "Shown on the notifications sheet's Recent threads filter when the viewer has not taken part in any thread yet."

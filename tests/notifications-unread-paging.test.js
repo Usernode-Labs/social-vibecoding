@@ -440,7 +440,9 @@ test('the Unread tab grows the foot button, above "See older notifications"', ()
   assert.ok(btn < older, 'the unread pager renders ABOVE the older reveal');
   // It pages the unread cursor, disables while loading, and reads the
   // catalog entry.
-  assert.match(block, /onClick=\{\(\) => controller\(\)\?\.loadMoreUnread\(\)\}/);
+  // #7884: `list()` is the feed's controller, or one project's list while
+  // the sheet is showing one.
+  assert.match(block, /onClick=\{\(\) => list\(\)\?\.loadMoreUnread\(\)\}/);
   assert.match(block, /disabled=\{snap\.loadingUnread\}/);
   assert.match(block, /snap\.loadingUnread \? t\('notifications:sheet\.older\.loading'\) : t\('notifications:sheet\.older\.unread'\)/);
   // Offered only while the controller says there are unread rows still to
@@ -467,7 +469,7 @@ test('the Unread tab fills itself on the refresh landing, not on the open', () =
     'only the Unread tab fills itself');
   assert.match(effect, /if \(!snap\.unreadCanLoadMore\) return;/,
     'only while the badge is ahead of the list');
-  assert.match(effect, /controller\(\)\?\.loadMoreUnread\(\)/,
+  assert.match(effect, /list\(\)\?\.loadMoreUnread\(\)/,
     'and it walks the same loader the foot button drives');
   // The tick the effect waits for is published by the controller: every
   // refresh whose first page landed bumps it, and both _renderList branches

@@ -186,7 +186,11 @@ test('the pager renders after the rows and is wired to loadOlder', () => {
   // older-TOGGLE (a reveal of read rows already in hand) has no successor:
   // the screen's All tab always shows read rows, so the only "older" left is
   // the server cursor this pager pulls.
-  assert.match(block, /controller\(\)\?\.loadOlder\(\)/, 'wired to the controller');
+  // #7884: `list()` is the feed's controller, or one project's list while
+  // the sheet is showing one; each walks its own cursor.
+  assert.match(block, /list\(\)\?\.loadOlder\(\)/, 'wired to the list on screen');
+  assert.match(LIST_SRC, /const list = \(\): any => \(filtered \? controller\(\)\?\._project : controller\(\)\);/,
+    'which is the controller unless one project is showing');
   assert.match(block, /disabled=\{snap\.loadingMore\}/, 'refuses clicks mid-flight');
   assert.match(block, /snap\.screenCanLoadMore/, 'offered only when a page exists');
   assert.doesNotMatch(LIST_CODE, /notifications-older-toggle/,
@@ -216,7 +220,7 @@ test('reaching the end of the list makes the pager\'s own request, on a phone, o
   assert.deepEqual(marks.map((hit) => hit[1]),
     ['notifications-load-older', 'notifications-load-older', 'notifications-load-more-threads'],
     'beside each pager that fetches, and its button stays');
-  assert.equal((block.match(/<LoadAtEnd active=\{!!open\} rows=\{shown\.length\} onReach=\{\(\) => controller\(\)\?\.loadOlder\(\)\} \/>/g) || []).length, 2,
+  assert.equal((block.match(/<LoadAtEnd active=\{!!open\} rows=\{shown\.length\} onReach=\{\(\) => list\(\)\?\.loadOlder\(\)\} \/>/g) || []).length, 2,
     'the same loadOlder the button calls, counted by the rows this filter draws');
   // A reveal is a choice, not a page: Unread shows its older, mostly read
   // rows only when asked (#4700), and its unread pager fills itself (#5527).
@@ -240,7 +244,7 @@ test('the Unread footer reveals older notifications on the tab instead of jumpin
   const m = block.match(/\(tab === 'unread' && !olderShown \? \([\s\S]*?id="notifications-see-older"[\s\S]*?<\/button>/);
   assert.ok(m, 'the collapsed Unread footer branch found');
   assert.match(m[0], /id="notifications-see-older"/, 'same id the footer always used');
-  assert.match(m[0], /setOlderShown\(true\);\s*\n\s*controller\(\)\?\.loadOlder\(\)/,
+  assert.match(m[0], /setOlderShown\(true\);\s*\n\s*list\(\)\?\.loadOlder\(\)/,
     'expands in place and walks the existing loadOlder cursor');
   assert.doesNotMatch(m[0], /setTab\('all'\)/, 'stays on Unread — no jump to All');
   // No footer jumps to All any more: the Messages filter's did, and #5289

@@ -23,4 +23,11 @@ export const notificationsSheetStore = createStore({
    * is a request for this opening, not a setting; null is nothing asked.
    */
   tab: null,
+  /**
+   * #7884: the slug of the ONE project the sheet is showing
+   * (`#notifications?app=<slug>`), or null for the ordinary sheet. Set by
+   * ./notifications-sheet-controller.js as the sheet opens; the rows of that
+   * project are ./notifications-project-store.js's, never the feed's.
+   */
+  project: null,
 });

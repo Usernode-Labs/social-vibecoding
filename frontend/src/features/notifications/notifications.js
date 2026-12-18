@@ -85,6 +85,14 @@ const Notifications = {
   // both render methods no-op when it is — exactly as they used to when
   // getElementById came back null.
   _store: null,
+  // #7884: the sheet showing ONE project keeps a list of its own
+  // (./notifications-project.js, which plants itself here). This module's
+  // rows, cursors and counts stay the account's. It asks that list three
+  // things: for a row only it holds (`find`), for the rows on screen while
+  // it is showing (`rows`, `has`), and to follow what happens here (`sync`,
+  // `handleIncoming`, `readSettled`). Absent in the vm harnesses, where
+  // every call below is a no-op.
+  _project: null,
   // social-push.js is cached independently from the React shell bundle. It
   // must not trust the older refreshAfterInvalidation implementation, which
   // reported success even when its ordinary cacheable refresh failed.
@@ -518,6 +526,9 @@ const Notifications = {
   handleIncoming(notif) {
     if (!notif) return;
     if (!Notifications._shown(notif)) return;
+    // #7884: a project's own list takes the row in only when it is that
+    // project's; the feed below takes every row, as it always has.
+    Notifications._project?.handleIncoming?.(notif);
     // Dedup on id — a reconnect might replay the same notification that
     // /api/notifications already returned.
     //
@@ -885,6 +896,7 @@ const Notifications = {
       Notifications._refreshAfterRead = false;
       Notifications.refresh();
     }
+    if (Notifications._readsInFlight === 0) Notifications._project?.readSettled?.();
   },
 
   // Resolves whether the server took it (#3538). The row click ignores the
@@ -895,7 +907,7 @@ const Notifications = {
     // right away: the unread dot disappears and unread-first sorting
     // updates live, instead of waiting for the network round-trip (which
     // is why a clicked item used to stay unread until close/reopen).
-    const item = Notifications.items.find((n) => n.id === id);
+    const item = Notifications.items.find((n) => n.id === id) || Notifications._project?.find?.(id);
     // Already read here: whatever read it (a clear, a conversation read, the
     // server's own rows) has told the server, and a second request would only
     // race it for the count (21 Oct 2026: opening a folded row sent the row's
@@ -1005,7 +1017,8 @@ const Notifications = {
       // rows, which already say what is true. Only a notification still in
       // hand, still carrying this clear's stamp, is this clear's to put back,
       // and the count goes back up by what was put back.
-      const refused = members.filter((n) => n.readAt === stamp && Notifications.items.includes(n));
+      const refused = members.filter((n) => n.readAt === stamp
+        && (Notifications.items.includes(n) || Notifications._project?.has?.(n)));
       for (const n of refused) n.readAt = null;
       Notifications.unread += refused.length;
       Notifications._renderBadge();
@@ -1060,7 +1073,8 @@ const Notifications = {
   // as its newest member's row, with that member's id). Walks the same rule
   // the sheet drew with, so the two cannot disagree about what a row is.
   _rowMembers(id) {
-    const items = Notifications.items;
+    // #7884: the list on screen, which is one project's while it is showing.
+    const items = Notifications._project?.rows?.() || Notifications.items;
     const at = items.findIndex((n) => n && n.id === id);
     if (at < 0) return [];
     const [run] = collapseConversationRuns(items.slice(at));
@@ -1173,7 +1187,7 @@ const Notifications = {
   // re-confirm ask names — the server carries the earlier line along, and
   // the vote's auto-dismiss clears the row. Anything else opens the row.
   async _onRowAction(id, key) {
-    const item = Notifications.items.find((n) => n.id === id);
+    const item = Notifications.items.find((n) => n.id === id) || Notifications._project?.find?.(id);
     if (!item) return false;
     if ((key === 'friend_accept' || key === 'friend_decline') && item.kind === 'friend_request') {
       return Notifications._answerFriendRequest(item, key === 'friend_accept');
@@ -1293,7 +1307,8 @@ const Notifications = {
   _onItemClick(id) {
     // #4769: saved rows route the same.
     const item = Notifications.items.find((n) => n.id === id)
-      || Notifications.savedNotifications.find((n) => n.id === id);
+      || Notifications.savedNotifications.find((n) => n.id === id)
+      || Notifications._project?.find?.(id);
     if (!item) return false;
     // Every notification tap, in-app or a native push (openById), comes
     // through here: the screen it opens was reached by a nudge (#3369).
@@ -2042,7 +2057,7 @@ const Notifications = {
   // array this toggle edited — a refresh that landed meanwhile replaced it
   // with the server's own truth, which already says what is saved.
   async toggleSave(id) {
-    const item = Notifications.items.find((n) => n.id === id);
+    const item = Notifications.items.find((n) => n.id === id) || Notifications._project?.find?.(id);
     const savedEntry = Notifications.savedNotifications.find((n) => n.id === id);
     if (!item && !savedEntry) return;
     // The feed row is the truth when both views exist; a saved row whose
@@ -2076,7 +2091,8 @@ const Notifications = {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch (err) {
       // 2. Roll back what this toggle touched, and say so.
-      if (item && item._saveStamp === stamp && Notifications.items.includes(item)) {
+      if (item && item._saveStamp === stamp
+        && (Notifications.items.includes(item) || Notifications._project?.has?.(item))) {
         item.saved = !save;
         delete item._saveStamp;
       }
@@ -2274,6 +2290,8 @@ const Notifications = {
   // handler would then see a target outside the panel and wrongly dismiss the
   // drawer.
   _renderList() {
+    // #7884: a project's own list follows every change drawn here.
+    Notifications._project?.sync?.();
     const store = Notifications._store;
     if (!store) return;
     const touch = isTouchNow();

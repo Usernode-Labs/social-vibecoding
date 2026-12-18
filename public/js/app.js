@@ -5812,8 +5812,9 @@ const App = {
         // screen and then opens the sheet OVER it, so the address names the
         // screen underneath rather than the overlay — which is what keeps a
         // dismiss from having to rewrite history to put the address right.
+        // `?app=<slug>` (#7884) opens it on that one project.
         App.setChromeless(false);
-        App.openNotificationsSheet();
+        App.openNotificationsSheet(App._notificationsProject(fragQuery));
         return;
       }
       if (parts[0] === 'messages') {
@@ -8870,13 +8871,36 @@ const App = {
     }, 0);
   },
 
-  openNotificationsSheet() {
-    App._restoreAddressUnderSheet(() => App.openNotifications());
+  openNotificationsSheet(project) {
+    App._restoreAddressUnderSheet(() => App.openNotifications(project));
   },
 
-  /** Present the sheet. The one call every entry point funnels through. */
-  openNotifications() {
-    window.NotificationsSheet?.open?.();
+  /**
+   * Present the sheet. The one call every entry point funnels through.
+   * `project` (#7884) is the slug of the one project to show; without it the
+   * sheet is the ordinary one.
+   */
+  openNotifications(project) {
+    if (project) window.NotificationsSheet?.open?.({ project });
+    else window.NotificationsSheet?.open?.();
+  },
+
+  /**
+   * #7884: the project `#notifications?app=<slug>` names, or null. That
+   * address opens the sheet on ONE project's notifications, with a line
+   * naming the project and "Show all". The slug rides the fragment's query,
+   * as `/full`'s `path=` does, and is only a request: the server resolves it
+   * to a project this person may see, and anything else is an empty list. A
+   * value that is not a slug's shape is no project, so the link opens the
+   * ordinary sheet. Signed out, the whole address is remembered for after
+   * the sign-in like any deep link.
+   */
+  _notificationsProject(fragQuery) {
+    const match = String(fragQuery || '').match(/(?:^|&)app=([^&]*)/);
+    if (!match) return null;
+    let slug = '';
+    try { slug = decodeURIComponent(match[1]); } catch (_) { return null; }
+    return /^[a-z0-9][a-z0-9-]{0,254}$/i.test(slug) ? slug : null;
   },
 
   navigateToNotifications() {
