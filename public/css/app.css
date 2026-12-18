@@ -41023,6 +41023,9 @@ html.dark:root {
    header, the sheets and a project's other pages already do. Physical
    right/left, as every strip rule: the column does not mirror in Arabic.
    Without `data-side-strip` nothing here applies. */
+/* direction: physical — the strip is a side of the HARDWARE (iPhone Duo's
+   column of system chrome), named by the device, so the page clears its
+   right or left whatever the language. */
 @media (max-width: 767.98px) {
   html:root[data-side-strip="right"] body > .dev-ws-side.dev-ws-side.dev-ws-side.dev-ws-side {
     right: var(--platform-strip-w, 0px);
@@ -41037,6 +41040,7 @@ html.dark:root {
     left: var(--platform-strip-w, 0px);
   }
 }
+/* direction: logical */
 
 /* THE WORKSHOP'S COLUMN RESTS ON ITS CARD'S FOOT (iPhone Duo held
    sideways, 10 Dec 2026). From 768px to 1179px the column (the chat over
