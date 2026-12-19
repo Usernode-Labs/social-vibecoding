@@ -157,7 +157,13 @@ const MAX_LABEL_CHARS = 80;
 //                   196, GLM compacts at 200k on every turn, so for GLM the
 //                   tweak now changes nothing; it still raises every other
 //                   non-Anthropic model to 200k.
-const TWEAKS = Object.freeze(['one_look', 'starter_inline', 'lean_turns', 'one_go', 'lean_plan', 'roomy_context']);
+//   spec_as_plan    the build treats the spec as its plan and starts writing
+//                   files in its build order, rather than planning the whole
+//                   app again first. Six of nine DeepSeek 1214 builds in App
+//                   bench runs 355, 356 and 358 spent one early reply of
+//                   112 to 172 s mostly reasoning, with little written, after
+//                   the spec had already planned the app.
+const TWEAKS = Object.freeze(['one_look', 'starter_inline', 'lean_turns', 'one_go', 'lean_plan', 'roomy_context', 'spec_as_plan']);
 const MAX_NOTES_CHARS = 1000;
 // The side builds' own weekly spend, real dollars on the App bench lane's
 // key, in cents: a platform setting, $25 unless an admin sets another.

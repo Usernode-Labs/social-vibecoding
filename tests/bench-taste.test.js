@@ -411,6 +411,33 @@ test('the step\'s output is read from its marker line; only planned, real, small
   assert.deepEqual(summary.checks, { a: 1 });
 });
 
+test('a capture keeps where its time went: each phase the step timed and each screenshot\'s own ms, and the trial reads them back', () => {
+  // The two copies of the phase list (the step runs in the worker, the
+  // platform keeps its result) are the same list.
+  assert.deepEqual(capture.TIMING_PHASES, step.TIMING_PHASES);
+  const good = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]),
+    Buffer.from([0, 0, 1, 0x86, 0, 0, 3, 0x4c]), Buffer.alloc(8)]).toString('base64');
+  const { kept } = capture.acceptShots([
+    { id: 'phone-light-populated', png: good, status: 200, ms: 1834.6 },
+    { id: 'phone-dark-error', png: good, status: 200 },
+  ]);
+  const summary = capture.summarize({
+    booted: true, ms: 45210,
+    timing: { boot: 9120.4, 'shots.populated': 7300, declaredChecks: 4100, unknown: 99, close: -3, browser: 'slow' },
+  }, kept, []);
+  assert.deepEqual(summary.timing, { boot: 9120, declaredChecks: 4100, 'shots.populated': 7300 },
+    'known phases only, whole ms, nothing negative or unreadable');
+  assert.deepEqual(summary.shots.map((sh) => sh.ms), [1834.6, null]);
+  assert.deepEqual(capture.captureTiming(summary), {
+    ms: 45210, phases: { boot: 9120, declaredChecks: 4100, 'shots.populated': 7300 },
+    shots: [{ id: 'phone-light-populated', ms: 1835 }],
+  });
+  // A capture stored before the step timed itself says nothing rather than zeros.
+  assert.equal(capture.summarize({ booted: true }).timing, null);
+  assert.equal(capture.captureTiming(capture.summarize({ booted: true, ms: 40000 }, [], [])), null);
+  assert.equal(capture.captureTiming(null), null);
+});
+
 test('grading shows the eight most telling screenshots, captioned by size, look and state, and names the identical ones', () => {
   // A capture with no result screen (taken before the state existed).
   const shots = capture.plannedShots().filter((s) => s.state !== 'result').map((s, i) => ({

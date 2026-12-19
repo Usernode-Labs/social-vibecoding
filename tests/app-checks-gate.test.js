@@ -251,7 +251,7 @@ test('the step stops an earlier run\'s app on its port before it boots, and chec
   // And a closed output does not end the step before it stops its app.
   const src = fs.readFileSync(path.join(__dirname, '..', 'worker', 'usernode-bench-capture.js'), 'utf8');
   assert.match(src, /async function main\(\) \{\n[^]*?process\.stdout\.on\('error', \(\) => \{\}\);/);
-  assert.match(src, /const cleared = await clearPort\(\{ env: appEnv, port \}\);[^]*?const booted = await bootApp\(/);
+  assert.match(src, /const cleared = await timed\('boot', \(\) => clearPort\(\{ env: appEnv, port \}\)\);[^]*?const booted = await timed\('boot', \(\) => bootApp\(/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

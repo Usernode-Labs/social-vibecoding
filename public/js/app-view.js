@@ -25234,8 +25234,12 @@ const AppView = {
       copyLink: true,
       act: () => {
         // 14 Dec 2026: the request's own project (`_topicApp`), as a change's.
+        // Its clean path, as a change's Copy link gives: a chat app fetching
+        // a `#app/…` link never sends what follows `#`, so it gets the front
+        // page's card, while the path is served with the request's own
+        // (routes/project-preview.js) and opens this same page.
         const slug = AppView._topicApp().slug;
-        const url = `${window.location.origin}/#app/${slug}/dev/issues/${n}`;
+        const url = `${window.location.origin}/app/${slug}/dev/issues/${n}`;
         Promise.resolve(PlatformUI.copyText(url)).then((ok) => {
           if (ok && PlatformUI.toast) PlatformUI.toast(PlatformI18n.t('changes:issue.menu.copyLinkDone'));
         });
