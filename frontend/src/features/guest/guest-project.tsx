@@ -56,6 +56,30 @@
  * "What it's like", the strip of after pictures, is gone: it showed the
  * same changes as Recently live.
  *
+ * A TEMPLATE'S PAGE (the overview's `template: true`: an app that presents
+ * itself as something a group starts its own from) is this page with five
+ * things said its way, and nothing else moved:
+ *
+ *   The banner        "Template" over the picture, whose pill says "Open the
+ *                     demo". Its main button is Use as template and the
+ *                     white one beside it Try it; Join moves into the ⋯,
+ *                     with Share. The people line says how many communities
+ *                     use it, after its collaborators.
+ *   How this template "Your group gets its own": pick the tools your group
+ *   works             needs (the template's own first choices, named), change
+ *                     it by asking, keep getting its updates.
+ *   Two figures       Communities, and Opens across them, where another
+ *                     page has hearts and plays; once a community has
+ *                     started from it.
+ *   Help build it     says what a vote here decides: what every version is
+ *                     offered.
+ *   Want one for      not drawn: the banner's main button is that act.
+ *   your own group?
+ *
+ * Every Use as template on this page is `onIntent({ kind: 'template' })`,
+ * and the page that draws this one decides what it does
+ * (../templates/start.ts, from ../auth/landing.tsx).
+ *
  * Read from GET /api/public/apps/:slug/overview (src/services/
  * public-project.js), which carries no names on purpose: how many, not who.
  * Top contributors reads its own route. Taking part (Join, Vote, Sign up to
@@ -71,6 +95,7 @@ import { AppWindowIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, LightBulbI
 import { cn } from '@/lib/utils';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
+import { listText } from '../../lib/i18n/runtime';
 import { useCommunityColor } from '../../lib/community-color';
 import { agoStamp } from '../../lib/timestamp';
 import { GuestIcon, ProjectLink, TryLink } from './guest-discover';
@@ -79,10 +104,11 @@ import { GuestDiscussion } from './guest-discussion';
 import { HeartsPlays, useHeart } from '../popularity/hearts-plays';
 import { readHeart, type HeartState } from '../popularity/popularity';
 import { crewFaces } from '../communities/card';
+import { TemplateTag } from '../templates/template-ui';
 import { BACK_CHIP, BannerMore, BannerPeople, CARD_MAIN_BTN, CARD_ROUND_BTN, CARD_SECOND_BTN, PEOPLE_CARD, ProjectCard } from './project-card';
 import {
   type GuestApp, type GuestMerged, type GuestOverview, type GuestTopContributors, type GuestVote, MIN_ACTIVE,
-  buildersOf, canTryHere, fetchOverview, howPoints, inHomeroomApp,
+  buildersOf, canTryHere, fetchOverview, howPoints, inHomeroomApp, isTemplate, templateCommunities, templatePickNames, templatePlays,
 } from './guest-data';
 
 /** What somebody tried to do: the sign-in sheet is titled for it. */
@@ -305,6 +331,38 @@ export function GuestChange({ vote, app, signedIn = false, onBack, onIntent }: {
   );
 }
 
+/** The figures' card and cells, as Hearts and plays draws its own (../popularity/hearts-plays.tsx). */
+const FIGURES = 'flex overflow-hidden rounded-[20px] bg-white shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:bg-zinc-900';
+const FIGURE = 'flex min-w-0 flex-1 flex-col items-center gap-1 px-4 pb-3.5 pt-3';
+const FIGURE_LINE = 'shadow-[inset_1px_0_0_var(--app-sheet-line)]';
+const FIGURE_LABEL = 'text-center text-xs font-semibold leading-4 tracking-[0.02em] text-zinc-500 dark:text-zinc-400';
+const FIGURE_NUMBER = 'text-[26px] font-bold leading-9 tracking-[-0.01em] tabular-nums text-zinc-900 dark:text-zinc-100';
+
+/**
+ * A template's two figures: how many communities started from it, and how
+ * many times it and theirs were opened (played, for a game). The second is
+ * left out while it is zero.
+ */
+export function TemplateFigures({ communities, plays, played }: { communities: number; plays: number; played: boolean }) {
+  const t = useMessages('auth');
+  return (
+    <div data-template-figures="" className={FIGURES}>
+      <div data-template-figure-communities={String(communities)} className={FIGURE}>
+        <span className={FIGURE_LABEL}>{t('auth:guest.project.templateFigures.communities')}</span>
+        <span className={FIGURE_NUMBER}>{communities.toLocaleString()}</span>
+      </div>
+      {plays ? (
+        <div data-template-figure-plays={String(plays)} className={cn(FIGURE, FIGURE_LINE)}>
+          <span className={FIGURE_LABEL}>
+            {played ? t('auth:guest.project.templateFigures.plays') : t('auth:guest.project.templateFigures.opens')}
+          </span>
+          <span className={FIGURE_NUMBER}>{plays.toLocaleString()}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** What the signed-out project page is drawn from (also by ./guest-project-page.tsx). */
 export interface GuestProjectProps {
   /** The project's card from the public directory. */
@@ -403,6 +461,11 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
   }, [opened]);
 
   const canTry = signedIn || canTryHere(app, inHomeroomApp());
+  // A TEMPLATE (the header): the overview's own word once it has come, the
+  // directory's until then. An app that is not one reads false and zero.
+  const template = isTemplate(overview?.app ?? app);
+  const communities = templateCommunities(overview?.app ?? app);
+  const acrossPlays = templatePlays(overview?.app ?? app);
 
   const now = Date.now();
   const votes = overview?.votes || [];
@@ -474,7 +537,37 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
       {t('auth:guest.project.join')}
     </button>
   );
-  const actions = (
+  // Where the app has no view for somebody with no account: the white pill
+  // that opens the sign-up, on either set of buttons.
+  const signUpToOpen = (
+    <button type="button" data-guest-use="" className={CARD_SECOND_BTN} onClick={() => onIntent({ kind: 'use', app })}>
+      <span className="truncate">{t('auth:guest.project.signUpToOpen')}</span>
+    </button>
+  );
+  // A TEMPLATE'S BUTTONS: Use as template is what its page is for, so it is
+  // the sun pill; Try it, the demo, is the white one beside it (or Sign up to
+  // open, where the demo needs an account); Join keeps its place in the ⋯.
+  const templateActions = (
+    <>
+      {/* The banner's own sticker pill (app.css .apb-btn), through the primitive. */}
+      <Button type="button" variant="unstyled" size="none" ink="none" data-guest-template-main="" className={CARD_MAIN_BTN} onClick={useAsTemplate}>
+        <span className="truncate">{t('auth:guest.project.useAsTemplate')}</span>
+      </Button>
+      {canTry ? (
+        <TryLink app={app} inside={openInside} onOpenInside={onOpenInside} className={CARD_SECOND_BTN}>
+          <span className="truncate">{t('auth:guest.project.tryIt')}</span>
+        </TryLink>
+      ) : signUpToOpen}
+      <BannerMore
+        label={t('auth:guest.project.more')}
+        items={[
+          { key: 'share', icon: <ShareIcon aria-hidden="true" />, label: t('auth:guest.project.share'), onSelect: () => onShare(app) },
+          { key: 'join', icon: <PlusIcon aria-hidden="true" />, label: t('auth:guest.project.join'), onSelect: () => onIntent({ kind: 'join', app }) },
+        ]}
+      />
+    </>
+  );
+  const actions = template && !signedIn ? templateActions : (
     <>
       {canTry ? (
         <>
@@ -486,9 +579,7 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
       ) : (
         <>
           {join}
-          <button type="button" data-guest-use="" className={CARD_SECOND_BTN} onClick={() => onIntent({ kind: 'use', app })}>
-            <span className="truncate">{t('auth:guest.project.signUpToOpen')}</span>
-          </button>
+          {signUpToOpen}
         </>
       )}
       {signedIn ? (
@@ -518,7 +609,9 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
   // its minimum (guest-data MIN_ACTIVE), where a small one reads as a project
   // nobody uses. Two whole messages on one line, a dot between.
   const faces = crewFaces(app.slug, collaborators);
-  const people = collaborators || active ? (
+  // A template says how many communities use it where another page says
+  // who was active this week.
+  const people = collaborators || active || communities ? (
     <BannerPeople
       data-guest-people=""
       faces={faces.length ? (
@@ -532,8 +625,12 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
           <RichMessage id="auth:guest.project.people.collaborators" values={{ count: collaborators }} components={[<b />]} />
         </span>
       ) : null}
-      {collaborators && active ? <span aria-hidden="true"> · </span> : null}
-      {active ? (
+      {collaborators && (communities || active) ? <span aria-hidden="true"> · </span> : null}
+      {communities ? (
+        <span data-guest-people-communities="">
+          <RichMessage id="auth:guest.project.people.communities" values={{ count: communities }} components={[<b />]} />
+        </span>
+      ) : active ? (
         <span data-guest-people-active="">
           <RichMessage id="auth:guest.project.people.active" values={{ count: active }} components={[<b />]} />
         </span>
@@ -548,6 +645,23 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
     </p>
   );
   const more = moreApps(others, app.slug);
+  // HOW THIS TEMPLATE WORKS: the strip's three pairs for a template. The
+  // first names the template's own choices, as the template wrote them: its
+  // first three "and more" where it has more, all of them where it has
+  // fewer, and plain words where the overview carries none.
+  const pickNames = template ? templatePickNames(overview?.app.template_block) : [];
+  const pickSub = pickNames.length > 3
+    ? t('auth:guest.project.templateHow.pick.subNamed', { first: pickNames[0], second: pickNames[1], third: pickNames[2] })
+    : pickNames.length ? listText(pickNames) : t('auth:guest.project.templateHow.pick.sub');
+  const howRows = template ? [
+    { key: 'run', Icon: UserGroupIcon, title: t('auth:guest.project.templateHow.pick.title'), sub: pickSub },
+    { key: 'change', Icon: LightBulbIcon, title: t('auth:guest.project.templateHow.ask.title'), sub: t('auth:guest.project.templateHow.ask.sub') },
+    { key: 'votes', Icon: CheckIcon, title: t('auth:guest.project.templateHow.updates.title'), sub: t('auth:guest.project.templateHow.updates.sub') },
+  ] : [
+    { key: 'run', Icon: UserGroupIcon, title: t(how.run.title), sub: t(how.run.sub) },
+    { key: 'change', Icon: LightBulbIcon, title: t(how.change.title), sub: t(how.change.sub) },
+    { key: 'votes', Icon: CheckIcon, title: t(how.votes.title), sub: t(how.votes.sub) },
+  ];
 
   return (
     <div data-guest-project={app.slug} data-guest-h-project="" className="mx-auto flex w-full flex-col px-4 pb-10 pt-4" style={{ '--ghp-color': color } as CSSProperties}>
@@ -571,7 +685,10 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
         people={people}
         note={note}
         onOpenPicture={openFromPicture}
+        openPictureLabel={template ? t('auth:guest.project.card.openDemo') : undefined}
+        pictureTag={template ? <TemplateTag className="" /> : null}
         data-guest-project-band=""
+        data-guest-project-template={template ? '' : undefined}
       />
 
       {/* HOW THIS APP WORKS (Round 2): one strip under the banner, for a
@@ -588,21 +705,17 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
       <section data-guest-how="" className={cn(PEOPLE_CARD, 'mt-4 px-5 py-4 md:mt-5')}>
         <div data-guest-how-parts="">
           <div data-guest-how-head="" className="flex min-w-0 flex-col">
-            <span data-ghp-cap="">{t('auth:guest.project.how.label')}</span>
-            <h2 data-ghp-serif="" className="text-[22px] leading-[1.15]">{t('auth:guest.project.how.title')}</h2>
+            <span data-ghp-cap="">{template ? t('auth:guest.project.templateHow.label') : t('auth:guest.project.how.label')}</span>
+            <h2 data-ghp-serif="" className="text-[22px] leading-[1.15]">{template ? t('auth:guest.project.templateHow.title') : t('auth:guest.project.how.title')}</h2>
           </div>
-          {([
-            ['run', UserGroupIcon],
-            ['change', LightBulbIcon],
-            ['votes', CheckIcon],
-          ] as const).map(([key, Icon]) => (
+          {howRows.map(({ key, Icon, title, sub }) => (
             <div key={key} data-guest-how-point={key} className="flex min-w-0 items-center gap-2.5">
               <span data-ghp-tag={key} className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px]" aria-hidden="true">
                 <Icon className="h-[17px] w-[17px]" />
               </span>
               <div className="min-w-0">
-                <b className="block text-[15px] font-semibold leading-5">{t(how[key].title)}</b>
-                <span data-ghp-mut="" className="block text-[13px] leading-[18px]">{t(how[key].sub)}</span>
+                <b className="block text-[15px] font-semibold leading-5">{title}</b>
+                <span data-ghp-mut="" className="block text-[13px] leading-[18px]">{sub}</span>
               </div>
             </div>
           ))}
@@ -622,7 +735,13 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
       <div data-guest-side="" className="contents md:flex md:min-w-0 md:flex-col md:[&>*:first-child]:mt-0">
       {/* Hearts and plays lead the column, above the join card (owner, 27 Nov
           2026): what a visitor reads first is how much it is played and liked. */}
-      {heart.state ? (
+      {template && communities ? (
+        // A TEMPLATE'S FIGURES stand where hearts and plays do: how many
+        // communities started from it, and their opens with its own.
+        <div data-guest-template-figures="" className={cn(SECTION, 'order-1 md:order-none')}>
+          <TemplateFigures communities={communities} plays={acrossPlays} played={playsIt(app)} />
+        </div>
+      ) : heart.state ? (
         <div data-guest-popularity="" className={cn(SECTION, 'order-1 md:order-none')}>
           <HeartsPlays
             name={app.name}
@@ -645,7 +764,7 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
               {t('auth:guest.project.helpBuild.title')}
             </h2>
             <p className="mt-1 text-[15px] leading-[21px] text-zinc-600 dark:text-zinc-300">
-              {t('auth:guest.project.helpBuild.sub')}
+              {template ? t('auth:guest.project.helpBuild.subTemplate') : t('auth:guest.project.helpBuild.sub')}
             </p>
           </div>
           {signedIn ? (
@@ -766,8 +885,9 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
 
       {/* WANT ONE FOR YOUR OWN GROUP? (Round 2): the project as a template,
           the same act as the ⋯'s row. Not for an account still waiting,
-          which cannot make a project yet. */}
-      {signedIn ? null : (
+          which cannot make a project yet. Not on a template's own page,
+          whose banner leads with that button. */}
+      {signedIn || template ? null : (
         <section data-guest-template="" className="mt-8 flex flex-wrap items-center gap-[18px] rounded-[22px] px-6 py-[22px] md:mt-9">
           <span data-ghp-template-tile="" className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px]" aria-hidden="true">
             <AppWindowIcon className="h-[22px] w-[22px]" />

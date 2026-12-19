@@ -97,7 +97,10 @@ test('How this app works follows the project: who may take part, and its approva
   assert.deepEqual(words({ collab_visibility: 'public', approval_rule: 'toString' })[2], ANY);
   // The page reads the overview's card where it has come, else the directory's.
   assert.match(read(PROJECT), /const how = howPoints\(overview\?\.app \?\? app\);/);
-  assert.match(read(PROJECT), /\{t\(how\[key\]\.title\)\}<\/b>/);
+  // Its three rows are those points; a template's page says its own three
+  // in their place (tests/template-page.test.js).
+  assert.match(read(PROJECT), /\{ key: 'run', Icon: UserGroupIcon, title: t\(how\.run\.title\), sub: t\(how\.run\.sub\) \},/);
+  assert.match(read(PROJECT), /\{howRows\.map\(\(\{ key, Icon, title, sub \}\) => \(/);
 });
 
 test('the sorts: most active, newest, most built, most members, alphabetical, ties in the directory\'s order', () => {
@@ -788,7 +791,7 @@ test('the card grows into its project\'s page and back: a view transition with o
   // card's picture is its target (./project-card.tsx, on the guest page).
   const card = read('frontend/src/features/guest/project-card.tsx');
   assert.match(card, /data-project-preview="" data-guest-hero=\{hero \? '' : undefined\}/);
-  assert.match(card, /<ProjectPreview app=\{app\} cover=\{cover\} hero=\{place === 'guest'\} onOpen=\{onOpenPicture\} \/>/);
+  assert.match(card, /<ProjectPreview app=\{app\} cover=\{cover\} hero=\{place === 'guest'\} onOpen=\{onOpenPicture\} openLabel=\{openPictureLabel\} tag=\{pictureTag\} \/>/);
   assert.match(read(PROJECT), /<ProjectCard\s+place="guest"[\s\S]*?data-guest-project-band=""/);
   assert.match(read(LANDING), /morph\(projectHero\(slug\), \(\) => \{ location\.hash = to; \}, \(\) => cardCover\(slug\)\);/);
   assert.match(read('public/css/app.css'), /::view-transition-group\(guest-hero\) \{\s+animation-duration: 0\.4s;/);
