@@ -180,7 +180,7 @@ part that cannot be read left out and never the whole block.
     { "id": "tools", "label": "Tools", "pick": "many",
       "choices": [ { "id": "polls", "label": "Polls", "note": "Quick votes", "default": true } ] },
     { "id": "look", "label": "Look", "pick": "one",
-      "choices": [ { "id": "porch", "label": "Porch", "default": true } ] }
+      "choices": [ { "id": "porch", "label": "Porch", "swatch": ["#F7C89C", "#9FB88E"], "default": true } ] }
   ],
   "asks": { "getIn": true, "approval": true },
   "organizers": "Organizers"
@@ -191,9 +191,11 @@ part that cannot be read left out and never the whole block.
   `false`. `{ "enabled": true }` alone is a template with nothing to pick.
 - `options`: at most 4 groups. Each has an `id` (`^[a-z0-9-]{1,32}$`), a
   `label` (1 to 40 characters), `pick` (`many` or `one`) and 1 to 12
-  `choices`, each an `id`, a `label`, an optional `note` (up to 80) and an
-  optional `default: true`. A `one` group with no default uses its first
-  choice.
+  `choices`, each an `id`, a `label`, an optional `note` (up to 80), an
+  optional `swatch` and an optional `default: true`. A `swatch` is one or two
+  `#RRGGBB` colours, drawn as a small two-tone square beside the choice and
+  kept in capitals; anything else drops the swatch, not the choice. A `one`
+  group with no default uses its first choice.
 - `asks.getIn` and `asks.approval` say whether the make screen asks how
   people get in and who approves. Both default to false.
 - `organizers` names the group the app keeps (1 to 40 characters, default

@@ -128,6 +128,26 @@ test('a part that cannot be read is dropped, never the whole block', () => {
     { id: 'c', label: 'c', default: false },
   ]);
 
+  // A swatch is one or two #RRGGBB colours, kept in capitals. Anything else
+  // drops the swatch and keeps the choice.
+  assert.deepEqual(choices([
+    choice('two', { note: 'Warm', swatch: ['#f7c89c', '#9FB88E'], default: true }),
+    choice('one', { swatch: ['#ff6b5e'] }),
+  ]), [
+    { id: 'two', label: 'two', note: 'Warm', swatch: ['#F7C89C', '#9FB88E'], default: true },
+    { id: 'one', label: 'one', swatch: ['#FF6B5E'], default: false },
+  ]);
+  for (const bad of [
+    [], ['#F7C89C', '#9FB88E', '#FFE873'], ['#FFF'], ['F7C89C'], ['#F7C89G'], ['#F7C89C0'], ['red'],
+    ['#F7C89C', 'red'], ['#F7C89C', null], [7], '#F7C89C', { 0: '#F7C89C' }, null, true,
+    ['#F7C89C\n'], [' #F7C89C'], ['url(#F7C89C)'],
+  ]) {
+    assert.deepEqual(choices([choice('a', { swatch: bad })]), [{ id: 'a', label: 'a', default: false }], JSON.stringify(bad));
+  }
+  // A block read back from the row normalizes to itself.
+  const kept = appTemplate.normalize({ options: [group('g', { choices: [choice('a', { swatch: ['#f7c89c', '#9fb88e'] })] })] });
+  assert.deepEqual(appTemplate.blockOf({ template_block: JSON.stringify(kept) }), kept);
+
   // A one group has exactly one default: the first marked, else its first.
   const one = (raw) => appTemplate.normalize({ options: [group('g', { pick: 'one', choices: raw })] })
     .options[0].choices.filter((c) => c.default).map((c) => c.id);

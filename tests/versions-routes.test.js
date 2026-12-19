@@ -134,6 +134,14 @@ test('GET /api/apps/:slug and the community read carry the fields, best-effort',
   // has a `template` of its own (the starter it was scaffolded from, a
   // string), which must never be read as a template's block.
   assert.match(apps, /return \{ upstream_link: null, versions: null, template: null, template_communities: 0 \};/);
+  // The make screen reads the app with `?manifest=summary`, so the fields are
+  // attached whatever that flag says: the flag chooses only how much of
+  // `manifest_snapshot` is answered, and the versions read sits outside it,
+  // at the handler's own level.
+  const handler = apps.slice(apps.indexOf("router.get('/api/apps/:slug',"), apps.indexOf('Object.assign(appPayload, await versionLinks.appFields('));
+  assert.equal(handler.split('req.query.manifest').length - 1, 1, 'summary mode is read once, for the snapshot');
+  assert.match(handler, /\.\.\.\(req\.query\.manifest === 'summary'\s+\? \{ manifest_snapshot: appAccess\.summarizeManifestSnapshot\(appRow\.manifest_snapshot\) \}\s+: \{\}\),/);
+  assert.match(apps, /\n      Object\.assign\(appPayload, await versionLinks\.appFields\(pool, appRow, req\.user\)/);
   assert.match(apps, /const versionFields = await versionLinks\.communityFields\(pool, app\)\.catch\(/);
   assert.match(apps, /return \{ made_from: null, versions: null, template: null, template_communities: 0 \};/);
   assert.match(apps, /made_from: versionFields\.made_from,\s+versions: versionFields\.versions,/);

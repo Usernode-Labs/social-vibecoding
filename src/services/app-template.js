@@ -10,7 +10,7 @@
 //       { "id": "tools", "label": "Tools", "pick": "many",
 //         "choices": [ { "id": "polls", "label": "Polls", "note": "Quick votes", "default": true } ] },
 //       { "id": "look", "label": "Look", "pick": "one",
-//         "choices": [ { "id": "porch", "label": "Porch", "default": true } ] }
+//         "choices": [ { "id": "porch", "label": "Porch", "swatch": ["#F7C89C", "#9FB88E"], "default": true } ] }
 //     ],
 //     "asks": { "getIn": true, "approval": true },
 //     "organizers": "Organizers"
@@ -41,6 +41,8 @@ const MAX_CHOICES = 12;
 const ID_RE = /^[a-z0-9-]{1,32}$/;
 const LABEL_MAX = 40;
 const NOTE_MAX = 80;
+const SWATCH_MAX = 2;
+const COLOUR_RE = /^#[0-9A-Fa-f]{6}$/;
 const ORGANIZERS_MAX = 40;
 const DEFAULT_ORGANIZERS = 'Organizers';
 const PICK_KINDS = Object.freeze(['many', 'one']);
@@ -65,13 +67,30 @@ function line(raw, max) {
   return text && text.length <= max ? text : null;
 }
 
+// A choice's swatch: one or two colours, drawn as a small two-tone square
+// beside it. Each is `#RRGGBB`, kept in capitals so the same colour always
+// reads back the same. Anything else (a third colour, a named colour, a
+// short `#RGB`) drops the swatch and keeps the choice.
+function normalizeSwatch(raw) {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > SWATCH_MAX) return null;
+  if (!raw.every((c) => typeof c === 'string' && COLOUR_RE.test(c))) return null;
+  return raw.map((c) => c.toUpperCase());
+}
+
 function normalizeChoice(raw) {
   if (!isPlainObject(raw)) return null;
   if (typeof raw.id !== 'string' || !ID_RE.test(raw.id)) return null;
   const label = line(raw.label, LABEL_MAX);
   if (!label) return null;
   const note = line(raw.note, NOTE_MAX);
-  return { id: raw.id, label, ...(note ? { note } : {}), default: raw.default === true };
+  const swatch = normalizeSwatch(raw.swatch);
+  return {
+    id: raw.id,
+    label,
+    ...(note ? { note } : {}),
+    ...(swatch ? { swatch } : {}),
+    default: raw.default === true,
+  };
 }
 
 function normalizeGroup(raw) {
@@ -295,6 +314,7 @@ module.exports = {
   MAX_CHOICES,
   LABEL_MAX,
   NOTE_MAX,
+  SWATCH_MAX,
   ORGANIZERS_MAX,
   DEFAULT_ORGANIZERS,
   GET_IN,
