@@ -11,7 +11,9 @@
  *                     `template.options`). A "many" group is one row that
  *                     says how much of it is switched on, and Choose opens
  *                     it into a row and a switch for each; a "one" group is
- *                     a tile for each choice. Done keeps the picks.
+ *                     a tile for each choice: its swatch when it has one
+ *                     (one or two colours), its label, its note. Done keeps
+ *                     the picks.
  *   GetInSheet        who can get in through the one link: anyone with it,
  *                     ask first, or ask first and listed on Homeroom.
  *   ApprovesSheet     who approves a change: the maker and the organizers,
@@ -40,8 +42,8 @@ import { useMessages } from '../../lib/i18n/react';
 import { listText } from '../../lib/i18n/runtime';
 import { radioGroupKeys } from '../../lib/radio-group';
 import {
-  APPROVAL_KEYS, GET_IN_KEYS, validPicks,
-  type Approval, type GetIn, type Picks, type TemplateBlock, type TemplateGroup,
+  APPROVAL_KEYS, GET_IN_KEYS, swatchBackground, validPicks,
+  type Approval, type GetIn, type Picks, type Swatch, type TemplateBlock, type TemplateGroup,
 } from '../first-session/template-picks';
 import { MakeSheet } from './make-rule';
 import { GROUP_TILE, PLAYS_LEAD, TILE, TILE_OFF, TILE_ON } from './parts';
@@ -99,7 +101,15 @@ const APPROVAL_ICONS: Record<Approval, ReactNode> = {
 /** Every sheet's title. One is up at a time. */
 const TITLE_ID = 'make-template-sheet-title';
 
-type TileChoice<T extends string> = { key: T; name: string; line?: string | null; icon?: ReactNode };
+type TileChoice<T extends string> = { key: T; name: string; line?: string | null; icon?: ReactNode; swatch?: Swatch | null };
+
+/**
+ * A choice's colours as a small square, the size of a tile's icon (IconTile
+ * `xs`, 32px). The colours are the template's own, so they go in a style.
+ */
+function SwatchTile({ swatch }: { swatch: Swatch }) {
+  return <span data-make-template-swatch="" aria-hidden="true" className="block h-8 w-8 shrink-0 rounded-lg" style={{ background: swatchBackground(swatch) }} />;
+}
 
 /**
  * One pick among a few, as tiles: one tab stop, and the arrow keys move the
@@ -138,7 +148,7 @@ function ChoiceTiles<T extends string>({ which, choices, picked, onPick, labelId
           onClick={() => onPick(c.key)}
           className={`${TILE} min-w-0 ${picked === c.key ? TILE_ON : TILE_OFF}${oddOneOut && i === choices.length - 1 ? ' col-span-2' : ''}`}
         >
-          {c.icon ? <IconTile size="xs">{c.icon}</IconTile> : null}
+          {c.swatch ? <SwatchTile swatch={c.swatch} /> : c.icon ? <IconTile size="xs">{c.icon}</IconTile> : null}
           <span className={columns === 3 ? 'max-w-full break-words text-[14px] font-[650] leading-tight' : 'max-w-full break-words text-[15px] font-[650] leading-tight'}>{c.name}</span>
           {c.line ? <span className="max-w-full break-words text-[12.5px] leading-[1.35] text-zinc-500 dark:text-zinc-400">{c.line}</span> : null}
         </Button>
@@ -284,7 +294,7 @@ export function StartsWithSheet({ block, now, fromDemo, onPick, onGone }: {
                 ) : (
                   <ChoiceTiles
                     which={group.id}
-                    choices={group.choices.map((c) => ({ key: c.id, name: c.label, line: c.note }))}
+                    choices={group.choices.map((c) => ({ key: c.id, name: c.label, line: c.note, swatch: c.swatch }))}
                     picked={typeof value === 'string' ? value : group.choices[0].id}
                     onPick={(id) => setDraft((was) => ({ ...was, [group.id]: id }))}
                     labelId={labelId}

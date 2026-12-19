@@ -27,7 +27,9 @@
 
 import { listText, t as translate } from '../../lib/i18n/runtime';
 
-export type TemplateChoice = { id: string; label: string; note?: string; default?: boolean };
+/** A choice's colours, for the small square on its tile: one or two, each `#RRGGBB`. */
+export type Swatch = readonly [string] | readonly [string, string];
+export type TemplateChoice = { id: string; label: string; note?: string; swatch?: Swatch; default?: boolean };
 export type TemplateGroup = { id: string; label: string; pick: 'many' | 'one'; choices: TemplateChoice[] };
 export type TemplateBlock = {
   enabled: true;
@@ -71,6 +73,30 @@ function label(value: unknown, max: number): string | null {
   return clean && clean.length <= max ? clean : null;
 }
 
+const COLOUR = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * A choice's swatch as the contract has it: a list of one or two `#RRGGBB`
+ * colours. Anything else (another shape, a third colour, a colour written
+ * any other way) is no swatch at all, so nothing but a checked colour ever
+ * reaches a style.
+ */
+export function readSwatch(raw: unknown): Swatch | null {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 2) return null;
+  if (!raw.every((c) => typeof c === 'string' && COLOUR.test(c))) return null;
+  return raw.length === 1 ? [raw[0]] : [raw[0], raw[1]];
+}
+
+/**
+ * The swatch as a CSS background: one colour solid, two split on a 135
+ * degree diagonal, the first taking 60%. The colours are the template's
+ * data, so this is an inline style, never a class. Pure.
+ */
+export function swatchBackground(swatch: Swatch): string {
+  const [first, second] = swatch;
+  return second ? `linear-gradient(135deg, ${first} 0 60%, ${second} 60% 100%)` : first;
+}
+
 function readChoices(raw: unknown): TemplateChoice[] {
   if (!Array.isArray(raw)) return [];
   const choices: TemplateChoice[] = [];
@@ -82,7 +108,8 @@ function readChoices(raw: unknown): TemplateChoice[] {
     if (!c || typeof c.id !== 'string' || !ID.test(c.id) || seen.has(c.id) || !name) continue;
     seen.add(c.id);
     const note = label(c.note, MAX_NOTE);
-    choices.push({ id: c.id, label: name, ...(note ? { note } : {}), ...(c.default === true ? { default: true } : {}) });
+    const swatch = readSwatch(c.swatch);
+    choices.push({ id: c.id, label: name, ...(note ? { note } : {}), ...(swatch ? { swatch } : {}), ...(c.default === true ? { default: true } : {}) });
   }
   return choices;
 }

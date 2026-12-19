@@ -46,20 +46,20 @@ const BLOCK = {
   options: [
     { id: 'tools', label: 'Tools', pick: 'many',
       choices: [
-        { id: 'gettogethers', label: 'Get-togethers', note: 'Recurring meetups with RSVPs', default: true },
-        { id: 'signups', label: 'Sign-ups', note: 'Slots people claim', default: true },
+        { id: 'gettogethers', label: 'Get-togethers', note: 'Who\'s coming', default: true },
+        { id: 'signups', label: 'Sign-ups', note: 'Who brings what', default: true },
         { id: 'polls', label: 'Polls', note: 'Quick votes', default: true },
-        { id: 'findatime', label: 'Find a time', note: 'See when most can make it', default: true },
-        { id: 'people', label: 'People', note: 'Who is in, who organizes', default: true },
-        { id: 'dues', label: 'Dues', note: 'Who has paid', default: true },
-        { id: 'fundraiser', label: 'Fundraiser', note: 'A goal and how close you are', default: true },
-        { id: 'rides', label: 'Rides', note: 'Who is driving, who needs a lift', default: true },
+        { id: 'findatime', label: 'Find a time', note: 'When works for all', default: true },
+        { id: 'people', label: 'People', note: 'Names and details', default: true },
+        { id: 'dues', label: 'Dues', note: 'Who has chipped in', default: true },
+        { id: 'fundraiser', label: 'Fundraiser', note: 'A goal to reach', default: true },
+        { id: 'rides', label: 'Rides', note: 'Carpool together', default: true },
       ] },
     { id: 'look', label: 'Look', pick: 'one',
       choices: [
-        { id: 'porch', label: 'Porch', default: true },
-        { id: 'noticeboard', label: 'Noticeboard' },
-        { id: 'fieldday', label: 'Field day' },
+        { id: 'porch', label: 'Porch', note: 'Warm and calm', swatch: ['#F7C89C', '#9FB88E'], default: true },
+        { id: 'noticeboard', label: 'Noticeboard', note: 'Pinned and handmade', swatch: ['#DDBF96', '#FFE873'] },
+        { id: 'fieldday', label: 'Field day', note: 'Bright and loud', swatch: ['#FF6B5E', '#FFD23F'] },
       ] },
   ],
   asks: { getIn: true, approval: true },
@@ -110,7 +110,7 @@ test('the block is read by the contract\'s rules: a malformed part is dropped, n
         { id: 'a', label: 'A again' },
         { id: 'B', label: 'Upper' },
         { id: 'b', label: '' },
-        { id: 'c', label: 'C', note: 'A note', default: true, colour: 'red' },
+        { id: 'c', label: 'C', note: 'A note', default: true, colour: 'red', swatch: ['red', '#FFD23F'] },
       ] },
       'nonsense',
     ],
@@ -122,6 +122,20 @@ test('the block is read by the contract\'s rules: a malformed part is dropped, n
     options: [{ id: 'ok', label: 'Ok', pick: 'one', choices: [{ id: 'a', label: 'A' }, { id: 'c', label: 'C', note: 'A note', default: true }] }],
     asks: { getIn: false, approval: true },
   });
+
+  // A swatch is one or two #RRGGBB colours in a list. Anything else is no swatch.
+  assert.deepEqual(picks.readSwatch(['#F7C89C', '#9FB88E']), ['#F7C89C', '#9FB88E']);
+  assert.deepEqual(picks.readSwatch(['#ff6b5e']), ['#ff6b5e'], 'one colour, in either case');
+  for (const bad of [
+    undefined, null, '#F7C89C', [], ['#F7C89C', '#9FB88E', '#FFD23F'], ['#FFF'], ['#F7C89C80'], ['F7C89C'], ['red'], ['#F7C89C', 'red'],
+    ['#F7C89C', 7], [['#F7C89C']], ['#F7C89C; background: url(x)'], ['rgb(0,0,0)'], ['var(--accent)'], { 0: '#F7C89C', length: 1 },
+  ]) assert.equal(picks.readSwatch(bad), null, JSON.stringify(bad));
+  const swatched = (swatch) => picks.readTemplateBlock({ options: [{ id: 'look', label: 'Look', pick: 'one', choices: [{ id: 'a', label: 'A', swatch }] }] }).options[0].choices[0];
+  assert.deepEqual(swatched(['#DDBF96']), { id: 'a', label: 'A', swatch: ['#DDBF96'] });
+  assert.deepEqual(swatched(['#DDBF96', 'yellow']), { id: 'a', label: 'A' }, 'a bad colour drops the swatch, never the choice');
+  // Drawn: one colour solid, two split on a 135 degree diagonal at 60%.
+  assert.equal(picks.swatchBackground(['#DDBF96']), '#DDBF96');
+  assert.equal(picks.swatchBackground(['#F7C89C', '#9FB88E']), 'linear-gradient(135deg, #F7C89C 0 60%, #9FB88E 60% 100%)');
 
   // At most four groups, and twelve choices in one.
   const many = picks.readTemplateBlock({
@@ -301,6 +315,26 @@ test('What it starts with: each group under its label, a many-group one row unti
   assert.match(html, /role="radio" aria-checked="false" tabindex="-1" data-make-template-choice="noticeboard"/);
   assert.match(html, /role="radio" aria-checked="false" tabindex="-1" data-make-template-choice="fieldday"/);
   for (const name of ['Porch', 'Noticeboard', 'Field day']) assert.ok(html.includes(`>${name}</span>`), name);
+  // Each look as the picture has it: its swatch, its name, its note under it.
+  // The colours are the template's data, so they are a style, never a class.
+  for (const [id, name, note, background] of [
+    ['porch', 'Porch', 'Warm and calm', 'linear-gradient(135deg, #F7C89C 0 60%, #9FB88E 60% 100%)'],
+    ['noticeboard', 'Noticeboard', 'Pinned and handmade', 'linear-gradient(135deg, #DDBF96 0 60%, #FFE873 60% 100%)'],
+    ['fieldday', 'Field day', 'Bright and loud', 'linear-gradient(135deg, #FF6B5E 0 60%, #FFD23F 60% 100%)'],
+  ]) {
+    const tile = html.slice(html.indexOf(`data-make-template-choice="${id}"`)).split('</button>')[0];
+    assert.match(tile, new RegExp(`^[^>]*><span data-make-template-swatch="" aria-hidden="true" class="block h-8 w-8 shrink-0 rounded-lg" style="background:${background.replace(/[()]/g, '\\$&')}"></span>`
+      + `<span class="[^"]*text-\\[14px\\] font-\\[650\\][^"]*">${name}</span><span class="[^"]*text-\\[12\\.5px\\][^"]*">${note}</span>$`), id);
+  }
+  assert.equal((html.match(/data-make-template-swatch/g) || []).length, 3);
+  assert.doesNotMatch(read(SHEETS), /(?:bg|from|to|via)-\[#\$\{|className=\{`[^`]*\$\{[^`]*swatch/, 'no class built from a colour');
+  // One colour is the square, solid; no swatch, no square.
+  const solid = renderToHtml(createElement(sheets.StartsWithSheet, {
+    block: loadTsx(PICKS).readTemplateBlock({ options: [{ id: 'look', label: 'Look', pick: 'one', choices: [{ id: 'ink', label: 'Ink', swatch: ['#1F2937'] }, { id: 'plain', label: 'Plain', swatch: ['#1F2937', 'blue'] }] }] }),
+    now: {}, fromDemo: false, onPick() {}, onGone() {},
+  }));
+  assert.match(solid, /data-make-template-choice="ink"[^>]*><span data-make-template-swatch=""[^>]*style="background:#1F2937"><\/span>/);
+  assert.match(solid, /data-make-template-choice="plain"[^>]*><span class="[^"]*">Plain<\/span><\/button>/);
   assert.match(draw({ now: { tools: ALL_TOOLS, look: 'fieldday' } }), /aria-checked="true" tabindex="0" data-make-template-choice="fieldday"/);
   // A choice's note is said under its name when the template gives one.
   const noted = renderToHtml(createElement(sheets.StartsWithSheet, {
@@ -322,8 +356,8 @@ test('What it starts with: each group under its label, a many-group one row unti
   assert.match(open, /<input[^>]*data-make-template-switch="polls"[^>]*checked=""/);
   assert.doesNotMatch(open, /<input[^>]*data-make-template-switch="dues"[^>]*checked=""/);
   assert.match(open, /class="un-switch"/, 'the platform\'s own switch');
-  assert.ok(open.includes('Get-togethers') && open.includes('Recurring meetups with RSVPs'), 'label and note');
-  assert.ok(open.includes('Who is driving, who needs a lift'));
+  assert.ok(open.includes('Get-togethers') && open.includes('Who&#x27;s coming'), 'label and note');
+  assert.ok(open.includes('Carpool together'));
   // A switch flipped is held to the block again, so the ids keep its order.
   assert.match(src, /return validPicks\(block, \{ \.\.\.was, \[group\.id\]: next \}\);/);
 });
