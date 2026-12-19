@@ -29618,6 +29618,12 @@ const AppView = {
       ? { slug: AppView.appData.slug, name: AppView.appData.name }
       : null);
     if (!src || !src.slug) return;
+    // The open app offers itself as a template (its record's `template` is
+    // the block): making a version of it is the make screen's three
+    // questions, the same place its "Use as template" goes, not this dialog.
+    const block = !source && AppView.appData ? AppView.appData.template : null;
+    if (block && typeof block === 'object'
+        && window.App?.showCreateModal?.({ template: { slug: src.slug, name: src.name } })) return;
     dialogIsland('fork')?.open(src);
   },
 

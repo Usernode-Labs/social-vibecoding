@@ -257,7 +257,11 @@ object beside `name` and `follow`:
   community.
 - The approval rule is stored on the row (`governance_rules`) as a create
   stores a chosen rule, so it holds from the first proposal.
-- A body without `template` makes an ordinary version, exactly as before.
+- A body without `template`, sent for a template, gets the template's own
+  defaults as its setup (the older "Make your own version" dialog, a
+  connector): a version of a template never goes without one, since the
+  app reads the setup to tell a community's version from its demo. For an
+  app that is not a template it makes an ordinary version, exactly as before.
 
 **What the copy writes** before the version's first commit
 (`app-forker.copyRepoTree`):

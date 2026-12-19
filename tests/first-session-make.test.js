@@ -126,7 +126,10 @@ test('an account that signs in some other way is asked what to make in the join 
   // at once when asked from the shell's own start (sv:authed, or the join
   // step in that tick), so Home is never painted before it.
   const island = read(`${DIR}/index.tsx`);
-  assert.match(island, /const open = \(\) => setMode\(\(prev\) => \(prev\.kind === 'none' \? \{ kind: 'make' \} : prev\)\);\s+if \(now\) flushSync\(open\);\s+else open\(\);/);
+  // A template noted before the account existed ("Use as template", signed
+  // out: templates/start.ts) is taken here, once, and the screen opens on it.
+  assert.match(island, /const template = templateSource\(takeTemplateUse\(\)\);\s+const open = \(\) => setMode\(\(prev\) => \(prev\.kind === 'none' \? \(template \? \{ kind: 'make', template \} : \{ kind: 'make' \}\) : prev\)\);\s+if \(now\) flushSync\(open\);\s+else open\(\);/);
+  assert.match(island, /import \{ takeTemplateUse \} from '\.\.\/templates\/start';/);
   assert.match(island, /make\(\): boolean \{\s+try \{ sessionStorage\.removeItem\(MAKE_FLAG\); \} catch \{[^}]*\}\s+openMake\(setMode, true\);/);
   // No phone step waits in front of it any more (#4378): the flag opens it.
   assert.match(island, /if \(!flagged\) return;\s+try \{ sessionStorage\.removeItem\(MAKE_FLAG\); \} catch \{[^}]*\}\s+openMake\(setMode, now\);/);

@@ -1933,19 +1933,27 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // held to the source's own block (services/app-template.js). Kept on
       // the new row as `template_setup`, which the copy reads when it writes
       // the version's first commit (app-creator.copyFork). Refused before
-      // anything is counted or inserted. A body without the object is an
-      // ordinary version, made exactly as before.
+      // anything is counted or inserted. A version of an app that is not a
+      // template is an ordinary version, made exactly as before.
+      //
+      // A version of a template made WITHOUT the object (the older "Make
+      // your own version" dialog, a connector, an older client) still gets a
+      // setup: the template's own defaults. A template's app tells its
+      // original (the demo) from a community's version by the setup the copy
+      // writes, so a version made with none would open as the demo.
       let templateSetup = null;
+      const sourceBlock = templateBlock.blockOf(sourceApp);
       if (req.body?.template != null) {
-        const block = templateBlock.blockOf(sourceApp);
-        if (!block) {
+        if (!sourceBlock) {
           return res.status(400).json({ error: 'This app is not offered as a template.', code: 'not_a_template' });
         }
-        const parsed = templateBlock.parseSetup(block, req.body.template);
+        const parsed = templateBlock.parseSetup(sourceBlock, req.body.template);
         if (parsed.error) {
           return res.status(400).json({ error: parsed.error, code: parsed.code, field: parsed.field });
         }
         templateSetup = parsed.setup;
+      } else if (sourceBlock) {
+        templateSetup = templateBlock.parseSetup(sourceBlock, {}).setup;
       }
 
       // The same allowance read as create/import and the account UI.

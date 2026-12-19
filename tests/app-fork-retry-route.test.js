@@ -390,7 +390,10 @@ test('a version made from a template is inserted with its setup and its rule, pr
   }
 });
 
-test('a version of a template made without a template object is an ordinary version', async () => {
+test('a version of a template made without a template object gets the template\'s defaults', async () => {
+  // The older "Make your own version" dialog, a connector and an older
+  // client send no `template`. The app tells its original (the demo) from a
+  // community's version by the setup the copy writes, so none is never left out.
   failedApp = null;
   sourceApp = source({ template_block: TEMPLATE_BLOCK });
   currentUser = { id: 5, username: 'fork-owner', canAdminWrite: true };
@@ -401,10 +404,30 @@ test('a version of a template made without a template object is an ordinary vers
       const { res } = await post(server, '/api/apps/source-app/fork', body);
       assert.equal(res.status, 201);
       const insert = queries.find((q) => /WITH new_app AS/.test(q.sql));
-      assert.match(insert.sql, /VALUES \(\$1, \$2, \$3, 'creating', 'private', 'private', \$4::jsonb, \$5::jsonb\)/);
-      assert.equal(insert.params.length, 5, 'no rule and no setup on the row');
-      assert.doesNotMatch(insert.sql, /template_setup|governance_rules/);
+      assert.match(insert.sql, /forked_from, upstream,\s+governance_rules, template_setup\)/);
+      assert.deepEqual(insert.params.slice(5, 7), ['private', 'private']);
+      assert.deepEqual(JSON.parse(insert.params[8]), {
+        picks: { tools: ['polls', 'rides'], look: 'porch' }, getIn: 'link', approval: 'organizers', organizers: 'Organizers',
+      });
     }
+  } finally {
+    server.close();
+  }
+});
+
+test('a version of an app that is not a template is an ordinary version', async () => {
+  failedApp = null;
+  sourceApp = source();
+  currentUser = { id: 5, username: 'fork-owner', canAdminWrite: true };
+  const server = await startServer();
+  try {
+    queries = [];
+    const { res } = await post(server, '/api/apps/source-app/fork', { name: 'Plain' });
+    assert.equal(res.status, 201);
+    const insert = queries.find((q) => /WITH new_app AS/.test(q.sql));
+    assert.match(insert.sql, /VALUES \(\$1, \$2, \$3, 'creating', 'private', 'private', \$4::jsonb, \$5::jsonb\)/);
+    assert.equal(insert.params.length, 5, 'no rule and no setup on the row');
+    assert.doesNotMatch(insert.sql, /template_setup|governance_rules/);
   } finally {
     server.close();
   }

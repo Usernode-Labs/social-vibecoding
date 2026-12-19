@@ -1263,8 +1263,16 @@ export function isDoorRoute(hash: string): boolean {
  * to sit below it (#4195). Not inside an app, where the header gives way to
  * the chromeless pill, nor in the side panel: there they take the whole
  * screen as before, rather than leave a band where no header is.
+ *
+ * Inside an app the header element is still drawn: it IS the small pill
+ * floating over the app's corner. A screen put "below" it would leave a band
+ * of the running app showing above itself, so an open app (#app-view on its
+ * `app` surface) counts as no header. A template's "Use as template" bar
+ * opens the make screen from exactly there.
  */
 export function platformHeaderShown(doc: Pick<Document, 'getElementById'> | null = typeof document === 'undefined' ? null : document): boolean {
+  const view = doc?.getElementById('app-view');
+  if (view && view.getAttribute('data-app-surface') === 'app' && !view.classList.contains('hidden')) return false;
   const header = doc?.getElementById('platform-header');
   return !!header && header.getClientRects().length > 0;
 }
