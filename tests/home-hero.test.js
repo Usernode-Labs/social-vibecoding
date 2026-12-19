@@ -72,11 +72,12 @@ test('the greeting: the part of the day, and the first word of the chosen name',
   const src = read(HERO);
   assert.match(src, /useIsomorphicLayoutEffect\(\(\) => \{/);
   assert.match(src, /document\.addEventListener\('sv:session', read\)/);
-  assert.match(src, /return user \? \{ name: firstName\(user\.displayName\) \} : null;/);
+  assert.match(src, /return user \? \{ name: greetingName\(user\) \} : null;/);
   assert.match(src, /<h1 ref=\{heading\} className="gh-hero-title home-hero-title" data-home-hero-title="">\{words\}<\/h1>/);
-  // One line, always: a greeting with the name that overflows the heading
-  // greets without it, measured when the heading's box changes and when the
-  // fonts arrive, and a resize greets afresh.
+  // One line on a computer: a greeting with the name that overflows the
+  // heading greets without it, measured when the heading's box changes and
+  // when the fonts arrive, and a resize greets afresh. A phone's wraps.
+  assert.match(src, /if \(!now \|\| !now\.name \|\| !el\.clientWidth \|\| !oneLineGreeting\(\)\) return;/);
   assert.match(src, /if \(el\.scrollWidth > el\.clientWidth \+ 1\) setSaid\(\{ part: now\.part, name: '' \}\);/);
   assert.match(src, /new ResizeObserver\(check\)/);
   assert.match(src, /document\.fonts\?\.ready\?\.then\(check\)/);
@@ -85,6 +86,25 @@ test('the greeting: the part of the day, and the first word of the chosen name',
   for (const id of ['morning', 'afternoon', 'evening', 'morningPlain', 'afternoonPlain', 'eveningPlain']) {
     assert.ok(src.includes(`'home:hero.greeting.${id}'`), id);
   }
+});
+
+test('the greeting\'s name: the chosen name, else a username they chose, else none', () => {
+  const { greetingName } = hero();
+  assert.equal(greetingName({ displayName: 'Christopher Robin', username: 'cr' }), 'Christopher');
+  assert.equal(greetingName({ displayName: '', username: 'evan' }), 'evan', 'no display name: the username');
+  assert.equal(greetingName({ displayName: null, username: 'evan' }), 'evan');
+  assert.equal(greetingName({ displayName: '[Staging demo]', username: 'evan' }), 'evan', 'a tag alone is no name');
+  assert.equal(greetingName({ displayName: '', username: 'jo-smith-4821', usernameProvisional: true }), '', 'a provisional handle is not theirs');
+  assert.equal(greetingName({ displayName: '', username: 'jo@example.com', needsUsernameChoice: true }), '', 'nor one still to be chosen');
+  assert.equal(greetingName({ displayName: 'Jo', username: 'jo-4821', usernameProvisional: true }), 'Jo', 'the chosen name wins either way');
+  assert.equal(greetingName({ displayName: '', username: '' }), '');
+  assert.equal(greetingName(null), '');
+});
+
+test('one line on a computer, two on a phone, where the name is kept', () => {
+  const src = read(HERO);
+  assert.match(src, /function oneLineGreeting\(\): boolean \{\s*try \{ return !!window\.matchMedia\?\.\(DESKTOP_QUERY\)\.matches; \}/);
+  assert.match(CSS, /@media \(max-width: 767\.98px\) \{[\s\S]*?html:root #home-screen \.home-hero-title \{ font-size: 2rem; line-height: 1\.04; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: balance; \}/);
 });
 
 test('the actions: New project where the grid offers it, the votes only above zero', () => {

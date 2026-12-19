@@ -39622,8 +39622,9 @@ html:root #home-screen .home-hero-words {
   padding: 30px 28px 30px 40px;
 }
 html:root #home-screen .home-hero-words > .gh-stat { min-height: 36px; }
-/* The greeting is one line at every width: the heading spans the column and
-   does not wrap, and hero.tsx greets without the name when it would not fit. */
+/* The greeting is one line on a computer: the heading spans the column and
+   does not wrap, and hero.tsx greets without the name when it would not fit.
+   A phone's wraps (below). */
 html:root #home-screen .home-hero-title {
   max-width: none; align-self: stretch; color: var(--gh-hero-ink);
   line-height: 1.09; white-space: nowrap; overflow: hidden; text-overflow: clip;
@@ -39749,7 +39750,9 @@ html:root #home-screen .home-sky > #home-apps-section { padding-inline: 40px; ma
   html:root #home-screen .home-sky::before { border-radius: 18px 18px 0 0; }
   html:root #home-screen .home-hero-sparkle { top: 22px; inset-inline-end: 24px; }
   html:root #home-screen .home-hero-words { padding: 20px 16px 16px; gap: 12px; }
-  html:root #home-screen .home-hero-title { font-size: 2rem; line-height: 1.04; }
+  /* A phone's greeting may wrap onto a second line and keeps the name
+     (19 Dec 2026): there is no right column to line up with. */
+  html:root #home-screen .home-hero-title { font-size: 2rem; line-height: 1.04; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: balance; }
   html:root #home-screen .home-hero-words > .gh-stat { min-height: 34px; font-size: 0.8125rem; }
   html:root #home-screen .home-hero-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-flow: row; gap: 8px; width: 100%; }
   html:root #home-screen .home-hero-actions > :only-child { grid-column: 1 / -1; }

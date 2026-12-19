@@ -43,6 +43,7 @@ import { CheckIcon, PlusIcon } from '@/components/ui/icons';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { agoStamp } from '../../lib/timestamp';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
+import { DESKTOP_QUERY } from '../../lib/layout';
 import { useStoreState } from '../../lib/use-store-state';
 import { communityScopeStore } from '../workshop/community-scope';
 import { gridStore } from './grid-store';
@@ -91,14 +92,40 @@ export function firstName(displayName: unknown): string {
   return displayName.replace(/^\s*\[[^\]]*\]/, '').trim().split(/\s+/)[0] || '';
 }
 
+/**
+ * The name the greeting uses for `user` (App.user): the first word of the
+ * name they chose, else their username, else '' (plain "Good afternoon").
+ * A username they never chose is not a name to greet them by: one the
+ * account still has to pick (`needsUsernameChoice`, users.needs_username_choice)
+ * or a provisional handle an invite's phone sign-up made from their name
+ * (`usernameProvisional`, users.username_provisional_since), both from
+ * GET /api/auth/me.
+ */
+export function greetingName(user: unknown): string {
+  if (!user || typeof user !== 'object') return '';
+  const u = user as { displayName?: unknown; username?: unknown; needsUsernameChoice?: unknown; usernameProvisional?: unknown };
+  const chosen = firstName(u.displayName);
+  if (chosen) return chosen;
+  if (u.needsUsernameChoice === true || u.usernameProvisional === true) return '';
+  return typeof u.username === 'string' ? u.username.trim() : '';
+}
+
 /** Who is signed in, as far as the greeting needs: null when nobody is. */
 function viewer(): { name: string } | null {
   try {
     const user = (window as any).App?.user;
-    return user ? { name: firstName(user.displayName) } : null;
+    return user ? { name: greetingName(user) } : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether the greeting must keep to one line: on a computer, where it lines
+ * up with the right column. A phone's greeting may wrap and keeps the name.
+ */
+function oneLineGreeting(): boolean {
+  try { return !!window.matchMedia?.(DESKTOP_QUERY).matches; } catch { return false; }
 }
 
 /**
@@ -127,11 +154,11 @@ export function HeroGreeting() {
       window.removeEventListener('resize', read);
     };
   }, []);
-  // ONE LINE, ALWAYS (18 Dec 2026): a greeting with the name that does not
-  // fit on the heading's one line greets without it. Measured before the
-  // paint, and again whenever the heading's box changes (Home shown, the
-  // window resized) or the page's fonts arrive, since the serif decides
-  // the width.
+  // ONE LINE ON A COMPUTER (18 Dec 2026): a greeting with the name that
+  // does not fit on the heading's one line greets without it. Measured
+  // before the paint, and again whenever the heading's box changes (Home
+  // shown, the window resized) or the page's fonts arrive, since the serif
+  // decides the width. On a phone (19 Dec 2026) it wraps and keeps the name.
   const current = useRef(said);
   current.current = said;
   useIsomorphicLayoutEffect(() => {
@@ -139,7 +166,7 @@ export function HeroGreeting() {
     if (!el) return undefined;
     const check = () => {
       const now = current.current;
-      if (!now || !now.name || !el.clientWidth) return;
+      if (!now || !now.name || !el.clientWidth || !oneLineGreeting()) return;
       if (el.scrollWidth > el.clientWidth + 1) setSaid({ part: now.part, name: '' });
     };
     check();
