@@ -1338,6 +1338,73 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     }
   });
 
+  // #7838: Create plan. Suggestions for a new project's plan, in five groups,
+  // from its idea and name. A helper-model call like suggest-name; when AI is
+  // off or fails the screen draws its own fixed translated list
+  // ({ options: null, source: 'fallback' }), never a 500.
+  router.post('/api/apps/plan-options', feedbackTitleLimiter, sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+      const homeroomBotDm = require('../services/homeroom-bot-dm');
+      const projectPlan = require('../services/project-plan');
+      const brief = homeroomBotDm.normalizeBrief(req.body?.brief);
+      if (!brief) return res.status(400).json({ error: 'Describe the project in a sentence or two first.' });
+      const name = typeof req.body?.name === 'string' ? req.body.name.slice(0, 120) : '';
+      const out = await projectPlan.suggestOptions({ name, brief });
+      if (out.usage && out.model) {
+        try {
+          const llm = require('../services/llm');
+          const limits = require('../services/limits');
+          await limits.recordSpend(pool, req.user.id, llm.estimateCostCents(out.usage, out.model), { byok: false });
+        } catch (err) {
+          log.warn('apps', 'Plan options spend debit failed', { err: err.message });
+        }
+      }
+      return res.json({ options: out.options, source: out.source });
+    } catch (err) {
+      log.warn('apps', 'Plan options failed; using the fixed list', { message: err.message });
+      return res.json({ options: null, source: 'fallback' });
+    }
+  });
+
+  // #7838: Create plan's second call. The picks and the maker's own words
+  // become an editable roadmap in five parts; when AI is off or fails the
+  // roadmap is written from the picks alone ({ source: 'fallback' }).
+  router.post('/api/apps/plan-roadmap', feedbackTitleLimiter, sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+      const homeroomBotDm = require('../services/homeroom-bot-dm');
+      const projectPlan = require('../services/project-plan');
+      const brief = homeroomBotDm.normalizeBrief(req.body?.brief);
+      if (!brief) return res.status(400).json({ error: 'Describe the project in a sentence or two first.' });
+      const name = typeof req.body?.name === 'string' ? req.body.name.slice(0, 120) : '';
+      const own = typeof req.body?.own === 'string' ? req.body.own.slice(0, 2000) : '';
+      const picks = projectPlan.normalizePicks(req.body?.picks);
+      const out = await projectPlan.writeRoadmap({ name, brief, picks, own });
+      if (out.usage && out.model) {
+        try {
+          const llm = require('../services/llm');
+          const limits = require('../services/limits');
+          await limits.recordSpend(pool, req.user.id, llm.estimateCostCents(out.usage, out.model), { byok: false });
+        } catch (err) {
+          log.warn('apps', 'Plan roadmap spend debit failed', { err: err.message });
+        }
+      }
+      return res.json({ roadmap: out.roadmap, source: out.source });
+    } catch (err) {
+      log.warn('apps', 'Plan roadmap failed; writing from the picks', { message: err.message });
+      const projectPlan = require('../services/project-plan');
+      return res.json({
+        roadmap: projectPlan.roadmapFromPicks({
+          brief: typeof req.body?.brief === 'string' ? req.body.brief : '',
+          picks: projectPlan.normalizePicks(req.body?.picks),
+          own: typeof req.body?.own === 'string' ? req.body.own : '',
+        }),
+        source: 'fallback',
+      });
+    }
+  });
+
   router.post('/api/apps', drainGuard, rememberMakeRefusal(pool), appCreateLimiter, async (req, res) => {
     const receivedAt = new Date();
     const { name, repoUrl } = req.body;
@@ -1375,6 +1442,25 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     }
     if (framework === 2 && (repoUrl || template !== appTemplates.DEFAULT_TEMPLATE)) {
       return res.status(400).json({ error: 'The tables framework is available only for new custom projects.' });
+    }
+
+    // #7838: the confirmed Create plan roadmap, when one came with the
+    // create. It comes only with a plain description: the plan already
+    // exists for a design or a thread, and a ready-made app or an import
+    // is not built from one. Its text joins the brief below and, once the
+    // row is written, it becomes the first version's ready early plan.
+    const projectPlan = require('../services/project-plan');
+    let confirmedRoadmap = null;
+    if (req.body.plan != null) {
+      if (req.body.design != null || req.body.thread != null
+          || appTemplates.isReadyMade(template) || repoUrl) {
+        return res.status(400).json({ error: 'A plan comes with a description, not a design or a thread.' });
+      }
+      confirmedRoadmap = projectPlan.normalizeRoadmap(req.body.plan);
+      if (!confirmedRoadmap) return res.status(400).json({ error: 'The plan is empty.' });
+      if (!require('../services/homeroom-bot-dm').normalizeBrief(req.body.brief)) {
+        return res.status(400).json({ error: 'Describe the project in a sentence or two first.' });
+      }
     }
 
     // An import is paused (GET /api/github/verify-access above): refused with
@@ -1494,6 +1580,10 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         });
         if (!fromThread.ok) return res.status(fromThread.status).json({ error: fromThread.error });
         req.body = { ...req.body, brief: fromThread.brief };
+      }
+
+      if (confirmedRoadmap) {
+        req.body = { ...req.body, brief: projectPlan.planBrief(req.body.brief, confirmedRoadmap) };
       }
 
       // Everything the project is made from is written in ONE transaction:
@@ -1679,7 +1769,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         if (owesFirstVersion) {
           await optional('first_version', 'Homeroom bot first version not owed', async () => {
             const recorded = await homeroomBotDm.recordFirstVersion(db, pool, config, {
-              app: appRow, user: req.user, brief: req.body.brief, design: fromDesign,
+              app: appRow, user: req.user, brief: req.body.brief, design: fromDesign, plan: confirmedRoadmap,
             });
             // #6784: an idea thread's link, both ways, in the same savepoint
             // and only once the first-version row is written.
@@ -1789,6 +1879,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             // A design's was written with the project, from the design.
             earlyPlan: MAKE_ORIGINS.has(req.body.from) || !!fromDesign || !!fromThread,
             fromDesign: !!fromDesign,
+            fromPlan: !!confirmedRoadmap,
           });
         } catch (err) {
           log.warn('apps', 'Homeroom bot first version not started', { appId: appRow.id, err: err.message });

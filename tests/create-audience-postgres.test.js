@@ -358,6 +358,39 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.ok((await require('../src/services/run-report').build(pool, { appId: project.id })).journey);
   });
 
+  await t.test('a first version recorded from a confirmed Create plan roadmap has its ready early plan at once', async () => {
+    const { rows: [planner] } = await pool.query(
+      `INSERT INTO users (username, password, has_platform_access, app_quota)
+       VALUES ('planner', 'x', TRUE, 10) RETURNING id, username, is_admin, has_platform_access`);
+    const { rows: [project] } = await pool.query(
+      `INSERT INTO apps (name, slug, created_by, status, collab_visibility, view_visibility, framework, tables_starter)
+       VALUES ('Swimming Spots Map', $1, $2, 'creating', 'private', 'private', 2, 'react-vite') RETURNING *`,
+      [`swimspots_${crypto.randomBytes(4).toString('hex')}`, planner.id]);
+    const plan = {
+      scope: 'A shared map where friends keep the places they swim.',
+      features: ['Pins on a map', 'A photo on each spot'],
+      look: 'Fresh, watery blues, light and dark.',
+      steps: ['The map and adding a pin', 'Photos'],
+      result: 'Open the app and see every spot your friends swim at.',
+    };
+    const brief = require('../src/services/project-plan').planBrief('A map of our favorite swimming spots.', plan);
+    const dm = require('../src/services/homeroom-bot-dm');
+    const recorded = await dm.recordFirstVersion(pool, pool, config, { app: project, user: { id: planner.id, username: planner.username, hasPlatformAccess: true }, brief, plan });
+    assert.equal(recorded, true);
+    const { rows: [row] } = await pool.query(
+      `SELECT brief, early_plan, early_plan_status, early_plan_at FROM homeroom_bot_first_versions WHERE app_id = $1`,
+      [project.id]);
+    assert.equal(row.early_plan_status, 'ready');
+    assert.ok(row.early_plan_at, 'written with the project');
+    assert.match(row.brief, /The plan its maker confirmed:/);
+    assert.deepEqual(row.early_plan.bullets, plan.features);
+    // Only the one shared-data question planning.prepare adds: none of the bot's own.
+    assert.equal(row.early_plan.questions.length, 1);
+    assert.match(row.early_plan.questions[0].accessId, /^members:/);
+    assert.match(row.early_plan.buildNote, /Pins on a map/);
+    assert.equal(row.early_plan.fromPlan, true);
+  });
+
   await t.test('an older client\'s body still works, and a bad choice is a 400 before anything exists', async () => {
     viewer = { id: other.id, username: other.username, isAdmin: false, canAdminWrite: false };
     const legacy = await create({ name: 'Old client', collabVisibility: 'private', viewVisibility: 'public' });

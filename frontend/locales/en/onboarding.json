@@ -1175,6 +1175,202 @@
     "text": "Not sure yet? <0>Look around first</0>",
     "description": "Line under the Make it button on a new member's first screen. <0>…</0> is a link that skips making a project and shows a short tour of Home instead."
   },
+  "firstSession.make.createPlan": {
+    "text": "Create plan (advanced)",
+    "description": "Quiet link under the Make it button on the \"What do you want to make?\" screen for a project Homeroom bot builds: an advanced option that opens suggestions to pick from so a plan can be written and confirmed before the project is built. Make it is still the main button."
+  },
+  "firstSession.make.planning": {
+    "text": "Thinking of options…",
+    "description": "Text of the Create plan link under the Make it button on the \"What do you want to make?\" screen while suggestions for the new project's plan are being made from the member's description. Keep the ellipsis."
+  },
+  "firstSession.plan.title": {
+    "text": "Plan {{name}}",
+    "description": "Heading on the screen where a member picks suggestions for a new project's plan. {{name}} is the project's name."
+  },
+  "firstSession.plan.line": {
+    "text": "Pick anything that fits, add your own, and skip the rest.",
+    "description": "Line under the heading where a member picks suggestions for a new project's plan: tap any suggestion that fits, add their own words in the box, or tap nothing to skip a suggestion."
+  },
+  "firstSession.plan.group.purpose": {
+    "text": "What it's for",
+    "description": "Small heading over the group of suggested purposes on the screen where a member picks suggestions for a new project's plan."
+  },
+  "firstSession.plan.group.audience": {
+    "text": "Who it's for",
+    "description": "Small heading over the group of suggested audiences on the screen where a member picks suggestions for a new project's plan."
+  },
+  "firstSession.plan.group.features": {
+    "text": "Core features",
+    "description": "Small heading over the group of suggested features on the screen where a member picks suggestions for a new project's plan."
+  },
+  "firstSession.plan.group.look": {
+    "text": "Look and feel",
+    "description": "Small heading over the group of suggested looks on the screen where a member picks suggestions for a new project's plan."
+  },
+  "firstSession.plan.group.ideas": {
+    "text": "Ideas you may not have thought of",
+    "description": "Violet heading with a sparkle icon over the group of extra suggested ideas on the screen where a member picks suggestions for a new project's plan."
+  },
+  "firstSession.plan.addOwn": {
+    "text": "Add your own…",
+    "description": "Placeholder in the box under the suggested options where a member can write their own wishes for the new project's plan. Keep the ellipsis."
+  },
+  "firstSession.plan.addOwnLabel": {
+    "text": "Add your own",
+    "description": "Accessible name of the box under the suggested options where a member can write their own wishes for the new project's plan."
+  },
+  "firstSession.plan.changeIdea": {
+    "text": "Change idea",
+    "description": "Link that goes back to the description on the screen where a member picks suggestions for a new project's plan."
+  },
+  "firstSession.plan.write": {
+    "text": "Write my plan",
+    "description": "Main button on the screen where a member picks suggestions for a new project's plan: writes the plan from the picks and their own words."
+  },
+  "firstSession.plan.writing": {
+    "text": "Writing the plan…",
+    "description": "Text of the main button on the screen where a member picks suggestions while the plan is being written. Keep the ellipsis."
+  },
+  "firstSession.plan.roadmap.title": {
+    "text": "Your plan",
+    "description": "Heading of the screen where a member reads and edits the plan for a new project before confirming it."
+  },
+  "firstSession.plan.roadmap.line": {
+    "text": "Read it through and change anything before it is built.",
+    "description": "Line under the \"Your plan\" heading: the member can edit every part of the plan before confirming it."
+  },
+  "firstSession.plan.roadmap.scope": {
+    "text": "Scope",
+    "description": "Label of the field holding what the app is and who it is for, on the screen where a member reviews a new project's plan."
+  },
+  "firstSession.plan.roadmap.features": {
+    "text": "Core features",
+    "description": "Label of the field holding the main features, on the screen where a member reviews a new project's plan."
+  },
+  "firstSession.plan.roadmap.look": {
+    "text": "Look and feel",
+    "description": "Label of the field holding the look and feel, on the screen where a member reviews a new project's plan."
+  },
+  "firstSession.plan.roadmap.steps": {
+    "text": "Build order",
+    "description": "Label of the field holding the order the app will be built in, on the screen where a member reviews a new project's plan."
+  },
+  "firstSession.plan.roadmap.result": {
+    "text": "What you'll have",
+    "description": "Label of the field holding what the member will have once the first version is built, on the screen where a member reviews a new project's plan."
+  },
+  "firstSession.plan.roadmap.perLine": {
+    "text": "one per line",
+    "description": "Short hint after the \"Core features\" and \"Build order\" labels on the screen where a member reviews a new project's plan: each item goes on its own line."
+  },
+  "firstSession.plan.backToOptions": {
+    "text": "Back to the options",
+    "description": "Link under the plan on the screen where a member reviews a new project's plan: goes back to pick suggestions again."
+  },
+  "firstSession.plan.confirm": {
+    "text": "Confirm plan",
+    "description": "Main button on the screen where a member reviews a new project's plan: confirms the plan and shows Make it to build from it."
+  },
+  "firstSession.plan.confirmed": {
+    "text": "<0>Plan confirmed.</0> Homeroom bot builds from it.",
+    "description": "Line shown after the member confirms a new project's plan: the plan is confirmed and Homeroom bot (the platform's AI helper, keep its name) builds the first version from it. <0>…</0> is bold."
+  },
+  "firstSession.plan.edit": {
+    "text": "Edit plan",
+    "description": "Link under the Make it button after a new project's plan was confirmed: goes back to edit the plan."
+  },
+  "firstSession.plan.error.options": {
+    "text": "Could not think of options just now. Pick from a few popular ones.",
+    "description": "Quiet line on the screen where a member picks suggestions for a new project's plan, when suggestions could not be made and a fixed list of popular options is shown instead."
+  },
+  "firstSession.plan.error.roadmap": {
+    "text": "Could not write the plan. Try again.",
+    "description": "Error shown on the screen where a member picks suggestions for a new project's plan when writing the plan failed: the picks are kept and they can try again."
+  },
+  "firstSession.plan.fallback.purpose.1": {
+    "text": "Keep track of things together",
+    "description": "One option in the fixed list for \"What it's for\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.purpose.2": {
+    "text": "Plan and organize events",
+    "description": "One option in the fixed list for \"What it's for\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.purpose.3": {
+    "text": "Share ideas and updates",
+    "description": "One option in the fixed list for \"What it's for\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.purpose.4": {
+    "text": "Find and collect favorites",
+    "description": "One option in the fixed list for \"What it's for\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.audience.1": {
+    "text": "Friends and family",
+    "description": "One option in the fixed list for \"Who it's for\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.audience.2": {
+    "text": "A small team",
+    "description": "One option in the fixed list for \"Who it's for\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.audience.3": {
+    "text": "A club or group",
+    "description": "One option in the fixed list for \"Who it's for\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.audience.4": {
+    "text": "Just you",
+    "description": "One option in the fixed list for \"Who it's for\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.features.1": {
+    "text": "Lists people can add to",
+    "description": "One option in the fixed list for \"Core features\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.features.2": {
+    "text": "Comments and reactions",
+    "description": "One option in the fixed list for \"Core features\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.features.3": {
+    "text": "Search and filters",
+    "description": "One option in the fixed list for \"Core features\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.features.4": {
+    "text": "A map",
+    "description": "One option in the fixed list for \"Core features\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.features.5": {
+    "text": "A calendar",
+    "description": "One option in the fixed list for \"Core features\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.look.1": {
+    "text": "Clean and simple",
+    "description": "One option in the fixed list for \"Look and feel\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.look.2": {
+    "text": "Bright and playful",
+    "description": "One option in the fixed list for \"Look and feel\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.look.3": {
+    "text": "Big buttons for phones",
+    "description": "One option in the fixed list for \"Look and feel\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.look.4": {
+    "text": "Calm, easy to read",
+    "description": "One option in the fixed list for \"Look and feel\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.ideas.1": {
+    "text": "Photos on entries",
+    "description": "One option in the fixed list for \"Ideas you may not have thought of\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.ideas.2": {
+    "text": "A share link",
+    "description": "One option in the fixed list for \"Ideas you may not have thought of\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.ideas.3": {
+    "text": "A weekly summary in the app",
+    "description": "One option in the fixed list for \"Ideas you may not have thought of\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
+  "firstSession.plan.fallback.ideas.4": {
+    "text": "Favorites to pin at the top",
+    "description": "One option in the fixed list for \"Ideas you may not have thought of\" on the screen where a member picks suggestions for a new project's plan, shown when suggestions cannot be made."
+  },
   "firstSession.import.title": {
     "text": "Import a GitHub repo",
     "description": "Heading of the form that brings an existing app in from a GitHub repository as a new project. \"Import\" is a verb. GitHub is a name."

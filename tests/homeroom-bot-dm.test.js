@@ -540,7 +540,7 @@ test('the short description is suggested for everyone making a project, and ever
   // then said (startFirstVersion: the bot's DM, the early plan).
   assert.match(create, /const owesFirstVersion = !readyMade && !!homeroomBotDm\.normalizeBrief\(req\.body\.brief\);/);
   // 1 Nov 2026 (C2.4): with the design it is made from, when it is.
-  assert.match(create, /homeroomBotDm\.recordFirstVersion\(db, pool, config, \{\s+app: appRow, user: req\.user, brief: req\.body\.brief, design: fromDesign,\s+\}\)/);
+  assert.match(create, /homeroomBotDm\.recordFirstVersion\(db, pool, config, \{\s+app: appRow, user: req\.user, brief: req\.body\.brief, design: fromDesign, plan: confirmedRoadmap,\s+\}\)/);
   assert.match(create, /if \(owesFirstVersion\) \{[\s\S]{0,200}startFirstVersion\(pool, config, \{/);
   // #3624: a ready-made app or a project with no description is recorded for
   // the bot instead, and so is a fork (an import was, before importing from
@@ -1233,4 +1233,15 @@ test('what the bot is doing now is this process\'s state first, and another inst
   await answering;
   await settle();
   assert.deepEqual(dm.botWorkingNow(61, 7), { typing: false }, 'stopped');
+});
+
+test('#7838: a first version made from a confirmed Create plan says so', () => {
+  const planText = dm.firstVersionStartedText({ name: 'Swimming Spots Map', earlyPlan: true, fromPlan: true });
+  assert.match(planText, /Your confirmed plan is its plan: I'll build the first version from it and tell you here when it's live\./);
+  assert.doesNotMatch(planText, /draw its screens/);
+  const hello = dm.firstVersionStartedText({ name: 'Swimming Spots Map', hello: true, earlyPlan: true, fromPlan: true });
+  assert.match(hello, /Your confirmed plan is its plan/);
+  // Without fromPlan the earlier lines are unchanged.
+  assert.match(dm.firstVersionStartedText({ name: 'Plant Pal', earlyPlan: true }), /I'll draw its screens/);
+  assert.match(dm.firstVersionStartedText({ name: 'Plant Pal', earlyPlan: true, fromDesign: true }), /Your artifact is its plan/);
 });
