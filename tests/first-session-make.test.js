@@ -1405,3 +1405,24 @@ test('#7471: a name is suggested from the description as they type it', () => {
   assert.match(src, /suggesting && !template && !name[\s\S]{0,120}t\('onboarding:firstSession\.make\.nameSuggesting'\)/);
   assert.equal(message('onboarding:firstSession.make.nameSuggesting'), 'Thinking of a name…');
 });
+
+test('opened from a template, the screen asks for a name and nothing about an idea (tests/template-make.test.js has the rest)', () => {
+  const props = { who: 'dana', entry: 'create', onMade() {}, onClose() {} };
+  const plain = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', props);
+  // No template handed in: the screen is the one it was, mark for mark.
+  assert.equal(renderComponent(`${DIR}/make.tsx`, 'MakeScreen', { ...props, template: null }), plain);
+  assert.doesNotMatch(plain, /data-make-template/);
+  const html = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', { ...props, template: { slug: 'community-organizer', name: 'Community Organizer' } });
+  // The same root, heading id and name field, so what finds them still does.
+  assert.match(html, /data-first-session-make="" data-make-entry="create"/);
+  assert.match(html, /<h1 id="first-session-make-title"[^>]*>Make your Community Organizer<\/h1>/);
+  assert.match(html, /<input[^>]*id="first-session-name"[^>]*maxLength="64"/);
+  assert.doesNotMatch(html, /first-session-brief|data-first-session-example|data-make-import-link|data-make-rule=/);
+  // The template is read in an effect: the first render holds the lines' place and Make it waits.
+  assert.match(html, /data-make-template-loading=""/);
+  assert.match(html, /<button[^>]*type="submit"[^>]*disabled=""[^>]*data-make-submit=""|<button[^>]*data-make-submit=""[^>]*disabled=""/);
+  assert.equal(message('onboarding:firstSession.template.startsEmpty'), 'Starts with just you and no data.');
+  // What it hands the made screen says where it came from.
+  const make = read(`${DIR}/make.tsx`);
+  assert.match(make, /madeFrom\?: \{ slug: string; name: string \};/);
+});

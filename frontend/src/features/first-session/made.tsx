@@ -101,6 +101,16 @@
  * nothing is sketched or built, so like an import its lines say it is being
  * set up, then that it is ready to use.
  *
+ * MADE FROM A TEMPLATE (19 Dec 2026). A project made from an app's "Use as
+ * template" (./make-template.tsx, `made.madeFrom`) is a version of that app,
+ * made through POST /api/apps/:slug/fork: its code is there already, so
+ * nothing is sketched or built for it either, and Homeroom bot has no first
+ * version to write. It is set up and then it is ready to use, exactly as a
+ * ready-made app is (`setUpThenReady`): the same setup card, the same "Ready
+ * to use.", never a line about Homeroom bot building it. Its card says
+ * "Made from <template>" where a description would be, and wears the
+ * template's icon until its own is read.
+ *
  * UNTIL IT RUNS (#4900) the way on is off and a small card under the project
  * says how far its setup has got (SetupProgress, below).
  *
@@ -233,6 +243,19 @@ export function madeAppOf(body: unknown): { firstVersion: FirstVersion; status: 
 export function madeAppUrl(slug: string): string {
   return `/api/apps/${encodeURIComponent(slug)}?status_recheck=1&manifest=summary`;
 }
+
+/**
+ * Whether nothing is built for it: one of Homeroom's ready-made apps, or a
+ * version made from a template (MADE FROM A TEMPLATE, above). Either is set
+ * up and then ready to use, so every line, the setup card and the way on
+ * read it as `readyMade`. Pure.
+ */
+export function setUpThenReady(made: Pick<Made, 'readyMade' | 'madeFrom'>): boolean {
+  return !!made.readyMade || !!made.madeFrom;
+}
+
+/** The card's line for a project made from a template, where a description would be: a message id. */
+export const MADE_FROM = 'onboarding:firstSession.made.madeFrom';
 
 /**
  * The plan waiting for Build it, or null: read the way the App tab's
@@ -1848,8 +1871,8 @@ export const PLAIN_INVITE_TOP = `relative -mx-6 flex flex-col items-center justi
  * note under them.
  */
 export function PlainCard({ made, tile, emoji, band = null, corner = null, bandClassName = APP_BAND, bandName = false, children }: {
-  made: Pick<Made, 'slug' | 'name' | 'description'>;
-  /** What the tile shows: the icon, else the name's first letter. */
+  made: Pick<Made, 'slug' | 'name' | 'description' | 'madeFrom' | 'iconUrl'>;
+  /** What the tile shows: the icon, else the name's first letter. An icon image (`made.iconUrl`) takes its place. */
   tile: string;
   /** The icon the band's colour is read from. */
   emoji: string | null;
@@ -1862,11 +1885,21 @@ export function PlainCard({ made, tile, emoji, band = null, corner = null, bandC
   bandName?: boolean;
   children?: ReactNode;
 }) {
+  const t = useMessages('onboarding');
   const face = (
     <>
-      <span className="app-icon-tile flex h-20 w-20 items-center justify-center rounded-[22px] text-5xl" aria-hidden="true">{tile}</span>
+      {made.iconUrl ? (
+        <span className="app-icon-tile flex h-20 w-20 items-center justify-center overflow-hidden rounded-[22px] text-5xl" aria-hidden="true">
+          <img src={made.iconUrl} alt="" className="h-full w-full object-cover" />
+        </span>
+      ) : (
+        <span className="app-icon-tile flex h-20 w-20 items-center justify-center rounded-[22px] text-5xl" aria-hidden="true">{tile}</span>
+      )}
       <p className={corner ? 'mt-3 line-clamp-2 text-[22px] font-extrabold leading-tight' : 'mt-3 text-[22px] font-extrabold leading-tight'}>{made.name}</p>
-      {made.description ? <p className={corner ? 'mt-1 line-clamp-2 text-[15px] text-zinc-500 dark:text-zinc-400' : 'mt-1 text-[15px] text-zinc-500 dark:text-zinc-400'}>{made.description}</p> : null}
+      {/* MADE FROM A TEMPLATE: which one, where a description would be. */}
+      {made.madeFrom ? (
+        <p data-made-from={made.madeFrom.slug} className={corner ? 'mt-1 line-clamp-2 text-[15px] text-zinc-500 dark:text-zinc-400' : 'mt-1 text-[15px] text-zinc-500 dark:text-zinc-400'}>{t(MADE_FROM, { name: made.madeFrom.name })}</p>
+      ) : made.description ? <p className={corner ? 'mt-1 line-clamp-2 text-[15px] text-zinc-500 dark:text-zinc-400' : 'mt-1 text-[15px] text-zinc-500 dark:text-zinc-400'}>{made.description}</p> : null}
     </>
   );
   return (
@@ -1981,7 +2014,7 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, onGoHome, entry =
   const sent = sentHow !== null;
   const [retrying, setRetrying] = useState(false);
   const imported = !!made.imported;
-  const readyMade = !!made.readyMade;
+  const readyMade = setUpThenReady(made);
   const fromCreate = entry === 'create';
   // Whether a first version has been read as on its way: once it has, a read
   // without one means it is live (or came to something else), and the

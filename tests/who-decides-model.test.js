@@ -469,3 +469,24 @@ test('#6811: the app’s groups are one tap on the sheet, and a typo is said bef
     assert.ok(dialogs[`whoDecides.group.${id}`].description, `${id} says where it appears`);
   }
 });
+
+test('a template\'s make screen asks who approves in the presets\' frame, with two answers of its own', () => {
+  const picks = loadTsx('frontend/src/features/first-session/template-picks.ts');
+  const sheets = loadTsx('frontend/src/features/who-decides/template-sheets.tsx');
+  // Two answers, not the four presets: the version's own template decides what each means.
+  assert.deepEqual([...picks.APPROVAL_KEYS], ['organizers', 'group']);
+  assert.equal(picks.DEFAULT_APPROVAL, 'organizers');
+  assert.equal(message(sheets.APPROVAL_NAME.organizers), 'You and organizers');
+  assert.equal(message(sheets.APPROVAL_NAME.group), 'The group');
+  for (const key of picks.APPROVAL_KEYS) assert.equal(serverRules.PRESET_KEYS.includes(key), false, `${key} is not a preset's key`);
+  // One frame for every sheet on the make screen, so they all leave the same way.
+  const src = read('frontend/src/features/who-decides/template-sheets.tsx');
+  assert.match(src, /import \{ MakeSheet \} from '\.\/make-rule';/);
+  assert.equal((src.match(/<MakeSheet\b/g) || []).length, 3);
+  assert.match(read('frontend/src/features/who-decides/make-rule.tsx'), /<MakeSheet\s+attrs=\{\{ 'data-make-rule-sheet': '' \}\}/);
+  const html = renderToHtml(createElement(sheets.ApprovesSheet, { now: 'organizers', who: 'evan', name: 'Community Organizer', onPick() {}, onGone() {} }));
+  assert.match(html, /data-make-template-sheet="approval"/);
+  assert.match(html, /role="radio" aria-checked="true"[^>]*data-make-template-choice="organizers"/);
+  assert.match(html, /role="radio" aria-checked="false"[^>]*data-make-template-choice="group"/);
+  assert.ok(html.includes('>How it plays out</h2>'));
+});

@@ -1171,6 +1171,278 @@
     "text": "Use {{preset}}",
     "description": "Button: make the new project with the picked preset instead. {{preset}} is its name. Nothing is proposed: the project does not exist yet."
   },
+  "firstSession.template.title": {
+    "text": "Make your {{name}}",
+    "description": "Heading of the make screen when it is opened from a template: an app made for other groups to start from, whose \"Use as template\" was pressed. {{name}} is the template's name, for example \"Community Organizer\". The member is about to make their own version of it."
+  },
+  "firstSession.template.titleUnnamed": {
+    "text": "Make your own",
+    "description": "Heading of the make screen opened from a template (an app made for other groups to start from) when the template's name is not known yet. The member is about to make their own version of it."
+  },
+  "firstSession.template.namePlaceholder": {
+    "text": "For example, Riverside Run Club",
+    "description": "Placeholder in the empty name field on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\": an example of a name for the member's own group and its app."
+  },
+  "firstSession.template.needed.nameShort": {
+    "text": "Name must be at least 3 characters.",
+    "description": "Error under the name field on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\", when Make it was pressed with a name of one or two characters."
+  },
+  "firstSession.template.error.network": {
+    "text": "Network error. Please try again.",
+    "description": "Error above the Make it button on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\", when the request could not reach the server."
+  },
+  "firstSession.template.loading": {
+    "text": "Loading what it starts with",
+    "description": "Spoken to a screen reader on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\", while the template's options are being read and three grey bars stand where the three lines will be. \"it\" is the new project."
+  },
+  "firstSession.template.gone": {
+    "text": "{{name}} can’t be used as a starting point right now. You can still make something of your own.",
+    "description": "Quiet line under the heading of the ordinary \"What do you want to make?\" screen, shown when it was opened from an app's \"Use as template\" but that app could not be read or is not a template after all. {{name}} is that app's name."
+  },
+  "firstSession.template.goneUnnamed": {
+    "text": "That app can’t be used as a starting point right now. You can still make something of your own.",
+    "description": "Quiet line under the heading of the ordinary \"What do you want to make?\" screen, shown when it was opened from an app's \"Use as template\" but that app could not be read or is not a template after all, and its name is not known."
+  },
+  "firstSession.template.startsEmpty": {
+    "text": "Starts with just you and no data.",
+    "description": "Small line under the Make it button on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\": the new project begins with its maker as the only member and with none of the template's data."
+  },
+  "firstSession.template.line.picks": {
+    "text": "Starts with: <0>{{picks}}</0>",
+    "description": "First of up to three lines under the name field on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\". {{picks}} is what the new project starts with, already written out, for example \"8 tools, Porch look\". <0>…</0> is bold. A Change link follows the line."
+  },
+  "firstSession.template.line.getIn": {
+    "text": "Who can get in: <0>{{choice}}</0>",
+    "description": "One of up to three lines under the name field on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\": how new people will join the group. {{choice}} is the answer's name, such as \"Anyone with the link\" or \"Ask first\". <0>…</0> is bold. A Change link follows the line."
+  },
+  "firstSession.template.line.approval": {
+    "text": "Who approves: <0>{{choice}}</0>",
+    "description": "One of up to three lines under the name field on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\": who says yes to a change to the app. {{choice}} is the answer's name, \"You and organizers\" or \"The group\". <0>…</0> is bold. A Change link follows the line."
+  },
+  "firstSession.template.line.change": {
+    "text": "Change",
+    "description": "Link at the end of each of the three lines on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\": opens a sheet where that line's answer is picked. A verb."
+  },
+  "firstSession.template.line.changePicks": {
+    "text": "Change what it starts with",
+    "description": "Spoken name of the Change link at the end of the \"Starts with\" line on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\". \"it\" is the new project."
+  },
+  "firstSession.template.line.changeGetIn": {
+    "text": "Change who can get in",
+    "description": "Spoken name of the Change link at the end of the \"Who can get in\" line on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\"."
+  },
+  "firstSession.template.line.changeApproval": {
+    "text": "Change who approves",
+    "description": "Spoken name of the Change link at the end of the \"Who approves\" line on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\"."
+  },
+  "firstSession.template.picks.count_one": {
+    "text": "{{count}} {{label}}",
+    "description": "Part of the \"Starts with\" line on the make screen opened from a template, for a group of options where several can be switched on: how many are. {{count}} is the number and {{label}} the group's own name in lowercase, written by the template's makers and not translated, for example \"8 tools\". English shows a single one by its own name instead, so this singular form is for languages that use it for numbers such as 21."
+  },
+  "firstSession.template.picks.count_other": {
+    "text": "{{count}} {{label}}",
+    "description": "Part of the \"Starts with\" line on the make screen opened from a template, for a group of options where several can be switched on: how many are. {{count}} is the number and {{label}} the group's own name in lowercase, written by the template's makers and not translated, for example \"8 tools\"."
+  },
+  "firstSession.template.picks.none": {
+    "text": "no {{label}}",
+    "description": "Part of the \"Starts with\" line on the make screen opened from a template, for a group of options with none switched on. {{label}} is the group's own name in lowercase, written by the template's makers and not translated, for example \"no tools\". Lowercase: it stands inside a line."
+  },
+  "firstSession.template.picks.one": {
+    "text": "{{choice}} {{label}}",
+    "description": "Part of the \"Starts with\" line on the make screen opened from a template, for a group of options where exactly one is picked. {{choice}} is the picked option's name and {{label}} the group's own name in lowercase, both written by the template's makers and not translated, for example \"Porch look\". Put them in the order your language says such a pair."
+  },
+  "firstSession.template.picks.title": {
+    "text": "What it starts with",
+    "description": "Title of the sheet opened from Change on the \"Starts with\" line of the make screen opened from a template: the member picks which of the template's tools and which look the new project begins with. \"it\" is the new project."
+  },
+  "firstSession.template.picks.introDemo": {
+    "text": "Your picks from the demo. You can change them later in the app.",
+    "description": "Line under the title of the \"What it starts with\" sheet, when the options shown are the ones the member picked while trying the template's demo. \"them\" is the picks; \"the app\" is the new project's app."
+  },
+  "firstSession.template.picks.intro": {
+    "text": "Pick what it starts with. You can change this later in the app.",
+    "description": "Line under the title of the \"What it starts with\" sheet, when the options shown are the template's own defaults. \"it\" is the new project; \"the app\" is its app."
+  },
+  "firstSession.template.picks.all.title": {
+    "text": "Everything",
+    "description": "Title of a row on the \"What it starts with\" sheet for a group of options when every one of them is switched on."
+  },
+  "firstSession.template.picks.all.line_one": {
+    "text": "The only one, switched on",
+    "description": "Second line of a row on the \"What it starts with\" sheet for a group of options when every one of them is switched on. {{count}} is how many there are and {{label}} the group's own name in lowercase, written by the template's makers and not translated. English says a group of one without the number; another language may use {{count}} and {{label}} here."
+  },
+  "firstSession.template.picks.all.line_other": {
+    "text": "All {{count}} {{label}}, switched on",
+    "description": "Second line of a row on the \"What it starts with\" sheet for a group of options when every one of them is switched on. {{count}} is how many there are and {{label}} the group's own name in lowercase, written by the template's makers and not translated, for example \"All 8 tools, switched on\"."
+  },
+  "firstSession.template.picks.some.title_one": {
+    "text": "{{count}} of {{total}} {{label}}",
+    "description": "Title of a row on the \"What it starts with\" sheet for a group of options when only some are switched on. {{count}} is how many are on, {{total}} how many there are, and {{label}} the group's own name in lowercase, written by the template's makers and not translated, for example \"1 of 8 tools\"."
+  },
+  "firstSession.template.picks.some.title_other": {
+    "text": "{{count}} of {{total}} {{label}}",
+    "description": "Title of a row on the \"What it starts with\" sheet for a group of options when only some are switched on. {{count}} is how many are on, {{total}} how many there are, and {{label}} the group's own name in lowercase, written by the template's makers and not translated, for example \"5 of 8 tools\"."
+  },
+  "firstSession.template.picks.none.title": {
+    "text": "None",
+    "description": "Title of a row on the \"What it starts with\" sheet for a group of options when none of them is switched on."
+  },
+  "firstSession.template.picks.none.line": {
+    "text": "No {{label}} switched on",
+    "description": "Second line of a row on the \"What it starts with\" sheet for a group of options when none of them is switched on. {{label}} is the group's own name in lowercase, written by the template's makers and not translated, for example \"No tools switched on\"."
+  },
+  "firstSession.template.picks.choose": {
+    "text": "Choose",
+    "description": "Link at the end of a row on the \"What it starts with\" sheet: opens the group into a list with a switch for each option. A verb."
+  },
+  "firstSession.template.picks.chooseFrom": {
+    "text": "Choose which {{label}} it starts with",
+    "description": "Spoken label of the Choose link on the \"What it starts with\" sheet, for screen readers. {{label}} is the group's own name from the template, lowercased, for example \"tools\"."
+  },
+  "firstSession.template.sheet.done": {
+    "text": "Done",
+    "description": "Main button at the foot of each sheet opened from Change on the make screen opened from a template. On \"What it starts with\" it keeps the picks; on the other two it closes the sheet with the answer as it was."
+  },
+  "firstSession.template.sheet.use": {
+    "text": "Use {{choice}}",
+    "description": "Main button at the foot of the \"Who can get in?\" and \"Who approves changes?\" sheets once another answer is picked: keeps that answer and closes the sheet. {{choice}} is the answer's name, such as \"Ask first\" or \"The group\"."
+  },
+  "firstSession.template.getIn.title": {
+    "text": "Who can get in?",
+    "description": "Title of the sheet opened from Change on the \"Who can get in\" line of the make screen opened from a template: how new people will join the member's group."
+  },
+  "firstSession.template.getIn.intro": {
+    "text": "You share one link. Pick what happens when someone follows it. You can change this later in the app.",
+    "description": "Line under the title of the \"Who can get in?\" sheet. The link is the group's invite link; \"the app\" is the new project's app."
+  },
+  "firstSession.template.getIn.link.name": {
+    "text": "Anyone with the link",
+    "description": "Name of the first of three answers to \"Who can get in?\": whoever opens the group's invite link joins at once. Also shown in bold on the make screen's \"Who can get in\" line."
+  },
+  "firstSession.template.getIn.link.line": {
+    "text": "They join, and they’re in.",
+    "description": "Line under \"Anyone with the link\" on its tile in the \"Who can get in?\" sheet. \"They\" is a person who opened the group's link."
+  },
+  "firstSession.template.getIn.ask.name": {
+    "text": "Ask first",
+    "description": "Name of the second of three answers to \"Who can get in?\": a person who opens the link asks to join, and waits to be let in. Also shown in bold on the make screen's \"Who can get in\" line."
+  },
+  "firstSession.template.getIn.ask.line": {
+    "text": "They ask. You or an organizer lets them in.",
+    "description": "Line under \"Ask first\" on its tile in the \"Who can get in?\" sheet. \"They\" is a person who opened the group's link; an organizer is a member the maker has put in charge with them."
+  },
+  "firstSession.template.getIn.listed.name": {
+    "text": "Ask first, and listed",
+    "description": "Name of the third of three answers to \"Who can get in?\": people ask to join, as with \"Ask first\", and the group can also be found on Homeroom. Also shown in bold on the make screen's \"Who can get in\" line."
+  },
+  "firstSession.template.getIn.listed.line": {
+    "text": "Your group also shows on Homeroom, so new people can find you and ask.",
+    "description": "Line under \"Ask first, and listed\" on its tile in the \"Who can get in?\" sheet. Homeroom is the product's name."
+  },
+  "firstSession.template.getIn.plays.person": {
+    "text": "Sam",
+    "description": "An example first name for a person who is new to the member's group, used in the \"How it plays out\" rows of the \"Who can get in?\" sheet and as the initial on the face beside them. Use a short, common first name in your language."
+  },
+  "firstSession.template.getIn.plays.opens.title": {
+    "text": "{{person}} opens your link",
+    "description": "Title of the first \"How it plays out\" row of the \"Who can get in?\" sheet, for \"Anyone with the link\" and \"Ask first\". {{person}} is an example first name, such as Sam."
+  },
+  "firstSession.template.getIn.plays.opens.line": {
+    "text": "They see who invited them.",
+    "description": "Line under \"Sam opens your link\" in the \"Who can get in?\" sheet: the page the link opens names the person who shared it. \"They\" is the example person."
+  },
+  "firstSession.template.getIn.plays.joins.title": {
+    "text": "{{person}} taps Join",
+    "description": "Title of the second \"How it plays out\" row of the \"Who can get in?\" sheet, for \"Anyone with the link\". {{person}} is an example first name, such as Sam. Join is the button on the page the link opens."
+  },
+  "firstSession.template.getIn.plays.joins.line": {
+    "text": "A name and a code. Then they’re in.",
+    "description": "Line under \"Sam taps Join\" in the \"Who can get in?\" sheet: the person gives their name and enters the code sent to their phone, and is then a member. \"They\" is the example person."
+  },
+  "firstSession.template.getIn.plays.asks.title": {
+    "text": "{{person}} asks to join",
+    "description": "Title of the second \"How it plays out\" row of the \"Who can get in?\" sheet, for \"Ask first\" and \"Ask first, and listed\". {{person}} is an example first name, such as Sam."
+  },
+  "firstSession.template.getIn.plays.asks.line": {
+    "text": "You or an organizer lets them in.",
+    "description": "Line under \"Sam asks to join\" in the \"Who can get in?\" sheet. \"them\" is the example person; an organizer is a member the maker has put in charge with them."
+  },
+  "firstSession.template.getIn.plays.finds.title": {
+    "text": "{{person}} finds your group",
+    "description": "Title of the first \"How it plays out\" row of the \"Who can get in?\" sheet, for \"Ask first, and listed\". {{person}} is an example first name, such as Sam."
+  },
+  "firstSession.template.getIn.plays.finds.line": {
+    "text": "On Homeroom, or through your link.",
+    "description": "Line under \"Sam finds your group\" in the \"Who can get in?\" sheet: where the person came across the group. Homeroom is the product's name."
+  },
+  "firstSession.template.approval.title": {
+    "text": "Who approves changes?",
+    "description": "Title of the sheet opened from Change on the \"Who approves\" line of the make screen opened from a template: who says yes to a change to the group's app."
+  },
+  "firstSession.template.approval.intro": {
+    "text": "Anyone in the group can suggest a change to the app. Pick who says yes. You can change this later on the project’s page.",
+    "description": "Line under the title of the \"Who approves changes?\" sheet."
+  },
+  "firstSession.template.approval.organizers.name": {
+    "text": "You and organizers",
+    "description": "Name of the first of two answers to \"Who approves changes?\": the maker, or any member they make an organizer, can approve a change. \"You\" is the person making the project. Also shown in bold on the make screen's \"Who approves\" line."
+  },
+  "firstSession.template.approval.organizers.line": {
+    "text": "One yes from you, or from anyone you make an organizer.",
+    "description": "Line under \"You and organizers\" on its tile in the \"Who approves changes?\" sheet: what it takes for a change to go live."
+  },
+  "firstSession.template.approval.group.name": {
+    "text": "The group",
+    "description": "Name of the second of two answers to \"Who approves changes?\": changes go to a vote of the whole group. Also shown in bold on the make screen's \"Who approves\" line."
+  },
+  "firstSession.template.approval.group.line": {
+    "text": "Most active members say yes, or it goes live after a wait if nobody objects.",
+    "description": "Line under \"The group\" on its tile in the \"Who approves changes?\" sheet: what it takes for a change to go live. \"it\" is the change."
+  },
+  "firstSession.template.approval.plays.you.title": {
+    "text": "You make a change",
+    "description": "Title of the first \"How it plays out\" row of the \"Who approves changes?\" sheet, for \"You and organizers\". \"You\" is the person making the project."
+  },
+  "firstSession.template.approval.plays.you.line": {
+    "text": "Your yes is enough. Live once its checks pass.",
+    "description": "Line under \"You make a change\" in the \"Who approves changes?\" sheet. \"its\" is the change's; a change goes live once Homeroom's automatic checks on it pass."
+  },
+  "firstSession.template.approval.plays.others.title": {
+    "text": "Anyone else suggests one",
+    "description": "Title of the second \"How it plays out\" row of the \"Who approves changes?\" sheet, for \"You and organizers\". \"one\" is a change to the app."
+  },
+  "firstSession.template.approval.plays.others.line": {
+    "text": "Live when you or an organizer says yes.",
+    "description": "Line under \"Anyone else suggests one\" in the \"Who approves changes?\" sheet: when that person's change goes live."
+  },
+  "firstSession.template.approval.plays.anyone.title": {
+    "text": "Anyone suggests a change",
+    "description": "Title of the one \"How it plays out\" row of the \"Who approves changes?\" sheet, for \"The group\"."
+  },
+  "firstSession.template.approval.plays.anyone.line": {
+    "text": "Live when most active members say yes, or after a wait if nobody objects.",
+    "description": "Line under \"Anyone suggests a change\" in the \"Who approves changes?\" sheet: when a change goes live under a vote of the whole group."
+  },
+  "firstSession.template.approval.updates": {
+    "text": "Updates from {{name}} arrive as changes too.",
+    "description": "Small line above the button of the \"Who approves changes?\" sheet. {{name}} is the template's name, for example \"Community Organizer\": when the template itself is improved later, each improvement is offered to the member's own version as a change that is approved the same way."
+  },
+  "firstSession.template.next.make": {
+    "text": "<0>Make it</0> sets up your own version in about a minute. Nothing has to be built.",
+    "description": "First line of the tip opened by the information (i) button after \"Who approves\" on the make screen opened from a template: what happens after Make it is pressed. <0>…</0> is bold and is the button's own words."
+  },
+  "firstSession.template.next.invite": {
+    "text": "<0>Then invite people</0> with one link. It starts with just you.",
+    "description": "Second line of the tip opened by the information (i) button after \"Who approves\" on the make screen opened from a template. \"It\" is the new project. <0>…</0> is bold."
+  },
+  "firstSession.template.next.changesOrganizers": {
+    "text": "<0>Changes to the app</0> go live when you or an organizer says yes. You can change this later on the project’s page.",
+    "description": "Last line of the tip opened by the information (i) button after \"Who approves\" on the make screen opened from a template, while \"You and organizers\" is picked. <0>…</0> is bold."
+  },
+  "firstSession.template.next.changesGroup": {
+    "text": "<0>Changes to the app</0> go to a vote of the whole group. You can change this later on the project’s page.",
+    "description": "Last line of the tip opened by the information (i) button after \"Who approves\" on the make screen opened from a template, while \"The group\" is picked. <0>…</0> is bold."
+  },
   "firstSession.make.lookAround": {
     "text": "Not sure yet? <0>Look around first</0>",
     "description": "Line under the Make it button on a new member's first screen. <0>…</0> is a link that skips making a project and shows a short tour of Home instead."
@@ -1306,6 +1578,10 @@
   "firstSession.made.communityLabel": {
     "text": "Your new community",
     "description": "Heading on the screen shown right after a project is made, above the new project's card: making a project also made a community for it."
+  },
+  "firstSession.made.madeFrom": {
+    "text": "Made from {{name}}",
+    "description": "Line under the new project's name on its card, on the screen shown right after a project is made, when it was made from a template (an app made for other groups to start from). {{name}} is the template's name, for example \"Community Organizer\"."
   },
   "firstSession.made.inviteHint": {
     "text": "Invite people to use it and help improve it together.",

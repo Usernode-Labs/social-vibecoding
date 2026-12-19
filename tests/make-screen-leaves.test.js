@@ -114,6 +114,8 @@ test('a form left from Create is kept and opens filled; a made project clears it
   }
   // Kept whichever way the screen goes (✕, Escape, the header, a route), and
   // cleared when the project was made, by either door.
-  assert.match(MAKE, /useEffect\(\(\) => \(\) => \{\s*if \(!fromCreate\) return;\s*const kept = madeRef\.current \? null : draftWorthKeeping\(formRef\.current\);\s*keptDraft = kept \? \{ \.\.\.kept, who: whoRef\.current \} : null;\s*\}, \[fromCreate\]\);/);
+  // A template's form (./make-template.tsx) is not the one that is kept, so
+  // leaving it leaves the kept draft as it was.
+  assert.match(MAKE, /useEffect\(\(\) => \(\) => \{\s*(?:\/\/[^\n]*\n\s*)*if \(!fromCreate \|\| templatingRef\.current\) return;\s*const kept = madeRef\.current \? null : draftWorthKeeping\(formRef\.current\);\s*keptDraft = kept \? \{ \.\.\.kept, who: whoRef\.current \} : null;\s*\}, \[fromCreate\]\);/);
   assert.equal((MAKE.match(/madeRef\.current = true;\s*onMade\(/g) || []).length, 2, 'Make it and Import it');
 });
