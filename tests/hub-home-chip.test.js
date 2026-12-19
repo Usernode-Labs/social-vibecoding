@@ -7,6 +7,10 @@
 // banner, shown from 768px by CSS alone, so the first render is the same
 // at every width and matches the prerendered document (React #418).
 //
+// 18 Dec 2026: it names where the community was opened from, "‹ All
+// communities" when that was All communities (dev-board/workshop/hub-back.ts;
+// the rule itself is tests/hub-back.test.js).
+//
 // Run with: node --test tests/hub-home-chip.test.js
 
 const test = require('node:test');
@@ -26,7 +30,7 @@ const CSS = read('public/css/app.css');
 test('the chip is the signed-out page\'s back chip, reading Home with a chevron', () => {
   const { HubHomeChip } = loadTsx(CHIP);
   const { BACK_CHIP } = loadTsx('frontend/src/features/guest/project-card.tsx');
-  const html = renderToHtml(createElement(HubHomeChip));
+  const html = renderToHtml(createElement(HubHomeChip, { slug: 'notes' }));
   assert.match(html, /^<div class="hidden" data-ws-hub-home="">/, 'a wrapper the hub\'s grid places, hidden until app.css shows it');
   assert.match(html, /<button type="button"/);
   assert.ok(html.includes(`class="${BACK_CHIP}"`), 'the same chip as "‹ All communities"');
@@ -45,29 +49,33 @@ test('the guest page still draws the shared chip', () => {
   assert.match(guest, /data-guest-all-communities=""\s*\n\s*className=\{cn\(BACK_CHIP, 'mb-3\.5'\)\}/);
 });
 
-test('its press steps Back when Home is the entry below, else opens Home', () => {
-  const calls = [];
-  const prev = global.window;
-  global.window = { App: { _stepBackTo: (href) => { calls.push(['back', href]); return true; }, navigateHome: () => calls.push(['home']) } };
-  try {
-    const { backToHome } = loadTsx(CHIP);
-    backToHome();
-    assert.deepEqual(calls, [['back', '/']], 'a step Back keeps Home\'s scroll');
-    calls.length = 0;
-    window.App._stepBackTo = (href) => { calls.push(['back', href]); return false; };
-    backToHome();
-    assert.deepEqual(calls, [['back', '/'], ['home']], 'otherwise Home opens, as the phone disc does');
-    calls.length = 0;
-    window.App._stepBackTo = () => { throw new Error('no Navigation API'); };
-    backToHome();
-    assert.deepEqual(calls, [['home']]);
-  } finally {
-    if (prev === undefined) delete global.window; else global.window = prev;
-  }
+test('opened from All communities, it reads All communities, and its press is the phone disc\'s', () => {
+  const pressed = [];
+  const asked = [];
+  const { HubHomeChip } = loadTsx(CHIP, {
+    stubs: {
+      './hub-back': {
+        useHubOrigin: (slug) => { asked.push(slug); return 'communities'; },
+        backFromHub: (slug) => pressed.push(slug),
+      },
+    },
+  });
+  const html = renderToHtml(createElement(HubHomeChip, { slug: 'notes' }));
+  assert.deepEqual(asked, ['notes'], 'it asks for its own community\'s way back');
+  const text = message('project:hub.communitiesChip.text');
+  const label = message('project:hub.communitiesChip.label');
+  assert.equal(text, 'All communities');
+  assert.equal(label, 'Back to All communities');
+  assert.ok(html.includes(`aria-label="${label}"`));
+  assert.ok(html.includes(`>${text}</button>`));
+  const chip = read(CHIP);
+  assert.match(chip, /onClick=\{\(\) => backFromHub\(slug\)\}/, 'where it goes is hub-back.ts\'s, as the phone disc\'s is');
+  assert.doesNotMatch(chip, /navigateHome|_stepBackTo/);
+  assert.equal(pressed.length, 0);
 });
 
 test('the hub draws it right before its banner, on the Hub only', () => {
-  const chip = WORKSHOP.indexOf("{slug && tab === 'status' ? <HubHomeChip /> : null}");
+  const chip = WORKSHOP.indexOf("{slug && tab === 'status' ? <HubHomeChip slug={slug} /> : null}");
   const card = WORKSHOP.indexOf('<CommunityCard', chip);
   assert.ok(chip > 0, 'drawn on the status place, not Settings');
   assert.ok(card > chip && card - chip < 200, 'immediately before the banner');

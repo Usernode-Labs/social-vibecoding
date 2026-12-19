@@ -8459,6 +8459,27 @@ const App = {
   // a replace.
   _historyPushes: 0,
 
+  // A community's page is being opened (navigateToApp): tell the Hub's way
+  // back what it is opened from (features/dev-board/workshop/hub-back.ts).
+  // Another community's page, or this one's (the switcher, a link in a
+  // channel, the running app and its Workshop) is the same level; All
+  // communities is its own page; anything else is Home's. Read BEFORE
+  // `currentApp` is reassigned. `_inCommunities` is set before that page's
+  // reveal is recorded, as navigateToCommunities explains.
+  _noteHubOrigin(slug) {
+    const inCommunity = !!App.currentApp && App._revealedScreen === 'app-view';
+    const from = inCommunity ? 'community'
+      : (App._inCommunities || App._revealedScreen === 'communities-screen') ? 'communities'
+        : 'other';
+    try {
+      window.UsernodeReact?.hubBack?.enter?.(slug, {
+        from,
+        prev: inCommunity ? App.currentApp : null,
+        restoring: App._isRestoring === true,
+      });
+    } catch (_) { /* the Hub goes back to Home */ }
+  },
+
   // The Navigation API, when this browser has the parts the ✕ uses.
   _navigationApi() {
     try {
@@ -9220,6 +9241,11 @@ const App = {
       return App._navigateAfterUsername(slug, tab, ref, subTab, opts);
     }
     const generation = ++App._appNavigationGeneration;
+    // WHERE THIS COMMUNITY'S HUB GOES BACK TO: the page it is opened from
+    // (features/dev-board/workshop/hub-back.ts, which holds the rule). Told
+    // here, before `currentApp` names the app being opened, while the screen
+    // being left is still the one the router last revealed.
+    App._noteHubOrigin(slug);
     // Clean up whatever app we had mounted. This is a no-op on the first
     // navigation into any app, but without it a direct app-A → app-B
     // jump (e.g. via hash) would carry the previous app's Dev state

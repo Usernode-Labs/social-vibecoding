@@ -483,6 +483,14 @@
     "text": "Back to Home",
     "description": "Accessible name and tooltip of the Home chip above a project's Hub banner on a computer: returns to Home, where the viewer's communities are."
   },
+  "hub.communitiesChip.text": {
+    "text": "All communities",
+    "description": "The chip above the banner at the top of a project's Hub on a computer, after a back chevron, when the project was opened from All communities (the page listing every community the viewer is in): returns there. Shown in place of the Home chip."
+  },
+  "hub.communitiesChip.label": {
+    "text": "Back to All communities",
+    "description": "Accessible name and tooltip of the All communities chip above a project's Hub banner on a computer: returns to All communities, the page the project was opened from."
+  },
   "hub.startHere.title": {
     "text": "Start working on this app",
     "description": "Heading of the prompt at the top of a project's Hub when nothing is open and nothing has ever been merged, for a person Homeroom bot does not build changes for on this project."

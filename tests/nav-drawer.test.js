@@ -178,7 +178,7 @@ test('the header takes the grid or the arrow, and the titles, only while it appl
 // Evan, 3 Nov 2026: "when you're on a community, the top left gets like one
 // of those icons which represents lots of different apps. And then when you
 // click that, you go back to seeing all the communities in a grid."
-test('on the Hub the arrow goes back to Home (One Home, #6361); on a place it goes up to the Hub', () => {
+test('on the Hub the arrow goes back where the community was opened from (Home, or All communities); on a place it goes up to the Hub', () => {
   const calls = [];
   const ui = loadTsx(`${DIR}/header-drawer.tsx`, {
     stubs: {
@@ -193,13 +193,13 @@ test('on the Hub the arrow goes back to Home (One Home, #6361); on a place it go
   ui.upFromPlace('notes', 'bot');
   ui.upFromPlace('notes', 'plan');
   assert.deepEqual(calls, [['place', 'notes', 'workshop'], ['place', 'notes', 'status']], 'a page under a place goes up to it');
-  const saved = globalThis.window;
-  const went = [];
-  globalThis.window = { App: { navigateHome: () => went.push('home') }, location: { hash: '' } };
-  try { ui.toHome(); } finally { globalThis.window = saved; }
-  assert.deepEqual(went, ['home'], 'the Hub\'s back is Home, where your communities are');
   const drawer = read(`${DIR}/header-drawer.tsx`);
-  assert.match(drawer, /if \(shown\.place === 'status'\) \{\s*return <BackDisc mode=\{mode\} label=\{t\('core:header\.drawer\.toHome'\)\} onBack=\{toHome\} \/>;/);
+  // 18 Dec 2026: the Hub's way back is the page the community was opened from
+  // (../dev-board/workshop/hub-back.ts, tests/hub-back.test.js): its label and
+  // its press both read it, as the computer's chip over the banner does.
+  assert.match(drawer, /import \{ backFromHub, useHubOrigin \} from '\.\.\/dev-board\/workshop\/hub-back';/);
+  assert.match(drawer, /const origin = useHubOrigin\(shown\.slug\);/);
+  assert.match(drawer, /if \(shown\.place === 'status'\) \{\s*const label = origin === 'communities' \? t\('core:header\.drawer\.toCommunities'\) : t\('core:header\.drawer\.toHome'\);\s*return <BackDisc mode=\{mode\} label=\{label\} onBack=\{\(\) => backFromHub\(shown\.slug\)\} \/>;/);
   assert.doesNotMatch(drawer, /Squares2X2Icon|toAllCommunities|data-nav-drawer-grid/, 'no grid of every community any more');
   assert.match(drawer, /t\('core:header\.drawer\.toHub', \{ community: shown\.name \}\)/);
   // One look (25 Nov 2026): the Hub says its place under the name, "Hub", as every place does; it named the
@@ -257,12 +257,13 @@ test('the lit tab climbs the same ladder on a phone: a place to its Hub, the Hub
 
 test('its words are catalog entries', () => {
   const core = JSON.parse(read('frontend/locales/en/core.json'));
-  for (const key of ['header.drawer.toHome', 'header.drawer.toHub', 'header.drawer.toPlace',
+  for (const key of ['header.drawer.toHome', 'header.drawer.toCommunities', 'header.drawer.toHub', 'header.drawer.toPlace',
     'header.drawer.messages', 'header.drawer.toMessages']) {
     assert.ok(core[key] && core[key].description, key);
   }
   assert.equal(core['header.drawer.toHub'].text, "Back to {{community}}'s Hub");
   assert.equal(core['header.drawer.toHome'].text, 'Back to Home');
+  assert.equal(core['header.drawer.toCommunities'].text, 'Back to All communities');
   assert.equal(core['header.drawer.allCommunities'], undefined, 'the Hub\'s grid went with One Home (#6361)');
 });
 

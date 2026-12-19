@@ -8,8 +8,9 @@
  * own in place of the places button and the community switcher:
  *
  *   DrawerBack     the left group's button. On a community's Hub it is the
- *                  GRID (the All communities glyph), which opens every
- *                  community you are in; on any other place of it the ARROW
+ *                  arrow back to where the community was opened from: All
+ *                  communities, or Home (../dev-board/workshop/hub-back.ts);
+ *                  on any other place of it the ARROW
  *                  up to the Hub (a page under a place, to that place). In
  *                  Messages it is the arrow back to the list, arriving from
  *                  the right as the conversation slides in. A button, not an href'd #back-btn: an arrow with an
@@ -38,6 +39,7 @@ import { Wordmark } from '@/components/ui/wordmark';
 import { useMessages } from '../../lib/i18n/react';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { useStoreState } from '../../lib/use-store-state';
+import { backFromHub, useHubOrigin } from '../dev-board/workshop/hub-back';
 import { openPlace } from '../dev-board/workshop/place-store';
 import { litPlace, placeName, placeTitleHandle, type PlaceKey } from '../dev-board/workshop/places';
 import { headerFrame, titleSlot, type HeaderFrame } from './drawer-math';
@@ -133,27 +135,19 @@ export function upFromPlace(slug: string | null, place: string): void {
   openPlace(slug, upTarget(place), { up: true });
 }
 
-/**
- * ONE HOME (#6361): the Hub's way back is Home, where your communities are
- * now. It was a grid of every community (#communities), which Home's Pinned
- * communities and its All communities tile replace.
- */
-export function toHome(): void {
-  const app = (window as unknown as { App?: { navigateHome?: (opts?: unknown) => void } }).App;
-  if (app?.navigateHome) app.navigateHome();
-  else window.location.hash = '#home';
-}
-
 export function DrawerBack(): ReactNode {
   const t = useMessages('core');
   const mode = useDrawerMode();
   const { shown } = useStoreState(drawerStore);
   // One look: the drawer can be the Homeroom bot tab's, whose arrow names its own list.
   const { back } = useStoreState(messagesDrawerStore);
+  // The Hub's way back: where the community was opened from (hub-back.ts).
+  const origin = useHubOrigin(shown.slug);
   if (mode === 'messages') return <BackDisc mode={mode} label={back || t('core:header.drawer.toMessages')} onBack={messagesBack} />;
   if (mode !== 'communities') return null;
   if (shown.place === 'status') {
-    return <BackDisc mode={mode} label={t('core:header.drawer.toHome')} onBack={toHome} />;
+    const label = origin === 'communities' ? t('core:header.drawer.toCommunities') : t('core:header.drawer.toHome');
+    return <BackDisc mode={mode} label={label} onBack={() => backFromHub(shown.slug)} />;
   }
   // The Workshop reads "Back to <project>'s Hub" here, as Needs you and a channel do.
   const up = upTarget(shown.place);

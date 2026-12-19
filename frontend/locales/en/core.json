@@ -987,6 +987,10 @@
     "text": "Back to Home",
     "description": "Accessible name of the back button in the header on a community's Hub on a phone: returns to Home, where the viewer's communities are."
   },
+  "header.drawer.toCommunities": {
+    "text": "Back to All communities",
+    "description": "Accessible name of the back button in the header on a community's Hub on a phone, when the community was opened from All communities (the page listing every community the viewer is in): returns there."
+  },
   "change.closedWhy.autoRejected": {
     "text": "It was set aside for now: more No than Yes, and not enough support to carry it.",
     "description": "One whole sentence saying why a change (a proposed edit to a project) was closed without going live. It follows \"This change was closed without going live.\" on the Votes card of the change's page, and the change's title on a notification row, so the change's name is not repeated. \"Set aside\" means closed by the vote: more people voted No than Yes."
