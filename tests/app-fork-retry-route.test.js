@@ -306,6 +306,110 @@ test('making your own version takes follow: false, and refuses anything but a bo
   }
 });
 
+// Made from a template (docs/plans/versions.md, "Templates"): the body's
+// `template` object is what its maker chose, held to the source's own block
+// (services/app-template.js, tests/app-template.test.js).
+const TEMPLATE_BLOCK = {
+  enabled: true,
+  options: [
+    { id: 'tools', label: 'Tools', pick: 'many',
+      choices: [{ id: 'polls', label: 'Polls', default: true }, { id: 'rides', label: 'Rides', default: true }] },
+    { id: 'look', label: 'Look', pick: 'one',
+      choices: [{ id: 'porch', label: 'Porch', default: true }, { id: 'fieldday', label: 'Field day' }] },
+  ],
+  asks: { getIn: true, approval: true },
+  organizers: 'Organizers',
+};
+
+test('a template object on an app that is not a template, or one that cannot be read, is refused before anything is inserted', async () => {
+  failedApp = null;
+  currentUser = { id: 5, username: 'fork-owner', canAdminWrite: true };
+  const server = await startServer();
+  try {
+    let { res, body } = await post(server, '/api/apps/source-app/fork', { name: 'Mine', template: { picks: {} } });
+    assert.equal(res.status, 400);
+    assert.equal(body.code, 'not_a_template');
+    assert.doesNotMatch(body.error, /remix|fork|copy|—/i);
+
+    sourceApp = source({ template_block: TEMPLATE_BLOCK });
+    for (const [template, field] of [
+      [{ getIn: 'open' }, 'getIn'], [{ approval: 'me' }, 'approval'], ['porch', 'template'], [[], 'template'],
+    ]) {
+      ({ res, body } = await post(server, '/api/apps/source-app/fork', { name: 'Mine', template }));
+      assert.equal(res.status, 400, JSON.stringify(template));
+      assert.equal(body.code, 'invalid_template_setup');
+      assert.equal(body.field, field);
+    }
+    assert.ok(!queries.some((q) => /INSERT INTO apps/.test(q.sql)), 'nothing was made');
+  } finally {
+    server.close();
+  }
+});
+
+test('a version made from a template is inserted with its setup and its rule, private unless it is listed', async () => {
+  failedApp = null;
+  sourceApp = source({ template_block: TEMPLATE_BLOCK });
+  currentUser = { id: 5, username: 'fork-owner', canAdminWrite: true };
+  const server = await startServer();
+  try {
+    let { res, body } = await post(server, '/api/apps/source-app/fork', {
+      name: 'Maple Street Neighbors', follow: true,
+      template: { picks: { tools: ['rides', 'nope'], look: 'fieldday', extra: 'x' }, getIn: 'ask', approval: 'organizers' },
+    });
+    assert.equal(res.status, 201, JSON.stringify(body));
+    let insert = queries.find((q) => /WITH new_app AS/.test(q.sql));
+    assert.match(insert.sql, /forked_from, upstream,\s+governance_rules, template_setup\)/);
+    assert.match(insert.sql, /VALUES \(\$1, \$2, \$3, 'creating', \$6, \$7, \$4::jsonb, \$5::jsonb, \$8::jsonb, \$9::jsonb\)/);
+    assert.deepEqual(insert.params.slice(5, 7), ['private', 'private'], 'a private community with nobody invited');
+    assert.equal(JSON.parse(insert.params[4]).following, true, 'still a version of its original');
+    assert.deepEqual(JSON.parse(insert.params[8]), {
+      picks: { tools: ['rides'], look: 'fieldday' }, getIn: 'ask', approval: 'organizers', organizers: 'Organizers',
+    }, 'the validated setup, which the copy reads when it writes the first commit');
+    // The rule, stored as POST /api/apps stores a chosen one: it holds from
+    // the first proposal, and the first deploy's reconcile changes nothing.
+    assert.deepEqual(JSON.parse(insert.params[7]), {
+      preset: null,
+      groups: [{ name: 'Organizers', people: [], keptByApp: true, ids: [] }],
+      rules: [{ group: 'creator', kind: 'atLeast', n: 1 }, { group: 'organizers', kind: 'atLeast', n: 1 }],
+    });
+
+    // Listed for anyone is a public community, as audience "open" is on a create.
+    queries = [];
+    ({ res, body } = await post(server, '/api/apps/source-app/fork', {
+      name: 'Field Day', template: { getIn: 'listed', approval: 'group' },
+    }));
+    assert.equal(res.status, 201, JSON.stringify(body));
+    insert = queries.find((q) => /WITH new_app AS/.test(q.sql));
+    assert.deepEqual(insert.params.slice(5, 7), ['public', 'public']);
+    assert.equal(JSON.parse(insert.params[7]).preset, 'group_vote');
+    assert.deepEqual(JSON.parse(insert.params[8]), {
+      picks: { tools: ['polls', 'rides'], look: 'porch' }, getIn: 'listed', approval: 'group', organizers: 'Organizers',
+    }, 'no picks sent: the template\'s defaults');
+  } finally {
+    server.close();
+  }
+});
+
+test('a version of a template made without a template object is an ordinary version', async () => {
+  failedApp = null;
+  sourceApp = source({ template_block: TEMPLATE_BLOCK });
+  currentUser = { id: 5, username: 'fork-owner', canAdminWrite: true };
+  const server = await startServer();
+  try {
+    for (const body of [{ name: 'Plain' }, { name: 'Plain', template: null }]) {
+      queries = [];
+      const { res } = await post(server, '/api/apps/source-app/fork', body);
+      assert.equal(res.status, 201);
+      const insert = queries.find((q) => /WITH new_app AS/.test(q.sql));
+      assert.match(insert.sql, /VALUES \(\$1, \$2, \$3, 'creating', 'private', 'private', \$4::jsonb, \$5::jsonb\)/);
+      assert.equal(insert.params.length, 5, 'no rule and no setup on the row');
+      assert.doesNotMatch(insert.sql, /template_setup|governance_rules/);
+    }
+  } finally {
+    server.close();
+  }
+});
+
 test('the refusals say "make your own version", never remix', async () => {
   const { forkSourceReadinessError } = require(ids.appsRoute);
   const said = [

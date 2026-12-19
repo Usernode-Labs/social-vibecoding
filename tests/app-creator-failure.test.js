@@ -259,6 +259,29 @@ test('a version passes its maker\'s choice of updates to the copy, and one whose
   assert.equal(copies[2].follow, false, 'a row from before the choice does not follow');
 });
 
+// A version made from a template (docs/plans/versions.md, "Templates"): the
+// fork route kept what its maker chose on the row, and the copy reads it
+// from there, so a Retry writes the same first commit.
+test('a version made from a template hands its maker\'s setup to the copy; an ordinary version hands none', async () => {
+  const copies = [];
+  const forkerStubs = {
+    findForkSource: async () => ({ id: 7, slug: 'source-app', repo_url: 'https://github.com/acme/source-app' }),
+    copyRepoTree: async (args) => { copies.push(args); return { repoUrl: 'https://x/y', mainSha: 'f'.repeat(40), sourceSha: 'e'.repeat(40) }; },
+    forkLineageShas: (c) => ({ sourceSha: c.sourceSha || null, forkBaseSha: c.mainSha || null }),
+  };
+  const setup = { picks: { tools: ['polls'], look: 'porch' }, getIn: 'listed', approval: 'group', organizers: 'Organizers' };
+  const lineage = { forked_from: { appId: 7 }, upstream: { appId: 7, slug: 'source-app', following: true } };
+  for (const stored of [setup, JSON.stringify(setup)]) {
+    const made = loadAppCreator({ app: row({ ...lineage, template_setup: stored }), forkerStubs });
+    await made.appCreator.setUp({}, made.pool, 42, workContext());
+  }
+  assert.deepEqual(copies[0].templateSetup, setup);
+  assert.deepEqual(copies[1].templateSetup, setup, 'the column as its text reads the same');
+  const made = loadAppCreator({ app: row(lineage), forkerStubs });
+  await made.appCreator.setUp({}, made.pool, 42, workContext());
+  assert.equal(copies[2].templateSetup, null);
+});
+
 test('a project that is no longer being made is not set up', async () => {
   const { appCreator, pool } = loadAppCreator({ app: row({ status: 'running' }) });
   const out = await appCreator.setUp({}, pool, 42, workContext());

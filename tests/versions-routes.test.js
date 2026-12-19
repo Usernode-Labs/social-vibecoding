@@ -10,6 +10,13 @@
 //   src/services/follow-pr.js       the proposal that sets followOriginal
 //   src/services/app-manifest.js    followOriginal, reconciled on deploy
 //
+// And templates ("Templates" there), which ride on the same reads and the
+// same kind of proposal:
+//
+//   src/services/version-links.js   template / template_communities
+//   src/routes/versions.js          POST /template-pr
+//   src/services/template-pr.js     the proposal that sets template.enabled
+//
 // Run with: node --test tests/versions-routes.test.js
 
 const test = require('node:test');
@@ -23,6 +30,8 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 const versionLinks = require('../src/services/version-links');
 const followPr = require('../src/services/follow-pr');
+const templatePr = require('../src/services/template-pr');
+const appTemplate = require('../src/services/app-template');
 const appManifest = require('../src/services/app-manifest');
 
 const ORIGINAL_ROW = {
@@ -51,10 +60,14 @@ test('a version says what it was made from and whether it gets its updates', asy
   assert.deepEqual(await versionLinks.appFields(pool, { id: 12 }, { id: 5 }), {
     upstream_link: { slug: 'tier-list', name: 'Tier list', following: true, linkable: true },
     versions: null,
+    template: null,
+    template_communities: 0,
   });
   assert.deepEqual(await versionLinks.communityFields(pool, { id: 12 }), {
     made_from: { slug: 'tier-list', name: 'Tier list', following: true },
     versions: null,
+    template: null,
+    template_communities: 0,
   });
   const read1 = pool.queries[0];
   assert.match(read1.sql, /o\.id = \(a\.upstream->>'appId'\)::int/);
@@ -65,8 +78,39 @@ test('a version says what it was made from and whether it gets its updates', asy
 
 test('an original says how many versions it has, and how many get its updates', async () => {
   const pool = linksPool({ upstream: null, versions: 5, following: 3 });
-  assert.deepEqual(await versionLinks.appFields(pool, { id: 3 }, null), { upstream_link: null, versions: { count: 5, following: 3 } });
-  assert.deepEqual(await versionLinks.communityFields(pool, { id: 3 }), { made_from: null, versions: { count: 5, following: 3 } });
+  assert.deepEqual(await versionLinks.appFields(pool, { id: 3 }, null),
+    { upstream_link: null, versions: { count: 5, following: 3 }, template: null, template_communities: 5 });
+  assert.deepEqual(await versionLinks.communityFields(pool, { id: 3 }),
+    { made_from: null, versions: { count: 5, following: 3 }, template: null, template_communities: 5 });
+});
+
+// Templates: the block an app that offers itself as one declares, and how
+// many were made from it, on both payloads.
+const TEMPLATE_BLOCK = appTemplate.normalize({
+  enabled: true,
+  options: [{ id: 'look', label: 'Look', pick: 'one', choices: [{ id: 'porch', label: 'Porch' }] }],
+  asks: { getIn: true, approval: true },
+});
+
+test('a template says what its make screen asks, and how many were made from it', async () => {
+  let pool = linksPool({ upstream: null, template_block: TEMPLATE_BLOCK, versions: 7, following: 6 });
+  const app = await versionLinks.appFields(pool, { id: 3 }, null);
+  assert.deepEqual(app.template, TEMPLATE_BLOCK);
+  assert.equal(app.template_communities, 7);
+  assert.deepEqual(app.versions, { count: 7, following: 6 }, 'the versions line is as it was');
+  const community = await versionLinks.communityFields(pool, { id: 3 });
+  assert.deepEqual([community.template, community.template_communities], [TEMPLATE_BLOCK, 7]);
+  assert.match(pool.queries[0].sql, /SELECT a\.upstream, a\.template_block,/, 'read with the links, in the one query');
+  assert.equal(pool.queries.filter((q) => /FROM apps a\s+LEFT JOIN apps o/.test(q.sql)).length, 2, 'one read per payload');
+
+  // A template nobody has made one from yet, and the column as its text.
+  pool = linksPool({ upstream: null, template_block: JSON.stringify(TEMPLATE_BLOCK), versions: 0, following: 0 });
+  assert.deepEqual(await versionLinks.appFields(pool, { id: 3 }, null),
+    { upstream_link: null, versions: null, template: TEMPLATE_BLOCK, template_communities: 0 });
+  // An app that is gone answers nothing, not a throw.
+  pool = linksPool(null);
+  assert.deepEqual(await versionLinks.appFields(pool, { id: 404 }, null),
+    { upstream_link: null, versions: null, template: null, template_communities: 0 });
 });
 
 test('an original the viewer cannot open is named but not linkable; a deleted one is neither', async () => {
@@ -86,9 +130,14 @@ test('an original the viewer cannot open is named but not linkable; a deleted on
 test('GET /api/apps/:slug and the community read carry the fields, best-effort', () => {
   const apps = read('src/routes/apps.js');
   assert.match(apps, /await attachForkLineage\(pool, appPayload\);\s+\/\/ Versions[\s\S]{0,400}Object\.assign\(appPayload, await versionLinks\.appFields\(pool, appRow, req\.user\)\.catch\(/);
-  assert.match(apps, /return \{ upstream_link: null, versions: null \};/);
+  // `template` is answered even when the read fails: the app payload's row
+  // has a `template` of its own (the starter it was scaffolded from, a
+  // string), which must never be read as a template's block.
+  assert.match(apps, /return \{ upstream_link: null, versions: null, template: null, template_communities: 0 \};/);
   assert.match(apps, /const versionFields = await versionLinks\.communityFields\(pool, app\)\.catch\(/);
+  assert.match(apps, /return \{ made_from: null, versions: null, template: null, template_communities: 0 \};/);
   assert.match(apps, /made_from: versionFields\.made_from,\s+versions: versionFields\.versions,/);
+  assert.match(apps, /template: versionFields\.template,\s+template_communities: versionFields\.template_communities,/);
 });
 
 // ── The hub ───────────────────────────────────────────────────────────
@@ -201,7 +250,7 @@ test('the proposal sets followOriginal, titled in the words people read', async 
 
 // ── The routes ────────────────────────────────────────────────────────
 
-function routeApp({ app, open = null, collab = true, operation }) {
+function routeApp({ app, open = null, openTemplate = null, collab = true, operation, user = { id: 5, username: 'sam' } }) {
   const ids = {
     platformOps: require.resolve('../src/services/platform-operations'),
     github: require.resolve('../src/services/github'),
@@ -223,6 +272,7 @@ function routeApp({ app, open = null, collab = true, operation }) {
       if (/SELECT \* FROM apps WHERE slug = \$1/.test(text)) return { rows: app && params[0] === app.slug ? [app] : [] };
       if (/FROM app_collaborators WHERE app_id = \$1 AND user_id = \$2/.test(text)) return { rows: collab ? [{ ok: 1 }] : [] };
       if (/branch_name LIKE 'follow\/%'/.test(text)) return { rows: open ? [open] : [] };
+      if (/branch_name LIKE 'template\/%'/.test(text)) return { rows: openTemplate ? [openTemplate] : [] };
       if (/SELECT name FROM apps WHERE id = \$1/.test(text)) return { rows: [{ name: 'Tier list' }] };
       // The membership gate's read: a member.
       if (/FROM apps a WHERE a\.slug = \$1/.test(text)) return { rows: [{ ...app, is_member: true }] };
@@ -232,7 +282,7 @@ function routeApp({ app, open = null, collab = true, operation }) {
   };
   const server = express();
   server.use(express.json());
-  server.use((req, _res, next) => { req.user = { id: 5, username: 'sam' }; next(); });
+  server.use((req, _res, next) => { req.user = user; next(); });
   server.use(versionsRoutes({}, { pool }));
   const restore = () => { github.isEnabled = savedEnabled; github.hasWriteAccess = savedWrite; platformOps.request = savedRequest; };
   return { server, asked, restore };
@@ -325,4 +375,156 @@ test('the routes are mounted, membership-gated where they write', () => {
   assert.match(read('server.js'), /app\.use\(require\('\.\/src\/routes\/versions'\)\.versionsRoutes\(config\)\);/);
   assert.match(read('src/routes/versions.js'),
     /router\.post\('\/api\/apps\/:slug\/follow-pr', drainGuard, issueCreateLimiter, requireAppMembership,/);
+  assert.match(read('src/routes/versions.js'),
+    /router\.post\('\/api\/apps\/:slug\/template-pr', drainGuard, issueCreateLimiter, requireAppMembership,/);
+});
+
+// ── Offering an app as a template, as a line of dapp.json ─────────────
+
+test('the proposal sets template.enabled, keeping the rest of the block, titled in the words people read', async () => {
+  assert.equal(templatePr.templatePrTitle(true, 'Community Organizer'), 'Offer Community Organizer as a template');
+  assert.equal(templatePr.templatePrTitle(false, 'Community Organizer'), 'Stop offering Community Organizer as a template');
+  const renamePr = require('../src/services/rename-pr');
+  const saved = renamePr.createManifestPR;
+  const seen = [];
+  renamePr.createManifestPR = async (_c, _p, _a, _actor, o) => { seen.push(o); return { sessionId: 1, prNumber: 2 }; };
+  try {
+    await templatePr.createTemplatePR({}, {}, { name: 'Community Organizer' }, { enabled: true }, { id: 5, username: 'sam' });
+    await templatePr.createTemplatePR({}, {}, { name: 'Community Organizer' }, { enabled: false }, { id: 5, username: 'sam' });
+  } finally {
+    renamePr.createManifestPR = saved;
+  }
+  const [on, off] = seen;
+  // On: the block is made when there is none, and switched back on when
+  // there is one, with everything it holds kept.
+  let manifest = { name: 'Community Organizer', tests: [] };
+  on.mutate(manifest);
+  assert.deepEqual(manifest, { name: 'Community Organizer', tests: [], template: { enabled: true } });
+  manifest = { name: 'X', template: { enabled: false, options: [{ id: 'look' }], asks: { getIn: true }, organizers: 'Hosts' } };
+  on.mutate(manifest);
+  assert.deepEqual(manifest.template, { enabled: true, options: [{ id: 'look' }], asks: { getIn: true }, organizers: 'Hosts' });
+  for (const broken of ['yes', ['x'], 3]) {
+    manifest = { name: 'X', template: broken };
+    on.mutate(manifest);
+    assert.deepEqual(manifest.template, { enabled: true }, 'a block that was never an object is replaced');
+  }
+  // Off: the line is written and the rest of the block stays, so what the
+  // make screen asks is still there if the group offers it again.
+  manifest = { name: 'X', template: { enabled: true, options: [{ id: 'look' }], organizers: 'Hosts' } };
+  off.mutate(manifest);
+  assert.deepEqual(manifest.template, { enabled: false, options: [{ id: 'look' }], organizers: 'Hosts' });
+  assert.equal(appTemplate.normalize(manifest.template), null, 'which the deploy reads as not a template');
+
+  assert.equal(on.branchPrefix, 'template');
+  assert.equal(on.prTitle, 'Offer Community Organizer as a template');
+  assert.equal(off.prTitle, 'Stop offering Community Organizer as a template');
+  assert.equal(on.commitMessage, on.prTitle);
+  assert.deepEqual([on.eventMetadata, off.eventMetadata], [{ templateEnabled: true }, { templateEnabled: false }]);
+  assert.ok(!on.explicitApproval && !off.explicitApproval, 'no protected block: the ordinary vote decides it');
+  for (const text of [on.prBody, off.prBody, on.chatText({ number: 2 }, 1, 1), off.chatText({ number: 2 }, 1, 1)]) {
+    assert.doesNotMatch(text, /remix|upstream|fork|\bcop(y|ies)\b|—/i);
+  }
+  assert.match(on.prBody, /sam \(via Homeroom\) proposed offering "Community Organizer" as a template\./);
+
+  const op = require('../src/services/manifest-proposal-operation');
+  const flavor = op.FLAVORS.get('template');
+  assert.equal(flavor.access, 'collab');
+  assert.equal(flavor.member, true);
+  assert.equal(flavor.selfHosted, false);
+  assert.doesNotMatch(flavor.existingError(), /—/);
+  // The conductor builds what the route asked for, and reads the open one
+  // by its branch.
+  const queries = [];
+  const pool = { async query(sql, params) { queries.push({ sql: String(sql), params }); return { rows: [{ id: 9, pr_number: 4 }] }; } };
+  assert.deepEqual(await flavor.existing(pool, { id: 3 }), { id: 9, pr_number: 4 });
+  assert.match(queries[0].sql, /status IN \('promoted', 'merging'\)\s+AND branch_name LIKE 'template\/%'/);
+  assert.deepEqual(queries[0].params, [3]);
+});
+
+const ORIGINAL = {
+  id: 3, slug: 'organizer', name: 'Community Organizer', created_by: 5, self_hosted: false,
+  collab_visibility: 'public', view_visibility: 'public', community_id: null,
+  repo_url: 'https://github.com/usernode-bot/organizer',
+  upstream: null, template_block: null,
+};
+
+async function templatePost(fx, slug, body) {
+  const s = await listen(fx.server);
+  try {
+    const res = await fetch(`http://127.0.0.1:${s.address().port}/api/apps/${slug}/template-pr`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  } finally {
+    s.close();
+    fx.restore();
+  }
+}
+
+test('POST template-pr opens the proposal on a conductor and answers where it is', async () => {
+  let fx = routeApp({ app: ORIGINAL });
+  let out = await templatePost(fx, 'organizer', { enabled: true });
+  assert.equal(out.status, 201, JSON.stringify(out.body));
+  assert.deepEqual(out.body, { ok: true, sessionId: 81, prNumber: 14, href: '#app/organizer/dev/changes/14/81' });
+  assert.equal(fx.asked.length, 1);
+  assert.equal(fx.asked[0].op, 'manifest.propose');
+  assert.deepEqual([fx.asked[0].appId, fx.asked[0].userId], [3, 5]);
+  assert.deepEqual(fx.asked[0].input, { flavor: 'template', args: { enabled: true }, repoUrl: ORIGINAL.repo_url });
+
+  // Switching it off again, on an app that is one.
+  fx = routeApp({ app: { ...ORIGINAL, template_block: TEMPLATE_BLOCK } });
+  out = await templatePost(fx, 'organizer', { enabled: false });
+  assert.equal(out.status, 201, JSON.stringify(out.body));
+  assert.deepEqual(fx.asked[0].input.args, { enabled: false });
+});
+
+test('POST template-pr refuses what it cannot do, in words, before asking a conductor', async () => {
+  const refused = async (fixture, slug, body, status, code) => {
+    const fx = routeApp(fixture);
+    const out = await templatePost(fx, slug, body);
+    assert.equal(out.status, status, JSON.stringify(out.body));
+    if (code !== undefined) assert.equal(out.body.code, code);
+    assert.ok(out.body.error && !/—|remix|fork|upstream/i.test(out.body.error), out.body.error);
+    assert.equal(fx.asked.length, 0);
+    return out.body;
+  };
+  for (const enabled of [undefined, 'yes', 1, null]) await refused({ app: ORIGINAL }, 'organizer', { enabled }, 400);
+  await refused({ app: ORIGINAL }, 'nope', { enabled: true }, 404);
+  await refused({ app: { ...ORIGINAL, created_by: 9, collab_visibility: 'private' }, collab: false }, 'organizer', { enabled: true }, 403);
+  // That is how it is already, read off the block the last deploy kept.
+  await refused({ app: ORIGINAL }, 'organizer', { enabled: false }, 400, 'unchanged');
+  await refused({ app: { ...ORIGINAL, template_block: TEMPLATE_BLOCK } }, 'organizer', { enabled: true }, 400, 'unchanged');
+  // Homeroom itself, and a version of another app, are never templates.
+  // (Homeroom's own row is hidden from everyone but an admin to begin with.)
+  await refused({ app: { ...ORIGINAL, self_hosted: true } }, 'organizer', { enabled: true }, 404);
+  await refused({ app: { ...ORIGINAL, self_hosted: true }, user: { id: 5, username: 'sam', isAdmin: true } },
+    'organizer', { enabled: true }, 403, 'self_hosted');
+  await refused({ app: { ...ORIGINAL, upstream: { appId: 1, slug: 'tier-list', following: true } } },
+    'organizer', { enabled: true }, 409, 'is_a_version');
+  await refused({ app: { ...ORIGINAL, repo_url: null } }, 'organizer', { enabled: true }, 400);
+});
+
+test('POST template-pr: one in flight, named', async () => {
+  let fx = routeApp({ app: ORIGINAL, openTemplate: { id: 60, pr_number: 7, pr_title: 'Offer Community Organizer as a template' } });
+  let out = await templatePost(fx, 'organizer', { enabled: true });
+  assert.equal(out.status, 409);
+  assert.equal(out.body.code, 'already_open');
+  assert.deepEqual([out.body.sessionId, out.body.prNumber, out.body.href, out.body.title],
+    [60, 7, '#app/organizer/dev/changes/7/60', 'Offer Community Organizer as a template']);
+  assert.match(out.body.error, /offered as a template is already waiting for a vote/);
+  assert.equal(fx.asked.length, 0);
+  // An open change to following is another kind: it does not block this one.
+  fx = routeApp({ app: ORIGINAL, open: { id: 61, pr_number: 8 } });
+  out = await templatePost(fx, 'organizer', { enabled: true });
+  assert.equal(out.status, 201);
+  // The conductor found one opened in between: named the same way.
+  fx = routeApp({ app: ORIGINAL, operation: () => ({ ok: false, status: 409, error: 'x', sessionId: 62, prNumber: 9 }) });
+  out = await templatePost(fx, 'organizer', { enabled: true });
+  assert.equal(out.status, 409);
+  assert.deepEqual([out.body.code, out.body.sessionId, out.body.href], ['already_open', 62, '#app/organizer/dev/changes/9/62']);
+  assert.match(out.body.error, /offered as a template/);
+  // Any other refusal of the conductor's is answered as it says.
+  fx = routeApp({ app: ORIGINAL, operation: () => ({ ok: false, status: 403, error: 'Join first', code: 'join_required' }) });
+  out = await templatePost(fx, 'organizer', { enabled: true });
+  assert.deepEqual([out.status, out.body.code], [403, 'join_required']);
 });

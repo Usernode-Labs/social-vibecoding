@@ -340,6 +340,11 @@ async function scaffoldImport(row) {
 // Whether it gets the original's updates is the route's choice, written
 // into its dapp.json as `followOriginal`; a row from before the choice
 // existed does not follow.
+//
+// A version made from a template (docs/plans/versions.md, "Templates")
+// carries what its maker chose on its row (`template_setup`, written by the
+// route), so this copy, and a Retry of it, write the same rule into its
+// dapp.json and the same picks into its words.json.
 async function copyFork(config, pool, row) {
   if (row.repo_url) return { sha: null, repoUrl: row.repo_url, offer: null };
   const forker = require('./app-forker');
@@ -365,6 +370,7 @@ async function copyFork(config, pool, row) {
     const copied = await forker.copyRepoTree({
       sourceApp, botUsername, forkSlug: row.slug, forkName: row.name, tempDir, follow,
       privateRepo: require('./project-repo-visibility').privateAtCreation(row),
+      templateSetup: require('./app-template').readSetup(row),
     });
     const shas = forker.forkLineageShas(copied);
     const synced = shas.sourceSha && shas.forkBaseSha

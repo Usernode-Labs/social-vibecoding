@@ -47,6 +47,10 @@ const governance = require('../services/governance');
 const activeUsers = require('../services/active-users');
 const createOptions = require('../services/create-options');
 const appTemplates = require('../services/app-templates');
+// Not the starters above: an app that offers itself as a template says so in
+// its own dapp.json (services/app-template.js), and a version made from one
+// carries what its maker chose.
+const templateBlock = require('../services/app-template');
 const collabInvites = require('../services/collab-invites');
 const communityInvites = require('../services/community-invites');
 const emailInvites = require('../services/email-invites');
@@ -1877,6 +1881,12 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
   // source's code into a new repository and gives the copy an EMPTY
   // database of its own. Nobody's data, keys,
   // chat or members come with it.
+  //
+  // When the source offers itself as a template, the body may carry a
+  // `template` object: { picks, getIn: link | ask | listed,
+  // approval: organizers | group } (docs/plans/versions.md, "Templates").
+  // It answers 400 `not_a_template` for a source that is not one and 400
+  // `invalid_template_setup` (with `field`) for a choice it cannot read.
   router.post('/api/apps/:slug/fork', drainGuard, appCreateLimiter, async (req, res) => {
     const { name } = req.body;
     if (!name?.trim()) {
@@ -1916,6 +1926,26 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       const readinessError = forkSourceReadinessError(sourceApp);
       if (readinessError) {
         return res.status(sourceApp.self_hosted ? 400 : 409).json({ error: readinessError });
+      }
+
+      // Made from a template (docs/plans/versions.md, "Templates"): the
+      // body's `template` object is what its maker chose on the make screen,
+      // held to the source's own block (services/app-template.js). Kept on
+      // the new row as `template_setup`, which the copy reads when it writes
+      // the version's first commit (app-creator.copyFork). Refused before
+      // anything is counted or inserted. A body without the object is an
+      // ordinary version, made exactly as before.
+      let templateSetup = null;
+      if (req.body?.template != null) {
+        const block = templateBlock.blockOf(sourceApp);
+        if (!block) {
+          return res.status(400).json({ error: 'This app is not offered as a template.', code: 'not_a_template' });
+        }
+        const parsed = templateBlock.parseSetup(block, req.body.template);
+        if (parsed.error) {
+          return res.status(400).json({ error: parsed.error, code: parsed.code, field: parsed.field });
+        }
+        templateSetup = parsed.setup;
       }
 
       // The same allowance read as create/import and the account UI.
@@ -1969,7 +1999,33 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         following: follow,
         since: forkedAt,
       });
-      const { rows } = await pool.query(
+      // A version made from a template is the same row with three more
+      // things on it, all in the one insert that starts its making: what its
+      // maker chose (`template_setup`), the approval rule that choice means,
+      // stored as POST /api/apps stores a chosen rule so it holds from the
+      // first proposal and the first deploy's reconcile finds nothing to
+      // change, and its audience: still a private community with nobody
+      // invited, unless it is listed for anyone, which is a public
+      // community as `audience: "open"` is on a create.
+      const listed = !!templateSetup && templateSetup.getIn === 'listed';
+      const { rows } = templateSetup ? await pool.query(
+        `WITH new_app AS (
+           INSERT INTO apps (name, slug, created_by, status,
+                             collab_visibility, view_visibility, forked_from, upstream,
+                             governance_rules, template_setup)
+           VALUES ($1, $2, $3, 'creating', $6, $7, $4::jsonb, $5::jsonb, $8::jsonb, $9::jsonb)
+           RETURNING *
+         ), membership AS (
+           INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+           SELECT id, $3, 'member', NOW() FROM new_app
+           ON CONFLICT (app_id, user_id) DO NOTHING
+         )
+         SELECT * FROM new_app`,
+        [name.trim(), slug, req.user.id, forkedFrom, upstream,
+          listed ? 'public' : 'private', listed ? 'public' : 'private',
+          JSON.stringify(templateBlock.storedGovernanceFor(templateSetup, templateSetup.approval)),
+          JSON.stringify(templateSetup)]
+      ) : await pool.query(
         `WITH new_app AS (
            INSERT INTO apps (name, slug, created_by, status,
                              collab_visibility, view_visibility, forked_from, upstream)
@@ -1984,12 +2040,17 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         [name.trim(), slug, req.user.id, forkedFrom, upstream]
       );
       const appRow = rows[0];
-      log.info('apps', 'App fork (pending)', { appId: appRow.id, slug, sourceSlug: sourceApp.slug });
+      log.info('apps', 'App fork (pending)', {
+        appId: appRow.id, slug, sourceSlug: sourceApp.slug, ...(templateSetup ? { fromTemplate: true } : {}),
+      });
       events.record(pool, {
         type: events.EVENT_TYPES.APP_CREATED,
         userId: req.user.id,
         appId: appRow.id,
-        metadata: { forkedFromAppId: sourceApp.id, forkedFromSlug: sourceApp.slug },
+        metadata: {
+          forkedFromAppId: sourceApp.id, forkedFromSlug: sourceApp.slug,
+          ...(templateSetup ? { fromTemplate: true } : {}),
+        },
       });
       // #3624: a fork is recorded for the Homeroom bot as a project made
       // without a description is. Never a reason the fork fails.
@@ -2265,7 +2326,13 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // that fails says nothing about either, never a failed page.
       Object.assign(appPayload, await versionLinks.appFields(pool, appRow, req.user).catch((err) => {
         log.warn('apps', 'Could not read the versions of an app', { slug: appRow.slug, message: err.message });
-        return { upstream_link: null, versions: null };
+        // Templates ("Templates" there) ride on the same read: `template`
+        // is the block an app that offers itself as a template declares,
+        // null on every other app, and `template_communities` how many were
+        // made from it. `template` replaces the row's own column of that
+        // name (the starter it was scaffolded from, which only
+        // `exampleChange` above reads), so it is answered here too.
+        return { upstream_link: null, versions: null, template: null, template_communities: 0 };
       }));
       res.json({ app: appPayload });
     } catch (err) {
@@ -4844,7 +4911,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // above: one that fails is no line, never a failed hub.
       const versionFields = await versionLinks.communityFields(pool, app).catch((err) => {
         log.warn('apps', 'Could not read the versions for the hub', { slug: app.slug, message: err.message });
-        return { made_from: null, versions: null };
+        return { made_from: null, versions: null, template: null, template_communities: 0 };
       });
       // HEARTS AND PLAYS (services/app-popularity.js), for the hub's card:
       // how many times the app was played or opened, how many accounts
@@ -4945,6 +5012,10 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         // the hero's line (versionFields, read above).
         made_from: versionFields.made_from,
         versions: versionFields.versions,
+        // Templates: its block when it offers itself as one (null
+        // otherwise), and how many were made from it.
+        template: versionFields.template,
+        template_communities: versionFields.template_communities,
       });
     } catch (err) {
       log.error('apps', 'Failed to load community', { message: err.message });
