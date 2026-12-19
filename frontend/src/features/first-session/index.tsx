@@ -84,6 +84,7 @@ import { type CreateAudience, type IdeaSource, type Made, type MakeEntry, MakeSc
 import { MadeScreen, madeAppOf, madeAppUrl } from './made';
 import { noteMoment } from './made-moments';
 import { templateSource, type TemplateSource } from './template-picks';
+import { takeTemplateUse } from '../templates/start';
 import { APP_MENU, BOTTOM_BARS, homeWalkSteps, lookAroundSteps, type TourScreen, type TourStep } from './tour-steps';
 import { noteFirstSessionVisit, setTourRunning } from './tour-running';
 import { appReady, tileSettled, TOUR_WAIT_MAX_MS, WAIT_CHECK_MS, WAIT_GRACE_MS, WAIT_POLL_MS } from './tour-wait';
@@ -1195,7 +1196,11 @@ export async function recordLookAround(): Promise<void> {
  */
 export function openMake(setMode: Dispatch<SetStateAction<Mode>>, now: boolean): void {
   if (answeredHere) return;
-  const open = () => setMode((prev) => (prev.kind === 'none' ? { kind: 'make' } : prev));
+  // A visitor who pressed "Use as template" before they had an account
+  // (../templates/start.ts left the note): their first make screen opens on
+  // that template, not on the two questions. The note is taken once.
+  const template = templateSource(takeTemplateUse());
+  const open = () => setMode((prev) => (prev.kind === 'none' ? (template ? { kind: 'make', template } : { kind: 'make' }) : prev));
   if (now) flushSync(open);
   else open();
 }
@@ -1702,7 +1707,9 @@ export function FirstSession() {
     const { shot } = mode;
     return (
       <MakeScreen
+        key={mode.template ? `template:${mode.template.slug}` : 'make'}
         who={viewerName()}
+        template={mode.template ?? null}
         // What they said on the waitlist, if anything: known now, from the
         // signed-in user (or the screenshot state), so the box opens filled.
         idea={shot ? shot.idea : legacy().App?.user?.waitlistIdea ?? null}
