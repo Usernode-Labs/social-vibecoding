@@ -241,6 +241,13 @@ export type CommunityPayload = {
   live_since?: string | null;
   creator_draft?: import('./creator-draft').DraftRef;
   first_version?: HubFirstVersion | null;
+  /** The app's template block (dapp.json `template`, normalized) when it
+      offers itself as something to start from; null or absent when it is
+      not a template. The App tab's Use as template bar reads it
+      (../../templates/app-frame-bar.tsx). */
+  template?: import('../../guest/guest-data').TemplateBlock | null;
+  /** How many communities run a version made from this template. */
+  template_communities?: number;
   member_count: number;
   is_member: boolean;
   is_creator: boolean;

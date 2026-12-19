@@ -7318,6 +7318,33 @@
   })();
   /* __USERNODE_READY_END__ */
 
+  // Templates. An app that offers itself as a template (dapp.json's
+  // `template` block) can be tried first: its demo lets a visitor switch
+  // parts on and off and choose a look. `usernode.template.setPicks(picks)`
+  // tells Homeroom what they chose, so "Use as template" starts their own
+  // version from it:
+  //
+  //   usernode.template.setPicks({ tools: ["polls", "rides"], look: "porch" });
+  //
+  // `picks` is a plain object: an option group's id to one choice id (a
+  // group that picks one) or to an array of choice ids (a group that picks
+  // many). Call it again whenever the picks change; the last call wins.
+  // Homeroom keeps it for this app in the visitor's browser, checks it
+  // against the template when they make their own, and sends no reply.
+  // Outside a Homeroom frame it does nothing.
+  /* __USERNODE_TEMPLATE_BEGIN__ */
+  (function () {
+    window.usernode.template = window.usernode.template || {};
+    window.usernode.template.setPicks = function (picks) {
+      if (window === window.parent) return;
+      if (!picks || typeof picks !== "object" || Array.isArray(picks)) return;
+      try {
+        window.parent.postMessage({ __usernode_template: true, type: "picks", picks: picks }, "*");
+      } catch (_) {}
+    };
+  })();
+  /* __USERNODE_TEMPLATE_END__ */
+
 
   // Engaged-use readiness and input lease.  A parent frame load alone cannot
   // distinguish an app document from a browser/proxy error document, so the

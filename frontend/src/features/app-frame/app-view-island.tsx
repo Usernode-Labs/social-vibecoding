@@ -21,6 +21,10 @@
  *   imperatively, for the same reason: the rendered value is constant, so React
  *   never overwrites what it wrote. Its default stays `platform`.
  *
+ * One more child follows the frame's host, and only sometimes: the "Use as
+ * template" bar (../templates/app-frame-bar.tsx), drawn for a template the
+ * viewer is not a member of. It draws nothing in the prerender.
+ *
  * It is the page's main landmark (#6510), as every other screen's root is a
  * `<main>`: the project page and a running app were the one screen a screen
  * reader's jump-to-main could not find. A role and not the element, because
@@ -32,6 +36,7 @@ import { useRef, type ReactNode } from 'react';
 
 import { useHiddenClass } from '../../lib/legacy-dom';
 import { useStoreState } from '../../lib/use-store-state';
+import { TemplateFrameBar } from '../templates/app-frame-bar';
 import { AppFrameHost } from './app-frame';
 import { appFrameStore } from './app-frame-store.js';
 
@@ -60,6 +65,9 @@ export function AppViewIsland(): ReactNode {
         {/* Tab content renders here */}
       </div>
       <AppFrameHost />
+      {/* Under a template, for somebody who is not a member: Use as
+          template. After the frame's host, so the frame is never moved. */}
+      <TemplateFrameBar />
     </div>
   );
 }
