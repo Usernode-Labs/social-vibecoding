@@ -69,6 +69,7 @@ stub(ids.appManifest, {
   reconcileAppTopics: async () => null,
   reconcileAppScreenshot: async () => {},
   reconcileAppFollow: async () => false,
+  reconcileAppTemplate: async () => false,
   reconcileAppIcon: async () => {},
   MAX_APP_NAME_LENGTH: 64,
 });
