@@ -44,7 +44,12 @@ test('the verify answer says what happened, additively, and suggests a name from
   // #4596 (overturning #3575 for this step): a suggestion made from the
   // address, only for an account that still owes its handle (null when
   // none fits), and absent otherwise.
-  assert.match(route, /next: 'set-password',\s+created: !!verified\.created,\s+needsUsername: !!verified\.needsUsernameChoice,\s+\.\.\.\(verified\.needsUsernameChoice \? \{ suggestedUsername: verified\.suggestedUsername \|\| null \} : \{\}\),\s+waitlisted:/);
+  // Beside it, for the same accounts: `askName`, whether an invite to a
+  // private community brought this one, read off the link's own redemption
+  // and never off anything the client sent. The Join sheet asks the name
+  // instead of the handle only when it is true.
+  assert.match(route, /next: 'set-password',\s+created: !!verified\.created,\s+needsUsername: !!verified\.needsUsernameChoice,\s+\.\.\.\(verified\.needsUsernameChoice \? \{ suggestedUsername: verified\.suggestedUsername \|\| null, askName \} : \{\}\),\s+waitlisted:/);
+  assert.match(route, /const askName = verified\.needsUsernameChoice\s+\? await usernames\.invitedPrivately\(pool, verified\.userId\)\s+: false;/);
   assert.match(SIGNUP, /if \(result\.next === 'set-password' && result\.needsUsernameChoice\) \{\s*result\.suggestedUsername = await suggestedUsername\(pool, email, result\.userId\);/);
   // Best effort: a failed read is an empty field, never a failed code.
   const helper = SIGNUP.slice(SIGNUP.indexOf('async function suggestedUsername'));

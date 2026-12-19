@@ -455,7 +455,8 @@ test('the password step sends the sign-in screen\'s exchange, and says what it r
 
 test('the password step is the sheet\'s: the link opens it, and Forgot password opens the reset in the sheet', () => {
   const src = read(SHEET);
-  assert.match(src, /type Step = 'choose' \| 'email' \| 'code' \| 'two-factor' \| 'account' \| 'username' \| 'password' \| 'forgot' \| 'phone' \| 'phone-code' \| 'link' \| 'reset' \| 'register';/);
+  // `name`: the last step of a private community's Join (tests/phone-invite-join.test.js).
+  assert.match(src, /type Step = 'choose' \| 'email' \| 'code' \| 'two-factor' \| 'account' \| 'username' \| 'name' \| 'password' \| 'forgot' \| 'phone' \| 'phone-code' \| 'link' \| 'reset' \| 'register';/);
   // No tabs (Dec 2026): the email step's "Use a password instead" and the
   // code step's open it, and its back disc goes to the email step.
   assert.match(src, /<Button type="button" data-sign-in-sheet-use-password="" onClick=\{\(\) => toStep\('password'\)\}/);
@@ -573,9 +574,21 @@ test('the first screen is four matching buttons and nothing to type: Apple, Goog
   assert.equal(hasChooseStep({ providers: 0, phone: true }), true);
   assert.equal(hasChooseStep({ providers: 0, phone: false }), false);
   assert.match(render('signin', { phoneLink: false, providers: [] }), /data-sign-in-sheet="email"/);
-  // An invite's Join only makes an account: "Continue with email", its terms, and no password.
+  // An invite's Join opens on the same first screen, on every device. It
+  // only makes an account: "Continue with email", then the phone, the terms
+  // once, and the way in for an account made before, last.
   const join = render('invite', { phone: true, phoneLink: false });
-  assert.match(join, /data-sign-in-sheet="phone"/, 'the prerender: the phone step an invite opens on on a touch screen');
+  assert.match(join, /data-sign-in-sheet="choose"/);
+  const joinAt = (re) => { const i = join.search(re); assert.ok(i > 0, String(re)); return i; };
+  const joinOrder = [
+    joinAt(/data-sign-in-provider="apple"/), joinAt(/data-sign-in-provider="google"/),
+    joinAt(/data-sign-in-provider="email"[^>]*><svg[^>]*>.*?<\/svg>Continue with email<\/button>/), joinAt(/data-sign-in-provider="phone"/),
+    joinAt(/By continuing, you agree to Homeroom&#x27;s terms and acknowledge the privacy notice\./),
+    joinAt(/Already on Homeroom\? <a href="#login" data-sign-in-sheet-to-email=""/),
+  ];
+  assert.deepEqual([...joinOrder].sort((a, b) => a - b), joinOrder, 'in that order');
+  assert.doesNotMatch(join, /<input|<form|role="radiogroup"|data-sign-in-sheet-or=|data-sign-in-sheet-back|Continue with email or username|Use a password/);
+  assert.equal((join.match(/By continuing/g) || []).length, 1, 'the terms once');
   const src = read(SHEET);
   assert.match(src, /\{signsIn \? t\('auth:signInSheet\.continueWithIdentifier'\) : t\('auth:signInSheet\.continueWithEmail'\)\}/);
   assert.equal(message('auth:signInSheet.continueWithIdentifier'), 'Continue with email or username');
@@ -591,13 +604,18 @@ test('the first screen is four matching buttons and nothing to type: Apple, Goog
 
 test('every step after the first goes back one, beside its title; the reset steps keep their own (Dec 2026)', () => {
   const { backStep, stepSaysTerms, SignInSheet } = loadTsx(SHEET);
-  for (const root of ['choose', 'phone']) assert.equal(backStep('email', root), root);
+  assert.equal(backStep('email', 'choose'), 'choose');
   assert.equal(backStep('email', 'email'), null, 'the email step a sheet opens on has no way back');
-  for (const root of ['choose', 'email', 'phone']) {
+  for (const root of ['choose', 'email']) {
     assert.equal(backStep('code', root), 'email');
     assert.equal(backStep('password', root), 'email');
   }
-  for (const step of ['choose', 'forgot', 'reset', 'register', 'account', 'username', 'phone-code', 'two-factor', 'link']) {
+  // The phone step goes back to the first screen that led to it (no sheet
+  // opens on it any more), and its code step to the number, to fix it.
+  assert.equal(backStep('phone', 'choose'), 'choose');
+  assert.equal(backStep('phone-code', 'choose'), 'phone');
+  // The name step has none: the account is made by then.
+  for (const step of ['choose', 'forgot', 'reset', 'register', 'account', 'username', 'name', 'two-factor', 'link']) {
     assert.equal(backStep(step, 'choose'), null, step);
   }
   // The disc is the close ✕'s, at the title's other end, with its own words for a reader.
@@ -614,6 +632,8 @@ test('every step after the first goes back one, beside its title; the reset step
   // terms; every step that can still does.
   assert.equal(stepSaysTerms('password'), false);
   assert.equal(stepSaysTerms('forgot'), false);
+  // Nor does the name step: the step before it made the account, under its own terms line.
+  assert.equal(stepSaysTerms('name'), false);
   for (const step of ['code', 'account', 'username', 'phone', 'phone-code']) assert.equal(stepSaysTerms(step), true);
   assert.match(src, /\{step === 'choose' \|\| step === 'email' \|\| !stepSaysTerms\(step\) \? null : \(/);
 });

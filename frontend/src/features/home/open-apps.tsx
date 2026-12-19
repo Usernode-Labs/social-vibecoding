@@ -12,7 +12,9 @@
  *
  *   * the heading, "Discover more apps" ("Open apps" until round 1 of the
  *     home page, request #7528);
- *   * the kind chips (All, then every kind the directory has);
+ *   * the kind chips (All, then Templates where the directory has one: the
+ *     apps a group starts its own from, a filter on the row's `template`
+ *     flag and not a category; then every kind the directory has);
  *   * FEATURED, what an admin featured in their order, of the chosen kind,
  *     left out while a search is typed. From 640px it is ROWS ON THE PAGE,
  *     every one of them in view at once (9 Dec 2026): its first row LARGER
@@ -64,7 +66,7 @@ import { useMessages } from '../../lib/i18n/react';
 import { useMinWidth } from '../../lib/use-min-width';
 import { featuredBigRows, leadCountFor, useGridColumns } from '../communities/card';
 import { Card, GuestIcon, ProjectLink } from '../guest/guest-discover';
-import { featuredApps, presentCategories, type GuestApp } from '../guest/guest-data';
+import { featuredApps, ofKind, presentKinds, type GuestApp } from '../guest/guest-data';
 import { SharedApps } from '../guest/shared-apps';
 import { directoryMonth } from './communities-to-join';
 import { MoreList, fmt } from './more-list';
@@ -225,11 +227,12 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   const leadCount = leadCountFor(cols, roomy);
 
   const pool = useMemo(() => apps || [], [apps]);
-  const kinds = useMemo(() => presentCategories(pool), [pool]);
+  // Templates leads the kinds where the directory has one (guest-data presentKinds).
+  const kinds = useMemo(() => presentKinds(pool), [pool]);
   // The signed-out Home's Featured is whole whatever is chosen: a kind and a
   // search narrow Discover more shared apps under it.
   const featured = useMemo(
-    () => (visitor ? featuredApps(pool) : query ? [] : featuredApps(pool).filter((a) => !kind || a.category === kind)),
+    () => (visitor ? featuredApps(pool) : query ? [] : featuredApps(pool).filter((a) => ofKind(a, kind))),
     [pool, kind, query, visitor],
   );
   // More apps lists the rest of the kind: what Featured does not show. On
@@ -238,7 +241,7 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
   const rest = useMemo(() => {
     if (!apps) return null;
     const shown = new Set(visitor && narrowed ? [] : featured.map((a) => a.slug));
-    return pool.filter((a) => !shown.has(a.slug) && (!kind || a.category === kind));
+    return pool.filter((a) => !shown.has(a.slug) && ofKind(a, kind));
   }, [apps, pool, kind, featured, visitor, narrowed]);
   // Featured's larger rows: the first alone, or on the signed-out Home as
   // many as fill the rows with no gap (featuredBigRows), none at all among them.

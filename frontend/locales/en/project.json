@@ -7995,6 +7995,26 @@
     "text": "Let others make their own version",
     "description": "Name of the switch in a project's settings for whether other people may make their own version of the project."
   },
+  "settings.template.heading": {
+    "text": "Template",
+    "description": "Heading of a card in a project's settings, under the card about letting others make their own version: whether the project presents itself as a template, something other groups start their own from. A noun."
+  },
+  "settings.template.title": {
+    "text": "Offer as a template",
+    "description": "Name of the switch in the Template card of a project's settings: turning it on presents the project as a template, something other groups start their own from. \"Offer\" is a verb."
+  },
+  "settings.template.sub": {
+    "text": "Listed in Discover under Templates. People try it, then make their own version.",
+    "description": "Line under the Offer as a template switch in a project's settings: what turning it on does. Discover is the list of public apps; Templates is the name of its filter button."
+  },
+  "settings.template.proposed": {
+    "text": "Up for a vote now. <0>Open it</0>",
+    "description": "Shown in the Template card of a project's settings once pressing the switch has put the change up for a vote, or when one is already up. The tagged words link to that change. \"Open\" is a verb."
+  },
+  "settings.template.failed": {
+    "text": "Could not put it up for a vote. Try again.",
+    "description": "Error in the Template card of a project's settings when the change to the switch could not be put up for a vote and the server gave no reason."
+  },
   "settings.domain.title": {
     "text": "Web address",
     "description": "Row in a project's settings, for the people who manage it: opens the dialog for giving the project a web address of its own, beside its Homeroom address."

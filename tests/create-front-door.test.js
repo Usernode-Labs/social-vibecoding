@@ -121,7 +121,7 @@ test('the island opens the Create door over nothing else, on importing when aske
   // #6019 follow-up: a private thread's New project hands it an idea and who
   // it is for; #6781 adds the name the bot suggested. The door still opens
   // over nothing else.
-  assert.match(src, /create\(opts\?: \{ import\?: boolean; idea\?: string \| null; name\?: string \| null; ideaSource\?: IdeaSource; audience\?: CreateAudience \}\): boolean \{[\s\S]*?return openCreate\(setMode, !!opts\?\.import, \{ idea, name, ideaSource, audience \}\);\s+\},/);
+  assert.match(src, /create\(opts\?: \{ import\?: boolean; idea\?: string \| null; name\?: string \| null; ideaSource\?: IdeaSource; audience\?: CreateAudience; template\?: unknown \}\): boolean \{[\s\S]*?return openCreate\(setMode, !!opts\?\.import, \{ idea, name, ideaSource, audience \}\);\s+\},/);
   assert.doesNotMatch(src, /made\(made: Made\): boolean|onMoreOptions|dialogs\?\.create/, 'no hand-off from a dialog, and no way to one');
 });
 
@@ -152,7 +152,7 @@ test('the address turns an open Create door between its two forms, and leaves a 
     assert.equal(island.openCreate(setMode, true), false);
   });
   const door = read(ISLAND).slice(read(ISLAND).indexOf("if (mode.kind === 'make' && mode.entry === 'create') {"));
-  assert.match(door, /<MakeScreen\s+(?:\/\/[^\n]*\n\s+)*key=\{mode\.startImport \? 'import' : 'make'\}/,
+  assert.match(door, /<MakeScreen\s+(?:\/\/[^\n]*\n\s+)*key=\{mode\.template \? `template:\$\{mode\.template\.slug\}` : mode\.startImport \? 'import' : 'make'\}/,
     'turned, the screen opens afresh on the asked-for form, as a cold load does');
 });
 
@@ -482,4 +482,34 @@ test('a stopped setup is not "Ready to try", and a Just me sketch is shared with
   assert.match(service, /solo: !!request\.solo,/);
   assert.match(service, /fallbackTagline: request\.fallbackTagline \?\? null,/);
   assert.match(route, /fallbackTagline: typeof req\.body\.taglineFallback === 'string' \? req\.body\.taglineFallback\.slice\(0, 200\) : null,/);
+});
+
+test('"Use as template" comes through the same door: App.showCreateModal({ template }) opens the make screen on it', async () => {
+  const calls = [];
+  const App = createMethod({ UsernodeReact: { firstSession: { create: (opts) => { calls.push(opts); return true; } } } });
+  const template = { slug: 'community-organizer', name: 'Community Organizer' };
+  assert.equal(App.showCreateModal({ template }), true);
+  assert.deepEqual(calls, [{ template }], 'handed on as it came; the island decides whether it is one');
+
+  const island = loadTsx(ISLAND);
+  await withGlobals({
+    window: { App: { user: { id: 3, username: 'sam' } }, addEventListener() {} },
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  }, async () => {
+    let state = { kind: 'none' };
+    const setMode = (fn) => { state = typeof fn === 'function' ? fn(state) : fn; };
+    assert.equal(island.openCreate(setMode, false, { template }), true);
+    assert.deepEqual(state, { kind: 'make', entry: 'create', template });
+    // The first session's own screens keep the view, as for any Create.
+    state = { kind: 'made', made: { slug: 'x' } };
+    assert.equal(island.openCreate(setMode, false, { template }), false);
+  });
+  const src = read(ISLAND);
+  // Only a slug that could be one is a template; importing wins over it.
+  assert.match(src, /const template = opts\?\.import \? null : templateSource\(opts\?\.template\);\s+if \(template\) return openCreate\(setMode, false, \{ template \}\);/);
+  const picks = loadTsx('frontend/src/features/first-session/template-picks.ts');
+  assert.deepEqual(picks.templateSource(template), template);
+  for (const bad of [null, 'community-organizer', {}, { slug: '' }, { slug: '../admin' }, { slug: 'Has Spaces' }]) {
+    assert.equal(picks.templateSource(bad), null, JSON.stringify(bad));
+  }
 });

@@ -10,7 +10,9 @@ const { sessionTokenIsLive } = require('../services/web-session-auth');
  *   GET  /api/auth/oauth/:provider/start     the sheet's button; off to the provider
  *   GET  /api/auth/oauth/:provider/callback  back from it (Google, and Apple below)
  *   POST /api/auth/oauth/apple/callback      Apple's form POST, turned into the GET
- *   POST /api/auth/oauth/finish              the username step, for a new account
+ *   GET  /api/auth/oauth/pending             what a new account's last step asks: a name, or a username
+ *   POST /api/auth/oauth/finish              that step: the name a private community's
+ *                                            invite asks for (`name`), or a username
  *
  *   POST /api/auth/oauth/:provider/native/start  inside the Homeroom app: a state and a nonce
  *   POST /api/auth/oauth/:provider/native        the ID token the app's own sheet returned
@@ -26,7 +28,10 @@ const { sessionTokenIsLive } = require('../services/web-session-auth');
  * (`__Host-hr_oauth_result`, `hr_oauth_result` on plain-HTTP development):
  * nothing when it signed them in, `username` when the account still needs a
  * handle, `error-<code>` when it did not work. No outcome rides in the URL,
- * so nothing about it lands in history or logs.
+ * so nothing about it lands in history or logs. What that last step asks
+ * (a name for a private community's invite, with the one the provider gave
+ * to start from, or a username) the sheet reads from /pending, by the
+ * HttpOnly continuation the callback left.
  *
  * An invite link the person was on is followed exactly as the email code
  * follows it (routes/auth.js otp/verify): by an account the trip just made,
@@ -36,8 +41,9 @@ const { sessionTokenIsLive } = require('../services/web-session-auth');
  * INSIDE THE APP there is no trip: the page asks for a state and a nonce,
  * the app's own sheet answers with an ID token, and the page sends it here.
  * The answer is JSON, as the email code's is: { next: 'signed-in', user },
- * { next: 'username' } (the same continuation cookie as above), or
- * { error, code } with the same codes the way back leaves for the sheet.
+ * { next: 'username', askName, suggestedName } (the same continuation cookie
+ * as above, and what /pending would say), or { error, code } with the same
+ * codes the way back leaves for the sheet.
  */
 
 const express = require('express');
@@ -54,6 +60,7 @@ const challengeScorer = require('../services/topochain/challenge-scorer');
 const firstSession = require('../services/first-session');
 const managedOpenRouter = require('../services/openrouter-managed-keys');
 const waitlist = require('../services/waitlist');
+const usernames = require('../services/usernames');
 const { adminMiddleware, requireAdminWrite } = require('../middleware/admin');
 const { oauthSignInLimiter, otpVerifyLimiter } = require('../middleware/rate-limits');
 const { createSession, createSessionCookie, roleFields } = require('./auth');
@@ -66,6 +73,10 @@ const secureCookie = () => process.env.NODE_ENV === 'production';
 // name is plain-HTTP development's only, and never read in production.
 const BINDER_COOKIE = 'hr_oauth_binder';
 const SIGNUP_COOKIE = 'hr_oauth_signup';
+// The name the provider's ID token gave (Google's `name` claim), kept beside
+// the continuation for as long as it lives, so the name step can start from
+// it. The person's own name, in their own browser: nothing is decided by it.
+const NAME_COOKIE = 'hr_oauth_name';
 // The page reads it (frontend/src/features/auth/landing.tsx
 // takeProviderResult), so it is not HttpOnly.
 const RESULT_COOKIE = 'hr_oauth_result';
@@ -179,6 +190,16 @@ function signInProviderRoutes(config) {
     if (invite && invite.status === 'joined') await challengeScorer.scoreOnJoin(pool, config);
   }
 
+  // What a new account's last step asks, for the sheet and for the app's
+  // JSON answer: `askName` when an invite to a private community brought the
+  // account (usernames.js invitedPrivately, read after the link was
+  // followed), so /finish takes a name in place of a username; and then the
+  // name the provider gave, to start the field from, when it gave one.
+  async function lastStep(userId, providerName) {
+    const askName = await usernames.invitedPrivately(pool, userId);
+    return { askName, suggestedName: askName ? usernames.cleanName(providerName) : null };
+  }
+
   router.get('/api/auth/oauth/:provider/start', oauthSignInLimiter, async (req, res) => {
     const provider = req.params.provider;
     const returnTo = providers.safeReturnTo(typeof req.query.return === 'string' ? req.query.return : '/');
@@ -244,6 +265,11 @@ function signInProviderRoutes(config) {
         return goBack(res, returnTo, null);
       }
       privateCookie(res, SIGNUP_COOKIE, result.signupToken, providers.SIGNUP_TTL_MS);
+      // The name Google's token gave, for the name step to start from
+      // (/pending below). Apple's token carries none.
+      const providerName = usernames.cleanName(claims.name);
+      if (providerName) privateCookie(res, NAME_COOKIE, providerName, providers.SIGNUP_TTL_MS);
+      else clearPrivateCookie(res, NAME_COOKIE);
       log.info('sign-in-providers', 'Username step pending', { provider, userId: result.userId, created: result.created });
       return goBack(res, returnTo, 'username');
     } catch (err) {
@@ -350,8 +376,9 @@ function signInProviderRoutes(config) {
         });
       }
       privateCookie(res, SIGNUP_COOKIE, result.signupToken, providers.SIGNUP_TTL_MS);
+      clearPrivateCookie(res, NAME_COOKIE);
       log.info('sign-in-providers', 'Username step pending, from the app', { provider, userId: result.userId, created: result.created });
-      return res.json({ next: 'username', created: result.created });
+      return res.json({ next: 'username', created: result.created, ...(await lastStep(result.userId, claims.name)) });
     } catch (err) {
       return nativeFail(res, err, 'Native sign-in', provider);
     }
@@ -381,17 +408,50 @@ function signInProviderRoutes(config) {
     return res.status(204).end();
   });
 
+  // Back from the provider with `username` (or the app's same answer), the
+  // sheet asks what the last step is before it draws one: the name step, for
+  // a private community's invite, or the username step. Answered only to
+  // the browser holding the unexpired continuation of an account that still
+  // has to choose its handle; anybody else gets 401. Read-only: the
+  // continuation is spent by /finish, whose bucket this shares (it counts
+  // refusals only), so a trip stays two requests against the sign-in one.
+  router.get('/api/auth/oauth/pending', otpVerifyLimiter, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      const pending = await providers.pendingSignup(pool, readPrivateCookie(req, SIGNUP_COOKIE));
+      if (!pending) return res.status(401).json({ error: 'Your sign-in expired. Start again.', code: 'invalid_signup_session' });
+      return res.json({
+        ok: true,
+        provider: pending.provider,
+        ...(await lastStep(pending.userId, readPrivateCookie(req, NAME_COOKIE))),
+      });
+    } catch (err) {
+      log.error('sign-in-providers', 'Pending step read failed', { err: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   router.post('/api/auth/oauth/finish', otpVerifyLimiter, async (req, res) => {
     try {
-      const done = await providers.completeUsername(pool, {
-        signupToken: readPrivateCookie(req, SIGNUP_COOKIE),
-        username: typeof req.body?.username === 'string' ? req.body.username : '',
-        // #5974: the session row names the browser that signed in.
-        createSession: (db, userId) => createSession(db, userId, req),
+      const signupToken = readPrivateCookie(req, SIGNUP_COOKIE);
+      const username = typeof req.body?.username === 'string' ? req.body.username : '';
+      // #5974: the session row names the browser that signed in.
+      const mintSession = (db, userId) => createSession(db, userId, req);
+      // The name step (the Join sheet's "What should people call you?"): a
+      // name in place of a username, taken only for an account an invite to
+      // a private community brought (sign-in-providers.js completeName).
+      // Anybody else's name is not read, and the request is answered as one
+      // that carries no username.
+      const named = username ? null : await providers.completeName(pool, {
+        signupToken, name: usernames.cleanName(req.body?.name), createSession: mintSession,
+      });
+      const done = named || await providers.completeUsername(pool, {
+        signupToken, username, createSession: mintSession,
       });
       clearPrivateCookie(res, SIGNUP_COOKIE);
+      clearPrivateCookie(res, NAME_COOKIE);
       createSessionCookie(res, done.session.token, done.session.expiresAt);
-      // The username step's "Homeroom news by email" box (#6044), for the
+      // The last step's "Homeroom news by email" choice (#6044), for the
       // address Apple or Google confirmed. Never fails the sign-up.
       await contactPreferences.recordSignupChoices(pool, done.user.id,
         contactPreferences.signupChoicesFrom(req.body), log);
@@ -409,6 +469,7 @@ function signInProviderRoutes(config) {
           return res.status(422).json({ error: err.message, code: err.code, field: 'username' });
         }
         clearPrivateCookie(res, SIGNUP_COOKIE);
+        clearPrivateCookie(res, NAME_COOKIE);
         return res.status(422).json({ error: err.message, code: err.code });
       }
       log.error('sign-in-providers', 'Username step failed', { err: err.message });
@@ -460,5 +521,5 @@ function signInProviderRoutes(config) {
   return router;
 }
 
-module.exports = { signInProviderRoutes, RESULT_COOKIE, BINDER_COOKIE, SIGNUP_COOKIE,
+module.exports = { signInProviderRoutes, RESULT_COOKIE, BINDER_COOKIE, SIGNUP_COOKIE, NAME_COOKIE,
   privateCookie, clearPrivateCookie, readPrivateCookie, goBack };

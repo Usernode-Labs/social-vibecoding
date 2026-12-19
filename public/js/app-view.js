@@ -29618,6 +29618,12 @@ const AppView = {
       ? { slug: AppView.appData.slug, name: AppView.appData.name }
       : null);
     if (!src || !src.slug) return;
+    // The open app offers itself as a template (its record's `template` is
+    // the block): making a version of it is the make screen's three
+    // questions, the same place its "Use as template" goes, not this dialog.
+    const block = !source && AppView.appData ? AppView.appData.template : null;
+    if (block && typeof block === 'object'
+        && window.App?.showCreateModal?.({ template: { slug: src.slug, name: src.name } })) return;
     dialogIsland('fork')?.open(src);
   },
 
@@ -32386,6 +32392,24 @@ const AppView = {
     hold.reveal();
   },
 
+  // `usernode.template.setPicks(picks)` (the bridge): what a visitor chose
+  // in a template's demo, so "Use as template" starts from it. Believed only
+  // from the app frame or the signed-out viewer, at the origin that frame was
+  // pointed at, and kept under the slug of the app THIS frame shows, never
+  // one the message names. The shape check and the write are the React
+  // side's (frontend/src/features/templates/picks.js); no reply is sent.
+  TEMPLATE_PICKS_FRAMES: ['app-iframe', 'app-viewer-frame'],
+
+  handleTemplateBridgeMessage(e) {
+    const data = e && e.data;
+    if (!data || typeof data !== 'object' || data.__usernode_template !== true || data.type !== 'picks') return;
+    const frameId = AppView.ownedFrameFor(e.source);
+    if (!AppView.TEMPLATE_PICKS_FRAMES.includes(frameId)) return;
+    const bridge = AppView._bridgeRequest(e, frameId);
+    if (!bridge || !bridge.slug) return;
+    window.UsernodeReact?.templates?.keepPicksMessage?.(data, bridge.slug);
+  },
+
   // ── App LLM access consent flow (issue #34) ────────────────────────
   //
   // The bridge's usernode.requestLlmAccess()/getLlmAccess()/
@@ -33374,6 +33398,8 @@ if (typeof window !== 'undefined') {
     try { AppView.handleBackgroundBridgeMessage(e); } catch {}
     // An app's first screen, drawn (`usernode.ready()`): lifts its cover.
     try { AppView.handleReadyBridgeMessage(e); } catch {}
+    // usernode.template.setPicks(): what was picked in a template's demo.
+    try { AppView.handleTemplateBridgeMessage(e); } catch {}
     // A private app on another site asking for its door (the app gate's
     // frame door page).
     try { AppView.handleFrameDoorMessage(e); } catch {}

@@ -308,3 +308,20 @@ test('POST /api/apps answers a ready-made app\'s example, and the make screen ha
   assert.match(make, /\.\.\.\(ready && typeof data\.exampleScreen === 'string' && data\.exampleScreen \? \{ exampleScreen: data\.exampleScreen \} : \{\}\),/);
   assert.match(make, /exampleScreen\?: string \| null;/);
 });
+
+test('a version made from a template: the card says where it came from, where a description would be', () => {
+  const FROM = {
+    slug: 'riverside-run-club-1a2b3c', name: 'Riverside Run Club', emoji: null, description: null, example: null, conversationId: null,
+    madeFrom: { slug: 'community-organizer', name: 'Community Organizer' },
+  };
+  const card = (m) => renderToHtml(createElement(made.PlainCard, { made: m, tile: 'R', emoji: null }));
+  assert.match(card(FROM), /<p class="mt-3 text-\[22px\] font-extrabold leading-tight">Riverside Run Club<\/p><p data-made-from="community-organizer" class="mt-1 text-\[15px\] text-zinc-500 dark:text-zinc-400">Made from Community Organizer<\/p>/);
+  assert.equal(message('onboarding:firstSession.made.madeFrom', { name: 'Community Organizer' }), 'Made from Community Organizer');
+  // The template's own icon when the server gave one, else the tile any project has.
+  assert.match(card({ ...FROM, iconUrl: '/app-icons/41' }), /<img src="\/app-icons\/41" alt="" class="h-full w-full object-cover"\/>/);
+  assert.doesNotMatch(card(FROM), /<img /);
+  // No picture of the app, so no Invite | App switch; and it reads as set up, then ready.
+  assert.equal(made.setUpThenReady(FROM), true);
+  assert.equal(made.appPictureOf({ imported: false, readyMade: made.setUpThenReady(FROM), botBuilds: false, exampleScreen: FROM.exampleScreen, look: LOOK }), null);
+  assert.equal(made.setUpThenReady(BOT), false);
+});

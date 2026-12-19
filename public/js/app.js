@@ -9077,7 +9077,9 @@ const App = {
   // session asks with, so a second project starts the way the first did;
   // `{ import: true }` opens it on importing a GitHub repo; `{ idea, name,
   // audience }` (a private thread's New project) opens it filled in with the
-  // bot's brief and suggested name, for who they chose. The New project
+  // bot's brief and suggested name, for who they chose; `{ template: { slug,
+  // name } }` (an app's "Use as template") opens it on making a version of
+  // that app, "Make your <name>" (make-template.tsx). The New project
   // dialog it used to open is retired. Answers whether it opened: another
   // of the island's screens (the first session's) keeps the view.
   showCreateModal(opts) {

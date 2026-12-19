@@ -44,9 +44,10 @@ export function Picked({ on }: { on: boolean }) {
     : <span className="h-5 w-5 shrink-0" aria-hidden="true" />;
 }
 
-const TILE = 'relative flex min-h-[44px] flex-col items-start gap-2 rounded-2xl bg-white p-3 text-start dark:bg-zinc-900';
-const TILE_ON = 'shadow-[inset_0_0_0_2px_var(--accent)]';
-const TILE_OFF = 'shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
+/** A choice's tile, and its two outlines: picked (the accent ring) or not. A template's sheets draw theirs the same (./template-sheets.tsx). */
+export const TILE = 'relative flex min-h-[44px] flex-col items-start gap-2 rounded-2xl bg-white p-3 text-start dark:bg-zinc-900';
+export const TILE_ON = 'shadow-[inset_0_0_0_2px_var(--accent)]';
+export const TILE_OFF = 'shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
 
 /**
  * The four presets as tiles, two by two. `now` is the one in force (marked
@@ -90,7 +91,7 @@ export function PresetTiles({ picked, now, viewer, onPick, labelId }: {
 }
 
 /** The group's tile, beside a row about a change anyone (else) makes. */
-const GROUP_TILE = <IconTile size="xs"><UserGroupIcon aria-hidden="true" /></IconTile>;
+export const GROUP_TILE = <IconTile size="xs"><UserGroupIcon aria-hidden="true" /></IconTile>;
 /**
  * The face beside "You make a change", as wide as the group's tile under it
  * (IconTile `xs`, 32px). At a face's usual 28px the two rows' words started

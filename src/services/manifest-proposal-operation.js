@@ -19,6 +19,7 @@ const renamePr = require('./rename-pr');
 const topicsPr = require('./topics-pr');
 const whoDecidesPr = require('./who-decides-pr');
 const followPr = require('./follow-pr');
+const templatePr = require('./template-pr');
 const pendingSecrets = require('./pending-secrets');
 const platformEnv = require('./platform-env');
 const appSecrets = require('./app-secrets');
@@ -95,6 +96,16 @@ const FLAVORS = new Map([
     existingError: () => 'A change to whether this project gets its original\'s updates is already waiting for a vote',
     build: (d, app, a, actor, steps) => followPr.createFollowPR(d.config, d.pool, app,
       { follow: !!a.follow, originalName: a.originalName || null }, actor, { steps }),
+  }],
+  // Whether an app offers itself as a template (services/template-pr.js):
+  // put to the vote by anyone who builds here and has joined, as following
+  // is. The platform's own app is not something anyone makes their own from.
+  ['template', {
+    access: 'collab', selfHosted: false, member: true,
+    existing: (pool, app) => templatePr.findTemplatePr(pool, app.id),
+    existingError: () => 'A change to whether this app is offered as a template is already waiting for a vote',
+    build: (d, app, a, actor, steps) => templatePr.createTemplatePR(d.config, d.pool, app,
+      { enabled: !!a.enabled }, actor, { steps }),
   }],
 ]);
 

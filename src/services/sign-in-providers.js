@@ -945,6 +945,51 @@ async function completeUsername(pool, { signupToken, username, createSession }) 
   return result;
 }
 
+/** Whether completeUsername refused the HANDLE (taken, or not one), the continuation unspent. */
+function handleRefused(error) {
+  return error instanceof SignInProviderError
+    && (error.code === 'username_taken' || error.code === 'invalid_username');
+}
+
+/**
+ * The sign-up a continuation is for, without spending it: `{ userId,
+ * provider }` for an unexpired one whose account still has to choose a
+ * handle, else null. The name step reads it (routes/sign-in-providers.js
+ * GET /api/auth/oauth/pending, and completeName below).
+ */
+async function pendingSignup(pool, signupToken) {
+  if (typeof signupToken !== 'string' || !/^[a-f0-9]{64}$/.test(signupToken)) return null;
+  const { rows } = await pool.query(
+    `SELECT s.user_id, s.provider
+       FROM oauth_signup_sessions s
+       JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.needs_username_choice = TRUE`,
+    [sha256Hex(signupToken)]
+  );
+  return rows.length ? { userId: rows[0].user_id, provider: rows[0].provider } : null;
+}
+
+/**
+ * The name step, in place of the username step, for an account an invite to
+ * a private community brought (usernames.finishInvitedWithName): a
+ * provisional handle picked from the name, the continuation spent and the
+ * session minted by completeUsername, and the name as the display name.
+ * Returns completeUsername's { session, user }. Null when the name is not
+ * taken (no such invite, no live continuation, no name) or no handle made
+ * from it was free: nothing is spent, and the caller finishes with a
+ * username instead, whose refusals are completeUsername's own.
+ */
+async function completeName(pool, { signupToken, name, createSession }) {
+  const pending = name ? await pendingSignup(pool, signupToken) : null;
+  if (!pending) return null;
+  return usernames.finishInvitedWithName(pool, {
+    userId: pending.userId,
+    name,
+    complete: (handle) => completeUsername(pool, { signupToken, username: handle, createSession }),
+    taken: handleRefused,
+  });
+}
+
 // ── The console's check ─────────────────────────────────────────────────
 
 /**
@@ -1021,5 +1066,8 @@ module.exports = {
   exchangeCode,
   signIn,
   completeUsername,
+  handleRefused,
+  pendingSignup,
+  completeName,
   checkSetup,
 };

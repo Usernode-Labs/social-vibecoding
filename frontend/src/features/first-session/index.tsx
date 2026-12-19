@@ -83,6 +83,8 @@ import { clearMade, oweMade, owedMade } from './first-visit';
 import { type CreateAudience, type IdeaSource, type Made, type MakeEntry, MakeScreen, forgetKeptDraft } from './make';
 import { MadeScreen, madeAppOf, madeAppUrl } from './made';
 import { noteMoment } from './made-moments';
+import { templateSource, type TemplateSource } from './template-picks';
+import { takeTemplateUse } from '../templates/start';
 import { APP_MENU, BOTTOM_BARS, homeWalkSteps, lookAroundSteps, type TourScreen, type TourStep } from './tour-steps';
 import { noteFirstSessionVisit, setTourRunning } from './tour-running';
 import { appReady, tileSettled, TOUR_WAIT_MAX_MS, WAIT_CHECK_MS, WAIT_GRACE_MS, WAIT_POLL_MS } from './tour-wait';
@@ -999,7 +1001,8 @@ export type Mode =
   // `app`: handed to the app an invite opened (welcome), and down once it is drawn.
   | { kind: 'held'; app?: string }
   // `entry` 'create' is the Create button's (see the header); none is the first session's.
-  | { kind: 'make'; shot?: MakeShot; entry?: MakeEntry; startImport?: boolean; idea?: string | null; name?: string | null; ideaSource?: IdeaSource; audience?: CreateAudience; threadRootId?: number | null }
+  // `template`: opened from an app's "Use as template" (make.tsx FROM A TEMPLATE).
+  | { kind: 'make'; shot?: MakeShot; entry?: MakeEntry; startImport?: boolean; idea?: string | null; name?: string | null; ideaSource?: IdeaSource; audience?: CreateAudience; threadRootId?: number | null; template?: TemplateSource }
   | { kind: 'made'; made: Made; entry?: MakeEntry }
   | { kind: 'tour'; info: FirstSessionInfo; path: TourPath; start?: number; moments?: boolean };
 
@@ -1193,7 +1196,11 @@ export async function recordLookAround(): Promise<void> {
  */
 export function openMake(setMode: Dispatch<SetStateAction<Mode>>, now: boolean): void {
   if (answeredHere) return;
-  const open = () => setMode((prev) => (prev.kind === 'none' ? { kind: 'make' } : prev));
+  // A visitor who pressed "Use as template" before they had an account
+  // (../templates/start.ts left the note): their first make screen opens on
+  // that template, not on the two questions. The note is taken once.
+  const template = templateSource(takeTemplateUse());
+  const open = () => setMode((prev) => (prev.kind === 'none' ? (template ? { kind: 'make', template } : { kind: 'make' }) : prev));
   if (now) flushSync(open);
   else open();
 }
@@ -1211,11 +1218,15 @@ function viewerName(): string {
  * The door's own make screen is the one exception: going from #create to
  * #create/import (or back) by the address turns it to the asked-for form,
  * as a cold load of that address would open it. A made screen stays.
+ *
+ * `start.template` (an app's "Use as template") opens it on making a version
+ * of that app instead: the same door, over nothing else, with no idea and no
+ * name handed in, and the form kept from Create left as it is.
  */
 export function openCreate(
   setMode: Dispatch<SetStateAction<Mode>>,
   startImport = false,
-  start: { idea?: string | null; name?: string | null; ideaSource?: IdeaSource; audience?: CreateAudience; threadRootId?: number | null } = {},
+  start: { idea?: string | null; name?: string | null; ideaSource?: IdeaSource; audience?: CreateAudience; threadRootId?: number | null; template?: TemplateSource | null } = {},
 ): boolean {
   // #6781: a name handed in is a new start, as a brief is: the form left
   // from Create does not come back under it (make.tsx forgetKeptDraft).
@@ -1226,6 +1237,7 @@ export function openCreate(
     if (prev.kind !== 'none' && !turning) return prev;
     opened = true;
     if (startImport) return { kind: 'make', entry: 'create', startImport: true };
+    if (start.template) return { kind: 'make', entry: 'create', template: start.template };
     // #6019 follow-up: a private thread's New project starts from its words,
     // for the audience the person chose. #6781: with the name the bot
     // suggested, when it named one.
@@ -1251,8 +1263,16 @@ export function isDoorRoute(hash: string): boolean {
  * to sit below it (#4195). Not inside an app, where the header gives way to
  * the chromeless pill, nor in the side panel: there they take the whole
  * screen as before, rather than leave a band where no header is.
+ *
+ * Inside an app the header element is still drawn: it IS the small pill
+ * floating over the app's corner. A screen put "below" it would leave a band
+ * of the running app showing above itself, so an open app (#app-view on its
+ * `app` surface) counts as no header. A template's "Use as template" bar
+ * opens the make screen from exactly there.
  */
 export function platformHeaderShown(doc: Pick<Document, 'getElementById'> | null = typeof document === 'undefined' ? null : document): boolean {
+  const view = doc?.getElementById('app-view');
+  if (view && view.getAttribute('data-app-surface') === 'app' && !view.classList.contains('hidden')) return false;
   const header = doc?.getElementById('platform-header');
   return !!header && header.getClientRects().length > 0;
 }
@@ -1474,8 +1494,12 @@ export function FirstSession() {
       },
       // The Create button (App.showCreateModal): the one front door for a
       // new project, for every signed-in viewer; `import` opens it on
-      // importing a GitHub repo.
-      create(opts?: { import?: boolean; idea?: string | null; name?: string | null; ideaSource?: IdeaSource; audience?: CreateAudience }): boolean {
+      // importing a GitHub repo; `template` (an app's "Use as template",
+      // `{ slug, name }`) on making a version of that app. A `template`
+      // that is not one (templateSource) opens the ordinary screen.
+      create(opts?: { import?: boolean; idea?: string | null; name?: string | null; ideaSource?: IdeaSource; audience?: CreateAudience; template?: unknown }): boolean {
+        const template = opts?.import ? null : templateSource(opts?.template);
+        if (template) return openCreate(setMode, false, { template });
         const audience = opts?.audience === 'solo' || opts?.audience === 'invited' || opts?.audience === 'open'
           ? opts.audience : undefined;
         const idea = typeof opts?.idea === 'string' ? opts.idea.slice(0, 4000) : null;
@@ -1664,7 +1688,7 @@ export function FirstSession() {
       <MakeScreen
         // Turned by the address (openCreate), the screen opens afresh on the
         // asked-for form, as a cold load of that address does.
-        key={mode.startImport ? 'import' : 'make'}
+        key={mode.template ? `template:${mode.template.slug}` : mode.startImport ? 'import' : 'make'}
         who={viewerName()}
         entry="create"
         startImport={!!mode.startImport}
@@ -1674,6 +1698,7 @@ export function FirstSession() {
         audience={mode.audience}
         underHeader={underHeader}
         threadRootId={mode.threadRootId ?? null}
+        template={mode.template ?? null}
         // Nothing is answered: the tile behind is refreshed, so the new
         // project is in the grid when the made screen goes, and the
         // allowance is read again.
@@ -1690,7 +1715,9 @@ export function FirstSession() {
     const { shot } = mode;
     return (
       <MakeScreen
+        key={mode.template ? `template:${mode.template.slug}` : 'make'}
         who={viewerName()}
+        template={mode.template ?? null}
         // What they said on the waitlist, if anything: known now, from the
         // signed-in user (or the screenshot state), so the box opens filled.
         idea={shot ? shot.idea : legacy().App?.user?.waitlistIdea ?? null}
