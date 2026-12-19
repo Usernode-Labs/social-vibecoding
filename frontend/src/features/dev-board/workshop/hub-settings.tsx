@@ -12,7 +12,8 @@
  *
  * WHAT IS CHANGED IN PLACE: the name, who can see the project and how its
  * changes are approved, whether other people may make their own version,
- * and deleting it. What has an editor of its own keeps it, one press away:
+ * whether it is offered as a template (a proposal: TemplateCard), and
+ * deleting it. What has an editor of its own keeps it, one press away:
  * the picture, the members, the topics, rules of the project's own, the web
  * address and its DNS records, the secrets, the usage figures.
  *
@@ -51,6 +52,7 @@ import { deleteApp, proposeAppName, setAppCopying } from '../../apps/app-acts';
 import { FeaturedIllustrationEditor } from '../../apps/featured-illustration-editor';
 import { InlineError } from '../../apps/load-error';
 import { UsageSheet } from '../../popularity/usage-sheet';
+import { offersAsTemplate, proposeTemplate } from '../../templates/propose';
 import { UpdatesSheet } from '../../versions/updates-sheet';
 import { currentValue, presetName, presetOf, presetValue, type PresetKey } from '../../who-decides/model';
 import { Picked, PresetTiles, type Viewer } from '../../who-decides/parts';
@@ -414,6 +416,68 @@ function CopyingCard({ slug, app }: { slug: string; app: any }): ReactNode {
   );
 }
 
+/** The link a settings card's note opens: the proposal the press made. */
+const NOTE_LINK = 'text-violet-700 underline dark:text-violet-400';
+
+/**
+ * Whether the project offers itself as a template: something other groups
+ * try, then start their own from. It is a line of dapp.json
+ * (`template.enabled`), so the switch shows how it is now and a press asks
+ * for the vote (POST /api/apps/:slug/template-pr) rather than flipping it;
+ * once asked, the switch rests and the note links to the proposal. A
+ * version is never a template itself, so its settings have no such card.
+ */
+function TemplateCard({ slug, app }: { slug: string; app: any }): ReactNode {
+  const t = useMessages('project');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  // null: nothing asked yet. '' : asked, and the reply named no address.
+  const [proposed, setProposed] = useState<string | null>(null);
+  async function turn(next: boolean) {
+    if (busy || proposed !== null) return;
+    setBusy(true);
+    setError('');
+    try {
+      setProposed((await proposeTemplate(slug, next, t('project:settings.template.failed'))) || '');
+    } catch (err) {
+      setError(plainErrorText(err, t('project:settings.template.failed')));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card name="template" title={t('project:settings.template.heading')} when="vote">
+      <ListRow
+        as="label"
+        inset="none"
+        className="dev-ws-foryou-row"
+        data-ws-setting="template"
+        title={t('project:settings.template.title')}
+        subtitle={t('project:settings.template.sub')}
+        titleClassName={WRAP}
+        subtitleClassName={WRAP}
+        chevron={false}
+        trailing={(
+          <Switch
+            checked={offersAsTemplate(app)}
+            disabled={busy || proposed !== null}
+            onChange={(event) => { void turn(event.target.checked); }}
+          />
+        )}
+      />
+      {proposed !== null ? (
+        <p className="pb-3 text-[13px] leading-[18px] text-zinc-500 dark:text-zinc-400" data-ws-template-proposed="">
+          <RichMessage
+            id="project:settings.template.proposed"
+            components={[proposed ? <a href={proposed} className={NOTE_LINK} /> : <span />]}
+          />
+        </p>
+      ) : null}
+      {error ? <InlineError className="pb-3" message={error} /> : null}
+    </Card>
+  );
+}
+
 // ── Danger zone ──────────────────────────────────────────────────────────
 
 /** #2161: delete the project, its name typed, and the other people in it acknowledged. */
@@ -622,6 +686,11 @@ export function HubSettings({ slug, name, app, data, selfHosted, showsMembers, c
         <div className="dev-ws-settings-main">
           {data ? (data.can_manage ? <AccessCard slug={slug} data={data} /> : <AccessFacts data={data} />) : null}
           {app?.can_toggle_copy && !selfHosted ? <CopyingCard key={slug} slug={slug} app={app} /> : null}
+          {/* Directly under the copying card. For the people the Updates row
+              is for (anyone at these settings), on a project that is not
+              itself a version: the press is a proposal, so the server's own
+              gate says who may make it. */}
+          {app && !selfHosted && !versionOf ? <TemplateCard key={`template:${slug}`} slug={slug} app={app} /> : null}
           <Card name="technical" title={t('project:settings.technical.title')}>
             {canManage ? (
               <DoorRow row="domain" icon={<GlobeIcon aria-hidden="true" />}
