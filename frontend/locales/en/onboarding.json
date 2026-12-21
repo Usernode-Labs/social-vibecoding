@@ -259,10 +259,6 @@
     "text": "Plan written",
     "description": "A row in the list of steps of making a new project's first version: the plan for it is written. Past tense once done; the row stays the same while it is under way."
   },
-  "buildLine.step.details": {
-    "text": "Build details",
-    "description": "Step in the App tab where Homeroom bot writes the details of the first version before it starts building."
-  },
   "buildLine.step.screens": {
     "text": "Screens drawn",
     "description": "A row in the list of steps of making a new project's first version: pictures of the app's main screens are drawn, before it is built."

@@ -212,20 +212,3 @@ test('the creator can find the temporary draft during build and after merge, wit
     assert.equal(render(changed), '');
   }
 });
-
-test('compact plans replace first-look polling with approved text only for the maker', () => {
-  const { hubFirstVersion } = require('../src/routes/apps');
-  const state = { userId: 7, compactSpec: true, line: 'building', chosenPlan: { bullets: ['Add <milk>'], questions: [{ question: 'Private?' }] } };
-  const maker = hubFirstVersion(state, 7);
-  assert.deepEqual(maker.planSummary, ['Add <milk>']);
-  assert.equal(hub.hubShowsFirstLook(maker), false);
-  assert.equal(hub.hubShowsFirstLook(building({ planSummary: [] })), false);
-  const html = renderToHtml(createElement(hub.FirstVersionCard, { slug: 'club-votes', data: community(maker) }));
-  assert.match(html, /Add &lt;milk&gt;/);
-  assert.doesNotMatch(html, /Private/);
-  assert.equal(hubFirstVersion(state, 9).planSummary, undefined);
-  assert.equal(hubFirstVersion({ ...state, compactSpec: false }, 7).planSummary, undefined);
-  for (const patch of [{ ready: true }, { stopped: true }]) {
-    assert.equal(hubFirstVersion({ ...state, ...patch }, 7).planSummary, undefined);
-  }
-});

@@ -136,11 +136,6 @@ test('the App tab lists the steps in the house style: small caps over the plane\
   const rows = [...html.matchAll(/data-step="(\w+)" data-step-state="(\w+)"/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(rows, [['plan', 'done'], ['screens', 'done'], ['build', 'done'], ['check', 'now'], ['test', 'next'], ['live', 'next']]);
   for (const words of ['Plan written', 'Screens drawn', 'Building', 'Checking the screens', 'Testing', 'Live']) assert.match(html, new RegExp(`>${words}<`));
-  const compact = renderToHtml(createElement(FirstVersionSteps, {
-    steps: steps.map(s => s.key === 'screens' ? { ...s, compactSpec: true } : s),
-  }));
-  assert.match(compact, />Build details</);
-  assert.doesNotMatch(compact, /Screens drawn/);
   // The row ramp of the design review (25 Nov 2026): 16/600 over 14 on a phone, 15 over 13 from 768px.
   assert.match(html, /text-base font-semibold leading-\[1\.3125rem\][^"]*md:text-\[0\.9375rem\]/, '16px titles, 15px from 768px');
   assert.match(html, /text-sm leading-\[1\.1875rem\][^"]*md:text-\[0\.8125rem\]/, '14px lines, 13px from 768px');

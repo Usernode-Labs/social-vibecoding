@@ -18,13 +18,17 @@ function addRecovery(files) {
   tables.content = tables.content.slice(0, hook) + read('live.ts');
   file('src/routes/example.tsx').content = read('example.tsx');
   file('src/routes/__root.tsx').content = read('root.tsx').replace('MEMBERS_POLICY', () => JSON.stringify(POLICY));
-  file('src/styles.css').content += '\n' + read('notice.css');
-  file('CLAUDE.md').content += [
+  // Before the "## Design" notes, which every later change reads as one section.
+  const notes = file('CLAUDE.md');
+  if (!notes.content.includes('\n## Design\n')) throw new Error('Missing React starter design notes');
+  notes.content = notes.content.replace('\n## Design\n', () => [
     '',
     'Keep the single visible member access notice in src/routes/__root.tsx. It supplies the sharing disclosure on every route. Do not repeat or hide it. A later change that adds an owner or private table rewords it to say who can see and change what.',
     'Use retry from useLiveRows for failed reads. Keep the form mounted, preserve input and return focus to a useful control. See src/routes/example.tsx for loading, empty and error states. Never replay a write on read retry.',
     '',
-  ].join('\n');
+    '## Design',
+    '',
+  ].join('\n'));
 }
 
 module.exports = { addRecovery };

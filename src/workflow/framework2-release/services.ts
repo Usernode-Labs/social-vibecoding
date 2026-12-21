@@ -30,9 +30,15 @@ export function framework2ReleaseServices({ config, pool }: Deps, opts: Options 
       newestOnly: true,
       async run(ctx): Promise<Json> {
         const steps = ctx.steps({ owner: `${WORK.release}:${ctx.key}` });
-        return legacy('framework2-platform/release').releaseProduction(config, pool,
-          { appId: Number(ctx.input.appId), source: ctx.input.source === 'current' ? 'current' : 'main' },
+        const appId = Number(ctx.input.appId);
+        const released = await legacy('framework2-platform/release').releaseProduction(config, pool,
+          { appId, source: ctx.input.source === 'current' ? 'current' : 'main' },
           { signal: ctx.signal, steps });
+        // A rename serves the same commit, whose pictures are applied already.
+        if (!released.failed && ctx.input.source !== 'current') {
+          await legacy('services/first-version-pictures').applyReleasePictures(config, pool, { appId, sha: released.sha });
+        }
+        return released;
       },
     },
     // A preview attempt's release on a copy of production's database

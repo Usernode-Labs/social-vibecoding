@@ -662,7 +662,7 @@ test('the recovery starter shares a stream on retry, clears failed reads and sto
   require('../src/framework2-creation/starter').addRecovery(files);
   const notice = require('../src/framework2-creation/access').POLICY;
   assert.equal(content('src/routes/__root.tsx').split(notice).length, 2);
-  assert.match(content('src/routes/example.tsx'), /role="status">No entries/);
+  assert.match(content('src/routes/example.tsx'), /role="status">\s*No entries/);
   assert.match(content('src/routes/example.tsx'), /retry\(\);\s+input.current\?\.focus\(\)/);
   assert.match(content('CLAUDE.md'), /single visible member access notice/);
   assert.equal(starter.starterFiles().find(f => f.path === 'src/tables.ts').content, original);

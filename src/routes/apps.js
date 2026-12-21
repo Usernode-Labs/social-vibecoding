@@ -260,14 +260,6 @@ async function liveDomainsFor(pool, appIds) {
 // Catalog samples are stored rows; all app APIs use the same identity.
 const stagingApps = require('../services/staging-apps');
 
-// A present list replaces drawing-specific polling. Empty means progress
-// only, e.g. while a decision is pending. Never send private answers here.
-function creatorProgress(state, mine) {
-  if (!mine || !state.compactSpec || state.ready || state.stopped) return {};
-  const plan = state.chosenPlan || (state.early?.answered ? state.early : null);
-  return { planSummary: sharedPlan(plan)?.bullets || [] };
-}
-
 /**
  * The first version Homeroom bot is building, as a project's hub says it
  * (GET /api/apps/:slug/community `first_version`): the same state the App
@@ -325,7 +317,6 @@ function hubFirstVersion(state, viewerId, { member = false } = {}) {
     ready,
     mine,
     creator: state.creator || null,
-    ...creatorProgress(state, mine),
     waits_on: mine && !ready ? (state.plan ? 'plan' : state.question ? 'question' : null) : null,
     conversation_id: mine ? (Number(state.conversationId) || null) : null,
     // Its plan, for its maker, when it was said in a private thread of theirs
@@ -2159,7 +2150,6 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
               ...(mine && state.plan ? { plan: state.plan } : {}),
               // 13 Oct 2026: its plan from Make it, for its creator's made
               // screen to ask its questions (first-version-plan.js).
-              ...creatorProgress(state, mine),
               ...(mine && state.early ? { early: state.early } : {}),
               // N4: the stage named, with when it began, and the steps.
               ...(state.phase ? { phase: state.phase } : {}),

@@ -369,7 +369,7 @@ test('the made screen\'s first look card: the drawn screen faded in over the out
   const src = read(`${DIR}/made.tsx`);
   assert.match(src, /const src = useLookSwap\(next, ownSrc\);/);
   assert.match(src, /const cut = !!src && !!loaded && loaded !== src && isDrawnLook\(loaded\) && !isDrawnLook\(src\);/);
-  assert.match(src, /const lookWaits = firstLookHere && !fv\?\.planSummary && \(!lookShown \|\| isDrawnLook\(lookShown\)\);/, 'asked for every 5 s until the picture');
+  assert.match(src, /const lookWaits = firstLookHere && \(!lookShown \|\| isDrawnLook\(lookShown\)\);/, 'asked for every 5 s until the picture');
 });
 
 test('the hub\'s first look card: the drawn screen in the picture\'s box', () => {

@@ -18,6 +18,7 @@
 // already waiting for a vote, is kept: the step only marks that it ran.
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const log = require('./logger');
 const { sniffImageType } = require('./attachments');
@@ -200,6 +201,42 @@ async function applyFirstCard(pool, app, manifest, cloneDir) {
   }
 }
 
+/**
+ * The pictures of a new-framework release: the tile's icon from dapp.json and
+ * the first version's card, as a v1 deploy applies them from its clone
+ * (staging.js deployProduction). Run once the release of `sha` serves
+ * (workflow/framework2-release). Never throws: a picture never fails a release.
+ */
+async function applyReleasePictures(config, pool, { appId, sha }) {
+  let dir = null;
+  try {
+    const { rows: [app] } = await pool.query('SELECT id, slug, name, repo_url FROM apps WHERE id = $1', [appId]);
+    if (!app) return;
+    const { files } = await require('../framework2-platform/release').io.readCommit(config, app, { sha });
+    const byPath = new Map(files.map((f) => [f.path, f.content]));
+    dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), `usernode-pictures-${Number(app.id)}-`));
+    const write = async (name) => {
+      if (!byPath.has(name)) return;
+      const to = path.join(dir, name);
+      await fs.promises.mkdir(path.dirname(to), { recursive: true });
+      await fs.promises.writeFile(to, byPath.get(name));
+    };
+    await write('dapp.json');
+    const appManifest = require('./app-manifest');
+    const manifest = appManifest.read(dir);
+    // Paths of the tree itself (readTree follows no link), so none leaves `dir`.
+    for (const name of new Set([manifest.icon?.image && path.posix.normalize(manifest.icon.image), CARD_LIGHT, CARD_DARK])) {
+      if (name) await write(name);
+    }
+    await appManifest.reconcileAppIcon(pool, app, manifest, dir);
+    await applyFirstCard(pool, app, manifest, dir);
+  } catch (err) {
+    log.warn('first-version-pictures', 'A release\'s pictures were not applied', { appId, sha, err: err.message });
+  } finally {
+    if (dir) await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 module.exports = {
   CARD_LIGHT,
   CARD_DARK,
@@ -207,4 +244,5 @@ module.exports = {
   cardToneFor,
   cardImageOf,
   applyFirstCard,
+  applyReleasePictures,
 };

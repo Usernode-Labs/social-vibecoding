@@ -88,7 +88,6 @@ import { changeHref } from '../../../lib/change-href';
 import { BuildLine, type BuildLineState, buildLineOf, phaseLine, useNow } from '../../first-session/build-line';
 import { useTourRunning } from '../../first-session/tour-running';
 import { DrawnLook, isDrawnLook, ownSrc, useLookSwap } from '../../first-session/drawn-look';
-import { PlanSummary } from '../../first-session/plan-summary';
 import { firstLookSrc } from '../../first-session/first-look';
 import { countsDown, estimateOf, leftNote } from '../../app-frame/first-version-eta';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
@@ -373,7 +372,6 @@ export function FirstVersionCard({ slug, data, emoji = null, onSeePlan }: {
           </button>
         ) : null}
       </div>
-      {fv.mine && fv.planSummary ? <PlanSummary lines={fv.planSummary} /> : null}
       {button && action ? (
         <Button
           type="button"
@@ -401,7 +399,7 @@ export function FirstVersionCard({ slug, data, emoji = null, onSeePlan }: {
  * maker's alone, and once it is ready to try, the card has Try it. Pure.
  */
 export function hubShowsFirstLook(fv: HubFirstVersion | null | undefined): boolean {
-  return !!fv && fv.mine && !fv.planSummary && !fv.ready && (fv.line === 'building' || fv.line === 'testing');
+  return !!fv && fv.mine && !fv.ready && (fv.line === 'building' || fv.line === 'testing');
 }
 
 /** The first look alone, never the real screens: its words say it was drawn from the plan. */

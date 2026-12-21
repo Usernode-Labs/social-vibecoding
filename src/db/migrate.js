@@ -666,6 +666,11 @@ const STAGING_SEEDS = Object.freeze([
   // it, so its card offers to watch the bot build it. A fresh copy has no bot
   // mid-build, so one is seeded, for the same member.
   stagingSeed('seedStagingFirstVersionBuildingThread', async (pool, config) => { await seedStagingFirstVersionBuildingThread(pool); }),
+  // #7926's shots: a tables project's first version mid-build that was planned
+  // under the compact spec (#7842), so its maker's hub card had the plan's
+  // summary under it. A fresh copy has no such build, so one is seeded, for
+  // the same member.
+  stagingSeed('seedStagingCompactPlanFirstVersion', async (pool, config) => { await seedStagingCompactPlanFirstVersion(pool); }),
   // #6816's shots: enough recent threads for the shots' member fixture that
   // Home's card beside Pinned apps cannot list them all, so its last row has
   // a "N more" state to show. Obviously fake, idempotent.
@@ -6244,6 +6249,98 @@ async function seedStagingFirstVersionBuildingThread(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging building first version thread seeding failed', { message: err.message });
+  }
+}
+
+// #7926's shots: a React tables project's first version planned under the
+// compact spec (#7842) and being built, for the shots' member fixture
+// (usernode-capture). Its maker's project page showed the chosen plan's
+// summary under the build line (routes/apps.js creatorProgress); with every
+// tables project on v1's design text there is no compact spec, and the card
+// shows the build line alone, as a v1 first version's does. A fresh copy has
+// no tables first version mid-build, so this seeds one: the project, its
+// first version with the record fields it was made under, its request, the
+// build session whose turn is the build's (homeroom-bot-progress.js
+// stageOf), and the run that went ahead with its chosen plan
+// (homeroom-bot-dm.js chosenPlanOf). Staging has no model and no preview,
+// so nothing runs. Obviously fake; idempotent through the project's fixed id
+// and the session's branch; strictly a no-op outside staging.
+const STAGING_COMPACT_PLAN_FIRST_VERSION = Object.freeze({
+  appId: 900158,
+  slug: 'staging-demo-plant-swap',
+  name: 'Staging demo: plant swap',
+  issueNumber: 1,
+});
+
+async function seedStagingCompactPlanFirstVersion(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const fixture = STAGING_COMPACT_PLAN_FIRST_VERSION;
+    const people = await pool.query(`SELECT id FROM users WHERE username = 'usernode-capture'`);
+    const member = people.rows[0];
+    if (!member) return;
+    await pool.query(
+      `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by, framework, tables_starter)
+       VALUES ($1::int, $2::text, $3::text, 'running', 'members', 'private', $4::int, 2, 'react-vite')
+       ON CONFLICT (id) DO NOTHING`,
+      [fixture.appId, fixture.name, fixture.slug, member.id],
+    );
+    const app = await pool.query('SELECT id FROM apps WHERE id = $1 AND framework = 2', [fixture.appId]);
+    if (!app.rows.length) return;
+    await pool.query(
+      `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+       VALUES ($1::int, $2::int, 'member', NOW())
+       ON CONFLICT (app_id, user_id) DO NOTHING`,
+      [fixture.appId, member.id],
+    );
+    // The fields a first version planned under the compact spec carries
+    // (framework2-creation/eligibility.js on main before #7926).
+    await pool.query(
+      `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, status, issue_number, filed_at,
+                                                creation_variant, creation_contract_version, guidance_version, spec_format_version)
+       VALUES ($1::int, $2::int, 'Staging demo: obviously fake, neighbours swapping cuttings and spare plants.', 'filed', $3::int,
+               NOW() - INTERVAL '30 minutes', 'v2-access-a3', 2, 2, 1)
+       ON CONFLICT (app_id) DO NOTHING`,
+      [fixture.appId, member.id, fixture.issueNumber],
+    );
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake.', $4, NOW() - INTERVAL '30 minutes', NOW() - INTERVAL '30 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [fixture.appId, fixture.issueNumber, `First version of ${fixture.name}`, member.id],
+    );
+    const branch = 'staging-fixture/compact-plan-first-version';
+    await pool.query(
+      `INSERT INTO chat_sessions (app_id, user_id, branch_name, session_title, status, linked_issues,
+                                  active_turn, created_at, last_activity_at)
+       SELECT $1::int, $2::int, $3::varchar, $5::text, 'active', ARRAY[$4]::int[],
+              jsonb_build_object('mode', 'build',
+                                 'startedAt', to_char(NOW() - INTERVAL '20 minutes', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+              NOW() - INTERVAL '20 minutes', NOW() - INTERVAL '2 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE app_id = $1::int AND branch_name = $3::varchar)`,
+      [fixture.appId, member.id, branch, fixture.issueNumber, `First version of ${fixture.name}`],
+    );
+    const build = await pool.query(
+      'SELECT id FROM chat_sessions WHERE app_id = $1 AND branch_name = $2 ORDER BY id LIMIT 1',
+      [fixture.appId, branch],
+    );
+    const plan = {
+      bullets: [
+        'Staging demo: a shared list of plants and cuttings neighbours can give away',
+        'Ask for a plant with one tap; the giver sees who asked',
+        'Mark a plant as gone once it has a new home',
+      ],
+      questions: [],
+      chosen: 'build',
+    };
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, build_session_id, plan, created_at)
+       SELECT $1, $2, 'live', 'ready', $3, $4::jsonb, NOW() - INTERVAL '20 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs WHERE app_id = $1 AND issue_number = $2 AND mode = 'live')`,
+      [fixture.appId, fixture.issueNumber, build.rows[0]?.id || null, JSON.stringify(plan)],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging compact plan first version seeding failed', { message: err.message });
   }
 }
 
@@ -23350,6 +23447,7 @@ module.exports = {
   seedStagingOlderFirstVersionThread,
   // A first version being built, whose plan was answered with Build it.
   seedStagingFirstVersionBuildingThread,
+  seedStagingCompactPlanFirstVersion,
   // #6816: more recent threads than Home's card beside Pinned apps can list.
   seedStagingRecentThreads,
   seedStagingPlatformMail, auditDuplicatePrSessions,

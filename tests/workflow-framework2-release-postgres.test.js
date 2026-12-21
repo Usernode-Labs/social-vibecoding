@@ -284,6 +284,29 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.deepEqual(result.rows, [{ title: 'first', pinned: false }, { title: 'second', pinned: false }]);
   });
 
+  await t.test('a release gives the project the icon and the first version\'s card picture its commit holds', async () => {
+    const p = await app();
+    const { rows: [issue] } = await pool.query('SELECT COALESCE(MAX(github_issue_number), 0) + 1 AS n FROM issues WHERE app_id = $1', [p.id]);
+    await pool.query(
+      `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, status, issue_number) VALUES ($1, $2, 'Notes', TRUE, 'filed', $3)`,
+      [p.id, owner.id, issue.n]);
+    await pool.query(
+      `INSERT INTO chat_sessions (app_id, user_id, linked_issues, merged_at) VALUES ($1, $2, ARRAY[$3::int], NOW())`,
+      [p.id, owner.id, issue.n]);
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const files = tree({ tables: { notes: NOTES } });
+    files[0].content = Buffer.from(JSON.stringify({ name: 'Notes', tables: { notes: NOTES }, icon: { image: 'brand/icon.png', emoji: '📝', color: '#FFA552' } }));
+    COMMITS.set(SHA('c'), [...files, { path: 'brand/icon.png', content: PNG }, { path: 'brand/card.png', content: PNG }]);
+    await deploy(p, SHA('c'));
+    const row = await appRow(p);
+    assert.equal(row.current_release, 1);
+    assert.ok(row.icon_image_id);
+    assert.equal(row.icon_color.toLowerCase(), '#ffa552');
+    assert.equal(row.featured_illustration.tint, 'orange');
+    const { rows: [icon] } = await pool.query('SELECT data FROM app_icons WHERE app_id = $1', [p.id]);
+    assert.ok(icon.data.equals(PNG));
+  });
+
   await t.test('a drop or custom migration leaves the serving pointer and items intact', async () => {
     for (const revision of ['4', '5', '6']) {
       await deploy(a, SHA(revision));
