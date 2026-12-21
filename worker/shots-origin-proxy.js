@@ -172,10 +172,27 @@ const platformAssetsOrigin = (() => {
 const childAppPair = process.env.SHOTS_PLATFORM_ASSETS === '1';
 // A new-framework app's pair is reached like its previews, at two https
 // addresses behind the app gate, which signs a request in by the same header
-// (src/framework2-platform/shots.js). The browser still opens them as http,
-// since a request in a TLS tunnel is one this process could sign nobody into,
-// and each one goes on from here over https.
-const pairHttps = process.env.SHOTS_PAIR_HTTPS === '1';
+// (src/framework2-platform/shots.js). The browser opens them over http, since
+// a request in a TLS tunnel is one this process could sign nobody into, and
+// under a private name, since Chromium asks for nothing but https on a domain
+// in its HSTS preload list (.dev, .app). Each request goes on from here, over
+// https, to the same first label on SHOTS_PAIR_DOMAIN (a domain, and a port
+// when it is not 443).
+const pairDomain = /^(?=.{1,253}(?::\d{1,5})?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9](?::\d{1,5})?$/
+  .test(process.env.SHOTS_PAIR_DOMAIN || '') ? process.env.SHOTS_PAIR_DOMAIN : '';
+const pairHttps = pairDomain !== '';
+
+// The copy's real address for one of the pair's private ones.
+function pairUpstream(target) {
+  return new URL(`https://${target.hostname.split('.')[0]}.${pairDomain}${target.pathname}${target.search}`);
+}
+
+// A header naming the private address, as the copy's real one (Origin,
+// Referer: the app compares them with its own address).
+function towardPair(value, from, to) {
+  if (typeof value !== 'string') return value;
+  return value === from.origin || value.startsWith(`${from.origin}/`) ? `${to.origin}${value.slice(from.origin.length)}` : value;
+}
 // A legacy child app still on the Tailwind CDN script renders with it in
 // staging and production. It is an ordinary public host now; its use is
 // still counted, since apps are meant to move off it.
@@ -519,8 +536,11 @@ function forward(persona, req, res, target, side, vetted) {
     ...(persona ? { identityAttached: !!token } : {}) });
   let address = target;
   if (pairHttps && origins.has(target.origin)) {
-    address = new URL(target.href);
-    address.protocol = 'https:';
+    address = pairUpstream(target);
+    headers.host = address.host;
+    for (const name of ['origin', 'referer']) {
+      if (headers[name] !== undefined) headers[name] = towardPair(headers[name], target, address);
+    }
   }
   const transport = address.protocol === 'https:' ? https : http;
   // Pin a public destination to the address that was checked, so a second
@@ -543,8 +563,12 @@ function forward(persona, req, res, target, side, vetted) {
     if (carriedDisplay) {
       noteAppRedirect(persona, target, upstreamResponse.statusCode, upstreamResponse.headers.location);
     }
-    res.writeHead(upstreamResponse.statusCode || 502,
-      withDisplayLocation(persona, target, upstreamResponse.headers));
+    let returned = withDisplayLocation(persona, target, upstreamResponse.headers);
+    // A redirect to the copy's real address comes back to its private one.
+    if (address !== target && typeof returned.location === 'string') {
+      returned = { ...returned, location: towardPair(returned.location, address, target) };
+    }
+    res.writeHead(upstreamResponse.statusCode || 502, returned);
     upstreamResponse.pipe(res);
   });
   upstream.on('error', () => {

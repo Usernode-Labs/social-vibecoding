@@ -186,7 +186,14 @@ test('before and after copies of a new-framework app', { timeout: 120000 }, asyn
   await t.test('the pair is two databases with their own tables and two addresses', async () => {
     const stages = [];
     const info = await environment.resetPair(config, pair, { onProgress: (p) => stages.push(p.stage) });
-    assert.deepEqual(info.origins, { base: `http://${hosts.base}`, head: `http://${hosts.head}` });
+    // The browser opens them under private names (a preloaded domain such as
+    // .dev is https only), which the proxy sends on to these hosts.
+    const label = (host) => host.split('.')[0];
+    assert.deepEqual(info.origins, {
+      base: `http://${label(hosts.base)}.shots.internal`, head: `http://${label(hosts.head)}.shots.internal`,
+    });
+    assert.equal(shots.upstreamDomain(), 'apps.test');
+    assert.equal(`${label(hosts.base)}.${shots.upstreamDomain()}`, hosts.base);
     assert.deepEqual([info.baseSha, info.headSha], [BASE, HEAD]);
     assert.match(info.baseImageDigest, /^sha256:[0-9a-f]{64}$/);
     assert.notEqual(info.baseImageDigest, info.headImageDigest);

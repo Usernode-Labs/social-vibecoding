@@ -17,7 +17,9 @@
 //     what it needs in the app, the same way on both sides;
 //   * an address of the side's own, `<slug>--s<session>--b<run>` for before
 //     and `--h<run>` for after (`<run>` is the run id's first 8 characters),
-//     behind the app gate like every new app's address.
+//     behind the app gate like every new app's address. The shots browser
+//     opens it under a private name instead (BROWSER_DOMAIN), which its
+//     proxy sends on to this address.
 //
 // Nothing records the pair: the address names its run and side, the run's row
 // names the commit, and the database's name comes from both. So the address
@@ -35,6 +37,15 @@ const LETTER = Object.freeze({ base: 'b', head: 'h' });
 const LABEL_RE = /--s([1-9]\d{0,9})--([bh])([0-9a-f]{8})$/;
 const RUN_RE = /^[0-9a-f]{32}$/;
 const MAX_LABEL = 63;
+// The domain the shots browser opens the copies under. A copy answers over
+// https only, and the browser must open it over http, for its proxy to read
+// each request and sign it in. Chromium never asks for http on a domain in
+// its HSTS preload list, which holds whole top-level domains (.dev, .app):
+// the first run on Homeroom's own previews domain, 21 Dec 2026, went to
+// https and never signed in. A private name is on no such list; the proxy
+// sends it on to the copy's real address (worker/shots-origin-proxy.js
+// SHOTS_PAIR_DOMAIN).
+const BROWSER_DOMAIN = 'shots.internal';
 
 // Every run under way with the commits it compares: a proposal's own, and a
 // shots eval's trial (its attempt id names its copies).
@@ -62,6 +73,17 @@ function hostname(slug, sessionId, runId, side) {
   const tail = suffix(sessionId, runId, side);
   if (`${slug}--${tail}`.length > MAX_LABEL) throw new Error('This project\'s address is too long for before and after copies');
   return require('../services/caddy').stagingHostname(slug, tail);
+}
+
+/** The domain the copies' real addresses are on, which the shots proxy sends their private names to. */
+function upstreamDomain() {
+  const caddy = require('../services/caddy');
+  return caddy.USERNODE_PREVIEWS_DOMAIN || caddy.USERNODE_APPS_DOMAIN;
+}
+
+/** The address the shots browser opens a side at: its own label, on the private domain. */
+function browserOrigin(host) {
+  return `http://${String(host).split('.')[0]}.${BROWSER_DOMAIN}`;
 }
 
 /** `{ sessionId, side, run }` (`run`: 8 characters of its id), or null for any other address. */
@@ -152,9 +174,8 @@ async function reachable(side, token, { signal, get = fetch, pause, tries = 60 }
 /**
  * Both databases, made new with their release's tables, and both addresses
  * answering. `guard` is asked before each step that makes something. Answers
- * the origins the shots browser opens: plain http, which its proxy turns into
- * the https address (worker/shots-origin-proxy.js SHOTS_PAIR_HTTPS), as only
- * a request it can read carries the browser's identity.
+ * the origins the shots browser opens: plain http under the private domain,
+ * which its proxy sends on to the real https address (BROWSER_DOMAIN).
  */
 async function start(config, pool, { app, sessionId, runId, sides }, {
   guard = null, onProgress = null, signal = null,
@@ -185,7 +206,7 @@ async function start(config, pool, { app, sessionId, runId, sides }, {
     });
     await reachable(sides[side], member, { signal, get, pause });
   }));
-  return Object.fromEntries(SIDES.map((side) => [side, `http://${sides[side].host}`]));
+  return Object.fromEntries(SIDES.map((side) => [side, browserOrigin(sides[side].host)]));
 }
 
 /** Everything run `runId` may have left, by name. Answers the errors; what is already gone is not one. */
@@ -260,5 +281,5 @@ async function answer(pool, req, res, { slug, label, uri, ws }) {
 }
 
 module.exports = {
-  SIDES, hostname, readLabel, databaseName, activeDatabases, releaseOfCommit, prepare, start, remove, people, answer,
+  SIDES, BROWSER_DOMAIN, hostname, upstreamDomain, browserOrigin, readLabel, databaseName, activeDatabases, releaseOfCommit, prepare, start, remove, people, answer,
 };
