@@ -597,9 +597,12 @@ read-only administrator's is the project's admin, and the full
 administrator's is a second member, for what one member shares with another.
 `homeroom.people()` names those three and nobody else. Both sides start with
 no data, so a change that needs some makes it in the app first
-(`hints.setup`). These addresses are https; the browser opens them as http
-and the shots proxy goes on over https (`SHOTS_PAIR_HTTPS`), since it can
-sign in only a request it can read. Such a project's first version is told
+(`hints.setup`). These addresses are https, on a domain where Chromium asks
+for nothing but https (`.dev` and `.app` are on its HSTS preload list). The
+browser opens each one over http under a private name,
+`<label>.shots.internal`, and the shots proxy sends it on over https to the
+real address (`SHOTS_PAIR_DOMAIN`), since it can sign in only a request it
+can read. Such a project's first version is told
 by its screens (`src/routes`) being the starter's own.
 
 One path is the shots' own. The app's tile on Homeroom's home screen is

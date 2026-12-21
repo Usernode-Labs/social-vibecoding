@@ -1623,8 +1623,9 @@ async function buildCopies(config, pool, {
       // proxy does the same. The platform serves its own.
       platformAssets: !selfApp,
       // A new-framework app is reached at its https address; the browser
-      // opens it as http, for its proxy to sign each request in.
-      pairHttps: Number(app.framework) === 2,
+      // opens it under a private name, which its proxy sends on to this
+      // domain, signing each request in (framework2-platform/shots.js).
+      pairDomain: Number(app.framework) === 2 ? require('../framework2-platform/shots').upstreamDomain() : null,
       selfApp,
       // Experimental and off by default: stills at the screen's own density
       // (3x phone, 2x desktop) instead of 1x. Read once, so the whole run
@@ -1856,7 +1857,7 @@ async function dispatchAgent(config, pool, {
         browserPersonas: Array.isArray(a.browserPersonas) ? a.browserPersonas : [],
         twinBrowsers: Array.isArray(a.twinBrowsers) ? a.twinBrowsers : [],
         platformAssets: a.platformAssets === true,
-        pairHttps: a.pairHttps === true,
+        pairDomain: a.pairDomain || null,
         deviceDensity: a.deviceDensity === true,
         replay: a.replay === true,
         onProgress: onProgress ? (line) => onProgress(`Shots agent: ${line}`) : null,

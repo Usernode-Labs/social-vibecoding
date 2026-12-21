@@ -3852,7 +3852,7 @@ async function execInWorker(sessionId, {
   shotsPlatformAssets = false,
   // The pair is served at https addresses (a new-framework app): the shots
   // proxy takes the browser's http requests there.
-  shotsPairHttps = false,
+  shotsPairDomain = null,
   turnUuid = null,
   logicalTurnId = null,
   attemptNumber = null,
@@ -4063,8 +4063,9 @@ async function execInWorker(sessionId, {
     if (typeof shotsPlatformAssets !== 'boolean') {
       throw new Error('execInWorker: shots platform assets must be boolean');
     }
-    if (typeof shotsPairHttps !== 'boolean') {
-      throw new Error('execInWorker: shots pair https must be boolean');
+    if (shotsPairDomain !== null
+        && !/^(?=.{1,253}(?::\d{1,5})?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9](?::\d{1,5})?$/.test(String(shotsPairDomain))) {
+      throw new Error('execInWorker: shots pair domain must be a domain name');
     }
   }
   const useAnthropicProxy = isClaude;
@@ -4209,7 +4210,7 @@ async function execInWorker(sessionId, {
       // cannot read src/services, so the key rides the environment.
       SHOTS_LISTED_HOME_KEY: `usernode:private-home:${fixtures.INVITED_MEMBER_LISTED_USER_ID}`,
       SHOTS_PLATFORM_ASSETS: shotsPlatformAssets ? '1' : '0',
-      SHOTS_PAIR_HTTPS: shotsPairHttps ? '1' : '0',
+      SHOTS_PAIR_DOMAIN: shotsPairDomain || '',
       SHOTS_DEVICE_DENSITY: shotsDeviceDensity === true ? '1' : '0',
       SHOTS_REPLAY: shotsReplay === true ? '1' : '0',
     } : {}),

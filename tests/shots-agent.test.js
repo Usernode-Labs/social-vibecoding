@@ -117,6 +117,7 @@ test('a Codex session gets the platform\'s Claude shots agent with the shots con
   assert.equal(dispatched.shotsAuthTokens.guest, 'guest-token', 'an optional guest token rides with the others');
   assert.equal(dispatched.shotsRecordClips, false, 'no clips unless the run asks for them');
   assert.equal(dispatched.shotsPlatformAssets, false, 'the platform serves its own assets unless told otherwise');
+  assert.equal(dispatched.shotsPairDomain, null, 'only a tables project\'s copies are opened under private names');
   for (const openrouter of ['agentModel', 'openrouterApiKey', 'openrouterApiBase', 'journalPath']) {
     assert.equal(openrouter in dispatched, false, `${openrouter} is not sent`);
   }
@@ -460,6 +461,8 @@ test('the worker records clips only when the run needs them', async () => {
   }
   await agent.dispatch(config, { ...options(false), platformAssets: true }, { workerService });
   assert.equal(seen.pop().shotsPlatformAssets, true, 'a child app\'s assets come from the platform');
+  await agent.dispatch(config, { ...options(false), pairDomain: 'onhomeroom.dev' }, { workerService });
+  assert.equal(seen.pop().shotsPairDomain, 'onhomeroom.dev', 'a tables project\'s copies are reached on their real domain');
   // Stills at the screen's own density only when the run was started with
   // the experiment on (services/shots-density.js).
   for (const [deviceDensity, expected] of [[true, true], [undefined, false], [false, false], ['yes', false]]) {
