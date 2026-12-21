@@ -585,6 +585,23 @@ app still on the Tailwind CDN script reaches `cdn.tailwindcss.com` like any
 public host, and that use is still counted (`legacy_tailwind_cdn`). The
 platform's own proposals serve the assets their revision carries.
 
+An app on the new framework (`apps.framework = 2`) has no image and no
+database that can be cloned, so its pair is made another way
+(`src/framework2-platform/shots.js`). Each side is the release of its exact
+commit, the one the preview or production already made when there is one,
+over an empty database of its own with that release's tables, at an address
+of its own behind the app gate (`<slug>--s<session>--b<run>` and `--h<run>`)
+that answers only while the run is under way. The gate lets in the run's
+fixture accounts alone: the member browser is a member of the project, the
+read-only administrator's is the project's admin, and the full
+administrator's is a second member, for what one member shares with another.
+`homeroom.people()` names those three and nobody else. Both sides start with
+no data, so a change that needs some makes it in the app first
+(`hints.setup`). These addresses are https; the browser opens them as http
+and the shots proxy goes on over https (`SHOTS_PAIR_HTTPS`), since it can
+sign in only a request it can read. Such a project's first version is told
+by its screens (`src/routes`) being the starter's own.
+
 One path is the shots' own. The app's tile on Homeroom's home screen is
 not on a pair's addresses, so a change to an app's icon, name or colour in
 `dapp.json` had nothing to shoot. GET/HEAD of `/__shots/home-tile` on

@@ -25,6 +25,11 @@ const LEGACY_RUN_GRACE_MS = 45 * 60_000;
 // is not one. The shots machine's cleanup (shots-orchestrator.cleanupRun)
 // and a shots eval's trial call it.
 async function cleanupRunResources(config, run) {
+  // A new-framework app's copies are two addresses and two databases of
+  // their own kind (framework2-platform/shots.js).
+  if (Number(run.framework) === 2) {
+    return require('../framework2-platform/shots').remove(config, { runId: run.id, slug: run.app_slug, sessionId: run.session_id });
+  }
   const errors = [];
   for (const side of ['base', 'head']) {
     const runtimeName = environment.runtimeName(run.id, side, applicationRuntime.mode(config));

@@ -523,6 +523,7 @@ async function dispatchClaude(config, options, deps) {
     ...(Array.isArray(options.browserPersonas) && options.browserPersonas.length
       ? { shotsBrowserPersonas: JSON.stringify(options.browserPersonas) } : {}),
     shotsPlatformAssets: options.platformAssets === true,
+    shotsPairHttps: options.pairHttps === true,
     // Stills at the screen's own density, only while the experiment is on.
     shotsDeviceDensity: options.deviceDensity === true,
     // The deterministic first pass before the model's turn, only while it is

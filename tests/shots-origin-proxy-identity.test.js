@@ -77,7 +77,7 @@ function startProxy(t, options) {
 }
 
 async function startProxyOn(t, ports, {
-  base, head, hosted, platformAssets = '1', withPersonaPorts = true, guestToken = null,
+  base, head, hosted, platformAssets = '1', withPersonaPorts = true, guestToken = null, env = {},
 }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-proxy-identity-'));
   const ready = path.join(dir, 'proxy.ready');
@@ -98,6 +98,7 @@ async function startProxyOn(t, ports, {
       SHOTS_FULL_ADMIN_TOKEN: TOKENS.full_admin,
       ...(guestToken != null ? { SHOTS_GUEST_TOKEN: guestToken } : {}),
       ...(withPersonaPorts ? { SHOTS_PROXY_PERSONA_PORTS: JSON.stringify(ports) } : {}),
+      ...env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -430,4 +431,56 @@ test('each persona\'s browser is configured onto its own listener', () => {
     < runner.indexOf('unset SHOTS_MEMBER_TOKEN SHOTS_ADMIN_TOKEN SHOTS_FULL_ADMIN_TOKEN SHOTS_GUEST_TOKEN'));
   assert.ok(runner.indexOf("export SHOTS_PROXY_PERSONA_PORTS=")
     < runner.indexOf('node /usr/local/bin/shots-origin-proxy.js &'));
+});
+
+// A new-framework app's pair answers over https only (src/framework2-platform/
+// shots.js). The browser opens it as http, so the proxy can sign each request
+// in, and the proxy goes on over https with the same Host. Nothing listens at
+// the http address, so the tunnel Playwright opens for its own requests (the
+// sign-in's) ends in the proxy.
+test('a pair served over https is opened as http and reached over https, signed in, tunnel or not', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-proxy-https-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const [key, cert] = ['key.pem', 'cert.pem'].map((name) => path.join(dir, name));
+  try {
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
+      '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  } catch { t.skip('openssl is not installed'); return; }
+  const seen = [];
+  const origins = [];
+  for (const name of ['base', 'head']) {
+    const server = require('node:https').createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
+      seen.push({ name, path: req.url, host: req.headers.host, token: req.headers['x-usernode-token'] || null });
+      res.end('ok');
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => { server.close(); server.closeAllConnections(); });
+    origins.push(`http://127.0.0.1:${server.address().port}`);
+  }
+  const [base, head] = origins;
+  const env = { SHOTS_PAIR_HTTPS: '1', NODE_EXTRA_CA_CERTS: cert };
+  const proxy = await startProxy(t, { base, head, hosted: 'https://hosted.example', env });
+
+  assert.equal((await exchange(proxy.ports.member, `${head}/a?b=1`)).status, 200);
+  assert.deepEqual(seen.pop(), { name: 'head', path: '/a?b=1', host: new URL(head).host, token: TOKENS.member });
+  assert.equal((await exchange(proxy.shared, `${base}/`)).status, 200);
+  assert.equal(seen.pop().token, null);
+
+  const tunnelled = (port, headers) => new Promise((resolve, reject) => {
+    const connect = http.request({ hostname: '127.0.0.1', port, method: 'CONNECT', path: new URL(base).host });
+    connect.on('error', reject);
+    connect.on('connect', (_response, socket) => {
+      http.get({ createConnection: () => socket, host: '127.0.0.1', path: '/?x=1', headers }, (response) => {
+        response.resume();
+        response.on('end', () => { socket.destroy(); resolve(response.statusCode); });
+      }).on('error', reject);
+    });
+    connect.end();
+  });
+  assert.equal(await tunnelled(proxy.shared, { 'x-usernode-token': 'own.fixture.jwt' }), 200);
+  assert.deepEqual(seen.pop(), { name: 'base', path: '/?x=1', host: new URL(base).host, token: 'own.fixture.jwt' });
+  assert.equal(await tunnelled(proxy.ports.full_admin, {}), 200);
+  assert.equal(seen.pop().token, TOKENS.full_admin);
+  assert.doesNotMatch(proxy.output(), /fixture\.jwt/);
+  assert.equal(seen.length, 0);
 });
