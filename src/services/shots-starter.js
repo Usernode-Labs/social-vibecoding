@@ -27,6 +27,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const STARTER_PAGE = path.join('public', 'index.html');
+// A new-framework project's starter has no sentinel (src/framework2/starter):
+// its placeholder is these very files.
+const TABLES_STARTER_SCREENS = path.join('src', 'routes');
 // The opening sentinel, as the template writes it. The closing one starts
 // with a slash, so it never matches on its own.
 const STARTER_MARKER = /<!--\s*usernode-starter-notice@1\b/;
@@ -34,17 +37,36 @@ const STARTER_MARKER = /<!--\s*usernode-starter-notice@1\b/;
 const MAX_PAGE_BYTES = 512 * 1024;
 
 // Whether one side's checkout still ships the starter's placeholder screen.
-// Only a regular file is read: a symlink in the repository under test never
-// takes the platform anywhere else. Any failure reads as no.
 async function carriesStarter(checkoutDir) {
   if (typeof checkoutDir !== 'string' || !checkoutDir) return false;
+  if (STARTER_MARKER.test(await readPage(checkoutDir, STARTER_PAGE) || '')) return true;
+  return hasTablesStarterScreens(checkoutDir);
+}
+
+// Every screen as the starter has it, and none besides: a project that has
+// changed one of them has a before worth showing.
+async function hasTablesStarterScreens(checkoutDir) {
+  const screens = async (dir) => (await fs.readdir(path.join(dir, TABLES_STARTER_SCREENS)).catch(() => [])).sort();
+  const starterDir = require('../framework2/starter').FILES_DIR;
+  const names = await screens(starterDir);
+  if (names.join('\n') !== (await screens(checkoutDir)).join('\n')) return false;
+  const pages = await Promise.all(names.map(async (name) => {
+    const page = await readPage(checkoutDir, path.join(TABLES_STARTER_SCREENS, name));
+    return page !== null && page === await readPage(starterDir, path.join(TABLES_STARTER_SCREENS, name));
+  }));
+  return pages.every(Boolean);
+}
+
+// Only a regular file is read: a symlink in the repository under test never
+// takes the platform anywhere else. Any failure reads as no page.
+async function readPage(dir, page) {
   try {
-    const file = path.join(checkoutDir, STARTER_PAGE);
+    const file = path.join(dir, page);
     const info = await fs.lstat(file);
-    if (!info.isFile() || info.size > MAX_PAGE_BYTES) return false;
-    return STARTER_MARKER.test(await fs.readFile(file, 'utf8'));
+    if (!info.isFile() || info.size > MAX_PAGE_BYTES) return null;
+    return await fs.readFile(file, 'utf8');
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -61,6 +83,7 @@ async function beforeIsStarter(pair) {
 
 module.exports = {
   STARTER_PAGE,
+  TABLES_STARTER_SCREENS,
   STARTER_MARKER,
   carriesStarter,
   beforeIsStarter,

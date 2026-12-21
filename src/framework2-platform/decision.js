@@ -270,6 +270,14 @@ function probe(res, { appId, sessionId, release, kind, uri, user }) {
     members: [1, 2].map(id => ({ id, username: 'probe' + id })) });
 }
 
+// A shots run's copy has checked its address, its run and who is asking
+// (shots.js), and names its own people. `person` is null for a guest.
+function shots(res, { appId, sessionId, release, kind, uri, person, members }) {
+  return serve(null, res, { vis: { appId }, sessionId, release, kind, uri, isProduction: false,
+    who: person ? { user: person.id, role: person.role, username: person.username } : { user: null, role: 'guest', username: null },
+    members: members.map(({ id, username }) => ({ id, username })) });
+}
+
 async function serve(pool, res, { vis, slug, kind, uri, sessionId, release, who, isProduction, cacheApp, visit, members = null, creator = false }) {
   if (visit && sessionId && kind === 'tables' && who.user) {
     const proofs = require('../framework2-creation/preview-journey').writeReceipts(visit, who.user, sessionId, release.seq, creator ? ['creator'] : []);
@@ -326,5 +334,5 @@ module.exports = {
   POINTER_TTL_MS,
   FRONTEND_UPSTREAM, TABLES_UPSTREAM, CAPTURE_ROLES,
   creatorDraft,
-  releaseOf, roleFor, answer, probe, resetForTest,
+  releaseOf, roleFor, answer, probe, shots, resetForTest,
 };

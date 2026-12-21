@@ -74,3 +74,26 @@ test('only a regular file is read, so a symlink in the repository under test lea
   assert.equal(await starter.carriesStarter(''), false);
   assert.equal(await starter.carriesStarter(path.join(dir, 'missing')), false);
 });
+
+// A React and tables project's starter has no sentinel: its placeholder is
+// the screens it is made with (src/framework2/starter).
+test('a tables project\'s first version is one whose before is the starter\'s own screens', async (t) => {
+  const { starterFiles } = require('../src/framework2/starter');
+  const screens = starterFiles().filter((f) => f.path.startsWith(starter.TABLES_STARTER_SCREENS));
+  assert.ok(screens.length > 1);
+  const tables = (change = {}) => {
+    const dir = checkoutWith(t);
+    fs.mkdirSync(path.join(dir, starter.TABLES_STARTER_SCREENS), { recursive: true });
+    for (const f of screens) fs.writeFileSync(path.join(dir, f.path), f.content);
+    for (const [name, text] of Object.entries(change)) fs.writeFileSync(path.join(dir, starter.TABLES_STARTER_SCREENS, name), text);
+    return dir;
+  };
+  const pair = (base, head) => ({ sides: { base: { checkout: base }, head: { checkout: head } } });
+  const own = { 'index.tsx': 'export const Mine = 1;' };
+  assert.equal(await starter.beforeIsStarter(pair(tables(), tables(own))), true);
+  assert.equal(await starter.beforeIsStarter(pair(tables(), tables())), false);
+  assert.equal(await starter.beforeIsStarter(pair(tables(own), tables({ 'index.tsx': 'export const Mine = 2;' }))), false);
+  // A project that changed another screen, or added one, has a before.
+  assert.equal(await starter.beforeIsStarter(pair(tables({ 'example.tsx': 'export const Mine = 1;' }), tables(own))), false);
+  assert.equal(await starter.beforeIsStarter(pair(tables({ 'more.tsx': 'export const Mine = 1;' }), tables(own))), false);
+});

@@ -51,6 +51,8 @@ function freshFixture() {
     // databases a client connected to since.
     liveSinceCensus: new Set(),
     connectedSinceCensus: new Set(),
+    // The shots runs under way at each read in turn; the last one stays.
+    shotsReads: [[]],
   };
 }
 
@@ -85,6 +87,8 @@ function loadReap() {
     getPool: () => ({
       query: async (sql, params) => {
         if (/SELECT draft_db, verify_db/.test(sql)) return { rows: fx.drafts || [] };
+        // The shots runs under way, whose copies are databases of their own.
+        if (/FROM shot_runs/.test(sql)) return { rows: fx.shotsReads.length > 1 ? fx.shotsReads.shift() : fx.shotsReads[0] };
         if (/pg_database/.test(sql)) return { rows: fx.dbRows };
         // The recheck of one session / one database just before its drop.
         if (params && /staging_url IS NOT NULL/.test(sql)) {
@@ -334,4 +338,20 @@ test('only the two reserved draft databases survive the preview orphan census', 
   fx.previewServer = { dbNames: [draft, verify, orphan] };
   await reap.sweepOrphanDbs({});
   assert.deepEqual(fx.dropped, [orphan]);
+});
+
+test('the databases of a shots run under way are left alone, also when it started after the census', async () => {
+  const { databaseName } = require('../src/framework2-platform/shots');
+  const run = { id: 'ab'.repeat(16), session_id: 9, slug: 'notes' };
+  const copies = ['base', 'head'].map((side) => databaseName(run.slug, run.session_id, run.id, side));
+  const orphan = 'app_a_staging_s9_aaaaaa_w';
+  const swept = async (shotsReads) => {
+    const reap = loadReap();
+    fx = { ...freshFixture(), shotsReads, previewServer: { dbNames: [...copies, orphan] } };
+    await reap.sweepOrphanDbs({});
+    return fx.dropped;
+  };
+  assert.deepEqual(await swept([[run]]), [orphan]);
+  assert.deepEqual(await swept([[], [run]]), [orphan], 'the recheck before each drop sees a run that just started');
+  assert.deepEqual(await swept([[]]), [...copies, orphan], 'once the run is over, what it left goes');
 });
