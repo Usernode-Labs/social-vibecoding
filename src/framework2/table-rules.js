@@ -43,7 +43,7 @@ function describe(name, declarations) {
   const said = (right) => rightWords(right, table.access[right], roles);
   if (table.shared.through) return `In each row of \`${table.shared.table}\`. ${RIGHTS.map(said).join(' ')}`;
   const people = [
-    ...(roles.length ? [`owner adds and removes ${roles.join(', ')}`] : []),
+    ...(roles.length ? [`owner is always on it, and adds and removes ${roles.join(', ')}`] : []),
     ...Object.entries(grants).map(([role, may]) => `${role} adds and removes ${may.join(', ')}`),
     ...(join ? [`any project member can join as ${join}`] : []),
   ];

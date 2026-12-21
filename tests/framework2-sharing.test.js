@@ -39,7 +39,8 @@ test('the short form: a shared table and one that follows it, everything else fi
   assert.deepEqual(got.items.columns.list, { onDelete: 'cascade', required: true, to: 'lists', type: 'ref' });
   assert.ok(got.items.private && got.lists.private && got.lists_people.private);
   assert.deepEqual(Object.keys(got.lists_people.columns), ['person', 'role', 'row']);
-  assert.deepEqual(got.lists_people.columns.role.oneOf, ['viewer', 'editor']);
+  // The owner is on the row's people too, in a role only Homeroom writes.
+  assert.deepEqual(got.lists_people.columns.role.oneOf, ['owner', 'viewer', 'editor']);
   assert.equal(got.lists_people.onOwnerDeleted, 'keep');
 });
 
