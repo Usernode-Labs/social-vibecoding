@@ -155,6 +155,7 @@ const PERSONAS = Object.freeze({
   signed_in: { user: 5, role: 'signed_in' },
   member: { user: 6, role: 'member' },
   owner: { user: OWNER, role: 'member' },
+  former: { user: OWNER, role: 'signed_in' },
   admin: { user: 8, role: 'admin' },
 });
 
@@ -166,7 +167,7 @@ function expected(read, write, p, op) {
   const member = p.role === 'member' || p.role === 'admin';
   const admin = p.role === 'admin';
   const owns = p.user === OWNER;
-  const sees = { anyone: true, members: member, owner: owns, admin, none: false }[read];
+  const sees = { anyone: true, members: member, owner: member && owns, admin, none: false }[read];
   if (op === 'select') return read === 'none' ? 'denied' : (sees ? 1 : 0);
   if (write === 'none') return 'denied';
   if (op === 'insert') return ({ members: member, owner: member, admin }[write]) ? 1 : 'denied';
@@ -213,7 +214,7 @@ test('access matrix: every allowed preset pair, for every audience and action', 
       }
     }
   }
-  assert.equal(checked, 13 * 5 * 4);
+  assert.equal(checked, 13 * 6 * 4);
   assert.deepEqual(wrong, []);
 
   // The system columns are the platform's: a request can name none of them.

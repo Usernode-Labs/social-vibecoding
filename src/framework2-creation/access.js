@@ -1,8 +1,7 @@
 'use strict';
 
-const { TABLE_POLICY } = require('../framework2/tables-only');
+const { TABLE_POLICY, MEMBER_NOTICE: POLICY } = require('../framework2/tables-only');
 
-const POLICY = 'All current and future community members can read, add, change and delete all entries, including older entries. Filtering changes what you see. Other members retain access.';
 // A card can stay open across an invitation. Never assert the membership
 // count at the time of the tap. Consent covers the same policy in either case.
 function statement(solo) {

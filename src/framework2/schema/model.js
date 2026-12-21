@@ -141,7 +141,10 @@ function policies(name, t, tables) {
     refChecks.push(col.required ? readable : `(${outer} IS NULL OR ${readable})`);
   }
   const withRefs = (base) => [base, ...refChecks].join(' AND ');
-  const read = { anyone: 'true', members: IS_MEMBER, owner: IS_OWNER, admin: IS_ADMIN }[t.read] || null;
+  // Both of a person's rights end when they leave: their rows stay, and are
+  // theirs again if they rejoin.
+  const mine = `(${IS_MEMBER} AND ${IS_OWNER})`;
+  const read = { anyone: 'true', members: IS_MEMBER, owner: mine, admin: IS_ADMIN }[t.read] || null;
   const out = [];
   if (read) out.push({ name: 'hr_select', command: 'SELECT', using: read, check: null });
   if (t.write === 'members' || t.write === 'admin') {
@@ -150,7 +153,6 @@ function policies(name, t, tables) {
     out.push({ name: 'hr_update', command: 'UPDATE', using: who, check: withRefs(who) });
     out.push({ name: 'hr_delete', command: 'DELETE', using: who, check: null });
   } else if (t.write === 'owner') {
-    const mine = `(${IS_MEMBER} AND ${IS_OWNER})`;
     out.push({ name: 'hr_insert', command: 'INSERT', using: null, check: withRefs(mine) });
     out.push({ name: 'hr_update', command: 'UPDATE', using: mine, check: withRefs(mine) });
     // An app admin may delete, not edit, another person's row that members

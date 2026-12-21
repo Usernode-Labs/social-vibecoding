@@ -62,7 +62,7 @@ function readProject(dir: string, { appName = null }: { appName?: string | null 
     else for (const e of got.errors) problems.push(`dapp.json ${e.path}: ${e.message}`);
   }
 
-  if (declarations) problems.push(...require('../tables-only').sourceProblems(files, declarations));
+  if (declarations) problems.push(...require('../tables-only').sourceProblems(files, declarations, { read: (p: string) => read(p).toString('utf8') }));
 
   const frontend: ProjectFile[] = files.filter((p) => p.startsWith('public/') || FRONTEND_FILES.has(p)).map((p) => ({ path: p, content: read(p) }));
 
