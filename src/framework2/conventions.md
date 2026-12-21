@@ -1,12 +1,31 @@
 # Building a tables-only Homeroom project
 
 <!-- work-order:begin -->
-Keep frontend files in public/ and declare member tables in dapp.json. Use homeroom.table(name) for data and live lists. Serve the project with social-vibecoding app dev and run social-vibecoding app test in the worker. Existing tables and columns retain their definitions across releases. Add a new table or an optional column, or supply a default for a new required column. Build app-specific actions using the declared table operations. Do not add a custom server, functions or migrations.
+Keep frontend files in public/ and declare tables in dapp.json with the members, owner or private preset. Use homeroom.table(name) for data and live lists. Serve the project with social-vibecoding app dev and run social-vibecoding app test in the worker. Existing tables and columns retain their definitions across releases. Add a new table or an optional column, or supply a default for a new required column. Build app-specific actions using the declared table operations. Do not add a custom server, functions or migrations.
 <!-- work-order:end -->
 
-## Shared tables
+## Who can see and change a table
 
-Declare each table with the members preset. A community member can read and write its rows. Include the platform bridge from /usernode-bridge/v1/bridge.js. It supplies window.homeroom. Use textContent for member-entered text.
+Pick one preset per new table. Homeroom enforces it on every read, write, count and live list, so write no permission checks of your own.
+
+| Preset | Who reads a row | Who changes it |
+| --- | --- | --- |
+| `members` | every member | every member |
+| `owner` | every member | the member who added it. A project admin can also delete it |
+| `private` | only the member who added it | only the member who added it |
+
+Use `members` for shared lists, `owner` for posts and comments, and `private` for a person's own notes or settings. Hiding rows with `mine` or a filter protects nothing: other members can still read them. Project admins cannot read or change someone else's private rows in the app.
+
+- `owner_id` is set from the signed-in person. Compare it with `homeroom.me()` to show Edit and Delete only where they work. A refused change is 403 `forbidden`, or 404 `not_found` for a row the person cannot see.
+- Someone who leaves the project loses access to their rows. They get them back by rejoining.
+- A `unique` rule on a private table must include `owner_id`.
+- When a private table refers to a shared one, use an optional `ref` with `"onDelete": "setNull"`. The default deletes people's private rows along with the shared row. It is refused unless the shared table declares `onOwnerDeleted`, which an existing table cannot add.
+- A table that refers to a private table must say `"private": true`.
+- An existing table keeps its preset. To make part of the data private, add a new table.
+- When you add an `owner` or `private` table, correct any text that says members share everything, such as the notice in the root layout. The build refuses Homeroom's original notice in that case.
+- Test it with two people: `as('ana')` adds a row, and `as('ben')` must fail to read or change it.
+
+Include the platform bridge from /usernode-bridge/v1/bridge.js. It supplies window.homeroom. Use textContent for member-entered text.
 
 ## Reading and writing rows
 

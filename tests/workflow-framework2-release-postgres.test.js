@@ -559,6 +559,7 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     const files = require('../src/services/app-creator').starterFiles(project);
     const manifest = JSON.parse(files.find(f => f.path === 'dapp.json').content);
     manifest.tables.entries.columns.color = { type: 'text' };
+    manifest.tables.notes = { preset: 'private', columns: { text: { type: 'text' } } };
     const changed = files.map(f => f.path === 'dapp.json' ? { ...f, content: JSON.stringify(manifest) } : f);
     COMMITS.set(SHA('0'), files);
     COMMITS.set(SHA('e'), changed);
@@ -580,6 +581,20 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     const values = database => inDb(database, async c => (await c.query('SELECT text FROM entries ORDER BY id')).rows.map(row => row.text));
     await inDb(db, c => c.query("INSERT INTO entries (text, owner_id) VALUES ('keep me', 1)"));
 
+    // The change that builds the first version stays shared, as its creator
+    // agreed. The same commit is accepted from any other change.
+    await pool.query(`INSERT INTO homeroom_bot_first_versions
+      (app_id,user_id,brief,bot_builds,status,issue_number,creation_contract_version) VALUES ($1,$2,'Tasks',true,'filed',1,2)`,
+    [project.id, owner.id]);
+    const build = async issue => {
+      const { rows: [s] } = await pool.query(`INSERT INTO chat_sessions (app_id,user_id,status,branch_name,created_from_issue_number)
+        VALUES ($1,$2,'active',$3,$4) RETURNING id`, [project.id, owner.id, 'issue-' + issue, issue]);
+      return release.buildRelease(config, pool, { app: await appRow(project), source: { sha: SHA('e'), files: changed },
+        base: await release.currentRelease(pool, project.id), isProduction: false, sessionId: s.id });
+    };
+    await assert.rejects(build(1), err => err.code === 'tables_only' && /creator agreed to shared data/.test(err.message));
+    assert.ok((await build(2)).seq > first);
+
     const { rows: [session] } = await pool.query(
       "INSERT INTO chat_sessions (app_id, user_id, status, branch_name, pr_number, reviewed_head_sha) VALUES ($1,$2,'promoted','feature',42,$3) RETURNING id",
       [project.id, owner.id, SHA('e')]);
@@ -599,6 +614,8 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.ok((await appRow(project)).current_release > first);
     assert.ok((await columns(db, 'entries')).includes('color'));
     assert.deepEqual(await values(db), ['keep me']);
+    const rules = await inDb(db, c => c.query("SELECT qual FROM pg_policies WHERE tablename = 'notes' AND policyname = 'hr_select'"));
+    assert.match(rules.rows[0].qual, /owner_id/, 'the private table is live with its rule');
   });
 
   await t.test('deleting the app drops its database with its roles', async () => {

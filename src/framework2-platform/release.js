@@ -151,6 +151,18 @@ async function insertRelease(pool, appId, r) {
 // ── Building a release ─────────────────────────────────────────────────
 
 /**
+ * Whether a preview is of the change that builds a bot-made first version
+ * whose creator agreed to shared data. Later changes answer false.
+ */
+async function buildsFirstVersion(pool, appId, sessionId) {
+  if (sessionId == null) return false;
+  const { rows: [s] } = await pool.query(
+    'SELECT created_from_issue_number AS issue FROM chat_sessions WHERE id = $1 AND app_id = $2', [sessionId, appId]);
+  return s?.issue != null
+    && !!await require('../framework2-creation/eligibility').resolveStored(pool, appId, s.issue);
+}
+
+/**
  * Makes a release from a commit (`source`, readCommit's answer) and records
  * it. Answers { seq, sha, declHash, module, migrations, warning }. Throws a
  * ReleaseRefused for what the change itself gets wrong. What the functions
@@ -168,7 +180,11 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
   if (!cmp.ok) throw new ReleaseRefused('declarations', `This change is refused: ${cmp.refusals.map((x) => x.message).join('; ')}`);
   const { apiVersion, oldest } = versionsOf(base, apiVersionOf(manifest), cmp);
   const spa = !!manifest.frontend && typeof manifest.frontend === 'object' && manifest.frontend.spa === true;
-  const problems = [...tablesOnly.sourceProblems(source.files.map(f => f.path), declarations),
+  const texts = new Map(source.files.map(f => [f.path, f.content]));
+  const problems = [...tablesOnly.sourceProblems([...texts.keys()], declarations, {
+    read: p => String(texts.get(p)),
+    firstVersion: tablesOnly.restrictedTables(declarations).length > 0 && await buildsFirstVersion(pool, app.id, sessionId),
+  }),
     ...tablesOnly.changeProblems(base?.declarations, declarations)];
   if (problems.length) throw new ReleaseRefused('tables_only', problems.join(' '));
   // The frontend first: stored, and named by its list's hash.

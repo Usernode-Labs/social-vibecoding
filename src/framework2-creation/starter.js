@@ -21,7 +21,7 @@ function addRecovery(files) {
   file('src/styles.css').content += '\n' + read('notice.css');
   file('CLAUDE.md').content += [
     '',
-    'Keep the single visible member access notice in src/routes/__root.tsx. It supplies the sharing disclosure on every route. Do not repeat or hide it.',
+    'Keep the single visible member access notice in src/routes/__root.tsx. It supplies the sharing disclosure on every route. Do not repeat or hide it. A later change that adds an owner or private table rewords it to say who can see and change what.',
     'Use retry from useLiveRows for failed reads. Keep the form mounted, preserve input and return focus to a useful control. See src/routes/example.tsx for loading, empty and error states. Never replay a write on read retry.',
     '',
   ].join('\n');
