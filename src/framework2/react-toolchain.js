@@ -8,6 +8,7 @@ const execFileAsync = require('node:util').promisify(execFile);
 const { pathToFileURL } = require('node:url');
 const { createRequire } = require('node:module');
 const D = require('./declarations');
+const designKit = require('./design-kit');
 
 async function prepare(root) {
   const modules = path.join(root, 'node_modules');
@@ -189,6 +190,7 @@ async function frontend(root, { server = null, appName = null } = {}) {
   if (observer) delete process.env.HOMEROOM_VITE_OBSERVER;
   await prepare(root);
   writeTableTypes(root);
+  designKit.writeKit(root);
   const requireFrom = createRequire(path.join(root, 'package.json'));
   const load = (name) => import(pathToFileURL(requireFrom.resolve(name)).href);
   const [vite, react, router] = await Promise.all([
@@ -201,7 +203,7 @@ async function frontend(root, { server = null, appName = null } = {}) {
     configFile: false,
     envDir: false,
     cacheDir: path.join(root, '.homeroom/vite'),
-    css: { postcss: { plugins: [] } },
+    css: { postcss: { plugins: designKit.postcssPlugins(root) } },
     plugins: [
       router.tanstackRouter({
         target: 'react',

@@ -146,13 +146,11 @@ const PLAN_RULES = [
 ].join('\n');
 
 function planSystem(reactGuide) {
-  const starter = reactGuide ? [
-    'app uses React and follows the viewer’s light and dark theme. Its creator sees the plan before the spec and build.',
-    require('../framework2-creation/guidance').plan,
-  ] : [
+  const starter = [
     'app starts from Homeroom\'s starter template: one placeholder screen on Homeroom\'s design kit, with a light and a',
     'dark look that follow the viewer\'s Homeroom theme. A spec writer and a builder work from your plan; its creator',
     'sees it first.',
+    ...(reactGuide ? [require('../framework2-creation/guidance').plan] : []),
   ];
   return [
     'You plan the first version of a new app on Homeroom, where small groups of people (friends, a club, a household)',

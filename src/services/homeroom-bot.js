@@ -3114,7 +3114,7 @@ function triagePromptFor({
     goAheadNote(goAhead),
     replanNote(replan),
     live.guidanceLines(guidance).join('\n').trim() || null,
-    creationContext?.reactGuide ? guide.design : triageReference({ readsImages }), triageClosing(issueNumber),
+    triageReference({ readsImages }), triageClosing(issueNumber),
   ].filter(Boolean).join('\n\n');
 }
 

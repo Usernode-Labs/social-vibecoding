@@ -10,6 +10,7 @@
 !src/framework2
 !src/shared
 !src/prompts
+!src/templates/app-scaffold/frontend-design
 !.agents/hooks
 !public/usernode-bridge
 !public/usernode-native

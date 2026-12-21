@@ -26,12 +26,6 @@ function assignment(app) {
 // A template revision, never a rollout setting. Earlier projects must
 // keep their original files and guidance even after a setup retry.
 const RECOVERY_GUIDE = 2;
-const COMPACT_SPEC = 1;
-
-function usesCompactSpec(row) {
-  return row?.spec_format_version === COMPACT_SPEC && row.guidance_version === RECOVERY_GUIDE
-    && usesReactGuide(row);
-}
 
 function usesReactGuide(row) {
   return [1, RECOVERY_GUIDE].includes(row?.guidance_version) && version(row) === VERSION && reactTables(row);
@@ -57,19 +51,14 @@ async function resolve(pool, app, issueNumber = null) {
 // actual app, including when its first design precedes the issue link.
 async function resolveStored(pool, appId, issueNumber, firstDesign = false) {
   const { rows: [row] } = await pool.query(
-    `SELECT f.user_id, f.creation_variant, f.creation_contract_version, f.guidance_version, f.spec_format_version, a.framework, a.tables_starter
+    `SELECT f.user_id, f.creation_variant, f.creation_contract_version, f.guidance_version, a.framework, a.tables_starter
        FROM homeroom_bot_first_versions f JOIN apps a ON a.id = f.app_id
       WHERE f.app_id = $1 AND f.bot_builds AND COALESCE(f.creation_contract_version = 2, f.creation_variant = $2)
         AND ($3::int IS NULL OR f.issue_number = $3 OR ($4 AND f.issue_number IS NULL))`,
     [appId, VARIANT, issueNumber, firstDesign]);
   if (!row || !reactTables(row)) return null;
   const membership = await require('../services/communities').getMembership(pool, { id: appId }, row.user_id);
-  return {
-    variant: VARIANT, version: version(row),
-    ...(usesReactGuide(row) ? { reactGuide: true } : {}),
-    ...(usesCompactSpec(row) ? { compactSpec: true } : {}),
-    audience: membership?.is_member ? membership.audience : 'invited',
-  };
+  return { variant: VARIANT, version: version(row), ...(usesReactGuide(row) ? { reactGuide: true } : {}), audience: membership?.is_member ? membership.audience : 'invited' };
 }
 
 // A worker from the preceding release can issue this same policy without
@@ -99,14 +88,13 @@ async function currentRun(pool, runId, question) {
 
 // The creation versions a project made from a brief records today
 // (homeroom-bot-dm.js, both first-version inserts): none for a project that
-// is not React tables, no compact spec for one made from a design.
-function briefVersions(app, { fromDesign = false } = {}) {
+// is not React tables.
+function briefVersions(app) {
   const variant = assignment(app);
   return {
     creation_variant: variant,
     creation_contract_version: variant ? VERSION : null,
     guidance_version: variant ? RECOVERY_GUIDE : null,
-    spec_format_version: variant && !fromDesign ? COMPACT_SPEC : null,
   };
 }
 
@@ -120,14 +108,13 @@ function briefContext(app) {
   return {
     variant: VARIANT, version: version(row),
     ...(usesReactGuide(row) ? { reactGuide: true } : {}),
-    ...(usesCompactSpec(row) ? { compactSpec: true } : {}),
     audience: 'solo',
   };
 }
 
 // The build flags a resolved context gives a build (homeroom-bot-live.js
 // buildAndPropose): member access for any, and for a first version of this
-// contract its structured access, React guide and compact spec. The live
+// contract its structured access and React guide. The live
 // bot (homeroom-bot.js) and the App bench studio read them here.
 function buildFlags(context, { firstVersion = false } = {}) {
   if (!context) return {};
@@ -135,8 +122,7 @@ function buildFlags(context, { firstVersion = false } = {}) {
   return {
     memberAccess: true, structuredAccess: true,
     ...(context.reactGuide ? { reactGuide: true } : {}),
-    ...(context.compactSpec ? { compactSpec: true } : {}),
   };
 }
 
-module.exports = { briefVersions, briefContext, buildFlags, VERSION, RECOVERY_GUIDE, COMPACT_SPEC, usesCompactSpec, usesRecoveryStarter, version, usesReactGuide, VARIANT, assignment, resolve, resolveStored, priorCard, current, currentRun };
+module.exports = { briefVersions, briefContext, buildFlags, VERSION, RECOVERY_GUIDE, usesRecoveryStarter, version, usesReactGuide, VARIANT, assignment, resolve, resolveStored, priorCard, current, currentRun };
