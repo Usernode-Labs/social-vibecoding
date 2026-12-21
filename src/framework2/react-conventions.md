@@ -92,13 +92,13 @@ When you name your own roles, write `access` for every following table, with all
 } }
 ```
 
-**The people on a row.** For a shared table with roles, Homeroom makes `<table>_people` with `row`, `person` and `role`. Do not declare it. Use it like any table: a live list of it shows who is on a row, and a person added elsewhere sees the row appear. The owner is not in it: a shared row's `owner_id` names them.
+**The people on a row.** For a shared table with roles, Homeroom makes `<table>_people` with `row`, `person` and `role`. Do not declare it. Use it like any table: a live list of it shows who is on a row, and a person added elsewhere sees the row appear. The owner is in it too: Homeroom adds them with the role `owner` as the row is added, and they cannot leave or be taken off. So a list of it is everyone on the row, the owner included; say who started it by comparing `person` with the row's `owner_id`, not by adding the owner again. Only Homeroom gives the role `owner`. To give the owner one of the table's roles, change their entry; they cannot join as well.
 
 ```ts
 const { people } = await homeroom.people();                             // to choose from
 await table('clubs_people').create({ row: club.id, person: id, role: 'reader' }); // add, or join as yourself
 await table('clubs_people').update(entry.id, { role: 'host' });          // change a role
-await table('clubs_people').remove(entry.id);                           // take off, or leave
+await table('clubs_people').remove(entry.id);                           // take off, or leave (not the owner)
 ```
 
 On the screen of one shared row, ask for that row's own data: `useLiveRows('picks', { where: { club: club.id } })`. If the project's `useLiveRows` in src/tables.ts takes only a name, give it a second argument and pass that to `live()`. Show an action only to people whose role has it.

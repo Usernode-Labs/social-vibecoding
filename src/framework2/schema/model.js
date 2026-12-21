@@ -184,13 +184,22 @@ function sharedRules(name, t, tables, functions) {
       granters.set(key, [...(granters.get(key) || []), g]);
     }
     const manage = either(one(['owner']), ...[...granters].map(([may, who]) => and(one(who), `${role} = ANY (ARRAY[${JSON.parse(may).map(N.text).join(', ')}])`)));
+    // The owner's own entry (platform.js, _homeroom_owner_entry), whatever
+    // its role. Read under the asker's rules: everyone who may change an
+    // entry reads the row it is on (sharing.js, readRoot).
+    const ownersEntry = `EXISTS (SELECT 1 FROM ${N.table(root)} hr_root WHERE hr_root."id" = ${N.ident(name)}.${N.ident(c.row)} AND hr_root."owner_id" = ${N.ident(name)}.${N.ident(c.person)})`;
+    const notOwnerRole = `${role} <> ${N.text(sharing.OWNER_ROLE)}`;
     return {
       // A person sees their own place on a row as they take it: the row's
       // set of people is read as it was before.
       read: either(one(t.access.read.any), self),
-      add: either(manage, join ? and(self, `${role} = ${N.text(join)}`) : null),
+      // Only Homeroom puts the owner on, as the row is added.
+      add: and(either(manage, join ? and(self, `${role} = ${N.text(join)}`) : null), notOwnerRole),
       edit: manage,
-      remove: either(self, manage),
+      // The owner may hold a role and give it back; nobody else is the owner.
+      editCheck: and(manage, `(${notOwnerRole} OR ${ownersEntry})`),
+      // The owner stays on their row.
+      remove: and(either(self, manage), `NOT ${ownersEntry}`),
     };
   }
   const right = ({ any, own }) => either(one(any), and(IS_OWNER, one(own)));
@@ -232,7 +241,7 @@ function policies(name, t, tables, functions) {
     return [
       { name: 'hr_select', command: 'SELECT', using: rule.read, check: null },
       { name: 'hr_insert', command: 'INSERT', using: null, check: add },
-      { name: 'hr_update', command: 'UPDATE', using: rule.edit, check: rule.edit && withRefs(rule.edit) },
+      { name: 'hr_update', command: 'UPDATE', using: rule.edit, check: (rule.editCheck || rule.edit) && withRefs(rule.editCheck || rule.edit) },
       { name: 'hr_delete', command: 'DELETE', using: rule.remove, check: null },
     ].filter((p) => p.using || p.check);
   }
@@ -372,6 +381,8 @@ function build(decl) {
       write: t.write,
       private: !!t.private,
       fixed: sharing.isShared(t) ? fixedColumns(t) : [],
+      // A shared table with roles: the table of its people, where its owner goes.
+      people: sharing.isShared(t) && !t.shared.through && t.shared.roles.length ? `${name}${sharing.PEOPLE_SUFFIX}` : null,
       onOwnerDeleted: t.onOwnerDeleted || 'delete',
       columns,
       checks,

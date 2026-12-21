@@ -25,6 +25,11 @@
 // read _homeroom_zones): `_homeroom_touch` keeps updated_at, and
 // `_homeroom_zone` stores a zone column's canonical name, leaving an
 // unknown name as sent so its foreign key refuses it (B8).
+//
+// A third, `_homeroom_owner_entry`, runs as the owner: when a shared row is
+// added, its owner goes on the row's people (`<table>_people`, named by the
+// trigger's argument) with the role `owner`, a value that only it writes
+// (model.js, sharedRules), so a person's request cannot.
 
 const N = require('./names');
 
@@ -89,6 +94,14 @@ BEGIN
   END IF;
   RETURN NEW;
 END $zone$`,
+    `CREATE OR REPLACE FUNCTION public."_homeroom_owner_entry"() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $owner$
+BEGIN
+  IF NEW."owner_id" IS NOT NULL THEN
+    EXECUTE pg_catalog.format('INSERT INTO public.%I ("owner_id", "row", "person", "role") VALUES ($1, $2, $1, ''owner'')', TG_ARGV[0])
+      USING NEW."owner_id", NEW."id";
+  END IF;
+  RETURN NULL;
+END $owner$`,
     // <db>_mig may add a statement's record and nothing else: every other
     // kind (a switch with its declarations, a kept table, a finished file)
     // is the schema step's, written as the owner, so a data migration
@@ -106,6 +119,7 @@ END $guard$`,
     `REVOKE ALL ON FUNCTION public."_homeroom_touch"() FROM PUBLIC`,
     `REVOKE ALL ON FUNCTION public."_homeroom_zone"() FROM PUBLIC`,
     `REVOKE ALL ON FUNCTION public."_homeroom_schema_guard"() FROM PUBLIC`,
+    `REVOKE ALL ON FUNCTION public."_homeroom_owner_entry"() FROM PUBLIC`,
   ];
 }
 

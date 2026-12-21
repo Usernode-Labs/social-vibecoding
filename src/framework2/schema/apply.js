@@ -57,6 +57,10 @@ const Z = require('./zones');
 const catalog = require('./catalog');
 const { splitStatements } = require('./split');
 const { run } = require('./run');
+const { OWNER_ROLE } = require('../sharing');
+
+// The trigger that puts a shared row's owner on its people (platform.js).
+const OWNER_TRIGGER = 'hr_people_owner';
 
 const { SchemaError } = M;
 const LOCK_TIMEOUT = '2s';
@@ -571,6 +575,18 @@ function switchStatements(db, model, plan, cur) {
     out.push(t.zoneColumns.length
       ? `CREATE OR REPLACE TRIGGER "hr_zone" BEFORE INSERT OR UPDATE ON ${q} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_zone"(${t.zoneColumns.map(N.text).join(', ')})`
       : `DROP TRIGGER IF EXISTS "hr_zone" ON ${q}`);
+    // A shared row's owner is on its people (platform.js). The rows there
+    // before the trigger get their owner's entry once, where the owner is
+    // not on the row already in a role.
+    if (t.people) {
+      const people = N.table(t.people);
+      if (t.cur && !cur.tables.get(t.cur).triggers.includes(OWNER_TRIGGER)) {
+        out.push(`INSERT INTO ${people} ("owner_id", "row", "person", "role") SELECT r."owner_id", r."id", r."owner_id", ${N.text(OWNER_ROLE)} FROM ${q} r WHERE r."owner_id" IS NOT NULL ON CONFLICT ("row", "person") DO NOTHING`);
+      }
+      out.push(`CREATE OR REPLACE TRIGGER ${N.ident(OWNER_TRIGGER)} AFTER INSERT ON ${q} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_owner_entry"(${N.text(t.people)})`);
+    } else {
+      out.push(`DROP TRIGGER IF EXISTS ${N.ident(OWNER_TRIGGER)} ON ${q}`);
+    }
     out.push(`COMMENT ON TABLE ${q} IS ${t.private ? "'staging:private'" : 'NULL'}`);
   }
   out.push(...P.grantStatements(db));

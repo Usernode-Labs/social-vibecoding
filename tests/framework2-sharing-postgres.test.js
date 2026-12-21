@@ -227,7 +227,10 @@ test('person data: an account that goes takes its shared rows, and leaves the ot
   const { live } = S.personData.eraseStatements(declare(tables));
   for (const s of live) await q(s.sql, [1]);
   assert.deepEqual(await q('SELECT note FROM clubs'), [{ note: 'other' }]);
-  assert.deepEqual(await q('SELECT owner_id, person::int, role FROM clubs_people'), [{ owner_id: null, person: 3, role: 'member' }], 'who added a person may go; the person stays');
+  assert.deepEqual(await q('SELECT owner_id, person::int, role FROM clubs_people ORDER BY person'), [
+    { owner_id: '2', person: 2, role: 'owner' },
+    { owner_id: null, person: 3, role: 'member' },
+  ], 'who added a person may go; the person stays; the owner of the club that went goes with it');
   assert.deepEqual(await q('SELECT note FROM messages'), [{ note: 'b' }]);
 });
 
@@ -273,4 +276,72 @@ test('a duplicate is refused without telling of a row the person cannot see', { 
   assert.equal(await as(one, "INSERT INTO picks (club, name) VALUES (2, 'x') RETURNING id"), false, 'refused by the rules, as any row there would be');
   assert.equal(await as(one, "INSERT INTO picks (club, name) VALUES (1, 'x') RETURNING id", { keep: true }), true);
   await assert.rejects(as(one, "INSERT INTO picks (club, name) VALUES (1, 'x') RETURNING id"), { code: '23505' });
+});
+
+test('the owner is on their row\'s people: listed as it is added, never taken off, and nobody else is the owner', { timeout: 60000 }, async (t) => {
+  const groups = { preset: 'shared', roles: ['member', 'tutor'], join: 'member', grants: { tutor: ['member'] }, access: { read: ['members'] }, columns: { name: { type: 'text' } } };
+  const f = await database(t, { groups });
+  if (!f) return;
+  const { q, as } = f;
+  const ana = member({ id: 1 });
+  const ben = member({ id: 2 });
+  const cy = member({ id: 3 });
+  const entries = async () => (await q('SELECT owner_id::int, person::int, role FROM groups_people WHERE "row" = 1 ORDER BY person'));
+
+  // Added through the table role, as a request: Ana is on it, and reads her place.
+  assert.equal(await as(ana, "INSERT INTO groups (name) VALUES ('Biology') RETURNING id", { keep: true }), true);
+  assert.deepEqual(await entries(), [{ owner_id: 1, person: 1, role: 'owner' }]);
+  assert.equal(await as(ana, 'SELECT id FROM groups_people WHERE "row" = 1 AND person = 1'), true);
+  assert.equal(await as(ben, 'SELECT id FROM groups_people WHERE "row" = 1'), false, 'somebody not on it sees nobody there');
+  assert.equal(await as(ana, 'DELETE FROM groups_people WHERE person = 1 RETURNING id'), false, 'the owner cannot leave');
+  assert.equal(await as(ana, "INSERT INTO groups_people (\"row\", person, role) VALUES (1, 1, 'member') RETURNING id").catch((err) => err.code), '23505', 'already on it');
+
+  // Ben joins; nobody makes him the owner, and he cannot make himself one.
+  assert.equal(await as(ben, "INSERT INTO groups_people (\"row\", person, role) VALUES (1, 2, 'member') RETURNING id", { keep: true }), true);
+  assert.equal(await as(ben, "UPDATE groups_people SET role = 'owner' WHERE person = 2 RETURNING id"), false);
+  assert.equal(await as(ana, "UPDATE groups_people SET role = 'owner' WHERE person = 2 RETURNING id"), false);
+  assert.equal(await as(ana, "INSERT INTO groups_people (\"row\", person, role) VALUES (1, 3, 'owner') RETURNING id"), false);
+  assert.equal(await as(cy, "INSERT INTO groups_people (\"row\", person, role) VALUES (1, 3, 'owner') RETURNING id"), false, 'nor join as one');
+
+  // Ana takes a role and gives it back.
+  assert.equal(await as(ana, "UPDATE groups_people SET role = 'member' WHERE person = 1 RETURNING id", { keep: true }), true);
+  assert.equal(await as(ana, "UPDATE groups_people SET role = 'tutor' WHERE person = 2 RETURNING id", { keep: true }), true);
+  // A tutor may take a member off, but not the owner in the member's role, and may not make her the owner again.
+  assert.equal(await as(ben, 'DELETE FROM groups_people WHERE person = 1 RETURNING id'), false, 'the owner stays, whatever her role');
+  assert.equal(await as(ben, "UPDATE groups_people SET role = 'owner' WHERE person = 1 RETURNING id"), false);
+  assert.equal(await as(ana, "UPDATE groups_people SET role = 'owner' WHERE person = 1 RETURNING id", { keep: true }), true);
+  assert.deepEqual(await entries(), [{ owner_id: 1, person: 1, role: 'owner' }, { owner_id: 2, person: 2, role: 'tutor' }]);
+  // The role grants nothing: a tutor's rights stay a tutor's.
+  assert.equal(await as(ben, "UPDATE groups SET name = 'x' WHERE id = 1 RETURNING id"), false);
+
+  // The row goes, and its people with it; a function's insert gets its owner too.
+  await q('DELETE FROM groups WHERE id = 1');
+  assert.deepEqual(await entries(), []);
+  await q("INSERT INTO groups (owner_id, name) VALUES (7, 'by a function'), (NULL, 'nobody''s')");
+  assert.deepEqual(await q('SELECT person::int, role FROM groups_people ORDER BY person'), [{ person: 7, role: 'owner' }]);
+});
+
+test('rows already there get their owner\'s entry once, and an owner already on in a role keeps it', { timeout: 60000 }, async (t) => {
+  const groups = { preset: 'shared', roles: ['member', 'tutor'], access: { read: ['members'] }, columns: { name: { type: 'text' } } };
+  const f = await database(t, { groups });
+  if (!f) return;
+  const { q, apply } = f;
+  await q("INSERT INTO groups (owner_id, name) VALUES (1, 'a'), (2, 'b'), (3, 'c')");
+  // As a database from before: no trigger, no owner entries, and one owner who took a role.
+  await q('DROP TRIGGER hr_people_owner ON groups');
+  await q('DELETE FROM groups_people');
+  await q("INSERT INTO groups_people (owner_id, \"row\", person, role) VALUES (2, 2, 2, 'tutor'), (1, 1, 5, 'member')");
+  const report = await apply({ groups });
+  assert.equal(report.switch.filter((sql) => /INSERT INTO public\."groups_people"/.test(sql)).length, 1);
+  const rows = async () => q('SELECT "row"::int, person::int, role FROM groups_people ORDER BY "row", person');
+  assert.deepEqual(await rows(), [
+    { row: 1, person: 1, role: 'owner' }, { row: 1, person: 5, role: 'member' },
+    { row: 2, person: 2, role: 'tutor' },
+    { row: 3, person: 3, role: 'owner' },
+  ]);
+  // The next release finds the trigger and fills nothing again.
+  await q("DELETE FROM groups_people WHERE \"row\" = 3");
+  const again = await apply({ groups });
+  assert.equal(again.switch.filter((sql) => /INSERT INTO public\."groups_people"/.test(sql)).length, 0);
+  assert.equal((await rows()).length, 3);
 });

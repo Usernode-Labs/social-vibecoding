@@ -37,7 +37,7 @@ test('rules read as a person would say them', () => {
   const found = rules.report({ manifest: built() });
   assert.equal(found.shares, true);
   assert.deepEqual(found.tables, [
-    { name: 'clubs', text: 'See: every project member. Add: every project member, who is then its owner. Change: owner, leader. Delete: owner. People: owner adds and removes member, leader; leader adds and removes member; any project member can join as member.' },
+    { name: 'clubs', text: 'See: every project member. Add: every project member, who is then its owner. Change: owner, leader. Delete: owner. People: owner is always on it, and adds and removes member, leader; leader adds and removes member; any project member can join as member.' },
     { name: 'messages', text: 'In each row of `clubs`. See: everyone on it. Add: everyone on it. Change: everyone on it (only rows they added). Delete: owner, leader; member (only rows they added).' },
   ]);
   const plain = rules.report({ manifest: { tables: {

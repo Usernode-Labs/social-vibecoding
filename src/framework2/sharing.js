@@ -27,7 +27,11 @@
 // here. A list is about any row; `own` is about rows the person added.
 //
 // Homeroom makes `<table>_people` (row, person, role) for a shared table
-// with roles, and it is a table of the declarations from then on.
+// with roles, and it is a table of the declarations from then on. The
+// owner is on it too, as `people` says: Homeroom adds them with the role
+// `owner` when the row is added, and nobody takes them off. Whoever may
+// give roles may give the owner one and take it back; `owner` itself is
+// only ever the owner's, and grants nothing the row's owner_id does not.
 //
 // The normalized form is described in declarations.js ("THE NORMALIZED
 // SHAPE", `access` and `shared`): `people` is written out, `members` stands
@@ -39,6 +43,8 @@ const DEFAULT_ROLES = Object.freeze(['viewer', 'editor']);
 const ROLE_RE = /^[a-z][a-z0-9_]{0,30}$/;
 const MAX_ROLES = 20;
 const PEOPLE_SUFFIX = '_people';
+// The role of the row's owner on its people: Homeroom's own, never declared.
+const OWNER_ROLE = 'owner';
 const PEOPLE_COLUMNS = Object.freeze({ row: 'row', person: 'person', role: 'role' });
 
 const SHARED_KEYS = Object.freeze(['roles', 'join', 'grants', 'access', 'through']);
@@ -228,7 +234,7 @@ function peopleTable(name, root) {
     shared: { table: name, through: PEOPLE_COLUMNS.row, people: true },
     columns: {
       person: { type: 'user', required: true },
-      role: { type: 'text', required: true, maxLength: 31, oneOf: [...root.shared.roles], sort: 'standard' },
+      role: { type: 'text', required: true, maxLength: 31, oneOf: [OWNER_ROLE, ...root.shared.roles], sort: 'standard' },
       row: { type: 'ref', required: true, to: name, onDelete: 'cascade' },
     },
     unique: [[PEOPLE_COLUMNS.row, PEOPLE_COLUMNS.person]],
@@ -301,6 +307,6 @@ const isShared = (table) => table.read === 'shared';
 const isPeople = (table) => isShared(table) && table.shared.people === true;
 
 module.exports = {
-  RIGHTS, DEFAULT_ROLES, PEOPLE_SUFFIX, PEOPLE_COLUMNS, SHARED_KEYS,
+  RIGHTS, DEFAULT_ROLES, PEOPLE_SUFFIX, PEOPLE_COLUMNS, SHARED_KEYS, OWNER_ROLE,
   resolve, covers, movable, keyTells, isShared, isPeople,
 };
