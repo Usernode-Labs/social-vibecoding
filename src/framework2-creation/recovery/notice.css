@@ -1,14 +1,3 @@
-/* Keep the native kit surfaces and the browser's text in the same theme. */
-.dark body {
-  color-scheme: dark;
-}
-@media (prefers-color-scheme: dark) {
-  :where(html:not(.dark) body) {
-    --un-surface: Canvas;
-    --un-group-bg: Canvas;
-    --un-accent: LinkText;
-  }
-}
 :where(input, button) {
   min-height: 44px;
   min-width: 0;

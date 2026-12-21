@@ -27,6 +27,8 @@ const SCHEMA = '_homeroom_schema';
 const ZONES = '_homeroom_zones';
 const KEPT_PREFIX = '_dropped_';
 const NATURAL = 'homeroom_natural';
+// A shared table's functions (model.js, rowsFunction).
+const ROWS_FN_PREFIX = '_homeroom_rows_';
 
 /** The five roles of a new-framework database (B3). */
 function roles(db) {
@@ -80,6 +82,6 @@ function sha256(value) {
 
 module.exports = {
   DB_RE, DECLARED_RE, IDENT_RE, ROLE_SUFFIXES, SYSTEM_COLUMNS,
-  OPS, SCHEMA, ZONES, KEPT_PREFIX, NATURAL,
+  OPS, SCHEMA, ZONES, KEPT_PREFIX, NATURAL, ROWS_FN_PREFIX,
   roles, ident, table, declared, text, number, hash, sha256,
 };

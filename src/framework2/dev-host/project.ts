@@ -7,6 +7,7 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const D = require('../declarations');
@@ -41,6 +42,16 @@ function walk(root: string, rel = '', out: string[] = []) {
 function nameFromDir(dir: string) {
   const base = path.basename(path.resolve(dir)).replace(/[-_]+/g, ' ').trim() || 'App';
   return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
+/** The declarations main had when this work began, or null when git cannot say. */
+function publishedDeclarations(root: string): Declarations | null {
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+  try {
+    const base = git('merge-base', 'HEAD', 'origin/main').trim();
+    const got = D.checkDeclarations(JSON.parse(git('show', `${base}:./dapp.json`)));
+    return got.ok ? got.declarations : null;
+  } catch { return null; }
 }
 
 function readProject(dir: string, { appName = null }: { appName?: string | null } = {}) {
@@ -78,4 +89,4 @@ function readProject(dir: string, { appName = null }: { appName?: string | null 
   };
 }
 
-export { readProject, nameFromDir };
+export { readProject, nameFromDir, publishedDeclarations };

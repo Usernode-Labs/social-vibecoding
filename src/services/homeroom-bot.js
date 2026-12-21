@@ -10846,6 +10846,8 @@ async function buildLive({
       // #4488: a complicated change's review, whatever builds later changes;
       // and its description says it was checked first.
       ...(checkFirst ? { review, checkedFirst: !!presetSpec } : {}),
+      // Any other later change's, only if it adds tables shared row by row.
+      ...(!firstVersion && !checkFirst ? { rulesReview: () => complicatedReview(pool, { runId, bot, deps }) } : {}),
       // A first version's build turn that does not finish keeps its work.
       ...(firstVersion ? { keepPartial: true } : {}),
     };

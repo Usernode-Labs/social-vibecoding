@@ -15,7 +15,7 @@ async function answer(pool, res, { host, slug, uri, method, authorization, ws })
   const label = /--s([1-9]\d{0,9})--v([1-9]\d{0,9})\./.exec(host);
   const kind = routes.kindOf(uri);
   if (!token || !label || ws || process.env.USERNODE_ENV === 'staging'
-      || !['file', 'tables'].includes(kind) || !['GET', 'POST', 'PATCH'].includes(method)
+      || !['file', 'tables', 'people'].includes(kind) || !['GET', 'POST', 'PATCH'].includes(method)
       || (method !== 'GET' && kind !== 'tables')) return deny();
   const sessionId = Number(label[1]), seq = Number(label[2]);
   if (sessionId > 2147483647 || seq > 2147483647 || host !== hostname(slug, sessionId, seq)) return deny();
@@ -27,7 +27,7 @@ async function answer(pool, res, { host, slug, uri, method, authorization, ws })
       AND d.prepared_at IS NOT NULL AND d.probe_until>now() AND $4 IN (d.probe_writer,d.probe_reader)`,
   [slug, sessionId, seq, digest(token[1])]);
   if (!r || (!r.writer && method !== 'GET')) return deny();
-  return decision.probe(res, { appId: r.app_id, sessionId, kind, user: r.writer ? 1 : 2,
+  return decision.probe(res, { appId: r.app_id, sessionId, kind, uri, user: r.writer ? 1 : 2,
     release: { seq, frontendHash: r.frontend_hash, declarationsHash: r.declarations_hash,
       oldest: r.oldest_api_version, spa: r.spa, db: r.verify_db } });
 }

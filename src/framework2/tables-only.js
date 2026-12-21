@@ -1,6 +1,7 @@
 'use strict';
 
 const { isDeepStrictEqual } = require('node:util');
+const { isPeople } = require('./sharing');
 
 // What a bot-made first version uses: its creator agreed to shared data
 // (framework2-creation/access.js), so its tables stay readable and
@@ -8,12 +9,14 @@ const { isDeepStrictEqual } = require('node:util');
 const TABLE_POLICY = Object.freeze({ read: 'members', write: 'members' });
 
 // What any other new table may choose, as read/write pairs. The schema's row
-// policies enforce each one (schema/model.js). The remaining presets are
-// declared in declarations.js and not offered yet.
+// policies enforce each one (schema/model.js). `shared` says who by row
+// (sharing.js). The remaining presets are declared in declarations.js and
+// not offered yet.
 const TABLE_POLICIES = new Map([
   ['members', TABLE_POLICY],
   ['owner', Object.freeze({ read: 'members', write: 'owner' })],
   ['private', Object.freeze({ read: 'owner', write: 'owner' })],
+  ['shared', Object.freeze({ read: 'shared', write: 'shared' })],
 ]);
 
 // The sharing notice Homeroom puts on every screen of a bot-made project
@@ -23,9 +26,9 @@ const SCREEN_RE = /^src\/.+\.[jt]sx?$/;
 
 const presetOf = (table) => [...TABLE_POLICIES].find(([, p]) => p.read === table.read && p.write === table.write)?.[0] || null;
 
-/** The tables not every member may read and change, by name. */
+/** The app's tables not every member may read and change, by name. */
 function restrictedTables(declarations) {
-  return Object.keys(declarations.tables).filter((name) => presetOf(declarations.tables[name]) !== 'members');
+  return Object.keys(declarations.tables).filter((name) => presetOf(declarations.tables[name]) !== 'members' && !isPeople(declarations.tables[name]));
 }
 
 /**
@@ -42,8 +45,9 @@ function sourceProblems(files, declarations, { read, firstVersion = false }) {
     problems.push('Use additive table declarations. App migrations and drops are unsupported.');
   }
   for (const [name, table] of Object.entries(declarations.tables)) {
+    if (isPeople(table)) continue; // Homeroom's own, made for a table listed here too.
     const preset = presetOf(table);
-    if (!preset) problems.push('Use the members, owner or private preset for ' + name + '.');
+    if (!preset) problems.push('Use the members, owner, private or shared preset for ' + name + '.');
     else if (firstVersion && preset !== 'members') problems.push('Use the members preset for ' + name + '. The creator agreed to shared data for this first version.');
     if (table.was || Object.values(table.columns).some(c => c.was)) problems.push('Renaming tables and columns is unsupported.');
   }
@@ -56,14 +60,20 @@ function sourceProblems(files, declarations, { read, firstVersion = false }) {
   return problems;
 }
 
-function changeProblems(base, next) {
+/**
+ * What a change does to the tables of `base` that the framework does not
+ * offer. A table's rules are fixed once it is in `published` (the base
+ * itself, unless a preview says what its project has published): one that
+ * only this change's own preview knows may still get them right.
+ */
+function changeProblems(base, next, { published = base } = {}) {
   const problems = [];
   for (const [name, before] of Object.entries(base?.tables || {})) {
     const after = next.tables[name];
     if (!after) { problems.push('Keep the existing table ' + name + '.'); continue; }
     const { columns, ...rules } = before;
     const { columns: newColumns, ...newRules } = after;
-    if (!isDeepStrictEqual(rules, newRules)) problems.push('Keep the existing rules for ' + name + '.');
+    if (published?.tables[name] && !isDeepStrictEqual(rules, newRules)) problems.push('Keep the existing rules for ' + name + '.');
     for (const [key, column] of Object.entries(columns)) {
       if (!isDeepStrictEqual(column, newColumns[key])) problems.push('Keep the existing column ' + name + '.' + key + '.');
     }

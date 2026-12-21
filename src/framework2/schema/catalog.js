@@ -42,6 +42,11 @@ const POLICIES_SQL = `SELECT p.polrelid::bigint AS rel, p.polname::text AS name
 const TRIGGERS_SQL = `SELECT t.tgrelid::bigint AS rel, t.tgname::text AS name
   FROM pg_catalog.pg_trigger t WHERE t.tgrelid = ANY ($1::bigint[]::oid[]) AND NOT t.tgisinternal`;
 
+// The functions a shared table's policies ask (model.js, rowsFunction).
+const FUNCTIONS_SQL = `SELECT p.proname::text AS name FROM pg_catalog.pg_proc p
+ WHERE p.pronamespace = 'public'::pg_catalog.regnamespace AND pg_catalog.starts_with(p.proname::text, $1) AND p.pronargs = 0
+ ORDER BY p.proname`;
+
 const RECORDS_SQL = `SELECT "id"::bigint AS id, "kind", "release"::bigint AS release, "decl", "name", "seq", "stmt",
        "declarations", "detail", "at"
   FROM public."_homeroom_schema" ORDER BY "id"`;
@@ -49,7 +54,7 @@ const RECORDS_SQL = `SELECT "id"::bigint AS id, "kind", "release"::bigint AS rel
 /**
  * The database as it is: app tables (by name: columns, constraints,
  * indexes, policies, triggers), kept tables, every index of the schema by
- * name, and the schema step's records.
+ * name, the shared tables' functions, and the schema step's records.
  */
 async function read(client) {
   const { rows: rels } = await run(client, TABLES_SQL);
@@ -82,7 +87,8 @@ async function read(client) {
     indexes.set(i.name, { name: i.name, valid: i.valid, unique: i.unique, primary: i.primary, table: rel ? rel.name : null });
   }
   const records = platform.has(N.SCHEMA) ? (await run(client, RECORDS_SQL)).rows : [];
-  return { tables, kept, platform, indexes, records };
+  const functions = (await run(client, FUNCTIONS_SQL, [N.ROWS_FN_PREFIX])).rows.map((r) => r.name);
+  return { tables, kept, platform, indexes, functions, records };
 }
 
 /** The declarations of the last switch recorded, or null. */

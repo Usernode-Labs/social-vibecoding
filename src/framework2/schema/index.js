@@ -111,6 +111,9 @@ async function prepareCopy({ admin, connect, db, password, prewalled = false }) 
       try {
         if (last) {
           const m = model.build(last.declarations);
+          for (const fn of m.functions) {
+            if (cur.functions.includes(fn.name)) for (const sql of model.functionGrants(db, fn)) await run(client, sql);
+          }
           for (const t of m.tables.values()) {
             if (!cur.tables.has(t.name)) continue;
             await run(client, `ALTER TABLE ${N.table(t.name)} ENABLE ROW LEVEL SECURITY`);

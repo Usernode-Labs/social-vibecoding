@@ -131,13 +131,13 @@ async function answer(pool, req, res, { host, slug, uri, method, ws }) {
       WHERE d.app_id=$1 AND d.run_id=$2 AND d.session_id=$3 AND d.sha=$4 AND d.release_seq=$5 AND a.slug=$6`,
     [clock.appId, clock.runId, clock.sessionId, clock.sha, clock.release, slug]);
     if (!d) return deny();
-    return decision.creatorDraft(res, d, 'file');
+    return decision.creatorDraft(pool, res, d, { kind: 'file', uri });
   }
   const exchange = uri === START && method === 'POST';
   const kind = routes.kindOf(uri);
   const write = !['GET','HEAD'].includes(method);
   if (write && req.headers.origin !== 'https://' + host) return deny();
-  if (!exchange && (!['file','tables','live'].includes(kind) || (write && kind !== 'tables')
+  if (!exchange && (!['file','tables','people','live'].includes(kind) || (write && kind !== 'tables')
       || req.headers.authorization || req.headers['x-usernode-token'])) return deny();
   const c = exchange ? read(/^DraftLaunch (\S+)$/.exec(req.headers.authorization || '')?.[1], 'launch', host)
     : read(req.cookies?.[COOKIE], 'access', host);
@@ -151,7 +151,7 @@ async function answer(pool, req, res, { host, slug, uri, method, ws }) {
       { secure: true, httpOnly: true, path: '/', sameSite: 'none', partitioned: true, maxAge: 3600000 });
     return res.redirect(303, '/');
   }
-  return decision.creatorDraft(res, d, kind, req.headers['x-homeroom-visit']);
+  return decision.creatorDraft(pool, res, d, { kind, uri, visit: req.headers['x-homeroom-visit'] });
 }
 
 module.exports = { START, answer, discover, launch, hostname, measure };

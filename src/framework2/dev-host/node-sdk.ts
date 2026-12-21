@@ -48,6 +48,7 @@ type Row = Record<string, unknown>;
 interface TestSdk {
   apiVersion: number;
   me(): Promise<{ id: number; username: string; role: string } | null>;
+  people(query?: { ids?: number[]; search?: string; limit?: number }): Promise<{ people: { id: number; username: string }[]; more: boolean }>;
   HomeroomError: new (message: string, status: number, code: string, field?: string, columns?: string[]) =>
     Error & { status: number; code: string };
   table(name: string): {

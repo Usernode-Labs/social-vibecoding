@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { Homeroom, HomeroomEvents, Row, TableName, Usernode } from './tables.gen';
+import type { Homeroom, HomeroomEvents, Query, Row, TableName, Usernode } from './tables.gen';
 
 // Homeroom generates tables.gen.d.ts from dapp.json: each table's row and
 // input, and what window.homeroom and window.usernode give the page.
-export type { HomeroomError, Input, Me, Query, Row, Theme } from './tables.gen';
+export type { HomeroomError, Input, Me, Person, Query, Row, Theme } from './tables.gen';
 
 declare global {
   interface Window {
@@ -17,19 +17,22 @@ export function table<N extends TableName>(name: N) {
   return window.homeroom.table(name);
 }
 
-export function useLiveRows<N extends TableName>(name: N) {
+/** A table's rows, kept up to date. `query` narrows them, as in list(). */
+export function useLiveRows<N extends TableName>(name: N, query: Query<N> = {}) {
+  const asked = JSON.stringify([name, query]);
   const [state, setState] = useState<{
-    name: N;
+    asked: string;
     rows: Row<N>[];
     error: Error | null;
     loading: boolean;
-  }>({ name, rows: [], error: null, loading: true });
+  }>({ asked, rows: [], error: null, loading: true });
   useEffect(() => {
+    const [name, query] = JSON.parse(asked) as [N, Query<N>];
     return table(name).live(
-      {},
-      (rows) => setState({ name, rows, error: null, loading: false }),
-      (error) => setState({ name, rows: [], error, loading: false }),
+      query,
+      (rows) => setState({ asked, rows, error: null, loading: false }),
+      (error) => setState({ asked, rows: [], error, loading: false }),
     );
-  }, [name]);
-  return state.name === name ? state : { rows: [], error: null, loading: true };
+  }, [asked]);
+  return state.asked === asked ? state : { rows: [], error: null, loading: true };
 }

@@ -90,6 +90,24 @@ test('app members and hidden accounts against the full PostgreSQL schema', { tim
     assert.equal(hasMore, true);
   });
 
+  await t.test('ids and search keep to the group: no other account can be named through them', async () => {
+    const names = async (options) => (await userDirectory.listAppMembers(pool, appId, null, options)).members.map((m) => m.username);
+    assert.deepEqual(await names({ ids: [sam, legacy, blocker, captureAdmin, pending] }), ['sam_t1004']);
+    assert.deepEqual(await names({ ids: [] }), []);
+    assert.deepEqual(await names({ ids: [sam, 2 ** 40] }), ['sam_t1004'], 'an id no account can have is nobody');
+    assert.deepEqual(await names({ search: 'SAM' }), ['sam_t1004']);
+    assert.deepEqual(await names({ search: 'usernode' }), []);
+    assert.deepEqual(await names({ search: '%' }), []);
+    assert.deepEqual(await names({ search: 'jordan_', ids: [jordan, sam] }), ['jordan_t1004']);
+    // What a frontend of a new-framework project gets, by who is asking.
+    const people = require('../src/framework2/people');
+    const ask = (role, query = '') => people.answer({ role, uri: '/_homeroom/v1/people' + query,
+      lookup: (q) => userDirectory.listAppMembers(pool, appId, q.limit, q) });
+    assert.deepEqual(await ask('member', '?limit=1'), { status: 200, body: { people: [{ id: jordan, username: 'jordan_t1004' }], more: true } });
+    assert.deepEqual((await ask('admin', '?ids=' + sam)).body, { people: [{ id: sam, username: 'sam_t1004' }], more: false });
+    assert.equal((await ask('signed_in')).body.error.code, 'join_required');
+  });
+
   await t.test('lookup and search leave the platform accounts out and keep people', async () => {
     assert.equal((await userDirectory.lookupExact(pool, 'usernode-capture-admin')).found, false);
     assert.equal((await userDirectory.lookupExact(pool, 'homeroom_bot')).found, false);

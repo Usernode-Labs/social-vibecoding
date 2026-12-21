@@ -7,6 +7,8 @@
 //                              hashed names, the API version stamped)
 //   /usernode-bridge/ …        the platform's page library, from this checkout
 //   /_homeroom/v1/t/…, /me     the production Rust table service
+//   /_homeroom/v1/people       the platform's answer, over the local members
+//                              (persona.ts)
 //   /_homeroom/v1/live         the same service’s live stream
 //
 // The database is made with the platform's schema step (database.ts) on a
@@ -29,6 +31,7 @@ import * as P from './persona.ts';
 
 const require = createRequire(import.meta.url);
 const routes = require('../routes');
+const people = require('../people');
 const { buildFrontend } = require('../frontend-build');
 
 const PLATFORM_PUBLIC = path.join(import.meta.dirname, '..', '..', '..', 'public');
@@ -196,8 +199,14 @@ async function startDevHost({
     return true;
   }
 
-  async function api(req: http.IncomingMessage, res: http.ServerResponse, kind: 'tables' | 'fn' | 'live' | 'none') {
+  async function api(req: http.IncomingMessage, res: http.ServerResponse, kind: 'tables' | 'people' | 'fn' | 'live' | 'none') {
     const who = P.fromRequest(req, persona);
+    P.meet(who);
+    if (kind === 'people') {
+      if (req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
+      const { status, body } = await people.answer({ role: who.role, uri: req.url, lookup: people.among(P.people()) });
+      return send(res, status, JSON.stringify(body));
+    }
     if (kind === 'none' || kind === 'fn') return sendError(res, 404, 'not_found', 'no such path');
     if (kind === 'live' && req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
     const limit = routes.BODY_LIMITS[kind] ?? 0;

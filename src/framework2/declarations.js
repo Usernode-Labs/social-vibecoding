@@ -33,10 +33,23 @@
 //           nothing.
 //
 // @typedef {Object} NormalizedTable
-// @property {'anyone'|'members'|'owner'|'admin'|'none'} read
-// @property {'members'|'owner'|'admin'|'none'} write   an allowed pair (B3)
+// @property {'anyone'|'members'|'owner'|'admin'|'none'|'shared'} read
+// @property {'members'|'owner'|'admin'|'none'|'shared'} write   an allowed
+//           pair (B3); `shared` only with itself, and then `access` and
+//           `shared` say who may do what (sharing.js)
+// @property {{read: Right, add: Right, edit: Right, remove: Right}} [access]
+//           shared only. A Right is { any: string[], own: string[] }: who may
+//           on any row, and who else on rows they added. Each is `owner`,
+//           `members` (alone where it is listed) or one of the roles.
+// @property {Object} [shared]     shared only, one of three:
+//           { table: itself, through: null, roles, grants: {role: roles},
+//             join?: role } on the table people share;
+//           { table, through: column } on one that follows it;
+//           { table, through: 'row', people: true } on `<table>_people`,
+//             which Homeroom adds (columns row, person, role) and an app
+//             never declares
 // @property {boolean} private     its rows stay out of a preview's copy (B11):
-//           always true when read is owner, admin or none; true when declared;
+//           always true when not every member reads them; true when declared;
 //           a table with a ref to a private table must declare it.
 // @property {'delete'|'keep'} onOwnerDeleted   what erasing a person does to
 //           their rows (B10). Declared on every table a cascade ref points at;
@@ -44,7 +57,8 @@
 // @property {Object<string, NormalizedColumn>} columns  the declared ones
 // @property {string[][]} unique   each a list of column names (declared or
 //           system), in the declared order; the lists sorted. On a table read
-//           `owner`, each includes `owner_id`.
+//           `owner`, each includes `owner_id`; on a shared one, none tells of
+//           a row its writer cannot see.
 // @property {string[][]} index    the same shape as `unique`
 // @property {string} [was]        the table's name in the release before
 //
@@ -102,10 +116,12 @@
 //
 // Shorthands (B3): public = anyone/members, members = members/members,
 // owner = members/owner, private = owner/owner, admin = members/admin,
-// functions_only = none/none. Unknown keys are refused, not ignored, so a
+// functions_only = none/none, shared = rows shared with chosen people, with
+// "roles", "join", "grants", "access" and "through" (sharing.js). Unknown keys are refused, not ignored, so a
 // typo fails at once.
 
 const crypto = require('crypto');
+const sharing = require('./sharing');
 
 const FORMAT_VERSION = 1;
 
@@ -135,6 +151,8 @@ const SHORTHANDS = Object.freeze(new Map([
   ['admin', Object.freeze({ read: 'members', write: 'admin' })],
   ['functions_only', Object.freeze({ read: 'none', write: 'none' })],
 ]));
+
+const PRESETS = Object.freeze([...SHORTHANDS.keys(), 'shared']);
 
 // Every table has these (B3 `owner_id`); a declaration never lists them.
 const SYSTEM_COLUMNS = Object.freeze(new Set(['id', 'owner_id', 'created_at', 'updated_at']));
@@ -168,6 +186,7 @@ const LIMITS = Object.freeze({
 
 // Which keys each place may hold; anything else is refused by name.
 const TABLE_KEYS = new Set(['read', 'write', 'preset', 'private', 'onOwnerDeleted', 'was', 'columns', 'unique', 'index']);
+const SHARED_TABLE_KEYS = new Set([...TABLE_KEYS, ...sharing.SHARED_KEYS]);
 const COLUMN_KEYS_ALL = new Set(['type', 'required', 'was']);
 const COLUMN_KEYS_BY_TYPE = new Map([
   ['text', new Set(['default', 'maxLength', 'sort', 'oneOf'])],
@@ -487,11 +506,16 @@ function readKeyLists(r, path, src, columns, what) {
 }
 
 function readTable(r, path, name, src) {
+  const shared = isObject(src) && src.preset === 'shared';
   if (!NAME_RE.test(name)) {
     r.fail(path, `${quote(name)} is not a table name (lowercase letters, digits and _, starting with a letter, at most 63)`);
   }
   if (!isObject(src)) return r.fail(path, 'a table is an object with its rules and columns');
-  r.unknownKeys(path, src, TABLE_KEYS, 'a table');
+  if (shared) r.unknownKeys(path, src, SHARED_TABLE_KEYS, 'a shared table');
+  else {
+    for (const key of sharing.SHARED_KEYS) if (has(src, key)) r.fail(`${path}.${key}`, `${quote(key)} is only for a table with "preset": "shared"`);
+    r.unknownKeys(path, Object.fromEntries(Object.entries(src).filter(([key]) => !sharing.SHARED_KEYS.includes(key))), TABLE_KEYS, 'a table');
+  }
   let read = null;
   let write = null;
   if (has(src, 'preset')) {
@@ -499,10 +523,11 @@ function readTable(r, path, name, src) {
       r.fail(`${path}.preset`, 'give either "preset" or "read" and "write", not both');
     }
     const p = src.preset;
-    if (typeof p === 'string' && SHORTHANDS.has(p)) ({ read, write } = SHORTHANDS.get(p));
-    else r.fail(`${path}.preset`, `${quote(p)} is not one of ${oneOfWords([...SHORTHANDS.keys()])}`);
+    if (shared) { read = 'shared'; write = 'shared'; } // Who may do what is read once every table is (sharing.js).
+    else if (typeof p === 'string' && SHORTHANDS.has(p)) ({ read, write } = SHORTHANDS.get(p));
+    else r.fail(`${path}.preset`, `${quote(p)} is not one of ${oneOfWords(PRESETS)}`);
   } else if (!has(src, 'read') || !has(src, 'write')) {
-    r.fail(path, `a table says who reads and who writes it: "read" and "write", or a "preset" (${oneOfWords([...SHORTHANDS.keys()])})`);
+    r.fail(path, `a table says who reads and who writes it: "read" and "write", or a "preset" (${oneOfWords(PRESETS)})`);
   } else {
     read = r.word(`${path}.read`, src.read, READ_RULES);
     write = r.word(`${path}.write`, src.write, WRITE_RULES);
@@ -674,6 +699,10 @@ function readDrop(r, src, tables) {
   return out;
 }
 
+const everyMemberReads = (table) => (sharing.isShared(table)
+  ? !!table.access && sharing.covers(table.access.read.any, 'members')
+  : table.read == null || !NOT_EVERY_MEMBER_READS.has(table.read));
+
 // The checks that read across tables: what a ref points at, private tables,
 // onDelete, onOwnerDeleted (B3, B10, B11).
 function crossTable(r, tables, declaredOnOwnerDeleted, functions) {
@@ -698,7 +727,7 @@ function crossTable(r, tables, declaredOnOwnerDeleted, functions) {
         r.fail(`${path}.to`, `${quote(col.to)} is not a declared table`);
         continue;
       }
-      const hidden = table.read != null && NOT_EVERY_MEMBER_READS.has(table.read);
+      const hidden = !everyMemberReads(table);
       if (col.onDelete == null) col.onDelete = hidden ? 'cascade' : 'restrict';
       if (hidden && col.onDelete === 'restrict') {
         r.fail(`${path}.onDelete`, `a ref from a table not every member reads (read ${quote(table.read)}) takes "cascade" or "setNull", never "restrict": its refusal would tell the deleter that a row they cannot see exists`);
@@ -709,12 +738,15 @@ function crossTable(r, tables, declaredOnOwnerDeleted, functions) {
       if (target.private && !table.private) {
         r.fail(`tables.${t}.private`, `${quote(t)} refers to the private table ${quote(col.to)} (${path}), so it must be private too ("private": true): a preview empties a private table with everything that refers to it`);
       }
-      if (col.onDelete === 'cascade' && !cascadeTargets.has(col.to)) cascadeTargets.set(col.to, path);
+      // A table whose sharing is refused already says nothing more here.
+      const settled = !sharing.isShared(table) || table.shared;
+      if (col.onDelete === 'cascade' && settled && !cascadeTargets.has(col.to)) cascadeTargets.set(col.to, path);
       table.columns[c] = sortObject(col);
     }
   }
   for (const [t, from] of cascadeTargets) {
-    if (!declaredOnOwnerDeleted.get(t)) {
+    // A shared row goes with its owner's account, and everything on it with it.
+    if (!declaredOnOwnerDeleted.get(t) && !(sharing.isShared(tables[t]) && !tables[t].shared?.through)) {
       r.fail(`tables.${t}.onOwnerDeleted`, `${from} deletes its rows with a row of ${quote(t)}, so ${quote(t)} must say what erasing a person does to their rows: "onOwnerDeleted": "keep" (usual for a shared parent: their rows stay, with no owner) or "delete" (others' rows hanging off them go too)`);
     }
   }
@@ -750,6 +782,7 @@ function checkDeclarations(manifest) {
   }
   const tables = {};
   const declaredOnOwnerDeleted = new Map();
+  const shared = new Map();
   if (has(manifest, 'tables')) {
     if (!isObject(manifest.tables)) r.fail('tables', 'is an object of tables by name');
     else {
@@ -759,6 +792,7 @@ function checkDeclarations(manifest) {
         const got = readTable(r, `tables.${name}`, name, manifest.tables[name]);
         if (!got) continue;
         tables[name] = got.table;
+        if (got.table.read === 'shared') shared.set(name, manifest.tables[name]);
         declaredOnOwnerDeleted.set(name, got.declaredOnOwnerDeleted);
       }
     }
@@ -775,6 +809,7 @@ function checkDeclarations(manifest) {
       }
     }
   }
+  if (shared.size) sharing.resolve(r, tables, shared);
   crossTable(r, tables, declaredOnOwnerDeleted, functions);
   const drop = readDrop(r, manifest.drop, tables);
   if (r.errors.length) return { ok: false, errors: r.errors };
@@ -941,8 +976,12 @@ function compareDeclarations(base, next, opts = {}) {
         out.renames.tables.push({ from, to });
         breaking('table_renamed', path, `the table ${quote(from)} is renamed ${quote(to)}`);
       }
-      const gained = widened(tableAccess(before.read, before.write), tableAccess(after.read, after.write));
-      if (gained.length) {
+      const gained = before.read === 'shared' || after.read === 'shared' ? [] : widened(tableAccess(before.read, before.write), tableAccess(after.read, after.write));
+      // Two sharing rules are not compared: any difference asks for the Yes.
+      const sharingOf = (t) => canonicalJson([t.read, t.write, t.access ?? null, t.shared ?? null]);
+      if ((before.read === 'shared' || after.read === 'shared') && sharingOf(before) !== sharingOf(after)) {
+        second('data_access', path, 'who may see and change its rows changes');
+      } else if (gained.length) {
         second('data_access', path, `read ${quote(before.read)} / write ${quote(before.write)} becomes read ${quote(after.read)} / write ${quote(after.write)}${from !== to ? ` (was ${quote(from)})` : ''}: now ${widenedWords(gained)}`);
       }
       if (before.private && !after.private) {
@@ -1071,6 +1110,7 @@ module.exports = {
   CALL_RULES,
   ALLOWED_PAIRS,
   SHORTHANDS,
+  PRESETS,
   SYSTEM_COLUMNS,
   DEFAULT_MAX_LENGTH,
   INT_LIMIT,
