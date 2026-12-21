@@ -611,6 +611,58 @@ test('the Claude runner gives the shots bridge its directory; the Codex runner h
   assert.match(smoke, /fs\.existsSync\(path\.join\(outputDir, 'image-smoke\.png'\)\)/);
 });
 
+// A stand-in for the Playwright MCP server under the real observer: it answers
+// the smoke test's calls, and takes a moment to close once told to stop.
+const SLOW_CLOSING_BROWSER = `
+const fs = require('node:fs'), path = require('node:path');
+const outputDir = process.argv[process.argv.indexOf('--output-dir') + 1];
+const text = (value) => ({ content: [{ type: 'text', text: value }] });
+process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300));
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (id === undefined) return;
+  let result = {};
+  if (method === 'tools/list') result = { tools: JSON.parse(process.env.FAKE_TOOLS).map((name) => ({ name })) };
+  if (params.name === 'browser_tabs') result = text('### Result\\nNo open tabs');
+  if (params.name === 'browser_navigate') result = text('### Snapshot\\n\`\`\`yaml\\n- heading "Shots smoke"\\n\`\`\`');
+  if (params.name === 'browser_take_screenshot') {
+    fs.writeFileSync(path.join(outputDir, params.arguments.filename), '');
+    result = { content: [{ type: 'image', data: '' }] };
+  }
+  process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\\n');
+});
+setInterval(() => {}, 1000);
+`;
+
+for (const [outcome, tools] of [['passes', null], ['fails', []]]) {
+  test(`the image smoke test waits for its browser to exit when it ${outcome}, so its directory can be deleted`, async (t) => {
+    const { verifyBrowser, REQUIRED_TOOLS } = require('../worker/verify-shots-browser-mcp');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-smoke-exit-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const outputDir = path.join(dir, 'shots', 'member');
+    fs.mkdirSync(outputDir, { recursive: true });
+    const diagnosticFile = path.join(dir, 'browser-diagnostics.log');
+    const verified = verifyBrowser({
+      command: process.execPath,
+      args: [path.join(workerDir, 'shots-browser-observer.js'), 'member', '--output-dir', outputDir],
+      env: {
+        SHOTS_BROWSER_DIAGNOSTIC_FILE: diagnosticFile,
+        SHOTS_BROWSER_MCP_COMMAND: JSON.stringify([process.execPath, '-e', SLOW_CLOSING_BROWSER, '--']),
+        FAKE_TOOLS: JSON.stringify(tools || REQUIRED_TOOLS),
+      },
+    });
+    if (tools) await assert.rejects(verified, /missing tools/);
+    else assert.equal((await verified).length, REQUIRED_TOOLS.length);
+    // The observer's last write has landed, so nothing comes back after this.
+    assert.match(fs.readFileSync(diagnosticFile, 'utf8'), /"kind":"browser_server_exit"/);
+  });
+}
+
+test('the image smoke test reports a browser server that cannot start', async () => {
+  const { verifyBrowser } = require('../worker/verify-shots-browser-mcp');
+  await assert.rejects(verifyBrowser({ command: path.join(os.tmpdir(), 'no-such-browser-server'), args: [], env: {} }), /ENOENT/);
+});
+
 // Load worker/shots-mcp.js with the MCP SDK and zod replaced by recorders,
 // so its tool handlers run for real against a temporary shots directory and a
 // fake platform. Nothing is spawned and nothing leaves the process.
