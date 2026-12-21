@@ -8,7 +8,8 @@
 //! columns' `type`, `required`, `default`, `maxLength`, `min`, `max`,
 //! `oneOf` and `to`, and its `unique` lists (to name a conflict's columns).
 //! Other keys (`index`, `private`, `onOwnerDeleted`, `functions`, `drop`, a
-//! column's `was` or `sort`) are left to the platform. Names are checked
+//! column's `was` or `sort`, and who may do what on a `shared` table, which
+//! the row policies alone decide) are left to the platform. Names are checked
 //! again here, so a name that reaches SQL is always `[a-z][a-z0-9_]*`.
 
 use serde::Deserialize;
@@ -79,6 +80,8 @@ pub enum Read {
     Owner,
     Admin,
     None,
+    /// By row: the policies know who is on each (`src/framework2/sharing.js`).
+    Shared,
 }
 
 /// Who may change them (B3).
@@ -88,6 +91,7 @@ pub enum Write {
     Owner,
     Admin,
     None,
+    Shared,
 }
 
 impl Read {
@@ -98,6 +102,7 @@ impl Read {
             "owner" => Read::Owner,
             "admin" => Read::Admin,
             "none" => Read::None,
+            "shared" => Read::Shared,
             _ => return None,
         })
     }
@@ -110,14 +115,20 @@ impl Write {
             "owner" => Write::Owner,
             "admin" => Write::Admin,
             "none" => Write::None,
+            "shared" => Write::Shared,
             _ => return None,
         })
     }
 }
 
-/// B3's allowed pairs: whoever may change a row may also see it.
+/// B3's allowed pairs: whoever may change a row may also see it. `shared`
+/// goes only with itself.
 pub fn allowed(read: Read, write: Write) -> bool {
+    if (read == Read::Shared) != (write == Write::Shared) {
+        return false;
+    }
     match read {
+        Read::Shared => true,
         Read::Anyone | Read::Members => true,
         Read::Owner => matches!(write, Write::Owner | Write::None),
         Read::Admin => matches!(write, Write::Admin | Write::None),
@@ -373,6 +384,22 @@ pub mod tests {
       "drop": { "tables": [], "columns": {} }
     }"#;
 
+    pub const SHARED: &str = r#"{ "v": 1, "tables": {
+        "clubs": { "read": "shared", "write": "shared", "private": false, "onOwnerDeleted": "delete",
+                   "access": { "read": { "any": ["members"], "own": [] } }, "index": [], "unique": [],
+                   "shared": { "table": "clubs", "through": null, "roles": ["member"], "grants": {}, "join": "member" },
+                   "columns": { "name": { "type": "text", "required": true, "maxLength": 80 } } },
+        "clubs_people": { "read": "shared", "write": "shared", "private": true,
+                   "shared": { "table": "clubs", "through": "row", "people": true },
+                   "columns": { "row": { "type": "ref", "to": "clubs", "required": true, "onDelete": "cascade" },
+                                "person": { "type": "user", "required": true },
+                                "role": { "type": "text", "required": true, "maxLength": 31, "oneOf": ["member"] } },
+                   "index": [["person", "row"]], "unique": [["row", "person"]] },
+        "messages": { "read": "shared", "write": "shared", "private": true, "shared": { "table": "clubs", "through": "club" },
+                   "columns": { "club": { "type": "ref", "to": "clubs", "required": true, "onDelete": "cascade" },
+                                "body": { "type": "text", "required": false } }, "unique": [] }
+      } }"#;
+
     #[test]
     fn reads_the_normalized_form() {
         let d = sample();
@@ -432,12 +459,27 @@ pub mod tests {
 
     #[test]
     fn every_allowed_pair_and_no_other() {
-        let reads = [Read::Anyone, Read::Members, Read::Owner, Read::Admin, Read::None];
-        let writes = [Write::Members, Write::Owner, Write::Admin, Write::None];
+        let reads = [Read::Anyone, Read::Members, Read::Owner, Read::Admin, Read::None, Read::Shared];
+        let writes = [Write::Members, Write::Owner, Write::Admin, Write::None, Write::Shared];
         let n = reads.iter().flat_map(|r| writes.iter().map(move |w| allowed(*r, *w))).filter(|x| *x).count();
-        assert_eq!(n, 13);
+        assert_eq!(n, 14);
+        assert!(allowed(Read::Shared, Write::Shared) && !allowed(Read::Shared, Write::Members) && !allowed(Read::Members, Write::Shared));
         assert!(allowed(Read::Owner, Write::Owner) && !allowed(Read::Owner, Write::Admin));
         assert!(allowed(Read::Admin, Write::Admin) && !allowed(Read::Admin, Write::Owner));
+    }
+
+    /// A table shared with chosen people, one that follows it and the people
+    /// table Homeroom adds: read like any other, their extra keys left alone.
+    #[test]
+    fn reads_shared_tables() {
+        let d = parse(SHARED.as_bytes()).unwrap();
+        for t in ["clubs", "clubs_people", "messages"] {
+            assert_eq!((d.tables[t].read, d.tables[t].write), (Read::Shared, Write::Shared), "{t}");
+        }
+        let people = &d.tables["clubs_people"];
+        assert_eq!(people.column("row").unwrap().to.as_deref(), Some("clubs"));
+        assert_eq!(people.column("person").unwrap().ty, ColType::User);
+        assert_eq!(people.unique, vec![vec!["row".to_string(), "person".to_string()]]);
     }
 
     #[test]

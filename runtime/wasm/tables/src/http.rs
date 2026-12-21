@@ -425,6 +425,12 @@ mod tests {
         assert_eq!(code("secrets", &del, Role::Admin), Some((403, "forbidden")));
         // owner/owner: a member passes here; the row's policy decides.
         assert_eq!(code("notes", &del, Role::Member), None);
+        // shared: the same. Somebody outside the project is asked to join it,
+        // which is what lets them onto a row at all.
+        let shared = crate::decl::parse(crate::decl::tests::SHARED.as_bytes()).unwrap();
+        let on = |r: Role| may(&shared.tables["messages"], &del, r).err().map(|e| (e.status, e.code));
+        assert_eq!((on(Role::Guest), on(Role::SignedIn)), (Some((401, "account_required")), Some((403, "join_required"))));
+        assert_eq!((on(Role::Member), on(Role::Admin)), (None, None));
     }
 
     #[test]

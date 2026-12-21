@@ -260,7 +260,7 @@ function diff(model, cur) {
       }
     }
     for (const k of t.fks) {
-      const alt = M.fkName(nowOf(k.column), targetNow(k.to), k.onDelete);
+      const alt = M.fkName(nowOf(k.column), targetNow(k.to), k.onDelete, k.along);
       if (have.constraints.has(k.name)) plan.keepKeys.set(`${tc}.${k.name}`, k);
       else if (alt !== k.name && have.constraints.has(alt)) {
         plan.keepKeys.set(`${tc}.${alt}`, k);
@@ -316,6 +316,12 @@ function keySql(tableNow, columnNow, key, targetNow) {
   if (key.onDelete === 'zone') {
     return `ALTER TABLE ${q} ADD CONSTRAINT ${N.ident(key.name)} FOREIGN KEY (${N.ident(columnNow)}) REFERENCES ${N.table(N.ZONES)} ("name") NOT VALID`;
   }
+  if (key.along) {
+    // Both rows are of one shared row, and stay so when the target moves.
+    const [own, theirs] = key.along.map(N.ident);
+    const gone = key.onDelete === 'setNull' ? `SET NULL (${N.ident(columnNow)})` : M.ON_DELETE[key.onDelete];
+    return `ALTER TABLE ${q} ADD CONSTRAINT ${N.ident(key.name)} FOREIGN KEY (${N.ident(columnNow)}, ${own}) REFERENCES ${N.table(targetNow)} ("id", ${theirs}) ON DELETE ${gone} ON UPDATE CASCADE NOT VALID`;
+  }
   return `ALTER TABLE ${q} ADD CONSTRAINT ${N.ident(key.name)} FOREIGN KEY (${N.ident(columnNow)}) REFERENCES ${N.table(targetNow)} ("id") ON DELETE ${M.ON_DELETE[key.onDelete]} NOT VALID`;
 }
 
@@ -346,9 +352,7 @@ async function expand(client, plan, { db, log = [] } = {}) {
   for (const a of plan.addChecks) {
     await exec(`ALTER TABLE ${N.table(a.tableNow)} ADD CONSTRAINT ${N.ident(a.check.name)} CHECK (${a.check.sql(N.ident(a.columnNow))}) NOT VALID`);
   }
-  for (const a of plan.addKeys) await exec(keySql(a.tableNow, a.columnNow, a.key, a.targetNow));
-  for (const a of plan.addIndexes) {
-    if (a.index.unique) continue; // Enforce a new uniqueness rule only in the switch transaction.
+  const build = async (a) => {
     const name = a.index.name;
     const dropInvalid = `DROP INDEX CONCURRENTLY IF EXISTS public.${N.ident(name)}`;
     if (a.invalid) await exec(dropInvalid);
@@ -364,7 +368,13 @@ async function expand(client, plan, { db, log = [] } = {}) {
       if (err && err.code === '23505') throw uniqueFailure(err, { table: a.table.name, name });
       throw err;
     }
-  }
+  };
+  // First what a reference between two followers of a shared row points at.
+  // No new rule for the serving release: `id` alone is unique already.
+  for (const a of plan.addIndexes) if (a.index.key) await build(a);
+  for (const a of plan.addKeys) await exec(keySql(a.tableNow, a.columnNow, a.key, a.targetNow));
+  // Enforce a new uniqueness rule only in the switch transaction.
+  for (const a of plan.addIndexes) if (!a.index.unique) await build(a);
   return log;
 }
 
@@ -535,6 +545,8 @@ function switchStatements(db, model, plan, cur) {
       if (isRuleName(k.name) || isKeyName(k.name)) out.push(`ALTER TABLE ${N.table(name)} DROP CONSTRAINT IF EXISTS ${N.ident(k.name)}`);
     }
   }
+  // Before the policies that ask them.
+  for (const fn of model.functions) out.push(fn.sql, ...M.functionGrants(db, fn));
   for (const t of model.tables.values()) {
     const q = N.table(t.name);
     if (t.cur) {
@@ -775,7 +787,7 @@ async function switchTo(client, handle) {
       const cur = await readCatalog(client);
       const plan = diff(model, cur);
       if (plan.newTables.length || plan.addColumns.length || plan.addChecks.length || plan.addKeys.length
-        || plan.addIndexes.some((a) => !a.index.unique) || plan.alterTypes.length) {
+        || plan.addIndexes.some((a) => !a.index.unique || a.index.key) || plan.alterTypes.length) {
         throw new SchemaError('not_expanded', 'The switch found the database not expanded for this release');
       }
       const sql = switchStatements(db, model, plan, cur);
@@ -858,6 +870,14 @@ async function contract(client, handle, { now = new Date() } = {}) {
     for (const name of handle.droppedTables || []) {
       const kept = await withLockRetry(() => keepTable(client, { db, table: name, previous: handle.pendingTables?.[name] ? { tables: handle.pendingTables } : previous, release, declHash, now }));
       if (kept) done.push(`kept ${name} as ${kept}`);
+    }
+    // No policy asks these any more: the tables that did are gone or switched.
+    const asked = new Set(model.functions.map((fn) => fn.name));
+    for (const name of cur.functions) {
+      if (asked.has(name)) continue;
+      const sql = `DROP FUNCTION IF EXISTS public.${N.ident(name)}()`;
+      await withLockRetry(() => run(client, sql));
+      done.push(sql);
     }
     if (done.length) await record(client, { kind: 'contract', release, declHash, sql: done.join(';\n') });
     return done;

@@ -6,6 +6,7 @@
 //   const ana = as('ana');                 // a member named ana
 //   const boss = as('boss', 'admin');      // 'member' | 'admin' | 'signed_in' | 'guest'
 //   await ana.table('notes').create({ body: 'Hi' });
+//   await ana.people();                    // the members: dev, ana, ben, cleo and whoever has asked
 //   const stop = ana.table('notes').live({}, (rows) => { ... });   // ends with the file's tests
 //   await reset();                         // every table empty again
 
@@ -26,7 +27,7 @@ function need() {
 
 const people = new Map<string, ReturnType<typeof homeroomFor>>();
 
-/** The SDK as `name` with `role` (default 'member'): table(), me(), HomeroomError. */
+/** The SDK as `name` with `role` (default 'member'): table(), me(), people(), HomeroomError. */
 export function as(name = 'dev', role: Role = 'member') {
   need();
   if (!ROLES.includes(role)) throw new Error(`role is one of ${ROLES.join(', ')}`);

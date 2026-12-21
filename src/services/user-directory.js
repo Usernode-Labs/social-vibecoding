@@ -236,8 +236,14 @@ const MAX_MEMBERS_LIMIT = 200;
 // Same `{ id, username }` projection as every directory answer, and the same
 // hidden accounts. A person who has blocked the app (user_app_blocks) cannot
 // open it, so they are not listed as one of its people either.
-async function listAppMembers(pool, appId, limit) {
+//
+// `ids` keeps only those people (names for the ids an app stored), `search`
+// only names that start with it. Both stay inside the app's own members, so
+// neither can be used to walk the platform's accounts.
+async function listAppMembers(pool, appId, limit, { ids = null, search = '' } = {}) {
   const n = clampLimit(limit, { def: DEFAULT_MEMBERS_LIMIT, max: MAX_MEMBERS_LIMIT });
+  // An id no account can have (users.id is an int) is nobody, not an error.
+  const known = ids && ids.filter((id) => id <= 2147483647);
   const { rows } = await pool.query(
     `SELECT u.id, u.username
        FROM apps a
@@ -247,9 +253,11 @@ async function listAppMembers(pool, appId, limit) {
         AND u.is_synthetic IS NOT TRUE AND LOWER(u.username) <> ALL($2::text[])
         AND NOT EXISTS (SELECT 1 FROM user_app_blocks b
                          WHERE b.user_id = u.id AND b.app_id = a.id)
+        AND ($4::int[] IS NULL OR u.id = ANY($4))
+        AND LOWER(u.username) LIKE LOWER($5) || '%' ESCAPE '\\'
       ORDER BY (m.source = 'creator') DESC, m.joined_at, u.id
       LIMIT $3`,
-    [appId, HIDDEN_USERNAMES, n + 1]
+    [appId, HIDDEN_USERNAMES, n + 1, known, escapeLike(normalizeQuery(search))]
   );
   let hasMore = false;
   if (rows.length > n) {

@@ -1412,6 +1412,7 @@ function specPrompt({
     '  reads ("Show the reason beside each challenge credit", not "Credits have no reason" or "Spec for issue',
     '  #12"), at most 72 characters, and no issue number: the proposal links the issue on its own.',
     ...(reactGuide ? guide.spec(leanPlan) : specScopeLines(firstVersion, starter, { leanPlan, react })),
+    ...(react && !firstVersion ? PLAN_TABLE_RULES_LINES : []),
     '- Written without em dashes: use a comma, a colon or a full stop. The group reads it, and its "User-facing',
     '  changes" half can become the change\'s description.',
     `- ${localeRule(locale)}`,
@@ -1475,6 +1476,7 @@ function specHtmlPrompt({ reactGuide, framework, tablesStarter, seed, buildNote,
     '  reads ("Show the reason beside each challenge credit", not "Credits have no reason" or "Spec for issue',
     '  #12"), at most 72 characters, and no issue number: the proposal links the issue on its own.',
     ...(reactGuide ? guide.spec(leanPlan) : specScopeLines(firstVersion, starter, { leanPlan, react })),
+    ...(react && !firstVersion ? PLAN_TABLE_RULES_LINES : []),
     '- Written without em dashes: use a comma, a colon or a full stop. The group reads it, and its "User-facing',
     '  changes" half can become the change\'s description.',
     `- ${localeRule(locale)}`,
@@ -1745,6 +1747,8 @@ function buildDescription({ text, spec = null, structuredAccess = false }) {
  */
 async function prepareProposal({
   pool, bot, sessionId, spec = null, buildText = '', structuredAccess = false, model = null, checkedFirst = false, fromPlan = null, reviewNote = null,
+  // The rules of the tables it adds (branchTableRules), or null.
+  tableRules = null,
 }) {
   const title = proposalTitle(spec);
   if (title) {
@@ -1784,7 +1788,9 @@ async function prepareProposal({
   // says where it departed when the model left that out.
   // T1.13: a change whose review did not run (its reviewer failed) says so
   // to the people voting on it, once.
-  const proposalDescription = withReviewNote(withPlanLine(description, fromPlan), reviewNote);
+  // Who may see and change the data it adds is shown whoever wrote the rest:
+  // read off dapp.json, never the model's own account of it.
+  const proposalDescription = withTableRules(withReviewNote(withPlanLine(description, fromPlan), reviewNote), tableRules);
   if (ccOutput) {
     try {
       await pool.query(
@@ -1844,6 +1850,14 @@ function withReviewNote(description, line) {
   const text = String(description || '').trim();
   if (!line || !text || text.split('\n').some((l) => l.trim() === line)) return description;
   return `${text}\n\n${line}`;
+}
+
+/** Pure: a change's description, ending with who may see and change the tables it adds, once. */
+function withTableRules(description, found) {
+  const text = String(description || '').trim();
+  const { HEADING, lines } = require('../framework2/table-rules');
+  if (!found || !text || text.includes(HEADING)) return description;
+  return `${text}\n\n${lines(found)}`;
 }
 
 /** Pure (B4): a change's description, ending with who asked for it, once. */
@@ -3590,6 +3604,44 @@ function isReactTables(framework, tablesStarter) {
   return Number(framework) === 2 && tablesStarter === 'react-vite';
 }
 
+// Who may see and change what is decided in the plan, where the group can
+// object to it, and the build copies it (framework2/table-rules.js reads the
+// block and compares the two).
+const PLAN_TABLE_RULES_LINES = Object.freeze([
+  '- Exact about who can see and change data. For each new table that not every member may read and change alike,',
+  '  "Technical implementation" gives its rules as they will stand in dapp.json, in one JSON code block:',
+  '  `{ "tables": { "<name>": { "preset": ... } } }` with the preset and its sharing keys only, no columns. The build',
+  '  copies it word for word. Start from the request: for each kind of person it names, what they may see, add,',
+  '  change and delete, and who lets others in. Use the simplest preset that does it. "User-facing changes" says the',
+  '  same in plain words, and every rule the request left open goes under Assumptions.',
+]);
+
+/** What a build is told of the rules its spec wrote down. Pure. */
+function specTableRulesLines(spec) {
+  if (!require('../framework2/table-rules').fromPlan(spec).size) return [];
+  return ['Copy the table rules in the SPEC\'s JSON block into dapp.json word for word, and add the columns. Homeroom compares the two.'];
+}
+
+/**
+ * The rules of the tables a branch adds (framework2/table-rules.js report):
+ * its dapp.json beside main's, and its plan's. Null when it adds none or
+ * they cannot be read; the build goes on without them. Never throws.
+ */
+async function branchTableRules({ github, repo, branchName, plan = null }) {
+  try {
+    const gh = github || require('./github');
+    const read = async (ref) => {
+      const text = await gh.getFileContent(repo.owner, repo.repo, 'dapp.json', ref);
+      return text ? JSON.parse(text) : null;
+    };
+    const [manifest, base] = await Promise.all([read(branchName), read('main')]);
+    return manifest ? require('../framework2/table-rules').report({ manifest, base, plan }) : null;
+  } catch (err) {
+    log.warn('homeroom-bot', 'Could not read the rules of the tables a build adds', { branchName, err: err.message });
+    return null;
+  }
+}
+
 function appRuntimeLines(framework, platformRepo, tablesStarter) {
   if (Number(framework) === 2) return ['', require('../framework2/conventions').getWorkOrderEssentials({tables_starter: tablesStarter})];
   return [...APP_SERVER_LINES, ...(platformRepo ? [] : serverStateLines())];
@@ -4009,6 +4061,7 @@ function buildPrompt({
     planNoteText(buildNote, firstVersion),
     ...specBlock,
     ...(spec && on('spec_as_plan') ? SPEC_AS_PLAN_LINES : []),
+    ...(spec && react && !firstVersion ? specTableRulesLines(spec) : []),
     ...fromPlanLines(fromPlan),
     ...((on('starter_inline') || on('one_go')) && starterSnapshot ? starterLines(starterSnapshot, { claudeMdLoaded }) : []),
     ...(reactGuide ? [guide.project] : firstVersion ? firstVersionDesignLines(starter, { oneLook, react, reviewed }) : []),
@@ -5299,6 +5352,9 @@ async function buildAndPropose({
   efforts = null,
   harnessOf = null,
   review = null,
+  // The review of a change that adds tables shared row by row, when it has
+  // none otherwise: () => a `review`, or null.
+  rulesReview = null,
   // #4387: a first version's first look, handed the spec's HTML and the
   // worker it can be drawn in once the spec is written ({ specHtml,
   // containerName }). Started, never waited on: the build goes straight on.
@@ -6076,6 +6132,24 @@ async function buildAndPropose({
   // have without it. Its cost is the build's.
   let landedSha = result.sha || null;
   let landedCommits = Number(result.ahead) || 0;
+  // A change that adds tables shared row by row is reviewed whatever its
+  // size: a wrong rule shows somebody's data, and no screenshot of one
+  // person's screen shows it.
+  const readTableRules = !firstVersion && isReactTables(app.framework, app.tables_starter)
+    ? () => branchTableRules({ github: deps.github, repo, branchName: session.branch_name || branchName, plan: spec.ok ? spec.specMd : null })
+    : null;
+  if (readTableRules) {
+    const landedRules = await steps.once('table_rules', async () => (await readTableRules()) || null);
+    if (!review?.reviewer && landedRules?.shares && rulesReview) {
+      // Its rules alone, not its looks: 32 of the 33 remarks a full review made
+      // on six test builds were about looks or empty screens, at two to five
+      // minutes a build, and two of its fixes put made-up rows into the app
+      // (21 Dec 2026).
+      const only = await rulesReview();
+      review = only ? { ...only, rulesOnly: true } : null;
+    }
+    if (review && landedRules) review = { ...review, readTableRules };
+  }
   if (review?.reviewer) {
     if (onStage) { try { await onStage('review'); } catch { /* a watcher never stops a build */ } }
     // Once it is over; a restart in it carries it on from the state it saved
@@ -6178,6 +6252,8 @@ async function buildAndPropose({
       // Older assignments still use the original description fallback.
       buildText: memberAccess && !structuredAccess && access.conflicts(result.lastResultText) ? '' : result.lastResultText, model, checkedFirst, fromPlan,
       reviewNote: require('./bot-review').unreviewedLine(reviewed),
+      // Read again: a review's fix may have changed them.
+      tableRules: readTableRules ? await readTableRules() : null,
     });
     return true;
   });
@@ -6313,7 +6389,8 @@ function finalLookBeside({ pool, config, bot, app, session, seed, spec, locale, 
   try {
     durableSteps.of(deps).beside('final_look', () => require('./bot-review').startFinalLook({
       pool, runId, state,
-      review: ({ round, capture: shot, previousIssues, timeoutMs }) => require('./bot-review').reviewCapture({
+      review: async ({ round, capture: shot, previousIssues, timeoutMs }) => require('./bot-review').reviewCapture({
+        tableRules: review.readTableRules ? await review.readTableRules() : null,
         pool, config, userId: bot.id, model, seed, spec, capture: shot, previousIssues, memberAccess: review.memberAccess, reactGuide: review.reactGuide,
         round, maxRounds: round, appId: app.id, sessionId: session.id, timeoutMs, locale,
         deps: deps.reviewDeps || {},
@@ -6365,7 +6442,7 @@ async function reviewLanded({
   // R5: each round's capture runs detached in the build's worker
   // (captureBuildState's `detached`), so a restart in the middle of it
   // harvests it (`prior`) rather than losing it.
-  const capture = (index, { prior = null, onStarted = null } = {}) => captureBuildState({
+  const capture = review.rulesOnly ? null : (index, { prior = null, onStarted = null } = {}) => captureBuildState({
     pool, worker, repo, app, session, branchName, owner, index, captureRound: deps.captureRound || null,
     detached: true, prior, onStarted, fence: steps.active ? steps.fence : null,
   });
@@ -6391,7 +6468,7 @@ async function reviewLanded({
       key: `fix:${round}`,
       prompt: botReview.fixPrompt({
         reactGuide: review.reactGuide, seed, spec, issues, round, maxRounds: reviewer.maxRounds, readsImages, platformRepo, framework: app.framework, tablesStarter: app.tables_starter, locale,
-        clock: { startedAt: Date.now(), budgetMs: fixBudgetMs }, appChecks: appChecksOn(platformRepo), tweaks,
+        clock: { startedAt: Date.now(), budgetMs: fixBudgetMs }, appChecks: appChecksOn(platformRepo), tweaks, rulesOnly: review.rulesOnly === true,
       }),
       budgetMs: fixBudgetMs,
       resumeThreadId: null,
@@ -6426,7 +6503,7 @@ async function reviewLanded({
       capture,
       onCapture: measure && owner.botRunId
         ? (sha, timing) => measure(session.id, 'review_capture', sha, null, timing) : null,
-      review: ({ round, capture: shot, previousIssues, timeoutMs }) => {
+      review: async ({ round, capture: shot, previousIssues, timeoutMs }) => {
         // A first version's timeline: each round as its review begins
         // (first-version-timeline.js; a run that is not one writes nothing).
         if (owner.botRunId) {
@@ -6435,11 +6512,14 @@ async function reviewLanded({
             detail: { round: Number(round), rounds: Number(reviewer.maxRounds) },
           });
         }
-        return botReview.reviewCapture({
-          pool, config, userId: bot.id, model: reviewer.model, seed, spec, capture: shot, previousIssues, memberAccess: review.memberAccess, reactGuide: review.reactGuide,
+        const asked = {
+          tableRules: review.readTableRules ? await review.readTableRules() : null,
+          pool, config, userId: bot.id, model: reviewer.model, seed, spec, previousIssues,
           round, maxRounds: reviewer.maxRounds, appId: app.id, sessionId: session.id, timeoutMs, locale,
           deps: deps.reviewDeps || {},
-        });
+        };
+        return review.rulesOnly ? botReview.reviewRules(asked)
+          : botReview.reviewCapture({ ...asked, capture: shot, memberAccess: review.memberAccess, reactGuide: review.reactGuide });
       },
       fix,
       rollback: ({ sha }) => rollbackReviewBranch({ github: deps.github, repo, branchName, sha }),
@@ -6628,6 +6708,7 @@ module.exports = {
   ProposalDeferred,
   PROPOSE_RETRY_MS,
   prepareProposal,
+  branchTableRules,
   proposalTitle,
   specUserFacing,
   specCardLines,

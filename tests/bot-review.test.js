@@ -978,6 +978,42 @@ test('a fix turn the provider refused keeps what it last did, so a review it cut
   assert.equal(require('../src/services/bench/lane').asPlatformFault({ status: 'ok', parsed: { review: out.review } }).status, 'infra_fail');
 });
 
+test('a later change that adds tables shared row by row has those rules checked whatever its size, and nothing else', async () => {
+  const text = { type: 'text' };
+  const manifest = (tables) => JSON.stringify({ tables });
+  const shared = { clubs: { preset: 'shared', columns: { name: text } } };
+  const build = async (tables, more = {}) => {
+    const h = buildHarness({ verdicts: ['fix', 'ship'] });
+    h.deps.github = { getFileContent: async (o, r, file, ref) => (ref === 'main' ? manifest({}) : manifest(tables)) };
+    const asked = [];
+    const answer = h.deps.reviewDeps.callReviewer;
+    h.deps.reviewDeps.callReviewer = async (args) => { asked.push(args); return answer(args); };
+    let given = 0;
+    const out = await live.buildAndPropose({
+      pool: h.pool, deps: h.deps, ...ARGS, firstVersion: false, app: { ...ARGS.app, framework: 2, tables_starter: 'react-vite' },
+      rulesReview: async () => { given += 1; return { reviewer: REVIEWER, owner: { botRunId: 900 } }; }, ...more,
+    });
+    assert.equal(out.ok, true, out.error);
+    return { out, asked, given, calls: h.calls };
+  };
+  const one = await build(shared);
+  assert.equal(one.out.review.stop, 'ship');
+  assert.equal(one.asked.length, 2, 'asked again after the fix');
+  assert.deepEqual([one.calls.captures.length, one.out.review.rulesOnly, one.out.review.finalCapture, one.out.review.rolledBack ?? null], [0, true, null, null],
+    'no screenshots, before or after the fix');
+  assert.match(one.calls.turns.at(-1).prompt, /a reviewer has checked who may see and change the data it adds/);
+  assert.equal(one.out.sha, one.out.review.finalSha, 'the fix goes on');
+  for (const { system, content } of one.asked) {
+    assert.match(system, /Start from the REQUEST, not from the SPEC/);
+    assert.equal(content.length, 1);
+    assert.match(content[0].text, /TABLE RULES ====[\s\S]*`clubs`: See: everyone on it\./);
+  }
+  const plain = await build({ notes: { preset: 'private', columns: { t: text } } });
+  assert.deepEqual([plain.given, plain.asked.length, plain.out.review], [0, 0, undefined], 'any other change goes on as it did');
+  const old = await build(shared, { app: ARGS.app });
+  assert.equal(old.given, 0, 'only React tables projects');
+});
+
 test('a review fix that broke the app is rolled back on the session branch before the first version goes on', async () => {
   // The fix turn lands sha2, whose capture does not boot.
   const h = buildHarness({ verdicts: ['fix'] });

@@ -542,11 +542,13 @@ function createGate({
       return { decision, cached: false };
     }
     if (verificationHost(req)) return { decision: await askFresh(req), cached: false };
-    const cacheable = anonymousRead(req);
     const host = String(req.headers.host || '').toLowerCase();
     const kind = framework2.kindOf(req.url);
+    // A list of members answers one question, so it is never kept for the next.
+    const kept = kind !== 'people';
+    const cacheable = kept && anonymousRead(req);
     const anonKey = `${host}\n${kind}`;
-    const credential = cacheable ? null : personReadCredential(req);
+    const credential = cacheable || !kept ? null : personReadCredential(req);
     const personKey = credential ? `${host}\n${kind}\n${credential}` : null;
     if (!fresh) {
       // An old app's decision is kept by host, as it always was (it is the
@@ -920,7 +922,7 @@ function createGate({
   // ── An app made on the new framework (see the header) ──────────────────
 
   function sendJson(res, status, body, extra = {}) {
-    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    const text = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body);
     res.writeHead(status, {
       'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
       'content-length': String(Buffer.byteLength(text)), ...extra,
@@ -959,6 +961,11 @@ function createGate({
       return sendJson(res, 426, UPGRADE_REQUIRED);
     }
     if (kind === 'file') return serveFile(req, res, decision, cached);
+    // The project's members: the platform's answer is the list itself.
+    if (kind === 'people') {
+      if (req.method !== 'GET') return sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'This path is read with GET.' } }, { allow: 'GET' });
+      return sendJson(res, 200, decision.body);
+    }
     const upstream = String(decision.headers['x-usernode-upstream'] || '');
     if (!SERVICE_NAME_RE.test(upstream)) return sendText(res, 502, '502 Bad Gateway');
     if (kind === 'live') return proxyLive(req, res, decision, upstream);

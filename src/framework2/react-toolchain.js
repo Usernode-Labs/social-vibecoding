@@ -101,11 +101,26 @@ export interface Me {
   username: string;
   role: Role;
 }
+/** A member of this project, as rows name them by id. */
+export interface Person {
+  id: number;
+  username: string;
+}
+export interface PeopleQuery {
+  /** Only these people: names for the ids rows hold. */
+  ids?: number[];
+  /** Only names that start with this. */
+  search?: string;
+  /** 100 when left out, at most 200. */
+  limit?: number;
+}
 export interface Homeroom {
   apiVersion: number;
   table<N extends TableName>(name: N): Table<N>;
   /** The viewer, or null when signed out. */
   me(): Promise<Me | null>;
+  /** This project's members, for members only. more: limit left some out. */
+  people(query?: PeopleQuery): Promise<{ people: Person[]; more: boolean }>;
   HomeroomError: new (message: string, status: number, code: string | null, field: string | null) => HomeroomError;
 }
 export type Theme = 'light' | 'dark';

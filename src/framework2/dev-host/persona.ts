@@ -50,6 +50,18 @@ function cookieValue(header?: string) {
   return null;
 }
 
+// The project's members on the dev host: a few to pick from, then every
+// member who has asked for something since it started.
+const members = new Map<string, number>([DEFAULT.name, 'ana', 'ben', 'cleo'].map(name => [name, userId(name)]));
+
+function meet({ username, id, role }: Caller) {
+  if (username && id && (role === 'member' || role === 'admin')) members.set(username, id);
+}
+
+function people() {
+  return [...members].map(([username, id]) => ({ id, username }));
+}
+
 /** The person a request names: its headers, else its cookie, else the default. */
 function fromRequest(req: IncomingMessage, fallback: Identity = DEFAULT) {
   const h = req.headers;
@@ -74,4 +86,4 @@ function cookieFromQuery(searchParams: URLSearchParams) {
   return `${COOKIE}=${encodeURIComponent(`${p.username || 'guest'}:${p.role}`)}; Path=/; SameSite=Lax; HttpOnly`;
 }
 
-export { ROLES, DEFAULT, COOKIE, userId, persona, fromRequest, cookieFromQuery, check };
+export { ROLES, DEFAULT, COOKIE, userId, persona, meet, people, fromRequest, cookieFromQuery, check };

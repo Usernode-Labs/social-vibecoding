@@ -7,6 +7,20 @@
     <link rel="icon" href="data:,">
     <!-- homeroom-native-style -->
     <script src="/usernode-bridge/v1/bridge.js"></script>
+    <script>
+      // Follow the viewer's light or dark theme in Homeroom, and the system's outside it.
+      (function () {
+        var media = window.matchMedia('(prefers-color-scheme: dark)');
+        function applyTheme() {
+          var theme = (window.usernode && window.usernode.theme) || (media.matches ? 'dark' : 'light');
+          document.documentElement.classList.toggle('dark', theme === 'dark');
+          document.documentElement.style.colorScheme = theme;
+        }
+        applyTheme();
+        window.addEventListener('usernode:theme-changed', applyTheme);
+        media.addEventListener('change', applyTheme);
+      })();
+    </script>
     <script src="/usernode-native/v1/native.js"></script>
   </head>
   <body>

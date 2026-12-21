@@ -19,7 +19,9 @@
 //                         the gate uses it for that kind only
 //   X-Usernode-Upstream   the service for that kind: the frontend server
 //                         (the gate reaches it by GATE_FRONTEND_URL), the
-//                         table service, or the runners
+//                         table service, or the runners. Absent for `people`,
+//                         which this answers itself (framework2/people.js): the list is
+//                         this answer's body, and the gate hands it on
 //   X-Usernode-Pass       ONLY the pass for that kind: a frontend pass
 //                         (frontend-pass.js) for a file, `tables` for a
 //                         table call and /me, `watch` for /live, `fn` for a
@@ -246,13 +248,13 @@ async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = fal
     return kind === 'file' ? res.status(404).send('Not found') : sendJson(res, 404, NOT_FOUND);
   }
 
-  return serve(pool, res, { vis, slug, kind, sessionId, release, who, isProduction, cacheApp, visit });
+  return serve(pool, res, { vis, slug, kind, uri, sessionId, release, who, isProduction, cacheApp, visit });
 }
 
 // The verified view and the live login were checked on this request.
 // The creator is a community member and the project admin, as in roleFor.
-function creatorDraft(res, d, kind, visit) {
-  return serve(null, res, { vis: { appId: d.app_id }, sessionId: d.session_id, kind, visit, creator: true, isProduction: false,
+function creatorDraft(pool, res, d, { kind, uri, visit = null }) {
+  return serve(pool, res, { vis: { appId: d.app_id }, sessionId: d.session_id, kind, uri, visit, creator: true, isProduction: false,
     who: { user: d.creator_id, role: 'admin', username: d.username },
     release: { seq: d.release_seq, frontendHash: d.frontend_hash, declarationsHash: d.declarations_hash,
       oldest: d.oldest_api_version, spa: d.spa, db: d.draft_db } });
@@ -260,13 +262,15 @@ function creatorDraft(res, d, kind, visit) {
 
 // The probe has already checked its address, attempt and current reservation.
 // It can only use the preview signer and the verifier database.
-function probe(res, { appId, sessionId, release, kind, user }) {
-  if (!['file', 'tables'].includes(kind)) return res.status(404).send('Not found');
-  return serve(null, res, { vis: { appId }, sessionId, release, kind, isProduction: false,
-    who: { user, role: 'member', username: 'probe' + user } });
+function probe(res, { appId, sessionId, release, kind, uri, user }) {
+  if (!['file', 'tables', 'people'].includes(kind)) return res.status(404).send('Not found');
+  return serve(null, res, { vis: { appId }, sessionId, release, kind, uri, isProduction: false,
+    who: { user, role: 'member', username: 'probe' + user },
+    // The check's two members are the whole project it sees.
+    members: [1, 2].map(id => ({ id, username: 'probe' + id })) });
 }
 
-async function serve(pool, res, { vis, slug, kind, sessionId, release, who, isProduction, cacheApp, visit, creator = false }) {
+async function serve(pool, res, { vis, slug, kind, uri, sessionId, release, who, isProduction, cacheApp, visit, members = null, creator = false }) {
   if (visit && sessionId && kind === 'tables' && who.user) {
     const proofs = require('../framework2-creation/preview-journey').writeReceipts(visit, who.user, sessionId, release.seq, creator ? ['creator'] : []);
     if (proofs) res.set('X-Usernode-Write-Proofs', proofs);
@@ -291,6 +295,15 @@ async function serve(pool, res, { vis, slug, kind, sessionId, release, who, isPr
     return res.status(200).send('ok');
   }
 
+  if (kind === 'people') {
+    const people = require('../framework2/people');
+    const { status, body } = await people.answer({
+      role: who.role, uri,
+      lookup: members ? people.among(members)
+        : (q) => require('../services/user-directory').listAppMembers(pool, vis.appId, q.limit, q),
+    });
+    return sendJson(res.set('Cache-Control', 'no-store'), status, body);
+  }
   if (kind === 'fn') return sendJson(res, 404, { error: { code: 'not_found', message: 'This app has no functions.' } });
   const previews = require('../services/wasm-previews');
   const production = require('../services/wasm-production');

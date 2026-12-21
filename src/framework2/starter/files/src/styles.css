@@ -6,7 +6,6 @@ body {
   font-family: system-ui, sans-serif;
   background: var(--un-surface, Canvas);
   color: CanvasText;
-  color-scheme: light dark;
 }
 main {
   max-width: 40rem;

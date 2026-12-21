@@ -180,6 +180,18 @@ for (const id of appTemplates.TEMPLATE_IDS) {
   });
 }
 
+test('a React tables project follows the viewer\'s Homeroom theme too, with its text and page in one look', () => {
+  const made = require('../src/framework2/starter').starterFiles([], 'Tasks');
+  const first = made.map((f) => ({ ...f }));
+  require('../src/framework2-creation/starter').addRecovery(first);
+  for (const files of [made, first]) {
+    assertFollowsThePlatform(themeScriptOf(file(files, 'index.html'), 'react-vite'), 'react-vite');
+    // One of its own on body follows the OS where <html> follows Homeroom:
+    // white text on a light page (21 Dec 2026).
+    assert.doesNotMatch(file(files, 'src/styles.css'), /color-scheme/);
+  }
+});
+
 // ── 2. The conventions' snippet is the same wiring ───────────────────────
 
 test('the conventions\' recommended snippet behaves like the starters\'', () => {
