@@ -1040,8 +1040,9 @@ async function sweepOrphanDbs(config, { limit = null } = {}) {
            UNION ALL SELECT 1 FROM first_build_drafts WHERE cleaned_at IS NULL
              AND session_id = $1 AND $2::text IN (draft_db, verify_db)`, [sessionId, server === previewServer ? dbName : null]);
         if (rows.length || await hasSessions(item)) continue;
-        // A shots run may have started since, too.
-        if (framework2(dbName) && (await require('../framework2-platform/shots').activeDatabases(pool)).includes(dbName)) continue;
+        // A shots run may have started since, too. Its copies are on the
+        // preview server only.
+        if (previewServer && server === previewServer && (await require('../framework2-platform/shots').activeDatabases(pool)).includes(dbName)) continue;
         await dropOrphan(item);
         summary.dropped++;
       } catch (err) {
