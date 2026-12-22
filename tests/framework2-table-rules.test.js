@@ -1,9 +1,9 @@
 'use strict';
 
-// Who may see and change a change's new tables, from its plan to its
-// proposal: the rules in plain words, the plan's JSON block compared with
-// what was built, and what the planner, the builder and the reviewer are
-// told of them. No model anywhere.
+// Who may see and change a change's new tables, and what its server
+// functions may do, from its plan to its proposal: the rules in plain words,
+// the plan's JSON block compared with what was built, and what the planner,
+// the builder and the reviewer are told of them. No model anywhere.
 // test:changed: when src/framework2/react-conventions.md (its example is built here)
 
 const test = require('node:test');
@@ -20,6 +20,7 @@ const rules = require('../src/framework2/table-rules');
 const { changeProblems } = require('../src/framework2/tables-only');
 const live = require('../src/services/homeroom-bot-live');
 const review = require('../src/services/bot-review');
+const { readDeclarations } = require('../src/framework2/server-functions');
 const { getConventions } = require('../src/framework2/conventions');
 const { SHAPES } = require('./lib/shared-shapes');
 
@@ -31,7 +32,12 @@ const built = (over = {}) => ({ tables: {
   clubs: { ...club, columns: { name: text }, ...over.clubs },
   messages: { ...messages, columns: { club: { type: 'ref', to: 'clubs' }, body: text }, ...over.messages },
 } });
-const planned = (tables) => `# Clubs\n\n## Technical implementation\n\n\`\`\`json\n${JSON.stringify({ tables }, null, 2)}\n\`\`\`\n`;
+const planned = (tables, functions) => `# Clubs\n\n## Technical implementation\n\n\`\`\`json\n${JSON.stringify({ tables, functions }, null, 2)}\n\`\`\`\n`;
+// A server function's file, with what it declares.
+const file = (name, declares = '') => `import { serverFunction } from 'homeroom/server';\nexport const ${name} = serverFunction({ ${declares} async run() { return 1; } });\n`;
+const EVENTS = { preset: 'owner', columns: { places: { type: 'int' } } };
+const OPEN_SEATS = { preset: 'owner', columns: { event: { type: 'ref', to: 'events' } } };
+const SEATS = { ...OPEN_SEATS, viaFunctions: ['add', 'edit'] };
 
 test('rules read as a person would say them', () => {
   const found = rules.report({ manifest: built() });
@@ -46,8 +52,65 @@ test('rules read as a person would say them', () => {
   assert.deepEqual(plain.tables.map((x) => x.text), [
     'See, add, change and delete: every project member.',
     'See and add: every project member. Change: who added the row. Delete: who added the row, or a project admin.',
-    'Add: every project member. See, change and delete: who added the row.',
+    'See, change and delete: who added the row. Add: every project member.',
   ]);
+});
+
+test('what is left to server functions, and what they may do, reads the same way', () => {
+  const manifest = { tables: { events: EVENTS, seats: SEATS, secrets: { preset: 'hidden', columns: { t: text } },
+    clubs: { ...built().tables.clubs, viaFunctions: ['add', 'remove'] } } };
+  const sources = new Map([
+    ['src/seats.server.ts', file('take', "allow: { seats: ['add'], secrets: ['read', 'edit'] },")],
+    ['src/count.server.ts', file('count', "call: 'admin',")],
+  ]);
+  const found = rules.report({ manifest, sources });
+  assert.deepEqual([found.shares, found.lends], [true, true]);
+  const told = Object.fromEntries([...found.tables, ...found.functions].map((x) => [x.name, x.text]));
+  assert.equal(told.seats, 'See: every project member. Add and change: only through a server function. Delete: who added the row, or a project admin.');
+  assert.equal(told.secrets, 'See, add, change and delete: only through a server function.');
+  assert.match(told.clubs, /Add: only through a server function\. Who calls it is then its owner\. Change: owner, leader\. Delete: only through a server function\./);
+  assert.equal(told.take, 'Called by: every project member. Beyond what they may do themselves, it can add rows to `seats`, see every row of `secrets` and change any row of `secrets`.');
+  assert.equal(told.count, 'Called by: project admins only. It can do only what they may do themselves.');
+  assert.match(rules.lines(found), /\n- Server function `take`: Called by/);
+  assert.doesNotMatch(rules.lines(found), /serverFunction\(/, 'people read the rights');
+  assert.match(rules.linesWithCode(found), /==== src\/seats\.server\.ts ====\nimport \{ serverFunction \}/, 'the reviewer reads the code too');
+  assert.equal(rules.report({ manifest: { tables: { events: EVENTS } }, sources: new Map([['src/a.server.ts', 'export const x = 1;']]) }), null,
+    'a refused file is its preview\'s to explain');
+});
+
+test('a change to who may do what in an existing project is told, and nothing else is', () => {
+  const open = { tables: { events: EVENTS, seats: OPEN_SEATS } };
+  const closed = { tables: { events: EVENTS, seats: SEATS } };
+  const was = new Map([['src/a.server.ts', file('take', "allow: { seats: ['add'] },")], ['src/b.server.ts', file('count')]]);
+  const named = (found) => found && [found.tables.map((x) => x.name), found.functions.map((x) => x.name), found.lends];
+  const tell = (manifest, sources, base = closed, baseSources = was) => named(rules.report({ manifest, base, sources, baseSources }));
+  assert.equal(tell(closed, was), null);
+  assert.deepEqual(tell(closed, was, open), [['seats'], [], true], 'a table closed later');
+  const edit = (path, source) => new Map([...was, [path, source]]);
+  assert.deepEqual(tell(closed, edit('src/a.server.ts', file('take', "allow: { seats: ['add', 'edit'] },"))), [[], ['take'], true], 'more rights');
+  assert.deepEqual(tell(closed, edit('src/a.server.ts', `${was.get('src/a.server.ts')}// other checks\n`)), [[], ['take'], true], 'other code with the same rights');
+  assert.equal(tell(closed, edit('src/b.server.ts', `${was.get('src/b.server.ts')}// other code\n`)), null, 'code that can do only what its caller can');
+  assert.deepEqual(tell(closed, edit('src/c.server.ts', file('extra'))), [[], ['extra'], false], 'a function with no rights of its own needs no review');
+});
+
+test('server functions are compared with the plan', () => {
+  const manifest = { tables: { events: EVENTS, seats: SEATS } };
+  const sources = new Map([['src/a.server.ts', file('take', "input: { event: { type: 'ref', to: 'events' } }, allow: { seats: ['add'] },")]]);
+  const base = { tables: { events: EVENTS, seats: OPEN_SEATS } };
+  const differ = (tables, functions) => rules.report({ manifest, base, sources, plan: planned(tables, functions) }).differences;
+  const take = { why: 'a limit', allow: { seats: ['add'] }, does: 'counts, then adds' };
+  const seats = { viaFunctions: ['edit', 'add'] };
+  assert.deepEqual(differ({ seats }, { take }), [], 'an existing table is planned by its viaFunctions alone');
+  assert.deepEqual(differ({ seats: { preset: 'owner', ...seats } }, { take }), []);
+  assert.deepEqual(differ(undefined, { take }), [], 'a plan with functions only');
+  assert.match(differ({ seats: { viaFunctions: ['add'] } }, { take })[0], /^seats was built with other rules than the plan\. .*Add: only through a server function\. Change: who added/);
+  assert.deepEqual(differ({ seats }, { take: { ...take, allow: {} } }),
+    ['The server function take was built with other rights than the plan. The plan says: Called by: every project member. It can do only what they may do themselves.']);
+  assert.match(differ({ seats }, { take: { ...take, call: 'admin' } })[0], /The plan says: Called by: project admins only/);
+  assert.match(differ({ seats }, { take, leave: take })[0], /The plan has a server function leave, and the change does not add it/);
+  assert.deepEqual(differ({ seats }), ['The plan says nothing of the server function take and its rights.']);
+  assert.match(differ({ seats }, { take: { allow: { nowhere: ['add'] } } })[0], /cannot be used as written/);
+  assert.deepEqual(rules.report({ manifest, base, sources }).differences, [], 'no plan to compare with');
 });
 
 test('only the tables a change adds are told', () => {
@@ -79,18 +142,23 @@ test('an HTML plan carries its rules through to the build', () => {
   const html = `<article data-spec><h1>Clubs</h1><section data-spec-tab="user"><p>x</p></section><section data-spec-tab="tech"><pre><code>${
     JSON.stringify({ tables: { clubs: club } }, null, 2).replace(/"/g, '&quot;')}</code></pre></section></article>`;
   const md = specHtmlToMarkdown(html);
-  assert.deepEqual(rules.fromPlan(md.markdown ?? md).get('clubs'), club);
+  assert.deepEqual(rules.fromPlan(md.markdown ?? md).tables.get('clubs'), club);
 });
 
 test('the guide\'s example is valid and says what its text says', () => {
   const guide = getConventions(null, { tables_starter: 'react-vite' });
-  const tables = Object.fromEntries(rules.fromPlan(guide));
+  const { tools, loans, ...tables } = Object.fromEntries(rules.fromPlan(guide).tables);
   assert.deepEqual(Object.keys(tables), ['clubs', 'picks']);
   const got = D.checkDeclarations({ tables });
   assert.equal(got.ok, true, JSON.stringify(got.errors));
   assert.ok(got.declarations.tables.clubs_people);
   assert.match(rules.describe('picks', got.declarations), /Change: everyone on it \(only rows they added\)\. Delete: owner, host; reader \(only rows they added\)/);
-  const order = ['members', 'owner', 'private', 'shared'].map((preset) => guide.indexOf(`| \`${preset}\` |`));
+  const [, code] = /```ts\n(\/\/ src\/loans\.server\.ts\n[\s\S]*?)```/.exec(guide);
+  const lent = readDeclarations({ tables: { tools, loans } }, ['src/loans.server.ts'], () => code);
+  assert.equal(lent.ok, true, JSON.stringify(lent.problems));
+  assert.deepEqual(lent.declarations.functions.borrow.allow, { loans: ['add'] });
+  assert.equal(D.checkDeclarations({ tables: { polls: EVENTS, votes: { preset: 'owner', unique: [['poll', 'owner_id']], columns: { poll: { type: 'ref', to: 'polls' } } } } }).ok, true);
+  const order = ['members', 'owner', 'private', 'shared', 'hidden'].map((preset) => guide.indexOf(`| \`${preset}\` |`));
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'the simple presets come first');
 });
 
@@ -111,6 +179,16 @@ test('the planner writes the rules down and the builder copies them, in later ch
   const copy = /Copy the table rules in the SPEC/;
   assert.match(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned({ clubs: club }) }), copy);
   assert.doesNotMatch(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: '# Clubs' }), copy);
+  // The same for server functions, which a first version never has.
+  const write = /Write each of the block's `functions` as a server function/;
+  const fns = { take: { why: 'a limit', allow: { seats: ['add'] }, does: 'counts' } };
+  assert.match(live.specPrompt({ ...REACT, seed, buildNote: '- clubs' }), /What needs a function: a rule that depends on other rows/);
+  assert.doesNotMatch(live.specPrompt({ ...REACT, seed, buildNote: '- clubs', firstVersion: true }), /What needs a function/);
+  const both = live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned({ seats: { viaFunctions: ['add'] } }, fns) });
+  assert.match(both, write);
+  assert.match(both, /only `viaFunctions` exists already/);
+  assert.match(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned(undefined, fns) }), write);
+  assert.doesNotMatch(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned({ clubs: club }) }), write);
 });
 
 test('the reviewer checks the rules against the request, when there are any', () => {
@@ -123,6 +201,7 @@ test('the reviewer checks the rules against the request, when there are any', ()
   assert.doesNotMatch(said({}), /TABLE RULES/);
   const fix = (screen) => review.fixPrompt({ ...REACT, issues: [{ severity: 'blocker', screen, problem: 'p', fix: 'f' }] });
   assert.match(fix('rules'), /change that table's rules in dapp\.json/);
+  assert.match(fix('rules'), /fixed in its \.server\.ts file/);
   assert.doesNotMatch(fix('home'), /change that table's rules/);
 });
 
@@ -149,18 +228,25 @@ test('rules that cannot be read are a failed review, never a passed one', async 
 });
 
 test('a branch\'s rules are read off its dapp.json, and a failed read stops nothing', async () => {
-  const github = { getFileContent: async (o, r, file, ref) => (ref === 'main' ? '{"tables":{}}' : JSON.stringify(built())) };
+  const github = {
+    getFileContent: async (o, r, path, ref) => (path !== 'dapp.json' ? file('rename', "allow: { clubs: ['read', 'edit'] },") : ref === 'main' ? '{"tables":{}}' : JSON.stringify(built())),
+    listRepoFiles: async (o, r, ref) => ({ files: [{ path: 'dapp.json' }, ...(ref === 'main' ? [] : [{ path: 'src/clubs.server.ts' }])], truncated: false }),
+  };
   const repo = { owner: 'o', repo: 'r' };
-  const found = await live.branchTableRules({ github, repo, branchName: 'work', plan: planned({ clubs: club, messages }) });
+  const found = await live.branchTableRules({ github, repo, branchName: 'work', plan: planned({ clubs: club, messages }, { rename: { allow: { clubs: ['read', 'edit'] } } }) });
   assert.equal(found.shares, true);
+  assert.deepEqual(found.functions.map((f) => [f.name, f.path]), [['rename', 'src/clubs.server.ts']]);
   assert.deepEqual(found.differences, []);
-  assert.equal(await live.branchTableRules({ github: { getFileContent: async () => { throw new Error('down'); } }, repo, branchName: 'work' }), null);
+  assert.equal(await live.branchTableRules({ github: { ...github, getFileContent: async () => { throw new Error('down'); } }, repo, branchName: 'work' }), null);
+
+  assert.equal(await live.branchTableRules({ github: { ...github, listRepoFiles: async () => ({ files: [], truncated: true }) }, repo, branchName: 'work' }), null,
+    'a cut list could hide a function');
 
   const rows = [];
   const pool = { query: async (sql, params) => { if (/INSERT INTO chat_session_messages/.test(sql)) rows.push(JSON.parse(params[2])); return { rows: [] }; } };
   const { description } = await live.prepareProposal({ pool, bot: { id: 1 }, sessionId: 5, spec: '# Clubs', tableRules: found,
     buildText: 'Done.\n\n==== DESCRIPTION ====\nAdds clubs.\n==== END DESCRIPTION ====' });
-  assert.match(description, /^Adds clubs\.\n\n\*\*Who can see and change the new data\*\*/);
+  assert.match(description, /^Adds clubs\.\n\n\*\*Who can see and change the data\*\*/);
   assert.equal(rows[0].proposalDescription, description);
 });
 

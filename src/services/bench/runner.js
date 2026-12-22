@@ -92,7 +92,7 @@ class BenchSideEffectError extends Error {
 // ── The GitHub a trial may use ──────────────────────────────────────────
 
 const GITHUB_READS = Object.freeze([
-  'isEnabled', 'getBotUsername', 'getBranchSha', 'getFileContent', 'compareFiles', 'listChangedFiles',
+  'isEnabled', 'getBotUsername', 'getBranchSha', 'getFileContent', 'listRepoFiles', 'compareFiles', 'listChangedFiles',
   'compareRefs', 'getProposalDiff', 'fetchPublicIssue', 'fetchIssueComments', 'getPR', 'getCommitAt',
 ]);
 

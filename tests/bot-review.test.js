@@ -982,9 +982,12 @@ test('a later change that adds tables shared row by row has those rules checked 
   const text = { type: 'text' };
   const manifest = (tables) => JSON.stringify({ tables });
   const shared = { clubs: { preset: 'shared', columns: { name: text } } };
-  const build = async (tables, more = {}) => {
+  const build = async (tables, more = {}, files = {}) => {
     const h = buildHarness({ verdicts: ['fix', 'ship'] });
-    h.deps.github = { getFileContent: async (o, r, file, ref) => (ref === 'main' ? manifest({}) : manifest(tables)) };
+    h.deps.github = {
+      getFileContent: async (o, r, file, ref) => (file !== 'dapp.json' ? files[file] : ref === 'main' ? manifest({}) : manifest(tables)),
+      listRepoFiles: async (o, r, ref) => ({ files: ref === 'main' ? [] : Object.keys(files).map((path) => ({ path })), truncated: false }),
+    };
     const asked = [];
     const answer = h.deps.reviewDeps.callReviewer;
     h.deps.reviewDeps.callReviewer = async (args) => { asked.push(args); return answer(args); };
@@ -1010,6 +1013,10 @@ test('a later change that adds tables shared row by row has those rules checked 
   }
   const plain = await build({ notes: { preset: 'private', columns: { t: text } } });
   assert.deepEqual([plain.given, plain.asked.length, plain.out.review], [0, 0, undefined], 'any other change goes on as it did');
+  const source = `import { serverFunction } from 'homeroom/server';\nexport const add = serverFunction({ allow: { notes: ['read', 'edit'] }, async run() {} });\n`;
+  const lends = await build({ notes: { preset: 'private', columns: { t: text } } }, {}, { 'src/notes.server.ts': source });
+  assert.equal(lends.out.review.rulesOnly, true, 'so is one whose server function may do more than its caller');
+  assert.match(lends.asked[0].content[0].text, /Server function `add`: [\s\S]*==== src\/notes\.server\.ts ====[\s\S]*==== END TABLE RULES/);
   const old = await build(shared, { app: ARGS.app });
   assert.equal(old.given, 0, 'only React tables projects');
 });
