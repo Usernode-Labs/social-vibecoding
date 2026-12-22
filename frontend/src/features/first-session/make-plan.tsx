@@ -306,15 +306,18 @@ export function MakePlan({
           <p className="mt-3 flex items-center gap-2 px-1 text-[14px] text-zinc-600 dark:text-zinc-300">
             <b className="font-semibold text-zinc-900 dark:text-zinc-100">{t('onboarding:firstSession.plan.confirmed')}</b>
             <span aria-hidden="true">·</span>
-            <button
+            <Button
               type="button"
+              variant="unstyled"
+              size="none"
+              ink="none"
               data-plan-edit=""
               disabled={busy}
               onClick={() => setConfirmed(false)}
               className={LINK}
             >
               {t('onboarding:firstSession.plan.edit')}
-            </button>
+            </Button>
           </p>
         ) : (
           <Button
@@ -333,9 +336,9 @@ export function MakePlan({
         )}
         {confirmed ? children : null}
         <p className="mt-3 text-center">
-          <button type="button" data-plan-skip="" disabled={busy} onClick={onSkip} className={LINK}>
+          <Button type="button" variant="unstyled" size="none" ink="none" data-plan-skip="" disabled={busy} onClick={onSkip} className={LINK}>
             {t('onboarding:firstSession.plan.skip')}
-          </button>
+          </Button>
         </p>
       </div>
     );
@@ -358,9 +361,12 @@ export function MakePlan({
             {(shown ? shown[group] : []).map((option) => {
               const on = picks[group].has(option.label);
               return (
-                <button
+                <Button
                   key={option.label}
                   type="button"
+                  variant="unstyled"
+                  size="none"
+                  ink="none"
                   aria-pressed={on}
                   data-plan-option={group}
                   disabled={busy}
@@ -369,7 +375,7 @@ export function MakePlan({
                 >
                   <PlanPreview kind={option.preview} />
                   <span className="min-w-0 flex-1">{option.label}</span>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -405,9 +411,9 @@ export function MakePlan({
         {writing ? t('onboarding:firstSession.plan.writing') : t('onboarding:firstSession.plan.write')}
       </Button>
       <p className="mt-3 text-center">
-        <button type="button" data-plan-skip="" disabled={busy} onClick={onSkip} className={LINK}>
+        <Button type="button" variant="unstyled" size="none" ink="none" data-plan-skip="" disabled={busy} onClick={onSkip} className={LINK}>
           {t('onboarding:firstSession.plan.skip')}
-        </button>
+        </Button>
       </p>
     </div>
   );

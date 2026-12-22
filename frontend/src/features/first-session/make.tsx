@@ -1379,14 +1379,17 @@ export function MakeScreen({
           )}
           {planStep === null && offerPlan ? (
             <p className="mt-3 text-center">
-              <button
+              <Button
                 type="button"
+                variant="unstyled"
+                size="none"
+                ink="none"
                 data-make-plan-link=""
                 onClick={openPlan}
                 className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
               >
                 {t('onboarding:firstSession.make.planLink')}
-              </button>
+              </Button>
             </p>
           ) : null}
           {planStep === null ? (fromCreate ? (
@@ -1396,7 +1399,7 @@ export function MakeScreen({
                 type="button"
                 data-make-import-link=""
                 onClick={() => setMode('import')}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
+                className="text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
               >
                 {t('onboarding:firstSession.make.importLink')}
               </button>
