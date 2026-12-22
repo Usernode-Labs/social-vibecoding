@@ -151,14 +151,14 @@ function readGroups(raw: unknown): Record<PlanGroup, PlanOption[]> | null {
   return PLAN_GROUPS.every((group) => (out[group]?.length ?? 0) >= 2) ? out : null;
 }
 
-const CARD = 'flex items-center gap-2.5 rounded-2xl bg-white px-2.5 py-2 text-start text-[14px] font-semibold leading-tight text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100';
+const CARD = 'flex min-h-11 items-center gap-2.5 rounded-2xl bg-white px-2.5 py-2 text-start text-[14px] font-semibold leading-tight text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100';
 const CARD_ON = 'bg-violet-50 shadow-[inset_0_0_0_2px_var(--accent)] dark:bg-violet-950';
 const CARD_OFF = 'shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
 const GROUP_HEADING = 'mt-4 pb-1.5 text-[13px] text-zinc-500 dark:text-zinc-400';
 const FIELD_BOX = 'mt-4 overflow-hidden rounded-2xl bg-white shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:bg-zinc-900';
 const LABEL = 'block text-[13px] text-zinc-500 dark:text-zinc-400';
 const PILL = 'mt-6 flex w-full items-center justify-center rounded-full bg-violet-600 px-5 py-3 text-[17px] font-semibold text-white';
-const LINK = 'text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400';
+const LINK = 'inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400';
 const TEXT_AREA = 'mt-2 w-full resize-none border-0 bg-transparent px-0 pb-1 pt-0 text-[17px] text-zinc-900 placeholder-zinc-500 focus:outline-none dark:text-zinc-100';
 const PLAN_AREA = 'mt-2 w-full resize-y border-0 bg-transparent px-0 pb-1 pt-0 text-[15px] leading-[21px] text-zinc-900 focus:outline-none dark:text-zinc-100';
 

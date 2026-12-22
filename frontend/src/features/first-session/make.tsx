@@ -1383,7 +1383,7 @@ export function MakeScreen({
                 type="button"
                 data-make-plan-link=""
                 onClick={openPlan}
-                className="text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
               >
                 {t('onboarding:firstSession.make.planLink')}
               </button>
