@@ -21,7 +21,7 @@ test('a new table may be shared, owner-edited or private, and nothing else', () 
   });
   assert.deepEqual(problems(offered), []);
   assert.deepEqual(restrictedTables(offered).sort(), ['notes', 'posts']);
-  for (const rule of [{ preset: 'admin' }, { preset: 'functions_only' }, { read: 'anyone', write: 'owner' }]) {
+  for (const rule of [{ preset: 'admin' }, { preset: 'hidden' }, { read: 'anyone', write: 'owner' }]) {
     assert.deepEqual(problems(declare({ x: { ...rule, columns: COLUMNS } })),
       ['Use the members, owner, private or shared preset for x.'], JSON.stringify(rule));
   }
@@ -51,6 +51,15 @@ test('an existing table keeps its rule', () => {
   const before = declare({ lists: { preset: 'members', columns: COLUMNS } });
   const after = declare({ lists: { preset: 'private', columns: COLUMNS }, notes: { preset: 'private', columns: COLUMNS } });
   assert.deepEqual(changeProblems(before, after), ['Keep the existing rules for lists.']);
+});
+
+test('leaving a right to functions waits for functions, and is never taken back on a live table', () => {
+  const lists = (viaFunctions) => declare({ lists: { preset: 'members', viaFunctions, columns: COLUMNS } });
+  assert.deepEqual(problems(lists(['add'])), ['Leave viaFunctions out of lists. Custom functions are unsupported.']);
+  assert.deepEqual(problems(lists([])), []);
+  assert.deepEqual(changeProblems(lists([]), lists(['add'])), []);
+  assert.deepEqual(changeProblems(lists(['add']), lists(['add', 'edit'])), []);
+  assert.deepEqual(changeProblems(lists(['add']), lists(['edit'])), ['Keep the existing rules for lists.']);
 });
 
 test('the starter\'s own notice is found, and its instructions say when to reword it', () => {

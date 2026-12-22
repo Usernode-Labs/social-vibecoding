@@ -19,18 +19,18 @@
 //! reached through its own login, `<db>_wasm`, in previews and production
 //! alike, with `-c role=<db>_fn` in the startup packet: the connection is
 //! `<db>_fn` from its first statement and can become `<db>_tbl` for a table
-//! call, never the owner (B3). Its pool is apart from an old app's (a
-//! `Target` is the database and its framework), so an old scope's pass is
-//! never handed a new database's connection or the reverse; Postgres refuses
-//! the wrong login anyway (a new database's owner cannot log in, and an old
-//! one has no `<db>_fn`), and once a database's framework is known a pass of
-//! the other kind is refused before any login (`framework_of`). Each new
-//! connection first checks that the revokes of B3 hold for `<db>_tbl`,
-//! `<db>_fn` and `<db>_mig` (`REVOKE_CHECK`), and is closed, and the request refused, if
-//! any is still granted: the wall holds after a restore, a major upgrade or
-//! a hand repair. A pinned client (a function's `db.tx`) holds at most
-//! `PER_APP` − 2 of a new database's connections, so table reads always
-//! have two (B6).
+//! call or `<db>_call` for a function's, never the owner (B3). Its pool is
+//! apart from an old app's (a `Target` is the database and its framework),
+//! so an old scope's pass is never handed a new database's connection or
+//! the reverse; Postgres refuses the wrong login anyway (a new database's
+//! owner cannot log in, and an old one has no `<db>_fn`), and once a
+//! database's framework is known a pass of the other kind is refused before
+//! any login (`framework_of`). Each new connection first checks that the
+//! revokes of B3 hold for `<db>_tbl`, `<db>_fn`, `<db>_mig` and `<db>_call`
+//! (`REVOKE_CHECK`), and is closed, and the request refused, if any is
+//! still granted: the wall holds after a restore, a major upgrade or a hand
+//! repair. A pinned client (a function's call) holds at most `PER_APP` − 2
+//! of a new database's connections, so table reads always have two (B6).
 //!
 //! LOGINS. A new connection is a login: a new server process, the password
 //! check, the database's catalog read again and every statement prepared
@@ -98,6 +98,8 @@ pub struct Conn {
     pub in_tx: bool,
     /// Whether the open transaction changed an app table's rows (signalled at its commit).
     pub dirty: bool,
+    /// The function call its open transaction is (new framework, fw.rs).
+    pub call: Option<crate::fw::Call>,
     cancel: CancelToken,
     driver: AbortHandle,
     pub clock: Arc<TxClock>,
@@ -290,7 +292,9 @@ fn login(cfg: &PoolConfig, t: &Target) -> String {
 }
 
 /// What a new-framework connection checks before it serves anything (B3):
-/// none of these may be open to `<db>_tbl` or `<db>_fn`. `EXECUTE` on
+/// none of these may be open to a role a request can run as. (`<db>_call`,
+/// the fourth, is missing until a database's next release where it was made
+/// before the role was.) `EXECUTE` on
 /// `set_config` and `setseed`, on every overload of the session-level
 /// advisory locks, on the large-object functions (`lo_*`, `loread`,
 /// `lowrite`), and `UPDATE` on `pg_settings`. Only a superuser's revoke
@@ -298,7 +302,7 @@ fn login(cfg: &PoolConfig, t: &Target) -> String {
 /// revokes were made by anyone else, or lost in a restore or an upgrade,
 /// shows here. The platform's list of revokes must cover this one.
 pub const REVOKE_CHECK: &str = "SELECT r.role::text, p.oid::regprocedure::text
-  FROM (VALUES ($1::text), ($2::text), ($3::text)) AS r(role)
+  FROM (VALUES ($1::text), ($2::text), ($3::text) UNION ALL SELECT rolname::text FROM pg_catalog.pg_roles WHERE rolname = $4::text) AS r(role)
   CROSS JOIN pg_catalog.pg_proc p
  WHERE p.pronamespace = 'pg_catalog'::regnamespace
    AND (p.proname IN ('set_config', 'setseed', 'loread', 'lowrite',
@@ -308,7 +312,7 @@ pub const REVOKE_CHECK: &str = "SELECT r.role::text, p.oid::regprocedure::text
    AND pg_catalog.has_function_privilege(r.role::name, p.oid, 'EXECUTE')
 UNION ALL
 SELECT r.role::text, 'UPDATE ON pg_catalog.pg_settings'
-  FROM (VALUES ($1::text), ($2::text), ($3::text)) AS r(role)
+  FROM (VALUES ($1::text), ($2::text), ($3::text) UNION ALL SELECT rolname::text FROM pg_catalog.pg_roles WHERE rolname = $4::text) AS r(role)
  WHERE pg_catalog.has_table_privilege(r.role::name, 'pg_catalog.pg_settings', 'UPDATE')";
 
 /// The settings every connection starts with: the time limits, and in
@@ -494,7 +498,7 @@ impl Pools {
                 self.stats.opens.fetch_add(1, Relaxed);
                 self.stats.open_us.fetch_add(t0.elapsed().as_micros() as u64, Relaxed);
                 let cancel = client.cancel_token();
-                let conn = Conn { client, statements: HashMap::new(), last: Instant::now(), in_tx: false, dirty: false, cancel, driver, clock: Arc::new(TxClock::default()) };
+                let conn = Conn { client, statements: HashMap::new(), last: Instant::now(), in_tx: false, dirty: false, call: None, cancel, driver, clock: Arc::new(TxClock::default()) };
                 if t.new {
                     if let Err(e) = revokes_hold(&conn, db).await {
                         self.stats.revokes_missing.fetch_add(1, Relaxed);
@@ -684,11 +688,12 @@ impl Pools {
     }
 }
 
-/// B3's revokes, checked for `<db>_tbl`, `<db>_fn` and `<db>_mig` on a new
-/// connection. A role that does not exist fails the check too.
+/// B3's revokes, checked for `<db>_tbl`, `<db>_fn`, `<db>_mig` and `<db>_call`
+/// on a new connection. One of the first three that does not exist fails the
+/// check too.
 async fn revokes_hold(conn: &Conn, db: &str) -> Result<()> {
-    let (tbl, f, mig) = (wasm_common::tbl_role(db), wasm_common::fn_role(db), wasm_common::mig_role(db));
-    let rows = conn.client.query(REVOKE_CHECK, &[&tbl, &f, &mig]).await.map_err(|e| anyhow!("checking {db}'s revokes: {}", crate::sql::error_text(&e)))?;
+    let (tbl, f, mig, call) = (wasm_common::tbl_role(db), wasm_common::fn_role(db), wasm_common::mig_role(db), wasm_common::call_role(db));
+    let rows = conn.client.query(REVOKE_CHECK, &[&tbl, &f, &mig, &call]).await.map_err(|e| anyhow!("checking {db}'s revokes: {}", crate::sql::error_text(&e)))?;
     if rows.is_empty() {
         return Ok(());
     }

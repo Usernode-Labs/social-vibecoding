@@ -58,12 +58,11 @@ async function database(t, tables) {
   };
   await apply(tables);
   const q = async (sql, params) => (await client.query(sql, params)).rows;
-  /** One statement as a person through the table role, undone unless `keep`. */
-  const as = async (who, sql, { keep = false } = {}) => {
+  const attempt = async (who, sql, { keep, role }) => {
     await client.query('BEGIN');
     try {
       await client.query(`SELECT pg_catalog.set_config('homeroom.user', $1, true), pg_catalog.set_config('homeroom.role', $2, true)`, [String(who.id ?? ''), who.platform]);
-      await client.query(`SET LOCAL ROLE "${S.roles(db).tbl}"`);
+      await client.query(`SET LOCAL ROLE "${role}"`);
       const { rowCount } = await client.query(sql);
       await client.query(keep ? 'COMMIT' : 'ROLLBACK');
       return rowCount > 0;
@@ -73,6 +72,17 @@ async function database(t, tables) {
       if (['42501', '23503'].includes(err.code)) return false;
       throw err;
     }
+  };
+  /** One statement as a person through the table role, undone unless `keep`:
+   *  a server function's statement, run as its caller, comes to the same. */
+  const as = async (who, sql, { keep = false } = {}) => {
+    const { tbl, call } = S.roles(db);
+    if (!keep) {
+      const [direct, called] = [await attempt(who, sql, { role: tbl }), await attempt(who, sql, { role: call })];
+      assert.equal(called, direct, `a function does what its caller may: ${sql}`);
+      return direct;
+    }
+    return attempt(who, sql, { keep, role: tbl });
   };
   return { db, client, admin, connect, apply, q, as };
 }
@@ -234,19 +244,19 @@ test('person data: an account that goes takes its shared rows, and leaves the ot
   assert.deepEqual(await q('SELECT note FROM messages'), [{ note: 'b' }]);
 });
 
-test('the functions behind the rules: only the table role asks them, a copy keeps that, and unused ones go', { timeout: 60000 }, async (t) => {
+test('the functions behind the rules: only the roles of requests and calls ask them, a copy keeps that, and unused ones go', { timeout: 60000 }, async (t) => {
   const tables = SHAPES['club chat'];
   const f = await database(t, tables);
   if (!f) return;
   const { q, db } = f;
   const r = S.roles(db);
   const functions = `SELECT p.proname::text AS name, p.prosecdef AS definer, pg_catalog.pg_get_userbyid(p.proowner)::text AS owner, p.proconfig::text AS config,
-      pg_catalog.has_function_privilege('${r.tbl}', p.oid, 'EXECUTE') AS tbl, pg_catalog.has_function_privilege('${r.fn}', p.oid, 'EXECUTE') AS fn,
+      pg_catalog.has_function_privilege('${r.tbl}', p.oid, 'EXECUTE') AS tbl, pg_catalog.has_function_privilege('${r.call}', p.oid, 'EXECUTE') AS call, pg_catalog.has_function_privilege('${r.fn}', p.oid, 'EXECUTE') AS fn,
       EXISTS (SELECT 1 FROM pg_catalog.aclexplode(COALESCE(p.proacl, pg_catalog.acldefault('f', p.proowner))) a WHERE a.grantee = 0) AS everyone
     FROM pg_catalog.pg_proc p WHERE p.proname LIKE '\\_homeroom\\_rows\\_%' ORDER BY 1`;
   const made = await q(functions);
   assert.ok(made.length >= 3 && made.length <= 6, `${made.length} functions`);
-  for (const fn of made) assert.deepEqual({ ...fn, name: 0 }, { name: 0, definer: true, owner: r.owner, config: '{"search_path=pg_catalog, pg_temp"}', tbl: true, fn: false, everyone: false });
+  for (const fn of made) assert.deepEqual({ ...fn, name: 0 }, { name: 0, definer: true, owner: r.owner, config: '{"search_path=pg_catalog, pg_temp"}', tbl: true, call: true, fn: false, everyone: false });
   // A preview's copy is restored without privileges, which leaves a function open to everyone.
   for (const fn of made) await q(`GRANT EXECUTE ON FUNCTION public."${fn.name}"() TO PUBLIC`);
   await S.prepareCopy({ admin: f.admin, connect: f.connect, db, password: crypto.randomBytes(32).toString('hex') });

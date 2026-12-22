@@ -107,8 +107,8 @@ pub fn wasm_login(db: &str) -> String {
     format!("{db}_wasm")
 }
 
-/// A new-framework database's role for functions and erasure: every app
-/// table's rows, BYPASSRLS, owns nothing (B3).
+/// A new-framework database's role for erasure and the data service's own
+/// records: every app table's rows, BYPASSRLS, owns nothing (B3).
 pub fn fn_role(db: &str) -> String {
     format!("{db}_fn")
 }
@@ -117,6 +117,13 @@ pub fn fn_role(db: &str) -> String {
 /// under the row policies (B3).
 pub fn tbl_role(db: &str) -> String {
     format!("{db}_tbl")
+}
+
+/// A new-framework database's role for a server function's own SQL: what
+/// `<db>_tbl` may do, and what the running function is lent
+/// (`src/framework2/schema/model.js`).
+pub fn call_role(db: &str) -> String {
+    format!("{db}_call")
 }
 
 /// A new-framework database's role for data migrations: what `<db>_fn`

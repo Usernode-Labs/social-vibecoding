@@ -174,6 +174,9 @@ pub struct Table {
     pub name: String,
     pub read: Read,
     pub write: Write,
+    /// What only the app's functions do, whatever `write` says: some of
+    /// `add`, `edit` and `remove`.
+    pub via_functions: Vec<String>,
     /// The system columns, then the declared ones by name.
     pub columns: Vec<Column>,
     /// The table's unique rules, each a list of columns.
@@ -208,6 +211,8 @@ struct RawDecls {
 struct RawTable {
     read: String,
     write: String,
+    #[serde(default, rename = "viaFunctions")]
+    via_functions: Vec<String>,
     #[serde(default)]
     columns: BTreeMap<String, RawColumn>,
     #[serde(default)]
@@ -258,6 +263,9 @@ pub fn parse(json: &[u8]) -> Result<Decls, String> {
         if !allowed(read, write) {
             return Err(format!("table {name}: read {} with write {} is not an allowed pair", t.read, t.write));
         }
+        if let Some(r) = t.via_functions.iter().find(|r| !matches!(r.as_str(), "add" | "edit" | "remove")) {
+            return Err(format!("table {name}: viaFunctions {r:?} is not a right"));
+        }
         let mut columns = vec![
             Column::system("id", ColType::Int, false),
             Column::system("owner_id", ColType::User, true),
@@ -301,7 +309,7 @@ pub fn parse(json: &[u8]) -> Result<Decls, String> {
                 }
             }
         }
-        tables.insert(name.clone(), Table { name: name.clone(), read, write, columns, unique: t.unique.clone() });
+        tables.insert(name.clone(), Table { name: name.clone(), read, write, via_functions: t.via_functions.clone(), columns, unique: t.unique.clone() });
     }
     Ok(Decls { tables })
 }
@@ -427,6 +435,7 @@ pub mod tests {
         assert!(bad(r#""_x":{"read":"members","write":"members","columns":{}}"#).contains("not allowed"));
         assert!(bad(r#""x":{"read":"owner","write":"members","columns":{}}"#).contains("allowed pair"));
         assert!(bad(r#""x":{"read":"none","write":"admin","columns":{}}"#).contains("allowed pair"));
+        assert!(bad(r#""x":{"read":"members","write":"members","viaFunctions":["read"],"columns":{}}"#).contains("not a right"));
         assert!(bad(r#""x":{"read":"public","write":"members","columns":{}}"#).contains("preset"));
         assert!(bad(r#""x":{"read":"members","write":"members","columns":{"owner_id":{"type":"int"}}}"#).contains("not allowed"));
         assert!(bad(r#""x":{"read":"members","write":"members","columns":{"a b":{"type":"int"}}}"#).contains("not allowed"));

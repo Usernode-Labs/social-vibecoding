@@ -1096,8 +1096,9 @@ base commit's data service, byte for byte.
 **Login.** `<db>_wasm`, the database's only login, with the password
 derived as above, in both modes, started with `-c role=<db>_fn`: every
 statement runs as `<db>_fn`, except under the tables sequence, which steps
-down to `<db>_tbl`, and under `migrate`, which runs as `<db>_mig`. The login
-is a member of those three roles to set them, not to inherit them.
+down to `<db>_tbl`, and in a function's call, which steps down to
+`<db>_call`. The login is a member of those roles, and of `<db>_mig` (a data
+migration's, which the schema step runs), to set them, not to inherit them.
 `<db>_owner` is NOLOGIN there; the service never logs in as it.
 Pools are kept per database and per framework, so an old pass never gets a
 `<db>_fn` connection. Once a replica has served a database one way, a pass
@@ -1105,21 +1106,23 @@ of the other kind is refused (`code: "pass"`); before that, the wrong login
 is refused by Postgres itself.
 
 **The revoke check.** Before a new connection serves anything, the service
-asks Postgres whether `<db>_tbl`, `<db>_fn` or `<db>_mig` may still execute
+asks Postgres whether `<db>_tbl`, `<db>_fn`, `<db>_mig` or `<db>_call` may still execute
 `set_config`, `setseed`, any overload of `pg_advisory_lock`,
 `pg_advisory_lock_shared`, `pg_try_advisory_lock` or
 `pg_try_advisory_lock_shared`, any `lo_*`, `loread` or `lowrite`, or UPDATE
 `pg_catalog.pg_settings` (`pool.rs` `REVOKE_CHECK`). If one is granted the
 connection is closed and the frame answered `<db> is not served: N still
 granted (…)`, logged as `database refused: a revoke is missing` and counted
-in `revokes_missing`. A database without one of the three roles is refused
-too. The transaction-level advisory locks stay granted: the tables sequence
+in `revokes_missing`. A database without one of the first three roles is refused
+too; one without `<db>_call`, made before that role was, is served, and gets
+the role with its next release. The transaction-level advisory locks stay granted: the tables sequence
 takes one. The platform's revokes must cover exactly this list.
 
 **The statement check** (`check.rs`, Postgres's own parser through
-`pg_query`) runs under `tables`, `fn`, `erase` and `migrate` before
+`pg_query`) runs under `tables`, `fn` and `erase` before
 Postgres sees anything: exactly one statement, which is a SELECT with no
 INTO anywhere in it, an INSERT, an UPDATE, a DELETE, or under `fn` a MERGE.
+Under `fn` a row lock (`FOR UPDATE`, `FOR SHARE`) is refused too, with why.
 Anything else (SET, RESET, BEGIN, COMMIT, savepoints, DDL, DO, CALL, COPY,
 LISTEN, PREPARE, DECLARE, EXPLAIN, LOCK, SHOW, two statements, …) is
 answered `{"e": "statement refused: …", "code": "refused"}`, counted in
@@ -1140,43 +1143,34 @@ statements is never reached. Verdicts are cached by text (4,096 entries).
   stored with `user_id` and `stmt` (the statement's SHA-256); `COMMIT`. Two
   repeats of one write at once queue on the lock: one runs, the other gets
   its stored answer.
-- `fn`: today's statement, batch and client frames, as `<db>_fn`, every
-  statement checked (a batch item by item: a refused item is answered in
-  its place). `op` and `seq` as today, stored under `sha256(user ":" op)`
-  with `user_id` and `stmt`; a repeat whose statement differs from the
-  stored one is answered `code: "retry_diverged"`. Since a BEGIN statement
-  is refused, a client's transaction is opened and ended by frames:
-  `{pass, r, c, tx: "begin" | "commit" | "rollback"}`, answered with `cmd`
-  `BEGIN`, `COMMIT` or `ROLLBACK`. Every transaction a function opens
-  carries the person's settings, as `tables` sets them (`SET LOCAL
-  homeroom."user"`, `''` for a guest, and `SET LOCAL homeroom.role`, from
-  the pass's own claims; the role stays `<db>_fn`): a client's `begin`, a
-  statement with an `op`, and a statement sent outside a transaction, which
-  runs in one of its own (`BEGIN` and the settings, the statement and
-  `COMMIT` in one flight, under the 30 s statement limit as before; a
-  batch's plain reads each so, in order, so a read that fails ends only its
-  own). A row a function inserts thus gets the caller as `owner_id`
-  through the column's default (NULL for a guest), unless the function
-  sets it. Being LOCAL, the settings end with their transaction: nothing is
-  left on a connection for the next request. The function host's records, kept in
-  `_ops` at seq −1 and −2 under the same key: `{pass, r, op, rec: "get"}`
-  answers `{"start": …, "answer": …}` (null when not kept); `{…, rec:
-  "start" | "answer", v}` keeps `v` unless one is kept already and answers
-  `{"v": <the kept one>}`.
+- `fn`: a function's call, one SERIALIZABLE transaction on a client of its
+  own (`c` > 0): `{pass, r, c, tx: "begin", fn, op?}`, then
+  `{pass, r, c, s, p}` for each statement, then `{pass, r, c, tx: "commit", a}`
+  with the answer as JSON text (at most 1 MiB), or `tx: "rollback"`. No
+  batch, and no statement outside a call; only a member's or an admin's pass
+  begins one. Statements run as `<db>_call` with the caller in
+  `homeroom.user` and `homeroom.role` and the function in `homeroom.fn`, all
+  LOCAL: the row policies decide as for the caller's own table requests,
+  plus what the declaration's `allow` lends that function
+  (`src/framework2/schema/model.js`). `owner_id` is the caller, by the
+  column's default, and nothing else. The first statement that fails ends
+  the call: later frames repeat its error, and the commit too, whatever the
+  function's code did with it. An error with `"again": true` (calls that
+  clashed, SQLSTATE 40001 or 40P01, or a plan a release made stale) is one
+  the runner answers by running the function again from the start. That
+  covers calls against calls; a direct table write in between is not part of
+  it, so a table whose rows a function counts or checks leaves those writes
+  to functions (`viaFunctions`).
+  With an `op`, a call that changed rows stores its answer in `_ops` at seq
+  -1, in its own transaction, under `sha256(user ":" fn ":" op)`. A repeat's
+  `begin` is answered `{"a": <the answer>}`. Of copies running at once one
+  commits, and the others' ends are answered with its `a`, however they
+  failed.
 - `erase`: statement and client frames (no batch, no `op`), as `<db>_fn`,
   every statement checked (no MERGE). The platform sends B10's statements
-  in one client, between `tx: "begin"` and `tx: "commit"`, under the
-  `migrate` scope's timers (below). A statement sent outside a client runs
+  in one client, between `tx: "begin"` and `tx: "commit"`, under its own
+  timers (below). A statement sent outside a client runs
   in a transaction of its own, so the same limits apply to it.
-- `migrate`: `{pass, r, s, p, seq}`, one statement a frame, run as
-  `<db>_mig` (`SET LOCAL ROLE`, after `BEGIN`), committed on its own with a
-  `statement_timeout` of 300 s and recorded in `_homeroom_schema` as
-  `(kind 'migrate', decl, seq, stmt)` in the same transaction. `<db>_mig`
-  holds what `<db>_fn` holds, plus SELECT and INSERT on `_homeroom_schema`;
-  `<db>_fn` has no grant on it, so a function can neither read a record
-  nor forge one that would make a later run skip a statement. Asked again for a `(decl, seq)` already recorded, it answers
-  `{…, "done": true}` without running it, or `retry_diverged` when the
-  statement differs: a release that failed halfway resumes where it stopped.
 
 **`_ops`.** The platform makes it (contract section 4); the service never
 creates or marks it on a new-framework database. Rows older than an hour
@@ -1184,19 +1178,15 @@ are deleted at most once an hour per database, on a connection of its own,
 when a write is stored.
 
 **Timers.** The service cuts each statement at 30 s, besides Postgres's
-own `statement_timeout`. A client's transaction is ended 10 s after its
-BEGIN, idle or mid-statement: the statement is cancelled, the connection
-dropped (Postgres rolls back), and the client's next frame answered
-`code: "tx_timeout"`; the frame after it opens a new client. Under
-`migrate` and `erase` a statement may run 5 minutes (the service raises
-`statement_timeout` inside the transaction), and an erasure's transaction
-is ended 5 minutes after its BEGIN instead of 10 s; a migration's
-transaction is one statement and its record. Postgres still ends a
+own `statement_timeout`. A call is ended 10 s after its `begin`, idle or
+mid-statement: the statement is cancelled, the connection dropped (Postgres
+rolls back), and the call's next frame answered `code: "tx_timeout"`. Under
+`erase` a statement may run 5 minutes (the service raises
+`statement_timeout` inside the transaction), and so may the transaction. Postgres still ends a
 transaction left idle for 15 s (`WASM_IDLE_TX_TIMEOUT_MS`), so the
-platform sends an erasure's statements without pauses. Clients holding a transaction take at most
+platform sends an erasure's statements without pauses. Calls and erasures take at most
 `PER_APP − 2` of a database's connections (at least one); one more waits up
-to 10 s and is then refused, so table reads and single statements keep
-theirs.
+to 10 s and is then refused, so table requests keep theirs.
 
 **Change signals.** After a COMMIT whose statements changed an app table's
 rows (an INSERT, UPDATE, DELETE or MERGE with a row count above 0 on a
@@ -1215,8 +1205,7 @@ one the ranking in `common` (`rank`) picks.
   `{"unsub": db, "e": "pass expired", "code": "pass"}` when the pass that
   subscribed expires: subscribe again with a fresh one.
 
-Error codes besides SQLSTATEs and `pass`: `refused`, `retry_diverged`,
-`tx_timeout`. `{ctl: "stats"}` adds `checks_refused`, `tx_cut`,
+Error codes besides SQLSTATEs and `pass`: `refused`, `tx_timeout`. `{ctl: "stats"}` adds `checks_refused`, `tx_cut`,
 `revokes_missing`, `signals`, `watch_subscriptions` and
 `watch_connections`.
 
@@ -1432,15 +1421,15 @@ image.
   advisory locks, large objects and `setseed` refused; a missing revoke
   refuses the database; two repeats of one write at once give one row and
   one answer (without the lock, one of them fails on the unique rule);
-  `retry_diverged` and the
-  records; a function's transactions carrying the caller (`owner_id` by
-  default or set by the function, a guest's NULL, a failed batch read
-  ending only its own) and nothing left on a connection afterwards; the
-  10 s cut, idle and mid-statement; the pinned share; signals
-  only for changing commits; erase, past 10 s and under 5-minute limits;
-  migrate as `<db>_mig`, resumed, its records closed to functions; a
-  revoke missing for `<db>_mig` alone, and a database without that role,
-  refused; production mode's login. It also builds the base commit's data service (`BASE`, `WORK`
+  a function's call as its caller, with what the function is lent, its
+  answer kept for a repeat, an error ending it whatever its code did;
+  copies of one call at once giving one run and one answer; ten calls at
+  once for three places, and for the next number, run again until each is
+  through; nothing left on a connection afterwards; the 10 s cut, idle and
+  mid-statement; the pinned share; signals only for changing commits;
+  erase, past 10 s and under 5-minute limits; a revoke missing for
+  `<db>_mig` or `<db>_call` alone, and a database without `<db>_mig`,
+  refused, one without `<db>_call` still served; production mode's login. It also builds the base commit's data service (`BASE`, `WORK`
   keeps it) and checks that an old twin's answers are the same, byte for
   byte.
 - `test/e2e.sh` (Docker and node on the host; `SKIP_BUILD=1` reuses the

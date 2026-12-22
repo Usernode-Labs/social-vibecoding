@@ -41,6 +41,10 @@ function sourceProblems(files, declarations, { read, firstVersion = false }) {
   if (Object.keys(declarations.functions).length || files.some(p => p.startsWith('functions/') || p === 'server.js')) {
     problems.push('The tables framework supports frontend files and declared tables. Custom functions and app servers are unsupported.');
   }
+  // Nothing could make the change until functions are offered.
+  for (const [name, table] of Object.entries(declarations.tables)) {
+    if (table.viaFunctions) problems.push('Leave viaFunctions out of ' + name + '. Custom functions are unsupported.');
+  }
   if (files.some(p => p.startsWith('migrations/')) || declarations.drop.tables.length || Object.keys(declarations.drop.columns).length) {
     problems.push('Use additive table declarations. App migrations and drops are unsupported.');
   }
@@ -71,9 +75,12 @@ function changeProblems(base, next, { published = base } = {}) {
   for (const [name, before] of Object.entries(base?.tables || {})) {
     const after = next.tables[name];
     if (!after) { problems.push('Keep the existing table ' + name + '.'); continue; }
-    const { columns, ...rules } = before;
-    const { columns: newColumns, ...newRules } = after;
-    if (published?.tables[name] && !isDeepStrictEqual(rules, newRules)) problems.push('Keep the existing rules for ' + name + '.');
+    const { columns, viaFunctions: closed = [], ...rules } = before;
+    const { columns: newColumns, viaFunctions: nowClosed = [], ...newRules } = after;
+    // Leaving more to functions only takes direct rights away, and no row
+    // changes, so a published table may do it. It may not go back.
+    const reopened = closed.some((right) => !nowClosed.includes(right));
+    if (published?.tables[name] && (reopened || !isDeepStrictEqual(rules, newRules))) problems.push('Keep the existing rules for ' + name + '.');
     for (const [key, column] of Object.entries(columns)) {
       if (!isDeepStrictEqual(column, newColumns[key])) problems.push('Keep the existing column ' + name + '.' + key + '.');
     }

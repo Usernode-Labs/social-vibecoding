@@ -908,7 +908,7 @@ async function withAdminClient(dbName, fn, { server = PRIMARY_SERVER } = {}) {
 }
 
 /**
- * Makes a new-framework app's database with its five roles and its wall
+ * Makes a new-framework app's database with its six roles and its wall
  * (framework2/schema createDatabase), on `server`, then caps its
  * connections as an app's or a preview's database is capped. `password`
  * defaults to the one the data service derives. Throws when a revoke did
