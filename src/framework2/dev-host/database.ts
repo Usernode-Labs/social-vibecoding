@@ -1,5 +1,5 @@
 // An app's database on the dev host, made and changed with the platform's
-// own schema step (src/framework2/schema): the five roles, the wall, then
+// own schema step (src/framework2/schema): the six roles, the wall, then
 // each release's declarations applied (expand, migrate, validate, switch,
 // contract). A change the build would refuse (a table gone without
 // `drop`, a type changed) is refused here first, as compareDeclarations

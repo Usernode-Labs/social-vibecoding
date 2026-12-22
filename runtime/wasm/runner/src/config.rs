@@ -16,6 +16,8 @@ pub enum Side {
 
 pub struct Config {
     pub port: u16,
+    /// The address it listens on: every one, or the machine's own (the CLI's dev host).
+    pub bind: String,
     /// Whose passes this runner serves (README.md, "Production"): the
     /// previews' pool or production's, never both. It holds that side's
     /// pass key and data service address and no other.
@@ -116,6 +118,19 @@ pub struct Config {
     pub state_app_keys: usize,
     pub state_budget_bytes: usize,
     pub state_idle_clear: Duration,
+    /// The platform a function call's declarations are read from
+    /// (`GET {url}/internal/declarations/<sha256>`, as modules are). None: no
+    /// function is served.
+    pub declarations_url: Option<String>,
+    /// Whether a function's failure says why to whoever called it: a preview's
+    /// does, production's only in its author's own dev host (WASM_ERROR_DETAILS=1).
+    pub error_details: bool,
+}
+
+/// `PLATFORM_INTERNAL_URL`, else the platform `WASM_MODULE_URL` names
+/// (`<platform>/internal/wasm/modules`), so the runners need no new setting.
+fn declarations_base(platform: Option<String>, modules: Option<String>) -> Option<String> {
+    platform.or_else(|| modules.and_then(|u| u.trim_end_matches('/').strip_suffix("/internal/wasm/modules").map(str::to_string)))
 }
 
 fn var(k: &str) -> Option<String> {
@@ -168,6 +183,7 @@ impl Config {
         )?;
         Ok(Config {
             port: num("PORT", 3000)?,
+            bind: var("WASM_BIND_ADDR").unwrap_or_else(|| "0.0.0.0".into()),
             side,
             pass_pubkey,
             runner_token: var("WASM_RUNNER_TOKEN").context("WASM_RUNNER_TOKEN is not set")?,
@@ -253,6 +269,8 @@ impl Config {
                 None => crate::state::default_budget(),
             },
             state_idle_clear: Duration::from_millis(num("WASM_STATE_IDLE_CLEAR_MS", 30_000)?),
+            declarations_url: declarations_base(var("PLATFORM_INTERNAL_URL"), var("WASM_MODULE_URL")),
+            error_details: side == Side::Preview || var("WASM_ERROR_DETAILS").as_deref() == Some("1"),
         })
     }
 }
@@ -281,5 +299,13 @@ mod tests {
         assert!(side_of(pair(Some("pk"), None), none.clone()).unwrap_err().to_string().contains("WASM_DATA_ADDR"));
         assert!(side_of(none.clone(), pair(None, Some("prod-data:3000"))).unwrap_err().to_string().contains("WASM_PROD_PASS_PUBKEY"));
         assert!(side_of(none.clone(), none).is_err());
+    }
+
+    #[test]
+    fn declarations_come_from_where_modules_do() {
+        let s = |v: &str| Some(v.to_string());
+        assert_eq!(declarations_base(s("http://p:3000"), s("http://other/internal/wasm/modules")), s("http://p:3000"));
+        assert_eq!(declarations_base(None, s("http://p.social:3000/internal/wasm/modules/")), s("http://p.social:3000"));
+        assert_eq!(declarations_base(None, s("http://p/modules")), None);
     }
 }

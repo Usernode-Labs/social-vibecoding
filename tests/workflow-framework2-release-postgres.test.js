@@ -307,6 +307,54 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.ok(icon.data.equals(PNG));
   });
 
+  await t.test('server functions are built with their release, and a change to one moves only the pointer', async (t) => {
+    const p = await app();
+    const wasmRuntime = require('../src/services/wasm-runtime');
+    const { buildModule } = wasmRuntime;
+    t.after(() => { wasmRuntime.buildModule = buildModule; });
+    const module = (c) => c.repeat(64);
+    let answer = module('a');
+    const asked = [];
+    wasmRuntime.buildModule = async (_config, db, { archive, production, headers }) => {
+      const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'f2-functions-'));
+      try {
+        require('node:child_process').execFileSync('tar', ['-xzf', '-', '-C', dir], { input: archive });
+        asked.push({ production, headers, map: JSON.parse(fs.readFileSync(path.join(dir, 'homeroom.functions.json'), 'utf8')),
+          files: fs.readdirSync(dir, { recursive: true }).filter((f) => /\.\w+$/.test(f)).sort() });
+      } finally { fs.rmSync(dir, { recursive: true }); }
+      if (!answer) throw Object.assign(new Error('Wasm build refused: x'), { wasmBuild: true, reason: 'src/lists.server.ts imports pg' });
+      await db.query('INSERT INTO wasm_modules (sha256, bytes, size, app_id, used_at) VALUES ($1, $2, 1, $3, NOW() - INTERVAL \'3 days\')', [answer, Buffer.from('x'), p.id]);
+      return { moduleHash: answer };
+    };
+    const commit = (body) => [...tree({ tables: { notes: { ...NOTES, viaFunctions: ['add'] } } }),
+      { path: 'src/limits.ts', content: Buffer.from('export const MOST = 3;') },
+      { path: 'src/notes.server.ts', content: Buffer.from(`import { serverFunction } from 'homeroom/server';
+        export const addNote = serverFunction({ allow: { notes: ['add'] }, async run() { ${body} } });`) }];
+    COMMITS.set(SHA('d'), commit('return 1;'));
+    COMMITS.set(SHA('e'), commit('return 2;'));
+    COMMITS.set(SHA('f'), commit('return 3;'));
+    await deploy(p, SHA('d'));
+    assert.deepEqual(asked[0], { production: true, headers: { 'x-wasm-framework': '2' }, map: { addNote: 'src/notes.server.ts' },
+      files: ['homeroom.functions.json', 'src/limits.ts', 'src/notes.server.ts'] });
+    const [r1] = await releases(p);
+    assert.equal(r1.module, module('a'));
+    assert.deepEqual(r1.declarations.functions, { addNote: { allow: { notes: ['add'] }, call: 'members', input: {} } });
+    answer = module('b');
+    await deploy(p, SHA('e'));
+    assert.deepEqual((await switches(prodDb(p))).map((s) => s.release), ['1'], 'the database is not touched');
+    assert.equal((await appRow(p)).current_release, 2);
+    // The sweep keeps the module an address serves, however long unused.
+    await wasmRuntime.sweepModules(pool);
+    assert.deepEqual((await pool.query('SELECT sha256 FROM wasm_modules WHERE app_id = $1', [p.id])).rows, [{ sha256: module('b') }]);
+    // A refused build leaves what serves, with the runner's reason.
+    answer = null;
+    await deploy(p, SHA('f'));
+    assert.equal((await appRow(p)).current_release, 2);
+    const event = (await told(DELIVERY, deliveryKey(p.id))).at(-1);
+    assert.equal(event.type, 'ReleaseFailed');
+    assert.match(event.payload.result.message, /The server functions were refused: src\/lists\.server\.ts imports pg/);
+  });
+
   await t.test('a drop or custom migration leaves the serving pointer and items intact', async () => {
     for (const revision of ['4', '5', '6']) {
       await deploy(a, SHA(revision));

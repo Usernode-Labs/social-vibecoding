@@ -56,8 +56,12 @@ const commit = (tables, body) => [
 ];
 const COMMITS = new Map([
   [BASE, commit({ notes: NOTES }, 'before')],
-  [HEAD, commit({ notes: NOTES, tags: { read: 'members', write: 'members', columns: { word: { type: 'text' } } } }, 'after')],
+  [HEAD, commit({ notes: NOTES, tags: { read: 'members', write: 'members', columns: { word: { type: 'text' } } } }, 'after').concat({
+    path: 'src/tags.server.ts',
+    content: Buffer.from("import { serverFunction } from 'homeroom/server';\nexport const tag = serverFunction({ run() {} });"),
+  })],
 ]);
+const MODULE = 'c'.repeat(64);
 
 test('before and after copies of a new-framework app', { timeout: 120000 }, async (t) => {
   const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000 });
@@ -86,6 +90,14 @@ test('before and after copies of a new-framework app', { timeout: 120000 }, asyn
   release.io.readCommit = async (_config, _app, { sha }) => {
     reads.push(sha);
     return { sha, files: COMMITS.get(sha), archive: null };
+  };
+  const wasmRuntime = require('../src/services/wasm-runtime');
+  const { buildModule } = wasmRuntime;
+  const builds = [];
+  wasmRuntime.buildModule = async (_config, db, { app, production, headers }) => {
+    builds.push({ production, headers });
+    await db.query('INSERT INTO wasm_modules (sha256, bytes, size, app_id) VALUES ($1, $2, 1, $3) ON CONFLICT DO NOTHING', [MODULE, Buffer.from('x'), app.id]);
+    return { moduleHash: MODULE };
   };
   const ingresses = new Map();
   const missing = () => Object.assign(new Error('missing'), { code: 404 });
@@ -157,6 +169,7 @@ test('before and after copies of a new-framework app', { timeout: 120000 }, asyn
   t.after(async () => {
     globalThis.fetch = realFetch;
     Object.assign(release.io, io);
+    wasmRuntime.buildModule = buildModule;
     for (const db of names) await dbManager.dropDatabase(db, { framework: 2 }).catch(() => {});
     kube._setClientsForTest(null);
     await pool.end();
@@ -228,6 +241,28 @@ test('before and after copies of a new-framework app', { timeout: 120000 }, asyn
     assert.equal(second.user, fixtures.FULL_ADMIN_USER_ID);
     // The page's own address may carry it, as the browser's proxy sends it.
     assert.equal((await ask(hosts.head, `/?token=${tokens.member}`)).status, 200);
+  });
+
+  await t.test('a side with server functions sends their calls to a previews\' runner, for its own module', async () => {
+    const call = '/_homeroom/v1/f/tag';
+    const answer = await ask(hosts.head, call, { token: tokens.member });
+    assert.equal(answer.status, 200);
+    assert.equal(answer.headers.get('x-usernode-kind'), 'fn');
+    assert.equal(answer.headers.get('x-usernode-upstream'), 'usernode-wasm-runner');
+    const { scope, mod, db, decl, role } = pass(answer);
+    assert.deepEqual({ scope, mod, db, decl, role }, { scope: 'fn', mod: MODULE, db: pair.sides.head.dbName, decl: pair.sides.head.release.declHash, role: 'member' });
+    assert.equal(pass(await ask(hosts.head, read, { token: tokens.member })).mod, undefined, 'a table call names no module');
+    assert.equal((await ask(hosts.base, call, { token: tokens.member })).status, 404, 'the before commit has none');
+    assert.deepEqual(builds, [{ production: false, headers: { 'x-wasm-framework': '2' } }]);
+  });
+
+  await t.test('a commit whose module was swept gets a release with a new one', async () => {
+    await pool.query('DELETE FROM wasm_modules');
+    const again = await shots.releaseOfCommit(config, pool, app.id, HEAD);
+    assert.notEqual(again.seq, pair.sides.head.release.seq);
+    assert.equal(again.module, MODULE);
+    assert.equal(builds.length, 2);
+    await pool.query('DELETE FROM releases WHERE app_id = $1 AND seq = $2', [app.id, again.seq]);
   });
 
   await t.test('nobody else gets in, and the people list names nobody else', async () => {

@@ -515,7 +515,7 @@ test('a first version planned at Make it: answered on the made screen, built wit
         INSERT INTO public.items VALUES ('existing');
         ALTER TABLE public.items ENABLE ROW LEVEL SECURITY;
         GRANT SELECT, INSERT, UPDATE, DELETE ON public.items TO ${readerRole}`);
-      for (const sql of model.policyStatements(table)) await client.query(sql);
+      for (const sql of model.policyStatements('join_contract', table)) await client.query(sql);
       await client.query(`SET LOCAL ROLE ${readerRole}`);
       const applyRole = async () => client.query("SELECT set_config('homeroom.role', $1, true)", [await role()]);
       await applyRole();

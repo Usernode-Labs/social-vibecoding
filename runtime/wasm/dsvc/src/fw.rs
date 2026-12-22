@@ -34,9 +34,10 @@
 //! frame, and no statement can set them. Only members and admins call.
 //!
 //! The transaction is SERIALIZABLE, so calls that clash end in an error with
-//! `"again": true` (Postgres's 40001 or 40P01, or a plan a release made
-//! stale) and the runner runs the function again from the start; the author
-//! locks nothing (check.rs). The first statement that fails ends the call:
+//! `"again": true` (Postgres's 40001 or 40P01), as does a plan a release made
+//! stale or a connection a restarting Postgres closed. The runner then runs
+//! the function again from the start; the author locks nothing (check.rs).
+//! The first statement that fails ends the call:
 //! later frames repeat its error, and a `commit` rolls back, whatever the
 //! function's code caught.
 //!
@@ -162,8 +163,9 @@ fn is_function_name(s: &str) -> bool {
 /// A failed call's error; `again` when running it once more can succeed.
 fn call_error(e: &tokio_postgres::Error) -> String {
     let mut v = sql::error_json(e);
-    let clash = e.as_db_error().is_some_and(|d| matches!(d.code().code(), "40001" | "40P01"));
-    if clash || sql::is_stale_plan_error(e) {
+    // It clashed with another call, or Postgres is restarting and closed its connection.
+    let undone = e.as_db_error().is_some_and(|d| matches!(d.code().code(), "40001" | "40P01" | "57P01" | "57P02" | "57P03"));
+    if undone || sql::is_stale_plan_error(e) {
         v["again"] = true.into();
     }
     v.to_string()
@@ -430,7 +432,8 @@ impl Service {
             (None, Some(s)) => self.call_statement(h, &s, &q.p).await,
             _ => return refused("a call's frame is one statement, or its commit or rollback"),
         };
-        if h.conn().was_cut() || h.conn().client.is_closed() {
+        // One that closed after it answered is the next frame's to say.
+        if out.is_err() && (h.conn().was_cut() || h.conn().client.is_closed()) {
             let mut h = held.remove(&key).unwrap();
             let cut = h.conn().was_cut();
             h.discard();
@@ -466,9 +469,9 @@ impl Service {
         h.set_permit(permit);
         let conn = h.conn();
         let lookup = match op {
-            Some(key) => match prepare(conn, OPS_GET).await {
+            Some(key) => match conn.prepare(OPS_GET).await {
                 Ok(st) => Some((key, st)),
-                Err(e) => return e,
+                Err(e) => return call_error(&e),
             },
             None => None,
         };
@@ -543,9 +546,9 @@ impl Service {
         let key = conn.call.as_ref().and_then(|c| c.key.clone());
         let changed = conn.dirty;
         if let (Some(key), true) = (key, changed) {
-            let put = match prepare(conn, OPS_PUT).await {
+            let put = match conn.prepare(OPS_PUT).await {
                 Ok(s) => s,
-                Err(e) => return self.call_undone(h, Some(e)).await,
+                Err(e) => return self.call_undone(h, Some(call_error(&e))).await,
             };
             let p = [t(key), t(CALL_SEQ.to_string()), Text(pass.user.map(|u| u.to_string())), Text(None), t(a)];
             let back = back_to_fn(&pass.db);

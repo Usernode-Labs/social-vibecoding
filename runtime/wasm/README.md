@@ -128,13 +128,10 @@ build contract, section 2) and three optional fields:
 ## Runner (`runner/`, port 3000)
 
 - `GET /health` without a pass: 200 `{ok, engine, runtime, modules, module_bytes,
-  failures, apps, spares, requests, locked_down, warm, warm_busy, warm_mb, streams,
-  calls_in_flight, watched}`
+  failures, apps, spares, requests, locked_down, warm, warm_busy, warm_mb, streams}`
   (`runtime`: the runtime id, see "What a module is"; `failures`: module
   failures remembered; `apps`: app processes; `requests`: in flight; `warm_mb`: the warm
-  instances' memory; `streams`: event streams kept open; `calls_in_flight`:
-  function calls with an operation ID running here; `watched`: new-framework
-  databases whose signals this runner listens to, see "Functions"), 503 until an app process has started
+  instances' memory; `streams`: event streams kept open), 503 until an app process has started
   and locked itself down (the first spare at boot); with a pass it is the
   app's own `/health`.
 - Any other request with `x-usernode-pass`: the app's request. Also read:
@@ -373,127 +370,89 @@ shares a process, an address space or a thread with another's.
 
 ### Functions (the new framework)
 
-A new-framework app (`apps.framework = 2`) has no server: its backend is
-`functions/*.js`, each a function its declarations in `dapp.json` name
-(build contract, section 9; B5, B6, B7 of the design). The runner builds
-them into a module and runs one per call. `runner/src/functions.rs` holds
-the declarations, who may call and the input; `main.rs` (`build`,
-`function_call`) the two routes; `guest/functions.js` the module's side.
+A project on the new framework has no server. Work its tables' own rules
+cannot do (a limit over several rows, a count of rows nobody may read) is a
+server function: a file `src/**/*.server.ts` exports it, with what it may do
+beside it, and the frontend imports it and calls it as any function.
 
-**The build.** `POST /_wasm/build` with `x-wasm-framework: 2`,
-`x-wasm-declarations` (the release's normalized declarations, canonical
-JSON, base64url) and `x-wasm-declarations-sha256` (their hash, the
-release's `declarations_hash`): 400 when the JSON does not hash to it or
-is not declarations of version 1, or when a stylesheet is sent beside it.
-The tree's top-level `functions/*.js` (a name of a lowercase letter, then
-letters and digits, at most 64; `functions/_lib/` and other folders are shared code, never a
-function) are bundled with `guest/functions.js` through a generated entry,
-so the platform's part is never copied into an app. A refusal is 422
-with the reason as plain text, at most 600 characters (the platform shows
-it as the release's failure), naming each thing refused:
-a `server.js`; a function file without a declaration, or a declaration
-without a file; a `.mjs`, `.ts` or other file at the top of `functions/`;
-the project's own code importing anything but `homeroom/state` and its own
-files (express, pg, http, fs, Node's other modules, the old adapters); a
-package importing a Node module the pure adapters do not cover (`assert`,
-`buffer`, `crypto`, `events`, `os`, `path`, `process`, `querystring`,
-`string_decoder`, `timers`, `url`, `util` are covered; a package comes in
-the tree's `node_modules`). The module is answered with the same headers
-as a server's, without `x-wasm-stylesheet` (a functions module has none),
-and with `x-wasm-warning` when the reading below finds something (one
-line, at most 1,000 characters, warnings joined by ` | `); a warning never
-refuses the build. The platform records it with the release, as the
-release's event (`src/framework2-platform/release.js`, `framework2_functions_warning`). The engine with Intl is taken only when the code names
-it, as for a server. Its meta carries `framework: 2`, which a module made
-again for another runtime keeps: a functions module carries no project
-files, only the inputs its bundle read (`usernode.inputs`), and the
-function files are listed again from those.
+```ts
+import { serverFunction } from 'homeroom/server';
 
-**The reading** (`runner/analyzer/`, `WASM_ANALYZER`): acorn, bundled and
-compiled to Wasm when the image is built, run in an app process as the
-stylesheet guest is (10 s of CPU), never natively. It reads each function
-file and warns when one makes two or more writes outside `db.tx` (a
-`.query` whose text starts with INSERT, UPDATE, DELETE or MERGE, or a WITH
-that writes, not inside a callback given to `.tx`): each commits on its
-own, so a failure between them leaves half the change. Without the guest
-(or when it fails) the build answers without warnings and logs why.
+export const borrow = serverFunction({
+  input: { tool: { type: 'ref', to: 'tools', required: true } },
+  allow: { loans: ['add'] },
+  async run({ tool }, { db, fail }) { ... },
+});
+```
+
+The platform reads `input`, `allow` and `call` without running the file
+(`src/framework2/server-functions.js`) into the release's declarations. The
+runner builds the functions into one module, and runs one per call.
+`runner/src/functions.rs` runs a call, `tables/src/call.rs` says who may
+call and what the input is, `guest/functions.js` is the module's side, and
+the call's transaction is the data service's ("The new framework" below).
+
+**The build.** `POST /_wasm/build` with `x-wasm-framework: 2`, body a gzip
+tar of the project's code under `src/` with `homeroom.functions.json`, each
+function's file by its name (`src/framework2/functions-module.js` makes it).
+Only what those files import is bundled, with `guest/functions.js` as
+`homeroom/server`, so the platform's part is never copied into an app. A
+server function and the files it imports may import only `homeroom/server`
+and the project's own files; anything else is 422, naming the file and what
+it imported. The answer's headers are a server's, without a stylesheet. The
+module carries no project files, only the inputs its bundle read, which is
+what it is made again from.
 
 **A call.** `POST /_homeroom/v1/f/<name>` with an `fn` pass (it names the
 module, the declarations' hash in `decl`, and the caller's `role`), body
 the input as JSON, at most 1 MiB (413). In order:
 
 1. The declarations: `GET ${PLATFORM_INTERNAL_URL}/internal/declarations/<decl>`
-   with the runner token, checked against the hash and kept (512 at most;
-   an answer is never refetched). Unavailable: 502 or 503.
-2. Who may call: `members` functions take a member or an admin, `admin`
-   ones an admin. A guest is 401 `account_required` (as the table service
-   answers one), a signed-in non-member 403 `join_required`, a member
-   calling an admin function 403 `forbidden`.
-3. The input, by the declared types (`wasm_tables::values`, the table
-   service's own rules): a JSON object (empty body: `{}`), no undeclared
-   key, every required one present, each value its type (text up to its
-   `maxLength`, 10,000 by default; an int a whole number in range, and so
-   on). 400 `{error: {code: "bad_request", message, field}}` naming the
-   first field refused. The function gets the converted values.
-4. A repeat (`x-usernode-op`, the gate's operation ID): a call of the same
-   person and operation already running here is waited for and gets its
-   answer; one that finished before gets its kept answer without running
-   (the record `answer`); one that began writing and was cut off runs
-   again with its first attempt's time (the record `start`), its
-   statements answered from what the data service stored, and a statement
-   that differs from the first attempt's ends it with 409
-   `retry_diverged`, nothing more written. A repeat that writes nothing
-   where the first attempt wrote is not caught (nothing is compared).
-5. The run: the request frame's head carries `fn` (the name, the person,
-   the role, the call's time in milliseconds, and the person's identity
-   token when they sent one and it is theirs). `guest/functions.js` gives
-   the function `ctx`: `user`, `role`, `now` (a Date), `db.query`,
-   `db.tx(async (tx) => ...)` (one client: `begin`, then `commit` or
-   `rollback`, through the data service's `tx` frames; not nested),
-   `fail(status, code, message[, field])`, and `ai.messages(body)` where
-   the pass's env has `USERNODE_LLM_PROXY_URL` (production; never a
-   preview). The global `fetch` throws, saying why. The call is recorded as
-   started (`start`, with its time) before its first write: a statement
-   that is not a read, or `begin`.
-6. Outside calls: the only one a function may make is to the AI proxy's
-   `/v1/messages` at the env's address. Any other is refused
-   (`refused`), one without the address `no_ai`, and one while a
-   transaction is open `outside_call_in_tx` (the module refuses it too;
-   the runner refuses it whatever the module sends). That one call carries
-   the call's own `fn` pass as `x-usernode-pass`, added by the runner (any
-   header of that name the function set is dropped) and never followed
-   through a redirect: the proxy bills the person it names
-   (`src/middleware/app-llm-auth.js`), since a function's process holds
-   no user token and never sees its pass (the head carries none). No other
-   address, and no old app's `fetch`, is ever given a pass.
-7. The answer: the return value as JSON (200), or `{error: {code, message,
-   field?}}` with `fail`'s status; anything thrown is 500
-   `function_failed` (with the error's message outside production). A call
-   that began writing keeps its answer (`returned` or `failed`, never a
-   throw) as the record `answer`; the first one kept stands. Which of the
-   three it was is the guest's `x-homeroom-answer`, read from its reply
-   alone: a function's head carries no request header, so a browser's copy
-   is never read, and the header is never sent back (a function's answer
-   carries `content-type`, `cache-control` and `retry-after` only, and the
-   request path drops it from a guest's headers).
+   with the runner token, checked against the hash and kept.
+2. Who may call: a member or an admin, or an admin alone where the function
+   says `call: 'admin'`. A guest is 401 `account_required`, a signed-in
+   non-member 403 `join_required`, a member calling an admin's 403
+   `forbidden`.
+3. The operation (`x-usernode-op`, the gate's): a call without one is 400.
+4. The input, by its declared columns and the table service's own rules: no
+   undeclared key, every required one present, each value its type. 400
+   `bad_request` naming the first `field` refused.
+5. The transaction begins. A repeat of a call that committed is answered
+   with what that one kept, and nothing runs.
+6. `run(input, { db, user, now, fail })`. `db.query` runs in the call's
+   transaction with the caller's own rights and what `allow` adds to them.
+   There is no environment, header or token to read, and `fetch` throws,
+   saying why.
+7. The end. A returned value commits, with the value kept for a repeat.
+   `fail(code, message)` and anything thrown undo the call. So does an error
+   of a statement, even one the function caught.
 
-Limits: a request's (`WASM_CPU_MS` 2 s, `WASM_MEMORY_MB` 64,
-`WASM_REQUEST_TIMEOUT_MS` 280 s, `WASM_APP_MAX_REQUESTS` 32 at once per
-app), and 1 MiB of input. Answers are `application/json`, `no-store`; a
-503 carries `retry-after`. `x-usernode-test: kill-after-commit` (test
-hooks) ends the process after a transaction's COMMIT or a write outside
-one, as for a server.
+Calls that clash, and one whose connection to the data service was lost, run
+again from step 5: nothing of them was kept. After 10 seconds no new run
+starts, and the call is 503 with `retry-after`.
 
-**State (B7).** A function's `homeroom/state` is the app's, as for a
-server (see "App state between requests"). A call that wrote drops the
-app's `'clear'` entries at once; a write made elsewhere (another runner,
-the table service) reaches this runner as the data service's signal. While
-the app holds `'clear'` entries, the runner subscribes to its database on
-every data-service replica's watch port (`WASM_DATA_WATCH_PORT`, at the
-data address's name) with the newest `fn` pass it was given, and drops
-them on each signal, when a connection is made again (what happened
-meanwhile is unknown) and when the subscription's pass runs out with no
-newer one (`runner/src/watch.rs`).
+| the call | answer |
+|---|---|
+| returned | 200, the value as JSON (`null` for none) |
+| `fail(code, message)` | 409, with that `code` and `message` |
+| did what neither its caller nor `allow` may | 403 `forbidden` |
+| broke a `unique` | 409 `conflict` |
+| took longer than 10 seconds | 504 `timeout` |
+| anything else | 500 `function_failed`; why, only with `error_details` |
+
+`error_details` is on for previews and in the CLI's dev host
+(`WASM_ERROR_DETAILS`). What a function threw is in the request's log line
+everywhere.
+
+Limits: `WASM_CPU_MS` and `WASM_MEMORY_MB` as for a server, 10 seconds, and
+`WASM_APP_MAX_REQUESTS` at once. `x-usernode-test: kill-after-commit` (test
+hooks) ends the process right after a call's commit.
+
+**On an author's machine.** `social-vibecoding app dev` and `app test` build
+and run functions on this same runner (`src/framework2/dev-host/runtime.ts`).
+A hosted worker's image carries it with its engines. In a source checkout,
+`HOMEROOM_WASM_BIN_DIR` names a directory laid out as that image's
+`/opt/homeroom/bin`.
 
 ### Env
 
@@ -535,8 +494,8 @@ newer one (`runner/src/watch.rs`).
 | `WASM_PLATFORM_URL` | none | production's runners only (a previews' runner refuses to start with it): the platform's in-network base URL, whose addresses for apps an app may call (see "Production") |
 | `WASM_APP_ENV` | `staging` | the app's `USERNODE_ENV` |
 | `PLATFORM_INTERNAL_URL` | the platform `WASM_MODULE_URL` names | the platform's in-network base URL, where a function call's declarations are read (`/internal/declarations/<hash>`, with the runner token). Unset, it is `WASM_MODULE_URL` less `/internal/wasm/modules`, so the platform's runners need no new setting; with neither, every function call answers 502 |
-| `WASM_DATA_WATCH_PORT` | 3001 | the data service's watch port (its `DSVC_WATCH_PORT`), on the data address's name (see "Functions", State) |
-| `WASM_ANALYZER` | the image's `/opt/wasm/analyzer.wasm` | the functions build's reading (see "Functions"); empty: no warnings |
+| `WASM_ERROR_DETAILS` | unset | `1`: a function's failure tells its caller why, as previews always do; for the CLI's dev host |
+| `WASM_BIND_ADDR` | `0.0.0.0` | the address it listens on (the dev host: `127.0.0.1`, with `PORT=0` for any port, named in the "runner listening" line) |
 | `WASM_TEST_HOOKS` | 0 | |
 | `WASM_TEST_TWO_INSTANCES` | 0 | 1, with `WASM_TEST_HOOKS=1` on a previews' runner: requests one at a time alternate between two warm instances of their app (see "Guards" under "App state between requests") |
 | `WASM_WARM` | 200 | warm instances (the default), each recycled after N requests; 0: a fresh instance per request (see "Warm instances") |
@@ -1156,7 +1115,8 @@ statements is never reached. Verdicts are cached by text (4,096 entries).
   column's default, and nothing else. The first statement that fails ends
   the call: later frames repeat its error, and the commit too, whatever the
   function's code did with it. An error with `"again": true` (calls that
-  clashed, SQLSTATE 40001 or 40P01, or a plan a release made stale) is one
+  clashed, SQLSTATE 40001 or 40P01, a plan a release made stale, or a
+  connection a restarting Postgres closed, 57P01 to 57P03) is one
   the runner answers by running the function again from the start. That
   covers calls against calls; a direct table write in between is not part of
   it, so a table whose rows a function counts or checks leaves those writes
@@ -1348,10 +1308,9 @@ bindgen needs), both with build context `runtime/wasm`, no build target. Javy
 (`javy init-plugin`) and compiles the stylesheet guest, and the runner
 image takes their output and not Javy. Built by
 `.github/workflows/build-kubernetes-images.yml` as the `wasm-runner` and
-`wasm-data` components (linux/amd64; they build on arm64 too). The runner image also carries
-`analyzer.wasm`, the functions build's reading: acorn, pinned by
-`runner/analyzer/package-lock.json`, bundled in a Node stage and compiled
-by Javy in the `tools` stage, as the stylesheet guest is. Debian trixie
+`wasm-data` components (linux/amd64; they build on arm64 too). The worker image
+makes the runner and its engines with the same steps, for an author's
+functions (`worker/Dockerfile`). Debian trixie
 slim, base images pinned by digest, tool downloads by version and SHA-256.
 Both run as UID 1000 and listen on `PORT` (3000). Runner pods have no init
 container: work in an init container kills a Kata VM 45 s in (measured on
@@ -1481,23 +1440,6 @@ image.
   it (runner C runs with that token), takes C's answers: started (the app
   id it sends reaching the app), inconclusive with its reason, refused, a
   module for another runtime refused, and a version 1 module made again.
-  Then a framework-2 project (`test/functions-e2e.js`, alone with
-  `ONLY=functions`): a twin made as the schema step makes one (its own
-  login, `_fn`, the revokes) with two hand-made tables, and four functions
-  built through runner A with the declarations in the headers (the
-  platform's own `src/framework2/declarations.js` writes and hashes them;
-  the stand-in endpoint serves them): the warning for two writes outside
-  `db.tx`, the engines, and each refusal by name; who may call and the
-  input; 20 people racing for a shift's last place across runners A and B,
-  one winner; runner A killed right after a call's commit and the call
-  resent to B (one write, the answer kept); a repeat on another path (409
-  `retry_diverged`, nothing more written); one operation twice at once;
-  `fetch` throwing; `ctx.ai` inside `db.tx` throwing and outside it
-  reaching a stand-in proxy with the app's and the person's tokens (never
-  another person's) and the call's own `fn` pass, which the function
-  cannot read; a browser's `x-homeroom-answer` never read and never sent
-  back; and a cached read on A dropped by a write through B (the watch
-  signal).
   Prints a JSON summary.
   - `WW_SRC=<checkout>` adds World Weather (somebody else's code: its Node
     twin runs only in a container of its own, unprivileged, on its own

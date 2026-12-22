@@ -629,6 +629,22 @@ async function main() {
     await signals();
   });
 
+  await check('fn: a call whose Postgres connection closes is run again, never refused', async () => {
+    const cut = () => psql(NEW, `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '${NEW}' AND pid <> pg_backend_pid()`);
+    const again = (r, what) => assert.ok(r.e && (r.again || !r.code), `${what}: ${JSON.stringify(r)}`);
+    for (const end of ['statement', 'commit']) {
+      const f = call(member(42), 'other', { op: `op-cut-${end}` });
+      assert.deepEqual(await f.begin(), OK);
+      assert.ok(!(await f.run('INSERT INTO items (title) VALUES ($1)', [`cut-${end}`])).e);
+      cut();
+      await sleep(end === 'statement' ? 0 : 200); // the service has not seen it close, or has
+      again(end === 'statement' ? await f.run('SELECT 1') : await f.commit(), end);
+      await f.rollback();
+    }
+    assert.equal(psql(NEW, `SELECT count(*) FROM items WHERE title LIKE 'cut-%'`), '0');
+    await signals();
+  });
+
   await check('revokes: a database with one missing is refused, then served once fixed', async () => {
     const a = await c.ask({ pass: pass(BARE, 'tables', member(1)), r: 1, s: 'SELECT 1', ro: true });
     assert.match(a.e || '', /not served/, JSON.stringify(a));

@@ -930,6 +930,11 @@
       "id": "bot-request-holds-visitor",
       "sha256": "8994235a0adcc7819462f5b3cc39a8d277e3c5cac6905f02934d63be186c67b0",
       "schemaSha256": "9e1cd8c986fa8fe06fadd776cb8836f610951fc983d9d1964b0da3ce25ecacdf"
+    },
+    {
+      "id": "release-functions-module",
+      "sha256": "6a42d87ed1daf185f77880505959346f581214c041d498616e0523d060b085b7",
+      "schemaSha256": "e912131c83ac6d81042d8d35ac6cd586c7489b09ca3fbb4dddb517ae3d5dd87f"
     }
   ]
 }

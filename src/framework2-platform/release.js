@@ -1,12 +1,15 @@
 'use strict';
 
-// A release builds and stores a commit's frontend, applies its additive table
+// A release builds and stores a commit's frontend and its server functions
+// (one Wasm module, framework2/functions-module.js), applies its additive table
 // declarations and moves the serving pointer. A preview uses a fresh database
 // for that attempt. The workflow records steps so an interrupted release resumes.
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const D = require('../framework2/declarations');
+const serverFunctions = require('../framework2/server-functions');
+const functionsModule = require('../framework2/functions-module');
 const frontendBuild = require('../framework2/frontend-build');
 const tablesOnly = require('../framework2/tables-only');
 
@@ -67,13 +70,11 @@ function manifestOf(files) {
   }
 }
 
-function declarationsOf(manifest) {
-  try {
-    return D.normalizeDeclarations(manifest);
-  } catch (err) {
-    if (err instanceof D.DeclarationError) throw new ReleaseRefused('declarations', err.message);
-    throw err;
-  }
+/** What a commit's dapp.json and server functions declare: { declarations, files }. */
+function declarationsOf(manifest, texts) {
+  const got = serverFunctions.readDeclarations(manifest, [...texts.keys()], (p) => String(texts.get(p)));
+  if (!got.ok) throw new ReleaseRefused('declarations', `This project's declarations are refused: ${got.problems.join('; ')}`);
+  return got;
 }
 
 /**
@@ -112,13 +113,13 @@ function releaseShape(r) {
   return {
     seq: Number(r.seq), commitSha: r.commit_sha, frontendHash: r.frontend_hash, declarations: r.declarations,
     declHash: r.declarations_hash, apiVersion: Number(r.api_version), oldest: Number(r.oldest_api_version),
-    spa: r.spa === true,
+    spa: r.spa === true, module: r.module || null,
   };
 }
 
 async function releaseRow(pool, appId, seq) {
   const { rows: [r] } = await pool.query(
-    `SELECT seq, commit_sha, frontend_hash, declarations, declarations_hash, api_version, oldest_api_version, spa
+    `SELECT seq, commit_sha, frontend_hash, declarations, declarations_hash, api_version, oldest_api_version, spa, module
        FROM releases WHERE app_id = $1 AND seq = $2`, [appId, seq]);
   return r ? releaseShape(r) : null;
 }
@@ -130,17 +131,15 @@ async function currentRelease(pool, appId) {
 }
 
 // One above the app's last; a row another release took meanwhile is tried again.
-// With a warning (`r.warning`), its event is written in the same statement,
-// so a release and what its build warned of are recorded together.
 async function insertRelease(pool, appId, r) {
-  const values = [appId, r.sha, r.frontendHash, JSON.stringify(r.declarations), r.declHash, r.apiVersion, r.oldest, r.spa];
+  const values = [appId, r.sha, r.frontendHash, JSON.stringify(r.declarations), r.declHash, r.apiVersion, r.oldest, r.spa, r.module];
   // A draft records the sequence in the same transaction. A collision
   // must leave that transaction usable for the next attempt.
   for (let tries = 0; tries < 6; tries += 1) {
     const { rows: [row] } = await pool.query(
         `INSERT INTO releases (app_id, seq, commit_sha, frontend_hash, declarations, declarations_hash,
-                               api_version, oldest_api_version, spa)
-         SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4::jsonb, $5, $6, $7, $8 FROM releases WHERE app_id = $1
+                               api_version, oldest_api_version, spa, module)
+         SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9 FROM releases WHERE app_id = $1
          ON CONFLICT (app_id, seq) DO NOTHING RETURNING seq`,
         values);
     if (row) return Number(row.seq);
@@ -163,31 +162,49 @@ async function buildsFirstVersion(pool, appId, sessionId) {
 }
 
 /**
+ * The module of a commit's server functions, built on a runner of the side
+ * that will run it and stored: its SHA-256, or null when it has none.
+ */
+async function buildFunctions(config, pool, { app, files, functions, isProduction, signal }) {
+  if (!Object.keys(functions).length) return null;
+  const archive = await functionsModule.archive(files, functions);
+  try {
+    const built = await require('../services/wasm-runtime').buildModule(config, pool, {
+      app, archive, signal, production: isProduction, headers: functionsModule.HEADERS,
+    });
+    return built.moduleHash;
+  } catch (err) {
+    if (err?.wasmBuild) throw new ReleaseRefused('functions', `The server functions were refused: ${err.reason || err.message}`);
+    throw err;
+  }
+}
+
+/**
  * Makes a release from a commit (`source`, readCommit's answer) and records
- * it. Answers { seq, sha, declHash, module, migrations, warning }. Throws a
- * ReleaseRefused for what the change itself gets wrong. What the functions
- * build warned of is recorded as the release's event, with the preview's
- * session (`sessionId`) for a preview's release.
+ * it. Answers { seq, sha, declHash }. Throws a ReleaseRefused for what the
+ * change itself gets wrong.
  */
 async function buildRelease(config, pool, { app, source, base, isProduction, sessionId = null, signal = null, compile = undefined, rename = false, recordDraft = null }) {
   const manifest = manifestOf(source.files);
   if (app.tables_starter === 'react-vite' && manifest.frontend?.starter !== 'react-vite') {
     throw new ReleaseRefused('frontend_starter', 'Keep frontend.starter set to react-vite for this project.');
   }
-  const declarations = declarationsOf(manifest);
+  const texts = new Map(source.files.map(f => [f.path, f.content]));
+  const { declarations, files: functions } = declarationsOf(manifest, texts);
   const declHash = D.declarationsHash(declarations);
   const cmp = D.compareDeclarations(base ? base.declarations : null, declarations);
   if (!cmp.ok) throw new ReleaseRefused('declarations', `This change is refused: ${cmp.refusals.map((x) => x.message).join('; ')}`);
   const { apiVersion, oldest } = versionsOf(base, apiVersionOf(manifest), cmp);
   const spa = !!manifest.frontend && typeof manifest.frontend === 'object' && manifest.frontend.spa === true;
-  const texts = new Map(source.files.map(f => [f.path, f.content]));
   const problems = [...tablesOnly.sourceProblems([...texts.keys()], declarations, {
     read: p => String(texts.get(p)),
     firstVersion: tablesOnly.restrictedTables(declarations).length > 0 && await buildsFirstVersion(pool, app.id, sessionId),
   }),
     ...tablesOnly.changeProblems(base?.declarations, declarations)];
   if (problems.length) throw new ReleaseRefused('tables_only', problems.join(' '));
-  // The frontend first: stored, and named by its list's hash.
+  // The functions first: they take less time than the frontend, and may be refused.
+  const module = await io.buildFunctions(config, pool, { app, files: source.files, functions, isProduction, signal });
+  // The frontend: stored, and named by its list's hash.
   const observe = !rename && app.tables_starter === 'react-vite'
     ? await require('../framework2-creation/vite-builds').job(pool, app.id, sessionId, recordDraft ? 'draft' : isProduction ? 'release' : 'preview', source.sha)
     : null;
@@ -198,7 +215,7 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
     .catch((err) => { throw err && /^frontend_/.test(String(err.code || '')) ? new ReleaseRefused(err.code, err.message) : err; });
   const stored = await frontendBuild.storeBuild(pool, app.id, built);
   const insert = db => insertRelease(db, app.id, {
-    sha: source.sha, frontendHash: stored.sha256, declarations, declHash, apiVersion, oldest, spa,
+    sha: source.sha, frontendHash: stored.sha256, declarations, declHash, apiVersion, oldest, spa, module,
   });
   const seq = recordDraft ? await recordDraft(insert) : await insert(pool);
   return { seq, sha: source.sha, declHash };
@@ -207,9 +224,9 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
 // ── Applying one ───────────────────────────────────────────────────────
 
 /**
- * Whether nothing of the backend changes from `base` to `release`: the same
- * declarations and module, and the database last switched to them with
- * every migration file of the release already run (one read).
+ * Whether the database needs nothing from `base` to `release`: the same
+ * declarations, and it last switched to them (one read). A change to what a
+ * function does is only another module, which moves with the pointer.
  */
 async function backendUnchanged(db, { server }, release, base) {
   if (!base || base.declHash !== release.declHash) return false;
@@ -428,6 +445,7 @@ function address(app, sessionId) {
 // these (the repository, the runners, the data service, the cluster).
 const io = {
   readCommit,
+  buildFunctions,
   copyDatabase,
   address,
   route,

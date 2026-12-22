@@ -117,7 +117,8 @@ async function activeDatabases(pool) {
 // ── Making the pair ──────────────────────────────────────────────────────
 
 /**
- * The release of a commit: the newest the project has of it, else one made
+ * The release of a commit: the newest the project has of it (one whose
+ * functions module was swept is made again), else one made
  * now. It is compared with nothing: what a change may do to the release
  * serving now is the preview's and production's to judge, and an older
  * commit would be refused for it.
@@ -126,7 +127,9 @@ async function releaseOfCommit(config, pool, appId, sha) {
   const { rows: [app] } = await pool.query(
     'SELECT id, slug, name, repo_url, framework, tables_starter FROM apps WHERE id = $1', [appId]);
   const { rows: [known] } = await pool.query(
-    'SELECT seq FROM releases WHERE app_id = $1 AND commit_sha = $2 ORDER BY seq DESC LIMIT 1', [appId, sha]);
+    `SELECT seq FROM releases r WHERE app_id = $1 AND commit_sha = $2
+        AND (module IS NULL OR EXISTS (SELECT 1 FROM wasm_modules m WHERE m.sha256 = r.module))
+      ORDER BY seq DESC LIMIT 1`, [appId, sha]);
   let seq = known ? Number(known.seq) : null;
   if (!seq) {
     const source = await release().io.readCommit(config, app, { sha });
@@ -256,7 +259,7 @@ async function answer(pool, req, res, { slug, label, uri, ws }) {
   if (!named || ws || kind === 'none' || named.sessionId > 2147483647) return deny();
   const { rows: [r] } = await pool.query(
     `SELECT a.id AS app_id, a.view_visibility, r.id AS run, l.seq, l.frontend_hash, l.declarations_hash,
-            l.oldest_api_version, l.spa
+            l.oldest_api_version, l.spa, l.module
        FROM (${ACTIVE_RUNS}) r
        JOIN chat_sessions s ON s.id = r.session_id
        JOIN apps a ON a.id = s.app_id
@@ -276,7 +279,7 @@ async function answer(pool, req, res, { slug, label, uri, ws }) {
   return require('./decision').shots(res, {
     appId: r.app_id, sessionId: named.sessionId, kind, uri, person, members: [...everyone.values()],
     release: { seq: Number(r.seq), frontendHash: r.frontend_hash, declarationsHash: r.declarations_hash,
-      oldest: Number(r.oldest_api_version), spa: r.spa === true, db: databaseName(slug, named.sessionId, r.run, named.side) },
+      oldest: Number(r.oldest_api_version), spa: r.spa === true, module: r.module, db: databaseName(slug, named.sessionId, r.run, named.side) },
   });
 }
 
