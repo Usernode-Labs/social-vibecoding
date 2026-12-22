@@ -260,7 +260,7 @@ const BLANK_FIELD = 'mx-0.5 inline-block w-[9.5em] max-w-full rounded-md border-
 const WORDS_BOX = 'mt-1.5 block w-full resize-none rounded-xl border-0 bg-white px-3 py-2.5 text-[17px] leading-[22px] text-zinc-900 placeholder-zinc-500 focus:shadow-[inset_0_0_0_2px_var(--accent),0_0_0_4px_rgba(10,110,224,0.15)] focus:outline-none dark:bg-zinc-900 dark:text-zinc-100';
 const WORDS_EMPTY = 'shadow-[inset_0_0_0_2px_var(--accent),0_0_0_4px_rgba(10,110,224,0.15)]';
 const WORDS_FILLED = 'shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
-const TILE = 'relative flex items-center gap-2.5 rounded-2xl bg-white px-3 py-2.5 text-start dark:bg-zinc-900';
+const TILE = 'relative flex min-h-11 items-center gap-2.5 rounded-2xl bg-white px-3 py-2.5 text-start dark:bg-zinc-900';
 const TILE_ON = 'shadow-[inset_0_0_0_2px_var(--accent)]';
 const TILE_OFF = 'shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
 
@@ -1150,7 +1150,7 @@ export function MakeScreen({
                         type="button"
                         data-make-write-out=""
                         onClick={writeOut}
-                        className="shrink-0 text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
+                        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
                       >
                         {t('onboarding:firstSession.make.writeItYourself')}
                       </button>
@@ -1210,7 +1210,7 @@ export function MakeScreen({
                         selected={choice === c.key}
                         data-make-choice={c.key}
                         onClick={() => pickChoice(c.key)}
-                        className={choice === c.key ? 'px-3' : `px-3 ${TILE_OFF}`}
+                        className={choice === c.key ? 'min-h-11 px-3' : `min-h-11 px-3 ${TILE_OFF}`}
                       >
                         {t(c.label)}
                       </Chip>
@@ -1396,7 +1396,7 @@ export function MakeScreen({
                 type="button"
                 data-make-import-link=""
                 onClick={() => setMode('import')}
-                className="text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
               >
                 {t('onboarding:firstSession.make.importLink')}
               </button>
@@ -1405,7 +1405,7 @@ export function MakeScreen({
             <p className="mt-3 text-center text-[15px] text-zinc-500 dark:text-zinc-400">
               <RichMessage
                 id="onboarding:firstSession.make.lookAround"
-                components={[<button type="button" onClick={onLookAround} className="font-medium text-violet-700 hover:underline dark:text-violet-400" />]}
+                components={[<button type="button" onClick={onLookAround} className="inline-flex min-h-11 min-w-11 items-center justify-center px-2 font-medium text-violet-700 hover:underline dark:text-violet-400" />]}
               />
             </p>
           )) : null}
