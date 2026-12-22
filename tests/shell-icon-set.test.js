@@ -164,7 +164,11 @@ test('the glyphs live in the module, not inline beside it', () => {
   // a second <svg> in either one, is a glyph escaping.
   const PICTURES = 'frontend/src/features/review-flow/illustrations.tsx';
   const SCENES = 'frontend/src/lib/diagram/scene.tsx';
-  for (const file of [PICTURES, SCENES]) {
+  // #7838: the optional Create plan step's suggestion previews: one <svg>
+  // chosen by kind from a table of paths, in currentColor on a violet tile,
+  // drawing simple pictures (a map, a list, photos) no 24-grid glyph stands in for.
+  const PLAN_PREVIEWS = 'frontend/src/features/first-session/plan-previews.tsx';
+  for (const file of [PICTURES, SCENES, PLAN_PREVIEWS]) {
     const src = read(file);
     const tags = svgTags(src);
     assert.equal(tags.length, 1, `${file} draws its pictures in exactly one <svg>`);
@@ -172,7 +176,7 @@ test('the glyphs live in the module, not inline beside it', () => {
     assert.ok(!/\sd="/.test(src), `${file} carries no literal path attribute`);
     assert.ok(!/from '@\/components\/ui\/icons'/.test(src), `${file} draws scenes, not glyphs from the set`);
   }
-  const shellFiles = featureFiles().filter((f) => !f.startsWith('frontend/src/features/admin/') && f !== PICTURES && f !== SCENES);
+  const shellFiles = featureFiles().filter((f) => !f.startsWith('frontend/src/features/admin/') && f !== PICTURES && f !== SCENES && f !== PLAN_PREVIEWS);
   assert.deepEqual(shellFiles.filter((f) => svgTags(read(f)).length > 0), [],
     'a raw <svg> in a feature file is a glyph that escaped the module');
 });

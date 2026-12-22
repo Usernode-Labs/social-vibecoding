@@ -172,6 +172,7 @@ import { AppAllowance, useAppAllowance } from '../dialogs/app-allowance';
 import { deviceTimeZone, postCreateApp } from '../dialogs/post-create-app';
 import { descriptionOf, firstChoice, FRONT, MORE, OWN, readyMadeOf, sentence, starterOf, suggestedName, type Template } from './examples';
 import { ImportForm, type RepoManifest } from './import-repo';
+import { MakePlan } from './make-plan';
 import { MoreSheet } from './more-sheet';
 import { ExampleMark } from './example-mark';
 
@@ -309,6 +310,16 @@ export const SPEED_LINE = {
   instant: 'onboarding:firstSession.make.speed.instant',
   custom: 'onboarding:firstSession.make.speed.custom',
 } as const;
+
+/**
+ * #7838: the brief Make it sends once a plan is confirmed: the idea, then
+ * the confirmed plan under a translated heading, cut to the server's limit.
+ * Pure given the runtime's English.
+ */
+export function composeBrief(text: string, plan: string): string {
+  const heading = translate('onboarding:firstSession.plan.briefHeading');
+  return `${text.trim()}\n\n${heading}\n${plan.trim()}`.slice(0, BRIEF_MAX);
+}
 
 export type Missing = 'blank' | 'brief' | 'name' | null;
 
@@ -596,6 +607,11 @@ export function MakeScreen({
   }, [fromCreate]);
   // "Something else…" (./more-sheet.tsx), while it is up.
   const [sheetOpen, setSheetOpen] = useState(false);
+  // #7838: the optional Create plan step under Make it (from Create, for a
+  // project Homeroom bot builds). The plan lives only here until Make it sends it.
+  const [planStep, setPlanStep] = useState<'options' | 'plan' | null>(null);
+  const [plan, setPlan] = useState('');
+  const [planConfirmed, setPlanConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dictating, setDictating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -756,6 +772,17 @@ export function MakeScreen({
   // A game preset starts the project from its working game: the brief is
   // still built, on it.
   const starter = templated && example ? starterOf(example, choice) : null;
+  // #7838: Create plan (advanced) is offered on Create while Homeroom bot
+  // builds the project (not a ready-made app, not import). Picking a
+  // ready-made choice later drops the step and anything in it.
+  const offerPlan = fromCreate && mode === 'make' && !ready;
+  useEffect(() => {
+    if (!offerPlan) {
+      setPlanStep(null);
+      setPlan('');
+      setPlanConfirmed(false);
+    }
+  }, [offerPlan]);
   const offerTables = canCreateTablesProjects && !ready && !starter;
   const [useTables, setUseTables] = useState(false);
   const speed = makeSpeed(picked, choice, written, brief);
@@ -912,7 +939,7 @@ export function MakeScreen({
         name: name.trim(),
         ...(offerTables && useTables ? { framework: 2, ...(sharesUsageAnalytics() ? { submittedAt: new Date().toISOString() } : {}) } : {}),
         audience,
-        ...(ready ? { template: ready.template } : { brief: text.trim(), ...(starter ? { template: starter.template } : {}) }),
+        ...(ready ? { template: ready.template } : { brief: planConfirmed && plan.trim() ? composeBrief(text, plan) : text.trim(), ...(starter ? { template: starter.template } : {}) }),
         // #6784: the thread the plan was agreed in, never with a ready-made
         // app (which has no brief to build from, and no thread to make).
         ...(threadRootId && !ready ? { thread: { rootId: threadRootId } } : {}),
@@ -948,7 +975,24 @@ export function MakeScreen({
       makingRef.current = false;
       setBusy(false);
     }
-  }, [dictating, busy, templated, said, text, name, example, choice, ready, starter, offerTables, useTables, audience, threadRootId, rule, entry, onMade]);
+  }, [dictating, busy, templated, said, text, name, example, choice, ready, starter, offerTables, useTables, audience, threadRootId, rule, entry, onMade, planConfirmed, plan]);
+  // #7838: Create plan asks for a missing answer the way Make it does, then
+  // opens the optional planning step.
+  const openPlan = useCallback(() => {
+    if (dictating || busy) return;
+    const gap: Missing = templated && said?.blank ? 'blank' : missingAnswer(text, name);
+    if (gap) {
+      setMissing(gap);
+      (gap === 'name' ? nameRef.current : templated ? wordsField() : briefRef.current)?.focus({ preventScroll: true });
+      return;
+    }
+    setPlanStep('options');
+  }, [dictating, busy, templated, said, text, name]);
+  const closePlan = useCallback(() => {
+    setPlanStep(null);
+    setPlan('');
+    setPlanConfirmed(false);
+  }, []);
   const needed = neededLine(missing, text, !!template?.finish);
   // The chips under the sentence: Your own… last, or first for the game.
   const ownChip = { key: OWN, label: 'onboarding:firstSession.make.ownChip' };
@@ -1040,7 +1084,7 @@ export function MakeScreen({
         ) : (
         <form
           className={`mx-auto flex w-full max-w-sm grow flex-col px-4 pb-[max(34px,env(safe-area-inset-bottom))] md:max-w-xl ${motion}`}
-          onSubmit={(e) => { e.preventDefault(); void make(); }}
+          onSubmit={(e) => { e.preventDefault(); if (planStep !== null && !planConfirmed) return; void make(); }}
         >
           <div className="text-center">
             <h1 id="first-session-make-title" className="mt-2.5 text-balance text-[30px] font-extrabold leading-[34px]">{makeTitle(entry, who)}</h1>
@@ -1287,19 +1331,65 @@ export function MakeScreen({
           {error ? <p role="alert" className="mt-3 text-[14px] text-red-700 dark:text-red-400">{error}</p> : null}
           {/* #5266: no spacer here any more: Make it follows the rule line,
               and the form's leftover space stays under "Look around first". */}
-          <Button
-            type="submit"
-            data-make-submit=""
-            disabled={dictating || busy || quotaBlocks}
-            layout="full"
-            variant="pillAccent"
-            size="pillLg"
-            ink="solidLate"
-            className="mt-6 flex items-center justify-center disabled:opacity-50"
-          >
-            {busy ? t('onboarding:firstSession.make.making') : t('onboarding:firstSession.make.submit')}
-          </Button>
-          {fromCreate ? (
+          {/* #7838: while the optional planning step is open, Make it and the
+              two links under it make way for the plan; Make it returns under
+              the plan once it is confirmed. */}
+          {planStep === null ? (
+            <Button
+              type="submit"
+              data-make-submit=""
+              disabled={dictating || busy || quotaBlocks}
+              layout="full"
+              variant="pillAccent"
+              size="pillLg"
+              ink="solidLate"
+              className="mt-6 flex items-center justify-center disabled:opacity-50"
+            >
+              {busy ? t('onboarding:firstSession.make.making') : t('onboarding:firstSession.make.submit')}
+            </Button>
+          ) : (
+            <MakePlan
+              brief={text}
+              name={name.trim()}
+              busy={busy || dictating}
+              step={planStep}
+              onStep={setPlanStep}
+              plan={plan}
+              setPlan={setPlan}
+              confirmed={planConfirmed}
+              setConfirmed={setPlanConfirmed}
+              onSkip={closePlan}
+              maxPlanChars={Math.max(500, BRIEF_MAX - text.length - 40)}
+            >
+              {planConfirmed ? (
+                <Button
+                  type="submit"
+                  data-make-submit=""
+                  disabled={dictating || busy || quotaBlocks}
+                  layout="full"
+                  variant="pillAccent"
+                  size="pillLg"
+                  ink="solidLate"
+                  className="mt-6 flex items-center justify-center disabled:opacity-50"
+                >
+                  {busy ? t('onboarding:firstSession.make.making') : t('onboarding:firstSession.make.submit')}
+                </Button>
+              ) : null}
+            </MakePlan>
+          )}
+          {planStep === null && offerPlan ? (
+            <p className="mt-3 text-center">
+              <button
+                type="button"
+                data-make-plan-link=""
+                onClick={openPlan}
+                className="text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
+              >
+                {t('onboarding:firstSession.make.planLink')}
+              </button>
+            </p>
+          ) : null}
+          {planStep === null ? (fromCreate ? (
             // Small, under Make it: the one other way to start a project.
             <p className="mt-3 text-center">
               <button
@@ -1318,7 +1408,7 @@ export function MakeScreen({
                 components={[<button type="button" onClick={onLookAround} className="font-medium text-violet-700 hover:underline dark:text-violet-400" />]}
               />
             </p>
-          )}
+          )) : null}
           {/* HELD WHILE IT MAKES (onboarding run two): pressed with the keys up,
               the keys went down, the scroller grew past what it could scroll,
               and the form snapped back to its top, "Making it…" out of sight,

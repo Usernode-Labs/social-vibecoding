@@ -109,6 +109,8 @@ const CALLS = {
   translateCatalogDirect: () => llm.translateCatalogDirect([{ customId: 'es-0', params: { model: 'claude-sonnet-5-5', max_tokens: 50, messages: [{ role: 'user', content: 'hola' }] } }]),
   generateShortDescription: () => llm.generateShortDescription({ name: 'Plant club', brief: 'Water reminders' }),
   generateProjectName: () => llm.generateProjectName({ brief: 'A shared map of our favourite swimming spots' }),
+  generatePlanOptions: () => llm.generatePlanOptions({ brief: 'A shared map of our favourite swimming spots', name: 'Swimming Spots Map', language: 'en' }),
+  generatePlanRoadmap: () => llm.generatePlanRoadmap({ brief: 'A shared map of our favourite swimming spots', name: 'Swimming Spots Map', language: 'en', picks: {}, own: '' }),
   generateThreadTitle: () => llm.generateThreadTitle({ messages: [{ role: 'user', content: 'Can we add a map?' }] }),
   generateRequestSummary: () => llm.generateRequestSummary({ input: { title: 'Map', body: 'Add a map', comments: [] } }),
   generateRevisedDescription: () => llm.generateRevisedDescription({ previous: 'Old', title: 'Map', summary: 'A map', reply: 'Also pins', plan: '' }),
@@ -164,6 +166,9 @@ test('every llm.js call is recorded under its own listed component, GLM and seco
   assert.deepEqual(seen.get('generateWorkshopDigest'), ['workshop_digest']);
   // #7471: a new project's name reads on its own line too.
   assert.deepEqual(seen.get('generateProjectName'), ['project_name']);
+  // #7838: the optional Create plan step's two calls read on their own lines.
+  assert.deepEqual(seen.get('generatePlanOptions'), ['plan_options']);
+  assert.deepEqual(seen.get('generatePlanRoadmap'), ['plan_roadmap']);
 });
 
 test('a streamChat caller that names no component is recorded flagged, not as a quiet other_helper', async () => {

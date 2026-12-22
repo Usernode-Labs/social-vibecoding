@@ -1329,6 +1329,65 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     }
   });
 
+  // #7838: the optional Create plan step on the make screen. Suggestions in
+  // five groups made for the idea, silent on every failure: `groups: null`
+  // makes the screen show its fixed translated list instead.
+  router.post('/api/apps/plan-options', feedbackTitleLimiter, sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+      const llm = require('../services/llm');
+      if (!llm.isEnabled()) return res.json({ groups: null });
+      const homeroomBotDm = require('../services/homeroom-bot-dm');
+      const brief = typeof req.body?.brief === 'string' ? req.body.brief : '';
+      const name = typeof req.body?.name === 'string' ? req.body.name.slice(0, 60) : '';
+      const language = typeof req.body?.language === 'string' ? req.body.language.slice(0, 20) : '';
+      const out = await homeroomBotDm.suggestPlanOptions({ brief, name, language });
+      if (!out) return res.json({ groups: null });
+      if (out.usage && out.model) {
+        try {
+          const limits = require('../services/limits');
+          await limits.recordSpend(pool, req.user.id, llm.estimateCostCents(out.usage, out.model), { byok: false });
+        } catch (err) {
+          log.warn('apps', 'Plan suggestions spend debit failed', { err: err.message });
+        }
+      }
+      return res.json({ groups: out.groups });
+    } catch (err) {
+      log.warn('apps', 'Plan suggestions failed', { message: err.message });
+      return res.json({ groups: null });
+    }
+  });
+
+  // #7838: the five-part roadmap written from the maker's picks and words.
+  // `plan: null` makes the screen build its own plan from the picks.
+  router.post('/api/apps/plan-roadmap', feedbackTitleLimiter, sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+      const llm = require('../services/llm');
+      if (!llm.isEnabled()) return res.json({ plan: null });
+      const homeroomBotDm = require('../services/homeroom-bot-dm');
+      const brief = typeof req.body?.brief === 'string' ? req.body.brief : '';
+      const name = typeof req.body?.name === 'string' ? req.body.name.slice(0, 60) : '';
+      const language = typeof req.body?.language === 'string' ? req.body.language.slice(0, 20) : '';
+      const picks = req.body?.picks && typeof req.body.picks === 'object' ? req.body.picks : {};
+      const own = typeof req.body?.own === 'string' ? req.body.own.slice(0, 600) : '';
+      const out = await homeroomBotDm.writePlanRoadmap({ brief, name, language, picks, own });
+      if (!out) return res.json({ plan: null });
+      if (out.usage && out.model) {
+        try {
+          const limits = require('../services/limits');
+          await limits.recordSpend(pool, req.user.id, llm.estimateCostCents(out.usage, out.model), { byok: false });
+        } catch (err) {
+          log.warn('apps', 'Plan roadmap spend debit failed', { err: err.message });
+        }
+      }
+      return res.json({ plan: out.plan });
+    } catch (err) {
+      log.warn('apps', 'Plan roadmap failed', { message: err.message });
+      return res.json({ plan: null });
+    }
+  });
+
   router.post('/api/apps', drainGuard, rememberMakeRefusal(pool), appCreateLimiter, async (req, res) => {
     const receivedAt = new Date();
     const { name, repoUrl } = req.body;

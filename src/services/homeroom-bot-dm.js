@@ -8472,6 +8472,138 @@ async function suggestProjectName({ brief, deps = {} }) {
   return null;
 }
 
+/**
+ * #7838: the optional Create plan step on the make screen. Suggestions for
+ * the five planning groups and the five-part roadmap. No fallback here: a
+ * null makes the screen use its fixed translated list and build a plan from
+ * the picks itself.
+ */
+const PLAN_GROUP_KEYS = ['purpose', 'audience', 'features', 'look', 'ideas'];
+const PLAN_PREVIEW_KINDS = new Set([
+  'map', 'list', 'photos', 'chart', 'calendar', 'chat', 'people', 'person',
+  'game', 'palette', 'phone', 'star', 'search', 'spark',
+]);
+const ROADMAP_HEADINGS = ['Scope', 'Core features', 'Look and feel', 'Build order', 'Expected outcome'];
+const PLAN_MAX_CHARS = 2500;
+
+/** A suggestion label: one flat line, no markdown or em dashes, at most 60 chars. */
+function cleanPlanLabel(raw, max = 60) {
+  const flat = String(raw ?? '')
+    .replace(/[*_`#<>]/g, '')
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[,;:\-\s]+|[,;:\-\s]+$/g, '')
+    .trim();
+  if (!flat) return '';
+  return clipAtWord(flat, max);
+}
+
+/** Five groups of 2 to 5 options each, or null when any group lacks them. */
+function sanitizePlanOptions(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const groups = {};
+  for (const key of PLAN_GROUP_KEYS) {
+    const list = Array.isArray(raw[key]) ? raw[key] : [];
+    const seen = new Set();
+    const out = [];
+    for (const item of list) {
+      if (out.length >= 5) break;
+      const label = cleanPlanLabel(item?.label);
+      if (!label) continue;
+      const folded = label.toLowerCase();
+      if (seen.has(folded)) continue;
+      seen.add(folded);
+      const preview = typeof item?.preview === 'string' && PLAN_PREVIEW_KINDS.has(item.preview) ? item.preview : 'spark';
+      out.push({ label, preview });
+    }
+    if (out.length < 2) return null;
+    groups[key] = out;
+  }
+  return groups;
+}
+
+/** The picked labels sent to the roadmap writer: five lists of up to 8 short strings. */
+function sanitizePlanPicks(raw) {
+  const picks = {};
+  for (const key of PLAN_GROUP_KEYS) {
+    const list = raw && typeof raw === 'object' && Array.isArray(raw[key]) ? raw[key] : [];
+    picks[key] = list.map((label) => cleanPlanLabel(label, 80)).filter(Boolean).slice(0, 8);
+  }
+  return picks;
+}
+
+/** A language code (en, pt-BR), or empty for English. */
+function cleanPlanLanguage(raw) {
+  const tag = typeof raw === 'string' ? raw.trim() : '';
+  return /^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})?$/.test(tag) ? tag.slice(0, 20) : '';
+}
+
+/** Whether the roadmap carries the five headings in order (English) or has five parts. */
+function planRoadmapHasHeadings(plan, language) {
+  const tag = cleanPlanLanguage(language);
+  if (!tag || /^en(?:[-_]|$)/i.test(tag)) {
+    const lower = plan.toLowerCase();
+    let at = -1;
+    for (const heading of ROADMAP_HEADINGS) {
+      const found = lower.indexOf(heading.toLowerCase(), at + 1);
+      if (found === -1) return false;
+      at = found;
+    }
+    return true;
+  }
+  const parts = plan.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
+  return parts.length >= 5;
+}
+
+/** The roadmap: plain text, at most 2500 chars, with the five headings in order. */
+function sanitizePlanRoadmap(raw, language) {
+  if (typeof raw !== 'string') return null;
+  const plan = raw.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim().slice(0, PLAN_MAX_CHARS).trim();
+  if (!plan || !planRoadmapHasHeadings(plan, language)) return null;
+  return plan;
+}
+
+async function suggestPlanOptions({ brief, name, language, deps = {} }) {
+  const text = normalizeBrief(brief);
+  if (!text) return null;
+  const llm = deps.llm || require('./llm');
+  try {
+    const out = await llm.generatePlanOptions({
+      brief: text,
+      name: typeof name === 'string' ? name.slice(0, 60) : '',
+      language: cleanPlanLanguage(language),
+    });
+    const groups = sanitizePlanOptions(out?.groups);
+    if (groups) return { groups, usage: out.usage, model: out.model };
+  } catch (err) {
+    log.warn('homeroom-bot-dm', 'Plan suggestions failed; using the fixed list', { err: err.message });
+  }
+  return null;
+}
+
+async function writePlanRoadmap({ brief, name, language, picks, own, deps = {} }) {
+  const text = normalizeBrief(brief);
+  if (!text) return null;
+  const llm = deps.llm || require('./llm');
+  const lang = cleanPlanLanguage(language);
+  const safePicks = sanitizePlanPicks(picks);
+  const safeOwn = typeof own === 'string' ? own.replace(/\s+/g, ' ').trim().slice(0, 600) : '';
+  try {
+    const out = await llm.generatePlanRoadmap({
+      brief: text,
+      name: typeof name === 'string' ? name.slice(0, 60) : '',
+      language: lang,
+      picks: safePicks,
+      own: safeOwn,
+    });
+    const plan = sanitizePlanRoadmap(out?.plan, lang);
+    if (plan) return { plan, usage: out.usage, model: out.model };
+  } catch (err) {
+    log.warn('homeroom-bot-dm', 'Plan roadmap failed; building one from the picks', { err: err.message });
+  }
+  return null;
+}
+
 /** `text` cut to `max` at a word boundary, with no ellipsis (a name, not a glimpse). */
 function clipAtWord(text, max) {
   const flat = String(text || '').replace(/\s+/g, ' ').trim();
@@ -8760,6 +8892,11 @@ module.exports = {
   firstVersionStates,
   suggestShortDescription,
   suggestProjectName,
+  suggestPlanOptions,
+  writePlanRoadmap,
+  sanitizePlanOptions,
+  sanitizePlanRoadmap,
+  planRoadmapHasHeadings,
   clipAtWord,
   firstSentence,
 };
