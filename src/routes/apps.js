@@ -46,6 +46,7 @@ const challengeScorer = require('../services/topochain/challenge-scorer');
 const governance = require('../services/governance');
 const activeUsers = require('../services/active-users');
 const createOptions = require('../services/create-options');
+const createPlan = require('../services/create-plan');
 const appTemplates = require('../services/app-templates');
 const collabInvites = require('../services/collab-invites');
 const communityInvites = require('../services/community-invites');
@@ -1329,6 +1330,41 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     }
   });
 
+  // #7838: the optional Create plan step on the make screen. Two stages:
+  // suggested options for an idea, and the editable roadmap from the idea,
+  // picks and own words. Either answers null when the model is off, declines
+  // or cannot answer, and the screen uses its fixed translated fallback.
+  router.post('/api/apps/plan', feedbackTitleLimiter, sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    const stage = req.body?.stage;
+    if (stage !== 'suggestions' && stage !== 'roadmap') {
+      return res.status(400).json({ error: 'Unknown plan stage.' });
+    }
+    const homeroomBotDm = require('../services/homeroom-bot-dm');
+    const brief = homeroomBotDm.normalizeBrief(typeof req.body?.brief === 'string' ? req.body.brief : '');
+    if (!brief) return res.status(400).json({ error: 'Describe the project in a sentence or two first.' });
+    const empty = stage === 'suggestions' ? { suggestions: null } : { sections: null };
+    try {
+      const llm = require('../services/llm');
+      if (!llm.isEnabled()) return res.json(empty);
+      const out = stage === 'suggestions'
+        ? await createPlan.requestSuggestions({ brief, llm })
+        : await createPlan.requestRoadmap({ brief, picks: req.body?.picks, own: req.body?.own, llm });
+      if (out.usage && out.model) {
+        try {
+          const limits = require('../services/limits');
+          await limits.recordSpend(pool, req.user.id, llm.estimateCostCents(out.usage, out.model), { byok: false });
+        } catch (err) {
+          log.warn('apps', 'Create plan spend debit failed', { err: err.message });
+        }
+      }
+      return res.json(stage === 'suggestions' ? { suggestions: out.suggestions } : { sections: out.sections });
+    } catch (err) {
+      log.warn('apps', 'Create plan request failed', { message: err.message });
+      return res.json(empty);
+    }
+  });
+
   router.post('/api/apps', drainGuard, rememberMakeRefusal(pool), appCreateLimiter, async (req, res) => {
     const receivedAt = new Date();
     const { name, repoUrl } = req.body;
@@ -1366,6 +1402,27 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     }
     if (framework === 2 && (repoUrl || template !== appTemplates.DEFAULT_TEMPLATE)) {
       return res.status(400).json({ error: 'The tables framework is available only for new custom projects.' });
+    }
+
+    // #7838: the optional confirmed plan from the make screen's Create plan
+    // step. Only for a project Homeroom bot builds from a description, and
+    // folded into the brief below.
+    let confirmedPlan = null;
+    if (req.body.plan != null && req.body.plan !== '') {
+      if (typeof req.body.plan !== 'string') {
+        return res.status(400).json({ error: 'A plan must be text.' });
+      }
+      const trimmedPlan = req.body.plan.trim();
+      if (trimmedPlan.length > createPlan.PLAN_MAX) {
+        return res.status(400).json({ error: 'The plan is too long.' });
+      }
+      if (trimmedPlan) confirmedPlan = trimmedPlan;
+    }
+    if (confirmedPlan && (repoUrl || req.body.design != null || req.body.thread != null || appTemplates.isReadyMade(template))) {
+      return res.status(400).json({ error: 'A plan is only for a project Homeroom bot builds from a description.' });
+    }
+    if (confirmedPlan && !require('../services/homeroom-bot-dm').normalizeBrief(req.body.brief)) {
+      return res.status(400).json({ error: 'A plan needs the description it was made from.' });
     }
 
     // An import is paused (GET /api/github/verify-access above): refused with
@@ -1493,6 +1550,11 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // trigger), and its setup reads the rule, the description, the starter
       // and the card owed from the row once this commits.
       const readyMade = appTemplates.isReadyMade(template);
+      // #7838: after the design and thread checks, before the first version
+      // is owed, a confirmed plan is folded into the brief the bot builds from.
+      if (confirmedPlan) {
+        req.body = { ...req.body, brief: createPlan.composeConfirmedBrief(req.body.brief, confirmedPlan) };
+      }
       const owesFirstVersion = !readyMade && !!homeroomBotDm.normalizeBrief(req.body.brief);
       // #6632: a described project's first version is the bot building for
       // its maker. With the bot for verified accounts only, an unverified

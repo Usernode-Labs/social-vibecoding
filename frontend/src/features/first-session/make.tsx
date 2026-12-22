@@ -174,6 +174,8 @@ import { descriptionOf, firstChoice, FRONT, MORE, OWN, readyMadeOf, sentence, st
 import { ImportForm, type RepoManifest } from './import-repo';
 import { MoreSheet } from './more-sheet';
 import { ExampleMark } from './example-mark';
+import { CreatePlan } from './create-plan';
+import { EMPTY_PLAN_STATE, type PlanState } from './plan-fallback';
 
 export { deviceTimeZone };
 
@@ -540,8 +542,13 @@ export function MakeScreen({
   // a submit the server will refuse). Never pale for a missing answer.
   // #6842: `reason` says which limit it is, so the line names it truthfully.
   const { blocked: quotaBlocks, reason: quotaReason, canCreateTablesProjects } = useAppAllowance();
-  // Make it, or (from Create only) Import it.
-  const [mode, setMode] = useState<'make' | 'import'>(fromCreate && startImport ? 'import' : 'make');
+  // Make it, or (from Create only) Import it or the optional Create plan step.
+  const [mode, setMode] = useState<'make' | 'import' | 'plan'>(fromCreate && startImport ? 'import' : 'make');
+  // #7838: the optional Create plan step's picks, own words, roadmap and
+  // confirmation. In memory only: never kept in the Create draft, and
+  // cleared whenever the resolved description changes so a stale plan can
+  // never be sent with a different idea.
+  const [planState, setPlanState] = useState<PlanState>(EMPTY_PLAN_STATE);
   // N9: Create's form as it was last left (keptDraft), read once at mount.
   // An idea handed in (a private thread's) wins over a kept draft; a name
   // handed in drops it before the screen mounts (forgetKeptDraft).
@@ -759,6 +766,10 @@ export function MakeScreen({
   const offerTables = canCreateTablesProjects && !ready && !starter;
   const [useTables, setUseTables] = useState(false);
   const speed = makeSpeed(picked, choice, written, brief);
+  // #7838: a different idea discards any plan made for the old one, and so
+  // does switching to the import form.
+  useEffect(() => { setPlanState(EMPTY_PLAN_STATE); }, [text]);
+  useEffect(() => { if (mode === 'import') setPlanState(EMPTY_PLAN_STATE); }, [mode]);
   /*
    * #7471: a name from the description, as the feedback dialog fills its
    * title. Asked only for someone's own idea, never over a name they typed
@@ -895,7 +906,23 @@ export function MakeScreen({
     nameRef.current?.focus({ preventScroll: true });
   };
 
-  const make = useCallback(async () => {
+  // #7838: opens the optional Create plan step when the same answers Make it
+  // needs are already there; otherwise it shows the same missing-answer
+  // message and focuses the same field.
+  const openPlan = useCallback(() => {
+    if (dictating || busy) return;
+    const gap: Missing = templated && said?.blank ? 'blank' : missingAnswer(text, name);
+    if (gap) {
+      setMissing(gap);
+      (gap === 'name' ? nameRef.current : templated ? wordsField() : briefRef.current)?.focus({ preventScroll: true });
+      return;
+    }
+    setMissing(null);
+    setError(null);
+    setMode('plan');
+  }, [dictating, busy, templated, said, text, name]);
+
+  const make = useCallback(async (planText: string | null = null) => {
     if (dictating || busy || makingRef.current) return;
     const gap: Missing = templated && said?.blank ? 'blank' : missingAnswer(text, name);
     if (gap) {
@@ -925,6 +952,9 @@ export function MakeScreen({
         from: entry,
         // So the sketch's "today" is the maker's (services/app-sketch.js).
         ...(timeZone ? { timeZone } : {}),
+        // #7838: only the confirmed plan flow sends a plan; the direct Make it
+        // body is unchanged.
+        ...(planText ? { plan: planText } : {}),
       });
       const data = (reply.ok ? reply.data : {}) as {
         app?: { slug?: string; name?: string }; homeroomBot?: { conversationId?: unknown }; exampleScreen?: unknown;
@@ -949,6 +979,12 @@ export function MakeScreen({
       setBusy(false);
     }
   }, [dictating, busy, templated, said, text, name, example, choice, ready, starter, offerTables, useTables, audience, threadRootId, rule, entry, onMade]);
+  // #7838: Make it from the confirmed plan step: only a confirmed plan can
+  // be sent, and it travels as the create request's `plan`.
+  const makeFromPlan = useCallback(async (planText: string) => {
+    if (mode !== 'plan' || !planState.confirmed) return;
+    await make(planText);
+  }, [mode, planState.confirmed, make]);
   const needed = neededLine(missing, text, !!template?.finish);
   // The chips under the sentence: Your own… last, or first for the game.
   const ownChip = { key: OWN, label: 'onboarding:firstSession.make.ownChip' };
@@ -1035,6 +1071,19 @@ export function MakeScreen({
             submit={importRepo}
             blocked={quotaBlocks}
             onDescribe={() => { setMode('make'); setTimeout(() => briefRef.current?.focus({ preventScroll: true }), 0); }}
+            allowance={allowance}
+          />
+        ) : mode === 'plan' ? (
+          <CreatePlan
+            className={formClass}
+            brief={text.trim()}
+            plan={planState}
+            onPlanChange={setPlanState}
+            onBack={() => { setPlanState(EMPTY_PLAN_STATE); setMode('make'); setTimeout(() => briefRef.current?.focus({ preventScroll: true }), 0); }}
+            onMake={makeFromPlan}
+            busy={busy}
+            error={error}
+            blocked={quotaBlocks}
             allowance={allowance}
           />
         ) : (
@@ -1300,17 +1349,36 @@ export function MakeScreen({
             {busy ? t('onboarding:firstSession.make.making') : t('onboarding:firstSession.make.submit')}
           </Button>
           {fromCreate ? (
-            // Small, under Make it: the one other way to start a project.
-            <p className="mt-3 text-center">
-              <button
-                type="button"
-                data-make-import-link=""
-                onClick={() => setMode('import')}
-                className="text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
-              >
-                {t('onboarding:firstSession.make.importLink')}
-              </button>
-            </p>
+            <>
+              {speed === 'custom' ? (
+                // #7838: the optional planning step, only when Homeroom bot
+                // builds the project: under Make it and above Import.
+                <p className="mt-3 text-center">
+                  <Button
+                    type="button"
+                    variant="unstyled"
+                    size="none"
+                    ink="none"
+                    data-make-plan-link=""
+                    onClick={openPlan}
+                    className="text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
+                  >
+                    {t('onboarding:firstSession.make.planLink')}
+                  </Button>
+                </p>
+              ) : null}
+              {/* Small, under Make it: the one other way to start a project. */}
+              <p className="mt-3 text-center">
+                <button
+                  type="button"
+                  data-make-import-link=""
+                  onClick={() => setMode('import')}
+                  className="text-[13px] font-medium text-violet-700 hover:underline dark:text-violet-400"
+                >
+                  {t('onboarding:firstSession.make.importLink')}
+                </button>
+              </p>
+            </>
           ) : (
             <p className="mt-3 text-center text-[15px] text-zinc-500 dark:text-zinc-400">
               <RichMessage

@@ -239,7 +239,7 @@ test('the make screen from Create: New project, a close, a small "Import from a 
 
   const src = read(`${DIR}/make.tsx`);
   assert.match(src, /onClick=\{\(\) => setMode\('import'\)\}/);
-  assert.match(src, /useState<'make' \| 'import'>\(fromCreate && startImport \? 'import' : 'make'\)/, 'only Create imports');
+  assert.match(src, /useState<'make' \| 'import' \| 'plan'>\(fromCreate && startImport \? 'import' : 'make'\)/, 'only Create imports (and offers Create plan)');
   // Polish #8: Escape leaves the way ✕ does, falling and fading before onClose.
   // Not while a sheet is up over it ("Something else…"), whose Escape it is
   // (lib/sheet.ts), so one press does not close both.

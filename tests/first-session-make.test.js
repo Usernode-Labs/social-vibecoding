@@ -1405,3 +1405,47 @@ test('#7471: a name is suggested from the description as they type it', () => {
   assert.match(src, /suggesting && !template && !name[\s\S]{0,120}t\('onboarding:firstSession\.make\.nameSuggesting'\)/);
   assert.equal(message('onboarding:firstSession.make.nameSuggesting'), 'Thinking of a name…');
 });
+
+// #7838: the optional Create plan step sits under Make it as a quiet link,
+// only from Create for a project Homeroom bot builds. Make it stays the main
+// button and its direct body is unchanged.
+test('#7838: Create plan (advanced) is a quiet link under Make it, only for bot-built projects from Create', () => {
+  const src = read(`${DIR}/make.tsx`);
+  const submitAt = src.indexOf('data-make-submit=""');
+  const planAt = src.indexOf('data-make-plan-link=""');
+  const importAt = src.indexOf('data-make-import-link=""');
+  assert.ok(submitAt > 0 && planAt > submitAt && importAt > planAt,
+    'the plan link sits under Make it, above Import');
+  const linkAt = src.lastIndexOf('{fromCreate ? (', planAt);
+  assert.ok(linkAt > 0 && linkAt < planAt, 'the plan link is inside the Create-only block');
+  const linkBlock = src.slice(linkAt, planAt);
+  assert.match(linkBlock, /speed === 'custom' \? \(/, 'shown only when Homeroom bot builds the project');
+  assert.match(src.slice(planAt, importAt), /\) : null\}/, 'the plan link is conditional, Import always shows from Create');
+  assert.match(src, /onClick=\{openPlan\}/);
+  assert.match(src, /t\('onboarding:firstSession\.make\.planLink'\)/);
+  assert.equal(message('onboarding:firstSession.make.planLink'), 'Create plan (advanced)');
+  assert.ok(message('onboarding:firstSession.make.importLink'));
+  // A press runs Make it's own missing-answer check and focus before opening.
+  assert.match(src, /const openPlan = useCallback\(\(\) => \{[\s\S]*?const gap: Missing = templated && said\?\.blank \? 'blank' : missingAnswer\(text, name\);[\s\S]*?if \(gap\) \{\s+setMissing\(gap\);\s+\(gap === 'name' \? nameRef\.current : templated \? wordsField\(\) : briefRef\.current\)\?\.focus\(\{ preventScroll: true \}\);\s+return;\s+\}[\s\S]*?setMode\('plan'\);/);
+  // The plan lives in memory only, is cleared when the resolved description
+  // changes and when leaving the step.
+  assert.match(src, /useState<PlanState>\(EMPTY_PLAN_STATE\)/);
+  assert.match(src, /useEffect\(\(\) => \{ setPlanState\(EMPTY_PLAN_STATE\); \}, \[text\]\);/);
+  assert.match(src, /onBack=\{\(\) => \{ setPlanState\(EMPTY_PLAN_STATE\); setMode\('make'\);/);
+  // Direct Make it sends no plan; only a confirmed plan from the plan flow does.
+  assert.match(src, /const make = useCallback\(async \(planText: string \| null = null\) => \{/);
+  assert.match(src, /\.\.\.\(planText \? \{ plan: planText \} : \{\}\),/);
+  assert.match(src, /const makeFromPlan = useCallback\(async \(planText: string\) => \{\s+if \(mode !== 'plan' \|\| !planState\.confirmed\) return;\s+await make\(planText\);/);
+
+  // Drawn: no link on the first-session screen, on Create's blank form, or on
+  // the import form.
+  const first = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', { who: 'Jordan', onMade() {}, onLookAround() {} });
+  assert.doesNotMatch(first, /data-make-plan-link/);
+  const createBlank = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', { who: 'Jordan', entry: 'create', onMade() {}, onClose() {} });
+  assert.doesNotMatch(createBlank, /data-make-plan-link/);
+  const importing = renderComponent(`${DIR}/make.tsx`, 'MakeScreen', { who: 'Jordan', entry: 'create', startImport: true, onMade() {}, onClose() {} });
+  assert.doesNotMatch(importing, /data-make-plan-link/);
+  // Make it is still the main submit button on Create, unchanged.
+  assert.match(createBlank, /<button[^>]*type="submit" data-make-submit=""/);
+  assert.match(createBlank, />Make it<\/button>/);
+});

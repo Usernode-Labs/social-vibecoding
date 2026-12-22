@@ -1842,5 +1842,213 @@
   "firstSession.made.way.openPicture": {
     "text": "Open the picture larger",
     "description": "First app's build screen: accessible label of the app's picture, which opens it full screen."
+  },
+  "firstSession.make.planLink": {
+    "text": "Create plan (advanced)",
+    "description": "Quiet link under the Make it button on the \"What do you want to make?\" screen, when it was opened from the Create button for a project Homeroom bot builds: opens an optional planning step where the member picks suggested options and reviews a plan before making it."
+  },
+  "firstSession.plan.title": {
+    "text": "Create plan",
+    "description": "Heading of the optional Create plan step on the \"What do you want to make?\" screen. The member picks suggested options for their project before making it."
+  },
+  "firstSession.plan.intro": {
+    "text": "Pick what fits your idea. Choose as many as you like.",
+    "description": "Sentence under the \"Create plan\" heading explaining that the suggested options are a multiple choice list and optional."
+  },
+  "firstSession.plan.loadingSuggestions": {
+    "text": "Thinking of ideas…",
+    "description": "Quiet line shown on the Create plan step while suggestions for the project are being prepared."
+  },
+  "firstSession.plan.group.purpose": {
+    "text": "What it's for",
+    "description": "Label of the first group of suggested options on the Create plan step: what the project is for."
+  },
+  "firstSession.plan.group.audience": {
+    "text": "Who it's for",
+    "description": "Label of the second group of suggested options on the Create plan step: who the project is for."
+  },
+  "firstSession.plan.group.features": {
+    "text": "Core features",
+    "description": "Label of the third group of suggested options on the Create plan step, and the name of a roadmap section: the main features of the project."
+  },
+  "firstSession.plan.group.look": {
+    "text": "Look and feel",
+    "description": "Label of the fourth group of suggested options on the Create plan step, and the name of a roadmap section: the visual style of the project."
+  },
+  "firstSession.plan.group.ideas": {
+    "text": "Ideas you may not have thought of",
+    "description": "Label of the fifth group of suggested options on the Create plan step: extra ideas the member may not have considered."
+  },
+  "firstSession.plan.ownLabel": {
+    "text": "Anything else you want in it?",
+    "description": "Label of the text box on the Create plan step where the member adds their own ideas beyond the suggested options."
+  },
+  "firstSession.plan.ownPlaceholder": {
+    "text": "Add your own ideas here.",
+    "description": "Placeholder in the text box on the Create plan step for the member's own ideas."
+  },
+  "firstSession.plan.write": {
+    "text": "Write my plan",
+    "description": "Primary button on the Create plan step: turns the chosen options and own words into a development plan to review."
+  },
+  "firstSession.plan.writing": {
+    "text": "Writing your plan…",
+    "description": "Text of the primary button on the Create plan step while the plan is being written."
+  },
+  "firstSession.plan.skip": {
+    "text": "Skip",
+    "description": "Quiet button on the Create plan step: writes a plan from the idea alone without picking any suggestions."
+  },
+  "firstSession.plan.back": {
+    "text": "Back",
+    "description": "Quiet button on the Create plan step and on its review step: returns to the previous step or back to describing the project."
+  },
+  "firstSession.plan.review.title": {
+    "text": "Review your plan",
+    "description": "Heading of the review step of Create plan, where the five-part plan can be edited, and again once it is confirmed."
+  },
+  "firstSession.plan.review.intro": {
+    "text": "Edit anything before you confirm it.",
+    "description": "Sentence under \"Review your plan\" before the plan is confirmed: the sections can be edited before confirming."
+  },
+  "firstSession.plan.confirmed.intro": {
+    "text": "Your plan is confirmed. Make it now, or edit the plan first.",
+    "description": "Sentence under \"Review your plan\" once the member has confirmed the plan: Make it is shown and the plan can still be edited."
+  },
+  "firstSession.plan.section.scope": {
+    "text": "Scope",
+    "description": "Label of the first section of the Create plan roadmap: what the project covers."
+  },
+  "firstSession.plan.section.features": {
+    "text": "Core features",
+    "description": "Label of the second section of the Create plan roadmap: the main features to build."
+  },
+  "firstSession.plan.section.look": {
+    "text": "Look and feel",
+    "description": "Label of the third section of the Create plan roadmap: the visual direction."
+  },
+  "firstSession.plan.section.order": {
+    "text": "Build order",
+    "description": "Label of the fourth section of the Create plan roadmap: the order to build things in."
+  },
+  "firstSession.plan.section.outcome": {
+    "text": "Expected outcome",
+    "description": "Label of the fifth section of the Create plan roadmap: what someone can do when the project is done."
+  },
+  "firstSession.plan.confirm": {
+    "text": "Confirm plan",
+    "description": "Primary button on the review step of Create plan: locks the plan and shows the Make it button."
+  },
+  "firstSession.plan.edit": {
+    "text": "Edit plan",
+    "description": "Quiet button on the confirmed Create plan step: unlocks the plan sections for editing again and hides Make it until it is confirmed again."
+  },
+  "firstSession.plan.fallback.scope": {
+    "text": "A project built around this idea: {{brief}}",
+    "description": "Fallback Scope section of a Create plan roadmap when no model is available. {{brief}} is the member's description of the project."
+  },
+  "firstSession.plan.fallback.features": {
+    "text": "Start with these core features: {{picks}}.",
+    "description": "Fallback Core features section of a Create plan roadmap listing the suggested options the member chose. {{picks}} is the chosen option labels joined with commas."
+  },
+  "firstSession.plan.fallback.featuresNone": {
+    "text": "Build the main thing people do in the project first, then add the features that make it easier to use.",
+    "description": "Fallback Core features section of a Create plan roadmap when the member chose no suggested options."
+  },
+  "firstSession.plan.fallback.featuresOwn": {
+    "text": "Also include: {{own}}",
+    "description": "Fallback sentence added to the Core features section of a Create plan roadmap for the member's own words. {{own}} is what they typed."
+  },
+  "firstSession.plan.fallback.look": {
+    "text": "Clean and simple, easy to read on a phone, with clear buttons and a calm layout.",
+    "description": "Fallback Look and feel section of a Create plan roadmap when no model is available."
+  },
+  "firstSession.plan.fallback.order": {
+    "text": "Build the main screen and core interactions first, then add the chosen extras, then test on a phone and polish.",
+    "description": "Fallback Build order section of a Create plan roadmap when no model is available."
+  },
+  "firstSession.plan.fallback.outcome": {
+    "text": "A working project people can use right away, built from this idea and ready to improve together.",
+    "description": "Fallback Expected outcome section of a Create plan roadmap when no model is available."
+  },
+  "firstSession.plan.option.purposeMap": {
+    "text": "Map and share places with your group",
+    "description": "Suggested option in the \"What it's for\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.purposeTrack": {
+    "text": "Track and organise everyday things",
+    "description": "Suggested option in the \"What it's for\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.purposePlay": {
+    "text": "Play and compete with friends",
+    "description": "Suggested option in the \"What it's for\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.purposePlan": {
+    "text": "Plan events and sign-ups together",
+    "description": "Suggested option in the \"What it's for\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.audienceFriends": {
+    "text": "Our friends and family",
+    "description": "Suggested option in the \"Who it's for\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.audienceAnyone": {
+    "text": "Anyone who wants to join in",
+    "description": "Suggested option in the \"Who it's for\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.audienceTeam": {
+    "text": "Our team or club",
+    "description": "Suggested option in the \"Who it's for\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.audienceSolo": {
+    "text": "Just me",
+    "description": "Suggested option in the \"Who it's for\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.featureShared": {
+    "text": "Shared lists everyone can edit",
+    "description": "Suggested option in the \"Core features\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.featureSearch": {
+    "text": "Search and filter",
+    "description": "Suggested option in the \"Core features\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.featureProfile": {
+    "text": "A private profile and saved items",
+    "description": "Suggested option in the \"Core features\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.featureReminders": {
+    "text": "Notifications and reminders",
+    "description": "Suggested option in the \"Core features\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.lookBright": {
+    "text": "Bright and friendly",
+    "description": "Suggested option in the \"Look and feel\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.lookCalm": {
+    "text": "Calm and simple",
+    "description": "Suggested option in the \"Look and feel\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.lookBold": {
+    "text": "Bold and playful",
+    "description": "Suggested option in the \"Look and feel\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.lookFocused": {
+    "text": "Dark and focused",
+    "description": "Suggested option in the \"Look and feel\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.ideaGuide": {
+    "text": "A short guide for first-time visitors",
+    "description": "Suggested option in the \"Ideas you may not have thought of\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.ideaStreaks": {
+    "text": "Achievements or streaks to keep people coming back",
+    "description": "Suggested option in the \"Ideas you may not have thought of\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.ideaShare": {
+    "text": "Easy sharing with a link or QR code",
+    "description": "Suggested option in the \"Ideas you may not have thought of\" group of Create plan when no model is available."
+  },
+  "firstSession.plan.option.ideaDigest": {
+    "text": "A weekly summary of what changed",
+    "description": "Suggested option in the \"Ideas you may not have thought of\" group of Create plan when no model is available."
   }
 }
