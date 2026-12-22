@@ -179,6 +179,7 @@ function whole(manifest, sources) {
  *   differences  [sentence]: where they left the plan
  *   shares       a table's rows are shared one by one
  *   lends        a function may do more than its caller, or people may do something only through one
+ *   held         [sentence]: which rows of its tables are not deleted while other rows point at them
  * `manifest` and `base` are dapp.json at the change and at main (null when
  * there is none), `sources` and `baseSources` their .server.ts files, a Map
  * of path to text. Null when the change does none of this, or its rules are
@@ -207,9 +208,17 @@ function report({ manifest, base = null, plan = null, sources = new Map(), baseS
     lends: newFunctions.some((name) => functions[name].allow) || newTables.some((name) => tables[name].viaFunctions || tables[name].read === 'none'),
     tables: newTables.map((name) => ({ name, text: describe(name, next.declarations) })),
     functions: newFunctions.map((name) => ({ name, text: describeFunction(name, next.declarations), path: next.files[name], source: next.sourceOf(name) })),
+    held: newTables.flatMap((name) => heldBy(name, tables)),
     differences: [...differences(planned, next.manifest),
       ...unplanned.map((name) => `The plan says nothing of the server function ${name} and its rights.`)],
   };
+}
+
+/** Which tables' rows keep a row of this one from being deleted, whoever may delete it: a sentence, or none. */
+function heldBy(name, tables) {
+  const by = Object.keys(tables).filter((other) => other !== name
+    && Object.values(tables[other].columns).some((col) => col.type === 'ref' && col.to === name && col.onDelete === 'restrict'));
+  return by.length ? [`A row of \`${name}\` cannot be deleted while a row of ${listed(by.map((other) => `\`${other}\``))} points at it.`] : [];
 }
 
 const HEADING = '**Who can see and change the data** (Homeroom enforces this)';
@@ -225,14 +234,16 @@ function lines(found) {
 const MAX_CODE_CHARS = 40000;
 
 /**
- * The same for the reviewer, with the functions' code: a right they are lent
- * covers every row of a table, so what one person may do is in their checks.
+ * The same for the reviewer, with which rows cannot be deleted and the functions'
+ * code: a right they are lent covers every row of a table, so what one person
+ * may do is in their checks.
  */
 function linesWithCode(found) {
   const files = new Map((found?.functions || []).map(({ path, source }) => [path, source]));
   const code = [...files].map(([path, source]) => `==== ${path} ====\n${source}`).join('\n\n');
-  if (!code) return lines(found);
-  return `${lines(found)}\n\n${code.length > MAX_CODE_CHARS ? `${code.slice(0, MAX_CODE_CHARS)}\n(cut here: the rest was not shown to you)` : code}`;
+  const rules = [lines(found), ...(found?.held || []).map((text) => `- ${text}`)].join('\n');
+  if (!code) return rules;
+  return `${rules}\n\n${code.length > MAX_CODE_CHARS ? `${code.slice(0, MAX_CODE_CHARS)}\n(cut here: the rest was not shown to you)` : code}`;
 }
 
 module.exports = { HEADING, describe, describeFunction, fromPlan, differences, report, lines, linesWithCode };

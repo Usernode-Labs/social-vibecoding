@@ -269,3 +269,17 @@ test('a preview lets a new table\'s rules be corrected, never a published one\'s
   git('commit', '-qam', 'two');
   assert.deepEqual(Object.keys(publishedDeclarations(dir).tables), ['notes']);
 });
+
+test('the reviewer reads which rows cannot be deleted, and people do not', () => {
+  const tables = {
+    items: { preset: 'owner', columns: { title: { type: 'text' } } },
+    bids: { preset: 'members', columns: { item: { type: 'ref', to: 'items', required: true } } },
+    notes: { preset: 'private', columns: { bid: { type: 'ref', to: 'bids', onDelete: 'setNull' } } },
+  };
+  const found = rules.report({ manifest: { tables } });
+  const said = 'A row of `items` cannot be deleted while a row of `bids` points at it.';
+  assert.deepEqual(found.held, [said]);
+  assert.ok(rules.linesWithCode(found).includes(`- ${said}`));
+  assert.ok(!rules.lines(found).includes(said));
+  assert.equal(rules.linesWithCode(null), '');
+});
