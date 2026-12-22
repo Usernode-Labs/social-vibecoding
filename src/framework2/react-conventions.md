@@ -43,7 +43,7 @@ Use `members` for lists everyone keeps together, `owner` for posts and comments,
 - Someone who leaves the project loses access to their rows. They get them back by rejoining.
 - `"unique": [["poll", "owner_id"]]` on an `owner` table lets each person add one row per poll. No server function is needed for that.
 - A `unique` rule on a private table must include `owner_id`.
-- When a private table refers to a table everyone reads, use an optional `ref` with `"onDelete": "setNull"`. The default deletes people's private rows along with the row they refer to. It is refused unless that table declares `onOwnerDeleted`, which an existing table cannot add.
+- When a private or hidden table refers to a table everyone reads, use an optional `ref` with `"onDelete": "setNull"`. The default deletes its rows along with the row they refer to. It is refused unless that table declares `onOwnerDeleted`, which an existing table cannot add.
 - A table that refers to a private table must say `"private": true`.
 - An existing table keeps its preset. To make part of the data private, add a new table. The one rule you may add to it is `viaFunctions`, and it cannot be taken back.
 - When you add an `owner` or `private` table, correct any text that says members share everything, such as the notice in the root layout. The build refuses Homeroom's original notice in that case.
@@ -198,12 +198,12 @@ export function BorrowButton({ tool }: { tool: number }) {
 - Closing `add` alone is seldom enough. While `edit` is open, people can move their own row onto a full event. Close it too, unless nothing a function checks is in those rows.
 - What the check reads counts as well: a limit, a counter, a "closed" mark. If somebody may edit that row, they can change the answer. Close `edit` there too and change it in a function, unless the request lets that person change it.
 
-**`allow`**, in the function, gives that one function more than the caller has: any of `read`, `add`, `edit` and `remove`, by table. It covers every row of the table, whoever calls, so check in your code what this person may do. Ask only for what the caller lacks. To add to, edit or remove from a `hidden` table it needs `read` too, and so does editing or removing rows the caller may not see in a `private` or `shared` one. People read these rights when they vote on the change.
+**`allow`**, in the function, gives that one function more than the caller has: any of `read`, `add`, `edit` and `remove`, by table. It covers every row of the table, whoever calls, so check in your code what this person may do. Ask only for what the caller lacks. To add to, edit or remove from a `hidden` table it needs `read` too, and so does editing or removing rows the caller may not see in a `private` or `shared` one. A row may only point at rows the function can see: to put somebody on a `shared` row they cannot see yet, it needs `read` on that table. People read these rights when they vote on the change.
 
 **The pieces**
 
 - `input`: a column's type and rules by name: `text` (`maxLength`, `oneOf`), `int` and `number` (`min`, `max`), `bool`, `ref` (`to`), `user` (a person's id), `json`, `date`, `timestamp`. Add `required: true` unless it may be left out. What is inside `json` is for you to check. Later changes may only add optional ones: open screens still send the old input.
-- `db.query(sql, params)`: one PostgreSQL statement, `SELECT`, `INSERT`, `UPDATE`, `DELETE` or `WITH`, with `$1, $2`. Answers `{ rows, rowCount }`. Whole numbers and counts come back as numbers.
+- `db.query(sql, params)`: one PostgreSQL statement, `SELECT`, `INSERT`, `UPDATE`, `DELETE` or `WITH`, with `$1, $2`. Answers `{ rows, rowCount }`. Whole numbers, counts and ids, such as `owner_id`, come back as numbers.
 - `user.id` and `user.username`: who is calling. `now`: the time, a `Date`.
 - `return fail(code, message)`: stop, undo everything and tell the person. The screen gets a `HomeroomError` with status 409, that code and that message. A second row where `unique` allows one is 409 `conflict`: check first, so that the message is yours.
 - What `run` returns goes to the screen as JSON.

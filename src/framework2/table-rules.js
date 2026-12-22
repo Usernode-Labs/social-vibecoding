@@ -73,6 +73,7 @@ function describe(name, declarations) {
     ...(roles.length ? [`owner is always on it, and adds and removes ${roles.join(', ')}`] : []),
     ...Object.entries(grants).map(([role, may]) => `${role} adds and removes ${may.join(', ')}`),
     ...(join ? [`any project member can join as ${join}`] : []),
+    ...(roles.length ? ['anyone but the owner can take themselves off'] : []),
   ];
   return [
     said('read'), `Add: ${closed.includes('add') ? `${VIA}. Who calls it` : `${EVERYONE}, who`} is then its owner.`, said('edit'), said('remove'),

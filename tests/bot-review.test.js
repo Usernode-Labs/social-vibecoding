@@ -1184,3 +1184,10 @@ test('a measured live first version reports the revision captured before and aft
   ]);
   assert.ok(records.every(r => r[0] === records[0][0] && r[0] > 0));
 });
+
+test('the reviewer of the rules is told what Homeroom does by itself, so it does not ask for it', () => {
+  const said = require('../src/services/bot-review').rulesReviewerSystemPrompt();
+  assert.match(said, /a check followed by a change holds, also when two people call at the same moment/);
+  assert.match(said, /Never ask for a lock/);
+  assert.match(said, /a row it adds points at a row there that its caller may not see/);
+});
