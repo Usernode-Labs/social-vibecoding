@@ -61,6 +61,9 @@
 //           a row its writer cannot see.
 // @property {string[][]} index    the same shape as `unique`
 // @property {string} [was]        the table's name in the release before
+// @property {string[]} [viaFunctions]  what people do only through a server
+//           function, whatever `write` says: some of 'add', 'edit' and
+//           'remove', in that order; present only when it takes something away
 //
 // @typedef {Object} NormalizedColumn
 // @property {'text'|'int'|'number'|'bool'|'timestamp'|'date'|'json'|'ref'|'user'|'zone'} type
@@ -83,6 +86,10 @@
 // @typedef {Object} NormalizedFunction
 // @property {'members'|'admin'} call
 // @property {Object<string, NormalizedParam>} input   by parameter name
+// @property {Object<string, string[]>} [allow]  by table, what the function
+//           may do there beyond what its caller may, on any row: some of
+//           'read', 'add', 'edit' and 'remove', in that order; present only
+//           when it lends something. Its SQL runs with its caller's rights.
 //
 // @typedef {Object} NormalizedParam   a column's rules without `default`,
 //           `sort`, `onDelete` and `was`:
@@ -106,19 +113,22 @@
 //   "tables": { "<name>": {
 //       "read": "...", "write": "...",          or "preset": "<shorthand>"
 //       "private": true, "onOwnerDeleted": "keep", "was": "<old name>",
+//       "viaFunctions": ["add"],
 //       "columns": { "<name>": { "type": "...", ...rules } },
 //       "unique": [["a", "b"]], "index": [["a", "created_at"]] } },
 //   "functions": { "<name>": { "call": "members", "input": {
 //       "<param>": { "type": "int", "required": true },
 //       "<param>": "int",                       required, B6's shorthand
-//       "<param>?": "int" } } },               optional
+//       "<param>?": "int" },                  optional
+//       "allow": { "<table>": ["read", "add"] } } },
 //   "drop": { "tables": ["old"], "columns": { "items": ["note"] } }
 //
-// Shorthands (B3): public = anyone/members, members = members/members,
-// owner = members/owner, private = owner/owner, admin = members/admin,
-// functions_only = none/none, shared = rows shared with chosen people, with
-// "roles", "join", "grants", "access" and "through" (sharing.js). Unknown keys are refused, not ignored, so a
-// typo fails at once.
+// Shorthands (B3): public = anyone/members, members = members/members, owner
+// = members/owner, private = owner/owner, admin = members/admin, hidden =
+// none/none (only functions reach it), shared = rows shared with chosen
+// people, with "roles", "join", "grants", "access" and "through"
+// (sharing.js). Unknown keys are refused, not ignored, so a typo fails at
+// once.
 
 const crypto = require('crypto');
 const sharing = require('./sharing');
@@ -149,7 +159,7 @@ const SHORTHANDS = Object.freeze(new Map([
   ['owner', Object.freeze({ read: 'members', write: 'owner' })],
   ['private', Object.freeze({ read: 'owner', write: 'owner' })],
   ['admin', Object.freeze({ read: 'members', write: 'admin' })],
-  ['functions_only', Object.freeze({ read: 'none', write: 'none' })],
+  ['hidden', Object.freeze({ read: 'none', write: 'none' })],
 ]));
 
 const PRESETS = Object.freeze([...SHORTHANDS.keys(), 'shared']);
@@ -185,7 +195,7 @@ const LIMITS = Object.freeze({
 });
 
 // Which keys each place may hold; anything else is refused by name.
-const TABLE_KEYS = new Set(['read', 'write', 'preset', 'private', 'onOwnerDeleted', 'was', 'columns', 'unique', 'index']);
+const TABLE_KEYS = new Set(['read', 'write', 'preset', 'private', 'onOwnerDeleted', 'was', 'viaFunctions', 'columns', 'unique', 'index']);
 const SHARED_TABLE_KEYS = new Set([...TABLE_KEYS, ...sharing.SHARED_KEYS]);
 const COLUMN_KEYS_ALL = new Set(['type', 'required', 'was']);
 const COLUMN_KEYS_BY_TYPE = new Map([
@@ -214,8 +224,12 @@ const PARAM_KEYS_BY_TYPE = new Map([
   ['user', new Set()],
   ['zone', new Set()],
 ]);
-const FUNCTION_KEYS = new Set(['call', 'input']);
+const FUNCTION_KEYS = new Set(['call', 'input', 'allow']);
 const DROP_KEYS = new Set(['tables', 'columns']);
+// What a function may be allowed on a table, and what a table may leave to
+// functions (reading is the preset's: `hidden` is read by functions only).
+const FUNCTION_RIGHTS = sharing.RIGHTS;
+const CLOSABLE_RIGHTS = Object.freeze(FUNCTION_RIGHTS.filter((right) => right !== 'read'));
 
 class DeclarationError extends Error {
   /** @param {{path: string, message: string}[]} errors */
@@ -505,6 +519,17 @@ function readKeyLists(r, path, src, columns, what) {
   return out.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : JSON.stringify(a) > JSON.stringify(b) ? 1 : 0));
 }
 
+/** A list of rights, in their own order; null when refused. */
+function readRights(r, path, src, rights) {
+  if (!Array.isArray(src)) return r.fail(path, `is a list of ${oneOfWords(rights)}`);
+  let ok = true;
+  src.forEach((right, i) => {
+    if (!rights.includes(right)) { ok = false; r.fail(`${path}[${i}]`, `${quote(right)} is not one of ${oneOfWords(rights)}`); }
+    else if (src.indexOf(right) !== i) { ok = false; r.fail(`${path}[${i}]`, `${quote(right)} is listed twice`); }
+  });
+  return ok ? rights.filter((right) => src.includes(right)) : null;
+}
+
 function readTable(r, path, name, src) {
   const shared = isObject(src) && src.preset === 'shared';
   if (!NAME_RE.test(name)) {
@@ -579,6 +604,11 @@ function readTable(r, path, name, src) {
     else if (w === name) r.fail(`${path}.was`, 'names the table itself');
     else out.was = w;
   }
+  if (has(src, 'viaFunctions')) {
+    const closed = readRights(r, `${path}.viaFunctions`, src.viaFunctions, CLOSABLE_RIGHTS);
+    // Nobody changes the rows of a `none` table directly as it is.
+    if (closed?.length && write !== 'none') out.viaFunctions = closed;
+  }
   for (const col of sortedKeys(columns)) out.columns[col] = sortObject(columns[col]);
   out.unique = readKeyLists(r, `${path}.unique`, src.unique, columns, 'unique');
   out.index = readKeyLists(r, `${path}.index`, src.index, columns, 'index');
@@ -639,6 +669,17 @@ function readFunction(r, path, name, src) {
         else input[p] = param;
       }
       for (const p of sortedKeys(input)) out.input[p] = input[p];
+    }
+  }
+  if (has(src, 'allow')) {
+    if (!isObject(src.allow)) r.fail(`${path}.allow`, `is an object of tables, each with a list of ${oneOfWords(FUNCTION_RIGHTS)}`);
+    else {
+      const allow = {};
+      for (const t of sortedKeys(src.allow)) {
+        const rights = readRights(r, `${path}.allow.${t}`, src.allow[t], FUNCTION_RIGHTS);
+        if (rights?.length) allow[t] = rights;
+      }
+      if (Object.keys(allow).length) out.allow = allow;
     }
   }
   return out;
@@ -757,6 +798,22 @@ function crossTable(r, tables, declaredOnOwnerDeleted, functions) {
         r.fail(`functions.${f}.input.${p}.to`, `${quote(param.to)} is not a declared table`);
       }
     }
+    for (const [t, rights] of Object.entries(functions[f].allow || {})) checkAllowed(r, `functions.${f}.allow.${t}`, functions[f], has(tables, t) ? tables[t] : null, t, rights);
+  }
+}
+
+// A function changes only rows it can read, so one that is lent a change of
+// rows its caller may not see says `read` too: without it the change would
+// find no row, and say nothing.
+function checkAllowed(r, path, fn, table, name, rights) {
+  if (!table) { r.fail(path, `${quote(name)} is not a declared table`); return; }
+  if (rights.includes('read')) return;
+  const seenByAll = new Set(['anyone', 'members', ...(fn.call === 'admin' ? ['admin'] : [])]);
+  const seen = seenByAll.has(table.read) || !!table.access?.read.any.includes('members');
+  const unseen = table.read === 'none' ? CLOSABLE_RIGHTS : seen ? [] : ['edit', 'remove'];
+  const blind = rights.filter((right) => unseen.includes(right));
+  if (blind.length) {
+    r.fail(path, `needs "read" too, to ${blind.join(' and ')} rows of ${quote(name)} that whoever calls it may not see: ${JSON.stringify(['read', ...rights])}`);
   }
 }
 
@@ -871,6 +928,15 @@ function tableAccess(read, write) {
   ]);
 }
 
+const ACTION_OF = new Map([['add', 'create'], ['edit', 'update'], ['remove', 'delete']]);
+
+/** tableAccess, less what the table leaves to functions. */
+function directAccess(table) {
+  const access = tableAccess(table.read, table.write);
+  for (const right of table.viaFunctions || []) access.set(ACTION_OF.get(right), new Set());
+  return access;
+}
+
 /** Map of 'call' → Set of audiences a function's `call` lets call it (B6). */
 function functionAccess(call) {
   return new Map([['call', new Set(call === 'members' ? ['member', 'admin'] : ['admin'])]]);
@@ -919,7 +985,9 @@ const INT_TO_NUMBER = (from, to) => from === 'int' && to === 'number';
  *   secondYes  [{ reason, path, message }]: why the change needs a second
  *              person's Yes (explicit-approval.js): `data_drop` (data that
  *              goes), `data_access` (a table's rule or a function's call
- *              opened wider, through renames), `data_previews` (`private`
+ *              opened wider, through renames, a right no longer left to
+ *              functions, or a function allowed more on a table that was
+ *              there before), `data_previews` (`private`
  *              removed), `data_migration` (a new data migration)
  *   reasons    the distinct secondYes reasons, in explicit-approval.js order
  *
@@ -976,11 +1044,16 @@ function compareDeclarations(base, next, opts = {}) {
         out.renames.tables.push({ from, to });
         breaking('table_renamed', path, `the table ${quote(from)} is renamed ${quote(to)}`);
       }
-      const gained = before.read === 'shared' || after.read === 'shared' ? [] : widened(tableAccess(before.read, before.write), tableAccess(after.read, after.write));
+      const gained = before.read === 'shared' || after.read === 'shared' ? [] : widened(directAccess(before), directAccess(after));
+      // The same rules, with less left to functions than before.
+      const reopened = (before.viaFunctions || []).filter((right) => !(after.viaFunctions || []).includes(right)
+        && before.read === after.read && before.write === after.write);
       // Two sharing rules are not compared: any difference asks for the Yes.
       const sharingOf = (t) => canonicalJson([t.read, t.write, t.access ?? null, t.shared ?? null]);
       if ((before.read === 'shared' || after.read === 'shared') && sharingOf(before) !== sharingOf(after)) {
         second('data_access', path, 'who may see and change its rows changes');
+      } else if (reopened.length) {
+        second('data_access', `${path}.viaFunctions`, `people may ${reopened.join(' and ')} rows directly again, not only through a function`);
       } else if (gained.length) {
         second('data_access', path, `read ${quote(before.read)} / write ${quote(before.write)} becomes read ${quote(after.read)} / write ${quote(after.write)}${from !== to ? ` (was ${quote(from)})` : ''}: now ${widenedWords(gained)}`);
       }
@@ -1015,6 +1088,20 @@ function compareDeclarations(base, next, opts = {}) {
         if (!has(before.input, p) && after.input[p].required) {
           breaking('param_required_added', `${path}.input.${p}`, `a new required parameter ${quote(p)}`);
         }
+      }
+    }
+  }
+
+  // What a function is lent on rows people already have. On a table this
+  // release adds there is nothing yet to open.
+  if (base && next) {
+    const oldName = new Map([...renamed].map(([from, to]) => [to, from]));
+    for (const f of sortedKeys(next.functions)) {
+      const had = (has(base.functions, f) && base.functions[f].allow) || {};
+      for (const [t, rights] of Object.entries(next.functions[f].allow || {})) {
+        if (!oldName.has(t)) continue;
+        const more = rights.filter((right) => !(had[oldName.get(t)] || []).includes(right));
+        if (more.length) second('data_access', `functions.${f}.allow.${t}`, `the function ${quote(f)} may now ${more.join(', ')} any row of ${quote(t)}, for whoever may call it (${next.functions[f].call === 'admin' ? 'admins' : 'any member'})`);
       }
     }
   }
@@ -1111,6 +1198,8 @@ module.exports = {
   ALLOWED_PAIRS,
   SHORTHANDS,
   PRESETS,
+  FUNCTION_RIGHTS,
+  CLOSABLE_RIGHTS,
   SYSTEM_COLUMNS,
   DEFAULT_MAX_LENGTH,
   INT_LIMIT,

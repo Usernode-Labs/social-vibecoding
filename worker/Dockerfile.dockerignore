@@ -21,5 +21,7 @@
 !runtime/wasm/common
 !runtime/wasm/dsvc
 !runtime/wasm/tables
-!runtime/wasm/runner/Cargo.toml
-!runtime/wasm/runner/src/main.rs
+!runtime/wasm/runner
+!runtime/wasm/guest
+!runtime/wasm/intl
+!runtime/wasm/plugin

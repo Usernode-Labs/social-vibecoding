@@ -106,9 +106,12 @@ pub struct Req {
     /// `fn`, `erase`: `begin`, `commit` or `rollback` on a client.
     #[serde(default)]
     pub tx: Option<String>,
-    /// `fn`: the function host's records, `get`, `start` or `answer`.
+    /// `fn`: the function a `begin` starts a call of.
+    #[serde(default, rename = "fn")]
+    pub name: Option<String>,
+    /// `fn`: the call's answer, on its `commit`, as JSON text.
     #[serde(default)]
-    pub rec: Option<String>,
+    pub a: Option<String>,
 }
 
 #[derive(Deserialize)]

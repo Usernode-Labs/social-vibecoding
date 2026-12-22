@@ -15,7 +15,7 @@
 //! the previews' ones.
 //!
 //! A new-framework app's database (`apps.framework = 2`) is reached with
-//! the new scopes, `tables`, `fn`, `erase` and `migrate`, as its own
+//! the new scopes, `tables`, `fn` and `erase`, as its own
 //! `<db>_wasm` login acting as `<db>_fn`, never its owner, every statement
 //! checked by Postgres's parser first (fw.rs, check.rs). Its commits that
 //! change an app table's rows are signalled on the watch port

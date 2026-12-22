@@ -185,6 +185,14 @@ fn may(t: &Table, call: &Call, role: Role) -> Result<(), ApiError> {
     if !call.is_write() {
         return if t.read == Read::None { Err(ApiError::forbidden(format!("{} is read only by the app's functions", t.name))) } else { Ok(()) };
     }
+    let (right, done) = match call {
+        Call::Create { .. } => ("add", "added to"),
+        Call::Update { .. } => ("edit", "edited"),
+        _ => ("remove", "removed from"),
+    };
+    if t.via_functions.iter().any(|r| r == right) {
+        return Err(ApiError::forbidden(format!("{} is {done} only by the app's functions", t.name)));
+    }
     match (t.write, role) {
         (Write::None, _) => Err(ApiError::forbidden(format!("{} is changed only by the app's functions", t.name))),
         (Write::Admin, Role::Admin) => Ok(()),
@@ -431,6 +439,19 @@ mod tests {
         let on = |r: Role| may(&shared.tables["messages"], &del, r).err().map(|e| (e.status, e.code));
         assert_eq!((on(Role::Guest), on(Role::SignedIn)), (Some((401, "account_required")), Some((403, "join_required"))));
         assert_eq!((on(Role::Member), on(Role::Admin)), (None, None));
+    }
+
+    #[test]
+    fn what_is_left_to_functions_is_refused_to_everybody() {
+        let d = crate::decl::parse(br#"{ "tables": { "claims": { "read": "members", "write": "members", "viaFunctions": ["add", "edit"], "columns": {} } } }"#).unwrap();
+        let t = &d.tables["claims"];
+        for role in [Role::Guest, Role::Member, Role::Admin] {
+            let add = may(t, &Call::Create { rows: vec![], many: false }, role).unwrap_err();
+            assert_eq!((add.status, add.code, add.message.as_str()), (403, "forbidden", "claims is added to only by the app's functions"));
+            let edit = may(t, &Call::Update { id: 1, set: vec![] }, role).unwrap_err();
+            assert_eq!(edit.message, "claims is edited only by the app's functions");
+        }
+        assert!(may(t, &Call::Delete { id: 1 }, Role::Member).is_ok(), "the rest stays the preset's");
     }
 
     #[test]

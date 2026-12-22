@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('../src/framework2/declarations');
-const { sourceProblems, changeProblems, restrictedTables, MEMBER_NOTICE } = require('../src/framework2/tables-only');
+const { sourceProblems, changeProblems, restrictedTables, notices, MEMBER_NOTICE } = require('../src/framework2/tables-only');
 const { POLICY } = require('../src/framework2-creation/access');
 
 const COLUMNS = { title: { type: 'text' } };
@@ -13,17 +13,18 @@ const declare = tables => D.normalizeDeclarations({ tables });
 const problems = (declarations, { files = {}, ...options } = {}) =>
   sourceProblems(Object.keys(files), declarations, { read: p => files[p], ...options });
 
-test('a new table may be shared, owner-edited or private, and nothing else', () => {
+test('a new table may be shared, owner-edited, private or hidden, and nothing else', () => {
   const offered = declare({
     lists: { preset: 'members', columns: COLUMNS },
     posts: { preset: 'owner', columns: COLUMNS },
     notes: { preset: 'private', columns: COLUMNS },
+    ballots: { preset: 'hidden', columns: COLUMNS },
   });
   assert.deepEqual(problems(offered), []);
-  assert.deepEqual(restrictedTables(offered).sort(), ['notes', 'posts']);
-  for (const rule of [{ preset: 'admin' }, { preset: 'functions_only' }, { read: 'anyone', write: 'owner' }]) {
+  assert.deepEqual(restrictedTables(offered).sort(), ['ballots', 'notes', 'posts']);
+  for (const rule of [{ preset: 'admin' }, { read: 'anyone', write: 'owner' }]) {
     assert.deepEqual(problems(declare({ x: { ...rule, columns: COLUMNS } })),
-      ['Use the members, owner, private or shared preset for x.'], JSON.stringify(rule));
+      ['Use the members, owner, private, shared or hidden preset for x.'], JSON.stringify(rule));
   }
 });
 
@@ -51,6 +52,40 @@ test('an existing table keeps its rule', () => {
   const before = declare({ lists: { preset: 'members', columns: COLUMNS } });
   const after = declare({ lists: { preset: 'private', columns: COLUMNS }, notes: { preset: 'private', columns: COLUMNS } });
   assert.deepEqual(changeProblems(before, after), ['Keep the existing rules for lists.']);
+});
+
+test('leaving a right to functions is offered to changes, and is never taken back on a live table', () => {
+  const lists = (viaFunctions) => declare({ lists: { preset: 'members', viaFunctions, columns: COLUMNS } });
+  assert.deepEqual(problems(lists(['add'])), []);
+  assert.deepEqual(problems(lists([])), []);
+  assert.deepEqual(restrictedTables(lists(['add'])), ['lists'], 'not every member may change every row any more');
+  assert.deepEqual(changeProblems(lists([]), lists(['add'])), []);
+  assert.deepEqual(changeProblems(lists(['add']), lists(['add', 'edit'])), []);
+  assert.deepEqual(changeProblems(lists(['add']), lists(['edit'])), ['Keep the existing rules for lists.']);
+});
+
+test('a first version its creator agreed is shared has no functions', () => {
+  const declarations = D.normalizeDeclarations({
+    tables: { lists: { preset: 'members', viaFunctions: ['add'], columns: COLUMNS } }, functions: { addList: { allow: { lists: ['add'] } } },
+  });
+  const [functions, table, ...rest] = problems(declarations, { firstVersion: true });
+  assert.match(functions, /^Leave server functions out of this first version: addList\./);
+  assert.match(table, /^Use the members preset for lists\./);
+  assert.deepEqual(rest, []);
+  assert.deepEqual(problems(declarations), []);
+});
+
+test('there is one place for backend code', () => {
+  for (const file of ['server.js', 'functions/add.js']) {
+    const [problem] = problems(declare({ lists: { preset: 'members', columns: COLUMNS } }), { files: { [file]: '' } });
+    assert.match(problem, /in a \.server\.ts file under src\.$/);
+  }
+});
+
+test('a table that only functions add to, and people still edit, is pointed out', () => {
+  const lists = (viaFunctions) => declare({ lists: { preset: 'owner', viaFunctions, columns: COLUMNS } });
+  assert.match(notices(lists(['add']))[0], /^lists is added to only through a function, but people may still edit its rows directly\./);
+  for (const closed of [[], ['edit'], ['add', 'edit'], ['remove']]) assert.deepEqual(notices(lists(closed)), []);
 });
 
 test('the starter\'s own notice is found, and its instructions say when to reword it', () => {

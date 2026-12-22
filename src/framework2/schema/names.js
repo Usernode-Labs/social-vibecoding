@@ -18,7 +18,7 @@ const DECLARED_RE = /^[a-z][a-z0-9_]{0,62}$/;
 // constraint or index name.
 const IDENT_RE = /^[a-z_][a-z0-9_]{0,62}$/;
 
-const ROLE_SUFFIXES = Object.freeze({ owner: '_owner', fn: '_fn', tbl: '_tbl', mig: '_mig', wasm: '_wasm' });
+const ROLE_SUFFIXES = Object.freeze({ owner: '_owner', fn: '_fn', tbl: '_tbl', call: '_call', mig: '_mig', wasm: '_wasm' });
 const SYSTEM_COLUMNS = Object.freeze(['id', 'owner_id', 'created_at', 'updated_at']);
 
 // The platform's own tables in every new-framework database (B5, B8, B11).
@@ -30,16 +30,23 @@ const NATURAL = 'homeroom_natural';
 // A shared table's functions (model.js, rowsFunction).
 const ROWS_FN_PREFIX = '_homeroom_rows_';
 
-/** The five roles of a new-framework database (B3). */
+/** The six roles of a new-framework database (B3; `call`: wall.js). */
 function roles(db) {
   if (!DB_RE.test(String(db || ''))) throw new Error(`app-schema: unusable database name ${JSON.stringify(db)}`);
   return {
     owner: `${db}${ROLE_SUFFIXES.owner}`,
     fn: `${db}${ROLE_SUFFIXES.fn}`,
     tbl: `${db}${ROLE_SUFFIXES.tbl}`,
+    call: `${db}${ROLE_SUFFIXES.call}`,
     mig: `${db}${ROLE_SUFFIXES.mig}`,
     wasm: `${db}${ROLE_SUFFIXES.wasm}`,
   };
+}
+
+/** The roles that serve requests and migrations, quoted, for a REVOKE of all of them. */
+function servingRoles(db) {
+  const r = roles(db);
+  return [r.fn, r.tbl, r.call, r.mig].map(ident).join(', ');
 }
 
 /** A quoted identifier, for a name this module accepts and nothing else. */
@@ -83,5 +90,5 @@ function sha256(value) {
 module.exports = {
   DB_RE, DECLARED_RE, IDENT_RE, ROLE_SUFFIXES, SYSTEM_COLUMNS,
   OPS, SCHEMA, ZONES, KEPT_PREFIX, NATURAL, ROWS_FN_PREFIX,
-  roles, ident, table, declared, text, number, hash, sha256,
+  roles, servingRoles, ident, table, declared, text, number, hash, sha256,
 };

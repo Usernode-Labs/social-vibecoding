@@ -34,6 +34,11 @@ const IS_OWNER = `("owner_id" = ${USER})`;
 
 const ON_DELETE = Object.freeze({ cascade: 'CASCADE', restrict: 'RESTRICT', setNull: 'SET NULL' });
 
+// The function the running call is of, set by the data service as the two
+// above (runtime/wasm/dsvc fw.rs); empty for a table request.
+const FN = "pg_catalog.current_setting('homeroom.fn', true)";
+const FUNCTION_NAME_RE = /^[a-z][A-Za-z0-9]{0,63}$/;
+
 class SchemaError extends Error {
   constructor(code, message, detail = {}) {
     super(message);
@@ -218,19 +223,101 @@ function fixedColumns(t) {
   return t.shared.through && !sharing.movable(t) ? [t.shared.through] : [];
 }
 
-/** Policies of a table, by command, from its preset and its references (B3). */
-function policies(name, t, tables, functions) {
+// ── What server functions are lent ───────────────────────────────────────
+//
+// A function's SQL runs as `<db>_call` with its caller's settings, so every
+// policy below holds for it as for the caller's own table requests. `allow`
+// lends one function more: a policy for `<db>_call` alone that holds while
+// `homeroom.fn` names it, which only the data service sets. `viaFunctions`
+// takes the caller's own right away: its policy is not written, for either
+// role, and the function that has it in `allow` still does.
+
+const COMMANDS = Object.freeze({ read: 'SELECT', add: 'INSERT', edit: 'UPDATE', remove: 'DELETE' });
+
+/** Who is lent what: Map of table → Map of right → the SQL condition of the calls that have it. */
+function lentRights(decl) {
+  const callers = new Map();
+  for (const f of Object.keys(decl.functions || {}).sort()) {
+    const { allow = {}, call } = decl.functions[f];
+    for (const t of Object.keys(allow)) {
+      if (!FUNCTION_NAME_RE.test(f)) throw new SchemaError('bad_declarations', `Unusable function name ${JSON.stringify(f)}`);
+      if (!Object.prototype.hasOwnProperty.call(decl.tables, t)) throw new SchemaError('bad_declarations', `The function ${f} is allowed ${JSON.stringify(t)}, which is not declared`);
+      for (const right of allow[t]) {
+        if (!Object.prototype.hasOwnProperty.call(COMMANDS, right)) throw new SchemaError('bad_declarations', `The function ${f} is allowed ${JSON.stringify(right)} on ${t}, which is not a right`);
+        if (!callers.has(t)) callers.set(t, new Map());
+        const rights = callers.get(t);
+        if (!rights.has(right)) rights.set(right, { members: [], admin: [] });
+        rights.get(right)[call === 'members' ? 'members' : 'admin'].push(f);
+      }
+    }
+  }
+  const among = (who, names) => (names.length ? `(${who} AND ${FN} = ANY (ARRAY[${names.map(N.text).join(', ')}]))` : null);
+  return new Map([...callers].map(([t, rights]) => [t, new Map([...rights].map(([right, { members, admin }]) => {
+    const list = [among(IS_MEMBER, members), among(IS_ADMIN, admin)].filter(Boolean);
+    return [right, list.length > 1 ? `(${list.join(' OR ')})` : list[0]];
+  }))]));
+}
+
+/**
+ * What a function lent a right on a shared table's people still may not do:
+ * the owner stays on their row, and nobody else becomes its owner (as
+ * sharedRules, except that it must see the shared row to say so).
+ */
+function peopleGuards(name, t) {
+  if (!sharing.isPeople(t)) return {};
+  const c = sharing.PEOPLE_COLUMNS;
+  const [role, row, person] = [c.role, c.row, c.person].map((column) => `${N.ident(name)}.${N.ident(column)}`);
+  const root = (is) => `EXISTS (SELECT 1 FROM ${N.table(t.shared.table)} hr_root WHERE hr_root."id" = ${row} AND hr_root."owner_id" ${is} ${person})`;
+  const notOwnerRole = `${role} <> ${N.text(sharing.OWNER_ROLE)}`;
+  return { add: notOwnerRole, edit: `(${notOwnerRole} OR ${root('=')})`, remove: root('IS DISTINCT FROM') };
+}
+
+/** Policies of a table: the caller's own rights less what is closed, then what functions are lent. */
+function policies(name, t, tables, functions, lent) {
+  const closed = new Set((t.viaFunctions || []).map((right) => COMMANDS[right]));
+  const own = (forCalls) => ownPolicies(name, t, tables, functions, forCalls ? lent : null).filter((p) => !closed.has(p.command));
+  const out = own(false);
+  // A row pointing at a table only functions read: refused to a table
+  // request whatever it names, to a call when it cannot read the row named.
+  const plain = new Map(out.map((p) => [p.name, p.check]));
+  for (const p of own(true)) if (p.check !== plain.get(p.name)) out.push({ ...p, name: p.name.replace('hr_', 'hr_call_'), calls: true });
+  const refs = referenceChecks(name, t, tables, lent);
+  const guards = peopleGuards(name, t);
+  for (const [right, is] of lent.get(name) || []) {
+    const guarded = [is, guards[right]].filter(Boolean);
+    out.push({
+      name: `hr_fn_${right}`,
+      command: COMMANDS[right],
+      using: right === 'add' ? null : right === 'edit' ? is : guarded.join(' AND '),
+      check: right === 'add' || right === 'edit' ? [...guarded, ...refs].join(' AND ') : null,
+      calls: true,
+    });
+  }
+  return out;
+}
+
+/**
+ * A reference may only name a row its writer can read, so it never tells of
+ * one they cannot. `lent`: for a call, which may read a table nobody else does.
+ */
+function referenceChecks(name, t, tables, lent = null) {
   const q = N.ident(name);
   const refChecks = [];
   for (const [colName, col] of Object.entries(t.columns)) {
     if (col.type !== 'ref') continue;
     const target = tables[col.to];
     const outer = `${q}.${N.ident(colName)}`;
-    const readable = target && target.read !== 'none'
+    const readable = target && (target.read !== 'none' || lent?.get(col.to)?.has('read'))
       ? `EXISTS (SELECT 1 FROM ${N.table(col.to)} hr_ref WHERE hr_ref."id" = ${outer})`
       : 'false';
     refChecks.push(col.required ? readable : `(${outer} IS NULL OR ${readable})`);
   }
+  return refChecks;
+}
+
+/** The caller's own policies, by command, from the table's preset and its references (B3). */
+function ownPolicies(name, t, tables, functions, lent) {
+  const refChecks = referenceChecks(name, t, tables, lent);
   const withRefs = (base) => [base, ...refChecks].join(' AND ');
   // Both of a person's rights end when they leave: their rows stay, and are
   // theirs again if they rejoin.
@@ -380,6 +467,7 @@ function build(decl) {
       read: t.read,
       write: t.write,
       private: !!t.private,
+      closed: [...(t.viaFunctions || [])],
       fixed: sharing.isShared(t) ? fixedColumns(t) : [],
       // A shared table with roles: the table of its people, where its owner goes.
       people: sharing.isShared(t) && !t.shared.through && t.shared.roles.length ? `${name}${sharing.PEOPLE_SUFFIX}` : null,
@@ -393,7 +481,11 @@ function build(decl) {
     });
   }
   const functions = new Map();
-  for (const [name, t] of tables) t.policies = policies(name, decl.tables[name], decl.tables, functions);
+  const lent = lentRights(decl);
+  for (const [name, t] of tables) {
+    t.lent = [...(lent.get(name) || new Map()).keys()];
+    t.policies = policies(name, decl.tables[name], decl.tables, functions, lent);
+  }
   return { tables, functions: [...functions.values()], drop: decl.drop || { tables: [], columns: {} } };
 }
 
@@ -404,45 +496,60 @@ const SYSTEM_COLUMNS_SQL = [
   '"updated_at" timestamptz NOT NULL DEFAULT pg_catalog.now()',
 ];
 
-/** Who may ask a shared table's functions: the table role, whose policies do. */
+/** Who may ask a shared table's functions: the roles whose policies do. */
 function functionGrants(db, fn) {
   const f = `public.${N.ident(fn.name)}()`;
-  return [`REVOKE ALL ON FUNCTION ${f} FROM PUBLIC`, `GRANT EXECUTE ON FUNCTION ${f} TO ${N.ident(N.roles(db).tbl)}`];
+  return [`REVOKE ALL ON FUNCTION ${f} FROM PUBLIC`, `GRANT EXECUTE ON FUNCTION ${f} TO ${N.ident(N.roles(db).tbl)}, ${N.ident(N.roles(db).call)}`];
 }
 
-/** The grants of one table, for the switch (B3: column by column for <db>_tbl). */
-function grantStatements(db, t) {
+/**
+ * Grants of columns of one table to the roles whose rights the policies
+ * decide, each only for what some policy could let it do. `columns`: those
+ * of each right (`remove`: whether to grant DELETE).
+ */
+function columnGrants(db, t, columns) {
   const r = N.roles(db);
   const q = N.table(t.name);
-  const out = [
-    `REVOKE ALL ON ${q} FROM PUBLIC, ${N.ident(r.fn)}, ${N.ident(r.tbl)}, ${N.ident(r.mig)}`,
-    // A function's role and a data migration's reach every row (BYPASSRLS).
-    `GRANT SELECT, INSERT, UPDATE, DELETE ON ${q} TO ${N.ident(r.fn)}, ${N.ident(r.mig)}`,
-  ];
-  const declaredCols = t.columns.map((c) => N.ident(c.name));
-  if (t.read !== 'none') {
-    out.push(`GRANT SELECT (${[...N.SYSTEM_COLUMNS.map(N.ident), ...declaredCols].join(', ')}) ON ${q} TO ${N.ident(r.tbl)}`);
-  }
-  if (t.write !== 'none') {
-    // `id`, `owner_id`, `created_at` and `updated_at` are never written by a
-    // table request: no grant, so a body naming one is refused (B3).
-    if (declaredCols.length) {
-      const changed = t.columns.filter((c) => !t.fixed.includes(c.name)).map((c) => N.ident(c.name));
-      out.push(`GRANT INSERT (${declaredCols.join(', ')})${changed.length ? `, UPDATE (${changed.join(', ')})` : ''} ON ${q} TO ${N.ident(r.tbl)}`);
-    }
-    out.push(`GRANT DELETE ON ${q} TO ${N.ident(r.tbl)}`);
+  const direct = (right) => (right === 'read' ? t.read !== 'none' : t.write !== 'none' && !t.closed.includes(right));
+  const out = [];
+  for (const [role, may] of [[r.tbl, direct], [r.call, (right) => direct(right) || t.lent.includes(right)]]) {
+    const list = (right) => (may(right) && columns[right]?.length ? [`${COMMANDS[right]} (${columns[right].join(', ')})`] : []);
+    const read = list('read');
+    const write = [...list('add'), ...list('edit')];
+    for (const what of [read, write]) if (what.length) out.push(`GRANT ${what.join(', ')} ON ${q} TO ${N.ident(role)}`);
+    if (columns.remove && may('remove')) out.push(`GRANT DELETE ON ${q} TO ${N.ident(role)}`);
   }
   return out;
 }
 
-function policyStatements(t) {
+/** The grants of one table, for the switch (B3: column by column for <db>_tbl and <db>_call). */
+function grantStatements(db, t) {
+  const r = N.roles(db);
   const q = N.table(t.name);
-  return t.policies.map((p) => `CREATE POLICY ${N.ident(p.name)} ON ${q} AS PERMISSIVE FOR ${p.command} TO PUBLIC`
+  const out = [
+    `REVOKE ALL ON ${q} FROM PUBLIC, ${N.servingRoles(db)}`,
+    // An erasure's role and a data migration's reach every row (BYPASSRLS).
+    `GRANT SELECT, INSERT, UPDATE, DELETE ON ${q} TO ${N.ident(r.fn)}, ${N.ident(r.mig)}`,
+  ];
+  const declared = t.columns.map((c) => N.ident(c.name));
+  return [...out, ...columnGrants(db, t, {
+    read: [...N.SYSTEM_COLUMNS.map(N.ident), ...declared],
+    // `id`, `owner_id`, `created_at` and `updated_at` are never written by a
+    // request or a call: no grant, so one that names them is refused (B3).
+    add: declared,
+    edit: t.columns.filter((c) => !t.fixed.includes(c.name)).map((c) => N.ident(c.name)),
+    remove: true,
+  })];
+}
+
+function policyStatements(db, t) {
+  const q = N.table(t.name);
+  return t.policies.map((p) => `CREATE POLICY ${N.ident(p.name)} ON ${q} AS PERMISSIVE FOR ${p.command} TO ${p.calls ? N.ident(N.roles(db).call) : 'PUBLIC'}`
     + (p.using ? ` USING (${p.using})` : '') + (p.check ? ` WITH CHECK (${p.check})` : ''));
 }
 
 module.exports = {
   INT_MAX, COLUMN_TYPES, ICU, USER, ROLE, ON_DELETE, SYSTEM_COLUMNS_SQL,
   SchemaError, build, sqlType, catalogType, defaultSql, columnRules,
-  checkName, fkName, indexName, functionGrants, grantStatements, policyStatements,
+  checkName, fkName, indexName, functionGrants, columnGrants, grantStatements, policyStatements,
 };

@@ -98,12 +98,10 @@ function resetForTest() {
  * fresh decision (B8; app-gate.js forgetDecision). The release row itself
  * never changes once made, so it is kept.
  *
- * The row is read whole (`to_jsonb`, less the declarations, which their
- * readers fetch by hash) so the two facts no build step stores yet are
- * picked up by name when they land, and read as absent until then:
- * `module`, the SHA-256 of the release's functions module (a release with no
- * functions has none, B6), and `spa`, true for a frontend that declares
- * itself a single-page app (part A2).
+ * The declarations stay out of it: their readers fetch them by hash.
+ * `module` is the SHA-256 of the release's functions module, null for a
+ * release with no server functions, and `spa` is true for a frontend that
+ * declares itself a single-page app (part A2).
  */
 async function releaseOf(pool, { appId, sessionId = null, kept = false }) {
   let seq = null;
@@ -141,6 +139,7 @@ async function releaseOf(pool, { appId, sessionId = null, kept = false }) {
       apiVersion: Number(r.api_version),
       oldest: Number(r.oldest_api_version),
       spa: r.spa === true,
+      module: r.module || null,
     });
     boundedSet(releaseRows, key, release);
   }
@@ -212,6 +211,7 @@ function apiPass({ kind, appId, sessionId, release, who }) {
     appId, db: release.db, scope, role: who.role, userId: who.user,
     ...(who.username ? { username: who.username } : {}),
     ...(kind === 'live' ? {} : { declHash: release.declarationsHash }),
+    ...(kind === 'fn' ? { moduleHash: release.module } : {}),
   };
   return sessionId == null
     ? require('../services/wasm-production').signPass(claims)
@@ -312,7 +312,7 @@ async function serve(pool, res, { vis, slug, kind, uri, sessionId, release, who,
     });
     return sendJson(res.set('Cache-Control', 'no-store'), status, body);
   }
-  if (kind === 'fn') return sendJson(res, 404, { error: { code: 'not_found', message: 'This app has no functions.' } });
+  if (kind === 'fn' && !release.module) return sendJson(res, 404, { error: { code: 'not_found', message: 'This app has no functions.' } });
   const previews = require('../services/wasm-previews');
   const production = require('../services/wasm-production');
   if (sessionId == null) {
@@ -325,7 +325,7 @@ async function serve(pool, res, { vis, slug, kind, uri, sessionId, release, who,
     return sendJson(res, 503, { error: { code: 'unavailable', message: 'This app is starting. Try again shortly.' } });
   }
   const side = sessionId == null ? 'production' : 'preview';
-  res.set('X-Usernode-Upstream', TABLES_UPSTREAM[side]);
+  res.set('X-Usernode-Upstream', kind === 'fn' ? (sessionId == null ? production : previews).RUNNER_NAME : TABLES_UPSTREAM[side]);
   res.set('X-Usernode-Pass', apiPass({ kind, appId: vis.appId, sessionId, release, who }));
   return res.status(200).send('ok');
 }

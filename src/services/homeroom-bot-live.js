@@ -1843,7 +1843,7 @@ function withReviewNote(description, line) {
   return `${text}\n\n${line}`;
 }
 
-/** Pure: a change's description, ending with who may see and change the tables it adds, once. */
+/** Pure: a change's description, ending with who may see and change the data it adds, once. */
 function withTableRules(description, found) {
   const text = String(description || '').trim();
   const { HEADING, lines } = require('../framework2/table-rules');
@@ -3602,28 +3602,58 @@ const PLAN_TABLE_RULES_LINES = Object.freeze([
   '  copies it word for word. Start from the request: for each kind of person it names, what they may see, add,',
   '  change and delete, and who lets others in. Use the simplest preset that does it. "User-facing changes" says the',
   '  same in plain words, and every rule the request left open goes under Assumptions.',
+  '- Clear about what needs a server function. Use a table rule if one fits: the right preset, or `unique` for "only',
+  '  once each". What needs a function: a rule that depends on other rows (a limit, "not after it is closed"), several',
+  '  changes that must all happen or none, or a result shown without the rows behind it. Then read "Server functions" in',
+  '  the platform conventions first, and add each function to the same JSON block, beside `tables`:',
+  '  `"functions": { "<name>": { "why": why a table rule is not enough, "allow": { "<table>": ["add"] }, "does": what it',
+  '  checks and does, in order } }`, with `"call": "admin"` if only project admins may call it. A function has its caller\'s',
+  '  rights. `allow` adds to them, on every row of that table whoever calls, so give only what the caller lacks, and have',
+  '  "does" check what this person may do.',
+  '- Closed to ways round. A check in a function is worth nothing while people can still make the same change to the',
+  '  table directly: list what only functions may do in the table\'s `"viaFunctions"`, any of "add", "edit" and "remove".',
+  '  Moving or changing a row can break a limit as well as adding one. So can changing what the function reads, such as',
+  '  the limit itself, a counter or "closed": say who may change each. For an existing table give only `viaFunctions`;',
+  '  its other rules stay. If no table rule or function can hold what the request asks, that is the BLOCKED case below.',
+  '- Possible. A server function cannot reach the internet or another service (email, text messages, payments, AI),',
+  '  and nothing runs by itself at a set time.',
 ]);
 
 /** What a build is told of the rules its spec wrote down. Pure. */
 function specTableRulesLines(spec) {
-  if (!require('../framework2/table-rules').fromPlan(spec).size) return [];
-  return ['Copy the table rules in the SPEC\'s JSON block into dapp.json word for word, and add the columns. Homeroom compares the two.'];
+  const plan = require('../framework2/table-rules').fromPlan(spec);
+  return [
+    ...(plan.tables.size ? ['Copy the table rules in the SPEC\'s JSON block into dapp.json word for word, and add the columns. Homeroom compares the two.'] : []),
+    ...(plan.tables.size && [...plan.tables.values()].some((t) => !t.preset) ? ['A table there with only `viaFunctions` exists already: add that to it and keep its other rules.'] : []),
+    ...(plan.functions.size ? [
+      'Write each of the block\'s `functions` as a server function in a `.server.ts` file, never in dapp.json: read "Server functions" in the',
+      'platform conventions first. Give it exactly the `allow` and `call` the block does, make every check its "does" names, and test each refusal. Homeroom',
+      'compares the rights.',
+    ] : []),
+  ];
 }
 
 /**
- * The rules of the tables a branch adds (framework2/table-rules.js report):
- * its dapp.json beside main's, and its plan's. Null when it adds none or
- * they cannot be read; the build goes on without them. Never throws.
+ * The rules of the tables and server functions a branch adds
+ * (framework2/table-rules.js report): its dapp.json and .server.ts files
+ * beside main's, and its plan's. Null when it adds none or they cannot be
+ * read; the build goes on without them. Never throws.
  */
 async function branchTableRules({ github, repo, branchName, plan = null }) {
   try {
     const gh = github || require('./github');
+    const text = (file, ref) => gh.getFileContent(repo.owner, repo.repo, file, ref);
     const read = async (ref) => {
-      const text = await gh.getFileContent(repo.owner, repo.repo, 'dapp.json', ref);
-      return text ? JSON.parse(text) : null;
+      const [dapp, listing] = await Promise.all([text('dapp.json', ref), gh.listRepoFiles(repo.owner, repo.repo, ref)]);
+      // A function left out of the list would be a right nobody is told of.
+      if (!listing || listing.truncated) throw new Error(`the files of ${ref} could not all be listed`);
+      const paths = require('../framework2/server-functions').filesOf(listing.files.map((f) => f.path));
+      return { manifest: dapp ? JSON.parse(dapp) : null, sources: new Map(await Promise.all(paths.map(async (p) => [p, await text(p, ref)]))) };
     };
-    const [manifest, base] = await Promise.all([read(branchName), read('main')]);
-    return manifest ? require('../framework2/table-rules').report({ manifest, base, plan }) : null;
+    const [branch, main] = await Promise.all([read(branchName), read('main')]);
+    return branch.manifest ? require('../framework2/table-rules').report({
+      manifest: branch.manifest, sources: branch.sources, base: main.manifest, baseSources: main.sources, plan,
+    }) : null;
   } catch (err) {
     log.warn('homeroom-bot', 'Could not read the rules of the tables a build adds', { branchName, err: err.message });
     return null;
@@ -6111,15 +6141,18 @@ async function buildAndPropose({
   // have without it. Its cost is the build's.
   let landedSha = result.sha || null;
   let landedCommits = Number(result.ahead) || 0;
-  // A change that adds tables shared row by row is reviewed whatever its
-  // size: a wrong rule shows somebody's data, and no screenshot of one
-  // person's screen shows it.
+  // A change that adds tables shared row by row, or a server function with
+  // rights of its own, is reviewed whatever its size: a wrong rule shows
+  // somebody's data, and no screenshot of one person's screen shows it.
   const readTableRules = !firstVersion && isReactTables(app.framework, app.tables_starter)
     ? () => branchTableRules({ github: deps.github, repo, branchName: session.branch_name || branchName, plan: spec.ok ? spec.specMd : null })
     : null;
   if (readTableRules) {
-    const landedRules = await steps.once('table_rules', async () => (await readTableRules()) || null);
-    if (!review?.reviewer && landedRules?.shares && rulesReview) {
+    const landedRules = await steps.once('table_rules', async () => {
+      const found = await readTableRules();
+      return found && { shares: found.shares, lends: found.lends };
+    });
+    if (!review?.reviewer && (landedRules?.shares || landedRules?.lends) && rulesReview) {
       // Its rules alone, not its looks: 32 of the 33 remarks a full review made
       // on six test builds were about looks or empty screens, at two to five
       // minutes a build, and two of its fixes put made-up rows into the app

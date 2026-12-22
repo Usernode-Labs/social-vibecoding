@@ -53,6 +53,7 @@
 const N = require('./names');
 const M = require('./model');
 const P = require('./platform');
+const W = require('./wall');
 const Z = require('./zones');
 const catalog = require('./catalog');
 const { splitStatements } = require('./split');
@@ -119,6 +120,12 @@ async function asOwner(client, db, fn) {
     await run(client, 'RESET lock_timeout').catch(() => {});
     await run(client, 'RESET ROLE').catch(() => {});
   }
+}
+
+/** A database made before `<db>_call` gets it with its next release (wall.js). */
+async function ensureCallRole(client, db) {
+  if ((await run(client, W.callRoleSql(db))).rows.length) return;
+  for (const sql of W.callRoleStatements(db)) await run(client, sql);
 }
 
 async function record(client, row) {
@@ -542,7 +549,6 @@ function switchStatements(db, model, plan, cur) {
   // (42P01, a 503 the SDK retries, then a 426), as for a rename. Revoked
   // here, such a request was refused instead (42501, a 403 nobody retries:
   // found by step 8's local run, 9 Dec).
-  const r = N.roles(db);
   for (const name of plan.dropTables) {
     const have = cur.tables.get(name);
     for (const k of have.constraints.values()) {
@@ -560,17 +566,15 @@ function switchStatements(db, model, plan, cur) {
     }
     out.push(`ALTER TABLE ${q} ENABLE ROW LEVEL SECURITY`);
     out.push(...M.grantStatements(db, t));
-    // A column this release drops keeps the table role's grant, under the
+    // A column this release drops keeps the grants of the roles that serve
+    // requests, under the
     // table's rules as they are now, until the contract copies it out and
     // drops it (keepColumn), for the same reason as a dropped table above:
     // its rules and key are already off, so it refuses no write of this
     // release.
     const dropped = plan.dropColumns.filter((d) => d.table === t.name && !d.pending).map((d) => N.ident(d.column));
-    if (dropped.length && t.read !== 'none') out.push(`GRANT SELECT (${dropped.join(', ')}) ON ${q} TO ${N.ident(r.tbl)}`);
-    if (dropped.length && t.write !== 'none') {
-      out.push(`GRANT INSERT (${dropped.join(', ')}), UPDATE (${dropped.join(', ')}) ON ${q} TO ${N.ident(r.tbl)}`);
-    }
-    out.push(...M.policyStatements(t));
+    if (dropped.length) out.push(...M.columnGrants(db, t, { read: dropped, add: dropped, edit: dropped }));
+    out.push(...M.policyStatements(db, t));
     out.push(`CREATE OR REPLACE TRIGGER "hr_touch" BEFORE UPDATE ON ${q} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_touch"()`);
     out.push(t.zoneColumns.length
       ? `CREATE OR REPLACE TRIGGER "hr_zone" BEFORE INSERT OR UPDATE ON ${q} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_zone"(${t.zoneColumns.map(N.text).join(', ')})`
@@ -623,8 +627,7 @@ async function keepColumn(client, { db, table, column, model, previous, pendingT
     });
     const kept = `${N.KEPT_PREFIX}${id}`;
     await run(client, `CREATE TABLE ${N.table(kept)} AS SELECT ${copied.map(N.ident).join(', ')} FROM ${N.table(table)}`);
-    const r = N.roles(db);
-    await run(client, `REVOKE ALL ON ${N.table(kept)} FROM PUBLIC, ${N.ident(r.fn)}, ${N.ident(r.tbl)}, ${N.ident(r.mig)}`);
+    await run(client, `REVOKE ALL ON ${N.table(kept)} FROM PUBLIC, ${N.servingRoles(db)}`);
     if (t && t.private) await run(client, `COMMENT ON TABLE ${N.table(kept)} IS 'staging:private'`);
     await run(client, `UPDATE ${N.table(N.SCHEMA)} SET "name" = $1 WHERE "id" = $2`, [kept, id]);
     await run(client, `ALTER TABLE ${N.table(table)} DROP COLUMN ${N.ident(column)}`);
@@ -653,8 +656,7 @@ async function keepTable(client, { db, table, previous, release, declHash, now }
     });
     const kept = `${N.KEPT_PREFIX}${id}`;
     const q = N.table(table);
-    const r = N.roles(db);
-    await run(client, `REVOKE ALL ON ${q} FROM PUBLIC, ${N.ident(r.fn)}, ${N.ident(r.tbl)}, ${N.ident(r.mig)}`);
+    await run(client, `REVOKE ALL ON ${q} FROM PUBLIC, ${N.servingRoles(db)}`);
     for (const p of have.policies) await run(client, `DROP POLICY IF EXISTS ${N.ident(p)} ON ${q}`);
     for (const tg of have.triggers) await run(client, `DROP TRIGGER IF EXISTS ${N.ident(tg)} ON ${q}`);
     // Stripped of its keys, so it blocks no insert or delete anywhere: its
@@ -752,6 +754,7 @@ async function prepare(client, { db, declarations, declHash = null, release = nu
   N.roles(db);
   const model = M.build(declarations);
   await checkDatabase(client);
+  await ensureCallRole(client, db);
   return asOwner(client, db, async () => {
     await bootstrap(client);
     const zones = await fillZones(client);

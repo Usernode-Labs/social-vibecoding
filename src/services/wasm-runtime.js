@@ -40,11 +40,10 @@
 // the preview serves without one.
 
 const crypto = require('crypto');
-const { execFile } = require('child_process');
+const { MAX_SOURCE_BYTES, sourceArchive } = require('../shared/source-archive');
 const log = require('./logger');
 const previews = require('./wasm-previews');
 
-const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
 // The Node preview's compiled stylesheet, sent beside the source (never
 // written into the checkout, whose files the proposal controls).
 const MAX_STYLESHEET_BYTES = 2 * 1024 * 1024;
@@ -148,25 +147,10 @@ function twinRuntimeName(appId, sessionId) {
   return `sv-wasm-${Number(appId)}-s${Number(sessionId)}`;
 }
 
-/** The checkout as a gzip tar, without its Git data or installed packages. */
-function sourceArchive(dir) {
-  return new Promise((resolve, reject) => {
-    execFile('tar', ['-czf', '-', '--exclude=./.git', '--exclude=./node_modules', '-C', dir, '.'],
-      { encoding: 'buffer', maxBuffer: MAX_SOURCE_BYTES + 1, timeout: 60000 },
-      (err, stdout) => {
-        if (err) {
-          if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
-            return reject(Object.assign(new Error('The source is larger than 20 MB, too large for a Wasm build'), { wasmBuild: true }));
-          }
-          return reject(err);
-        }
-        resolve(stdout);
-      });
-  });
-}
-
+// A runner's words are in `{ error }` (runtime/wasm/README.md, "Runner").
 async function readReason(res) {
-  const text = await res.text().catch(() => '');
+  let text = await res.text().catch(() => '');
+  try { text = String(JSON.parse(text).error || text); } catch { /* said some other way */ }
   return text.slice(0, 600).trim() || `HTTP ${res.status}`;
 }
 
@@ -176,9 +160,10 @@ async function readReason(res) {
  * ms, stylesheet, stylesheetReason, stylesheetMs }: `stylesheet` is how the
  * module got public/tailwind.css (stylesheetOf). A build the runner refuses
  * (an npm package the adapters do not cover, a syntax error) throws with
- * `wasmBuild: true` and the runner's reason.
+ * `wasmBuild: true` and the runner's reason (`reason`). `headers` say what
+ * else the archive is (framework2/functions-module.js).
  */
-async function buildModule(config, pool, { app, sourceDir = null, archive = null, stylesheet = null, signal = null, production = false }) {
+async function buildModule(config, pool, { app, sourceDir = null, archive = null, stylesheet = null, signal = null, production = false, headers = {} }) {
   const started = Date.now();
   await untilAborted(production ? kubernetes().ensureWasmProduction(config) : kubernetes().ensureWasmBackends(config), signal);
   if (!archive) archive = await sourceArchive(sourceDir);
@@ -191,12 +176,15 @@ async function buildModule(config, pool, { app, sourceDir = null, archive = null
     method: 'POST',
     headers: {
       authorization: `Bearer ${runnerToken({ production })}`, 'content-type': 'application/gzip',
-      ...(css ? { 'x-wasm-stylesheet-length': String(css.length) } : {}),
+      ...(css ? { 'x-wasm-stylesheet-length': String(css.length) } : {}), ...headers,
     },
     body: css ? Buffer.concat([css, archive]) : archive,
     signal: anySignal([AbortSignal.timeout(BUILD_TIMEOUT_MS), signal]),
   });
-  if (res.status === 422) throw Object.assign(new Error(`Wasm build refused: ${await readReason(res)}`), { wasmBuild: true });
+  if (res.status === 422) {
+    const reason = await readReason(res);
+    throw Object.assign(new Error(`Wasm build refused: ${reason}`), { wasmBuild: true, reason });
+  }
   if (!res.ok) throw new Error(`Wasm build failed: ${await readReason(res)}`);
   const bytes = Buffer.from(await res.arrayBuffer());
   const moduleHash = crypto.createHash('sha256').update(bytes).digest('hex');
@@ -575,8 +563,9 @@ async function checkModule({ origin, mod, env = {}, app = null, runtime = null, 
 }
 
 /**
- * Modules no serving twin names and nothing has used for a day (a rebuild of
- * the same commit reuses one). Never one an app's production names, serving
+ * Modules no serving twin or release (a new-framework app's or its
+ * preview's, `releases.module`) names and nothing has used for a day (a
+ * rebuild of the same commit reuses one). Never one an app's production names, serving
  * or kept for its rollback (wasm_production's module and previous_module,
  * services/wasm-production.js), however long since a request used it. A
  * module made again from another (wasm_made) is kept while that other one is
@@ -586,8 +575,14 @@ async function checkModule({ origin, mod, env = {}, app = null, runtime = null, 
  */
 async function sweepModules(pool) {
   const { rowCount } = await pool.query(
-    `DELETE FROM wasm_modules m
+    `WITH serving AS (
+       SELECT r.module FROM releases r JOIN apps a ON a.id = r.app_id AND a.current_release = r.seq WHERE r.module IS NOT NULL
+       UNION ALL
+       SELECT r.module FROM releases r JOIN chat_sessions s ON s.app_id = r.app_id AND s.release_seq = r.seq WHERE r.module IS NOT NULL
+     )
+     DELETE FROM wasm_modules m
       WHERE m.used_at < NOW() - INTERVAL '1 day'
+        AND NOT EXISTS (SELECT 1 FROM serving v WHERE v.module = m.sha256)
         AND NOT EXISTS (SELECT 1 FROM chat_sessions s WHERE s.wasm_twin ->> 'mod' = m.sha256)
         AND NOT EXISTS (SELECT 1 FROM wasm_production p WHERE m.sha256 IN (p.module, p.previous_module))
         AND NOT EXISTS (
@@ -595,6 +590,7 @@ async function sweepModules(pool) {
            WHERE d.made_sha = m.sha256
              AND d.runtime IN (SELECT unnest(ARRAY[r.ready_runtime, r.previous_runtime, r.rolling_runtime]) FROM wasm_production_runtime r)
              AND (EXISTS (SELECT 1 FROM wasm_production p WHERE d.from_sha IN (p.module, p.previous_module))
+                  OR EXISTS (SELECT 1 FROM serving v WHERE v.module = d.from_sha)
                   OR EXISTS (SELECT 1 FROM chat_sessions s WHERE s.wasm_twin ->> 'mod' = d.from_sha)))`);
   if (rowCount) log.info('wasm-runtime', 'Unused Wasm modules dropped', { dropped: rowCount });
   return rowCount;

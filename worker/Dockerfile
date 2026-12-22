@@ -5,28 +5,112 @@
 # So the gate's esbuild is compiled here from the same version's source with
 # a patched Go, and only that one binary reaches the image below.
 ARG RUST_IMAGE=rust:1.97.1-slim-trixie@sha256:8e8cf8f7fd54a2d23d5a743b3a03f56e26b6c774276c33fa0595111704ebb15c
+ARG DEBIAN_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ARG ESBUILD_VERSION=0.25.12
+# The functions' runner bundles with its own (runtime/wasm/Dockerfile.runner).
+ARG RUNNER_ESBUILD_VERSION=0.28.2
 FROM golang:1.27.4-trixie AS esbuild-build
 ARG ESBUILD_VERSION
 RUN CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=/out \
     go install -trimpath "github.com/evanw/esbuild/cmd/esbuild@v${ESBUILD_VERSION}" \
   && test "$(/out/esbuild --version)" = "${ESBUILD_VERSION}"
+ARG RUNNER_ESBUILD_VERSION
+RUN CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=/out/runner \
+    go install -trimpath "github.com/evanw/esbuild/cmd/esbuild@v${RUNNER_ESBUILD_VERSION}" \
+  && test "$(/out/runner/esbuild --version)" = "${RUNNER_ESBUILD_VERSION}"
 
 # The hosted agent has no Docker daemon. Build the production services from
-# this release once, then run the binaries beside the worker's own PostgreSQL.
+# this release once, then run the binaries beside the worker's own PostgreSQL:
+# the data and table services, and the runner of an app's server functions.
 FROM ${RUST_IMAGE} AS app-services
 WORKDIR /src
 RUN apt-get update && apt-get install -y --no-install-recommends libclang-dev && rm -rf /var/lib/apt/lists/*
 ARG CARGO_AUDITABLE_VERSION=0.7.8
 RUN cargo install --locked "cargo-auditable@${CARGO_AUDITABLE_VERSION}"
+# The crates they depend on (Wasmtime among them) are a layer of their own, as
+# in runtime/wasm/Dockerfile.runner, whose comment says why.
 COPY runtime/wasm/Cargo.toml runtime/wasm/Cargo.lock ./
+COPY runtime/wasm/common/Cargo.toml common/Cargo.toml
+COPY runtime/wasm/runner/Cargo.toml runner/Cargo.toml
+COPY runtime/wasm/dsvc/Cargo.toml dsvc/Cargo.toml
+COPY runtime/wasm/tables/Cargo.toml tables/Cargo.toml
+RUN mkdir -p common/src runner/src dsvc/src tables/src \
+ && touch common/src/lib.rs tables/src/lib.rs \
+ && for crate in runner dsvc tables; do echo 'fn main() {}' > "$crate/src/main.rs"; done \
+ && cargo auditable build --release --locked -p wasm-data -p wasm-tables -p wasm-runner \
+ && cargo clean --release --locked -p wasm-common -p wasm-runner -p wasm-data -p wasm-tables \
+ && rm -rf common/src runner/src dsvc/src tables/src
 COPY runtime/wasm/common ./common
 COPY runtime/wasm/dsvc ./dsvc
 COPY runtime/wasm/tables ./tables
-COPY runtime/wasm/runner/Cargo.toml ./runner/Cargo.toml
-COPY runtime/wasm/runner/src/main.rs ./runner/src/main.rs
-RUN cargo auditable build --release --locked -p wasm-data -p wasm-tables \
- && cp target/release/wasm-data target/release/wasm-tables /usr/local/bin/
+COPY runtime/wasm/runner ./runner
+RUN touch common/src/lib.rs runner/src/main.rs dsvc/src/main.rs tables/src/lib.rs tables/src/main.rs \
+ && cargo auditable build --release --locked -p wasm-data -p wasm-tables -p wasm-runner \
+ && cp target/release/wasm-data target/release/wasm-tables target/release/wasm-runner /usr/local/bin/
+
+# The engines the functions' runner loads: intl-build, plugin-build and
+# app-engines are runtime/wasm/Dockerfile.runner's stages (its `tools`, less
+# the stylesheet), where they are explained. The same steps, so an app's
+# functions run here on the engine production has
+# (tests/kubernetes-deployment-contract.test.js keeps the two alike).
+FROM --platform=${BUILDPLATFORM} node:22.23.4-alpine AS intl-build
+WORKDIR /intl
+COPY runtime/wasm/intl/package.json runtime/wasm/intl/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+COPY runtime/wasm/intl ./
+RUN sh ./build.sh /opt/prelude
+
+FROM --platform=${BUILDPLATFORM} ${RUST_IMAGE} AS plugin-build
+ARG BUILDARCH
+ARG WASI_SDK_VERSION=24.0
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates clang curl libclang-dev \
+ && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    case "${BUILDARCH}" in \
+      amd64) sdk=x86_64-linux; sdk_sha=c6c38aab56e5de88adf6c1ebc9c3ae8da72f88ec2b656fb024eda8d4167a0bc5 ;; \
+      arm64) sdk=arm64-linux;  sdk_sha=ae6c1417ea161e54bc54c0a168976af57a0c6e53078857886057a71a0d928646 ;; \
+      *) echo "unsupported build architecture ${BUILDARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/wasi-sdk.tar.gz "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/wasi-sdk-${WASI_SDK_VERSION}-${sdk}.tar.gz"; \
+    echo "${sdk_sha}  /tmp/wasi-sdk.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/wasi-sdk; tar -xzf /tmp/wasi-sdk.tar.gz -C /opt/wasi-sdk --strip-components 1; rm /tmp/wasi-sdk.tar.gz; \
+    rustup target add wasm32-wasip1
+ENV WASI_SDK=/opt/wasi-sdk
+WORKDIR /plugin
+COPY runtime/wasm/plugin ./
+COPY --from=intl-build /opt/prelude ./prelude
+RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=wasm-plugin-target,target=/plugin/target \
+    cargo build --release --locked \
+ && cp target/wasm32-wasip1/release/plugin.wasm /opt/plugin-build.wasm \
+ && cargo build --release --locked --features intl \
+ && cp target/wasm32-wasip1/release/plugin.wasm /opt/plugin-intl-build.wasm
+
+FROM ${DEBIAN_IMAGE} AS app-engines
+ARG TARGETARCH
+ARG JAVY_VERSION=9.1.0
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=plugin-build /opt/plugin-build.wasm /opt/plugin-intl-build.wasm /tmp/
+RUN set -eu; \
+    case "${TARGETARCH}" in \
+      amd64) javy=x86_64-linux; javy_sha=a68b122d48eb3dfc1b801d4e14c39271fde3638243d3272d206e376ac9189e39 ;; \
+      arm64) javy=arm-linux;    javy_sha=826962f0e82354cf97d6e928ea36777872bbae76c626e326948e0367c4b55cb5 ;; \
+      *) echo "unsupported architecture ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/javy.gz "https://github.com/bytecodealliance/javy/releases/download/v${JAVY_VERSION}/javy-${javy}-v${JAVY_VERSION}.gz"; \
+    echo "${javy_sha}  /tmp/javy.gz" | sha256sum -c -; \
+    gunzip /tmp/javy.gz; install -m 0755 /tmp/javy /usr/local/bin/javy; \
+    mkdir -p /opt/wasm; \
+    # The engines modules link against: the plugins built above, made ready
+    # by this very Javy (optimized, then initialized with Wizer), so what the
+    # build compiles against and what the runner runs are the same files.
+    javy init-plugin /tmp/plugin-build.wasm -o /opt/wasm/plugin.wasm; \
+    javy init-plugin /tmp/plugin-intl-build.wasm -o /opt/wasm/plugin-intl.wasm; \
+    rm /tmp/plugin-build.wasm /tmp/plugin-intl-build.wasm; \
+    javy --version
 
 # Debian 13 (trixie), as capture's image: Debian 12 left full security
 # support for LTS in mid-2026 (12 Nov 2026).
@@ -442,8 +526,10 @@ COPY public/usernode-bridge ./public/usernode-bridge
 COPY public/usernode-native ./public/usernode-native
 COPY public/usernode-tailwind ./public/usernode-tailwind
 COPY tools/social-vibecoding ./tools/social-vibecoding
-COPY --from=app-services /usr/local/bin/wasm-data /opt/homeroom/bin/wasm-data
-COPY --from=app-services /usr/local/bin/wasm-tables /opt/homeroom/bin/wasm-tables
+COPY --from=app-services /usr/local/bin/wasm-data /usr/local/bin/wasm-tables /usr/local/bin/wasm-runner /opt/homeroom/bin/
+COPY --from=app-engines /opt/wasm/plugin.wasm /opt/wasm/plugin-intl.wasm /opt/homeroom/bin/
+COPY --from=esbuild-build /out/runner/esbuild /opt/homeroom/bin/esbuild
+COPY runtime/wasm/guest /opt/homeroom/bin/guest
 ENV HOMEROOM_WASM_BIN_DIR=/opt/homeroom/bin
 RUN ln -s /opt/homeroom/tools/social-vibecoding /usr/local/bin/social-vibecoding
 
@@ -475,11 +561,17 @@ RUN cd /usr/local/lib/node_modules/@playwright/mcp \
 RUN node /usr/local/bin/verify-shots-browser-mcp.js
 RUN node /usr/local/bin/verify-shots-browser-auth.js
 
-# Exercise the packaged CLI as the build agent with a throwaway copy of its
-# database. The worker image keeps its original, stopped cluster.
+# Exercise the packaged CLI, with a server function, as the build agent with a
+# throwaway copy of its database. The worker image keeps its original, stopped cluster.
 RUN set -eu; tmp=$(mktemp -d); cp -R /home/node/pgdata "$tmp/pgdata"; \
     INLOOP_PGDATA="$tmp/pgdata" start-inloop-db.sh; \
     node -e 'const fs = require("node:fs"), path = require("node:path"); for (const file of require("/opt/homeroom/src/framework2/starter").starterFiles()) { const dest = path.join(process.argv[1], file.path); fs.mkdirSync(path.dirname(dest), {recursive: true}); fs.writeFileSync(dest, file.content); }' "$tmp/project"; \
+    printf '%s\n' "import { serverFunction } from 'homeroom/server';" \
+      "export const twice = serverFunction({ input: { n: 'int' }, async run({ n }, { db }) { const { rows } = await db.query('SELECT \$1 * 2 AS n', [n]); return rows[0].n; } });" \
+      > "$tmp/project/src/twice.server.ts"; \
+    printf '%s\n' "import { test } from 'node:test';" "import assert from 'node:assert/strict';" "import { as } from 'homeroom/test';" \
+      "test('a server function runs', async () => assert.equal(await as('ana').call('twice', { n: 21 }), 42));" \
+      > "$tmp/project/tests/twice.test.js"; \
     INLOOP_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/inloop social-vibecoding app test "$tmp/project"; \
     (cd "$tmp/project"; export INLOOP_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/inloop INLOOP_PORT=3100; \
      . /usr/local/bin/start-react-preview.sh; \

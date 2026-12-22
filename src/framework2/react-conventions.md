@@ -1,7 +1,7 @@
 # Building a React tables project
 
 <!-- work-order:begin -->
-Workshop opens the prepared React, strict TypeScript and Vite 8 project. Edit src/routes/index.tsx for the first screen. Add a screen with a file such as src/routes/settings.tsx and createFileRoute('/settings'). Build with Homeroom's design kit (src/styles.css imports it) and follow the look CLAUDE.md records under "## Design". For data, copy src/routes/example.tsx: declare tables in dapp.json and use table() and useLiveRows() from src/tables.ts. Give each new table the first preset that fits: members (everyone in the project reads and changes every row), owner (everyone reads, only the member who added a row changes it) or private (only the member who added a row reads or changes it). Use shared only when what someone may do depends on being added to a row, such as a club or a project board: read the section Rows shared with chosen people first. Homeroom enforces it. A filter or hidden button does not. Use homeroom.people() for the project's members and their names. The hook gets the initial rows, refreshes after committed writes, and unsubscribes on unmount. Preview data is isolated from the published project. Keep frontend.starter set to react-vite. Schema changes are additive even on the first build. Keep existing tables (including entries), columns, types and permissions. Remove the example route and its link if unused, keep its declaration, and add separate tables for real data. New columns on existing tables must be optional or have a default. Never reset data, add migrations or create an app server. Use the managed preview during hosted build and fix turns. Workshop starts social-vibecoding app dev for Fast Refresh and writes file/line diagnostics to .homeroom/preview.log. Start the same command in a local checkout. Run social-vibecoding app test for type, React lint, and two-user behavior checks. Copy tests/project.test.js. This project supports browser code and declared table operations.
+Workshop opens the prepared React, strict TypeScript and Vite 8 project. Edit src/routes/index.tsx for the first screen. Add a screen with a file such as src/routes/settings.tsx and createFileRoute('/settings'). Build with Homeroom's design kit (src/styles.css imports it) and follow the look CLAUDE.md records under "## Design". For data, copy src/routes/example.tsx: declare tables in dapp.json and use table() and useLiveRows() from src/tables.ts. Give each new table the first preset that fits: members (everyone in the project reads and changes every row), owner (everyone reads, only the member who added a row changes it) or private (only the member who added a row reads or changes it). Use shared only when what someone may do depends on being added to a row, such as a club or a project board: read the section Rows shared with chosen people first. When a rule depends on other rows, such as a limit or "not after it is closed", or several changes belong together, write a server function: read the section Server functions first. Homeroom enforces it. A filter or hidden button does not. Use homeroom.people() for the project's members and their names. The hook gets the initial rows, refreshes after committed writes, and unsubscribes on unmount. Preview data is isolated from the published project. Keep frontend.starter set to react-vite. Schema changes are additive even on the first build. Keep existing tables (including entries), columns, types and permissions. Remove the example route and its link if unused, keep its declaration, and add separate tables for real data. New columns on existing tables must be optional or have a default. Never reset data, add migrations or create an app server. Use the managed preview during hosted build and fix turns. Workshop starts social-vibecoding app dev for Fast Refresh and writes file/line diagnostics to .homeroom/preview.log. Start the same command in a local checkout. Run social-vibecoding app test for type, React lint, and two-user behavior checks. Copy tests/project.test.js. This project supports browser code, declared table operations and server functions.
 <!-- work-order:end -->
 
 ## Screens and shared styles
@@ -35,15 +35,17 @@ Pick one preset per new table: the first one that fits. Homeroom enforces it on 
 | `owner` | every member | the member who added it. A project admin can also delete it |
 | `private` | only the member who added it | only the member who added it |
 | `shared` | the people added to a row | the people added to it, by role. See [Rows shared with chosen people](#rows-shared-with-chosen-people) |
+| `hidden` | nobody directly | nobody directly. Only a [server function](#server-functions) reads or changes it |
 
 Use `members` for lists everyone keeps together, `owner` for posts and comments, and `private` for a person's own notes or settings. Hiding rows with `mine` or a filter protects nothing: other members can still read them. Project admins cannot read or change someone else's private rows in the app.
 
 - `owner_id` is set from the signed-in person. Compare it with `homeroom.me()` to show Edit and Delete only where they work. A refused change is 403 `forbidden`, or 404 `not_found` for a row the person cannot see.
 - Someone who leaves the project loses access to their rows. They get them back by rejoining.
+- `"unique": [["poll", "owner_id"]]` on an `owner` table lets each person add one row per poll. No server function is needed for that.
 - A `unique` rule on a private table must include `owner_id`.
-- When a private table refers to a table everyone reads, use an optional `ref` with `"onDelete": "setNull"`. The default deletes people's private rows along with the row they refer to. It is refused unless that table declares `onOwnerDeleted`, which an existing table cannot add.
+- When a private or hidden table refers to a table everyone reads, use an optional `ref` with `"onDelete": "setNull"`. The default deletes its rows along with the row they refer to. It is refused unless that table declares `onOwnerDeleted`, which an existing table cannot add.
 - A table that refers to a private table must say `"private": true`.
-- An existing table keeps its preset. To make part of the data private, add a new table.
+- An existing table keeps its preset. To make part of the data private, add a new table. The one rule you may add to it is `viaFunctions`, and it cannot be taken back.
 - When you add an `owner` or `private` table, correct any text that says members share everything, such as the notice in the root layout. The build refuses Homeroom's original notice in that case.
 - Test it with two people: `as('ana')` adds a row, and `as('ben')` must fail to read or change it.
 
@@ -106,6 +108,124 @@ On the screen of one shared row, ask for that row's own data: `useLiveRows('pick
 **Counts can be short.** A list or `count()` holds only the rows the viewer may see, with no error and no sign that others exist. When everybody can see a row but only the people on it can see its people, somebody who has not joined counts nobody and would read "1 person" for a full group. Show a number only to people who can see every row behind it. For everyone else leave it out.
 
 Test it with one person per role: the owner adds a row and people, each role does what it may, and somebody who is not on the row gets nothing.
+
+## Server functions
+
+Backend code for what a table's rules cannot hold. **Use a table rule if one fits.** Adding, changing or deleting one row that the rules already cover needs no function. Write one when
+
+- a rule depends on other rows: a limit, "not after it is closed", "only if it is free"
+- several changes belong together: all of them or none
+- people may see a result but not the rows behind it.
+
+Write it in a `.server.ts` file under `src`, exported by name. The screen imports it and calls it. Its code never reaches the browser. A first version made by Homeroom bot has none.
+
+**Example.** A tool library with one of each tool. Everyone sees who has what. Whoever borrowed a tool brings it back by deleting their row.
+
+```json
+{ "tables": {
+  "tools": { "preset": "owner", "columns": { "name": { "type": "text", "required": true, "maxLength": 80 } } },
+  "loans": { "preset": "owner", "viaFunctions": ["add", "edit"], "columns": { "tool": { "type": "ref", "to": "tools", "required": true } } }
+} }
+```
+
+```ts
+// src/loans.server.ts
+import { serverFunction } from 'homeroom/server';
+
+export const borrow = serverFunction({
+  input: { tool: { type: 'ref', to: 'tools', required: true } },
+  allow: { loans: ['add'] },
+  async run({ tool }, { db, fail }) {
+    const { rows: tools } = await db.query('SELECT id FROM tools WHERE id = $1', [tool]);
+    if (!tools.length) return fail('no_tool', 'This tool is gone.');
+    const { rows: loans } = await db.query('SELECT id FROM loans WHERE tool = $1', [tool]);
+    if (loans.length) return fail('taken', 'Somebody else has it.');
+    const { rows } = await db.query<{ id: number }>('INSERT INTO loans (tool) VALUES ($1) RETURNING id', [tool]);
+    return { loan: rows[0].id };
+  },
+});
+```
+
+```tsx
+// src/BorrowButton.tsx
+import { useState } from 'react';
+import type { HomeroomError } from './tables';
+import { borrow } from './loans.server';
+
+export function BorrowButton({ tool }: { tool: number }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  async function press() {
+    setBusy(true);
+    setProblem('');
+    try {
+      await borrow({ tool });
+    } catch (error) {
+      const { status, message } = error as HomeroomError;
+      setProblem(status === 409 ? message : 'Couldn’t borrow this. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button className="btn-primary" disabled={busy} onClick={press}>
+        Borrow
+      </button>
+      {problem && (
+        <p className="text-small text-danger" role="alert">
+          {problem}
+        </p>
+      )}
+    </>
+  );
+}
+```
+
+**What Homeroom does for you**
+
+- **Permissions.** Every query runs with the rights of the person calling. They see and change exactly the rows the table rules give them.
+- **All or nothing.** The whole call is one transaction. An error or `fail` undoes everything it did.
+- **Clashes.** Calls that would trip over each other are run again until each saw the other's result. Check, then write. `FOR UPDATE` and other locks are refused.
+- **Repeats.** A call sent twice counts once.
+- **Input.** It is checked against `input` before your code runs.
+- **Live lists.** Rows it changes show up in everyone's live lists. What it returns is not live: to show a total that updates by itself, keep it in a table the function writes.
+
+**`viaFunctions`**, on a table in `dapp.json`, closes the direct way in. It lists any of `add`, `edit` and `remove`: only functions that are allowed to may do those, whoever asks. Without it people can still write to the table directly, past whatever your function checks. It works with every preset, and may be added to an existing table.
+
+**Look for the way round.** Before you finish, ask what else could change the answer to each check:
+
+- Closing `add` alone is seldom enough. While `edit` is open, people can move their own row onto a full event. Close it too, unless nothing a function checks is in those rows.
+- What the check reads counts as well: a limit, a counter, a "closed" mark. If somebody may edit that row, they can change the answer. Close `edit` there too and change it in a function, unless the request lets that person change it.
+
+**`allow`**, in the function, gives that one function more than the caller has: any of `read`, `add`, `edit` and `remove`, by table. It covers every row of the table, whoever calls, so check in your code what this person may do. Ask only for what the caller lacks. To add to, edit or remove from a `hidden` table it needs `read` too, and so does editing or removing rows the caller may not see in a `private` or `shared` one. A row may only point at rows the function can see: to put somebody on a `shared` row they cannot see yet, it needs `read` on that table. People read these rights when they vote on the change.
+
+**The pieces**
+
+- `input`: a column's type and rules by name: `text` (`maxLength`, `oneOf`), `int` and `number` (`min`, `max`), `bool`, `ref` (`to`), `user` (a person's id), `json`, `date`, `timestamp`. Add `required: true` unless it may be left out. What is inside `json` is for you to check. Later changes may only add optional ones: open screens still send the old input.
+- `db.query(sql, params)`: one PostgreSQL statement, `SELECT`, `INSERT`, `UPDATE`, `DELETE` or `WITH`, with `$1, $2`. Answers `{ rows, rowCount }`. Whole numbers, counts and ids, such as `owner_id`, come back as numbers.
+- `user.id` and `user.username`: who is calling. `now`: the time, a `Date`.
+- `return fail(code, message)`: stop, undo everything and tell the person. The screen gets a `HomeroomError` with status 409, that code and that message. A second row where `unique` allows one is 409 `conflict`: check first, so that the message is yours.
+- What `run` returns goes to the screen as JSON.
+- Any project member can call it. Add `call: 'admin'` for project admins only.
+- A row it adds belongs to the caller: `owner_id` is set for you and cannot be written.
+
+`input`, `allow` and `call` are written out in plain values: Homeroom reads them without running the file. Nothing about a function goes in `dapp.json`. Other code the file needs stays unexported, or in a plain `.ts` file.
+
+**It cannot** reach the internet or other services (email, text messages, AI, payments), run by itself at a set time, use npm packages, or use the screen's `homeroom` object, such as `homeroom.people()`. If the request needs one of these, say so. Do not build something close to it.
+
+**Test it** with two people: that it works, each refusal, and that the direct way is closed. Tests call a function by its name.
+
+```js
+test('a tool is lent to one person at a time', async () => {
+  const drill = await as('ana').table('tools').create({ name: 'Drill' });
+  const { loan } = await as('ben').call('borrow', { tool: drill.id });
+  await assert.rejects(as('ana').call('borrow', { tool: drill.id }), (e) => e.code === 'taken');
+  await assert.rejects(as('ana').table('loans').create({ tool: drill.id }), (e) => e.code === 'forbidden');
+  await as('ben').table('loans').remove(loan);
+  await as('ana').call('borrow', { tool: drill.id });
+});
+```
 
 ## Changing the starter safely
 
