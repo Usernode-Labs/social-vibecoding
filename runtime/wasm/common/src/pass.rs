@@ -71,7 +71,8 @@ pub enum Scope {
     /// the data service as `<db>_tbl` under the person's settings.
     Tables,
     /// A new-framework app's function call (300 s: a function may wait on
-    /// an AI call): the runner's, its statements run as `<db>_fn`.
+    /// an AI call): the runner's, its statements run as `<db>_call`, with
+    /// the caller's rights and what the function is lent.
     Fn,
     /// A live-update stream (1,800 s): the database's change signals only.
     Watch,

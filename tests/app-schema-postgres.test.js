@@ -9,6 +9,7 @@
 //   - the access matrix: every allowed preset pair, for a guest, a signed-in
 //     person, a member, the row's owner and an admin, for each action;
 //   - the attacks of B16 that are the database's to refuse;
+//   - what a server function may do: its caller's rights, and what it is lent;
 //   - each step of a release (expand, migrate, validate, switch, contract);
 //   - a preview's copy, and a person's export and erasure (B10, B11).
 //
@@ -45,10 +46,10 @@ function rustConst(file, name) {
 }
 const DSVC_REVOKE_CHECK = rustConst('pool.rs', 'REVOKE_CHECK');
 // What the data service's check finds open for a database's roles: it names
-// them as `pool.rs` revokes_hold does (<db>_tbl, <db>_fn, <db>_mig).
+// them as `pool.rs` revokes_hold does (<db>_tbl, <db>_fn, <db>_mig, <db>_call).
 async function dsvcRevokeCheck(client, r) {
   const n = Math.max(...[...DSVC_REVOKE_CHECK.matchAll(/\$(\d+)/g)].map((x) => Number(x[1])));
-  return (await client.query(DSVC_REVOKE_CHECK, [r.tbl, r.fn, r.mig].slice(0, n))).rows.map((x) => Object.values(x).join(' '));
+  return (await client.query(DSVC_REVOKE_CHECK, [r.tbl, r.fn, r.mig, r.call].slice(0, n))).rows.map((x) => Object.values(x).join(' '));
 }
 
 const BASE = process.env.TEST_DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
@@ -137,7 +138,16 @@ async function service(f, { db = f.db, password = f.password } = {}) {
         `SET LOCAL ROLE "${r.tbl}"`,
       ], fn, commit);
     },
-    /** As <db>_fn, the role a function and an erasure run as. */
+    /** A statement of the function `name`, called by who (runtime/wasm/dsvc fw.rs). */
+    inCall(who, name, fn, { commit = false } = {}) {
+      return tx([
+        `SET LOCAL homeroom."user" = '${who.user}'`,
+        `SET LOCAL homeroom.role = '${who.role}'`,
+        `SET LOCAL homeroom.fn = '${name}'`,
+        `SET LOCAL ROLE "${r.call}"`,
+      ], fn, commit);
+    },
+    /** As <db>_fn, the role an erasure runs as. */
     asFn(fn, { commit = false } = {}) { return tx([], fn, commit); },
     /** As <db>_mig, the role a data migration runs as. */
     asMig(fn, { commit = false } = {}) { return tx([`SET LOCAL ROLE "${r.mig}"`], fn, commit); },
@@ -239,6 +249,150 @@ test('access matrix: every allowed preset pair, for every audience and action', 
   assert.equal(updated.rows[0].touched, true, 'the touch trigger fires for the table role');
   // A guest's insert carries no owner and is refused on a members table.
   assert.equal(await outcome(svc.as(PERSONAS.guest, (c) => c.query('INSERT INTO public."t_anyone_members" ("v") VALUES (\'x\')'))), '42501');
+});
+
+// ── What a server function may do ───────────────────────────────────────
+
+const RIGHTS = ['read', 'add', 'edit', 'remove'];
+/** What each action on the row `id` of `name` reached: a count, 0 when refused. */
+async function reach(run, name, id) {
+  const out = {};
+  for (const [right, sql] of [
+    ['read', `SELECT "id" FROM public."${name}" WHERE "id" = ${id}`],
+    ['add', `INSERT INTO public."${name}" ("v") VALUES ('new')`],
+    ['edit', `UPDATE public."${name}" SET "v" = 'changed' WHERE "id" = ${id}`],
+    ['remove', `DELETE FROM public."${name}" WHERE "id" = ${id}`],
+  ]) {
+    try { out[right] = (await run((c) => c.query(sql))).rowCount; } catch (err) {
+      if (err.code !== '42501') throw err;
+      out[right] = 0;
+    }
+  }
+  return out;
+}
+
+test('functions: their caller\'s rights on every preset pair, and what one is lent on any row', { timeout: 120000 }, async (t) => {
+  const pairs = [...ALLOWED_PAIRS].flatMap(([read, writes]) => [...writes].map((write) => [read, write]));
+  const tables = Object.fromEntries(pairs.map(([read, write]) => [`t_${read}_${write}`, { read, write, columns: { v: { type: 'text' } } }]));
+  const all = (rights) => Object.fromEntries(Object.keys(tables).map((name) => [name, rights]));
+  const f = await walled(t, decl({ tables, functions: {
+    plain: {}, lent: { allow: all(RIGHTS) }, looks: { allow: all(['read']) }, forAdmins: { call: 'admin', allow: all(RIGHTS) },
+  } }));
+  if (!f) return;
+  const svc = await service(f);
+  const wrong = [];
+  for (const [read, write] of pairs) {
+    const name = `t_${read}_${write}`;
+    const { rows: [{ id }] } = await f.client.query(`INSERT INTO public."${name}" ("owner_id", "v") VALUES ($1, 'seed') RETURNING "id"`, [OWNER]);
+    for (const [who, p] of Object.entries(PERSONAS)) {
+      const direct = await reach((q) => svc.as(p, q), name, id);
+      const everything = { read: 1, add: 1, edit: 1, remove: 1 };
+      const calls = p.role === 'member' || p.role === 'admin';
+      for (const [fn, want] of [
+        ['plain', direct],
+        ['no_such', direct],
+        ['lent', calls ? everything : direct],
+        ['forAdmins', p.role === 'admin' ? everything : direct],
+      ]) {
+        const got = await reach((q) => svc.inCall(p, fn, q), name, id);
+        if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${name} ${who} ${fn}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+      }
+      const looks = await reach((q) => svc.inCall(p, 'looks', q), name, id);
+      if (looks.read !== (calls ? 1 : direct.read)) wrong.push(`${name} ${who} looks: reads ${looks.read}`);
+      // Seeing a row lends no change of it.
+      if (looks.add !== direct.add) wrong.push(`${name} ${who} looks: adds ${looks.add}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+  assert.deepEqual(await S.checkWall(f.client, f.db), []);
+
+  // System columns and the platform's own tables are no function's either.
+  const m = PERSONAS.member;
+  for (const sql of [
+    `INSERT INTO public."t_members_members" ("v", "owner_id") VALUES ('x', ${m.user})`,
+    'UPDATE public."t_members_members" SET "owner_id" = 1',
+    'SELECT * FROM public."_ops"',
+    'INSERT INTO public."_ops" ("op", "seq", "reply") VALUES (\'x\', 0, \'x\')',
+    'SELECT * FROM public."_homeroom_schema"',
+    "SELECT pg_catalog.set_config('homeroom.fn', 'forAdmins', true)",
+    'SELECT pg_catalog.pg_advisory_lock(1)',
+    'CREATE TEMP TABLE "hr_left" ("a" int)',
+    'CREATE TABLE public."hr_made" ("a" int)',
+  ]) assert.equal(await outcome(svc.inCall(m, 'lent', (c) => c.query(sql))), '42501', sql);
+});
+
+test('functions: what a table leaves to them is closed to everybody else, one right at a time', { timeout: 60000 }, async (t) => {
+  const closed = [['add'], ['edit'], ['remove'], ['add', 'edit', 'remove']];
+  const tables = Object.fromEntries(closed.map((viaFunctions, i) => [`c${i}`, { preset: 'members', viaFunctions, columns: { v: { type: 'text' } } }]));
+  const f = await walled(t, decl({ tables, functions: {
+    plain: {}, ...Object.fromEntries(closed.map((rights, i) => [`does${i}`, { allow: { [`c${i}`]: rights } }])),
+  } }));
+  if (!f) return;
+  const svc = await service(f);
+  for (const [i, rights] of closed.entries()) {
+    const name = `c${i}`;
+    const { rows: [{ id }] } = await f.client.query(`INSERT INTO public."${name}" ("owner_id", "v") VALUES ($1, 'seed') RETURNING "id"`, [OWNER]);
+    const want = Object.fromEntries(RIGHTS.map((right) => [right, rights.includes(right) ? 0 : 1]));
+    for (const p of [PERSONAS.member, PERSONAS.owner, PERSONAS.admin]) {
+      assert.deepEqual(await reach((q) => svc.as(p, q), name, id), want, `${name} directly as ${p.role}`);
+      assert.deepEqual(await reach((q) => svc.inCall(p, 'plain', q), name, id), want, `${name} through a function not lent it`);
+      assert.deepEqual(await reach((q) => svc.inCall(p, `does${i}`, q), name, id), { read: 1, add: 1, edit: 1, remove: 1 }, `${name} through its function`);
+    }
+  }
+  const { rows } = await f.client.query('SELECT pg_catalog.has_column_privilege($1, \'public."c0"\', \'v\', \'INSERT\') AS add, pg_catalog.has_column_privilege($1, \'public."c0"\', \'v\', \'UPDATE\') AS edit', [f.roles.tbl]);
+  assert.deepEqual(rows[0], { add: false, edit: true }, 'the table role has no grant for it');
+});
+
+test('functions: a reference names a row the call can read, and a person keeps their place on a shared row', { timeout: 60000 }, async (t) => {
+  const f = await walled(t, decl({
+    tables: {
+      codes: { preset: 'hidden', onOwnerDeleted: 'delete', columns: { code: { type: 'text' } } },
+      uses: { preset: 'members', private: true, columns: { code: { type: 'ref', to: 'codes', onDelete: 'cascade' } } },
+      teams: { preset: 'shared', roles: ['editor'], access: { read: ['people'] }, columns: { name: { type: 'text' } } },
+    },
+    functions: { redeem: { allow: { codes: ['read'] } }, plain: {}, staff: { allow: { teams: ['read'], teams_people: RIGHTS } } },
+  }));
+  if (!f) return;
+  const svc = await service(f);
+  const { rows: [{ id: code }] } = await f.client.query(`INSERT INTO public."codes" ("code") VALUES ('x') RETURNING "id"`);
+  const use = (c) => c.query(`INSERT INTO public."uses" ("code") VALUES (${code})`);
+  assert.equal(await outcome(svc.as(PERSONAS.member, use)), '42501');
+  assert.equal(await outcome(svc.inCall(PERSONAS.member, 'plain', use)), '42501');
+  assert.equal(await outcome(svc.inCall(PERSONAS.member, 'redeem', use)), 'ok');
+  assert.equal(await outcome(svc.inCall(PERSONAS.member, 'redeem', (c) => c.query(`INSERT INTO public."uses" ("code") VALUES (${code} + 1)`))), '42501');
+
+  const team = await svc.as(PERSONAS.owner, async (c) => (await c.query(`INSERT INTO public."teams" ("name") VALUES ('a') RETURNING "id"`)).rows[0].id, { commit: true });
+  const as = (sql) => outcome(svc.inCall(PERSONAS.member, 'staff', (c) => c.query(sql)));
+  const count = async (sql) => svc.inCall(PERSONAS.member, 'staff', async (c) => (await c.query(sql)).rowCount);
+  assert.equal(await count('SELECT 1 FROM public."teams_people"'), 1);
+  assert.equal(await as(`INSERT INTO public."teams_people" ("row", "person", "role") VALUES (${team}, 6, 'editor')`), 'ok');
+  assert.equal(await as(`INSERT INTO public."teams_people" ("row", "person", "role") VALUES (${team}, 6, 'owner')`), '42501', 'nobody else is made the owner');
+  assert.equal(await count(`DELETE FROM public."teams_people" WHERE "person" = ${OWNER}`), 0, 'the owner is never taken off');
+  await f.client.query(`INSERT INTO public."teams_people" ("row", "person", "role") VALUES (${team}, 5, 'editor')`);
+  assert.equal(await as('UPDATE public."teams_people" SET "role" = \'owner\' WHERE "person" = 5'), '42501');
+  assert.equal(await count('DELETE FROM public."teams_people" WHERE "person" = 5'), 1);
+});
+
+test('functions: a release lends and takes back; a database made before the call role gets it', { timeout: 60000 }, async (t) => {
+  const with_ = (functions, more = {}) => decl({ tables: { claims: { preset: 'members', ...more, columns: { v: { type: 'text' } } } }, functions });
+  const f = await walled(t, with_({}));
+  if (!f) return;
+  const r = f.roles;
+  // As a database of an earlier release has it: no such role, and still served.
+  await f.client.query(`DROP OWNED BY "${r.call}"`);
+  await f.admin.query(`DROP ROLE "${r.call}"`);
+  assert.deepEqual(await dsvcRevokeCheck(f.client, r), []);
+  const next = with_({ claimPlace: { allow: { claims: ['add'] } } }, { viaFunctions: ['add'] });
+  await S.applySchema(f.client, { db: f.db, declarations: next, declHash: hashOf(next), release: 2 });
+  assert.deepEqual(await S.checkWall(f.client, f.db), []);
+  const svc = await service(f);
+  const add = (c) => c.query(`INSERT INTO public."claims" ("v") VALUES ('x')`);
+  assert.equal(await outcome(svc.as(PERSONAS.member, add)), '42501');
+  assert.equal(await outcome(svc.inCall(PERSONAS.member, 'claimPlace', add)), 'ok');
+  const back = with_({ claimPlace: {} }, { viaFunctions: ['add'] });
+  await S.applySchema(f.client, { db: f.db, declarations: back, declHash: hashOf(back), release: 3 });
+  assert.equal(await outcome(svc.inCall(PERSONAS.member, 'claimPlace', add)), '42501');
+  assert.deepEqual(await dsvcRevokeCheck(f.client, r), []);
 });
 
 // ── The attacks that are the database's to refuse (B16) ────────────────

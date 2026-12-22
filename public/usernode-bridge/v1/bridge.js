@@ -8129,6 +8129,12 @@
       apiVersion: Number(apiVersion),
       HomeroomError: HomeroomError,
       table: table,
+      // Runs a server function: what it returns, or its refusal as a
+      // HomeroomError. The build writes these calls in place of an import
+      // from a .server.ts file.
+      call: function (name, input) {
+        return request("POST", "/f/" + encodeURIComponent(name), input === undefined ? {} : input);
+      },
       // Who is asking, read once a page: { id, username, role } or null.
       me: function () {
         if (!mePromise) {

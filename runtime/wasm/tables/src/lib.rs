@@ -19,6 +19,7 @@
 // boxing it would buy nothing measurable.
 #![allow(clippy::result_large_err)]
 
+pub mod call;
 pub mod data;
 pub mod decl;
 pub mod fetch;

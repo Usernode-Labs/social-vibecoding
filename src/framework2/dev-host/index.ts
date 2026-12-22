@@ -10,10 +10,13 @@
 //   /_homeroom/v1/people       the platform's answer, over the local members
 //                              (persona.ts)
 //   /_homeroom/v1/live         the same service’s live stream
+//   /_homeroom/v1/f/<name>     the production Wasm runner, with the project's
+//                              server functions built as a release builds them
 //
 // The database is made with the platform's schema step (database.ts) on a
-// local PostgreSQL (postgres.ts) and used through the production data service. Who is asking comes from `?as=<name>&role=<role>` or the
-// tests' headers (persona.ts). Editing a file reloads what it touches:
+// local PostgreSQL (postgres.ts) and used through the production data
+// service. Who is asking comes from `?as=<name>&role=<role>` or the tests'
+// headers (persona.ts). Editing a file reloads what it touches:
 // additive declaration edits use the release schema step.
 
 import { createRequire } from 'node:module';
@@ -26,13 +29,16 @@ import type { AddressInfo } from 'node:net';
 import type { ChildProcess } from 'node:child_process';
 import { ensurePostgres } from './postgres.ts';
 import { applyProject, databaseName, emptyTables, dropDatabase, ReleaseRefused } from './database.ts';
-import { startRuntime, type Log } from './runtime.ts';
+import { startRuntime, type FunctionsModule, type Log } from './runtime.ts';
 import * as P from './persona.ts';
 
 const require = createRequire(import.meta.url);
 const routes = require('../routes');
 const people = require('../people');
 const { buildFrontend } = require('../frontend-build');
+const { CODE_RE } = require('../functions-module');
+const { FILE_RE } = require('../server-functions');
+const { notices } = require('../tables-only');
 
 const PLATFORM_PUBLIC = path.join(import.meta.dirname, '..', '..', '..', 'public');
 const PLATFORM_ASSETS = Object.freeze(['/usernode-bridge/', '/usernode-native/', '/usernode-tailwind/']);
@@ -67,6 +73,7 @@ interface HostState {
   rejected: string[];
   files: Map<string, FrontendAsset>;
   spa: boolean;
+  functions: FunctionsModule | null;
   vite?: PreviewServer;
   checker?: ChildProcess;
 }
@@ -127,7 +134,7 @@ async function startDevHost({
 }: DevHostOptions) {
   const root = path.resolve(dir);
   const state: HostState = {
-    project: null, problems: [], rejected: [], files: new Map(), spa: false,
+    project: null, problems: [], rejected: [], files: new Map(), spa: false, functions: null,
   };
   const tooling = require('../react-toolchain');
   const pg = await ensurePostgres({ databaseUrl, version: postgresVersion, log: (t) => log('info', t) });
@@ -139,6 +146,11 @@ async function startDevHost({
     const problems = [...project.problems];
     const previous = state.problems.length ? null : state.project;
     state.rejected = [];
+    // Beside the frontend's build: the first one also starts their runner.
+    const functionsBuild: Promise<FunctionsModule | null> = problems.length ? Promise.resolve(null) : runtime.build(project).catch((err) => {
+      problems.push(`server functions: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    });
     let built: { files: FrontendAsset[] } | null = null;
     if (!problems.length && (!previous || previous.appName !== project.appName || !isDeepStrictEqual(previous.frontend, project.frontend) || previous.declHash !== project.declHash)) {
       try {
@@ -164,9 +176,11 @@ async function startDevHost({
         problems.push(`frontend: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
+    const functions = await functionsBuild;
     if (!problems.length && (!previous || previous.declHash !== project.declHash)) {
       try {
         const applied = await applyProject({ serverUrl: pg.url, db: dbName, project, password: runtime.password });
+        for (const notice of notices(project.declarations)) log('warn', notice);
         for (const m of applied.secondYes) log('info', `On Homeroom this change needs a second person's Yes: ${m}`);
         if (applied.breaking.length) {
           const v = project.manifest?.apiVersion;
@@ -191,12 +205,15 @@ async function startDevHost({
       log('error', new ProjectProblems(problems).message);
       return;
     }
-    runtime.publish(project);
+    const changed = !previous || previous.appName !== project.appName || previous.declHash !== project.declHash
+      || state.functions?.hash !== functions?.hash || !isDeepStrictEqual([previous.manifest, previous.frontend], [project.manifest, project.frontend]);
+    if (!previous || previous.declHash !== project.declHash || state.functions?.hash !== functions?.hash) runtime.publish(project, functions);
+    state.functions = functions;
     if (built) state.files = new Map(built.files.map((f) => [f.path, f]));
     state.spa = !!(project.manifest && project.manifest.frontend && project.manifest.frontend.spa === true);
     state.project = project;
     state.problems = [];
-    return true;
+    return changed;
   }
 
   async function api(req: http.IncomingMessage, res: http.ServerResponse, kind: 'tables' | 'people' | 'fn' | 'live' | 'none') {
@@ -207,18 +224,24 @@ async function startDevHost({
       const { status, body } = await people.answer({ role: who.role, uri: req.url, lookup: people.among(P.people()) });
       return send(res, status, JSON.stringify(body));
     }
-    if (kind === 'none' || kind === 'fn') return sendError(res, 404, 'not_found', 'no such path');
+    if (kind === 'none') return sendError(res, 404, 'not_found', 'no such path');
     if (kind === 'live' && req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
     const limit = routes.BODY_LIMITS[kind] ?? 0;
     const body = await readBody(req, limit);
     if (body === null) {
-      return sendError(res, 413, 'too_large', `a table write is at most ${limit >> 10} KiB`);
+      return sendError(res, 413, 'too_large', kind === 'fn' ? `a function's input is at most ${limit >> 20} MiB` : `a table write is at most ${limit >> 10} KiB`);
     }
     const op: string | null = routes.isWrite(req.method)
       ? routes.operationId({ app: `dev:${dbName}`, op: req.headers['x-homeroom-op'], method: req.method, path: req.url, body })
       : null;
-    const pass = kind === 'live' ? runtime.sign('watch', null, who) : runtime.sign('tables', state.project?.declHash ?? null, who);
-    const origin = runtime.tablesUrl;
+    const declHash = state.project?.declHash ?? null;
+    let origin = runtime.tablesUrl;
+    let pass: string;
+    if (kind === 'fn') {
+      if (!state.functions) return sendError(res, 404, 'not_found', 'This app has no functions.');
+      origin = state.functions.url;
+      pass = runtime.sign('fn', who, { declHash, moduleHash: state.functions.hash });
+    } else pass = kind === 'live' ? runtime.sign('watch', who) : runtime.sign('tables', who, { declHash });
     // Only forward the identity and operation issued here. Pipe the Rust
     // response verbatim, including SSE, and cancel it when the browser goes.
     const headers = { 'x-usernode-pass': pass, ...(op && { 'x-usernode-op': op }) };
@@ -230,7 +253,7 @@ async function startDevHost({
     });
     res.once('close', () => upstream.destroy());
     upstream.once('error', () => {
-      if (!res.headersSent && !res.destroyed) sendError(res, 503, 'unavailable', 'The table service is unavailable');
+      if (!res.headersSent && !res.destroyed) sendError(res, 503, 'unavailable', `The ${kind === 'fn' ? 'functions runner' : 'table service'} is unavailable`);
     });
     upstream.end(body);
   }
@@ -349,7 +372,9 @@ async function startDevHost({
     watcher = fs.watch(root, { recursive: true }, (_event, name) => {
       const rel = String(name || '').split(path.sep).join('/');
       if (!rel || /(^|\/)(node_modules|\.git|\.homeroom)(\/|$)/.test(rel) || rel === 'public/tailwind.css') return;
-      if (state.vite && rel !== 'dapp.json') return;
+      // Vite serves the frontend's edits itself. What the functions import
+      // is anywhere under src/, so with one, that is built again too.
+      if (state.vite && rel !== 'dapp.json' && !FILE_RE.test(rel) && !(state.functions && CODE_RE.test(rel))) return;
       clearTimeout(timer);
       timer = setTimeout(reload, WATCH_DEBOUNCE_MS);
     });

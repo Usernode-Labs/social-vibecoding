@@ -286,6 +286,26 @@ test('Kubernetes workflow resolves every image before publishing a release', () 
   assert.match(workerDockerfile, /@anthropic-ai\/claude-code@\$\{CLAUDE_CODE_VERSION\}/);
 });
 
+// A hosted agent's app dev and app test run an app's functions in the worker
+// image, on the engine production's runners have: the same steps make it.
+test('the worker image makes the functions engine as the runner image does', () => {
+  const worker = read('worker/Dockerfile');
+  const runner = read('runtime/wasm/Dockerfile.runner');
+  const stage = (text, name) => {
+    const from = text.split(/^(?=FROM )/m).find((s) => new RegExp(`^FROM .* AS ${name}\n`).test(s));
+    assert.ok(from, `the ${name} stage`);
+    // Its steps, without the comments of whatever stage comes next.
+    return from.replace(/\n(?:#.*\n|\n)*$/, '\n');
+  };
+  const paths = (text) => text.replaceAll('runtime/wasm/', '');
+  for (const name of ['intl-build', 'plugin-build']) assert.equal(paths(stage(worker, name)), stage(runner, name), name);
+  const tools = stage(runner, 'tools').split('# The stylesheet guest')[0].replace(/^COPY --from=stylesheet-build .*\n/m, '').trimEnd();
+  assert.equal(stage(worker, 'app-engines').trimEnd(), tools.replace(' AS tools', ' AS app-engines'));
+  const pin = (text, name) => new RegExp(`^ARG ${name}=(.+)$`, 'm').exec(text)?.[1];
+  for (const name of ['RUST_IMAGE', 'DEBIAN_IMAGE']) assert.equal(pin(worker, name), pin(runner, name), name);
+  assert.equal(pin(worker, 'RUNNER_ESBUILD_VERSION'), pin(runner, 'ESBUILD_VERSION'));
+});
+
 test('every Kubernetes chart release validates its immutable platform image with the runtime revision', () => {
   const workflow = read('.github/workflows/build-kubernetes-images.yml');
   const build = workflow.slice(workflow.indexOf('\n  build:\n'), workflow.indexOf('\n  preview-schema-compatibility:\n'));
