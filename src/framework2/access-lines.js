@@ -11,10 +11,14 @@ const { MEMBER_NOTICE, restrictedTables } = require('./tables-only');
 
 const BY_FUNCTIONS = 'The app itself checks some of these changes.';
 
+// Nobody changes these directly, not even who added one.
+const BY_THE_APP = 'every member can see them. The app changes them by its own rules.';
+
 function sentence(table) {
   const closed = table.viaFunctions?.length ? ` ${BY_FUNCTIONS}` : '';
   if (table.read === 'none') return 'no member can open these directly. The app shows and changes them by its own rules.';
   if (!isShared(table)) {
+    if (table.read === 'members' && ['edit', 'remove'].every((right) => table.viaFunctions?.includes(right))) return BY_THE_APP;
     const who = { 'members/members': 'everyone', 'members/owner': 'author_changes', 'owner/owner': 'author_only' }[`${table.read}/${table.write}`];
     return who ? SENTENCES[who] + closed : null;
   }

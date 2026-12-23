@@ -583,3 +583,22 @@ test('a fix with no confirmed revision does not inherit the initial capture SHA'
   await review.runReviewLoop(h.opts);
   assert.deepEqual(revisions, ['sha0', null, null]);
 });
+
+test('a restart during the fix of the tables alone follows that fix, and no round is run again', async () => {
+  const agreedProblems = async (sha) => (sha === 'fix3' ? ['Use the owner preset for votes.'] : []);
+  const first = harness({ verdicts: ['fix', 'fix', 'fix'] });
+  let cut;
+  first.opts.agreedProblems = agreedProblems;
+  first.opts.onState = async (s) => { if (s.inFlight?.step === 'fix' && s.inFlight.round === 4) cut ||= JSON.parse(JSON.stringify(s)); };
+  await review.runReviewLoop(first.opts);
+  assert.deepEqual([cut.stop, cut.rounds.length, cut.rounds[3].fix], ['round_limit', 4, null]);
+  const h = harness({ prior: cut });
+  h.opts.agreedProblems = agreedProblems;
+  const out = await review.runReviewLoop(h.opts);
+  assert.deepEqual(h.calls.fix, [{ round: 4, ids: ['not-as-agreed'] }]);
+  assert.deepEqual([h.calls.review.length, out.finalSha, out.stop, out.rounds.length, h.calls.capture.length], [0, 'fix4', 'round_limit', 4, 1]);
+  const done = harness({ prior: { ...cut, inFlight: null, finalSha: 'fix4', rounds: cut.rounds.map((r) => (r.extra ? { ...r, fix: { ok: true, sha: 'fix4', commits: 5 } } : r)) } });
+  done.opts.agreedProblems = agreedProblems;
+  await review.runReviewLoop(done.opts);
+  assert.equal(done.calls.fix.length, 0, 'nor a second one after it');
+});

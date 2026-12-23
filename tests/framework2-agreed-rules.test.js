@@ -253,3 +253,58 @@ test('a review that would pass an app with other rules asks for the fix first', 
   assert.deepEqual(got.issues.map((i) => [i.id, i.severity]), [['not-as-agreed', 'blocker']]);
   assert.match(got.issues[0].fix, /^Use the private preset for feeds\./);
 });
+
+const onlyFunctions = { viaFunctions: ['add', 'edit', 'remove'] };
+const optional = (to) => ({ type: 'ref', to, onDelete: 'setNull' });
+
+test('a table only functions change is as closed as one its author changes', () => {
+  const data = answer(['Games', 'author_changes'], ['Points', 'other']);
+  const ask = (more) => agreed.problems(data, declare({ games: table('owner'), points: table('hidden', { game: optional('games') }),
+    tallies: table('members', { game: optional('games'), total: { type: 'int' } }, more) }));
+  assert.deepEqual(ask(onlyFunctions), []);
+  assert.deepEqual(ask({ ...onlyFunctions, anonymous: true }), []);
+  for (const viaFunctions of [['add'], ['add', 'edit'], ['add', 'remove']]) {
+    assert.match(ask({ viaFunctions })[0], /^tallies is more open than what the creator agreed on "Games"/, viaFunctions.join());
+  }
+  // It is still seen by everybody, and a table that was agreed keeps its own preset.
+  assert.match(problems(answer(['Notes', 'author_only']), { notes: table('private'), sums: table('members', { title: text }, onlyFunctions) })[0], /^sums is more open/);
+  const lists = answer(['Lists', 'everyone'], ['Notes', 'author_only']);
+  assert.deepEqual(problems(lists, { lists: table('members', { title: text }, onlyFunctions), notes: table('private') }), []);
+});
+
+test('a row a function adds may not name who used data nobody else may see', () => {
+  const data = answer(['Games', 'author_changes'], ['Points', 'other']);
+  const ask = (tallies, { allow = { points: ['read', 'add'], tallies: ['add', 'edit'] }, games } = {}) => agreed.problems(data, declare({
+    games: table('owner', { title: text }, games), points: table('hidden', { game: optional('games') }),
+    tallies: table(tallies.preset, { game: optional('games'), total: { type: 'int' }, ...tallies.columns }, tallies.more),
+  }, { give: { allow } }));
+  const [members, owner] = ['members', 'owner'].map((preset) => ask({ preset, more: onlyFunctions }));
+  for (const found of [members, owner]) {
+    assert.equal(found.length, 1);
+    assert.match(found[0], /^tallies tells who uses "Points": the server function give adds its rows.*"anonymous": true/);
+  }
+  assert.deepEqual(ask({ preset: 'members', more: { ...onlyFunctions, anonymous: true } }), []);
+  assert.deepEqual(ask({ preset: 'members', more: { ...onlyFunctions, anonymous: true }, columns: { winner: { type: 'user' } } }), [], 'naming somebody on purpose is a column');
+  assert.deepEqual(ask({ preset: 'members', more: onlyFunctions }, { allow: { tallies: ['add'] } }), [], 'nothing hidden is used');
+  assert.deepEqual(ask({ preset: 'members', more: { ...onlyFunctions, anonymous: true } }, { allow: { points: ['read'], games: ['add'], tallies: ['add'] }, games: { viaFunctions: ['add'] } }), [],
+    'an agreed table says itself whose its rows are');
+  assert.ok(agreed.instructions(data).some((line) => line.includes('"anonymous": true')));
+  assert.ok(!agreed.instructions(answer(['Notes', 'author_only'])).some((line) => line.includes('anonymous')));
+});
+
+test('the plan is no reason to leave the agreement', () => {
+  const rules = require('../src/framework2/table-rules');
+  const data = answer(['Votes', 'author_changes'], ['Notes', 'author_only']);
+  const manifest = { tables: { votes: table('owner'), notes: table('private'), sums: table('private') } };
+  const plan = (votes, sums = 'private') => rules.fromPlan(`\`\`\`json\n${JSON.stringify({ tables: { votes: { preset: votes }, sums: { preset: sums } } })}\n\`\`\``);
+  assert.equal(rules.differences(plan('members', 'members'), manifest).length, 2, 'any other change is held to its plan');
+  assert.deepEqual(rules.differences(plan('members', 'members'), manifest, data), []);
+  assert.match(rules.differences(plan('owner'), { tables: { ...manifest.tables, votes: table('members') } }, data)[0], /^votes was built with other rules than the plan/);
+  const stricter = { ...manifest.tables, sums: table('members') };
+  assert.match(rules.differences(plan('owner'), { tables: stricter }, data)[0], /^sums was built with other rules/);
+});
+
+test('the lines on the screen say that the app changes a table nobody changes directly', () => {
+  const lines = accessLines(declare({ tallies: table('members', { total: { type: 'int' } }, { ...onlyFunctions, anonymous: true }) }), []);
+  assert.ok(lines.includes('Tallies: every member can see them. The app changes them by its own rules.'), lines.join('\n'));
+});

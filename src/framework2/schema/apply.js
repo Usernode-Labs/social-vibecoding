@@ -302,7 +302,7 @@ function diff(model, cur) {
 
 function createTableSql(t) {
   const q = N.table(t.name);
-  const cols = [...M.SYSTEM_COLUMNS_SQL];
+  const cols = M.systemColumnsSql(t);
   for (const c of t.columns) cols.push(`${N.ident(c.name)} ${c.sql}${c.default ? ` DEFAULT ${c.default}` : ''}`);
   for (const k of t.checks) cols.push(`CONSTRAINT ${N.ident(k.name)} CHECK (${k.sql(N.ident(k.column))})`);
   return `CREATE TABLE ${q} (\n  ${cols.join(',\n  ')}\n)`;
@@ -561,6 +561,10 @@ function switchStatements(db, model, plan, cur) {
     const q = N.table(t.name);
     if (t.cur) {
       const defaults = t.columns.map((c) => `ALTER COLUMN ${N.ident(c.name)} ${c.default ? `SET DEFAULT ${c.default}` : 'DROP DEFAULT'}`);
+      // A preview's own table may still become anonymous, or stop being it.
+      if (t.anonymous === !!cur.tables.get(t.cur).columns.get('owner_id')?.default) {
+        defaults.push(`ALTER COLUMN "owner_id" ${t.anonymous ? 'DROP DEFAULT' : `SET DEFAULT ${M.USER}`}`);
+      }
       if (defaults.length) out.push(`ALTER TABLE ${q} ${defaults.join(', ')}`);
       for (const p of cur.tables.get(t.cur).policies) out.push(`DROP POLICY IF EXISTS ${N.ident(p)} ON ${q}`);
     }

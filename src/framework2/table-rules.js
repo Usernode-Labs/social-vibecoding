@@ -9,11 +9,12 @@
 const { isDeepStrictEqual } = require('node:util');
 const D = require('./declarations');
 const { readFunctions } = require('./server-functions');
+const { problems: agreedProblems } = require('./agreed-rules');
 const { RIGHTS, SHARED_KEYS, isShared, isPeople } = require('./sharing');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const FENCE_RE = /^[ \t]*(```|~~~)[^\n]*\n([\s\S]*?)\n?^[ \t]*\1[ \t]*$/gm;
-const RULE_KEYS = Object.freeze(['preset', 'read', 'write', 'viaFunctions', ...SHARED_KEYS]);
+const RULE_KEYS = Object.freeze(['preset', 'read', 'write', 'viaFunctions', 'anonymous', ...SHARED_KEYS]);
 
 const LABELS = Object.freeze({ read: 'See', add: 'Add', edit: 'Change', remove: 'Delete' });
 const EVERYONE = 'every project member';
@@ -63,7 +64,10 @@ function describe(name, declarations) {
   const closed = table.viaFunctions || [];
   if (!isShared(table)) {
     const holders = PLAIN.get(`${table.read}/${table.write}`);
-    if (holders) return plainWords(holders, closed);
+    // Somebody who calls a function may not know that a row then names them.
+    const named = table.read === 'none' || table.read === 'owner' || !closed.includes('add') ? ''
+      : table.anonymous ? ' Nobody is recorded as who added a row.' : ' Whoever sees a row sees whose call added it.';
+    if (holders) return plainWords(holders, closed) + named;
     return `Read: ${table.read}. Write: ${table.write}.${closed.length ? ` ${VIA[0].toUpperCase()}${VIA.slice(1)}: ${closed.join(', ')}.` : ''}`;
   }
   const { roles, grants, join } = declarations.tables[table.shared.table].shared;
@@ -117,6 +121,7 @@ function fromPlan(markdown) {
 
 const rulesOf = (table) => ({
   read: table.read, write: table.write, access: table.access ?? null, shared: table.shared ?? null, viaFunctions: table.viaFunctions ?? null,
+  anonymous: !!table.anonymous,
 });
 const rightsOf = (fn) => ({ call: fn.call, allow: fn.allow ?? null });
 const pick = (obj, test) => Object.fromEntries(Object.entries(obj).filter(([key]) => test(key)));
@@ -125,9 +130,11 @@ const pick = (obj, test) => Object.fromEntries(Object.entries(obj).filter(([key]
  * Where what was built differs from the plan, a sentence each. `manifest`
  * is dapp.json with the server functions read into it (`whole`). The plan's
  * rules are read on the built columns, so a rule left to its default and the
- * same rule written out are one rule.
+ * same rule written out are one rule. `agreed` is what a first version's
+ * creator agreed to (agreed-rules.js), which comes before its plan: where the
+ * plan's rules for a table would leave it, following them is no request.
  */
-function differences(plan, manifest) {
+function differences(plan, manifest, agreed = null) {
   const built = D.checkDeclarations(manifest);
   if (!(plan.tables.size || plan.functions.size) || !built.ok) return [];
   const out = [];
@@ -152,6 +159,10 @@ function differences(plan, manifest) {
     const now = built.declarations.tables[name];
     const then = planned.declarations.tables[name];
     if (!now || !then || isDeepStrictEqual(rulesOf(now), rulesOf(then))) continue;
+    if (agreed) {
+      const leaves = (table) => agreedProblems(agreed, { ...built.declarations, tables: { ...built.declarations.tables, [name]: table } }).length;
+      if (leaves(then) > leaves(now)) continue;
+    }
     out.push(`${name} was built with other rules than the plan. The plan says: ${describe(name, planned.declarations)}`);
   }
   for (const name of plan.functions.keys()) {
@@ -185,7 +196,7 @@ function whole(manifest, sources) {
  * of path to text. Null when the change does none of this, or its rules are
  * refused (its preview says why).
  */
-function report({ manifest, base = null, plan = null, sources = new Map(), baseSources = new Map() }) {
+function report({ manifest, base = null, plan = null, agreed = null, sources = new Map(), baseSources = new Map() }) {
   const next = whole(manifest, sources);
   if (!next) return null;
   const before = base ? whole(base, baseSources) : null;
@@ -209,7 +220,7 @@ function report({ manifest, base = null, plan = null, sources = new Map(), baseS
     tables: newTables.map((name) => ({ name, text: describe(name, next.declarations) })),
     functions: newFunctions.map((name) => ({ name, text: describeFunction(name, next.declarations), path: next.files[name], source: next.sourceOf(name) })),
     held: newTables.flatMap((name) => heldBy(name, tables)),
-    differences: [...differences(planned, next.manifest),
+    differences: [...differences(planned, next.manifest, agreed),
       ...unplanned.map((name) => `The plan says nothing of the server function ${name} and its rights.`)],
   };
 }
