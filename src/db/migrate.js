@@ -23341,6 +23341,15 @@ async function seedStagingSetupHandBack(pool) {
        VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
       [appId, NUMBER, userId, title],
     );
+    // The stored state the lists read: waiting on its requester to act. Kept
+    // beside the run so the row is in Needs you even before a refresh
+    // re-derives it from the bot's look.
+    await pool.query(
+      `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, stage, why, since, whose_move, requester_id)
+       VALUES ($1, 'request', $2, $2, 'waiting_for_you', 'decide', NOW() - INTERVAL '1 day', 'requester', $3)
+       ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+      [appId, NUMBER, userId],
+    );
   } catch (err) {
     log.warn('db', 'Staging setup hand-back seeding failed', { message: err.message });
   }
