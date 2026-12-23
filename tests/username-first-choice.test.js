@@ -385,6 +385,17 @@ test('set-password will not finish a new account without a handle (#3575)', () =
   assert.ok(required > 0 && required < spend,
     'the refusal comes before the signup session is spent');
   assert.match(complete, /throw new EmailSignupError\('username_required', usernames\.validateUsername\(''\)\.error\);/);
+  // The one other way to finish (Dec 2026): a NAME in place of the handle,
+  // for an account an invite to a private community brought. It goes
+  // through this same function with a handle made from the name, so the
+  // account still never finishes without one, and anybody else's name gets
+  // the refusal above (tests/email-signup-postgres.test.js).
+  const namedAt = signupJs.indexOf('async function completeName(');
+  assert.ok(namedAt > signupJs.indexOf('async function completePassword('), 'completeName follows completePassword');
+  const named = signupJs.slice(namedAt, signupJs.indexOf('\n}\n', namedAt));
+  assert.match(named, /const userId = name \? await pendingUsernameChoice\(pool, signupToken\) : null;\s+if \(!userId\) return null;\s+return usernames\.finishInvitedWithName\(pool, \{/);
+  assert.match(named, /complete: \(handle\) => completePassword\(pool, \{ signupToken, password, username: handle, createSession \}\),/);
+  assert.doesNotMatch(named, /UPDATE users|DELETE FROM web_signup_sessions/, 'it writes nothing itself');
 });
 
 test('a colliding placeholder is retried inside a SAVEPOINT, but an email collision is not', () => {

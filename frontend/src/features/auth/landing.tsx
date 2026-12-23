@@ -2756,6 +2756,7 @@ export function LandingScreen() {
           native={nativeSignIn}
           phone={phoneSignIn}
           askName={!invite!.project!.public}
+          community={invite!.project!.name}
           from="invite"
           returnTo={location.pathname}
           resume={resume}

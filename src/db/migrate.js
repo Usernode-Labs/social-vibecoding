@@ -13727,6 +13727,18 @@ async function seedStagingMembersPanel(pool) {
          (900010, 900021, 'invited', 900001, NULL)
        ON CONFLICT (app_id, user_id) DO NOTHING`
     );
+    // A link into that private app that works, unlike the preview-only one in
+    // services/staging-demo-invite.js: a new account that follows it ends its
+    // sign-up on "What should people call you?", which only a real invite to
+    // a private community asks. The token has the real shape (22 characters)
+    // and is obviously fake.
+    await pool.query(
+      `INSERT INTO community_invites (token, community_id, app_id, created_by, created_at)
+       SELECT 'stagingdemoprivate0001', a.community_id, a.id, 900001, NOW()
+         FROM apps a
+        WHERE a.id = 900010 AND a.community_id IS NOT NULL
+       ON CONFLICT (token) DO NOTHING`
+    );
     log.info('db', 'Staging members-panel fixtures seeded');
   } catch (err) {
     log.warn('db', 'Staging members-panel seeding failed', { message: err.message });

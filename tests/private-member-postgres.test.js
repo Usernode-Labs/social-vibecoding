@@ -155,6 +155,73 @@ test('private members, against the full schema', { timeout: 180000 }, async (t) 
     );
   });
 
+  await t.test('a name finishes a sign-up only for the account a private group\'s link brought', async () => {
+    // The Join sheet asks the name LAST, after the code or Apple's or
+    // Google's trip, so the three finish routes take it. What lets them is
+    // the link's own redemption (usernames.invitedPrivately): nothing the
+    // client sends, and no second record of it to keep in step.
+    const phoneAuth = require('../src/services/firebase-phone-auth');
+    const providers = require('../src/services/sign-in-providers');
+    const usernames = require('../src/services/usernames');
+    const { createSession } = require('../src/routes/auth');
+    const pendingAccount = async (uid, phoneNumber) => {
+      const pending = await phoneAuth.signIn(pool, { uid, phoneNumber }, { createSession });
+      assert.equal(pending.next, 'username');
+      return { ...pending, user: { id: pending.userId, username: 'pending', isAdmin: false, hasPlatformAccess: false } };
+    };
+    const finish = (pending, name) => providers.completeName(pool, { signupToken: pending.signupToken, name, createSession });
+
+    // Nobody's link: no mark, the name is not taken, and the continuation is unspent.
+    const kai = await pendingAccount('uid-mark-1', '+15550007001');
+    assert.equal(await usernames.invitedPrivately(pool, kai.userId), false);
+    assert.equal(await finish(kai, 'Kai Mori'), null);
+    assert.deepEqual(await providers.pendingSignup(pool, kai.signupToken), { userId: kai.userId, provider: 'phone' });
+    // The private group's link, followed: now it is.
+    const joined = await invites.redeem(pool, { token: made.link.token, user: kai.user, requirePhone: true });
+    assert.equal(joined.status, 'joined');
+    assert.equal(await usernames.invitedPrivately(pool, kai.userId), true);
+    assert.equal(await finish(kai, null), null, 'no name is no name step');
+    const done = await finish(kai, 'Kai Mori');
+    assert.equal(done.user.username, 'kai_mori');
+    assert.match(done.session.token, /\S{20,}/);
+    const { rows: [row] } = await pool.query(
+      `SELECT display_name, needs_username_choice, username_provisional_since IS NOT NULL AS provisional
+         FROM users WHERE id = $1`, [kai.userId]);
+    assert.deepEqual(row, { display_name: 'Kai Mori', needs_username_choice: false, provisional: true });
+    // Finished: there is no continuation left to name, for /finish or /pending.
+    assert.equal(await providers.pendingSignup(pool, kai.signupToken), null);
+    assert.equal(await finish(kai, 'Kai Mori'), null);
+
+    // A link that was withdrawn before the last step is no mark.
+    const ren = await pendingAccount('uid-mark-2', '+15550007002');
+    await invites.redeem(pool, { token: made.link.token, user: ren.user, requirePhone: true });
+    await pool.query("UPDATE community_invite_redemptions SET status = 'cancelled' WHERE user_id = $1", [ren.userId]);
+    assert.equal(await usernames.invitedPrivately(pool, ren.userId), false);
+    assert.equal(await finish(ren, 'Ren Sato'), null);
+
+    // A PUBLIC community's link is none either: a public place shows a
+    // username the person chose, so that sign-up still picks one.
+    await pool.query(
+      `INSERT INTO apps (name, slug, created_by, view_visibility, collab_visibility)
+       VALUES ('Open brunch map', 'open-brunch', $1, 'public', 'public')`, [jordan.id]);
+    const { rows: [open] } = await pool.query(
+      `SELECT id, slug, name, created_by, self_hosted, collab_visibility, view_visibility, community_id
+         FROM apps WHERE slug = 'open-brunch'`);
+    await pool.query(
+      'INSERT INTO community_members (community_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [open.community_id, jordan.id]);
+    const openLink = await invites.createInvite(pool, { app: open, user: jordan });
+    assert.ok(openLink.ok);
+    const uma = await pendingAccount('uid-mark-3', '+15550007003');
+    const followed = await invites.redeem(pool, { token: openLink.link.token, user: uma.user, requirePhone: true });
+    assert.ok(['joined', 'queued'].includes(followed.status), followed.status);
+    assert.equal(await usernames.invitedPrivately(pool, uma.userId), false);
+    assert.equal(await finish(uma, 'Uma Rao'), null);
+    const picked = await providers.completeUsername(pool, { signupToken: uma.signupToken, username: 'uma_picked', createSession });
+    assert.equal(picked.user.username, 'uma_picked');
+    assert.equal(await usernames.isProvisional(pool, uma.userId), false);
+  });
+
   await t.test('a provisional handle stays out of public places until the person picks a username', async () => {
     const phoneAuth = require('../src/services/firebase-phone-auth');
     const usernames = require('../src/services/usernames');
@@ -397,5 +464,28 @@ test('private members, against the full schema', { timeout: 180000 }, async (t) 
       memberWaitlist.join(pool, { userId: cal.id, rawEmail: 'not an email', send: () => {} }),
       (err) => err.code === 'invalid_email'
     );
+  });
+
+  // The before & after shots walk Join to its last step on this link
+  // (docs/proposal-visuals/before-after-shots.md, "Phone sign-in").
+  await t.test("the preview copies' seeded private link works, and its joiner is asked for a name", async () => {
+    const { STAGING_SEEDS } = require('../src/db/migrate');
+    const seed = STAGING_SEEDS.find((one) => one.name === 'seedStagingMembersPanel');
+    assert.ok(seed, 'the seed that makes the link');
+    await pool.query(
+      `INSERT INTO users (id, username, password, has_platform_access)
+       VALUES (900001, 'staging-demo-user', 'staging-demo-not-a-login', TRUE) ON CONFLICT DO NOTHING`);
+    const was = process.env.USERNODE_ENV;
+    process.env.USERNODE_ENV = 'staging';
+    try { await seed.run(pool, {}); await seed.run(pool, {}); } finally {
+      if (was === undefined) delete process.env.USERNODE_ENV; else process.env.USERNODE_ENV = was;
+    }
+    const token = 'stagingdemoprivate0001';
+    const page = await invites.preview(pool, token);
+    assert.equal(page.live, true);
+    assert.equal(page.project.public, false);
+    const noor = await account();
+    await invites.redeem(pool, { token, user: noor });
+    assert.equal(await require('../src/services/usernames').invitedPrivately(pool, noor.id), true);
   });
 });
