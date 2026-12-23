@@ -1217,7 +1217,7 @@
   },
   "firstSession.template.line.approval": {
     "text": "Who approves: <0>{{choice}}</0>",
-    "description": "One of up to three lines under the name field on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\": who says yes to a change to the app. {{choice}} is the answer's name, \"You and organizers\" or \"The group\". <0>…</0> is bold. A Change link follows the line."
+    "description": "One of up to three lines under the name field on the \"What do you want to make?\" screen opened from a template (an app whose \"Use as template\" was pressed), headed \"Make your <template>\": who says yes to a change to the app. {{choice}} is the answer's name, \"You and other organizers\" or \"The group\". <0>…</0> is bold. A Change link follows the line."
   },
   "firstSession.template.line.change": {
     "text": "Change",
@@ -1384,12 +1384,12 @@
     "description": "Line under the title of the \"Who approves changes?\" sheet."
   },
   "firstSession.template.approval.organizers.name": {
-    "text": "You and organizers",
+    "text": "You and other organizers",
     "description": "Name of the first of two answers to \"Who approves changes?\": the maker, or any member they make an organizer, can approve a change. \"You\" is the person making the project. Also shown in bold on the make screen's \"Who approves\" line."
   },
   "firstSession.template.approval.organizers.line": {
     "text": "One yes from you, or from anyone you make an organizer.",
-    "description": "Line under \"You and organizers\" on its tile in the \"Who approves changes?\" sheet: what it takes for a change to go live."
+    "description": "Line under \"You and other organizers\" on its tile in the \"Who approves changes?\" sheet: what it takes for a change to go live."
   },
   "firstSession.template.approval.group.name": {
     "text": "The group",
@@ -1401,7 +1401,7 @@
   },
   "firstSession.template.approval.plays.you.title": {
     "text": "You make a change",
-    "description": "Title of the first \"How it plays out\" row of the \"Who approves changes?\" sheet, for \"You and organizers\". \"You\" is the person making the project."
+    "description": "Title of the first \"How it plays out\" row of the \"Who approves changes?\" sheet, for \"You and other organizers\". \"You\" is the person making the project."
   },
   "firstSession.template.approval.plays.you.line": {
     "text": "Your yes is enough. Live once its checks pass.",
@@ -1409,7 +1409,7 @@
   },
   "firstSession.template.approval.plays.others.title": {
     "text": "Anyone else suggests one",
-    "description": "Title of the second \"How it plays out\" row of the \"Who approves changes?\" sheet, for \"You and organizers\". \"one\" is a change to the app."
+    "description": "Title of the second \"How it plays out\" row of the \"Who approves changes?\" sheet, for \"You and other organizers\". \"one\" is a change to the app."
   },
   "firstSession.template.approval.plays.others.line": {
     "text": "Live when you or an organizer says yes.",
@@ -1437,7 +1437,7 @@
   },
   "firstSession.template.next.changesOrganizers": {
     "text": "<0>Changes to the app</0> go live when you or an organizer says yes. You can change this later on the project’s page.",
-    "description": "Last line of the tip opened by the information (i) button after \"Who approves\" on the make screen opened from a template, while \"You and organizers\" is picked. <0>…</0> is bold."
+    "description": "Last line of the tip opened by the information (i) button after \"Who approves\" on the make screen opened from a template, while \"You and other organizers\" is picked. <0>…</0> is bold."
   },
   "firstSession.template.next.changesGroup": {
     "text": "<0>Changes to the app</0> go to a vote of the whole group. You can change this later on the project’s page.",

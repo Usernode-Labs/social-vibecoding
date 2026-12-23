@@ -8,7 +8,7 @@
  *
  *   Starts with: 8 tools, Porch look          Change
  *   Who can get in: Anyone with the link      Change
- *   Who approves: You and organizers  (i)     Change
+ *   Who approves: You and other organizers  (i)     Change
  *
  * The first is there when the template has options, the other two when it
  * asks them (dapp.json `template.asks`). Each Change opens its sheet
@@ -90,7 +90,8 @@ function TemplateLine({ which, value, icon, children, tip, changeLabel, onChange
     <div ref={wrapperRef} className="relative">
       <p data-make-template-line={which} data-make-template-value={value} className={LINE}>
         {icon}
-        <span className="min-w-0 truncate">{children}</span>
+        {/* A long answer takes a second line: cut off, it would not say who approves. */}
+        <span data-make-template-words="" className="min-w-0 text-pretty">{children}</span>
         {tip ? (
           // 44px of tap target, pulled back to the line's own height by its
           // margins, so nothing under the line moves.

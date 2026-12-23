@@ -410,7 +410,7 @@ test('Who can get in?: three ways through one link, and how the picked one plays
   assert.match(read(SHEETS), /\{changed \? t\('onboarding:firstSession\.template\.sheet\.use', \{ choice: t\(GET_IN_NAME\[picked\]\) \}\) : t\('onboarding:firstSession\.template\.sheet\.done'\)\}/);
 });
 
-test('Who approves changes?: you and organizers, or the group', () => {
+test('Who approves changes?: you and other organizers, or the group', () => {
   const sheets = loadTsx(SHEETS);
   const draw = (now, name = 'Community Organizer') => renderToHtml(createElement(sheets.ApprovesSheet, { now, who: 'dana', name, onPick() {}, onGone() {} }));
   const html = draw('organizers');
@@ -418,7 +418,7 @@ test('Who approves changes?: you and organizers, or the group', () => {
   assert.match(html, /<h2 id="make-template-sheet-title"[^>]*>Who approves changes\?<\/h2>/);
   assert.match(html, />Anyone in the group can suggest a change to the app\. Pick who says yes\. You can change this later on the project’s page\.<\/p>/);
   const tiles = [
-    ['organizers', 'You and organizers', 'One yes from you, or from anyone you make an organizer.'],
+    ['organizers', 'You and other organizers', 'One yes from you, or from anyone you make an organizer.'],
     ['group', 'The group', 'Most active members say yes, or it goes live after a wait if nobody objects.'],
   ];
   for (const [key, name, line] of tiles) {
@@ -428,7 +428,7 @@ test('Who approves changes?: you and organizers, or the group', () => {
   }
   assert.ok(html.indexOf('data-make-template-choice="organizers"') < html.indexOf('data-make-template-choice="group"'));
   assert.match(html, /aria-checked="true" tabindex="0" data-make-template-choice="organizers"/);
-  // You and organizers: the maker's own change, then anyone else's.
+  // You and other organizers: the maker's own change, then anyone else's.
   assert.match(html, /data-make-template-plays="organizers"/);
   for (const w of ['You make a change', 'Your yes is enough. Live once its checks pass.', 'Anyone else suggests one', 'Live when you or an organizer says yes.']) {
     assert.ok(html.includes(`>${w}<`), w);
@@ -457,7 +457,7 @@ test('the three lines: Starts with, Who can get in, Who approves, each with Chan
   const html = draw(block);
   assert.match(html, /<p data-make-template-line="picks"[^>]*>.*?Starts with: <b[^>]*>8 tools, Porch look<\/b>/);
   assert.match(html, /<p data-make-template-line="getIn" data-make-template-value="link"[^>]*>.*?Who can get in: <b[^>]*>Anyone with the link<\/b>/);
-  assert.match(html, /<p data-make-template-line="approval" data-make-template-value="organizers"[^>]*>.*?Who approves: <b[^>]*>You and organizers<\/b>/);
+  assert.match(html, /<p data-make-template-line="approval" data-make-template-value="organizers"[^>]*>.*?Who approves: <b[^>]*>You and other organizers<\/b>/);
   const at = ['picks', 'getIn', 'approval'].map((k) => html.indexOf(`data-make-template-line="${k}"`));
   assert.ok(at[0] > -1 && at[0] < at[1] && at[1] < at[2], 'in the screen\'s order');
   // Drawn as today's rule line is: the same inks, size and inset.
@@ -465,6 +465,8 @@ test('the three lines: Starts with, Who can get in, Who approves, each with Chan
   const lineClass = /<p data-make-rule="you_or_the_group" class="([^"]*)"/.exec(rule)[1];
   assert.ok(html.includes(`<p data-make-template-line="picks" class="${lineClass}"`), 'the rule line\'s own classes');
   const changeClass = /data-make-rule-change="" class="([^"]*)"/.exec(rule)[1];
+  // The answer is the point of the line, so it wraps and is never cut off.
+  assert.equal((html.match(/<span data-make-template-words="" class="min-w-0 text-pretty">/g) || []).length, 3);
   // Change, three times, each with a spoken name of its own that starts with the word shown.
   const spoken = { picks: 'Change what it starts with', getIn: 'Change who can get in', approval: 'Change who approves' };
   for (const [which, label] of Object.entries(spoken)) {
@@ -473,7 +475,7 @@ test('the three lines: Starts with, Who can get in, Who approves, each with Chan
   // The (i) is Who approves' own, after its words and before Change; its tip is closed until asked for.
   assert.equal((html.match(/data-make-template-info/g) || []).length, 1);
   const info = html.indexOf('data-make-template-info');
-  assert.ok(html.indexOf('You and organizers') < info && info < html.indexOf('data-make-template-change="approval"'));
+  assert.ok(html.indexOf('You and other organizers') < info && info < html.indexOf('data-make-template-change="approval"'));
   assert.match(html, /data-make-template-info="" aria-expanded="false" aria-controls="make-template-tip" aria-label="What happens next"/);
   assert.doesNotMatch(html, /data-make-template-tip|data-make-template-sheet/, 'nothing open on the first render');
   // The picks and the answers as they stand.

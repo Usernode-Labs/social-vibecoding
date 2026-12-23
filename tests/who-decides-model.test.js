@@ -476,7 +476,7 @@ test('a template\'s make screen asks who approves in the presets\' frame, with t
   // Two answers, not the four presets: the version's own template decides what each means.
   assert.deepEqual([...picks.APPROVAL_KEYS], ['organizers', 'group']);
   assert.equal(picks.DEFAULT_APPROVAL, 'organizers');
-  assert.equal(message(sheets.APPROVAL_NAME.organizers), 'You and organizers');
+  assert.equal(message(sheets.APPROVAL_NAME.organizers), 'You and other organizers');
   assert.equal(message(sheets.APPROVAL_NAME.group), 'The group');
   for (const key of picks.APPROVAL_KEYS) assert.equal(serverRules.PRESET_KEYS.includes(key), false, `${key} is not a preset's key`);
   // One frame for every sheet on the make screen, so they all leave the same way.
