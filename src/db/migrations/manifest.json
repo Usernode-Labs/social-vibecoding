@@ -935,6 +935,11 @@
       "id": "release-functions-module",
       "sha256": "6a42d87ed1daf185f77880505959346f581214c041d498616e0523d060b085b7",
       "schemaSha256": "e912131c83ac6d81042d8d35ac6cd586c7489b09ca3fbb4dddb517ae3d5dd87f"
+    },
+    {
+      "id": "first-version-agreed-rules",
+      "sha256": "15382bcf5a5e29fdd62bbcec0e7f3740961c7466c3c8198d83c253b54fbcb97c",
+      "schemaSha256": "ca772dcee1c534ef29de1354a190044b99bbe7758b955b18168209092331ccf4"
     }
   ]
 }

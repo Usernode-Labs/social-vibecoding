@@ -9,6 +9,15 @@ const { run } = require('../framework2/schema/run');
 const drafts = require('./drafts');
 const access = require('./probe-access');
 const planning = require('./planning');
+const { isShared } = require('../framework2/sharing');
+
+/** The tables whose rows a member who has nothing to do with them does not see, which the second person of the browser check must not. */
+function hiddenTables({ tables }) {
+  return Object.keys(tables).filter((name) => {
+    const { read, access: rights } = tables[name];
+    return isShared(tables[name]) ? !rights.read.any.includes('members') : read !== 'members';
+  });
+}
 
 async function clean(db, release, hash, declarations) {
   if (!manager.previewServerConfigured() || !require('../services/wasm-previews').isTwinDb(db)) return false;
@@ -70,7 +79,7 @@ async function verify(config, pool, key, steps, signal) {
     passed = await drafts.ready(pool, { ...key, creatorId: target.creator_id }, async input => {
       steps.fence();
       const spec = { url: 'https://' + access.hostname(target.slug, sessionId, release) + '/',
-        action: input.action, writer, reader, challenge: crypto.randomUUID() };
+        action: input.action, hidden: hiddenTables(target.declarations), writer, reader, challenge: crypto.randomUUID() };
       await require('./draft-routes').ensure(config, key, target.slug, spec, signal);
       steps.fence();
       if (!await browser(config, sessionId, spec, signal)) throw new Error('Unconfirmed draft check');
@@ -89,4 +98,4 @@ async function verify(config, pool, key, steps, signal) {
   }
 }
 
-module.exports = { verify, clean };
+module.exports = { verify, clean, hiddenTables };

@@ -23,7 +23,7 @@ CLAUDE.md records the look under `## Design`. Every change follows it. A change 
 
 ## Typed data and live reads
 
-Declare tables and columns in `dapp.json`. The CLI generates types from those declarations. Import `table` to read or write, and `useLiveRows` for initial rows, live updates, errors and cleanup. Copy the create and live-read example in `src/routes/example.tsx` and the two-member test in `tests/project.test.js`. Members can read and write the shared example table. A first version made by Homeroom bot uses only `members` tables. The gateway selects preview or published data for the frame.
+Declare tables and columns in `dapp.json`. The CLI generates types from those declarations. Import `table` to read or write, and `useLiveRows` for initial rows, live updates, errors and cleanup. Copy the create and live-read example in `src/routes/example.tsx` and the two-member test in `tests/project.test.js`. Members can read and write the shared example table. A first version made by Homeroom bot uses the tables and presets its creator agreed to. The gateway selects preview or published data for the frame.
 
 ## Who can see and change a table
 
@@ -46,7 +46,7 @@ Use `members` for lists everyone keeps together, `owner` for posts and comments,
 - When a private or hidden table refers to a table everyone reads, use an optional `ref` with `"onDelete": "setNull"`. The default deletes its rows along with the row they refer to. It is refused unless that table declares `onOwnerDeleted`, which an existing table cannot add.
 - A table that refers to a private table must say `"private": true`.
 - An existing table keeps its preset. To make part of the data private, add a new table. The one rule you may add to it is `viaFunctions`, and it cannot be taken back.
-- When you add an `owner` or `private` table, correct any text that says members share everything, such as the notice in the root layout. The build refuses Homeroom's original notice in that case.
+- When you add an `owner` or `private` table, correct any text that says members share everything, such as the notice in the root layout. The build refuses Homeroom's original notice in that case. A root layout that shows `accessLines` from `.homeroom/access` needs nothing: Homeroom writes those lines from `dapp.json` on every build. An older project can replace its notice with them: `import { accessLines } from '../../.homeroom/access'`, then one paragraph per line.
 - Test it with two people: `as('ana')` adds a row, and `as('ben')` must fail to read or change it.
 
 ## Rows shared with chosen people
@@ -149,7 +149,7 @@ export const borrow = serverFunction({
 ```tsx
 // src/BorrowButton.tsx
 import { useState } from 'react';
-import type { HomeroomError } from './tables';
+import type { HomeroomError } from './tables.gen';
 import { borrow } from './loans.server';
 
 export function BorrowButton({ tool }: { tool: number }) {

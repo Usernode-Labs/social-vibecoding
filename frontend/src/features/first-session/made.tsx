@@ -343,7 +343,8 @@ export function QuickQuestions({ name, questions, onChange, busy = false, error 
     <section data-first-session-questions={questions.length} aria-labelledby={`${uid}-title`} className="flex flex-col">
       <p data-first-session-questions-label="" className="px-1 pb-1.5 text-center text-[12px] font-bold uppercase tracking-[0.06em] text-zinc-500 dark:text-zinc-400">{t(PLAN_LABEL)}</p>
       <h2 id={`${uid}-title`} className="text-center text-[17px] font-semibold leading-snug text-violet-600 dark:text-violet-400">{questions[0]?.contractVersion === 2 ? t('onboarding:firstSession.made.questions.review') : questionsTitle(questions.length)}</h2>
-      <p className="mt-1 text-center text-[15px] leading-5 text-zinc-500 dark:text-zinc-400">{questions[0]?.accessId ? t('onboarding:firstSession.made.questions.access') : t('onboarding:firstSession.made.questions.line', { project: name })}</p>
+      <p className="mt-1 text-center text-[15px] leading-5 text-zinc-500 dark:text-zinc-400">{questions[0]?.preset === 'rules' ? t('onboarding:firstSession.made.questions.rules')
+        : questions[0]?.accessId ? t('onboarding:firstSession.made.questions.access') : t('onboarding:firstSession.made.questions.line', { project: name })}</p>
       <div className="mt-3 rounded-[20px] bg-white px-4 pb-1.5 text-start shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:bg-zinc-900">
         <PlanChoices questions={questions} picked={picked} onPick={pick} idBase={uid} top="plain" />
       </div>

@@ -291,7 +291,7 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     assert.equal((await resolve(pool, project)).reactGuide, true);
     const { starterFiles, creationStarter } = require('../src/services/app-creator');
     const starter = await creationStarter(pool, project);
-    assert.ok(starter.find(f => f.path === 'src/routes/__root.tsx').content.includes(require('../src/framework2-creation/access').POLICY));
+    assert.ok(starter.find(f => f.path === 'src/routes/__root.tsx').content.includes('accessLines.map'), 'the access note Homeroom writes on every build');
     assert.deepEqual(await creationStarter(pool, project), starter, 'setup retries after pilot revocation use the same files');
     await pool.query('UPDATE homeroom_bot_first_versions SET bot_builds = FALSE WHERE app_id = $1', [project.id]);
     assert.deepEqual(await creationStarter(pool, project), starterFiles(project));

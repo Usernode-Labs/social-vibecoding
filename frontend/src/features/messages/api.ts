@@ -43,6 +43,7 @@ import type {
   UserSearchResult,
   HomeroomBotCard,
   HomeroomBotLooked,
+  WhoSees,
 } from './types';
 import { t, errorText } from '../../lib/i18n/runtime';
 import { countOf } from './approval-words';
@@ -186,13 +187,20 @@ function normalizePlanQuestions(input: unknown): HomeroomBotPlanQuestion[] {
   for (const entry of array(input)) {
     if (out.length >= (out[0]?.contractVersion === 2 ? 3 : 2)) break;
     const row = record(entry);
-    const question = text(pick(row, 'question')).slice(0, 300);
+    // An access card's sentences are the server's own, one for each kind of data.
+    const question = text(pick(row, 'question')).slice(0, pick(row, 'preset') === 'rules' ? 1500 : 300);
     const answers = array(pick(row, 'answers')).filter((a): a is string => typeof a === 'string' && !!a.trim()).slice(0, 4);
     const accessId = text(pick(row, 'accessId'));
     if (question && answers.length >= 2) out.push({ question, answers,
       ...(/^members:[a-f0-9-]{36}$/.test(accessId) ? {
         accessId, solo: pick(row, 'solo') === true,
         ...(pick(row, 'contractVersion') === 2 ? { contractVersion: 2 as const } : {}),
+        ...(pick(row, 'preset') === 'rules' ? {
+          preset: 'rules' as const,
+          data: array(pick(row, 'data')).slice(0, 4).map((d) => ({
+            what: text(pick(record(d), 'what')).slice(0, 48), who: text(pick(record(d), 'who')) as WhoSees,
+          })),
+        } : {}),
       } : {}),
     });
   }
