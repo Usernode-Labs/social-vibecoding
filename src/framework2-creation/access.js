@@ -70,7 +70,7 @@ function rulesGuidance(stage, agreed) {
   const head = 'Who may see and change the data was agreed with the creator (takes precedence over sketches, the original request and earlier suggestions).';
   if (stage === 'review') {
     return [head, agreedRules.statement(agreed),
-      'Homeroom has compared the tables with this, so a table rule that says the same is right, whatever the request says. A server function that shows or changes more than this is a blocker.',
+      'Homeroom has compared the tables with this, so a table rule that says the same is right, whatever the request or the spec says: never ask for it to be changed. A server function that shows or changes more than this is a blocker.',
       'Flag as a blocker a screen whose words say something else about who sees or changes the data, and a screen that offers a change its viewer may not make.'].join('\n');
   }
   const rules = agreedRules.instructions(agreed);
@@ -79,7 +79,7 @@ function rulesGuidance(stage, agreed) {
     return [head, ...rules,
       'Homeroom adds the agreed sentences to the spec itself. Leave claims about who may see or change data out of "User-facing changes", drawings and labels.',
       ...(byApp ? [`The exception is ${byApp}: say in "User-facing changes" who sees and changes what there, as the request has it.`] : []),
-      'In "Technical implementation" give the rules of every table, those you add included, in one JSON code block: `{ "tables": { "<name>": { "preset": ... } } }`, with the preset, its sharing keys and `viaFunctions` only and no columns. The build copies it.',
+      'In "Technical implementation" give the rules of every table, those you add included, in one JSON code block: `{ "tables": { "<name>": { "preset": ... } } }`, with the preset, its sharing keys, `viaFunctions` and `anonymous` only and no columns. The build copies it.',
       'The one thing to check is that nothing agreed above is too open. If the request clearly asks that some data be seen or changed by fewer people, do not write a spec: reply with a single line that starts with "BLOCKED:" and says which data. If it does not say, go on with what was agreed.',
     ].join('\n');
   }

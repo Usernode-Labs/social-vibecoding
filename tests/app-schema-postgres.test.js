@@ -998,3 +998,28 @@ test('db-manager: a new-framework database is made, walled, applied and dropped 
   } finally { await check.end(); }
   await dbManager.dropDatabase(db, { strict: true, framework: 2 });
 });
+
+test('functions: nobody is recorded on the rows of an anonymous table, and a preview\'s table may become one', { timeout: 60000 }, async (t) => {
+  const with_ = (more) => decl({
+    tables: { sums: { preset: 'members', viaFunctions: ['add', 'edit', 'remove'], columns: { v: { type: 'text' } }, ...more } },
+    functions: { count: { allow: { sums: ['add', 'edit', 'remove'] } } },
+  });
+  const f = await walled(t, with_({ anonymous: true }));
+  if (!f) return;
+  const svc = await service(f);
+  const owners = async () => {
+    await svc.inCall(PERSONAS.member, 'count', (c) => c.query(`INSERT INTO public."sums" ("v") VALUES ('x')`), { commit: true });
+    return (await f.client.query('SELECT "owner_id" FROM public."sums" ORDER BY "id" DESC LIMIT 1')).rows[0].owner_id;
+  };
+  const apply = async (more, release) => {
+    const next = with_(more);
+    await S.applySchema(f.client, { db: f.db, declarations: next, declHash: hashOf(next), release });
+    assert.deepEqual(await S.checkWall(f.client, f.db), []);
+  };
+  assert.equal(await owners(), null);
+  assert.equal(await outcome(svc.inCall(PERSONAS.member, 'count', (c) => c.query(`INSERT INTO public."sums" ("v", "owner_id") VALUES ('x', 1)`))), '42501');
+  await apply({}, 2);
+  assert.equal(String(await owners()), String(PERSONAS.member.user));
+  await apply({ anonymous: true }, 3);
+  assert.equal(await owners(), null);
+});
