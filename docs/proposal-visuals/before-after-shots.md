@@ -843,7 +843,7 @@ not assume `req.user`), or a change declared for `member`.
 
 ## Phone sign-in on Homeroom's copies
 
-An invite's Join sheet starts with a phone step wherever phone sign-in is
+An invite's Join sheet offers "Continue with phone" wherever phone sign-in is
 offered, as it is in production. The copies have no Firebase, and the
 fictional test numbers that stand in for it (`PHONE_TEST_CODE`,
 `services/firebase-phone-auth.js`, "TEST NUMBERS") are refused wherever
@@ -876,6 +876,11 @@ it gets `MAX_APPS=0`:
   the same one on both sides. Following a change through a phone step
   (signing in, joining or adding a phone) to its end is the one exception to
   the agent's "do not sign in".
+
+To follow Join to its last step, open `/invite/stagingdemoprivate0001`
+signed out: a seeded link into a private project that a new account really
+joins (`seedStagingMembersPanel`). `/invite/stagingdemoinvite00001` draws the
+page only and is never redeemed.
 
 It is safe because the copies are internal-only and torn down when the run
 ends, the numbers are fictional (no person answers one, and nothing is ever

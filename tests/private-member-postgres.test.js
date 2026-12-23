@@ -465,4 +465,27 @@ test('private members, against the full schema', { timeout: 180000 }, async (t) 
       (err) => err.code === 'invalid_email'
     );
   });
+
+  // The before & after shots walk Join to its last step on this link
+  // (docs/proposal-visuals/before-after-shots.md, "Phone sign-in").
+  await t.test("the preview copies' seeded private link works, and its joiner is asked for a name", async () => {
+    const { STAGING_SEEDS } = require('../src/db/migrate');
+    const seed = STAGING_SEEDS.find((one) => one.name === 'seedStagingMembersPanel');
+    assert.ok(seed, 'the seed that makes the link');
+    await pool.query(
+      `INSERT INTO users (id, username, password, has_platform_access)
+       VALUES (900001, 'staging-demo-user', 'staging-demo-not-a-login', TRUE) ON CONFLICT DO NOTHING`);
+    const was = process.env.USERNODE_ENV;
+    process.env.USERNODE_ENV = 'staging';
+    try { await seed.run(pool, {}); await seed.run(pool, {}); } finally {
+      if (was === undefined) delete process.env.USERNODE_ENV; else process.env.USERNODE_ENV = was;
+    }
+    const token = 'stagingdemoprivate0001';
+    const page = await invites.preview(pool, token);
+    assert.equal(page.live, true);
+    assert.equal(page.project.public, false);
+    const noor = await account();
+    await invites.redeem(pool, { token, user: noor });
+    assert.equal(await require('../src/services/usernames').invitedPrivately(pool, noor.id), true);
+  });
 });
