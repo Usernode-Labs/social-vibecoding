@@ -13,7 +13,7 @@
 //                from here, and a new account's own make screen takes the
 //                note (takeTemplateUse).
 //
-// The bar ("Like it? Your picks come with you", Use as template) is the
+// The bar ("Ready when you are", "Your picks come with you", Use as template) is the
 // next child of the column after the app's frame, signed out
 // (auth/landing.tsx) and signed in for somebody who is not a member
 // (templates/app-frame-bar.tsx), so it never covers the app's own controls.
@@ -187,21 +187,21 @@ test('the entry listens for the sign-in, and tries again while the make screen\'
   assert.match(read('frontend/src/main.tsx'), /import '\.\/features\/templates\/mount';/);
 });
 
-test('the bar: Like it? Your picks come with you, and Use as template', () => {
+test('the bar: Ready when you are, Your picks come with you, and Use as template', () => {
   const html = renderComponent(UI, 'TemplateUseBar', { slug: 'organizer', onUse() {} });
-  assert.match(html, /^<div data-template-bar="organizer" role="region" aria-label="Make your own from this template" class="flex shrink-0 items-center gap-3 border-t /);
-  assert.match(html, /<div class="min-w-0 flex-1"><div class="[^"]*">Like it\?<\/div><div class="[^"]*">Your picks come with you<\/div><\/div><button type="button" data-template-bar-use="" class="[^"]*">Use as template<\/button><\/div>$/);
+  assert.match(html, /^<div data-template-bar="organizer" role="region" aria-label="Make your own from this template" class="relative z-10 flex shrink-0 items-center gap-3 bg-white /);
+  assert.match(html, /<div class="min-w-0 flex-1"><div class="[^"]*">Ready when you are<\/div><div class="[^"]*">Your picks come with you<\/div><\/div><button type="button" data-template-bar-use="" class="[^"]*">Use as template<\/button><\/div>$/);
   // 15 over 13, as a row is; the button is the accent's pill, a finger high.
-  assert.match(html, /class="text-\[15px\] font-\[650\] leading-5 [^"]*">Like it\?/);
+  assert.match(html, /class="text-\[15px\] font-\[650\] leading-5 [^"]*">Ready when you are/);
   assert.match(html, /class="text-\[13px\] leading-\[18px\] text-zinc-500 [^"]*">Your picks come with you/);
-  assert.match(html, /data-template-bar-use="" class="rounded-full bg-violet-600 hover:bg-violet-500 text-white transition-colors h-11 shrink-0 px-5 text-\[15px\] font-bold"/);
+  assert.match(html, /data-template-bar-use="" class="rounded-full bg-violet-600 hover:bg-violet-500 text-white transition-colors h-\[50px\] shrink-0 px-5 text-\[15px\] font-bold"/);
   // It takes its own height in the column (shrink-0) and clears the home indicator.
   assert.match(html, /style="padding-bottom:calc\(0\.75rem \+ var\(--platform-safe-bottom, env\(safe-area-inset-bottom, 0px\)\)\)"/);
   // The frame above it has a new box: its insets are said again, on the way in and out.
   const ui = read(UI);
   assert.match(ui, /useEffect\(\(\) => \{\s+frameResized\(\);\s+return frameResized;\s+\}, \[\]\);/);
   assert.match(ui, /view\?\.scheduleSafeAreaBroadcast\?\.\(\)/);
-  for (const [id, words] of [['home:template.bar.title', 'Like it?'], ['home:template.bar.sub', 'Your picks come with you'], ['home:template.use', 'Use as template']]) {
+  for (const [id, words] of [['home:template.bar.title', 'Ready when you are'], ['home:template.bar.sub', 'Your picks come with you'], ['home:template.use', 'Use as template']]) {
     assert.equal(message(id), words);
   }
 });

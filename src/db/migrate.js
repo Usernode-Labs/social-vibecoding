@@ -559,6 +559,9 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingInferredCategories', async (pool, config) => { await seedStagingInferredCategories(pool); }),
   stagingSeed('seedStagingFailedApp', async (pool, config) => { await seedStagingFailedApp(pool, config); }),
   stagingSeed('seedStagingForkLineage', async (pool, config) => { await seedStagingForkLineage(pool, config); }),
+  // A template and three versions of it, for Discover's Template tag and
+  // chip, the template's page and the make screen it opens.
+  stagingSeed('seedStagingTemplate', async (pool, config) => seedStagingTemplate(pool)),
   // After the fork fixtures: it switches one of them into demo mode.
   stagingSeed('seedStagingDemoMode', async (pool, config) => { await seedStagingDemoMode(pool); }),
   stagingSeed('seedStagingMembersPanel', async (pool, config) => { await seedStagingMembersPanel(pool); }),
@@ -13555,6 +13558,84 @@ async function seedStagingForkLineage(pool, config) {
   } catch (err) {
     log.warn('db', 'Staging fork-lineage seeding failed', { message: err.message });
   }
+}
+
+// A TEMPLATE (docs/plans/versions.md, "Templates") on a preview:
+// `staging-demo-template` offers itself as something to start from, with two
+// groups of choices and both questions, and three made-up communities run a
+// version of it. So Discover has a Template card and its Templates chip, the
+// template's page its figures, and the make screen something to ask. Nobody
+// is a member of it, so every viewer gets the page a newcomer gets.
+//
+// The before & after shots run this against the base build's database too,
+// whose apps table may have no `template_block`: there it leaves the project
+// and its versions, which is what that build can show of it.
+const STAGING_TEMPLATE_BLOCK = {
+  enabled: true,
+  options: [
+    {
+      id: 'tools', label: 'Tools', pick: 'many',
+      choices: [
+        { id: 'signups', label: 'Sign-ups', note: 'Who brings what', default: true },
+        { id: 'polls', label: 'Polls', note: 'Quick votes', default: true },
+        { id: 'rides', label: 'Rides', note: 'Carpool together', default: true },
+      ],
+    },
+    {
+      id: 'look', label: 'Look', pick: 'one',
+      choices: [
+        { id: 'porch', label: 'Porch', note: 'Warm and calm', swatch: ['#F7C89C', '#9FB88E'], default: true },
+        { id: 'noticeboard', label: 'Noticeboard', note: 'Pinned and handmade', swatch: ['#DDBF96', '#FFE873'] },
+      ],
+    },
+  ],
+  asks: { getIn: true, approval: true },
+  organizers: 'Organizers',
+};
+
+async function seedStagingTemplate(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return undefined;
+
+  try {
+    await pool.query(
+      `INSERT INTO users (username, password)
+       VALUES ('staging-demo-user', 'staging-demo-not-a-login')
+       ON CONFLICT (username) DO NOTHING`
+    );
+    await pool.query(
+      `INSERT INTO apps (name, slug, status, view_visibility, collab_visibility, created_by, icon_emoji, last_deploy_at,
+                         anon_shell, guest_shell, anon_shell_checked_at, manifest_snapshot)
+       SELECT '[Mock] Club organizer', 'staging-demo-template', 'running', 'public', 'public', id, '📋',
+              NOW() - INTERVAL '1 day', 'public', 'unknown', NOW() + INTERVAL '1 year',
+              jsonb_build_object('description', 'Example data: a club''s plans, sign-ups and polls in one place.')
+         FROM users WHERE username = 'staging-demo-user'
+       ON CONFLICT (slug) DO NOTHING`
+    );
+    await pool.query(
+      `INSERT INTO apps (name, slug, status, view_visibility, collab_visibility, created_by, upstream)
+       SELECT v.name, v.slug, 'running', 'private', 'private', owner.id,
+              jsonb_build_object('appId', original.id, 'slug', original.slug, 'following', FALSE)
+         FROM (VALUES ('[Mock] Garden club', 'staging-demo-template-v1'),
+                      ('[Mock] Book club', 'staging-demo-template-v2'),
+                      ('[Mock] Choir', 'staging-demo-template-v3')) AS v(name, slug)
+         JOIN users owner ON owner.username = 'staging-demo-user'
+         JOIN apps original ON original.slug = 'staging-demo-template'
+       ON CONFLICT (slug) DO NOTHING`
+    );
+    const { rows: columns } = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'apps' AND column_name = 'template_block'`
+    );
+    if (!columns.length) return seedSkipped('this copy has no apps.template_block');
+    await pool.query(
+      `UPDATE apps SET template_block = $1::jsonb WHERE slug = 'staging-demo-template'`,
+      [JSON.stringify(STAGING_TEMPLATE_BLOCK)]
+    );
+    log.info('db', 'Staging template fixtures seeded', {});
+  } catch (err) {
+    log.warn('db', 'Staging template seeding failed', { message: err.message });
+  }
+  return undefined;
 }
 
 // Demo mode on the fork fixture, so the App settings dialog's demo-mode

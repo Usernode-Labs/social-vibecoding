@@ -1559,6 +1559,62 @@ change. Pick that setting with the admins list in mind.
 Reformatting the file, reordering the same names, or changing their
 capitalisation is not a change and does not trigger the rule.
 
+### Top-level `template` — an app other groups start their own from
+
+Most apps have no `template` block. Add one only when the request is for
+an app other communities should make their own version of. Homeroom then
+marks it "Template", its page leads with **Use as template**, and making
+one asks the maker what the block lists:
+
+```json
+{
+  "template": {
+    "enabled": true,
+    "options": [
+      { "id": "tools", "label": "Tools", "pick": "many",
+        "choices": [ { "id": "polls", "label": "Polls", "note": "Quick votes", "default": true } ] },
+      { "id": "look", "label": "Look", "pick": "one",
+        "choices": [ { "id": "porch", "label": "Porch", "swatch": ["#F7C89C", "#9FB88E"], "default": true } ] }
+    ],
+    "asks": { "getIn": true, "approval": true },
+    "organizers": "Organizers"
+  }
+}
+```
+
+- `options` holds at most 4 groups of 1 to 12 choices. Ids are
+  `^[a-z0-9-]{1,32}$`; a label is up to 40 characters and a `note` up to
+  80. `swatch` is one or two `#RRGGBB` colours. Anything that cannot be
+  read is left out; it never fails a deploy.
+- `asks` says whether the maker is asked how people get in (`link`, `ask`
+  or `listed`) and who approves changes (`organizers` or `group`).
+- `organizers` names the group **your app keeps** (see "App groups")
+  when organizers approve changes.
+
+**One codebase, two ways to run.** The original runs as a demo with
+example data. Each version gets `words.json` at the repository root with a
+`template` key, `{ picks, getIn, name, organizers }`; read it at start.
+With it, the app is one community's own: only the picked tools, the picked
+look, no example data. Without it, it is the demo. Never commit that file
+to the original. `getIn: "ask"` and `"listed"` mean the app itself lets
+people in: hold everything behind an organizer's yes, and enforce that on
+the server. `organizers` is missing when the whole group approves changes.
+
+**Tell Homeroom what a visitor picked in the demo**, so their version
+starts from it:
+
+```js
+window.usernode?.template?.setPicks?.({ tools: ['polls'], look: 'porch' });
+```
+
+Keys are option ids; the value is an array of choice ids for `many` and
+one id for `one`. Call it after each pick. It sends no reply, and Homeroom
+checks the picks against the block when the version is made. Homeroom draws
+the "Use as template" bar under the demo, so do not draw your own.
+
+A version is never itself a template. Whether an app is offered as one is
+also a switch in the project's Settings, which goes to the group's vote.
+
 ### Top-level `icon` — the app's homescreen icon
 
 `dapp.json` may carry an optional top-level `icon` block — the

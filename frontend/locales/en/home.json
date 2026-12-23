@@ -1120,16 +1120,16 @@
     "description": "Button in the bar under a template while it is open (a template is an app a group starts its own from): opens the screen that makes the person's own from it, after signing up if they have no account."
   },
   "template.bar.title": {
-    "text": "Like it?",
-    "description": "First line of the bar under a template while somebody is trying it, beside the Use as template button. It asks whether they like the app they are trying."
+    "text": "Ready when you are",
+    "description": "First line of the bar under a template while somebody is trying it, beside the Use as template button, on every step: they can make their own from it whenever they like."
   },
   "template.bar.sub": {
     "text": "Your picks come with you",
-    "description": "Second line of the bar under a template while somebody is trying it, under Like it? and beside the Use as template button: what they picked while trying it (its tools, its look) is kept when they make their own from it."
+    "description": "Second line of the bar under a template while somebody is trying it, under Ready when you are and beside the Use as template button: what they picked while trying it (its tools, its look) is kept when they make their own from it."
   },
   "template.bar.label": {
     "text": "Make your own from this template",
-    "description": "Not shown on screen: the name a screen reader gives the bar under a template while it is open, which holds Like it? and the Use as template button."
+    "description": "Not shown on screen: the name a screen reader gives the bar under a template while it is open, which holds Ready when you are and the Use as template button."
   },
   "communities.hearts_one": {
     "text": "{{formatted}} heart",

@@ -168,3 +168,50 @@ test('a template\'s block, its versions and their plays, as the payloads say the
     const [after] = await listPublicApps(pool, { includeWallets: false, slug: 'template-organizer', templateBlock: true });
     assert.deepEqual([after.template, after.communities, after.template_plays, after.template_block], [false, 2, 3, null]);
   });
+
+test('the preview\'s template fixture: a template with three versions, written once, and nothing outside staging (PostgreSQL)',
+  { timeout: 180000 }, async (t) => {
+    const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2_000 });
+    try { await admin.query('SELECT 1'); } catch (error) {
+      await admin.end();
+      if (process.env.TEST_DATABASE_URL) throw error;
+      t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check');
+      return;
+    }
+    const name = `app_template_seed_${crypto.randomBytes(6).toString('hex')}`;
+    await admin.query(`CREATE DATABASE ${name}`);
+    const url = new URL(DSN);
+    url.pathname = `/${name}`;
+    const pool = new Pool({ connectionString: String(url), max: 4 });
+    const env = process.env.USERNODE_ENV;
+    t.after(async () => {
+      if (env === undefined) delete process.env.USERNODE_ENV; else process.env.USERNODE_ENV = env;
+      await pool.end();
+      await admin.query(`DROP DATABASE ${name}`);
+      await admin.end();
+    });
+    await require('../src/db/schema-migrations').applySchemaWithLockRetry(pool);
+    const seed = require('../src/db/migrate').STAGING_SEEDS.find((entry) => entry.name === 'seedStagingTemplate');
+    const count = async () => (await pool.query("SELECT COUNT(*)::int AS n FROM apps WHERE slug LIKE 'staging-demo-template%'")).rows[0].n;
+
+    process.env.USERNODE_ENV = 'production';
+    await seed.run(pool, {});
+    assert.equal(await count(), 0, 'nothing outside staging');
+
+    process.env.USERNODE_ENV = 'staging';
+    await seed.run(pool, {});
+    await seed.run(pool, {});
+    assert.equal(await count(), 4, 'a second boot adds nothing');
+
+    const [row] = await listPublicApps(pool, { slug: 'staging-demo-template', templateBlock: true });
+    assert.equal(row.template, true);
+    assert.equal(row.communities, 3);
+    assert.deepEqual(appTemplate.normalize(row.template_block), row.template_block, 'the block is one the platform would keep as it is');
+    assert.deepEqual(row.template_block.options.map((o) => [o.id, o.choices.length]), [['tools', 3], ['look', 2]]);
+
+    // The before copy's database, whose build has no template_block column.
+    await pool.query("DELETE FROM apps WHERE slug LIKE 'staging-demo-template%'");
+    await pool.query('ALTER TABLE apps DROP COLUMN template_block');
+    await seed.run(pool, {});
+    assert.equal(await count(), 4, 'an older schema still gets the project and its versions');
+  });

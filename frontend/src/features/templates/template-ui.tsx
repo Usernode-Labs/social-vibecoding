@@ -8,8 +8,10 @@
  *                   ../guest/shared-apps.tsx SharedCard) and over the
  *                   picture in its page's banner (../guest/project-card.tsx).
  *                   A card wears one tag: Template takes New's place.
- *   TemplateUseBar  "Like it? Your picks come with you" and Use as
- *                   template, under a template while it is open: the
+ *   TemplateUseBar  "Ready when you are", "Your picks come with you" and
+ *                   Use as template, under a template while it is open
+ *                   (one line on every step of its demo, which the shell
+ *                   does not see): the
  *                   signed-out viewer (../auth/landing.tsx) and the
  *                   signed-in App tab for somebody who is not a member
  *                   (./app-frame-bar.tsx). It is the column's next child
@@ -65,7 +67,7 @@ export function TemplateUseBar({ slug, onUse }: {
       data-template-bar={slug}
       role="region"
       aria-label={t('home:template.bar.label')}
-      className="flex shrink-0 items-center gap-3 border-t border-[color:var(--app-sheet-line)] bg-white px-4 pt-3 dark:bg-zinc-950"
+      className="relative z-10 flex shrink-0 items-center gap-3 bg-white px-4 pt-3 shadow-[0_-6px_24px_rgba(21,20,15,0.10)] dark:border-t dark:border-[color:var(--app-sheet-line)] dark:bg-zinc-950"
       style={{ paddingBottom: 'calc(0.75rem + var(--platform-safe-bottom, env(safe-area-inset-bottom, 0px)))' }}
     >
       <div className="min-w-0 flex-1">
@@ -78,7 +80,7 @@ export function TemplateUseBar({ slug, onUse }: {
         size="none"
         ink="solid"
         data-template-bar-use=""
-        className="h-11 shrink-0 px-5 text-[15px] font-bold"
+        className="h-[50px] shrink-0 px-5 text-[15px] font-bold"
         onClick={onUse}
       >
         {t('home:template.use')}

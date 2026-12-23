@@ -2511,6 +2511,18 @@
     "text": "Not now",
     "description": "Declining button under the question \"Join {{project}}?\": closes the popup without joining."
   },
+  "communityCard.openDemo": {
+    "text": "Open the demo",
+    "description": "A small pill at the foot of the picture in the banner at the top of the Hub of a project that is a template (an app a group starts its own from), for a signed-in person who has not joined. Pressing the picture opens the app with example data. Open is a verb."
+  },
+  "communityCard.tryIt": {
+    "text": "Try it",
+    "description": "White button beside Use as template in the banner at the top of the Hub of a project that is a template (an app a group starts its own from), for a signed-in person who has not joined: opens the template's demo. Try is a verb."
+  },
+  "communityCard.useAsTemplate": {
+    "text": "Use as template",
+    "description": "Main (yellow) button in the banner at the top of the Hub of a project that is a template (an app a group starts its own from), for a signed-in person who has not joined: opens the screen that makes their own from it."
+  },
   "communityCard.openApp": {
     "text": "Open app",
     "description": "Button in the banner at the top of a project's Hub, beside Join, for somebody who has not joined; and the one button shown while the Hub is still loading. Open is a verb: goes to the running app."
@@ -2546,6 +2558,10 @@
   "menu.share.title": {
     "text": "Share",
     "description": "Row near the top of a project's ⋯ menu on its Hub, on a public project: shares the address of the project's page, or copies it. Share is a verb."
+  },
+  "menu.join.title": {
+    "text": "Join",
+    "description": "Row near the top of a project's ⋯ menu on its Hub, on a template (an app a group starts its own from), for a person who is not a member: asks whether to join the community that builds it. Join is a verb."
   },
   "topic.frame.resizeSpecPanel": {
     "text": "Resize plan panel",
