@@ -607,6 +607,20 @@ test('#6246: a waiting plan stays in Needs you past the 25-request window and a 
   // Build it tapped: the build waits its turn, not a plan.
   await pool.query('UPDATE homeroom_bot_runs SET live_build_waiting_at = NOW() WHERE app_id = $1 AND issue_number = 1', [app.id]);
   assert.deepEqual(await needs(), [], 'a queued build is not a waiting plan');
+
+  // #7928: a question waiting on its requester is in Needs you too, so the
+  // work list can be the same shared set as the feed.
+  await pool.query(
+    `INSERT INTO requests (app_id, number, title, created_by) VALUES ($1, 28, 'Ask me', $2)`, [app.id, ada.id]);
+  await pool.query(
+    `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id) VALUES ($1, 28, $2)`, [app.id, ada.id]);
+  await pool.query(
+    `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, stage, why, whose_move, requester_id, since)
+     VALUES ($1, 'request', 28, 28, 'waiting_for_you', 'question', 'requester', $2, NOW())
+     ON CONFLICT (app_id, item_kind, item_ref) DO UPDATE SET stage = 'waiting_for_you', why = 'question'`,
+    [app.id, ada.id]);
+  const asked = (await aiWork.workFor(pool, { user: { id: ada.id }, deps })).needs.find((r) => r.number === 28);
+  assert.equal(asked && asked.work.why, 'question', 'a question waiting on its requester is Needs you');
 });
 
 test('the demo rows are obviously fake, and staging-only', () => {

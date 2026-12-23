@@ -399,7 +399,7 @@ test('a first entry whose shared counts read fails still draws the feed (#6591)'
       return { ok: true, json: async () => ({ items: [], max: 0 }) };
     };
     await workshopController.open();
-    assert.deepEqual(asked, ['/api/workshop/counts', '/api/workshop/needs-feed']);
+    assert.deepEqual(asked, ['/api/workshop/counts', '/api/workshop/needs-feed', '/api/ai/work']);
     assert.equal(workshopStore.get().feedError, false, 'the counts are the optional half');
     workshopController.close();
   } finally {
@@ -424,12 +424,13 @@ test('the controller reads the feed and the counts, survives losing the counts, 
     const answers = new Map([
       ['/api/workshop/counts', { ok: true, json: async () => ({ counts: { a: { working: 0, needs: 1 } } }) }],
       ['/api/workshop/needs-feed', { ok: true, json: async () => ({ items: [item(1, 0)], max: 60 }) }],
+      ['/api/ai/work', { ok: true, json: async () => ({ private: [], next: [], waiting: [], live: [] }) }],
     ]);
     global.fetch = async (url) => { asked.push(url); return answers.get(url) || { ok: false, json: async () => ({}) }; };
     await workshopController.open();
     assert.equal(workshopStore.get().open, true);
-    assert.deepEqual(asked, ['/api/workshop/counts', '/api/workshop/needs-feed'],
-      'the two reads, and no list of communities: that is Home\'s now');
+    assert.deepEqual(asked, ['/api/workshop/counts', '/api/workshop/needs-feed', '/api/ai/work'],
+      'the reads, and no list of communities: that is Home\'s now');
     assert.deepEqual(workshopStore.get().feed.map((it) => it.id), [1]);
     assert.equal(workshopStore.get().feedError, false);
     assert.equal(workshopStore.get().feedCapped, false);
@@ -485,6 +486,9 @@ test('#4794: a quiet re-read keeps the feed fresh, and a vote cast in it stays c
     };
     const feedAnswer = (items) => answers.set('/api/workshop/needs-feed', { ok: true, json: async () => ({ items, max: 0 }) });
     const countsAnswer = (counts) => answers.set('/api/workshop/counts', { ok: true, json: async () => ({ counts }) });
+    const workAnswer = (work) => answers.set('/api/ai/work', { ok: true, json: async () => work });
+    const emptyWork = { private: [], next: [], waiting: [], live: [] };
+    workAnswer(emptyWork);
     feedAnswer([item(7, 2), item(8, 2)]);
     countsAnswer(countsFor([7, 8]));
 
@@ -496,7 +500,7 @@ test('#4794: a quiet re-read keeps the feed fresh, and a vote cast in it stays c
     feedAnswer([item(8, 2)]);
     countsAnswer(countsFor([8]));
     await workshopController.refreshNeeds();
-    assert.deepEqual(reads, ['/api/workshop/counts', '/api/workshop/needs-feed']);
+    assert.deepEqual(reads, ['/api/workshop/counts', '/api/workshop/needs-feed', '/api/ai/work']);
     assert.deepEqual(workshopStore.get().feed.map((it) => it.id), [8],
       'the feed takes the fresh answer, without a skeleton or a flash');
 
@@ -549,6 +553,7 @@ test('#5164: the open screen quietly re-reads what waits, and stops when it clos
       ['/api/apps?scope=joined', { ok: true, json: async () => ({ apps }) }],
       ['/api/workshop/counts', { ok: true, json: async () => ({ counts }) }],
       ['/api/workshop/needs-feed', { ok: true, json: async () => ({ items: [], max: 0 }) }],
+      ['/api/ai/work', { ok: true, json: async () => ({ private: [], next: [], waiting: [], live: [] }) }],
     ]);
     global.fetch = async (url, opts) => {
       reads.push([url, opts && opts.cache]);
@@ -586,6 +591,7 @@ test('#5164: the open screen quietly re-reads what waits, and stops when it clos
     assert.deepEqual(reads, [
       ['/api/workshop/counts', 'no-cache'],
       ['/api/workshop/needs-feed', 'no-cache'],
+      ['/api/ai/work', 'no-cache'],
     ]);
 
     // A HIDDEN TAB reads nothing: the return listener catches up instead.
@@ -600,7 +606,7 @@ test('#5164: the open screen quietly re-reads what waits, and stops when it clos
     reads.length = 0;
     for (const fn of visibilityListeners) fn();
     await settle();
-    assert.deepEqual(reads.map(([url]) => url), ['/api/workshop/counts', '/api/workshop/needs-feed']);
+    assert.deepEqual(reads.map(([url]) => url), ['/api/workshop/counts', '/api/workshop/needs-feed', '/api/ai/work']);
 
     // RE-ENTRY never stacks a second timer; leaving stops the watch.
     await workshopController.open();
@@ -946,6 +952,99 @@ test('#6344: a feed of only decisions and questions lists them instead of saying
   mod.workshopStore.set({ open: false, tab: 'status', rows: null, feed: null, feedError: false });
 });
 
+test('#7928: the Needs you page lists action items under Waiting on you to act, and caught-up only when the shared list is empty', () => {
+  const mod = loadTsx('frontend/src/features/workshop/index.tsx');
+  const html = () => renderToHtml(createElement(mod.WorkshopScreen, {}));
+  const setupRow = {
+    threadId: 7891, number: 7891, kind: 'request', title: 'Set up GitHub for the project',
+    app: { slug: 'homeroom', name: 'Homeroom' }, change: null,
+    href: '#app/homeroom/dev/issues/7891', group: 'needs', whoYou: true, at: '2026-12-22T06:18:00Z',
+    work: {
+      stage: 'waiting_for_you', why: 'decide', since: '2026-12-22T06:18:00Z',
+      words: { stage: { id: 'core:work.why.decide' }, stageOthers: { id: 'core:work.whyOthers.decide' }, line: null },
+    },
+  };
+  const work = {
+    private: [{ rootId: 77, title: 'Private idea', kind: 'idea', app: null, at: '2026-12-22T06:18:00Z', state: 'open' }],
+    needs: [setupRow], next: [], waiting: [], live: [], named: [],
+  };
+  mod.workshopStore.set({
+    open: true, error: false, tab: 'needs', scopeOpen: false, rows: null,
+    feed: [], work, feedError: false, feedCapped: false,
+  });
+  const out = html();
+  const pane = out.slice(out.indexOf('data-workshop-pane="needs"'));
+  assert.match(pane, /data-needs-act-heading=""/);
+  assert.match(pane, />Waiting on you to act</);
+  assert.match(pane, /data-needs-act-row="decide:7891"/);
+  assert.match(pane, /href="#app\/homeroom\/dev\/issues\/7891"/, 'the setup row opens its request');
+  assert.match(pane, /Set up GitHub for the project/);
+  assert.match(pane, /data-needs-act-row="private:77"/);
+  assert.match(pane, /href="#workshop\/thread\/77"/, 'a private thread opens its thread');
+  assert.doesNotMatch(pane, /data-needs-empty/, 'no caught-up card while action items wait');
+
+  // A proposal card in the run still shows the decisions/qestions decided on
+  // their own page, beside the action list below.
+  mod.workshopStore.set({
+    open: true, error: false, tab: 'needs', scopeOpen: false, rows: null,
+    feed: [
+      { kind: 'proposal', id: 8, title: 'Change 8', app: { slug: 'homeroom', name: 'Homeroom' } },
+      { kind: 'question', id: 15, title: '', number: 7, app: { slug: 'homeroom', name: 'Homeroom' } },
+    ],
+    work, feedError: false, feedCapped: false,
+  });
+  const mixed = html();
+  const mixedPane = mixed.slice(mixed.indexOf('data-workshop-pane="needs"'));
+  assert.match(mixedPane, /data-needs-page-row="question:15"/, 'the page list stays while a proposal is in the run');
+  assert.match(mixedPane, /data-needs-act-row="decide:7891"/, 'and the action list is below it');
+
+  // Nothing at all in the shared list: the caught-up/empty card shows.
+  mod.workshopStore.set({
+    open: true, error: false, tab: 'needs', scopeOpen: false, rows: null,
+    feed: [], work: { private: [], next: [], waiting: [], live: [], needs: [], named: [] },
+    feedError: false, feedCapped: false,
+  });
+  const empty = html();
+  const emptyPane = empty.slice(empty.indexOf('data-workshop-pane="needs"'));
+  assert.doesNotMatch(emptyPane, /data-needs-act-row=/);
+  assert.match(emptyPane, /data-needs-empty/);
+  mod.workshopStore.set({ open: false, tab: 'status', rows: null, feed: null, work: null, feedError: false });
+});
+
+test('#7928: the controller stores the work list beside the feed', async () => {
+  const mod = loadTsx('frontend/src/features/workshop/index.tsx');
+  const { workshopController, workshopStore } = mod;
+  const priorWindow = global.window;
+  const priorFetch = global.fetch;
+  global.window = {};
+  try {
+    const setupRow = {
+      threadId: 7891, number: 7891, kind: 'request', title: 'Set up GitHub for the project',
+      app: { slug: 'homeroom', name: 'Homeroom' }, change: null,
+      href: '#app/homeroom/dev/issues/7891', group: 'needs', whoYou: true, at: '2026-12-22T06:18:00Z',
+      work: { stage: 'waiting_for_you', why: 'decide', since: '2026-12-22T06:18:00Z' },
+    };
+    const work = { private: [], needs: [setupRow], next: [], waiting: [], live: [], named: [] };
+    const answers = new Map([
+      ['/api/workshop/counts', { ok: true, json: async () => ({ counts: {} }) }],
+      ['/api/workshop/needs-feed', { ok: true, json: async () => ({ items: [], max: 60 }) }],
+      ['/api/ai/work', { ok: true, json: async () => work }],
+    ]);
+    const asked = [];
+    global.fetch = async (url) => { asked.push(url); return answers.get(url) || { ok: false, json: async () => ({}) }; };
+    await workshopController.open();
+    assert.ok(asked.includes('/api/ai/work'));
+    assert.equal(workshopStore.get().work.needs.length, 1);
+    assert.equal(workshopStore.get().work.needs[0].number, 7891);
+    await workshopController.refreshNeeds();
+    assert.equal(workshopStore.get().work.needs[0].number, 7891, 'the quiet refresh reads the work list too');
+    workshopController.close();
+  } finally {
+    if (priorWindow === undefined) delete global.window; else global.window = priorWindow;
+    global.fetch = priorFetch;
+  }
+});
+
 test('#3270: the page reads the feed, never your own items, and marks a capped read', async () => {
   const mod = loadTsx('frontend/src/features/workshop/index.tsx');
   const { workshopController, workshopStore } = mod;
@@ -1164,6 +1263,7 @@ test('#5462: re-entry asks no-cache, so a voted card stays gone after coming bac
       reads.push([url, cache]);
       const freshNow = cache === 'no-cache';
       if (url === '/api/workshop/counts') return { ok: true, json: async () => ({ counts: {} }) };
+      if (url === '/api/ai/work') return { ok: true, json: async () => ({ private: [], next: [], waiting: [], live: [] }) };
       return { ok: true, json: async () => (freshNow ? current : stale) };
     };
 
@@ -1172,6 +1272,7 @@ test('#5462: re-entry asks no-cache, so a voted card stays gone after coming bac
     assert.deepEqual(reads, [
       ['/api/workshop/counts', undefined],
       ['/api/workshop/needs-feed', undefined],
+      ['/api/ai/work', undefined],
     ], 'the cold first paint keeps the worker\'s fast lane');
     assert.deepEqual(workshopStore.get().feed.map((it) => it.id), [7, 8]);
 
@@ -1184,6 +1285,7 @@ test('#5462: re-entry asks no-cache, so a voted card stays gone after coming bac
     assert.deepEqual(reads, [
       ['/api/workshop/counts', 'no-cache'],
       ['/api/workshop/needs-feed', 'no-cache'],
+      ['/api/ai/work', 'no-cache'],
     ], 'the re-entry reads carry no-cache');
     assert.deepEqual(workshopStore.get().feed.map((it) => it.id), [8],
       'the voted card stays gone after the trip back');

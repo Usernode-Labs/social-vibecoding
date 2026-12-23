@@ -1200,7 +1200,7 @@ test('the server: a row\'s list is its stored work state, read for the viewer', 
   const mine = (stage, extra = {}) => aiWork.standing(open, ME, now, null, ws(stage, { requesterId: ME, ...extra }));
   assert.deepEqual(mine('waiting_for_you', { why: 'plan' }), { group: 'needs', work: work('waiting_for_you', { why: 'plan' }), at },
     'a plan waiting for Build it is Needs you\'s');
-  assert.equal(mine('waiting_for_you', { why: 'question' }), null, 'the bot\'s question is the feed\'s Answer');
+  assert.deepEqual(mine('waiting_for_you', { why: 'question' }), { group: 'needs', work: work('waiting_for_you', { why: 'question' }), at }, 'a question stays in Needs you, shown once after the feed dedupes');
   assert.equal(mine('stopped', { reason: 'build_failed' }).group, 'needs', 'its build stopped: Restart build');
   assert.equal(mine('building', { line: { code: 'held_waiting' } }).group, 'waiting', 'held back until a change up for a vote is decided');
   assert.equal(mine('reading', { line: { code: 'queued', place: 3 } }).group, 'waiting', 'in the bot\'s line');
@@ -1372,8 +1372,8 @@ test('Needs you here is the threads you are in, counted in the label\'s ink, wit
   assert.match(src, /readJson<\{ items\?: NeedItem\[\] \}>\(paths\.needs, init\)/);
   // One spelling of the two addresses, which the Communities page's card reads too (./tally.ts).
   const { threadListPaths } = loadTsx('frontend/src/features/ai/tally.ts');
-  assert.deepEqual(threadListPaths(true), { work: '/api/ai/work?demo=1', needs: '/api/workshop/needs-feed?in=threads&demo=1' });
-  assert.deepEqual(threadListPaths(false), { work: '/api/ai/work', needs: '/api/workshop/needs-feed?in=threads' });
+  assert.deepEqual(threadListPaths(true), { work: '/api/ai/work?demo=1', needs: '/api/workshop/needs-feed?demo=1' });
+  assert.deepEqual(threadListPaths(false), { work: '/api/ai/work', needs: '/api/workshop/needs-feed' });
   // 24 Nov 2026: the band's count is its rows; its heading's spoken name says it.
   assert.match(read('frontend/src/features/ai/lists.tsx'),
     /spoken=\{needLines\.length\s+\? t\('messages:ai\.work\.titleCount', \{ count: needLines\.length \}\)/,

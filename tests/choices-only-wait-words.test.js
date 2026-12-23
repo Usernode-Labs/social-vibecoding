@@ -113,6 +113,19 @@ test('the Homeroom bot tab\'s Needs you row: Needs reply and the answer, not Rev
   assert.equal(LINES.needTask(plan).waitsFor, 'plan');
 });
 
+test('#7928: a bot question from the work list says Waiting for your answer and Needs reply, and dedupes with the feed card', () => {
+  const row = needsRow(question());
+  assert.equal(row.key, 'question:1');
+  assert.equal(row.pill.id, 'messages:ai.pill.answer');
+  assert.equal(message(row.pill.id), 'Needs reply');
+  assert.equal(row.why.id, 'core:work.why.question');
+  assert.equal(message(row.why.id), 'Waiting for your answer');
+  // With the feed's question card for the same request, the work row is folded away.
+  const feed = [{ kind: 'question', id: 77, number: 9123, title: 'A sign-up sheet', app, request: { number: 9123, title: 'A sign-up sheet' } }];
+  const rows = MODEL.needsYou(feed, { private: [], needs: [thread(question())], next: [], waiting: [], live: [] });
+  assert.deepEqual(rows.map((r) => r.key), ['need:question:77'], 'once, as the feed card');
+});
+
 test('a choices-only wait somebody else answers: their answer, not the plan\'s OK', () => {
   const t = thread(choicesOnly({ mine: false, viewerId: 5 }), { group: 'waiting', who: 'maya', whoYou: false });
   const facts = MODEL.threadTask(t);

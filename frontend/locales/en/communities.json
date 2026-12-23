@@ -207,6 +207,10 @@
     "text": "Waiting on their own page",
     "description": "Accessible name of the list on the Communities screen's Needs you whose rows each open the page where that item is decided."
   },
+  "reel.act.heading": {
+    "text": "Waiting on you to act",
+    "description": "Heading over the short list on the Needs you page of everything waiting on the person that is not a vote or a decision card, such as a request waiting on setup or a plan to OK. Each row opens its request or thread."
+  },
   "reel.yes": {
     "text": "Yes",
     "description": "Vote button on a proposal in the Needs you feed of the Communities screen: votes for the change going in."
@@ -805,11 +809,11 @@
   },
   "page.all.needs.name": {
     "text": "Needs you",
-    "description": "Name on the first card under All communities on the Communities page: everything waiting on the person's decision across all their communities (votes, questions). Pressing it opens the Needs you page. The same words as that page's name."
+    "description": "Name on the first card under All communities on the Communities page: everything waiting on the person across all their communities (votes, questions, and anything else waiting on them to act). Pressing it opens the Needs you page. The same words as that page's name."
   },
   "page.all.needs.none": {
     "text": "Nothing needs you",
-    "description": "Line on the Needs you card on the Communities page when nothing across the person's communities waits on their decision. The card's number is 0 beside it."
+    "description": "Line on the Needs you card on the Communities page when nothing across the person's communities waits on them. The card's number is 0 beside it."
   },
   "page.all.needs.votes_one": {
     "text": "{{count}} vote",
@@ -828,12 +832,12 @@
     "description": "One part of the grey line on the Needs you card on the Communities page, joined to the others with a middle dot, as in \"12 votes · 4 answers\": how many questions from Homeroom bot wait on the person's answer. The plural form follows {{count}}."
   },
   "page.all.needs.other_one": {
-    "text": "{{count}} more to look at",
-    "description": "One part of the grey line on the Needs you card on the Communities page, joined to the others with a middle dot: how many of the things waiting on the person are neither a vote nor a question to answer. The plural form follows {{count}}."
+    "text": "{{count}} to act on",
+    "description": "One part of the grey line on the Needs you card on the Communities page, joined to the others with a middle dot: how many of the things waiting on the person are neither a vote nor a question to answer, such as a request waiting on setup or a plan to OK. The plural form follows {{count}}."
   },
   "page.all.needs.other_other": {
-    "text": "{{count}} more to look at",
-    "description": "One part of the grey line on the Needs you card on the Communities page, joined to the others with a middle dot: how many of the things waiting on the person are neither a vote nor a question to answer. The plural form follows {{count}}."
+    "text": "{{count}} to act on",
+    "description": "One part of the grey line on the Needs you card on the Communities page, joined to the others with a middle dot: how many of the things waiting on the person are neither a vote nor a question to answer, such as a request waiting on setup or a plan to OK. The plural form follows {{count}}."
   },
   "page.all.threads.name": {
     "text": "All workshop threads",
@@ -845,27 +849,27 @@
   },
   "page.all.threads.needs_one": {
     "text": "{{count}} needs you",
-    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot, as in \"19 need you · 8 running · 130 done this week\": how many of the person's Workshop threads ask something of them (a vote, a plan, a reply, a fix). The plural form follows {{count}}."
+    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot, as in \"19 need you · 8 waiting on someone · 3 in progress · 130 done this week\": how many of the person's Workshop threads ask something of them (a vote, a plan, a reply, a setup, a fix). The plural form follows {{count}}."
   },
   "page.all.threads.needs_other": {
     "text": "{{count}} need you",
-    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot, as in \"19 need you · 8 running · 130 done this week\": how many of the person's Workshop threads ask something of them (a vote, a plan, a reply, a fix). The plural form follows {{count}}."
+    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot, as in \"19 need you · 8 waiting on someone · 3 in progress · 130 done this week\": how many of the person's Workshop threads ask something of them (a vote, a plan, a reply, a setup, a fix). The plural form follows {{count}}."
   },
   "page.all.threads.running_one": {
-    "text": "{{count}} running",
-    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot, as in \"19 need you · 8 running · 130 done this week\": how many threads something is working on right now (Homeroom bot or a person building it, its checks or preview running, going live). The plural form follows {{count}}."
+    "text": "{{count}} in progress",
+    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot, as in \"19 need you · 8 waiting on someone · 3 in progress · 130 done this week\": how many threads are in progress (Homeroom bot or a person building it, its checks or preview running, going live, or waiting on a vote). The plural form follows {{count}}."
   },
   "page.all.threads.running_other": {
-    "text": "{{count}} running",
-    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot, as in \"19 need you · 8 running · 130 done this week\": how many threads something is working on right now (Homeroom bot or a person building it, its checks or preview running, going live). The plural form follows {{count}}."
+    "text": "{{count}} in progress",
+    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot, as in \"19 need you · 8 waiting on someone · 3 in progress · 130 done this week\": how many threads are in progress (Homeroom bot or a person building it, its checks or preview running, going live, or waiting on a vote). The plural form follows {{count}}."
   },
   "page.all.threads.waiting_one": {
-    "text": "{{count}} waiting",
-    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot: how many threads are in the pipeline with nothing running on them now (waiting on another person, for approval, or their turn). The plural form follows {{count}}."
+    "text": "{{count}} waiting on someone",
+    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot: how many threads wait on someone else (another person, or nothing has started yet). The plural form follows {{count}}."
   },
   "page.all.threads.waiting_other": {
-    "text": "{{count}} waiting",
-    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot: how many threads are in the pipeline with nothing running on them now (waiting on another person, for approval, or their turn). The plural form follows {{count}}."
+    "text": "{{count}} waiting on someone",
+    "description": "One part of the grey line on the All workshop threads card on the Communities page, joined to the others with a middle dot: how many threads wait on someone else (another person, or nothing has started yet). The plural form follows {{count}}."
   },
   "page.all.threads.done_one": {
     "text": "{{count}} done this week",

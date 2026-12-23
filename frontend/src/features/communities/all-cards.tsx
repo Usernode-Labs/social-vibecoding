@@ -51,7 +51,6 @@ import { BOT_TAB } from '../ai/door';
 import type { AiWork, NeedItem } from '../ai/model';
 import { needsTally, threadListPaths, threadsTally, type NeedsTally, type ThreadsTally } from '../ai/tally';
 import { joinFacts } from '../dev-board/list/task-cards';
-import { readNeedsFeed } from '../workshop/index';
 import { SummaryCard, type SummaryPart } from './summary-card';
 
 /** The Needs you page (`#needs`): Home's Needs you, which this card opens. */
@@ -76,8 +75,8 @@ async function readJson<T>(path: string): Promise<T | null> {
   }
 }
 
-/** All workshop threads' two lists, as its page reads them, else the copies it kept on this device. */
-async function readThreads(): Promise<ThreadsTally | null> {
+/** Both lists, as the pages read them, else the copies kept on this device. One read, one pair. */
+async function readLists(): Promise<{ work: AiWork; feed: NeedItem[] } | null> {
   const paths = threadListPaths(demoOn());
   const [work, needs] = await Promise.all([
     readJson<AiWork>(paths.work),
@@ -88,7 +87,7 @@ async function readThreads(): Promise<ThreadsTally | null> {
   if (items) keepCopy('ai:needs', items);
   const w = work || keptCopy<AiWork>('ai:work');
   const n = items || keptCopy<NeedItem[]>('ai:needs');
-  return w && Array.isArray(n) ? threadsTally(w, n) : null;
+  return w && Array.isArray(n) ? { work: w, feed: n } : null;
 }
 
 export function AllCommunitiesCards({ shown, ready }: { shown: boolean; ready: boolean }): ReactNode {
@@ -107,11 +106,15 @@ export function AllCommunitiesCards({ shown, ready }: { shown: boolean; ready: b
   useEffect(() => {
     if (!shown || !ready || typeof window === 'undefined' || !(window as any).App?.user) return undefined;
     let live = true;
-    void readNeedsFeed().then((read) => {
-      if (live) setNeeds(read ? needsTally(read.feed as unknown as NeedItem[]) : 'failed');
-    });
-    void readThreads().then((tally) => {
-      if (live) setThreads(tally || 'failed');
+    void readLists().then((read) => {
+      if (!live) return;
+      if (!read) {
+        setNeeds('failed');
+        setThreads('failed');
+        return;
+      }
+      setNeeds(needsTally(read.feed, read.work));
+      setThreads(threadsTally(read.work, read.feed));
     });
     return () => { live = false; };
   }, [shown, ready, session]);
@@ -126,8 +129,8 @@ export function AllCommunitiesCards({ shown, ready }: { shown: boolean; ready: b
   const threadParts: Said[] = threads && threads !== 'failed'
     ? [
       { key: 'needs', shade: 0, n: threads.needs, text: t('communities:page.all.threads.needs', { count: threads.needs }) },
-      { key: 'running', shade: 1, n: threads.running, text: t('communities:page.all.threads.running', { count: threads.running }) },
-      { key: 'waiting', shade: 2, n: threads.waiting, text: t('communities:page.all.threads.waiting', { count: threads.waiting }) },
+      { key: 'waiting', shade: 1, n: threads.waiting, text: t('communities:page.all.threads.waiting', { count: threads.waiting }) },
+      { key: 'progress', shade: 2, n: threads.progress, text: t('communities:page.all.threads.running', { count: threads.progress }) },
       {
         key: 'done',
         shade: 3,

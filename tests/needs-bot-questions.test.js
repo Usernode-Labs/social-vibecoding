@@ -101,6 +101,36 @@ test('the questions are an arm of the feed and of its counts', () => {
   assert.equal(item.staging_url, undefined, 'no preview: it is not a change');
 });
 
+test('#7928: the full feed carries threadId, unread and lastAt, and ?in=threads still narrows', async () => {
+  const overview = require('../src/routes/workshop-overview');
+  const sqls = [];
+  const pool = {
+    async query(sql) {
+      sqls.push(sql);
+      if (/WITH owed AS/.test(sql)) {
+        return { rows: [{
+          kind: 'question', id: 9, title: 'Newest first?', author: 'homeroom_bot', number: 7,
+          at: '2026-12-22T06:18:00Z', yes: null, no: null, app_id: 1, slug: 'seed-swap', name: 'Seed swap',
+          icon_image_id: null, icon_emoji: null, thread_id: 33, question_for: null,
+        }] };
+      }
+      if (/INSERT INTO thread_reads/.test(sql)) return { rows: [] };
+      if (/AS unread/.test(sql)) return { rows: [{ thread_id: 33, unread: 2 }] };
+      if (/AS last_at/.test(sql)) return { rows: [{ thread_id: 33, last_at: '2026-12-22T06:18:00Z' }] };
+      return { rows: [] };
+    },
+  };
+  const full = await overview.needsFeedFor(pool, { user: { id: 5, isAdmin: false } });
+  assert.equal(full.length, 1);
+  assert.deepEqual([full[0].threadId, full[0].unread, full[0].lastAt], [33, 2, '2026-12-22T06:18:00.000Z']);
+  const before = sqls.length;
+  await overview.needsFeedFor(pool, { user: { id: 5, isAdmin: false }, inThreads: true });
+  const narrowed = sqls.slice(before).find((q) => /WITH owed AS/.test(q));
+  assert.match(narrowed, /o\.thread_id IN \(SELECT mine\.thread_id/, '?in=threads still narrows when asked');
+  const [shaped] = overview.shapeNeedsFeed([{ kind: 'question', id: 9, title: 'Q', thread_id: 33, slug: 'seed-swap', name: 'Seed swap' }]);
+  assert.equal(shaped.threadId, 33, 'threadId on the full feed too');
+});
+
 test('a question\'s card opens its request, where it is answered', () => {
   const { reelRows } = loadTsx(REEL);
   const [row] = reelRows([{

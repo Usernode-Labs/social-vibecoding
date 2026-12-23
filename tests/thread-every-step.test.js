@@ -862,7 +862,7 @@ test('a private thread is placed by where its head stands, not always under Need
   const { threadsTally } = loadTsx('frontend/src/features/ai/tally.ts');
   const tally = threadsTally({ private: [p(1, [line('waiting', { step: 'vote', needed: 2, missing: 1 })]), p(2)] }, null);
   assert.equal(tally.needs, 1);
-  assert.equal(tally.waiting, 1, 'up for a vote is In progress, waiting');
+  assert.equal(tally.progress, 1, 'up for a vote is In progress');
 
   // Homeroom bot's answer and the server's read are the same rule (headAsks).
   assert.match(read('src/services/ai-work.js'), /headsFor\(pool, \{ user, rootIds: open\.map\(\(p\) => p\.rootId\), deps \}\)/);

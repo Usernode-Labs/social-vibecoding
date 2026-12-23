@@ -795,6 +795,7 @@ const STAGING_SEEDS = Object.freeze([
   // #7396's shots: a request closed while its thread stayed open and its
   // stored state still said it waited for its asker, so Needs you listed it.
   stagingSeed('seedStagingClosedRequestWaiting', async (pool, config) => { await seedStagingClosedRequestWaiting(pool); }),
+  stagingSeed('seedStagingQuestionWaiting', async (pool, config) => { await seedStagingQuestionWaiting(pool); }),
   // #7464's shots: a link on the member fixture's own page whose follower is
   // already in the community, so its row says "1 joined" rather than "1
   // waiting". A fresh staging copy has no such link. Obviously fake,
@@ -23296,6 +23297,46 @@ async function seedStagingClosedRequestWaiting(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging closed-request-waiting seeding failed', { message: err.message });
+  }
+}
+
+// #7928: a request waiting for its asker's answer, filed by the shots'
+// member fixture (usernode-capture) on the self-hosted project. Obviously
+// fake, idempotent by request number, and strictly a no-op outside staging.
+// The before build leaves it out of Needs you; the after build lists it with
+// "Waiting for your answer".
+async function seedStagingQuestionWaiting(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const NUMBER = 9186;
+  try {
+    const apps = await pool.query('SELECT id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
+    const people = await pool.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1");
+    if (!apps.rows.length || !people.rows.length) {
+      return seedSkipped('no self-hosted project or no user usernode-capture');
+    }
+    const appId = apps.rows[0].id;
+    const userId = people.rows[0].id;
+    const title = 'Staging demo: a request waiting for your answer';
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, state, created_at, updated_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake. Its request waits for the asker to answer a question.', $4,
+              'open', NOW() - INTERVAL '4 days', NOW() - INTERVAL '1 hour'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [appId, NUMBER, title, userId],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [appId, NUMBER, userId, title],
+    );
+    await pool.query(
+      `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, stage, why, since, whose_move, requester_id)
+       VALUES ($1, 'request', $2, $2, 'waiting_for_you', 'question', NOW() - INTERVAL '4 days', 'requester', $3)
+       ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+      [appId, NUMBER, userId],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging question-waiting seed failed', { message: err.message });
   }
 }
 

@@ -702,7 +702,7 @@ const needsFeedSql = ({ inThreads = false } = {}) => `
          o.reviewed_head_sha, o.checks_commit_sha, o.handoff_head_sha,
          o.pr_diagram, o.pr_diagram_source, o.pr_touches, o.pr_touches_sha, o.visuals_agg,
          o.decision_kind, o.decision_payload,
-         o.requires_explicit_approval, o.explicit_approval_reason, o.staging_url,
+         o.requires_explicit_approval, o.explicit_approval_reason, o.staging_url, o.thread_id,
          -- #6019: a ballot's choices, on the row of its oldest change (the
          -- one OWED_PROPOSALS_WHERE keeps): it and every change up for a vote
          -- that closes a request it closes, the open vote to close filed on
@@ -1194,9 +1194,9 @@ function shapeNeedsFeed(rows, { inThreads = false } = {}) {
     // #4490: the card's picture, the same as a project's Needs you draws.
     ...pictureFields(row),
     // #6262: the thread its page is, for the Homeroom bot page's unread
-    // count (needsFeedFor adds how many are new). Absent from the full feed,
-    // which is not that page's.
-    ...(inThreads && row.thread_id != null ? { threadId: Number(row.thread_id) } : {}),
+    // count and every list that reads the all-decisions feed (needsFeedFor
+    // adds how many are new).
+    ...(row.thread_id != null ? { threadId: Number(row.thread_id) } : {}),
     app: {
       slug: row.slug,
       name: row.name || row.slug,
@@ -1227,21 +1227,23 @@ async function needsFeedFor(pool, { user, showSelfHosted = false, inThreads = fa
   for (const row of voted) row.waiting_on = waitingOnFix(row, user.id);
   const kept = voted.filter((row) => !(authorGateMet(row, user.id) && !row.waiting_on));
   const items = decidingFirst(shapeNeedsFeed(kept, { inThreads }));
-  if (!inThreads) return items;
   // #6262: how many messages in each item's thread are new to the viewer.
+  // Every read carries them now: the global Needs you set is made of both
+  // the feed and the thread lists (frontend/src/features/ai/model.ts needsYou).
   const reads = require('../services/thread-reads');
-  const unread = await reads.unreadFor(pool, user.id, items.map((item) => item.threadId));
+  const ids = items.map((item) => item.threadId).filter((id) => Number(id) > 0);
+  const unread = await reads.unreadFor(pool, user.id, ids);
   // 11 Dec 2026: and when each item's thread last had a message, which the
   // tab's Show more folds early on (frontend task-model.ts settledRow).
   let last = new Map();
   try {
-    last = await reads.lastActivityFor(pool, items.map((item) => item.threadId));
+    last = await reads.lastActivityFor(pool, ids);
   } catch (err) {
     log.warn('workshop-overview', 'Could not read when the Needs you threads last moved', { err: err.message });
   }
   return items.map((item) => ({
     ...item,
-    unread: unread.get(item.threadId) || 0,
+    unread: item.threadId != null ? (unread.get(item.threadId) || 0) : 0,
     ...(last.get(item.threadId) ? { lastAt: last.get(item.threadId) } : {}),
   }));
 }

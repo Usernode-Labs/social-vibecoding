@@ -976,11 +976,21 @@ test('on a wide window the run is one column as wide as the page', () => {
   assert.match(src, /data-needs-empty="" data-review-flow="">/);
   // #6344: when something waits that the run cannot draw, the same branch
   // lists it rather than saying nothing does.
-  assert.match(src, /if \(onPage\.length && pagesOnly\) \{/);
+  assert.match(src, /if \(onPage\.length && \(pagesOnly \|\| showPages\)\) \{/);
   assert.match(src, /data-needs-pages=\{onPage\.length\}/);
   assert.match(src, /t\('communities:reel\.pages\.note'\)/);
   assert.match(src, /<div ref=\{anchorRef\} className="rf-run rf-loading" data-review-flow=""/);
 });
+test('#7928: the global page keeps the page list while a proposal runs, and has no caught-up card while action rows wait', () => {
+  const src = read('frontend/src/features/review-flow/review-flow.tsx');
+  assert.match(src, /showPages = false, moreWaiting = false/);
+  assert.match(src, /const pagesList = onPage\.length \? \(/, 'one page-items list, drawn in every branch');
+  assert.match(src, /if \(onPage\.length && \(pagesOnly \|\| showPages\)\) \{/);
+  assert.match(src, /if \(showPages && moreWaiting\) \{\s*return <div ref=\{anchorRef\} className="rf-run" data-review-flow="" \/>;/, 'no caught-up card when action rows wait');
+  assert.match(src, /\{showPages && pagesList \? \(\s*<div className="rf-run" data-needs-pages=\{onPage\.length\} data-needs-pages-extra="">\{pagesList\}<\/div>/,
+    'page items shown alongside a proposal card');
+});
+
 test('Needs you\'s own page draws as a project\'s does: what a change does beside it, the same card and end page (2 Dec 2026)', () => {
   const flow = read('frontend/src/features/review-flow/review-flow.tsx');
   const needs = read('frontend/src/features/review-flow/project-needs.tsx');

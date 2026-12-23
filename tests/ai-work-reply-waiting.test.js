@@ -202,3 +202,14 @@ test('#7396: closing and reopening a request refresh its stored work state', () 
   assert.match(body('close', 'closeWithItsParts'), /require\('\.\/work-state'\)\.touched\(db\(\)/);
   assert.match(body('reopen', 'comment'), /require\('\.\/work-state'\)\.touched\(db\(\)/);
 });
+
+// #7928: a requester's question wait is in Needs you too, so the work list
+// and the feed can share one Needs you set; needsYou dedupes it against the
+// feed's question card when the feed has one.
+test('#7928: a question waiting on its requester stays in Needs you', () => {
+  const asked = stored({ mode: 'live', verdict: 'question', run_at: '2026-11-03T15:00:00Z' });
+  assert.deepEqual([asked.stage, asked.why], ['waiting_for_you', 'question']);
+  const placed = standing(row, 7, NOW, 99, asked);
+  assert.equal(placed.group, 'needs', 'the requester sees it in Needs you when the feed has no card');
+  assert.equal(placed.work.why, 'question');
+});

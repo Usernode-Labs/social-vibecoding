@@ -661,10 +661,22 @@ function ChangeBody({ item, seed, arrive, still = null, onView, about = true, op
 
 /* ── The run ──────────────────────────────────────────────────────────── */
 
-export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered, onRetracted, onSettled, slug, header = 'communities', project, grows = false }: {
+export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered, onRetracted, onSettled, slug, header = 'communities', project, grows = false, showPages = false, moreWaiting = false }: {
   items: NeedsFeedItem[] | null;
   error: boolean;
   capped: boolean;
+  /**
+   * Global Needs you page: keep the grouped list of items decided on their
+   * own page (group decisions, competing changes, the bot's questions) shown
+   * whenever present, even while a proposal card is also in the run. Off by
+   * default so a project's own Needs you is unchanged.
+   */
+  showPages?: boolean;
+  /**
+   * Global Needs you page: more waits below this flow (action rows), so the
+   * caught-up or empty card is not drawn even when the feed is empty.
+   */
+  moreWaiting?: boolean;
   onDone: () => void;
   /** The end's way on; "Back to Home" when not given. */
   doneLabel?: string;
@@ -752,6 +764,28 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
   // changes, the bot's question). Each is decided on its own page, so when
   // nothing else waits they are listed with a way there.
   const onPage = useMemo(() => (items ? pageItems(items, t) : []), [items, t]);
+  const pagesList = onPage.length ? (
+    <>
+      <p className="rf-feed-note px-4 pt-3 pb-2 text-sm text-zinc-500 dark:text-zinc-400">{t('communities:reel.pages.note')}</p>
+      <GroupedList tone="plane" aria-label={t('communities:reel.pages.label')} data-needs-pages-list="">
+        {onPage.map((p) => (
+          <ListRow
+            key={p.key}
+            as="a"
+            href={p.href}
+            data-needs-page-row={p.key}
+            leading={(
+              <span className="app-icon-tile workshop-reel-tile" data-icon={appIconKind(p.app as never)} aria-hidden="true">
+                <AppIconContent app={p.app as never} />
+              </span>
+            )}
+            title={p.title}
+            subtitle={t(PAGE_LABEL[p.kind], { project: p.app?.name || p.app?.slug || '' })}
+          />
+        ))}
+      </GroupedList>
+    </>
+  ) : null;
   useEffect(() => {
     if (!shaped) return;
     if (!list) {
@@ -1109,6 +1143,7 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
           </div>
         )}
         {capped ? <p className="rf-capped" data-needs-capped="">{t('communities:reel.capped', { count: run.length })}</p> : null}
+        {showPages && pagesList ? <div className="rf-run" data-needs-pages-extra="">{pagesList}</div> : null}
       </div>
     );
   }
@@ -1119,30 +1154,17 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     // a change is about to open on it once the run is fixed, so until then it
     // keeps the frame it drew before.
     const pagesOnly = list !== null || !shaped?.some((it) => it.kind !== 'governance');
-    if (onPage.length && pagesOnly) {
+    if (onPage.length && (pagesOnly || showPages)) {
       return (
         <div ref={anchorRef} className="rf-run" data-review-flow="" data-needs-pages={onPage.length}>
-          <p className="rf-feed-note px-4 pt-3 pb-2 text-sm text-zinc-500 dark:text-zinc-400">{t('communities:reel.pages.note')}</p>
-          <GroupedList tone="plane" aria-label={t('communities:reel.pages.label')} data-needs-pages-list="">
-            {onPage.map((p) => (
-              <ListRow
-                key={p.key}
-                as="a"
-                href={p.href}
-                data-needs-page-row={p.key}
-                leading={(
-                  <span className="app-icon-tile workshop-reel-tile" data-icon={appIconKind(p.app as never)} aria-hidden="true">
-                    <AppIconContent app={p.app as never} />
-                  </span>
-                )}
-                title={p.title}
-                subtitle={t(PAGE_LABEL[p.kind], { project: p.app?.name || p.app?.slug || '' })}
-              />
-            ))}
-          </GroupedList>
+          {pagesList}
           <ProjectWaysIn slug={slug} project={project} />
         </div>
       );
+    }
+    // The global page has action rows below this flow: no caught-up card.
+    if (showPages && moreWaiting) {
+      return <div ref={anchorRef} className="rf-run" data-review-flow="" />;
     }
     // One look draws this as good news with the ways on under it (./project-needs.tsx); every other, this line.
     return (
@@ -1271,6 +1293,9 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     <>
       <div ref={anchorRef} className="rf-run" data-review-flow="" hidden={open} />
       {page}
+      {showPages && pagesList ? (
+        <div className="rf-run" data-needs-pages={onPage.length} data-needs-pages-extra="">{pagesList}</div>
+      ) : null}
     </>
   );
 }

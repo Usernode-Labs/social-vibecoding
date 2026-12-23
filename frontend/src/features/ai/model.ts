@@ -808,6 +808,7 @@ function needKind(work: WorkState): string {
   // 10 Dec 2026: a plan its requester said Build it to already waits for
   // their answers to its choices alone: Needs reply, never "Review plan".
   if (waitsForChoices(work)) return 'question';
+  if (work.why === 'question') return 'question';
   if (waitsForPlan(work)) return 'plan';
   if (work.why === 'already_works') return 'works';
   if (work.why === 'needs_detail') return 'detail';

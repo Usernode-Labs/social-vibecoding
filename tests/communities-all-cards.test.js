@@ -42,15 +42,31 @@ test('the Needs you card counts #needs\'s feed by the kinds it tells apart, and 
     { kind: 'governance', id: 2, title: 'A decision', app },
     { kind: 'question', id: 3, title: 'A question', app, request: { number: 4, title: 'Its request' } },
   ];
-  const tally = needsTally(feed);
-  assert.deepEqual({ ...tally }, { count: 5, votes: 4, answers: 1, other: 0 }, 'the parts add up to the number');
+  const work = {
+    private: [], next: [], waiting: [], live: [],
+    needs: [
+      { threadId: 21, number: 7891, kind: 'request', title: 'Set up GitHub', app, change: null,
+        href: '#app/garden/dev/issues/7891', group: 'needs', at: '2026-12-22T06:18:00Z',
+        work: { stage: 'waiting_for_you', why: 'decide', since: '2026-12-22T06:18:00Z' } },
+      { threadId: 23, number: 7929, kind: 'request', title: 'Waiting for my answer', app, change: null,
+        href: '#app/garden/dev/issues/7929', group: 'needs', at: '2026-12-23T06:18:00Z',
+        work: { stage: 'waiting_for_you', why: 'question', since: '2026-12-23T06:18:00Z' } },
+    ],
+    named: [
+      { threadId: 22, number: 7928, kind: 'request', title: 'Needs you count shows 0', app, change: null,
+        href: '#app/garden/dev/issues/7928', at: '2026-12-23T07:00:00Z', by: 'sam', messageId: null },
+    ],
+  };
+  const tally = needsTally(feed, work);
+  assert.deepEqual({ ...tally }, { count: 8, votes: 4, answers: 1, other: 3 },
+    'setup, question work rows and an @ mention all count as to act on; the parts add up to the number');
   const votes = factsOf('needs', needsYou(feed, null).map((row) => needTask(row))).find((f) => f.id === 'project:boardList.card.needs.votes');
   assert.equal(votes.n, tally.votes, 'the Workshop\'s Needs you counts the same votes');
   assert.deepEqual({ ...needsTally(null) }, { count: 0, votes: 0, answers: 0, other: 0 });
 });
 
 test('the All workshop threads card counts what the page\'s cards hold, by its own rules, and its parts add up', () => {
-  const { threadsTally } = loadTsx(TALLY);
+  const { needsTally, threadsTally, threadListPaths } = loadTsx(TALLY);
   const work = {
     private: [],
     next: [thread(1, 'being_made', { by: 'bot' })],
@@ -59,14 +75,31 @@ test('the All workshop threads card counts what the page\'s cards hold, by its o
   };
   const tally = threadsTally(work, []);
   assert.equal(tally.done, 1, 'Done\'s this week');
-  assert.equal(tally.needs + tally.running + tally.waiting + tally.done, tally.total, 'the bar is the whole of it');
+  assert.equal(tally.needs + tally.waiting + tally.progress + tally.done, tally.total, 'the bar is the whole of it');
   assert.equal(tally.total, 4);
-  assert.equal(tally.waiting, 2, 'up for a vote and not started both wait, with nothing running on them');
+  assert.equal(tally.progress, 2, 'being made and up for a vote are In progress');
+  assert.equal(tally.waiting, 1, 'not started waits on someone');
+  // A mixture of work and feed rows: the Needs you band is the card's own number,
+  // and the four bands add up to the total.
+  const mixedFeed = [
+    { kind: 'proposal', id: 1, number: 11, title: 'A change', app },
+    { kind: 'question', id: 3, title: 'A question', app, request: { number: 4, title: 'Its request' } },
+  ];
+  const mixedWork = {
+    ...work,
+    needs: [thread(9, 'waiting_for_you', { group: 'needs', whoYou: true, work: { stage: 'waiting_for_you', why: 'decide', since: '2026-12-22T06:18:00Z' } })],
+  };
+  const mixed = threadsTally(mixedWork, mixedFeed);
+  assert.equal(mixed.needs, needsTally(mixedFeed, mixedWork).count, 'the Needs you card and band count the same set');
+  assert.equal(mixed.needs, 3, 'the vote, the question and the viewer\'s setup item are all needed');
+  assert.equal(mixed.needs + mixed.waiting + mixed.progress + mixed.done, mixed.total);
   const empty = threadsTally({ private: [], next: [], waiting: [], live: [] }, []);
   assert.equal(empty.total, 0);
-  // One spelling of the page's two reads (its index.tsx uses it too).
+  // One spelling of the page's two reads (its index.tsx uses it too), all decisions.
   assert.match(read('frontend/src/features/ai/index.tsx'), /const paths = threadListPaths\(!!qs\);/);
   assert.match(read(CARDS), /const paths = threadListPaths\(demoOn\(\)\);/);
+  assert.deepEqual(threadListPaths(true), { work: '/api/ai/work?demo=1', needs: '/api/workshop/needs-feed?demo=1' });
+  assert.deepEqual(threadListPaths(false), { work: '/api/ai/work', needs: '/api/workshop/needs-feed' });
 });
 
 test('the section\'s first render is the shipped markup: hidden, both cards links with their numbers to come', () => {
@@ -81,7 +114,8 @@ test('the section\'s first render is the shipped markup: hidden, both cards link
   const src = read(CARDS);
   assert.match(src, /if \(!shown \|\| !ready \|\| typeof window === 'undefined' \|\| !\(window as any\)\.App\?\.user\) return undefined;/);
   assert.match(src, /document\.addEventListener\('sv:session', again\);/);
-  assert.match(src, /void readNeedsFeed\(\)\.then/);
+  assert.match(src, /void readLists\(\)\.then/);
+  assert.match(src, /const paths = threadListPaths\(demoOn\(\)\);/);
   // One card, drawn twice.
   assert.equal((src.match(/<SummaryCard\b/g) || []).length, 2);
   assert.doesNotMatch(src, /ListCard|Icon\b|peeks/, 'no glyph, no dots, no deck');
@@ -151,9 +185,11 @@ test('the cards say their parts in words, a zero plainly, and are placed above P
   assert.equal(message('communities:page.all.needs.none'), 'Nothing needs you');
   assert.equal(message('communities:page.all.needs.votes', { count: 19 }), '19 votes');
   assert.equal(message('communities:page.all.needs.answers', { count: 4 }), '4 answers');
+  assert.equal(message('communities:page.all.needs.other', { count: 3 }), '3 to act on');
   assert.equal(message('communities:page.all.threads.name'), 'All workshop threads');
   assert.equal(message('communities:page.all.threads.needs', { count: 19 }), '19 need you');
-  assert.equal(message('communities:page.all.threads.running', { count: 8 }), '8 running');
+  assert.equal(message('communities:page.all.threads.waiting', { count: 2 }), '2 waiting on someone');
+  assert.equal(message('communities:page.all.threads.running', { count: 8 }), '8 in progress');
   assert.equal(message('communities:page.all.threads.done', { count: 12 }), '12 done this week');
   assert.equal(message('communities:page.all.threads.doneShort', { count: 12 }), '12 done');
   assert.equal(message('communities:page.all.label', { name: 'Needs you', total: 19, line: '19 votes' }), 'Needs you: 19. 19 votes');

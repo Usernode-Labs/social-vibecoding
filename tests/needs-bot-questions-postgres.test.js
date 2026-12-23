@@ -67,6 +67,12 @@ test('the bot\'s questions in Needs you are the requests that wait on an answer'
     await pool.query(`INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member')`, [app.id, u.id]);
   }
   await pool.query(`INSERT INTO requests (app_id, number, title, created_by) VALUES ($1, 7, 'Swap by post', $2)`, [app.id, ada.id]);
+  let swapThread = await one(`SELECT id FROM threads WHERE app_id = $1 AND number = 7`, [app.id]);
+  if (!swapThread) {
+    swapThread = await one(
+      `INSERT INTO threads (app_id, number, kind, title) VALUES ($1, 7, 'work', 'Swap by post') RETURNING id`, [app.id]);
+  }
+  await pool.query(`UPDATE requests SET thread_id = $1 WHERE app_id = $2 AND number = 7`, [swapThread.id, app.id]);
 
   // The bot's question, posted on the request's thread, and where the
   // request stands: waiting for ada's answer.
@@ -105,6 +111,17 @@ test('the bot\'s questions in Needs you are the requests that wait on an answer'
     ]);
     assert.deepEqual(await owed(ada), { needs: 1, owed: [`question:${asked.id}`] });
     assert.deepEqual(await listed(ada), [{ id: asked.id, number: 7, question: 'Should a swap close after a week?' }]);
+  });
+
+  await t.test('the full feed carries the thread fields, and the narrowed read still answers', async () => {
+    const full = (await overview.needsFeedFor(pool, { user: ada }))
+      .filter((item) => item.kind === 'question');
+    assert.equal(full.length, 1);
+    assert.equal(full[0].threadId, Number(swapThread.id), 'threadId is on every item with a thread');
+    assert.equal(typeof full[0].unread, 'number');
+    const narrowed = (await overview.needsFeedFor(pool, { user: ada, inThreads: true }))
+      .filter((item) => item.kind === 'question');
+    assert.equal(narrowed.length, 1, '?in=threads keeps the requester\'s question');
   });
 
   await t.test('nobody else owes it', async () => {

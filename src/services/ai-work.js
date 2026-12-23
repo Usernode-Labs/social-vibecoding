@@ -563,8 +563,6 @@ function standing(row, viewerId, now = new Date(), botId = null, work = null, vi
   if ((row.state !== 'open' && state.stage !== 'going_live') || state.stage === 'closed') return null;
   const decides = viewer?.decides === true
     || (state.requesterId != null && Number(state.requesterId) === Number(viewerId));
-  // The bot's question is the Needs you feed's Answer.
-  if (decides && state.stage === 'waiting_for_you' && state.why === 'question') return null;
   // Owed by everyone, its author included: proposing is never their yes,
   // and their tap is (governance-rules.ts).
   const wouldVote = !row.voted;

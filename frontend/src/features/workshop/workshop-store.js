@@ -29,6 +29,9 @@ import { createStore } from '../../lib/plain-store.js';
  * @property {Array<object>|null} feed  GET /api/workshop/needs-feed: every
  *   decision owed by the viewer across their projects, newest first, which
  *   the page draws as one feed (#3270). Null until it answers.
+ * @property {object|null} work  GET /api/ai/work: the viewer's threads and
+ *   the things waiting on them, read beside the feed so the shared Needs you
+ *   list (needsYou) is the same on every global surface. Null until it answers.
  * @property {boolean} feedError  That read failed; the feed says so.
  * @property {boolean} feedCapped  The read stopped at its bound.
  */
@@ -37,6 +40,7 @@ import { createStore } from '../../lib/plain-store.js';
 const INITIAL = {
   open: false,
   feed: null,
+  work: null,
   feedError: false,
   feedCapped: false,
 };

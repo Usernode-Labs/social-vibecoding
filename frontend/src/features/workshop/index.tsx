@@ -43,6 +43,9 @@
 import { useRef } from 'react';
 import { flushSync } from 'react-dom';
 
+import { GroupedList, ListRow, SectionHeader } from '@/components/ui/grouped-list';
+
+import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
 import { sharedJson } from '../../lib/shared-read';
 import { useVisibilityHiddenClass } from '../../lib/visibility-store';
@@ -53,6 +56,9 @@ import {
   publishVoteSaved,
   voteSavedStore,
 } from '../dev-board/card/cards-store';
+import { AppIconContent, appIconKind } from '../apps/app-card-view';
+import { BOT_TAB, botTabAddress } from '../ai/door';
+import { needsYou, type AiWork, type NeedItem, type Phrase, type WorkRow } from '../ai/model';
 import { takeCounts } from './community-scope';
 import type { NeedsFeedItem } from './needs-reel';
 import { ReviewFlow } from '../review-flow/review-flow';
@@ -69,6 +75,7 @@ workshopStore.setFlush(flushSync);
 type WorkshopState = {
   open: boolean;
   feed: NeedsFeedItem[] | null;
+  work: AiWork | null;
   feedError: boolean;
   feedCapped: boolean;
 };
@@ -91,6 +98,17 @@ export function WorkshopScreen() {
   const state = useStoreState(workshopStore) as WorkshopState;
   useVisibilityHiddenClass(screenRef, 'workshop-screen', false);
   useNeedsSeen();
+  const t = useMessages('communities');
+  const tm = useMessages('messages');
+  const say = (p: Phrase | null): string => {
+    if (!p) return '';
+    const nested = p.nested ? Object.fromEntries(Object.entries(p.nested).map(([k, q]) => [k, say(q)])) : null;
+    return tm(p.id, nested ? { ...p.values, ...nested } : p.values);
+  };
+  const feed = state.feed || [];
+  const shared = state.open ? needsYou(feed as unknown as NeedItem[], state.work ?? null) : [];
+  const actions = state.feedError ? [] : shared.filter((row) => !row.key.startsWith('need:'));
+  const actionHref = (row: WorkRow): string => row.href || (row.rootId ? botTabAddress({ threadRootId: row.rootId }) : BOT_TAB);
 
   return (
     <main
@@ -116,11 +134,37 @@ export function WorkshopScreen() {
               items={state.feed}
               error={state.feedError}
               capped={state.feedCapped}
+              showPages
+              moreWaiting={actions.length > 0}
               onDone={leaveNeeds}
               onAnswered={(id, epoch) => workshopController.answered(id, epoch)}
               onRetracted={(id) => workshopController.retracted(id)}
               onSettled={(id) => workshopController.settled(id)}
             />
+            {actions.length ? (
+              <section data-needs-actions="">
+                <SectionHeader data-needs-act-heading="">{t('communities:reel.act.heading')}</SectionHeader>
+                <GroupedList tone="plane" aria-label={t('communities:reel.act.heading')} data-needs-act-list="">
+                  {actions.map((row) => (
+                    <ListRow
+                      key={row.key}
+                      as="a"
+                      href={actionHref(row)}
+                      data-needs-act-row={row.key}
+                      leading={row.app ? (
+                        <span className="app-icon-tile workshop-reel-tile" data-icon={appIconKind(row.app as never)} aria-hidden="true">
+                          <AppIconContent app={row.app as never} />
+                        </span>
+                      ) : (
+                        <span className="app-icon-tile workshop-reel-tile" aria-hidden="true" />
+                      )}
+                      title={row.title}
+                      subtitle={say(row.sub)}
+                    />
+                  ))}
+                </GroupedList>
+              </section>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -243,6 +287,13 @@ async function feedFrom(res: Response | null): Promise<{ feed: NeedsFeedItem[]; 
   return { feed, capped: Number(data.max) > 0 && feed.length >= Number(data.max) };
 }
 
+/** The thread lists read, or null when it failed. */
+async function workFrom(res: Response | null): Promise<AiWork | null> {
+  if (!res || !res.ok) return null;
+  const data = await res.json().catch(() => null);
+  return data && typeof data === 'object' && !Array.isArray(data) && Array.isArray((data as AiWork).private) ? (data as AiWork) : null;
+}
+
 /**
  * The feed as this page lists it, read for somewhere else (1 Dec 2026): the
  * Communities page's Needs you card (../communities/all-cards.tsx) says how
@@ -341,15 +392,20 @@ export const workshopController = {
     try {
       // `no-cache` (the #4177 spelling): a quiet read asks for the CURRENT
       // answer, not the worker's saved copy.
-      const [countsRes, feedRes] = await Promise.all([
+      const [countsRes, feedRes, workRes] = await Promise.all([
         fetch(`/api/workshop/counts${demo}`, { cache: 'no-cache' }).catch(() => null),
         fetch(`/api/workshop/needs-feed${demo}`, { cache: 'no-cache' }).catch(() => null),
+        fetch(`/api/ai/work${demo}`, { cache: 'no-cache' }).catch(() => null),
       ]);
       if (!workshopStore.get().open) return;
       await takeCountsFrom(countsRes);
       const read = await feedFrom(feedRes);
+      const work = await workFrom(workRes);
       if (!workshopStore.get().open || !read) return;
-      workshopStore.set({ feed: read.feed, feedError: false, feedCapped: read.capped });
+      workshopStore.set({
+        feed: read.feed, feedError: false, feedCapped: read.capped,
+        ...(work ? { work } : {}),
+      });
     } catch {
       // Offline is a state, not a crash: the page keeps what it had.
     }
@@ -366,6 +422,7 @@ export const workshopController = {
     const fresh = workshopStore.get().feed != null;
     const opts = fresh ? { cache: 'no-cache' as const } : undefined;
     let read: { feed: NeedsFeedItem[]; capped: boolean } | null = null;
+    let work: AiWork | null = null;
     try {
       // THE FIRST ENTRY'S COUNTS ARE THE COMMUNITY LIST'S READ TOO (#6591).
       // On a page load that lands here the scope asks the same address in
@@ -379,17 +436,22 @@ export const workshopController = {
         ? fetch(`/api/workshop/counts${demo}`, opts)
           .then((res) => (res.ok ? res.json() : null))
         : sharedJson(`/api/workshop/counts${demo}`);
-      const [countsBody, feedRes] = await Promise.all([
+      const [countsBody, feedRes, workRes] = await Promise.all([
         countsRead.catch(() => null),
         fetch(`/api/workshop/needs-feed${demo}`, opts).catch(() => null),
+        fetch(`/api/ai/work${demo}`, opts).catch(() => null),
       ]);
       takeCountsBody(countsBody);
       read = await feedFrom(feedRes);
+      work = await workFrom(workRes);
     } catch {
       // The feed says it could not load, and offers the read again.
     }
     if (!workshopStore.get().open) return;
-    workshopStore.set({ feed: read ? read.feed : [], feedError: !read, feedCapped: read ? read.capped : false });
+    workshopStore.set({
+      feed: read ? read.feed : [], feedError: !read, feedCapped: read ? read.capped : false,
+      ...(work ? { work } : {}),
+    });
   },
 };
 
