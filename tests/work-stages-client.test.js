@@ -217,6 +217,21 @@ test('the bot tab\'s Needs you pills cover every why, reason and hand-back', () 
   for (const id of Object.values(NEED_PILLS)) assert.ok(message(id), id);
 });
 
+test('#7928: a waiting_for_you question wears the Answer pill and reads as a question', () => {
+  const { needsYou, NEED_PILLS } = loadTsx('frontend/src/features/ai/model.ts');
+  const { needWaitsFor } = loadTsx('frontend/src/features/ai/lines.ts');
+  const app = { slug: 'garden', name: 'Garden club' };
+  const work = STATE.normalizeWorkState(storedRow({ stage: 'waiting_for_you', why: 'question', whoseMove: 'requester' }));
+  const rows = needsYou([], {
+    private: [], next: [], waiting: [], live: [],
+    needs: [{ threadId: 1, number: 7928, kind: 'work', title: 'A request', app, change: null, href: '#', group: 'needs', work, at: null }],
+  });
+  assert.ok(rows[0].key.startsWith('question:'), rows[0].key);
+  assert.equal(rows[0].pill.id, NEED_PILLS.question);
+  assert.equal(rows[0].pill.id, 'messages:ai.pill.answer');
+  assert.equal(needWaitsFor(rows[0].key), 'question');
+});
+
 test('the batch card and the project chat\'s card cover every code their server sends', () => {
   const batches = require('../src/services/homeroom-bot-batches');
   const chat = require('../src/services/homeroom-bot-chat');

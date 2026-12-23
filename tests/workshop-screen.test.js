@@ -281,7 +281,7 @@ test('the prerendered page is hidden and empty, and draws the feed only while op
   // for it: Home holds your communities now.
   assert.doesNotMatch(html, /id="workshop-(?:list|empty|search)"/);
   const src = read('frontend/src/features/workshop/index.tsx');
-  assert.match(src, /\{state\.open \? \(\s*<div data-workshop-pane="needs">\s*<ReviewFlow/);
+  assert.match(src, /\{state\.open \? \(\s*<div data-workshop-pane="needs">[\s\S]*?<ReviewFlow/);
   assert.match(src, /onDone=\{leaveNeeds\}/, 'the reel done is the way back to Home');
   assert.match(src, /function leaveNeeds\(\): void \{[\s\S]*?if \(app\?\._stepBackTo\?\.\('\/'\)\) return;[\s\S]*?app\.navigateHome\(\);/);
   // The document the shell actually ships agrees.
@@ -399,7 +399,7 @@ test('a first entry whose shared counts read fails still draws the feed (#6591)'
       return { ok: true, json: async () => ({ items: [], max: 0 }) };
     };
     await workshopController.open();
-    assert.deepEqual(asked, ['/api/workshop/counts', '/api/workshop/needs-feed']);
+    assert.deepEqual(asked, ['/api/workshop/counts', '/api/workshop/needs-feed', '/api/ai/work']);
     assert.equal(workshopStore.get().feedError, false, 'the counts are the optional half');
     workshopController.close();
   } finally {
@@ -428,8 +428,8 @@ test('the controller reads the feed and the counts, survives losing the counts, 
     global.fetch = async (url) => { asked.push(url); return answers.get(url) || { ok: false, json: async () => ({}) }; };
     await workshopController.open();
     assert.equal(workshopStore.get().open, true);
-    assert.deepEqual(asked, ['/api/workshop/counts', '/api/workshop/needs-feed'],
-      'the two reads, and no list of communities: that is Home\'s now');
+    assert.deepEqual(asked, ['/api/workshop/counts', '/api/workshop/needs-feed', '/api/ai/work'],
+      'the three reads, and no list of communities: that is Home\'s now');
     assert.deepEqual(workshopStore.get().feed.map((it) => it.id), [1]);
     assert.equal(workshopStore.get().feedError, false);
     assert.equal(workshopStore.get().feedCapped, false);
@@ -496,7 +496,7 @@ test('#4794: a quiet re-read keeps the feed fresh, and a vote cast in it stays c
     feedAnswer([item(8, 2)]);
     countsAnswer(countsFor([8]));
     await workshopController.refreshNeeds();
-    assert.deepEqual(reads, ['/api/workshop/counts', '/api/workshop/needs-feed']);
+    assert.deepEqual(reads, ['/api/workshop/counts', '/api/workshop/needs-feed', '/api/ai/work']);
     assert.deepEqual(workshopStore.get().feed.map((it) => it.id), [8],
       'the feed takes the fresh answer, without a skeleton or a flash');
 
@@ -586,6 +586,7 @@ test('#5164: the open screen quietly re-reads what waits, and stops when it clos
     assert.deepEqual(reads, [
       ['/api/workshop/counts', 'no-cache'],
       ['/api/workshop/needs-feed', 'no-cache'],
+      ['/api/ai/work', 'no-cache'],
     ]);
 
     // A HIDDEN TAB reads nothing: the return listener catches up instead.
@@ -600,7 +601,7 @@ test('#5164: the open screen quietly re-reads what waits, and stops when it clos
     reads.length = 0;
     for (const fn of visibilityListeners) fn();
     await settle();
-    assert.deepEqual(reads.map(([url]) => url), ['/api/workshop/counts', '/api/workshop/needs-feed']);
+    assert.deepEqual(reads.map(([url]) => url), ['/api/workshop/counts', '/api/workshop/needs-feed', '/api/ai/work']);
 
     // RE-ENTRY never stacks a second timer; leaving stops the watch.
     await workshopController.open();
@@ -1172,6 +1173,7 @@ test('#5462: re-entry asks no-cache, so a voted card stays gone after coming bac
     assert.deepEqual(reads, [
       ['/api/workshop/counts', undefined],
       ['/api/workshop/needs-feed', undefined],
+      ['/api/ai/work', undefined],
     ], 'the cold first paint keeps the worker\'s fast lane');
     assert.deepEqual(workshopStore.get().feed.map((it) => it.id), [7, 8]);
 
@@ -1184,6 +1186,7 @@ test('#5462: re-entry asks no-cache, so a voted card stays gone after coming bac
     assert.deepEqual(reads, [
       ['/api/workshop/counts', 'no-cache'],
       ['/api/workshop/needs-feed', 'no-cache'],
+      ['/api/ai/work', 'no-cache'],
     ], 'the re-entry reads carry no-cache');
     assert.deepEqual(workshopStore.get().feed.map((it) => it.id), [8],
       'the voted card stays gone after the trip back');

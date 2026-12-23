@@ -10,7 +10,7 @@
  *         Next: Dark mode
  *
  * The counts are the tab's own, read from the same two lists the tab reads
- * (GET /api/ai/work and the Needs you feed for the threads you are in) and
+ * (GET /api/ai/work and the Needs you feed) and
  * worked out by the same functions (./model.ts needsYou, inProgress,
  * upNext), so the row and the page it opens never disagree. They were
  * counted by AppView from the board's own buckets, which named different
@@ -27,6 +27,7 @@ import { useEffect, useState } from 'react';
 import { govVoteSavedStore, voteSavedStore } from '../dev-board/card/cards-store';
 import { FRESH } from '../../lib/live-reads';
 import { withVoteTitles } from '../../lib/vote-title';
+import { threadListPaths } from './tally';
 import { inProgress, needsYou, upNext, type AiThread, type AiWork, type NeedItem, type Phrase } from './model';
 
 export interface DeskSummary {
@@ -147,11 +148,11 @@ export function readDesk(now = Date.now(), { fresh = false }: { fresh?: boolean 
   const past = fresh || freshNext;
   freshNext = false;
   if (!past && kept && now - kept.at < KEEP_MS) return kept.read;
-  const qs = demo() ? '?demo=1' : '';
+  const paths = threadListPaths(demo());
   const init = past ? FRESH : undefined;
   const read = Promise.all([
-    json<AiWork>(`/api/ai/work${qs}`, init),
-    json<{ items?: NeedItem[] }>(`/api/workshop/needs-feed?in=threads${qs ? '&demo=1' : ''}`, init),
+    json<AiWork>(paths.work, init),
+    json<{ items?: NeedItem[] }>(paths.needs, init),
   ]).then(([work, feed]) => ({
     work: titledWork(work.data),
     // A vote to close or reopen a request is titled from its data (lib/vote-title.ts).

@@ -185,8 +185,9 @@ export function onVoteSaved(listener: (voted: Voted) => void): () => void {
 
 /** Pure: whether a read lib/live-reads.ts corrects is one of the lists'. */
 export function isListRead(url: URL): boolean {
+  const inParam = url.searchParams.get('in');
   return url.pathname === '/api/ai/work'
-    || (url.pathname === '/api/workshop/needs-feed' && url.searchParams.get('in') === 'threads');
+    || (url.pathname === '/api/workshop/needs-feed' && (inParam == null || inParam === 'threads'));
 }
 
 type Listener = (event: SocketEvent) => void;
