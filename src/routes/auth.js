@@ -577,20 +577,12 @@ function authRoutes(config) {
     const waitlistedNow = invite && invite.status === 'joined'
       ? false
       : (typeof verified.waitlisted === 'boolean' ? verified.waitlisted : null);
-    // `askName`, beside the suggestion and for the same accounts: whether an
-    // invite to a private community brought this one (the link was followed
-    // above), so set-password will take a name in place of the username, and
-    // the Join sheet asks "What should people call you?" instead of the
-    // handle (usernames.js invitedPrivately).
-    const askName = verified.needsUsernameChoice
-      ? await usernames.invitedPrivately(pool, verified.userId)
-      : false;
     return res.json({
       ok: true,
       next: 'set-password',
       created: !!verified.created,
       needsUsername: !!verified.needsUsernameChoice,
-      ...(verified.needsUsernameChoice ? { suggestedUsername: verified.suggestedUsername || null, askName } : {}),
+      ...(verified.needsUsernameChoice ? { suggestedUsername: verified.suggestedUsername || null } : {}),
       waitlisted: waitlistedNow,
       ...extra,
       ...(invite ? { invite } : {}),
@@ -682,24 +674,14 @@ function authRoutes(config) {
       return res.status(422).json({ error: 'Passwords do not match.', code: 'password_mismatch' });
     }
     try {
-      const signupToken = readSignupCookie(req);
-      const username = typeof req.body?.username === 'string' ? req.body.username : null;
-      // The name step (the Join sheet's "What should people call you?"): a
-      // name in place of the username, taken only for an account an invite
-      // to a private community brought (email-signup.js completeName), which
-      // gets a provisional handle picked from it. Anybody else's name is not
-      // read, and the request goes on as one that carries no username.
-      const named = username ? null : await emailSignup.completeName(pool, {
-        signupToken, name: usernames.cleanName(req.body?.name), password, createSession,
-      });
-      const completed = named || await emailSignup.completePassword(pool, {
-        signupToken,
+      const completed = await emailSignup.completePassword(pool, {
+        signupToken: readSignupCookie(req),
         password,
         // The handle the set-password step asks a new account for (QA
         // 2026-09-24 Q12). Required since #3575 for an account that has
         // never chosen one: absent, the service answers `username_required`
         // and nothing is spent. Ignored for an account that already has one.
-        username,
+        username: typeof req.body?.username === 'string' ? req.body.username : null,
         createSession,
       });
       clearSignupCookie(res);

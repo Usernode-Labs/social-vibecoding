@@ -531,12 +531,11 @@ test('the sheet: Apple and Google first when offered, then email; the trip carri
   assert.match(sheet.resumeError('error-no_verified_email'), /no verified email/);
   assert.equal(sheet.resumeError('error-something_new'), 'That did not work. Try again, or use your email.');
   const src = read('frontend/src/features/auth/sign-in-sheet.tsx');
-  // Apple and Google first on the first screen, an invite's Join included
-  // (it opened on the phone step once, with them under an "or"). The first
-  // screen is there whenever there is more than the email: Apple, Google or
-  // the phone.
-  assert.match(src, /const firstStep: OpeningStep = hasChooseStep\(\{ providers: providers\.length, phone: phoneOffered \}\) \? 'choose' : 'email';/);
-  assert.doesNotMatch(src, /const firstStep: Step = phone \? 'phone'/);
+  // Apple and Google first on the first screen, unless the invite's Join
+  // starts with the phone (tests/phone-invite-join.test.js), when they sit
+  // under it past an "or". The first screen is there whenever there is more
+  // than the email: Apple, Google or the phone.
+  assert.match(src, /const otherWays: Step = hasChooseStep\(\{ providers: providers\.length, phone: phoneOffered \}\) \? 'choose' : 'email';\s+const firstStep: Step = phone \? 'phone' : otherWays;/);
   assert.match(src, /\{t\('auth:signInSheet\.continueWith', \{ provider: PROVIDER_LABEL\[provider\] \}\)\}/);
   assert.equal(message('auth:signInSheet.continueWith', { provider: 'Apple' }), 'Continue with Apple');
   assert.match(src, /\{signsIn \? t\('auth:signInSheet\.continueWithIdentifier'\) : t\('auth:signInSheet\.continueWithEmail'\)\}/);
@@ -595,15 +594,8 @@ test('inside the app: the app\'s own sheet, offered where the server lists it an
       ['bridge', { provider: 'apple', nonce: 'n1' }],
       ['fetch', '/api/auth/oauth/apple/native', { state: 's1', idToken: 'id.token.here' }],
     ]);
-    // A new account's last step, as the server says it: a username, or
-    // (a private community's invite) a name, starting from the provider's.
-    // Only a literal `true` asks for a name, and a missing answer asks for a username.
     replies.push([200, { state: 's2', nonce: 'n2' }], [200, { next: 'username', created: true }]);
-    assert.deepEqual(await sheet.signInNatively('google', { from: 'story', followInvite: false }), { next: 'username', askName: false, suggestedName: '' });
-    replies.push([200, { state: 's2b', nonce: 'n2b' }], [200, { next: 'username', created: true, askName: true, suggestedName: 'Sam Rivera' }]);
-    assert.deepEqual(await sheet.signInNatively('google', { from: 'invite', followInvite: true }), { next: 'username', askName: true, suggestedName: 'Sam Rivera' });
-    replies.push([200, { state: 's2c', nonce: 'n2c' }], [200, { next: 'username', created: true, askName: 'yes', suggestedName: null }]);
-    assert.deepEqual(await sheet.signInNatively('apple', { from: 'invite', followInvite: true }), { next: 'username', askName: false, suggestedName: '' });
+    assert.deepEqual(await sheet.signInNatively('google', { from: 'story', followInvite: false }), { next: 'username' });
     replies.push([200, { state: 's3', nonce: 'n3' }], [422, { code: 'no_verified_email' }]);
     assert.match((await sheet.signInNatively('google', { from: 'story', followInvite: false })).error, /no verified email/);
     // Closing the app's sheet says nothing.

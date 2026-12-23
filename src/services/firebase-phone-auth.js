@@ -1161,35 +1161,56 @@ async function signIn(pool, claims, { createSession } = {}) {
 
 // ── A name, not a username ──────────────────────────────────────────────
 //
-// A newcomer to a private community gives a name, and no username
-// (services/usernames.js has the whole story: cleanName, finishWithName).
-// The Join sheet asks it AFTER the code now, so the name reaches
-// POST /api/auth/phone/finish (routes/phone-auth.js, through
-// sign-in-providers.js completeName). A client that still sends it WITH
-// the code (a tab opened before that change) is finished by /verify, here,
-// as it always was. An invite to a public community, or a client that sends
-// no name, gets the username step.
+// An invite's Join asks a newcomer for "Your name" and a phone number, and
+// no username (frontend/src/features/auth/sign-in-sheet.tsx). The name is
+// the account's display name, as the profile keeps it (routes/profile.js
+// MAX_DISPLAY_NAME), and a PROVISIONAL handle is picked from it
+// (usernames.handlesFromName, users.username_provisional_since) for the
+// private group to see, so a phone sign-up never stops at "Pick a
+// username". Public places ask for a real one first. An invite to a public
+// community, or a client that sends no name, gets the username step.
 
-const usernames = require('./usernames');
+const MAX_NAME = 40;
 
-const { MAX_NAME, cleanName } = usernames;
+/** A typed name as the profile would keep it, or null. */
+function cleanName(raw) {
+  if (typeof raw !== 'string') return null;
+  const value = raw.replace(/\s+/g, ' ').trim();
+  if (!value || value.length > MAX_NAME || /[\u0000-\u001f\u007f]/.test(value)) return null;
+  return value;
+}
 
 /**
  * Finish a new phone account (signIn's `next: 'username'`) with the name
- * that came with its code: the first free handle handlesFromName offers,
- * through sign-in-providers.js's completeUsername (the same continuation,
- * spent the same way, the session minted the same way), and the name as the
- * display name (usernames.finishWithName, which the finish routes share).
- * Returns completeUsername's { session, user }, or null when every handle
- * tried was taken, which leaves the username step as it was.
+ * its person typed: the first free handle handlesFromName offers, through
+ * sign-in-providers.js's completeUsername (the same continuation, spent the
+ * same way, the session minted the same way), and the name as the display
+ * name. Returns completeUsername's { session, user }, or null when every
+ * handle tried was taken, which leaves the username step as it was.
  */
 async function finishWithName(pool, { signupToken, name, createSession }) {
   const providers = require('./sign-in-providers');
-  return usernames.finishWithName(pool, {
-    name,
-    complete: (handle) => providers.completeUsername(pool, { signupToken, username: handle, createSession }),
-    taken: providers.handleRefused,
-  });
+  const usernames = require('./usernames');
+  for (const handle of usernames.handlesFromName(name)) {
+    let done;
+    try {
+      done = await providers.completeUsername(pool, { signupToken, username: handle, createSession });
+    } catch (error) {
+      if (error instanceof providers.SignInProviderError
+          && (error.code === 'username_taken' || error.code === 'invalid_username')) continue;
+      throw error;
+    }
+    await pool.query(
+      `UPDATE users
+          SET display_name = CASE WHEN display_name IS NULL OR display_name = '' THEN $2 ELSE display_name END,
+              username_provisional_since = NOW(),
+              updated_at = NOW()
+        WHERE id = $1`,
+      [done.user.id, name]
+    );
+    return done;
+  }
+  return null;
 }
 
 // ── A phone for an account that has none ────────────────────────────────

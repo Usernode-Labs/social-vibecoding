@@ -1,14 +1,15 @@
 'use strict';
 
-// An invite's Join sheet, by the step it opens on: the first screen of
-// buttons on EVERY device (Apple and Google when they are set up, Continue
-// with email, Continue with phone), then the terms and "Already on
-// Homeroom? Sign in". It used to open on the phone step on a touch screen
-// (Nov 2026, the bring-a-friend proposal), decided as the sheet opened; now
-// no screen is asked at all, so the prerendered document and the opened
-// sheet are the same step everywhere. The phone and name steps themselves
-// are pinned in tests/phone-invite-join.test.js, and the other sheets in
-// tests/sign-in-sheet-flow.test.js.
+// An invite's Join sheet, by the screen it opens on (Nov 2026, the
+// bring-a-friend proposal): on a touch screen it stays phone-first, with
+// Apple and Google under its "or", then "Sign up with email instead" and
+// "Already on Homeroom? Sign in"; on a computer it opens on the first
+// screen of buttons (Apple and Google when they are set up, Continue with
+// email, Continue with phone; Dec 2026, no phone link any more). Which one
+// is decided as the sheet opens, never in the first
+// render, so the prerendered document is the same on every device. The
+// phone steps themselves are pinned in tests/phone-invite-join.test.js, and
+// the other sheets in tests/sign-in-sheet-flow.test.js.
 //
 // Run with: node --test tests/invite-join-sheet.test.js
 
@@ -34,47 +35,37 @@ function renderJoin(props = {}) {
   }));
 }
 
-test('the step an invite\'s Join opens on: the ways in, on every device', () => {
-  const { hasChooseStep } = sheet();
-  // No screen decides it any more: the helper that asked is gone.
-  assert.equal(sheet().opensOn, undefined);
-  // Phone sign-in offered, Apple or Google set up, or both: the first screen.
-  assert.equal(hasChooseStep({ providers: 2, phone: true }), true);
-  assert.equal(hasChooseStep({ providers: 0, phone: true }), true);
-  assert.equal(hasChooseStep({ providers: 1, phone: false }), true);
-  // The email alone: its own step, with nothing to choose between.
-  assert.equal(hasChooseStep({ providers: 0, phone: false }), false);
-  const src = read(SHEET);
-  assert.match(src, /const phoneOffered = phone \|\| phoneLink;/);
-  assert.match(src, /const firstStep: OpeningStep = hasChooseStep\(\{ providers: providers\.length, phone: phoneOffered \}\) \? 'choose' : 'email';/);
-  assert.match(src, /export type OpeningStep = 'choose' \| 'email';/, 'never the phone step');
-  // Drawn: every Join with more than one way in opens on the buttons.
-  for (const props of [{}, { providers: [] }, { phone: false }, { providers: ['google'] }]) {
-    assert.match(renderJoin(props), /data-sign-in-sheet="choose"/, JSON.stringify(props));
+test('the step an invite\'s Join opens on: the phone on a touch screen, the email elsewhere', () => {
+  const { opensOn } = sheet();
+  // Phone sign-in offered: a touch screen types the number and gets the code on the same phone.
+  assert.equal(opensOn({ phone: true, touch: true, otherWays: 'choose' }), 'phone');
+  assert.equal(opensOn({ phone: true, touch: true, otherWays: 'email' }), 'phone');
+  // A computer: the first screen (the choose step), else the email alone.
+  assert.equal(opensOn({ phone: true, touch: false, otherWays: 'choose' }), 'choose');
+  assert.equal(opensOn({ phone: true, touch: false, otherWays: 'email' }), 'email');
+  // No phone sign-in, or any other sheet: its other ways, whatever the screen.
+  for (const touch of [true, false]) {
+    assert.equal(opensOn({ phone: false, touch, otherWays: 'choose' }), 'choose');
+    assert.equal(opensOn({ phone: false, touch, otherWays: 'email' }), 'email');
   }
-  assert.match(renderJoin({ phone: false, providers: [] }), /data-sign-in-sheet="email"/);
 });
 
-test('the step is the same as the sheet opens: nothing asks the screen it is on', () => {
+test('the step is decided as the sheet opens, from the screen it is on then', () => {
   const src = read(SHEET);
   const opened = src.slice(src.indexOf('// A fresh start each time it opens'), src.indexOf('// The step\'s first field'));
   // A sign-in address (`route`, ./sign-in-routes.ts) opens at its own step instead.
-  assert.match(opened, /useEffect\(\(\) => \{\s+if \(!open\) return;\s+const opening = firstStepRef\.current\.firstStep;/);
+  assert.match(opened, /useEffect\(\(\) => \{\s+if \(!open\) return;\s+const opening = opensOn\(\{ \.\.\.firstStepRef\.current, touch: touchScreen\(\) \}\);/);
   // …or at the way this device remembers, on the sheets that sign somebody
-  // in (an invite's Join makes an account, and remembers nothing). Back
-  // from Apple or Google, a new account's last step: the name on a private
-  // community's Join, the username anywhere else.
-  assert.match(opened, /const afterProvider: Step = firstStepRef\.current\.askName \? 'name' : 'username';\s+const remembered = rememberRef\.current\.reads\s+\? rememberedStep\(readSignInMethod\(\), \{ phone: rememberRef\.current\.phone \}\)\s+: null;\s+setOpenedOn\(opening\);\s+openedPlain\.current = resume == null && !route && remembered == null;\s+setSignIn\(false\);\s+setWhyHere\(null\);[\s\S]*?setStep\(resume === 'username' \? afterProvider\s+: resume === 'error-password_required' \? 'password'\s+: route \? route\.step : remembered \?\? opening\);/);
-  assert.match(src, /const firstStepRef = useRef\(\{ firstStep, askName \}\);\s+firstStepRef\.current = \{ firstStep, askName \};/);
+  // in (an invite's Join makes an account, and remembers nothing).
+  assert.match(opened, /const remembered = rememberRef\.current\.reads\s+\? rememberedStep\(readSignInMethod\(\), \{ phone: rememberRef\.current\.phone \}\)\s+: null;\s+setOpenedOn\(opening\);\s+openedPlain\.current = resume == null && !route && remembered == null;\s+setSignIn\(false\);\s+setWhyHere\(null\);[\s\S]*?setStep\(resume === 'username' \? 'username'\s+: resume === 'error-password_required' \? 'password'\s+: route \? route\.step : remembered \?\? opening\);/);
   assert.match(src, /rememberRef\.current = \{ reads: firstStepLine\(from\) === 'password', phone: phoneOffered \};/);
-  // The first render is that same step.
+  // The first render keeps the step it always had: the prerender has no screen to ask.
   assert.match(src, /const \[step, setStep\] = useState<Step>\(route \? route\.step : firstStep\);/);
   assert.match(src, /const \[openedOn, setOpenedOn\] = useState<OpeningStep \| null>\(null\);/);
-  // touchScreen() is read by mayFocusByCodeNow alone, never by the sheet.
+  // touchScreen() is read in that effect and in mayFocusByCodeNow, never while rendering.
   const body = src.slice(src.indexOf('export function SignInSheet('));
   const reads = body.split('touchScreen()').length - 1;
-  assert.equal(reads, 0, 'the sheet asks the screen nothing');
-  assert.doesNotMatch(body, /matchMedia\('\(pointer: coarse\)'\)/);
+  assert.equal(reads, 1, 'one read, in the open effect');
   // The landing still opens the Join only from a tap or a provider's way back.
   const landing = read('frontend/src/features/auth/landing.tsx');
   assert.match(landing, /useState<null \| 'join' \| 'start' \| 'signin'>\(null\)/);
@@ -93,7 +84,7 @@ test('no hydration change: the first render is the same on a touch screen and a 
   screen(false);
   const desktop = renderJoin();
   assert.equal(touch, desktop, 'nothing in the first render asks the screen');
-  assert.match(desktop, /data-sign-in-sheet="choose"/, 'the step the opened sheet is on as well');
+  assert.match(desktop, /data-sign-in-sheet="phone"/, 'the markup the sheet always shipped first');
   // Closed, as the landing renders it until Join is pressed: nothing at all.
   const { SignInSheet } = sheet();
   assert.equal(renderToHtml(createElement(SignInSheet, {
@@ -103,30 +94,31 @@ test('no hydration change: the first render is the same on a touch screen and a 
 
 test('the links under each step of the Join, and where each goes', () => {
   const { inviteWays, inviteWayTarget } = sheet();
-  // While making an account, the first screen and the email step offer the
-  // way in for an account made before. Every way of making one is a button
-  // on the first screen, the phone and the email among them.
+  // On the phone: the email for a new account, the way in for one made before.
+  assert.deepEqual(inviteWays('phone', false), ['email-signup', 'sign-in']);
+  // The email ways while making an account: the way in. The phone is the
+  // first screen's Continue with phone, not a link.
   assert.deepEqual(inviteWays('choose', false), ['sign-in']);
   assert.deepEqual(inviteWays('email', false), ['sign-in']);
   // Signing in: back to making one.
   assert.deepEqual(inviteWays('choose', true), ['sign-up']);
   assert.deepEqual(inviteWays('email', true), ['sign-up']);
-  // No other step has a link: the phone step is one tap back from the first screen.
-  for (const step of ['phone', 'code', 'phone-code', 'password', 'forgot', 'account', 'username', 'name', 'link']) {
-    for (const signIn of [false, true]) assert.deepEqual(inviteWays(step, signIn), [], step);
+  for (const step of ['code', 'phone-code', 'password', 'forgot', 'account', 'username', 'link']) {
+    assert.deepEqual(inviteWays(step, false), [], step);
   }
-  for (const opened of ['choose', 'email']) {
-    // "Already on Homeroom? Sign in": the email step, signing an account in.
+  // "Sign up with email instead": the email step, making a NEW account.
+  assert.deepEqual(inviteWayTarget('email-signup', 'phone'), { step: 'email', signIn: false });
+  // "Already on Homeroom? Sign in": the email step, signing an account in.
+  for (const opened of ['phone', 'choose', 'email']) {
     assert.deepEqual(inviteWayTarget('sign-in', opened), { step: 'email', signIn: true });
     // "New to Homeroom? Sign up": the step it opened on.
     assert.deepEqual(inviteWayTarget('sign-up', opened), { step: opened, signIn: false });
   }
   // The sheet follows the table: every link sets signing in, then the step.
   const src = read(SHEET);
-  assert.match(src, /export type InviteWay = 'sign-in' \| 'sign-up';/, '"Sign up with email instead" is the first screen\'s Continue with email');
   assert.match(src, /const takeWay = \(way: InviteWay\) => \{\s+const to = inviteWayTarget\(way, startStep\);\s+setSignIn\(to\.signIn\);\s+toStep\(to\.step\);\s+\};/);
   assert.match(src, /const ways = phone \? inviteWays\(step, signIn\) : \[\];/);
-  assert.equal((src.match(/\{ways\.map\(wayLine\)\}/g) || []).length, 2, 'the choose and email steps');
+  assert.equal((src.match(/\{ways\.map\(wayLine\)\}/g) || []).length, 3, 'the choose, email and phone steps');
 });
 
 test('signing in is the email or username step with Use a password instead; making an account says the terms', () => {
@@ -152,25 +144,20 @@ test('signing in is the email or username step with Use a password instead; maki
 test('the links as they are drawn: words, ids and order', () => {
   const { InviteWayLink } = sheet();
   const draw = (way) => renderToHtml(createElement(InviteWayLink, { way, onTake() {} }));
+  assert.match(draw('email-signup'), /^<button type="button" data-sign-in-sheet-to-email-signup="" class="py-1 text-\[15px\] font-medium text-violet-700[^"]*">Sign up with email instead<\/button>$/);
   assert.match(draw('sign-in'), /^<p class="text-center text-\[13px\] text-zinc-500 dark:text-zinc-400">Already on Homeroom\? <a href="#login" data-sign-in-sheet-to-email=""[^>]*>Sign in<\/a><\/p>$/);
   assert.match(draw('sign-up'), /^<p class="text-center text-\[13px\] text-zinc-500 dark:text-zinc-400">New to Homeroom\? <button type="button" data-sign-in-sheet-to-signup=""[^>]*>Sign up<\/button><\/p>$/);
-  // On the first screen, on every device: under the four buttons and the terms, last.
-  const first = renderJoin();
-  const at = (needle) => { const i = first.indexOf(needle); assert.ok(i >= 0, needle); return i; };
-  assert.ok(at('>Continue with Google<') < at('>Continue with email<'));
-  assert.ok(at('>Continue with email<') < at('>Continue with phone<'));
-  assert.ok(at('>Continue with phone<') < at('By continuing, you agree'));
-  assert.ok(at('By continuing, you agree') < at('Already on Homeroom? <a'));
-  assert.match(first, /Already on Homeroom\? <a href="#login" data-sign-in-sheet-to-email=""[^>]*>Sign in<\/a><\/p><\/div><\/div><\/div>$/);
-  assert.equal((first.match(/Already on Homeroom/g) || []).length, 1);
-  // The email is a button there now, not a link under the phone.
-  assert.doesNotMatch(first, /Sign up with email instead|data-sign-in-sheet-to-email-signup|data-sign-in-sheet-ways|data-sign-in-sheet-or=/);
-  assert.doesNotMatch(read(SHEET), /data-sign-in-sheet-to-email-signup|invite\.signUpWithEmail/);
+  // On a touch screen, under the phone step's "or" and its Apple and Google.
+  const phone = renderJoin();
+  const at = (needle) => { const i = phone.indexOf(needle); assert.ok(i >= 0, needle); return i; };
+  assert.ok(at('>Continue with Google<') < at('>Sign up with email instead<'));
+  assert.ok(at('>Sign up with email instead<') < at('Already on Homeroom? <a'));
+  assert.ok(at('Already on Homeroom? <a') < at('data-terms-notice='));
   // The catalog's words, and no dash in any of them.
-  assert.throws(() => message('auth:signInSheet.invite.signUpWithEmail'), undefined, 'retired with the link');
+  assert.equal(message('auth:signInSheet.invite.signUpWithEmail'), 'Sign up with email instead');
   assert.equal(message('auth:signInSheet.invite.haveAccount'), 'Already on Homeroom? <0>Sign in</0>');
   assert.equal(message('auth:signInSheet.invite.newHere'), 'New to Homeroom? <0>Sign up</0>');
-  for (const html of [first, draw('sign-up')]) assert.doesNotMatch(html, /—/);
+  for (const html of [phone, draw('sign-up')]) assert.doesNotMatch(html, /—/);
 });
 
 test('the landing\'s sheets: the phone is the first screen\'s Continue with phone, with a way back', () => {
@@ -184,22 +171,15 @@ test('the landing\'s sheets: the phone is the first screen\'s Continue with phon
   assert.match(html, /data-sign-in-provider="phone" data-sign-in-sheet-to-phone=""[^>]*>.*?Continue with phone<\/button>/);
   assert.doesNotMatch(html, /Use a phone number instead|Sign up with email instead|Already on Homeroom\? <a|New to Homeroom\?/);
   assert.doesNotMatch(html, /data-sign-in-sheet-or=|role="radiogroup"/, 'no "or" and no tabs');
-  // The phone step goes back to the first screen, an invite's Join included
-  // now, and its code step back to the number.
+  // Its phone step goes back to the first screen, and keeps "Already on Homeroom? Sign in with email".
   assert.equal(backStep('phone', 'choose'), 'choose');
-  assert.equal(backStep('phone-code', 'choose'), 'phone');
-  assert.match(renderJoin({ route: { route: 'login', step: 'phone', email: null, codeSent: false, token: null, code: null, resetSent: false, notice: null } }),
-    /<button type="button" data-sign-in-sheet-back="choose" aria-label="Back"/);
-  // The landing's phone step keeps "Already on Homeroom? Sign in with email";
-  // an invite's has it on the first screen instead.
+  assert.equal(backStep('phone', 'phone'), null, 'the phone step an invite opened on has no way back');
   const src = read(SHEET);
   assert.match(src, /\{step === 'phone' && !phone \? \(\s+<p className="mt-4 text-center text-\[13px\] text-zinc-500 dark:text-zinc-400">\s+<RichMessage id="auth:signInSheet\.phone\.haveAccount"/);
   assert.equal(message('auth:signInSheet.phone.haveAccount'), 'Already on Homeroom? <0>Sign in with email</0>');
-  // No "or" with Apple and Google under any phone step: no sheet opens on it.
-  assert.doesNotMatch(src, /startStep === 'phone'/);
-  // The one "or" left is the password step's, under the wallet's way in.
-  assert.equal((src.match(/data-sign-in-sheet-or=""/g) || []).length, 1);
-  assert.match(src, /\{walletFast \? \(\s+<>\s+<Button type="button" data-sign-in-sheet-wallet=""[\s\S]{0,400}?<div data-sign-in-sheet-or=""/);
+  // The "or" and Apple and Google under the phone step only where the Join opened on it.
+  assert.match(src, /\{step === 'phone' && startStep === 'phone' && providers\.length \? \(/);
+  assert.match(src, /\{step === 'phone' && startStep === 'phone' && ways\.length \? \(/);
   // An invite with no phone sign-in is the email sheet it was.
   const bare = renderJoin({ phone: false, providers: [] });
   assert.match(bare, /data-sign-in-sheet="email"/);

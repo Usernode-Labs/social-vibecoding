@@ -10,10 +10,8 @@
  *   POST /api/auth/phone/request   text a code to a phone number
  *   POST /api/auth/phone/verify    the code, or an ID token a client SDK
  *                                  earned with its own Firebase exchange
- *   POST /api/auth/phone/finish    the last step, for a brand-new account
- *                                  whose verify carried no name: the name a
- *                                  private community's invite asks for
- *                                  (`name`), or a username
+ *   POST /api/auth/phone/finish    the username step, for a brand-new account
+ *                                  whose verify carried no name
  *
  * and, for an account that is signed in already and has no phone (made by
  * email, say, and waiting), mounted under /api/auth/ so the platform-access
@@ -63,7 +61,6 @@ const managedOpenRouter = require('../services/openrouter-managed-keys');
 const events = require('../services/events');
 const waitlist = require('../services/waitlist');
 const contactPreferences = require('../services/contact-preferences');
-const usernames = require('../services/usernames');
 const { signUpMetadata } = require('../services/sign-up-from');
 const {
   otpVerifyLimiter,
@@ -275,12 +272,10 @@ function phoneAuthRoutes(config) {
           contactPreferences.signupChoicesFrom(req.body), log);
       }
 
-      // A new account whose client sent its name WITH the code (a tab opened
-      // before the Join sheet asked the name last):
-      // finished here, with a provisional handle picked from the name, and
-      // no username step. Not for a public community's invite: a public place
+      // A new account whose sheet sent its name (an invite's Join): finished
+      // here, with a provisional handle picked from the name, and no
+      // username step. Not for a public community's invite: a public place
       // shows a username the person chose (usernames.js), so that one asks.
-      // The sheet now sends the name after the code, to /finish below.
       const name = result.next === 'username' && !invite?.public
         ? phoneAuth.cleanName(req.body?.name) : null;
       const named = name
@@ -321,12 +316,9 @@ function phoneAuthRoutes(config) {
         });
       }
 
-      // A brand-new account continues to its last step. The continuation
-      // rides this HttpOnly cookie, the way the email code's signup cookie
-      // does. `askName`: an invite to a private community brought the
-      // account (the link was followed above), so /finish will take a name
-      // in place of a username, and the sheet asks "What should people call
-      // you?" instead of "Pick a username".
+      // A brand-new account continues to the username step. The
+      // continuation rides this HttpOnly cookie, the way the email code's
+      // signup cookie does.
       privateCookie(res, 'hr_phone_signup', result.signupToken, result.expiresAt);
       log.info('phone-auth', 'Phone sign-up created an account, username pending', {
         userId: result.userId,
@@ -335,7 +327,6 @@ function phoneAuthRoutes(config) {
         ok: true,
         next: 'username',
         created: !!result.created,
-        askName: await usernames.invitedPrivately(pool, result.userId),
         ...(invite ? { invite } : {}),
       });
     } catch (error) {
@@ -348,25 +339,16 @@ function phoneAuthRoutes(config) {
 
   router.post('/api/auth/phone/finish', requireOffered, otpVerifyLimiter, async (req, res) => {
     try {
-      const signupToken = readPrivateCookie(req, 'hr_phone_signup');
-      const username = typeof req.body?.username === 'string' ? req.body.username : '';
-      // #5974: the session row names the browser that signed in.
-      const mintSession = (db, userId) => createSession(db, userId, req);
-      // The name step (the Join sheet's "What should people call you?"): a
-      // name in place of a username, taken only for an account an invite to
-      // a private community brought (sign-in-providers.js completeName).
-      // Anybody else's name is not read, and the request is answered as one
-      // that carries no username.
-      const named = username ? null : await providers.completeName(pool, {
-        signupToken, name: usernames.cleanName(req.body?.name), createSession: mintSession,
-      });
-      const done = named || await providers.completeUsername(pool, {
-        signupToken, username, createSession: mintSession,
+      const done = await providers.completeUsername(pool, {
+        signupToken: readPrivateCookie(req, 'hr_phone_signup'),
+        username: typeof req.body?.username === 'string' ? req.body.username : '',
+        // #5974: the session row names the browser that signed in.
+        createSession: (db, userId) => createSession(db, userId, req),
       });
       clearPrivateCookie(res, 'hr_phone_signup');
       createSessionCookie(res, done.session.token, done.session.expiresAt);
-      log.info('phone-auth', named ? 'Phone sign-up finished with a name' : 'Phone sign-up chose a username', { userId: done.user.id });
-      // The last step's "Text me Homeroom news" choice (#6044), for the
+      log.info('phone-auth', 'Phone sign-up chose a username', { userId: done.user.id });
+      // The username step's "Text me Homeroom news" box (#6044), for the
       // number this sign-up verified. Never fails the sign-up.
       await contactPreferences.recordSignupChoices(pool, done.user.id,
         contactPreferences.signupChoicesFrom(req.body), log);

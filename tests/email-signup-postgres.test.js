@@ -36,30 +36,10 @@ const DDL = `
     adult_attested_at TIMESTAMPTZ,
     -- The session-mint boundary asks whether the cookie's session is live the
     -- way middleware/auth.js does, which includes "not synthetic" (#6619).
-    is_synthetic BOOLEAN NOT NULL DEFAULT FALSE,
-    -- The Join sheet's last step, "What should people call you?": the name,
-    -- and the mark of a handle picked from it (usernames.js finishWithName).
-    display_name VARCHAR(40),
-    username_provisional_since TIMESTAMPTZ
+    is_synthetic BOOLEAN NOT NULL DEFAULT FALSE
   );
   CREATE UNIQUE INDEX users_email_lower_unique
     ON users (lower(email)) WHERE email IS NOT NULL;
-  -- What says an invite to a private community brought an account
-  -- (usernames.js invitedPrivately): the verify answer's askName reads it,
-  -- and set-password takes a name in place of a username only with it.
-  CREATE TABLE apps (
-    id SERIAL PRIMARY KEY,
-    view_visibility VARCHAR(16) NOT NULL DEFAULT 'private'
-  );
-  CREATE TABLE community_invites (
-    id BIGSERIAL PRIMARY KEY,
-    app_id INTEGER NOT NULL REFERENCES apps(id)
-  );
-  CREATE TABLE community_invite_redemptions (
-    invite_id BIGINT NOT NULL REFERENCES community_invites(id),
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    status VARCHAR(16) NOT NULL
-  );
   -- The handle a new account types at set-password goes through
   -- checkAvailability, which consults the retired-handle ledger as well as
   -- the live table (#2563; since #3575 nothing is derived from the address).
@@ -250,8 +230,6 @@ test('real PostgreSQL web signup keeps authority in HttpOnly cookies', async (t)
         created: true,
         needsUsername: true,
         suggestedUsername: 'newuser',
-        // No invite brought this account, so its last step is the username.
-        askName: false,
         waitlisted: true,
       });
       const signupCookie = cookieValue(verify.headers, 'usernode_signup');
@@ -723,7 +701,6 @@ test('an email code branches on the account it matches (#1586)', async (t) => {
         needsUsername: true,
         // #4596: the field arrives holding a suggestion from the address.
         suggestedUsername: 'owesname',
-        askName: false,
         waitlisted: true,
       });
       assert.equal((await pool.query(
@@ -930,22 +907,6 @@ test('set-password takes the first handle, and a refused one keeps the session',
       }
       assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM web_signup_sessions')).rows[0].n, 1);
 
-      // A name in place of a username is for an account an invite to a
-      // private community brought. No invite brought this one, so the verify
-      // answer did not ask for a name, and one sent anyway is not read: the
-      // same refusal as no username, and the signup session survives it.
-      assert.equal(vBody.askName, false);
-      const unasked = await post('/api/auth/otp/set-password', { name: 'Pick Me' }, cookie);
-      assert.equal(unasked.status, 422);
-      const unaskedBody = await unasked.json();
-      assert.equal(unaskedBody.code, 'username_required');
-      assert.equal(unaskedBody.field, 'username');
-      assert.doesNotMatch(unasked.headers.get('set-cookie') || '', /usernode_signup=;/);
-      assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM web_signup_sessions')).rows[0].n, 1);
-      assert.deepEqual((await pool.query(
-        "SELECT display_name, needs_username_choice FROM users WHERE email = 'pick.me@example.com'",
-      )).rows[0], { display_name: null, needs_username_choice: true }, 'nothing was written by a refused name');
-
       // A malformed name is refused as a username error, and the signup
       // session survives it.
       let res = await post('/api/auth/otp/set-password', { ...pw, username: 'bad name!' }, cookie);
@@ -980,83 +941,6 @@ test('set-password takes the first handle, and a refused one keeps the session',
       assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM web_signup_sessions')).rows[0].n, 0);
       assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM username_history')).rows[0].n, 0,
         'a first choice retires nothing');
-
-      // ── The Join sheet's last step: a name in place of a username ──
-      // An invite to a private community brought the next two accounts (the
-      // link's own redemption row, joined or queued), so set-password takes
-      // their name: the display name, and a provisional handle picked from
-      // it. No password is asked for, and none is set.
-      const { rows: [group] } = await pool.query("INSERT INTO apps (view_visibility) VALUES ('private') RETURNING id");
-      const { rows: [link] } = await pool.query('INSERT INTO community_invites (app_id) VALUES ($1) RETURNING id', [group.id]);
-      const { rows: [open] } = await pool.query("INSERT INTO apps (view_visibility) VALUES ('public') RETURNING id");
-      const { rows: [openLink] } = await pool.query('INSERT INTO community_invites (app_id) VALUES ($1) RETURNING id', [open.id]);
-      const signUp = async (email, redemption) => {
-        assert.equal((await post('/api/auth/otp/request', { email })).status, 200);
-        const proven = await post('/api/auth/otp/verify', { email, code });
-        assert.equal(proven.status, 200);
-        const { rows: [made] } = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
-        if (redemption) {
-          await pool.query(
-            'INSERT INTO community_invite_redemptions (invite_id, user_id, status) VALUES ($1, $2, $3)',
-            [redemption.invite, made.id, redemption.status],
-          );
-        }
-        return { id: made.id, cookie: `usernode_signup=${cookieValue(proven.headers, 'usernode_signup')}` };
-      };
-      const named = async (id) => (await pool.query(
-        `SELECT username, display_name, needs_username_choice, password_set,
-                username_provisional_since IS NOT NULL AS provisional
-           FROM users WHERE id = $1`, [id])).rows[0];
-
-      const sam = await signUp('sam.rivera@example.com', { invite: link.id, status: 'joined' });
-      // A name the profile would not keep is no name: refused like a missing username.
-      for (const bad of ['', '   ', 'x'.repeat(41), 'Sam\u0000Rivera', 42]) {
-        const r = await post('/api/auth/otp/set-password', { name: bad }, sam.cookie);
-        assert.equal(r.status, 422, JSON.stringify(bad));
-        assert.equal((await r.json()).code, 'username_required');
-      }
-      res = await post('/api/auth/otp/set-password', { name: '  Sam   Rivera ' }, sam.cookie);
-      assert.equal(res.status, 200);
-      body = await res.json();
-      assert.equal(body.user.username, 'sam_rivera');
-      assert.match(res.headers.get('set-cookie') || '', /session=/);
-      assert.deepEqual(await named(sam.id), {
-        username: 'sam_rivera', display_name: 'Sam Rivera', needs_username_choice: false, password_set: false, provisional: true,
-      });
-      // The continuation is spent: the same cookie finishes nothing twice.
-      const spent = await post('/api/auth/otp/set-password', { name: 'Sam Rivera' }, sam.cookie);
-      assert.equal(spent.status, 422);
-      assert.equal((await spent.json()).code, 'invalid_signup_session');
-
-      // Queued (waiting to be let in) is the same mark, and a namesake gets digits.
-      const sam2 = await signUp('sam.rivera.2@example.com', { invite: link.id, status: 'queued' });
-      res = await post('/api/auth/otp/set-password', { name: 'Sam Rivera' }, sam2.cookie);
-      assert.equal(res.status, 200);
-      assert.match((await res.json()).user.username, /^sam_rivera_[0-9]{3,4}$/);
-      assert.equal((await named(sam2.id)).provisional, true);
-
-      // A username sent with a name is the username step's: chosen, not provisional.
-      const both = await signUp('both@example.com', { invite: link.id, status: 'joined' });
-      res = await post('/api/auth/otp/set-password', { username: 'both_chosen', name: 'Both Ways' }, both.cookie);
-      assert.equal(res.status, 200);
-      assert.deepEqual(await named(both.id), {
-        username: 'both_chosen', display_name: null, needs_username_choice: false, password_set: false, provisional: false,
-      });
-
-      // A public community's invite, or a link that was cancelled, is no
-      // mark: a public place shows a username the person chose.
-      for (const [email, redemption] of [
-        ['public.invite@example.com', { invite: openLink.id, status: 'joined' }],
-        ['cancelled@example.com', { invite: link.id, status: 'cancelled' }],
-      ]) {
-        const other = await signUp(email, redemption);
-        const refused = await post('/api/auth/otp/set-password', { name: 'Not Taken' }, other.cookie);
-        assert.equal(refused.status, 422, email);
-        const refusedBody = await refused.json();
-        assert.deepEqual([refusedBody.code, refusedBody.field], ['username_required', 'username'], email);
-        assert.deepEqual(await named(other.id).then((row) => [row.display_name, row.needs_username_choice, row.provisional]),
-          [null, true, false], email);
-      }
     } finally {
       await new Promise((resolve) => server.close(resolve));
       mail.sendOtpMail = originalSend;

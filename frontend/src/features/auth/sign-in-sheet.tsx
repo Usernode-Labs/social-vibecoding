@@ -58,7 +58,7 @@
  * time: the email step for a code, the password step for a password, the
  * phone step for a phone. Apple and Google remember nothing: their way back
  * is the first screen. Only the sheets that sign somebody in read it: an
- * invite's Join, which makes an account, opens on its first screen.
+ * invite's Join, which makes an account, opens as it always has.
  *
  * ── Codes go to typed addresses ────────────────────────────────────────
  *
@@ -85,53 +85,42 @@
  * (`native`) the buttons ask the app for its own sheet instead and never
  * leave the page (signInNatively): the same outcomes, answered in place.
  *
- * An invite's Join opens on the first screen like every other sheet, on
- * every device (Dec 2026): Apple, Google, the email
- * and the phone are four buttons, and "Already on Homeroom? Sign in" under
- * them is the way in for an account made before (`inviteWays`,
- * `inviteWayTarget`). It used to open on the phone step on a touch screen,
- * which asked a name, a number and "Text me Homeroom news" at once, with the
- * other ways under an "or". Now each step asks one thing, and what people
- * are called comes last, whichever way they came in.
+ * An invite's Join asks for a phone number first (`phone`, whenever the
+ * server offers phone sign-in): an invite makes a private member, and a
+ * phone is the quickest way to be one (services/community-invites.js
+ * joinAsPrivateMember takes a verified phone or a confirmed email; the
+ * email code, Apple and Google past the "or" confirm the address too),
+ * against routes/phone-auth.js:
  *
- * The phone's steps, against routes/phone-auth.js:
- *
- *   phone       A phone number, and nothing else. POST
- *               /api/auth/phone/request texts a code, after an invisible
- *               reCAPTCHA (./recaptcha.ts) Firebase asks of a web caller.
- *   phone-code  POST /api/auth/phone/verify with the code. A number already
- *               on an account signs it straight in. A new one goes on to its
- *               last step: `name` below when the server says a name will do
- *               (`askName`), else
+ *   phone       Your name and a phone number. POST /api/auth/phone/request
+ *               texts a code, after an invisible reCAPTCHA (./recaptcha.ts)
+ *               Firebase asks of a web caller. Above the name, one line
+ *               says who sees it and that a public app asks for a
+ *               username first (Evan, 20 Oct 2026).
+ *   phone-code  POST /api/auth/phone/verify with the code and the name. A
+ *               number already on an account signs it straight in; a new
+ *               one is made with that name, and a PROVISIONAL handle picked
+ *               from it that only the inviting group sees, and signed in
+ *               too: no username step (routes/phone-auth.js). The first
+ *               public place asks for a username (username-first-run.js
+ *               askForPublic). A public community's invite asks no name
+ *               (`askName` false), and so, like a client that sends none or
+ *               a name no handle could be picked from, moves on to
  *   username    POST /api/auth/phone/finish, the provider's step with the
  *               phone's own route, which mints the session.
  *
- * The last step of a private community's invite (`askName`), for an account
- * the Join just made, by a phone, an emailed code, Apple or Google:
+ * Under the phone step an invite opened on, past an "or", Continue with
+ * Apple and Continue with Google when an admin has set them up, then "Sign
+ * up with email instead", the email step making an account (its terms under
+ * it), and "Already on Homeroom? Sign in", the email step taking an email or
+ * a username, for an account made before (`inviteWays`, `inviteWayTarget`).
  *
- *   name        "What should people call you?": a name, and Homeroom news
- *               as a switch that starts off (./signup-opt-in.tsx), by text
- *               for a phone and by email for the rest. One button finishes,
- *               with POST /api/auth/phone/finish, /api/auth/otp/set-password
- *               or /api/auth/oauth/finish and `name` in place of a username:
- *               the server picks a PROVISIONAL handle from the name that
- *               only the inviting group sees (services/usernames.js
- *               finishInvitedWithName), and the first public place asks for
- *               a username (username-first-run.js askForPublic). After Apple
- *               or Google the field starts from the name the provider gave,
- *               when the server has one (GET /api/auth/oauth/pending, or the
- *               app's own answer). The server takes a name only from an
- *               account an invite to a private community brought, and says
- *               so in the answer that leads here (`askName`); told no, or
- *               refused, the sheet asks for a username instead. An account
- *               that existed is signed straight in and never sees this.
- *
- * A public community's invite passes `askName` false: its last step is the
- * username (`username`, or the email code's `account`), as it was.
- *
- * Signing in from an invite, the email ways offer "New to Homeroom? Sign
- * up", back to the first screen. A phone step has the back disc to the first
- * screen, and its code step one back to the number.
+ * That is on a touch screen. On a computer the Join opens on the first
+ * screen instead (`opensOn`, decided as the sheet opens), whose Continue
+ * with phone is the phone step, and "Already on Homeroom? Sign in" under it.
+ * Signing in, the email ways offer "New to Homeroom? Sign up", back to the
+ * step it opened on. A phone step reached from the first screen has the
+ * back disc, and none of those lines: they are one tap back.
  *
  * The password is a step of its own:
  *
@@ -282,7 +271,7 @@ import { NativeLoginDetailsLink } from './native-login-details';
 import { PhoneInput, readPhone } from './phone-input';
 import { phoneRecaptchaInUse, postPhoneCodeRequest, RECAPTCHA_LINE } from './recaptcha';
 import { SessionConfirmationNotice, useSessionConfirmation } from './session-confirmation';
-import { SignupOptIn, SignupOptInSwitch } from './signup-opt-in';
+import { SignupOptIn } from './signup-opt-in';
 import {
   blockedOffline,
   fetchSessionMint,
@@ -295,7 +284,7 @@ import {
 } from './shared';
 import { RecaptchaLine, TermsNotice } from './waitlist-shared';
 
-type Step = 'choose' | 'email' | 'code' | 'two-factor' | 'account' | 'username' | 'name' | 'password' | 'forgot' | 'phone' | 'phone-code' | 'link' | 'reset' | 'register';
+type Step = 'choose' | 'email' | 'code' | 'two-factor' | 'account' | 'username' | 'password' | 'forgot' | 'phone' | 'phone-code' | 'link' | 'reset' | 'register';
 
 export type SignInProvider = 'apple' | 'google';
 
@@ -330,41 +319,10 @@ export function providerStartUrl(provider: SignInProvider, { from, followInvite,
   return `/api/auth/oauth/${provider}/start?${params.toString()}`;
 }
 
-/**
- * What a new account's last step asks (GET /api/auth/oauth/pending, and the
- * app's own answer): `askName` when the server will take a name in place of
- * a username, and the name the provider gave, '' for none.
- */
-export type LastStep = { askName: boolean; suggestedName: string };
-
-function lastStepFrom(data: { askName?: unknown; suggestedName?: unknown }): LastStep {
-  return {
-    askName: data.askName === true,
-    suggestedName: typeof data.suggestedName === 'string' ? data.suggestedName : '',
-  };
-}
-
-/**
- * Back from Apple or Google with an account that has a last step: what it
- * asks, read by the continuation the callback left. Null when it cannot be
- * read (offline, or the continuation is gone); the sheet then asks for a
- * username, whose own answer says what is wrong.
- */
-export async function pendingLastStep(): Promise<(LastStep & { provider: SignInProvider | null }) | null> {
-  try {
-    const res = await fetch('/api/auth/oauth/pending', { credentials: 'same-origin' });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.ok !== true) return null;
-    return { ...lastStepFrom(data), provider: data.provider === 'apple' || data.provider === 'google' ? data.provider : null };
-  } catch {
-    return null;
-  }
-}
-
 /** What a sign-in from the app's own sheet came to. `error: null` is a sheet the person closed. */
 export type NativeSignInOutcome =
   | { next: 'signed-in'; created: boolean }
-  | ({ next: 'username' } & LastStep)
+  | { next: 'username' }
   | { error: string | null };
 
 function nativeError(code: unknown): string {
@@ -432,7 +390,7 @@ export async function signInNatively(provider: SignInProvider, { from, followInv
   });
   const data = await res.json().catch(() => ({}));
   if (res.ok && data.next === 'signed-in') return { next: 'signed-in', created: data.created === true };
-  if (res.ok && data.next === 'username') return { next: 'username', ...lastStepFrom(data) };
+  if (res.ok && data.next === 'username') return { next: 'username' };
   return { error: nativeError(data.code) };
 }
 
@@ -587,8 +545,8 @@ export function firstStepLine(from: 'invite' | 'story' | 'signin', signIn = fals
   return from === 'invite' && !signIn ? 'terms' : 'password';
 }
 
-/** The steps a sheet can open on: the first screen, or the email when that is the only way. */
-export type OpeningStep = 'choose' | 'email';
+/** The steps an invite's Join can open on. */
+export type OpeningStep = 'phone' | 'choose' | 'email';
 
 /**
  * Whether the sheet has a first screen of buttons (`choose`): when there is
@@ -602,18 +560,16 @@ export function hasChooseStep({ providers, phone }: { providers: number; phone: 
 /**
  * Where a step's back disc goes, or null for a step that has none. `root` is
  * the step the sheet opens on when it remembers nothing: the first screen,
- * or the email step when that is the only way. The email step goes back to
+ * or the email step when that is the only way, or the phone step an
+ * invite's Join opens on with a touch screen. The email step goes back to
  * it; the code and password steps to the email step, where what was typed
- * can be fixed; the phone step goes back to the first screen, which led to
- * it, and its code step to the number, to fix it. The reset steps keep
- * their own "‹ Sign in"; the rest have no way back, the name step among
- * them: the account is made by then.
+ * can be fixed; a phone step the first screen led to goes back there. The
+ * reset steps keep their own "‹ Sign in"; the rest have no way back.
  */
 export function backStep(step: string, root: OpeningStep): 'choose' | 'email' | 'phone' | null {
   if (step === 'email') return root === 'email' ? null : root;
   if (step === 'code' || step === 'password') return 'email';
-  if (step === 'phone') return root;
-  if (step === 'phone-code') return 'phone';
+  if (step === 'phone') return root === 'phone' ? null : root;
   return null;
 }
 
@@ -658,21 +614,37 @@ export function rememberedStep(method: SignInMethod | null, { phone }: { phone: 
 }
 
 /**
- * A link under an invite's Join steps, with phone sign-in offered:
- *   sign-in  "Already on Homeroom? Sign in", for an account made before;
- *   sign-up  "New to Homeroom? Sign up", back from signing in.
- * Every way of making an account is a button on the first screen.
+ * The step a sheet opens on. An invite's Join with phone sign-in offered
+ * (`phone`) opens on the phone number on a touch screen, where the code
+ * comes to the same phone; on a computer it opens on the first screen
+ * (`otherWays`: the choose step, else the email step), whose Continue with
+ * phone is a tap away. Every other sheet opens on its other ways. Asked as
+ * the sheet opens (`touch` is touchScreen() then), never in the first
+ * render, so the prerendered document is unchanged.
  */
-export type InviteWay = 'sign-in' | 'sign-up';
+export function opensOn({ phone, touch, otherWays }: { phone: boolean; touch: boolean; otherWays: 'choose' | 'email' }): OpeningStep {
+  return phone && touch ? 'phone' : otherWays;
+}
+
+/**
+ * A link under an invite's Join steps, with phone sign-in offered:
+ *   email-signup  "Sign up with email instead", under the phone step;
+ *   sign-in       "Already on Homeroom? Sign in", for an account made before;
+ *   sign-up       "New to Homeroom? Sign up", back from signing in.
+ * The phone is no link here: it is the first screen's Continue with phone.
+ */
+export type InviteWay = 'email-signup' | 'sign-in' | 'sign-up';
 
 /**
  * The links under step `step` of an invite's Join, in order, with phone
  * sign-in offered. `signIn`: "Already on Homeroom? Sign in" was pressed.
- * The first screen and the email step offer that way in while making an
- * account, and the way back to making one while signing in. No other step
- * has any: the phone step is one tap back from the first screen.
+ * The phone step offers the email for a new account and the way in for an
+ * account made before; the email ways (choose, email) offer that way in
+ * while making an account, and the way back to making one while signing
+ * in. No other step has any.
  */
 export function inviteWays(step: string, signIn: boolean): InviteWay[] {
+  if (step === 'phone') return ['email-signup', 'sign-in'];
   if (step !== 'choose' && step !== 'email') return [];
   return signIn ? ['sign-up'] : ['sign-in'];
 }
@@ -685,17 +657,14 @@ export function inviteWays(step: string, signIn: boolean): InviteWay[] {
  * opened on.
  */
 export function inviteWayTarget(way: InviteWay, openedOn: OpeningStep): { step: OpeningStep; signIn: boolean } {
+  if (way === 'email-signup') return { step: 'email', signIn: false };
   if (way === 'sign-in') return { step: 'email', signIn: true };
   return { step: openedOn, signIn: false };
 }
 
-/**
- * Whether a step's foot says the terms: not the password or reset steps,
- * which make no account (#5258), and not the name step, whose account the
- * step before it made, under its own terms line.
- */
+/** Whether a step's foot says the terms: not the password or reset steps, which make no account (#5258). */
 export function stepSaysTerms(step: string): boolean {
-  return step !== 'password' && step !== 'forgot' && step !== 'reset' && step !== 'name';
+  return step !== 'password' && step !== 'forgot' && step !== 'reset';
 }
 
 /**
@@ -976,11 +945,16 @@ const FIELD_HINT_ERROR = 'mt-1 text-[13px] leading-snug text-red-600 dark:text-r
 const DONE_NOTE = 'rounded-2xl bg-green-50 px-4 py-3 text-[14px] leading-snug text-green-800 dark:bg-green-950/40 dark:text-green-300';
 
 /**
- * One of an invite's links (`inviteWays`): "Already on Homeroom? Sign in"
- * and "New to Homeroom? Sign up", each a line of its own, centred under the
- * step. `onTake` goes there (`inviteWayTarget`).
+ * One of an invite's links (`inviteWays`). "Sign up with email instead" is
+ * the sheet's quiet button; "Already on Homeroom? Sign in" and "New to
+ * Homeroom? Sign up" are a line of their own, centred under the step.
+ * `onTake` goes there (`inviteWayTarget`).
  */
 export function InviteWayLink({ way, onTake }: { way: InviteWay; onTake: (way: InviteWay) => void }) {
+  const t = useMessages('auth');
+  if (way === 'email-signup') {
+    return <button type="button" data-sign-in-sheet-to-email-signup="" className={QUIET} onClick={() => onTake(way)}>{t('auth:signInSheet.invite.signUpWithEmail')}</button>;
+  }
   if (way === 'sign-in') {
     return (
       <p className="text-center text-[13px] text-zinc-500 dark:text-zinc-400">
@@ -1025,10 +999,7 @@ export type SignInSheetProps = {
   providers?: readonly SignInProvider[];
   /** Inside the Homeroom app: the providers sign in with the app's own sheet. */
   native?: boolean;
-  /**
-   * An invite's Join, with phone sign-in offered: Continue with phone on its
-   * first screen, and the links for an account made before (`inviteWays`).
-   */
+  /** An invite's Join: a phone number first, since a private member signs up with one. */
   phone?: boolean;
   /**
    * Phone sign-in is offered, but not first: the first screen's Continue
@@ -1037,15 +1008,11 @@ export type SignInSheetProps = {
    */
   phoneLink?: boolean;
   /**
-   * The last step of a new account asks "What should people call you?" (a
-   * private community's invite: the name makes a provisional handle only
-   * that community sees), when the server says a name will do. A public
-   * community's invite, and every other sheet, passes false: the last step
-   * is the username.
+   * The phone step asks "Your name" (a private group's invite: the name makes
+   * a provisional handle only that group sees). A public community's invite
+   * passes false: the server asks for a username after the code instead.
    */
   askName?: boolean;
-  /** The community being joined, for the name step's "Only people in … see your name." */
-  community?: string;
   /** Which screen opened it, carried across a provider's trip. */
   from?: 'invite' | 'story' | 'signin';
   /** Where a provider's trip comes back to: Home, or the invite link. */
@@ -1132,21 +1099,20 @@ function leaveResetAddress() {
 }
 
 export function SignInSheet({
-  open, title, intro = '', followInvite = false, providers = [], native = false, phone = false, phoneLink = false, askName = true, community = '', from = 'signin',
+  open, title, intro = '', followInvite = false, providers = [], native = false, phone = false, phoneLink = false, askName = true, from = 'signin',
   returnTo = '/', resume = null, releaseToken = null, releaseSignIn = null, onSigningIn, held = false, linkUsed = false, onAccount,
   route = null, beforeFinish, onClose, primaryClass,
 }: SignInSheetProps) {
   const t = useMessages('auth');
-  // The phone is a button on the first screen: an invite's Join, or the landing's sheets.
+  // The phone is offered first (an invite's Join) or a button away.
   const phoneOffered = phone || phoneLink;
-  // The step every sheet opens on, an invite's Join included, on every
-  // device: the first screen, or the email when that is the only way.
-  const firstStep: OpeningStep = hasChooseStep({ providers: providers.length, phone: phoneOffered }) ? 'choose' : 'email';
+  const otherWays: Step = hasChooseStep({ providers: providers.length, phone: phoneOffered }) ? 'choose' : 'email';
+  const firstStep: Step = phone ? 'phone' : otherWays;
   const [step, setStep] = useState<Step>(route ? route.step : firstStep);
-  // The step it opened on, read as it opens; until then, and in the
-  // prerender, `firstStep`.
+  // The step it opened on (`opensOn`), decided as it opens; until then, and
+  // in the prerender, `firstStep`.
   const [openedOn, setOpenedOn] = useState<OpeningStep | null>(null);
-  const startStep = openedOn ?? firstStep;
+  const startStep = openedOn ?? (firstStep as OpeningStep);
   // An invite's Join, once "Already on Homeroom? Sign in" was pressed: its
   // email ways sign an account in (`firstStepLine`), not make one.
   const [signIn, setSignIn] = useState(false);
@@ -1165,16 +1131,8 @@ export function SignInSheet({
   // Whose username step this is: a provider's (Apple, Google) or the phone's.
   const [usernameVia, setUsernameVia] = useState<'oauth' | 'phone'>('oauth');
   const [needsUsername, setNeedsUsername] = useState(false);
-  // Whose name step this is (`name`): the way the account was just made,
-  // which is the route that finishes it and the news it is offered.
-  const [nameVia, setNameVia] = useState<'phone' | 'email' | 'oauth'>('phone');
-  // The name Apple or Google gave, which the name step's field starts from,
-  // and which of them gave it, for the field's label. '' and null for none.
-  const [suggestedName, setSuggestedName] = useState('');
-  const [nameFrom, setNameFrom] = useState<SignInProvider | null>(null);
-  // The sign-up form's opt-in (#6044, ./signup-opt-in.tsx): a box, or the
-  // name step's switch, off until the person turns it on. Sent only with
-  // the request that finishes a new account.
+  // The sign-up form's opt-in boxes (#6044, ./signup-opt-in.tsx), unticked
+  // until ticked. Sent only with the request that makes the account.
   const [newsByEmail, setNewsByEmail] = useState(false);
   const [newsByText, setNewsByText] = useState(false);
   // The address a release link signed in (#4594), for the account step's welcome.
@@ -1210,9 +1168,10 @@ export function SignInSheet({
   const providerUsernameField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const phoneField = useRef<HTMLInputElement>(null);
+  // The phone step's two fields in order, for Return, and the name as typed.
+  const phoneStepFields = [nameField, phoneField];
+  const phoneName = useRef('');
   const phoneCodeField = useRef<HTMLInputElement>(null);
-  // The number a code went to, as its country writes it, for the code step's line.
-  const [phoneShown, setPhoneShown] = useState('');
   const identifierField = useRef<HTMLInputElement>(null);
   const currentPasswordField = useRef<HTMLInputElement>(null);
   // The password step's fields in order, for Return (`returnWalks`).
@@ -1224,10 +1183,10 @@ export function SignInSheet({
   useKeyboardSurface(panelRef, { ride: true });
   // Read when it opens, not followed while it is open: the options that
   // name the providers can land after a release link has opened the sheet,
-  // and must not send it back from the code to the first step. Whether the
-  // last step may be the name is read then too, for a provider's way back.
-  const firstStepRef = useRef({ firstStep, askName });
-  firstStepRef.current = { firstStep, askName };
+  // and must not send it back from the code to the first step. An invite's
+  // Join also asks there whether this is a touch screen (`opensOn`).
+  const firstStepRef = useRef({ phone, otherWays: otherWays as 'choose' | 'email' });
+  firstStepRef.current = { phone, otherWays: otherWays as 'choose' | 'email' };
   // …and so is the way in this device remembers (`rememberedStep`), for the
   // sheets that sign somebody in: an invite's Join makes an account.
   const rememberRef = useRef({ reads: firstStepLine(from) === 'password', phone: phoneOffered });
@@ -1312,10 +1271,10 @@ export function SignInSheet({
   }, []);
 
   // A fresh start each time it opens: the address stays, the rest goes. Back
-  // from a provider, it opens where that left off: the username step, or,
-  // on a private community's invite, the name step, which then asks the
-  // server whether a name will do (the effect below). An invite's Join
-  // opens on the first screen like every other sheet, on every device.
+  // from a provider, it opens where that left off. The step it opens on is
+  // decided here, as it opens, and never in the first render: an invite's
+  // Join opens on the phone on a touch screen and on the email elsewhere
+  // (`opensOn`), and the prerendered document is the same on both.
   // An address (`route`) opens it at its own step: the password step saying
   // what the address's state says, or a reset link that cannot be one saying
   // so before anything is typed. Otherwise a sheet that signs somebody in
@@ -1324,9 +1283,7 @@ export function SignInSheet({
   // steps below take over from it.
   useEffect(() => {
     if (!open) return;
-    const opening = firstStepRef.current.firstStep;
-    // A new account's last step, back from Apple or Google.
-    const afterProvider: Step = firstStepRef.current.askName ? 'name' : 'username';
+    const opening = opensOn({ ...firstStepRef.current, touch: touchScreen() });
     const remembered = rememberRef.current.reads
       ? rememberedStep(readSignInMethod(), { phone: rememberRef.current.phone })
       : null;
@@ -1336,14 +1293,12 @@ export function SignInSheet({
     setWhyHere(null);
     // Back from Apple or Google for an account that must use its password:
     // its step, saying so.
-    setStep(resume === 'username' ? afterProvider
+    setStep(resume === 'username' ? 'username'
       : resume === 'error-password_required' ? 'password'
         : route ? route.step : remembered ?? opening);
     setWelcome(null);
     setLinkRefused(linkUsedRef.current);
-    setSuggestedName('');
-    setNameFrom(null);
-    if (resume === 'username') { setUsernameVia('oauth'); setNameVia('oauth'); }
+    if (resume === 'username') setUsernameVia('oauth');
     setPasswordChanged(route?.notice === 'password-changed');
     setWaitlisted(false);
     setResetSent(route?.resetSent === true);
@@ -1361,42 +1316,11 @@ export function SignInSheet({
   // opened on by itself, with nothing typed, moves to it; any other keeps
   // its step and gains its way back to it (`backStep`).
   useEffect(() => {
-    if (!open || openedOn !== 'email' || firstStep !== 'choose') return;
+    if (!open || openedOn !== 'email' || otherWays !== 'choose') return;
     setOpenedOn('choose');
     if (openedPlain.current && step === 'email' && !busy && !(firstField.current?.value || '').trim()) setStep('choose');
     openedPlain.current = false;
-  }, [open, openedOn, firstStep, step, busy]);
-
-  // Back from Apple or Google on a private community's invite: the sheet is
-  // on the name step, and the server says whether a name will do for this
-  // account and what the provider called them. Told no (the invite was not
-  // followed, or is to a public community by now), it is the username step.
-  // Told yes, the field starts from the provider's name unless the person
-  // has typed one already. Not told (offline), the name step stays, and its
-  // button's answer says what is wrong.
-  useEffect(() => {
-    if (!open || resume !== 'username' || !firstStepRef.current.askName) return undefined;
-    let live = true;
-    void pendingLastStep().then((last) => {
-      if (!live || !last) return;
-      if (!last.askName) { setStep((current) => (current === 'name' ? 'username' : current)); return; }
-      setSuggestedName(last.suggestedName);
-      setNameFrom(last.suggestedName ? last.provider : null);
-      if (last.suggestedName && nameField.current && !nameField.current.value) nameField.current.value = last.suggestedName;
-    });
-    return () => { live = false; };
-  }, [open, resume]);
-
-  // The number the code went to, as its country writes it ("(415) 555-0182"),
-  // from the numbering rules the phone field has loaded already
-  // (./phone-numbers.ts). Until they answer, and if they cannot, as it was sent.
-  useEffect(() => {
-    setPhoneShown(phoneNumber);
-    if (!phoneNumber) return undefined;
-    let live = true;
-    void import('./phone-numbers').then((n) => { if (live) setPhoneShown(n.nationalFormat(phoneNumber)); }).catch(() => {});
-    return () => { live = false; };
-  }, [phoneNumber]);
+  }, [open, openedOn, otherWays, step, busy]);
 
   // The step's first field, and the caret in it when that raises no keys
   // under a moving sheet (`mayFocusByCode`). In the commit, so a hop from a
@@ -1421,9 +1345,8 @@ export function SignInSheet({
       : step === 'register' ? (regCodeField.current?.value ? regUsernameField : regCodeField)
       : step === 'username' ? providerUsernameField
         : step === 'password' ? identifierField
-          : step === 'phone' ? phoneField
+          : step === 'phone' ? (askName ? nameField : phoneField)
             : step === 'phone-code' ? phoneCodeField
-            : step === 'name' ? nameField
               : usernameField;
     if (focus) field.current?.focus({ preventScroll: true });
   }, [open, step, needsUsername]);
@@ -1731,22 +1654,13 @@ export function SignInSheet({
       setSuggestedUsername(suggested);
       setWaitlisted(data.waitlisted === true);
       setCooldownUntil(0);
-      // A private community's invite, and the server will take a name in
-      // place of the username (`askName`): "What should people call you?".
-      if (askName && data.askName === true && data.needsUsername === true) {
-        setNameVia('email');
-        setSuggestedName('');
-        setNameFrom(null);
-        setStep('name');
-        return;
-      }
       setStep('account');
     } catch (err) {
       setError(sessionMintFailureMessage(err));
     } finally {
       setBusy(false);
     }
-  }, [email, followInvite, finish, askName]);
+  }, [email, followInvite, finish]);
 
   // Each keystroke or paste: the digits it can be, in the boxes, and the
   // sixth sends it (#5253). Not again for the same six, so a refused code
@@ -1797,13 +1711,23 @@ export function SignInSheet({
     }
   }, [phoneNumber]);
 
-  // The phone step: the number, and nothing else. Its code is next.
+  // The phone step: a name for the group, then the number's code.
   const submitPhoneStep = useCallback(async () => {
     setError(null);
     const read = await readPhone(phoneField.current);
+    if (!askName) {
+      phoneName.current = '';
+      if (!read.ok) { setError(read.error); return; }
+      void requestPhoneCode(read.e164);
+      return;
+    }
+    const name = (nameField.current?.value || '').replace(/\s+/g, ' ').trim();
+    if (!name) { setError(translate('auth:signInSheet.phone.nameMissing')); nameField.current?.focus({ preventScroll: true }); return; }
+    if (name.length > PHONE_NAME_MAX) { setError(translate('auth:signInSheet.phone.nameTooLong', { count: PHONE_NAME_MAX })); return; }
+    phoneName.current = name;
     if (!read.ok) { setError(read.error); return; }
     void requestPhoneCode(read.e164);
-  }, [requestPhoneCode]);
+  }, [askName, requestPhoneCode]);
 
   const verifyPhone = useCallback(async () => {
     setError(null);
@@ -1816,12 +1740,15 @@ export function SignInSheet({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        // The code, and no name: a new account's name is its last step now
-        // (`name`), sent to /finish with the news choice.
         body: JSON.stringify({
           sessionInfo: phoneSession.current,
           code,
+          ...(phoneName.current ? { name: phoneName.current } : {}),
           ...(followInvite ? { followInvite: true } : {}),
+          // The invite's phone step's "Text me Homeroom news" box (#6044),
+          // only when ticked. The server keeps it only for an account this
+          // sign-in creates.
+          ...(askName && !phoneLink && newsByText ? { marketingSms: true } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1838,22 +1765,13 @@ export function SignInSheet({
       }
       setCooldownUntil(0);
       setUsernameVia('phone');
-      // A private community's invite, and the server will take a name in
-      // place of a username (`askName`): "What should people call you?".
-      if (askName && data.askName === true) {
-        setNameVia('phone');
-        setSuggestedName('');
-        setNameFrom(null);
-        setStep('name');
-        return;
-      }
       setStep('username');
     } catch (err) {
       setError(sessionMintFailureMessage(err));
     } finally {
       setBusy(false);
     }
-  }, [followInvite, finish, askName]);
+  }, [followInvite, finish, askName, phoneLink, newsByText]);
 
   // #4891: the account step asks for the username and nothing else. The
   // password was optional (#4595), and still one more decision at the very
@@ -2085,15 +2003,6 @@ export function SignInSheet({
       }
       if ('next' in outcome && outcome.next === 'username') {
         setUsernameVia('oauth');
-        // A private community's invite, and the server will take a name:
-        // the name step, starting from the one the provider gave.
-        if (askName && outcome.askName) {
-          setNameVia('oauth');
-          setSuggestedName(outcome.suggestedName);
-          setNameFrom(outcome.suggestedName ? provider : null);
-          setStep('name');
-          return;
-        }
         setStep('username');
         return;
       }
@@ -2103,7 +2012,7 @@ export function SignInSheet({
     } finally {
       setBusy(false);
     }
-  }, [native, from, followInvite, returnTo, finish, askName]);
+  }, [native, from, followInvite, returnTo, finish]);
 
   const finishProviderAccount = useCallback(async () => {
     setError(null);
@@ -2145,54 +2054,6 @@ export function SignInSheet({
       setBusy(false);
     }
   }, [finish, startStep, usernameVia, newsByText, newsByEmail]);
-
-  // The name step: the name in place of a username, to the finish route of
-  // the way the account was made, with the news switch when it is on (by
-  // text for a phone, by email for the rest). The server picks the handle.
-  const finishName = useCallback(async () => {
-    setError(null);
-    const name = (nameField.current?.value || '').replace(/\s+/g, ' ').trim();
-    if (!name) { setError(translate('auth:signInSheet.name.missing')); nameField.current?.focus({ preventScroll: true }); return; }
-    if (name.length > PHONE_NAME_MAX) { setError(translate('auth:signInSheet.name.tooLong', { count: PHONE_NAME_MAX })); return; }
-    if (blockedOffline(setError)) return;
-    setBusy(true);
-    try {
-      const url = nameVia === 'phone' ? '/api/auth/phone/finish'
-        : nameVia === 'email' ? '/api/auth/otp/set-password' : '/api/auth/oauth/finish';
-      const res = await fetchSessionMint(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          name,
-          ...(nameVia === 'phone' && newsByText ? { marketingSms: true } : {}),
-          ...(nameVia !== 'phone' && newsByEmail ? { marketingEmail: true } : {}),
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.user) {
-        // The server would not take a name after all (no handle made from
-        // it was free, or the invite is not what it was): it asks for a
-        // username, on the step that chooses one, with its own sentence.
-        if (data.field === 'username') {
-          setError(errorText(data) || translate('auth:signInSheet.username.refused'));
-          if (nameVia === 'email') { setNeedsUsername(true); setStep('account'); return; }
-          setUsernameVia(nameVia === 'phone' ? 'phone' : 'oauth');
-          setStep('username');
-          return;
-        }
-        // The continuation is gone: start over from the first step.
-        setStep(startStep);
-        setError(errorText(data) || translate('auth:signInSheet.username.expired'));
-        return;
-      }
-      await finish('new');
-    } catch (err) {
-      setError(sessionMintFailureMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }, [finish, startStep, nameVia, newsByText, newsByEmail]);
 
   if (!open) return null;
 
@@ -2251,7 +2112,8 @@ export function SignInSheet({
   // the code step, whose right code can, says them (#5257).
   const emailFoot = firstStepLine(from, signIn) === 'terms' ? <TermsNotice /> : null;
 
-  // Apple and Google, in the order the server lists them, on the first screen.
+  // Apple and Google, in the order the server lists them: the first step's
+  // own, or under the invite's phone step past an "or".
   const providerButtons = providers.map((provider) => (
     <button
       key={provider}
@@ -2295,7 +2157,6 @@ export function SignInSheet({
 
   const waitLeft = Math.max(0, Math.ceil((cooldownUntil - now) / 1000));
   const heading = step === 'choose' || step === 'email' || step === 'phone' ? title
-    : step === 'name' ? t('auth:signInSheet.name.title')
     : step === 'link' ? t('auth:signInSheet.link.title')
     : step === 'code' ? t('auth:signInSheet.code.title')
       : step === 'two-factor' ? t('auth:signInSheet.twoFactor.title')
@@ -2324,15 +2185,8 @@ export function SignInSheet({
       ? (signIn ? t('auth:signInSheet.choose.lead') : '')
       : step === 'email'
       ? (signsIn ? '' : t('auth:signInSheet.email.lead'))
-      // Making an account from an invite, the number's step says what
-      // happens next, as its email step does.
-      : step === 'phone'
-      ? (signsIn ? '' : t('auth:signInSheet.phone.lead'))
-      // Where the code went is said in the step itself, like the emailed code's.
       : step === 'phone-code'
-        ? ''
-      : step === 'name'
-        ? (community ? t('auth:signInSheet.name.lead', { community }) : t('auth:signInSheet.name.leadPrivate'))
+        ? t('auth:signInSheet.phoneCode.lead', { lastDigits: phoneNumber.slice(-4) })
       : step === 'link'
         ? ''
       : step === 'code'
@@ -2481,58 +2335,43 @@ export function SignInSheet({
           </form>
         ) : null}
 
-        {/* The number, and nothing else: one thing asked per step. The name comes last (`name`). */}
         {step === 'phone' ? (
           <form className="mt-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void submitPhoneStep(); }}>
+            {askName ? (
+              <p data-sign-in-sheet-name-note="" className="text-[13px] text-zinc-500 dark:text-zinc-400">{t('auth:signInSheet.phone.namePrivate')}</p>
+            ) : null}
             <div className={FIELD_GROUP}>
+              {askName ? (
+                <div className={FIELD}>
+                  <label htmlFor="sign-in-sheet-name" className={LABEL}>{t('auth:signInSheet.phone.nameLabel')}</label>
+                  <input ref={nameField} id="sign-in-sheet-name" type="text" autoComplete="name" enterKeyHint="next" maxLength={PHONE_NAME_MAX} defaultValue={phoneName.current} onKeyDown={returnWalks(phoneStepFields, 0)} className={INPUT} />
+                </div>
+              ) : null}
               <div className={FIELD}>
                 <label htmlFor="sign-in-sheet-phone" className={LABEL}>{t('auth:signInSheet.phone.numberLabel')}</label>
                 <PhoneInput inputRef={phoneField} id="sign-in-sheet-phone" defaultValue={phoneNumber} />
               </div>
             </div>
+            {askName && !phoneLink ? (
+              <SignupOptIn id="sign-in-sheet-news-text" kind="sms" checked={newsByText} onChange={setNewsByText} />
+            ) : null}
             <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`} {...HOLD_FIELD_FOCUS}>{busy ? t('auth:signInSheet.phone.sending') : t('auth:signInSheet.phone.send')}</button>
           </form>
         ) : null}
 
         {step === 'phone-code' ? (
-          <form className="mt-1 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verifyPhone(); }}>
-            {/* Where it went, as the emailed code's step says it; the back disc fixes a wrong number. */}
-            <p data-sign-in-sheet-phone-sent-to="" className="text-[15px] leading-snug text-zinc-500 dark:text-zinc-400">
-              <RichMessage id="auth:signInSheet.phoneCode.sentTo" values={{ phone: phoneShown || phoneNumber }} components={[
-              <strong className="whitespace-nowrap font-semibold text-zinc-900 dark:text-zinc-100" />,
-              ]} />
-            </p>
-            <div className="mt-2">
+          <form className="mt-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verifyPhone(); }}>
+            <div>
               <label htmlFor="sign-in-sheet-phone-code" className="sr-only">{t('auth:signInSheet.phoneCode.label')}</label>
               <CodeBoxes id="sign-in-sheet-phone-code" inputRef={phoneCodeField} digits={phoneCode} onDigits={setPhoneCode} />
             </div>
             <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`} {...HOLD_FIELD_FOCUS}>{busy ? t('auth:signInSheet.phoneCode.checking') : t('auth:signInSheet.phoneCode.submit')}</button>
-            <div className="flex justify-center">
-              <button type="button" data-sign-in-sheet-phone-resend="" className={`${QUIET} disabled:text-zinc-500 disabled:dark:text-zinc-400 disabled:no-underline`} disabled={busy || waitLeft > 0} onClick={() => { void requestPhoneCode(phoneNumber); }}>
+            <div className="flex items-center justify-between">
+              <button type="button" className={QUIET} onClick={() => { setError(null); setStep('phone'); }}>{t('auth:signInSheet.phoneCode.changeNumber')}</button>
+              <button type="button" className={`${QUIET} disabled:text-zinc-500 disabled:dark:text-zinc-400 disabled:no-underline`} disabled={busy || waitLeft > 0} onClick={() => { void requestPhoneCode(phoneNumber); }}>
                 {waitLeft > 0 ? t('auth:signInSheet.phoneCode.resendIn', { count: waitLeft }) : t('auth:signInSheet.phoneCode.resend')}
               </button>
             </div>
-          </form>
-        ) : null}
-
-        {/* A private community's invite, last: what people there call them, and Homeroom news as a switch that starts off. One button finishes. */}
-        {step === 'name' ? (
-          <form className="mt-5 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void finishName(); }}>
-            <div className={FIELD_GROUP}>
-              <div className={FIELD}>
-                <label htmlFor="sign-in-sheet-name" className={LABEL}>
-                  {nameFrom ? t('auth:signInSheet.name.labelFrom', { provider: PROVIDER_LABEL[nameFrom] }) : t('auth:signInSheet.name.label')}
-                </label>
-                <input ref={nameField} id="sign-in-sheet-name" type="text" autoComplete="name" enterKeyHint="go" maxLength={PHONE_NAME_MAX} defaultValue={suggestedName} className={INPUT} />
-              </div>
-            </div>
-            {nameVia === 'phone' ? (
-              <SignupOptInSwitch id="sign-in-sheet-news-text" kind="sms" checked={newsByText} onChange={setNewsByText} />
-            ) : (
-              <SignupOptInSwitch id="sign-in-sheet-news-email" kind="email" checked={newsByEmail} onChange={setNewsByEmail} />
-            )}
-            <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`} {...HOLD_FIELD_FOCUS}>{busy ? <><FinishingSpinner />{t('auth:signInSheet.name.finishing')}</> : title}</button>
-            <p data-sign-in-sheet-name-settings="" className="text-center text-[13px] text-zinc-500 dark:text-zinc-400">{t('auth:signInSheet.name.settingsNote')}</p>
           </form>
         ) : null}
 
@@ -2806,9 +2645,27 @@ export function SignInSheet({
         ) : null}
         <SessionConfirmationNotice completion={completion} />
 
-        {/* The landing's sheets: on to the email, for an account made before.
-            An invite's phone step has no line here: every other way, and
-            "Already on Homeroom? Sign in", are one tap back on the first screen. */}
+        {/* The phone step an invite opened on is its first screen too: past an
+            "or", Apple and Google. Reached from the first screen, they are one
+            tap back, and so are the lines below. */}
+        {step === 'phone' && startStep === 'phone' && providers.length ? (
+          <div data-sign-in-sheet-providers="" className="mt-4 flex flex-col gap-2.5">
+            <div data-sign-in-sheet-or="" className="flex items-center gap-3 text-[13px] text-zinc-500 dark:text-zinc-400">
+              <span aria-hidden="true" className="h-px flex-1 bg-[color:var(--app-sheet-line)]" />
+              {t('auth:signInSheet.or')}
+              <span aria-hidden="true" className="h-px flex-1 bg-[color:var(--app-sheet-line)]" />
+            </div>
+            {providerButtons}
+          </div>
+        ) : null}
+        {/* Under the phone and its "or": an invite's email for a new
+            account, and the way in for one made before (`inviteWays`). */}
+        {step === 'phone' && startStep === 'phone' && ways.length ? (
+          <div data-sign-in-sheet-ways="" className="mt-4 flex flex-col gap-1.5">
+            {ways.map(wayLine)}
+          </div>
+        ) : null}
+        {/* The landing's sheets, whose phone is a button away: on to the email. */}
         {step === 'phone' && !phone ? (
           <p className="mt-4 text-center text-[13px] text-zinc-500 dark:text-zinc-400">
             <RichMessage id="auth:signInSheet.phone.haveAccount" components={[

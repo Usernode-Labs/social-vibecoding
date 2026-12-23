@@ -11,7 +11,7 @@
 //
 //   usernode_signup                       src/routes/auth.js (NODE_ENV)
 //   hr_oauth_binder, hr_oauth_signup,
-//   hr_oauth_name, hr_oauth_result        src/routes/sign-in-providers.js (NODE_ENV)
+//   hr_oauth_result                       src/routes/sign-in-providers.js (NODE_ENV)
 //   hr_phone_signup                       src/routes/phone-auth.js (NODE_ENV)
 //   hr_invite                             src/services/community-invites.js (the request)
 //   hr_iv, hr_iv_src                      src/services/invite-activity.js (the request)
@@ -100,15 +100,6 @@ const SIGN_IN_COOKIES = [
     write: (res) => oauth.privateCookie(res, oauth.SIGNUP_COOKIE, 'fake-signup-token', 600e3),
     read: (req) => oauth.readPrivateCookie(req, oauth.SIGNUP_COOKIE),
     clear: (res) => oauth.clearPrivateCookie(res, oauth.SIGNUP_COOKIE),
-  },
-  {
-    // The name Google gave, beside the continuation, for the Join sheet's
-    // name step to start from (GET /api/auth/oauth/pending). Not a token,
-    // but a sibling host must not be able to plant a name either.
-    base: 'hr_oauth_name',
-    write: (res) => oauth.privateCookie(res, oauth.NAME_COOKIE, 'fake-signup-token', 600e3),
-    read: (req) => oauth.readPrivateCookie(req, oauth.NAME_COOKIE),
-    clear: (res) => oauth.clearPrivateCookie(res, oauth.NAME_COOKIE),
   },
   {
     base: 'hr_phone_signup',

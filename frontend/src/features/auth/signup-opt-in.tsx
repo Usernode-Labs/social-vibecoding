@@ -1,7 +1,7 @@
 /**
  * The sign-up form's opt-in boxes (#6044): "Send me Homeroom news by email"
  * and "Text me Homeroom news". Asked only where an account is being created
- * (the sign-in sheet's account, username and name steps, the
+ * (the sign-in sheet's account, username and invite phone steps, the
  * full-page Welcome, the sign-in screen's set-password step), never when an
  * existing account signs in. Both start unticked: consent is something a
  * person gives, so a box that arrives ticked would not be one.
@@ -17,16 +17,7 @@
  *
  * The box sits in its own "Keep in touch" card (#6050), the same surface as
  * the form's other cards, so the choice is easy to see.
- *
- * On the Join sheet's last step ("What should people call you?",
- * ./sign-in-sheet.tsx `name`) the same choice is a SWITCH
- * (`SignupOptInSwitch`): the same sentence as its label, in the card's
- * heading weight, the same note under it, and the platform's switch at the
- * end of the row, off until the person turns it on. The sentence is the one
- * the wording version records, so the two controls ask the same thing.
  */
-
-import { Switch } from '@/components/ui/switch';
 
 import { useMessages } from '../../lib/i18n/react';
 
@@ -72,41 +63,6 @@ export function SignupOptIn({
           <span id={`${id}-note`} className="mt-0.5 block text-[12px] text-zinc-500 dark:text-zinc-400">{note}</span>
         </label>
       </div>
-    </div>
-  );
-}
-
-/**
- * The choice as a switch, for the Join sheet's name step: the sentence and
- * its note at the start of the row, the switch at its end. `id` is the
- * switch's, which the sentence labels and the note describes.
- */
-export function SignupOptInSwitch({
-  id,
-  kind,
-  checked,
-  onChange,
-}: {
-  id: string;
-  kind: SignupOptInKind;
-  checked: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  const t = useMessages('auth');
-  const label = kind === 'email' ? t('auth:signupOptIn.email') : t('auth:signupOptIn.sms');
-  const note = kind === 'email' ? t('auth:signupOptIn.emailNote') : t('auth:signupOptIn.smsNote');
-  return (
-    <div data-signup-opt-in={kind} className={`${CARD} flex items-start gap-3`}>
-      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
-        <span className="block text-[15px] font-[650] leading-snug text-zinc-900 dark:text-zinc-100">{label}</span>
-        <span id={`${id}-note`} className="mt-0.5 block text-[13px] leading-snug text-zinc-500 dark:text-zinc-400">{note}</span>
-      </label>
-      <Switch
-        id={id}
-        checked={checked}
-        onChange={(e) => onChange(e.currentTarget.checked)}
-        aria-describedby={`${id}-note`}
-      />
     </div>
   );
 }

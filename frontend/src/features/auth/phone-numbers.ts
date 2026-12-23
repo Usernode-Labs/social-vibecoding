@@ -113,15 +113,6 @@ export function countryOfPlus(raw: string, current: CountryCode): CountryCode | 
 }
 
 /**
- * A number that was sent (E.164), as its own country writes it, for a line
- * that says where a code went: "+14155550182" is "(415) 555-0182". As it is
- * when it cannot be read.
- */
-export function nationalFormat(e164: string): string {
-  return parsePhoneNumberFromString(e164, metadata)?.formatNational() || e164;
-}
-
-/**
  * The number to send, from the country and what was typed. A "+…" number is
  * used as it is; anything else is read as a number in `country`, its trunk
  * 0 dropped (UK "07700 900123" is +447700900123).

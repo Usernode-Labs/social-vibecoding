@@ -167,8 +167,8 @@ function placeholderUsername() {
 
 /**
  * Handles to try, in order, for somebody who gave their NAME rather than a
- * handle: a private community's invite, whose sheet asks "What should
- * people call you?" and no username (finishWithName below). Not the derivation
+ * handle: an invite's phone sign-up, whose sheet asks "Your name" and no
+ * username (firebase-phone-auth.js finishWithName). Not the derivation
  * #3575 removed: that one published the private half of an email address,
  * and this is the name the person just typed for the group to see. The
  * first is the name folded to the handle alphabet (accents dropped, every
@@ -278,100 +278,6 @@ async function isProvisional(pool, userId) {
     [userId]
   );
   return rows.length > 0;
-}
-
-// ── A name, not a username ──────────────────────────────────────────────
-//
-// An invite to a private community asks a newcomer "What should people call
-// you?" and no username (frontend/src/features/auth/sign-in-sheet.tsx, the
-// `name` step, after the code or Apple's or Google's trip). The name is the
-// account's display name, as the profile keeps it (routes/profile.js
-// MAX_DISPLAY_NAME), and a PROVISIONAL handle is picked from it
-// (handlesFromName, users.username_provisional_since) for that community to
-// see, so joining a group never stops at "Pick a username". Public places
-// ask for a real one first (USERNAME_REQUIRED below).
-
-const MAX_NAME = 40;
-
-/** A typed name as the profile would keep it, or null. */
-function cleanName(raw) {
-  if (typeof raw !== 'string') return null;
-  const value = raw.replace(/\s+/g, ' ').trim();
-  if (!value || value.length > MAX_NAME || /[\u0000-\u001f\u007f]/.test(value)) return null;
-  return value;
-}
-
-/**
- * Whether `userId` came in by an invite link to a community that is not
- * public: the link's own redemption (community-invites.js redeem writes it
- * when the code, or Apple's or Google's trip, is verified), joined or queued.
- * This is what lets a sign-up finish with a name: the three finish routes
- * read it for the account their sign-up continuation names, and that account
- * has never chosen a username, so the redemption is this sign-up's own. No
- * redemption, or only to public communities, and a name is not taken: a
- * public place shows a username the person chose.
- */
-async function invitedPrivately(db, userId) {
-  if (!userId) return false;
-  const { rows } = await db.query(
-    `SELECT 1
-       FROM community_invite_redemptions x
-       JOIN community_invites i ON i.id = x.invite_id
-       JOIN apps a ON a.id = i.app_id
-      WHERE x.user_id = $1
-        AND x.status IN ('joined', 'queued')
-        AND a.view_visibility <> 'public'
-      LIMIT 1`,
-    [userId]
-  );
-  return rows.length > 0;
-}
-
-/**
- * Finish a sign-up with the NAME its person typed, whichever way they came
- * in. `complete(handle)` is that way's own last step with a username in
- * hand (sign-in-providers.js completeUsername for a phone, Apple or Google;
- * email-signup.js completePassword for an email code): it spends the
- * continuation, mints the session and resolves `{ session, user }`.
- * `taken(error)` says whether its refusal means "that handle cannot be had",
- * and the next one is tried. The first free handle handlesFromName offers is
- * the account's, marked provisional, and the name is its display name.
- * Resolves what `complete` did, or null when every handle tried was taken,
- * which leaves the sign-up where it was, to be finished with a username.
- */
-async function finishWithName(pool, { name, complete, taken }) {
-  for (const handle of handlesFromName(name)) {
-    let done;
-    try {
-      done = await complete(handle);
-    } catch (error) {
-      if (taken(error)) continue;
-      throw error;
-    }
-    await pool.query(
-      `UPDATE users
-          SET display_name = CASE WHEN display_name IS NULL OR display_name = '' THEN $2 ELSE display_name END,
-              username_provisional_since = NOW(),
-              updated_at = NOW()
-        WHERE id = $1`,
-      [done.user.id, name]
-    );
-    return done;
-  }
-  return null;
-}
-
-/**
- * The same, for a finish route (POST /api/auth/phone/finish,
- * /api/auth/oauth/finish, /api/auth/otp/set-password), where the name
- * arrives after the code: only for `userId` when an invite to a private
- * community brought it (`invitedPrivately`). Null for anybody else, with
- * nothing spent, and the route then answers as it does a request that
- * carries no username.
- */
-async function finishInvitedWithName(pool, { userId, name, complete, taken }) {
-  if (!name || !await invitedPrivately(pool, userId)) return null;
-  return finishWithName(pool, { name, complete, taken });
 }
 
 /** The refusal a public place answers a provisional handle with. */
@@ -645,11 +551,6 @@ module.exports = {
   suggestUsernameForEmail,
   replaceProvisionalUsername,
   isProvisional,
-  MAX_NAME,
-  cleanName,
-  invitedPrivately,
-  finishWithName,
-  finishInvitedWithName,
   USERNAME_REQUIRED,
   chooseFirstUsername,
   checkAvailability,
