@@ -128,6 +128,43 @@ test('a group every member sees can still keep its own data to itself', () => {
   assert.match(problems(data, { bands: clubs(access), songs: { ...books('band', 'bands'), access: { read: ['members'] } } })[0], /^Use the shared preset for songs/);
 });
 
+test('nobody deletes somebody else\'s entry by deleting what it points at', () => {
+  const data = answer(['Routes', 'everyone'], ['Climbs', 'author_changes'], ['Notes', 'author_only']);
+  const to = (table, onDelete) => ({ type: 'ref', to: table, onDelete });
+  const with_ = (climb, note, more = {}) => problems(data, { routes: table('members'), climbs: table('owner', { route: climb }), notes: table('private', { route: note }), ...more });
+  const kept = to('routes', 'setNull');
+  assert.deepEqual(with_(kept, kept), []);
+  assert.deepEqual(with_(ref('routes'), kept), [], 'refusing the delete keeps them too, and is what an open table does unless told');
+  assert.match(with_(to('routes', 'cascade'), kept)[0], /^Keep the rows of climbs when a row of routes is deleted.*Make route optional with "onDelete": "setNull", or use "restrict"\. The creator agreed on "Climbs"/);
+  const [note, ...rest] = with_(kept, ref('routes'));
+  assert.deepEqual(rest, [], 'a private table deletes unless told otherwise');
+  assert.match(note, /^Keep the rows of notes .*"setNull"\. The creator agreed on "Notes"/, 'refusing the delete would tell of a private row');
+  const votes = { votes: table('owner', { route: to('routes', 'cascade') }) };
+  assert.match(with_(kept, kept, votes)[0], /^Keep the rows of votes [^"]*"onDelete": "setNull", or use "restrict"\.$/, 'a table nobody named keeps its rows as well');
+  assert.deepEqual(with_(kept, kept, { photos: table('members', { route: to('routes', 'cascade') }) }), [], 'who may delete the one may delete the other');
+  assert.deepEqual(with_(kept, kept, { replies: table('owner', { climb: to('climbs', 'cascade') }) }), [], 'one\'s own entry goes with what others hung on it');
+  assert.equal(with_(kept, kept, { photos: table('members', { climb: kept, route: to('routes', 'cascade') }), likes: table('owner', { photo: to('photos', 'cascade') }) }).length, 1, 'through a table between');
+});
+
+test('a group\'s rows go with the group, and never with what others may delete', () => {
+  const data = answer(['Books', 'group_only'], ['Genres', 'everyone']);
+  const inClub = (more, access) => ({ preset: 'shared', onOwnerDeleted: 'keep', through: 'club', ...(access ? { access } : {}), columns: { club: ref('clubs'), title: text, ...more } });
+  const all = (more) => ({ clubs: clubs(), genres: table('members'), books: books(), ...more });
+  const cascade = (to) => ({ type: 'ref', to, onDelete: 'cascade' });
+  assert.deepEqual(problems(data, all()), []);
+  assert.match(problems(data, all({ books: inClub({ genre: cascade('genres') }) }))[0], /^Keep the rows of books when a row of genres is deleted.*"setNull"\. The creator agreed on "Books"/);
+  assert.deepEqual(problems(data, all({ books: inClub({ genre: { type: 'ref', to: 'genres', onDelete: 'setNull' } }) })), []);
+  const open = { read: ['people'], add: ['people'], edit: ['people'], remove: ['people'] };
+  assert.match(problems(data, all({ books: inClub({}, open), marks: table('private', { book: cascade('books') }) }))[0], /^Keep the rows of marks when a row of books is deleted/, 'people of the group may delete a book, not each other\'s marks');
+  assert.deepEqual(problems(data, all({ books: inClub({}, open), quotes: inClub({ book: cascade('books') }, open) })), []);
+});
+
+test('the builder hears how to keep other people\'s entries, when some are not everybody\'s', () => {
+  const heard = (data) => agreed.instructions(data).some((line) => line.includes('"onDelete": "setNull"'));
+  assert.ok(heard(answer(['Routes', 'everyone'], ['Climbs', 'author_changes'])));
+  assert.equal(heard(answer(['Seats', 'other'])), false);
+});
+
 test('a specification is held to the same presets, before anything is built', () => {
   const data = answer(['Feeds', 'author_only'], ['Lists', 'everyone']);
   const spec = (tables) => fromPlan('```json\n' + JSON.stringify({ tables }) + '\n```');
