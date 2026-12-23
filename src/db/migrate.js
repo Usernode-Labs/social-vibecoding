@@ -795,6 +795,9 @@ const STAGING_SEEDS = Object.freeze([
   // #7396's shots: a request closed while its thread stayed open and its
   // stored state still said it waited for its asker, so Needs you listed it.
   stagingSeed('seedStagingClosedRequestWaiting', async (pool, config) => { await seedStagingClosedRequestWaiting(pool); }),
+  // #7928's shots: a waiting_for_you hand-back (setup outside the app) for
+  // the member fixture, so Needs you counts and lists it everywhere.
+  stagingSeed('seedStagingSetupHandBack', async (pool, config) => { await seedStagingSetupHandBack(pool); }),
   // #7464's shots: a link on the member fixture's own page whose follower is
   // already in the community, so its row says "1 joined" rather than "1
   // waiting". A fresh staging copy has no such link. Obviously fake,
@@ -23299,6 +23302,50 @@ async function seedStagingClosedRequestWaiting(pool) {
   }
 }
 
+// #7928's shots: a request the shots' member fixture (usernode-capture)
+// filed on the self-hosted project that Homeroom bot handed back waiting on
+// setup outside the app. It belongs in Needs you (to act on), so the
+// Communities card, the Needs you page and All workshop threads show it in
+// their shared count. Obviously fake, idempotent by request number, and a
+// no-op outside staging.
+async function seedStagingSetupHandBack(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const NUMBER = 9186;
+  try {
+    const apps = await pool.query('SELECT id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
+    const people = await pool.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1");
+    if (!apps.rows.length || !people.rows.length) {
+      return seedSkipped('no self-hosted project or no user usernode-capture');
+    }
+    const appId = apps.rows[0].id;
+    const userId = people.rows[0].id;
+    const title = 'Staging demo: connect the outside account';
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, state, created_at, updated_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake. Homeroom bot handed it back because it waits on setup outside the app.', $4,
+              'open', NOW() - INTERVAL '9 days', NOW() - INTERVAL '1 day'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [appId, NUMBER, title, userId],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, reason, go_ahead_blocker, created_at)
+       SELECT $1, $2, 'live', 'person',
+              'This needs something set up outside this project''s code first.',
+              'operator_work', NOW() - INTERVAL '1 day'
+        WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs
+                           WHERE app_id = $1 AND issue_number = $2 AND mode = 'live' AND verdict = 'person')`,
+      [appId, NUMBER],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [appId, NUMBER, userId, title],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging setup hand-back seeding failed', { message: err.message });
+  }
+}
+
 // #7464's shots: an invite link on a project the shots' member fixture
 // (usernode-capture) owns, whose follower is already in the community, so its
 // row under "Your links" says "1 joined" rather than "1 waiting". A fresh
@@ -23469,6 +23516,8 @@ module.exports = {
   seedStagingVisuals, seedStagingGalleryProposals,
   // #7396's shots: the closed request Needs you used to list.
   seedStagingClosedRequestWaiting,
+  // #7928's shots: the setup hand-back Needs you counts and lists.
+  seedStagingSetupHandBack,
   seedStagingCopyingOffApp,
   // A test seam: preview-projects-source-repo.test.js counts what a preview's
   // sample apps leave room for under the limit it runs with.
