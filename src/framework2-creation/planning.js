@@ -1,7 +1,8 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { guidance, conflicts, POLICY, statement, productChoice } = require('./access');
+const { isDeepStrictEqual } = require('node:util');
+const { guidance, conflicts, claimsAccess, asksAccess, POLICY, statement, card, isCard, productChoice } = require('./access');
 
 const { VERSION, priorCard } = require('./eligibility');
 
@@ -34,32 +35,35 @@ function followup(context, parsed) {
   return { ...parsed, reply: POLICY, summary: null, title: null };
 }
 
-function prepare(context, plan) {
+// `agreed` is who sees and changes each kind of data (rules-question.js),
+// null where nobody asks: a project made from a design, and the demo cards.
+function prepare(context, plan, agreed = null) {
   if (!context || !plan) return plan;
   const structured = context.version === VERSION;
-  const clean = text => !conflicts(text);
-  const bullets = structured ? plan.bullets : plan.bullets.filter(clean);
-  const product = structured ? productQuestions(plan.questions) : plan.questions.map(q => productChoice(q.question)).filter(Boolean).slice(0, 1);
+  // The card says who sees and changes what. A line or a question of the
+  // plan's own about it, which the planner still writes at times, would be a
+  // second answer beside it.
+  const clean = text => !(structured ? claimsAccess(text) : conflicts(text));
+  const bullets = plan.bullets.filter(clean);
+  const product = structured ? productQuestions(plan.questions).filter(q => !asksAccess(q)) : plan.questions.map(q => productChoice(q.question)).filter(Boolean).slice(0, 1);
   // The first slot is a required decision, outside the model's answer
   // vocabulary. Only a fresh, positive tap sends this revision's identifier.
-  const solo = context.audience === 'solo';
+  const { preset, ...asked } = card(context.audience === 'solo', structured ? agreed : null);
   const question = {
-    ...(structured ? { contractVersion: VERSION, preset: 'members' } : {}),
+    ...(structured ? { contractVersion: VERSION, preset } : {}),
     accessId: 'members:' + randomUUID(),
-    solo,
-    question: statement(solo),
-    answers: ['Change my request', 'Use shared data'],
+    ...asked,
   };
   return {
     ...plan,
-    bullets: bullets.length ? bullets : ['Build the requested features with shared entries.'],
+    bullets: bullets.length ? bullets : [structured ? 'Build the features you described.' : 'Build the requested features with shared entries.'],
     questions: [question, ...product],
-    assumptions: structured ? plan.assumptions || [] : (plan.assumptions || []).filter(clean),
+    assumptions: (plan.assumptions || []).filter(clean),
     buildNote: structured ? plan.buildNote : (plan.buildNote || '').split('\n').filter(clean).join('\n') || 'Build the agreed features with shared data.',
   };
 }
 
-function verdict(context, parsed) {
+function verdict(context, parsed, agreed = null) {
   if (!context) return parsed;
   if (parsed.verdict === 'question') {
     if (context.version === VERSION) return parsed;
@@ -70,7 +74,7 @@ function verdict(context, parsed) {
   }
   if (parsed.verdict !== 'ready') return parsed;
   const plan = prepare(context, { bullets: parsed.plan?.bullets || parsed.assumptions || [],
-    questions: parsed.plan?.questions || [], buildNote: parsed.buildNote, assumptions: parsed.assumptions });
+    questions: parsed.plan?.questions || [], buildNote: parsed.buildNote, assumptions: parsed.assumptions }, agreed);
   if (context.version === VERSION) Object.assign(plan, require('./main-action').property(parsed.plan?.mainAction));
   return { ...parsed, plan, buildNote: plan.buildNote, assumptions: plan.assumptions };
 }
@@ -86,11 +90,9 @@ function accepts(questions, answers) {
   const id = questions?.[0]?.accessId;
   const structured = questions?.[0]?.contractVersion === VERSION;
   return typeof id === 'string' && /^members:[a-f0-9-]{36}$/.test(id) && answers?.[0] === id
-    && questions[0].question === statement(questions[0].solo)
-    && questions[0].answers?.[1] === 'Use shared data'
+    && (structured ? isCard(questions[0])
+      : questions[0].question === statement(questions[0].solo) && questions[0].answers?.[1] === 'Use shared data')
     && Array.isArray(answers) && answers.length <= questions.length && questions.length <= (structured ? 3 : 2)
-    && (!structured || (questions[0].preset === 'members' && questions[0].answers.length === 2
-      && questions[0].answers[0] === 'Change my request'))
     && questions.slice(1).every((q, i) => {
       if (structured) return !q.accessId && !q.preset && !q.contractVersion
         && Array.isArray(q.answers) && q.answers.length >= 2
@@ -104,16 +106,17 @@ function accepts(questions, answers) {
 function approved(plan, context) {
   if (!plan?.accessDecision || !accepts(plan.questions, [plan.accessDecision])) return false;
   if (context?.version !== VERSION) return true;
-  const card = plan.questions[0];
+  const question = plan.questions[0];
   if (Object.hasOwn(plan, 'access')) {
-    return card.contractVersion === VERSION && plan.access?.version === VERSION && plan.access.preset === 'members';
+    return question.contractVersion === VERSION && plan.access?.version === VERSION && plan.access.preset === question.preset
+      && isDeepStrictEqual(plan.access.data, question.data);
   }
   // The preceding worker could approve either generation of card, but only
   // with its original product vocabulary. Require the complete stored tap.
-  if (card.contractVersion !== VERSION && !priorCard(card)) return false;
+  if (question.preset === 'rules' || (question.contractVersion !== VERSION && !priorCard(question))) return false;
   if (!Array.isArray(plan.chosen) || plan.chosen.length !== plan.questions.length) return false;
   const [choice, product] = plan.chosen;
-  if (choice?.question !== card.question || choice.answer !== card.answers[1] || choice.suggested !== false) return false;
+  if (choice?.question !== question.question || choice.answer !== question.answers[1] || choice.suggested !== false) return false;
   const [, ...products] = plan.questions;
   if (products.length === 0) return true;
   const safe = productChoice(products[0].question);

@@ -150,15 +150,17 @@ async function insertRelease(pool, appId, r) {
 // ── Building a release ─────────────────────────────────────────────────
 
 /**
- * Whether a preview is of the change that builds a bot-made first version
- * whose creator agreed to shared data. Later changes answer false.
+ * What the creator of a bot-made first version agreed to, for a preview of
+ * the change that builds it: { agreed }, null when all its data is shared
+ * (framework2/agreed-rules.js). Null for any later change.
  */
-async function buildsFirstVersion(pool, appId, sessionId) {
-  if (sessionId == null) return false;
+async function firstVersionOf(pool, appId, sessionId) {
+  if (sessionId == null) return null;
   const { rows: [s] } = await pool.query(
     'SELECT created_from_issue_number AS issue FROM chat_sessions WHERE id = $1 AND app_id = $2', [sessionId, appId]);
-  return s?.issue != null
-    && !!await require('../framework2-creation/eligibility').resolveStored(pool, appId, s.issue);
+  const context = s?.issue != null
+    && await require('../framework2-creation/eligibility').resolveStored(pool, appId, s.issue);
+  return context ? { agreed: context.agreed || null } : null;
 }
 
 /**
@@ -196,9 +198,9 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
   if (!cmp.ok) throw new ReleaseRefused('declarations', `This change is refused: ${cmp.refusals.map((x) => x.message).join('; ')}`);
   const { apiVersion, oldest } = versionsOf(base, apiVersionOf(manifest), cmp);
   const spa = !!manifest.frontend && typeof manifest.frontend === 'object' && manifest.frontend.spa === true;
+  const first = app.tables_starter === 'react-vite' ? await firstVersionOf(pool, app.id, sessionId) : null;
   const problems = [...tablesOnly.sourceProblems([...texts.keys()], declarations, {
-    read: p => String(texts.get(p)),
-    firstVersion: tablesOnly.restrictedTables(declarations).length > 0 && await buildsFirstVersion(pool, app.id, sessionId),
+    read: p => String(texts.get(p)), firstVersion: !!first, agreed: first?.agreed || null, base: base?.declarations || null,
   }),
     ...tablesOnly.changeProblems(base?.declarations, declarations)];
   if (problems.length) throw new ReleaseRefused('tables_only', problems.join(' '));

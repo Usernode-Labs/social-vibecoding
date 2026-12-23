@@ -1799,7 +1799,7 @@ test('React first-version guidance matches the starter and defers sample data un
       const prompt = live.specPrompt({ ...opts, html, tweaks });
       assert.doesNotMatch(prompt, legacy);
       assert.match(prompt, /read-only/);
-      assert.match(prompt, /read=members, write=members/);
+      assert.match(prompt, /Who may read and write each table is agreed with the creator and fixed/);
       assert.match(prompt, /Preserve this custom guidance/);
       assert.equal(prompt.includes('usernode-screen'), html);
       assert.doesNotMatch(prompt, /app test|INLOOP_PORT/);

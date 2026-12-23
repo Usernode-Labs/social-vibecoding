@@ -88,12 +88,16 @@ test('a table that only functions add to, and people still edit, is pointed out'
   for (const closed of [[], ['edit'], ['add', 'edit'], ['remove']]) assert.deepEqual(notices(lists(closed)), []);
 });
 
-test('the starter\'s own notice is found, and its instructions say when to reword it', () => {
+test('an older project\'s own notice is found, and a new one shows the lines Homeroom writes', () => {
   const files = require('../src/services/app-creator').starterFiles({ id: 1, slug: 'tasks', name: 'Tasks', framework: 2, tables_starter: 'react-vite' });
   require('../src/framework2-creation/starter').addRecovery(files);
   const text = new Map(files.map(f => [f.path, String(f.content)]));
   const declarations = declare({ notes: { preset: 'private', columns: COLUMNS } });
-  const found = sourceProblems([...text.keys()], declarations, { read: p => text.get(p) });
-  assert.deepEqual(found.map(p => p.split(' ')[0]), ['src/routes/__root.tsx']);
-  assert.match(text.get('CLAUDE.md'), /adds an owner or private table rewords it/);
+  const found = () => sourceProblems([...text.keys()], declarations, { read: p => text.get(p) });
+  const root = text.get('src/routes/__root.tsx');
+  assert.match(root, /import \{ accessLines \} from '\.\.\/\.\.\/\.homeroom\/access'/);
+  assert.deepEqual(found(), []);
+  assert.match(text.get('CLAUDE.md'), /in lines Homeroom writes from dapp\.json on every build/);
+  text.set('src/routes/__root.tsx', root + `<p>${MEMBER_NOTICE}</p>`);
+  assert.deepEqual(found().map(p => p.split(' ')[0]), ['src/routes/__root.tsx']);
 });

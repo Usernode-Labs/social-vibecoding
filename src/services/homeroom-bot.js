@@ -5642,11 +5642,21 @@ async function runTriage(pool, config, {
   // #4488: a first version is always planned with its creator, never
   // labelled; and a change whose plan its requester was asked about, and
   // asked to change, is planned with them again whatever this look says.
+  // Who sees and changes each kind of a first version's data is asked by
+  // itself (framework2-creation/rules-question.js), never read off this
+  // verdict. With no answer there is nothing its creator could agree to.
+  const asksRules = creationContext?.version === creation.VERSION && parsed.verdict === 'ready';
+  const agreed = asksRules ? await look.once('rules', () => require('./first-version-plan').rulesForRead(pool, {
+    app, changes: planChange?.changes || [], members, deps: { limits, ...(deps.llm ? { llm: deps.llm } : {}) },
+  })) : null;
+  if (asksRules && !agreed) {
+    return recordFailure(require('../framework2-creation/rules-question').UNANSWERED, { sessionId: session.id, costUsd, ...usage }, { infra: true, turn: result });
+  }
   // The verdict as it is recorded and acted on, decided once across the
   // look's attempts: the caps read the bot's own rows, which this look's run
   // and build add to, so a resumed attempt reads them back as decided.
   const decided = await look.once('verdict', async () => {
-    let v = planning.verdict(creationContext, parsed);
+    let v = planning.verdict(creationContext, parsed, agreed);
     if (v.complicated && requester?.firstVersion) v = { ...v, complicated: false };
     // #6209 (4 Nov 2026, evan): a request that asks for a plan before
     // building is still built straight away when the change is
@@ -6628,7 +6638,7 @@ async function runFollowUp(pool, config, {
     .requesterOf(pool, app.id, issueNumber).catch(() => null);
   const locale = requester?.locale || null;
   const prompt = followup.followUpPrompt({
-    seed: revisionContext ? access.guidance('followup', revisionContext.version === creation.VERSION) + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
+    seed: revisionContext ? access.guidance('followup', revisionContext.version === creation.VERSION, revisionContext.agreed) + '\n' + seed : seed, proposalBlock, spec, prNumber: session.pr_number, replies, canRevise, design, checks: failingNow,
     // #4612: how an updated plan is written, when the revision changes
     // what the change does for people.
     planFormat: canRevise ? live.followUpPlanFormat({ config, app, locale }) : undefined,
@@ -6845,7 +6855,7 @@ async function runFollowUp(pool, config, {
   if (moved && parsed?.planChanged) {
     planRead = live.readSpec(followup.planOutOf(result.lastResultText), { accessStage: revisionContext ? 'revision' : null });
     if (revisionContext) planRead = revisionContext.version === creation.VERSION
-      ? specContract.sharedSpec('revision', planRead)
+      ? specContract.sharedSpec('revision', planRead, revisionContext.agreed)
       : specContract.compose('revision', planRead, live.readSpec);
     if (planRead.advisory) log.info('homeroom-bot', 'Shared access review advisory', { sessionId: session.id, advisory: planRead.advisory });
     const conflict = planRead.conflict;
@@ -6876,7 +6886,7 @@ async function runFollowUp(pool, config, {
         const editable = await edit.readEditable(pool, session.id, bot.id);
         if (editable) {
           const structured = revisionContext?.version === creation.VERSION;
-          let text = structured ? specContract.votingDescription(true) : raw ? withoutEmDashes(raw) : null;
+          let text = structured ? specContract.votingDescription(true, revisionContext.agreed) : raw ? withoutEmDashes(raw) : null;
           if (!text) {
             try {
               const generated = await (deps.llm || require('./llm')).generateRevisedDescription({
@@ -7605,7 +7615,7 @@ async function runChecksFix(pool, config, {
     .catch(() => ({ mainChanges: [], openOverlaps: [], firstTry: false }));
   const fixContext = await creation.resolve(pool, app, issueNumber);
   const prompt = followup.checksFixPrompt({
-    seed: fixContext ? access.guidance('build') + '\n' + seed : seed,
+    seed: fixContext ? access.guidance('build', true, fixContext.agreed) + '\n' + seed : seed,
     reactGuide: fixContext?.reactGuide, proposalBlock, prNumber, failing, total, broken, skipped, noPicture, locale: requester?.locale || null,
     mainChanges: overlap.mainChanges, openOverlaps: overlap.openOverlaps, firstTry: overlap.firstTry,
   });
@@ -8676,7 +8686,7 @@ async function finishBuiltFirstVersion(pool, config, { runId, user, bot, deps = 
 // is written. A recovered proposal needs the same disclosure as a fresh one.
 async function prepareRecovered(pool, run, bot, sessionId) {
   if (creation.version(run) === creation.VERSION && creation.assignment(run)) {
-    await live.prepareProposal({ pool, bot, sessionId, spec: run.build_spec_md, structuredAccess: true });
+    await live.prepareProposal({ pool, bot, sessionId, spec: run.build_spec_md, structuredAccess: true, agreed: access.agreedOf(run.plan) });
   }
 }
 
@@ -10319,7 +10329,8 @@ async function goAhead(pool, { runId, answers = [], planShown = true }) {
   // token and choices together with the structured decision in one write.
   const consent = decision ? { accessDecision: decision } : {};
   if (version === creation.VERSION) {
-    consent.access = { version, preset: 'members' };
+    const { preset, data } = questions[0];
+    consent.access = preset === 'rules' ? { version, preset, data } : { version, preset: 'members' };
     if (creation.priorCard(questions[0])) {
       consent.questions = [{ ...questions[0], contractVersion: version, preset: 'members' }, ...questions.slice(1)];
     }
@@ -10704,7 +10715,7 @@ async function buildLive({
       ? await require('../framework2-creation/journey').forRun(pool, app.id, runId) : null;
     const buildArgs = {
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
-      ...creation.buildFlags(context, { firstVersion }),
+      ...creation.buildFlags(context && { ...context, agreed: access.agreedOf(plan) }, { firstVersion }),
       ...(firstVersion && context?.version === creation.VERSION ? mainAction.property(plan?.mainAction) : {}),
       ...(measure ? { measure } : {}),
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,

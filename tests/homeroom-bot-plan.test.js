@@ -942,3 +942,30 @@ test('reopening an answered members card shows consent and both product answers'
   for (const choice of choices) assert.ok(html.includes(choice));
   assert.deepEqual(reload({ ...plan, questions: plan.questions.slice(1) }).choices, choices.slice(0, 2));
 });
+
+test('a card with rules says who sees and changes each kind of data, in the sentences the build is held to', () => {
+  const { normalizeBotMeta } = loadTsx('frontend/src/features/messages/api.ts');
+  const { PlanCardView } = loadTsx('frontend/src/features/messages/bot-plan-view.tsx');
+  const rules = require('../src/framework2/agreed-rules');
+  const agreed = rules.fromAnswer({ data: [{ what: 'Films', who: 'everyone' }, { what: 'Reviews', who: 'author_changes' },
+    { what: 'Notes', who: 'author_only' }, { what: 'Team clues', who: 'group_only' }] });
+  const plan = require('../src/framework2-creation/planning').prepare({ version: 2 }, { bullets: ['Track films'], questions: [] }, agreed);
+  const draw = (made, props = {}) => {
+    const card = normalizeBotMeta({ homeroomBot: { kind: 'plan', status: 'open', plan: made } }).homeroomBot;
+    return renderToHtml(createElement(PlanCardView, { appName: 'Film club', plan: card.plan, state: 'open', ...props }));
+  };
+  const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').replace(/ ([:.])/g, '$1');
+  const open = draw(plan);
+  assert.equal((open.match(/data-bot-plan-rule="/g) || []).length, 4);
+  assert.match(open, /<input type="checkbox"/);
+  const other = draw({ ...plan, questions: [{ ...plan.questions[0], data: [{ what: 'Films', who: 'other', table: 'films' }] }] });
+  for (const [who, sentence] of Object.entries(rules.SENTENCES)) assert.ok(text(who === 'other' ? other : open).includes(': ' + sentence), who);
+  for (const said of [rules.HEADING, rules.LATER, 'This is right']) assert.ok(text(open).includes(said), said);
+  assert.doesNotMatch(open, /Use shared data/);
+  // An answer this page has no words for yet: the server's own sentences.
+  const newer = { ...plan, questions: [{ ...plan.questions[0], data: [{ what: 'Films', who: 'later_rule', table: 'films' }] }] };
+  assert.ok(text(draw(newer)).includes(plan.questions[0].question));
+  const built = draw(plan, { state: 'built', choices: ['This is right'] });
+  assert.match(built, /data-bot-plan-rules="4"/);
+  assert.match(built, /messages-bot-chosen">This is right</);
+});

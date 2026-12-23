@@ -51,14 +51,26 @@ async function resolve(pool, app, issueNumber = null) {
 // actual app, including when its first design precedes the issue link.
 async function resolveStored(pool, appId, issueNumber, firstDesign = false) {
   const { rows: [row] } = await pool.query(
-    `SELECT f.user_id, f.creation_variant, f.creation_contract_version, f.guidance_version, a.framework, a.tables_starter
+    `SELECT f.user_id, f.issue_number, f.creation_variant, f.creation_contract_version, f.guidance_version, a.framework, a.tables_starter
        FROM homeroom_bot_first_versions f JOIN apps a ON a.id = f.app_id
       WHERE f.app_id = $1 AND f.bot_builds AND COALESCE(f.creation_contract_version = 2, f.creation_variant = $2)
         AND ($3::int IS NULL OR f.issue_number = $3 OR ($4 AND f.issue_number IS NULL))`,
     [appId, VARIANT, issueNumber, firstDesign]);
   if (!row || !reactTables(row)) return null;
   const membership = await require('../services/communities').getMembership(pool, { id: appId }, row.user_id);
-  return { variant: VARIANT, version: version(row), ...(usesReactGuide(row) ? { reactGuide: true } : {}), audience: membership?.is_member ? membership.audience : 'invited' };
+  const agreed = version(row) === VERSION ? await agreedFor(pool, appId, row.issue_number) : null;
+  return { variant: VARIANT, version: version(row), ...(agreed ? { agreed } : {}), ...(usesReactGuide(row) ? { reactGuide: true } : {}), audience: membership?.is_member ? membership.audience : 'invited' };
+}
+
+// The rules the first version's newest go-ahead was given for, null when its
+// data is shared or nothing was agreed yet.
+async function agreedFor(pool, appId, issueNumber) {
+  if (issueNumber == null) return null;
+  const { rows } = await pool.query(
+    `SELECT plan->'access' AS access FROM homeroom_bot_runs
+      WHERE app_id = $1 AND issue_number = $2 AND mode = 'live' AND plan ? 'access'
+      ORDER BY id DESC LIMIT 1`, [appId, issueNumber]);
+  return require('./access').agreedOf({ access: rows?.[0]?.access });
 }
 
 // A worker from the preceding release can issue this same policy without
@@ -71,13 +83,15 @@ function priorCard(q) {
 }
 
 // Recheck assignment at the tap. A change in membership cannot change the
-// policy. Only a card explicitly covering current and future members is valid.
+// policy. Only a card exactly as the server writes one is valid.
 async function current(pool, appId, issueNumber, question) {
   const context = await resolveStored(pool, appId, issueNumber);
-  if (!context || question?.question !== require('./access').statement(question?.solo)) return null;
-  if (context.version !== VERSION) return question.contractVersion ? null : context.version;
-  return (question.contractVersion === VERSION && question.preset === 'members') || priorCard(question)
-    ? VERSION : null;
+  const access = require('./access');
+  if (!context || !question) return null;
+  if (context.version !== VERSION) {
+    return !question.contractVersion && question.question === access.statement(question.solo) ? context.version : null;
+  }
+  return (question.contractVersion === VERSION && access.isCard(question)) || priorCard(question) ? VERSION : null;
 }
 
 async function currentRun(pool, runId, question) {
@@ -114,13 +128,13 @@ function briefContext(app) {
 
 // The build flags a resolved context gives a build (homeroom-bot-live.js
 // buildAndPropose): member access for any, and for a first version of this
-// contract its structured access and React guide. The live
+// contract its structured access, the rules agreed to and React guide. The live
 // bot (homeroom-bot.js) and the App bench studio read them here.
 function buildFlags(context, { firstVersion = false } = {}) {
   if (!context) return {};
   if (!firstVersion || context.version !== VERSION) return { memberAccess: true };
   return {
-    memberAccess: true, structuredAccess: true,
+    memberAccess: true, structuredAccess: true, ...(context.agreed ? { agreed: context.agreed } : {}),
     ...(context.reactGuide ? { reactGuide: true } : {}),
   };
 }

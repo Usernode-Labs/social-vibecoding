@@ -3,15 +3,14 @@
 // What a React tables project's prompts say that v1's do not: its files, its
 // tables, its access and its checks. How an app should look is not here: every
 // prompt takes that from v1's own text (tests/framework2-design.test.js).
-const { TABLE_POLICY } = require('../framework2/tables-only');
 const { KIT_CSS } = require('../framework2/design-kit');
 
-const plan = 'Start from the React/Vite tables starter. Plan a working main action with shared member data.';
+const plan = 'Start from the React/Vite tables starter. Plan a working main action that saves real data.';
 const project = [
   'REACT TABLES FIRST VERSION',
   'Use strict TypeScript and Vite. Start in src/routes/index.tsx and src/styles.css. TanStack Router owns src/routes. Follow the repository instructions and consult specific convention sections as needed.',
   'Use src/routes/example.tsx as a reference. Declare tables in dapp.json, keep frontend.starter react-vite and import table() and useLiveRows() from src/tables.ts. Types and the route tree are generated.',
-  `Table read and write access is fixed (read=${TABLE_POLICY.read}, write=${TABLE_POLICY.write}). Homeroom supplies the spec disclosure. Filters never restrict access.`,
+  'Who may read and write each table is agreed with the creator and fixed. Homeroom supplies the spec disclosure. Filters never restrict access.',
   'Keep entries and all existing tables, columns, types and permissions. Only add tables and columns. New required columns on existing tables need defaults. No custom functions, server, migrations, drops or renames.',
   'Preserve the approved scope and accessible names.',
   // What builds otherwise read Homeroom's own source to find out (runs 352
@@ -50,7 +49,7 @@ const kit = [
 ];
 
 const finish = [
-  'Implement the primary flow with real member tables first, including the visible sharing note and project tests.',
+  'Implement the primary flow with real tables first, including the visible access note and project tests. Homeroom writes that note\'s lines: leave the footer in src/routes/__root.tsx as it is.',
   'Keep the creator\'s explicit answers, the fixed access terms and the approved action labels, even where the spec differs.',
   reviewSample,
   'Remove the example route and link if unused. Keep its table. Cover persistence and two-member behavior in tests/project.test.js.',

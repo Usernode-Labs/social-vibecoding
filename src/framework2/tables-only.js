@@ -2,10 +2,11 @@
 
 const { isDeepStrictEqual } = require('node:util');
 const { isPeople } = require('./sharing');
+const agreedRules = require('./agreed-rules');
 
-// What a bot-made first version uses: its creator agreed to shared data
-// (framework2-creation/access.js), so its tables stay readable and
-// writable by every member.
+// What a bot-made first version uses when its creator agreed that all its
+// data is shared (framework2-creation/access.js). One whose creator agreed
+// to other rules is compared with those instead (agreed-rules.js).
 const TABLE_POLICY = Object.freeze({ read: 'members', write: 'members' });
 
 // What any other new table may choose, as read/write pairs. The schema's row
@@ -20,8 +21,9 @@ const TABLE_POLICIES = new Map([
   ['hidden', Object.freeze({ read: 'none', write: 'none' })],
 ]);
 
-// The sharing notice Homeroom puts on every screen of a bot-made project
-// (framework2-creation/starter.js). True only while every table is shared.
+// The sharing notice on every screen of a bot-made project whose tables are
+// all shared. Homeroom writes it on each build (access-lines.js); a project
+// made before 23 December 2026 has its own copy in its root layout.
 const MEMBER_NOTICE = 'All current and future community members can read, add, change and delete all entries, including older entries. Filtering changes what you see. Other members retain access.';
 const SCREEN_RE = /^src\/.+\.[jt]sx?$/;
 
@@ -36,9 +38,11 @@ function restrictedTables(declarations) {
 /**
  * What a commit asks for that the framework does not offer. `files` are its
  * paths and `read(path)` answers one's text. `firstVersion` is true for the
- * change that builds a first version its creator agreed is shared.
+ * change that builds a bot-made first version, and `agreed` then holds the
+ * rules its creator agreed to, null when all of its data is shared. `base`
+ * is what the project declared before.
  */
-function sourceProblems(files, declarations, { read, firstVersion = false }) {
+function sourceProblems(files, declarations, { read, firstVersion = false, agreed = null, base = null }) {
   const problems = [];
   if (files.some(p => p.startsWith('functions/') || p === 'server.js')) {
     problems.push('App servers and a functions folder are unsupported. Write backend code as a server function, in a .server.ts file under src.');
@@ -53,13 +57,15 @@ function sourceProblems(files, declarations, { read, firstVersion = false }) {
     if (isPeople(table)) continue; // Homeroom's own, made for a table listed here too.
     const preset = presetOf(table);
     if (!preset) problems.push('Use the members, owner, private, shared or hidden preset for ' + name + '.');
-    else if (firstVersion && (preset !== 'members' || table.viaFunctions)) problems.push('Use the members preset for ' + name + '. The creator agreed to shared data for this first version.');
+    else if (firstVersion && !agreed && (preset !== 'members' || table.viaFunctions)) problems.push('Use the members preset for ' + name + '. The creator agreed to shared data for this first version.');
+    else if (firstVersion && (preset === 'hidden' || table.viaFunctions)) problems.push('Let people use ' + name + ' directly. A first version has no server functions, so nobody could reach what is left to them.');
     if (table.was || Object.values(table.columns).some(c => c.was)) problems.push('Renaming tables and columns is unsupported.');
   }
+  if (firstVersion && agreed) problems.push(...agreedRules.problems(agreed, declarations, { base }));
   const restricted = restrictedTables(declarations);
   if (restricted.length) {
     for (const file of files.filter(p => SCREEN_RE.test(p) && read(p).includes(MEMBER_NOTICE))) {
-      problems.push(file + ' still says every member can read and change all entries, which is not true of ' + restricted.join(', ') + '. Reword that notice to say who can see and change what.');
+      problems.push(file + ' still says every member can read and change all entries, which is not true of ' + restricted.join(', ') + '. Show accessLines from .homeroom/access there instead, which Homeroom writes from dapp.json, or reword that notice to say who can see and change what.');
     }
   }
   return problems;

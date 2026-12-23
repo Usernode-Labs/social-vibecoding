@@ -3093,7 +3093,7 @@ function isPlanGoWord(text) {
 /** Pure (B6): a plan card's words, for the inbox, the push and anything that does not draw the card. */
 function planCardText({ appName, plan, issueNumber = null }) {
   const bullets = (plan?.bullets || []).map((b) => `- ${b}`).join('\n');
-  const asks = plan?.questions?.[0]?.accessId ? '\n\nConfirm shared data access before building, or change the request.' : (plan?.questions || []).length
+  const asks = plan?.questions?.[0]?.accessId ? '\n\nConfirm who can see and change the data before building, or change the request.' : (plan?.questions || []).length
     ? `\n\n${plan.questions.length === 1 ? 'One choice' : 'Two choices'} for you, or I'll go with what I suggest.`
     : '';
   // #4488: a complicated change on a project that already exists: its plan,

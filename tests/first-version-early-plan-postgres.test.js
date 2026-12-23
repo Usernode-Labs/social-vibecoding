@@ -200,13 +200,13 @@ test('a first version planned at Make it: answered on the made screen, built wit
     activeWorkers: new Set(),
   };
   const settings = { mode: 'live', turnSeconds: 60, continueReads: false };
-  const triage = async (app) => {
+  const triage = async (app, llm = null) => {
     const { rows: [item] } = await pool.query(
       `INSERT INTO homeroom_bot_queue (app_id, issue_number, priority, reason) VALUES ($1, 1, 0, 'new')
        RETURNING id, issue_number, reason`,
       [app.id],
     );
-    return bot.runTriage(pool, {}, { bot: BOT, app, item, mode: 'shadow', settings, deps });
+    return bot.runTriage(pool, {}, { bot: BOT, app, item, mode: 'shadow', settings, deps: llm ? { ...deps, llm } : deps });
   };
   const runOf = async (id) => (await pool.query('SELECT * FROM homeroom_bot_runs WHERE id = $1', [id])).rows[0];
   const cardOf = async (runId) => (await pool.query(
@@ -419,28 +419,35 @@ test('a first version planned at Make it: answered on the made screen, built wit
       const context = await creation.resolve(pool, app, 1);
       assert.equal(context.version, 2);
       assert.equal(await creation.resolve(pool, app, 2), null);
+      // Who sees and changes its data is asked beside either plan.
+      const data = early ? [{ what: 'Books', who: 'author_changes' }, { what: 'Wishes', who: 'author_only' }] : [{ what: 'Books', who: 'everyone' }];
+      const llm = { isEnabled: () => true, askFirstVersionRules: async () => ({ text: JSON.stringify({ data }) }) };
       if (early) {
         const reply = { plan: ['Track books', 'Returned books are hidden from the main list.'],
           choices: [{ question: 'Which shade of blue?', answers: ['Sky', 'Navy'] },
             { question: 'How should books be sorted?', answers: ['Title', 'Author'] }],
           assumptions: [], build_note: 'List books and mark returns.' };
         const made = await require('../src/services/first-version-plan').runEarlyPlan(pool, { appId: app.id }, {
-          llm: { generateFirstVersionPlan: async () => ({ text: JSON.stringify(reply) }) },
+          llm: { ...llm, generateFirstVersionPlan: async () => ({ text: JSON.stringify(reply) }) },
         });
         assert.equal(made.planned, true);
       }
-      const result = await triage(app);
+      const result = await triage(app, llm);
       assert.equal(result.acted, 'awaiting_go');
       const questions = (await runOf(result.runId)).plan.questions;
       assert.equal(questions.length, early ? 3 : 1);
       if (early) assert.equal(askedQuestions(await read(app.slug)).length, 3);
-      assert.equal(questions[0].preset, 'members');
+      assert.equal(questions[0].preset, early ? 'rules' : 'members');
       assert.equal((await submit(app.slug, ['Use shared data'])).status, 409);
       const picks = [questions[0].accessId, ...(early ? ['Navy', 'Author'] : [])];
       assert.equal((await submit(app.slug, picks)).status, 200);
       const run = await runOf(result.runId);
       const planning = require('../src/framework2-creation/planning');
       assert.ok(planning.approved(run.plan, context));
+      const agreed = early ? [{ ...data[0], table: 'books' }, { ...data[1], table: 'wishes' }] : null;
+      assert.deepEqual(run.plan.access, early ? { version: 2, preset: 'rules', data: agreed } : { version: 2, preset: 'members' });
+      assert.deepEqual((await creation.resolve(pool, app, 1)).agreed ?? null, agreed, 'what its build and preview are held to');
+      if (early) assert.match(run.build_note, /Wishes: only the person who added one can see/);
       assert.equal(planning.approved({ ...run.plan, access: { version: 2, preset: 'owner' } }, context), false);
       if (early) {
         assert.match(run.build_note, /Navy/);

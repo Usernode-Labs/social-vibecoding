@@ -20,7 +20,7 @@ function withAction(base) {
 }
 
 const guidance = [
-  'For the first shared table workflow include one extra top-level main_action in the JSON.',
+  'For the first workflow that saves data include one extra top-level main_action in the JSON.',
   'Use exact accessible names in the language of the plan. Use only labels, never personal data.',
   'Shape: {"open":"","fields":[{"label":"Name","type":"text"}],"submit":"Add","transition":"","result":""}.',
   'Pick the main action in the plan that remains valid for every offered answer. Do not invent features.',

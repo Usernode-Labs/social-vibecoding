@@ -76,6 +76,19 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   await pool.query('UPDATE homeroom_bot_first_versions SET creation_contract_version=NULL');
   assert.equal(await drafts.reserve(pool, first), null);
   await pool.query('UPDATE homeroom_bot_first_versions SET creation_contract_version=2');
+  // Rules other than shared data count too, as the creator ticked them.
+  const { rows: [{ plan: shared }] } = await pool.query('SELECT plan FROM homeroom_bot_runs WHERE id=$1', [first.runId]);
+  const data = [{ what: 'Tasks', who: 'author_only', table: 'tasks' }];
+  const listed = async (access, card) => {
+    await pool.query('UPDATE homeroom_bot_runs SET plan=$2 WHERE id=$1',
+      [first.runId, { ...shared, access: { version: 2, ...access }, questions: [{ ...shared.questions[0], ...card }] }]);
+    return (await pool.query('SELECT 1 FROM first_build_draft_sources WHERE session_id=$1', [first.sessionId])).rowCount;
+  };
+  assert.equal(await listed({ preset: 'rules', data }, { preset: 'rules', data }), 1);
+  assert.equal(await listed({ preset: 'rules', data }, { preset: 'rules', data: [{ ...data[0], who: 'everyone' }] }), 0);
+  assert.equal(await listed({ preset: 'rules' }, { preset: 'rules' }), 0);
+  assert.equal(await listed({ preset: 'rules', data }, { data }), 0);
+  assert.equal(await listed({ preset: 'members' }, {}), 1);
   const [owned, retry] = await Promise.all([drafts.reserve(pool, first), drafts.reserve(pool, first)]);
   assert.ok(owned);
   assert.deepEqual(owned, retry);

@@ -1,0 +1,189 @@
+'use strict';
+
+// Who may see and change the data of a first version, as its creator agreed
+// (src/framework2/agreed-rules.js): what a model's answer becomes, and what
+// a build that leaves it is told.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const D = require('../src/framework2/declarations');
+const agreed = require('../src/framework2/agreed-rules');
+const { fromPlan } = require('../src/framework2/table-rules');
+const { accessLines } = require('../src/framework2/access-lines');
+const { sourceProblems, MEMBER_NOTICE } = require('../src/framework2/tables-only');
+
+const text = { type: 'text' };
+const ref = (to, more = {}) => ({ type: 'ref', to, required: true, ...more });
+const table = (preset, columns = { title: text }, more = {}) => ({ preset, columns, onOwnerDeleted: 'keep', ...more });
+const declare = (tables) => {
+  const got = D.checkDeclarations({ tables: { entries: { preset: 'members', columns: { text: { type: 'text', required: true } } }, ...tables } });
+  assert.ok(got.ok, JSON.stringify(got.errors));
+  return got.declarations;
+};
+const answer = (...kinds) => agreed.fromAnswer({ data: kinds.map(([what, who]) => ({ what, who })) });
+const problems = (data, tables) => agreed.problems(data, declare(tables));
+
+test('an answer becomes kinds of data, each with a table of its own', () => {
+  assert.deepEqual(answer(['Your feeds', 'author_only'], ['Saved articles', 'author_changes']), [
+    { what: 'Your feeds', who: 'author_only', table: 'your_feeds' },
+    { what: 'Saved articles', who: 'author_changes', table: 'saved_articles' },
+  ]);
+  assert.equal(answer(['Año nuevo: ideas', 'everyone'])[0].table, 'ano_nuevo_ideas', 'accents and signs go');
+  assert.deepEqual(answer(['Entries', 'author_only'], ['Data', 'everyone'], ['書籍', 'everyone'], ['映画', 'author_only']).map((d) => d.table),
+    ['entries_2', 'data_2', 'items', 'items_2'], 'the starter\'s table, reserved words and other scripts get a name of their own');
+  assert.equal(answer(['Books', 'everyone'], ['books', 'everyone']).length, 1, 'the same kind is said once');
+});
+
+test('what is not one of the answers is no agreement', () => {
+  for (const bad of [null, {}, { data: [] }, { data: 'x' }, { data: [{ what: ' ', who: 'everyone' }] }, { data: [{ what: 'A', who: 'nobody' }] },
+    { data: Array(5).fill({ what: 'A', who: 'everyone' }) }]) assert.equal(agreed.fromAnswer(bad), null, JSON.stringify(bad));
+});
+
+test('the creator\'s words reach the sentences without markup', () => {
+  const [d] = answer(['<b>Notes</b> `x` *y*\nsecond line', 'author_only']);
+  assert.equal(d.what, 'b Notes /b x y second line');
+  assert.match(agreed.statement([d]), /^Who can see and change what in this version\. b Notes/);
+  assert.ok(agreed.isStatement(agreed.statement([d])));
+});
+
+test('only an agreement Homeroom wrote is read back, and a shared one is no list', () => {
+  const data = answer(['Feeds', 'author_only']);
+  assert.ok(agreed.valid(data));
+  assert.ok(agreed.valid(JSON.parse(JSON.stringify(data))));
+  assert.equal(agreed.valid(answer(['Lists', 'everyone'])), false);
+  for (const change of [{ table: 'entries' }, { table: 'Feeds' }, { who: 'members' }, { what: 'a <b>' }, { more: 1 }]) {
+    assert.equal(agreed.valid([{ ...data[0], ...change }]), false, JSON.stringify(change));
+  }
+  assert.equal(agreed.valid([data[0], data[0]]), false);
+});
+
+test('a listed table has the agreed preset, no more and no less', () => {
+  const data = answer(['Things', 'everyone'], ['Scores', 'author_changes'], ['Notes', 'author_only']);
+  const right = { things: table('members'), scores: table('owner'), notes: table('private') };
+  assert.deepEqual(problems(data, right), []);
+  for (const [name, preset] of [['things', 'owner'], ['scores', 'members'], ['scores', 'private'], ['notes', 'owner'], ['notes', 'members']]) {
+    const found = problems(data, { ...right, [name]: table(preset) });
+    assert.equal(found.length, 1, `${name} ${preset}`);
+    assert.match(found[0], new RegExp(`preset for ${name}\\. The creator agreed on`));
+  }
+  const { notes, ...without } = right;
+  assert.match(problems(data, without)[0], /^Add the table notes with the private preset\./);
+  const { things, ...noThings } = right;
+  assert.deepEqual(problems(data, noThings), [], 'leaving out what everybody shares shows nobody anything');
+});
+
+test('a table nobody agreed on is as closed as what it belongs to', () => {
+  const data = answer(['Polls', 'author_changes'], ['Notes', 'author_only'], ['Films', 'everyone']);
+  const right = { polls: table('owner'), notes: table('private'), films: table('members') };
+  const add = (more) => problems(data, { ...right, ...more });
+  assert.match(add({ options: table('members', { poll: ref('polls') }) })[0], /^options is more open than what the creator agreed on "Polls"/);
+  assert.deepEqual(add({ options: table('owner', { poll: ref('polls') }) }), []);
+  assert.match(add({ tags: table('owner', { note: ref('notes') }, { private: true }) })[0], /^tags .*"Notes"\. Use the private preset/);
+  assert.deepEqual(add({ tags: table('private', { note: ref('notes') }) }), []);
+  assert.match(add({ marks: table('members', { tag: ref('tags') }, { private: true }), tags: table('private', { note: ref('notes') }) })[0], /^marks .*"Notes"/, 'through a table between');
+  assert.match(add({ log: table('members') })[0], /^log is more open .*"Notes"/, 'linked to nothing, it could hold anything');
+  assert.deepEqual(add({ seats: table('members', { film: ref('films') }) }), []);
+});
+
+test('a table that agreed tables point at is as open as the most open of them', () => {
+  const data = answer(['Films', 'everyone'], ['Bookmarks', 'author_only']);
+  const tables = {
+    genres: table('members'),
+    films: table('members', { genre: ref('genres') }),
+    bookmarks: table('private', { genre: { type: 'ref', to: 'genres', onDelete: 'setNull' } }),
+  };
+  assert.deepEqual(problems(data, tables), []);
+  assert.match(problems(answer(['Films', 'everyone'], ['Bookmarks', 'author_only']), { ...tables, films: table('members') })[0], /^genres .*"Bookmarks"/);
+});
+
+test('the starter\'s own table stays, unless it is changed', () => {
+  const data = answer(['Feeds', 'author_only']);
+  const entries = table('members', { text: { type: 'text', required: true }, feed: text });
+  assert.deepEqual(problems(data, { feeds: table('private') }), []);
+  assert.match(problems(data, { feeds: table('private'), entries })[0], /^entries is more open/);
+});
+
+const clubs = (access) => ({ preset: 'shared', onOwnerDeleted: 'keep', ...(access ? { access } : {}), columns: { name: text } });
+const books = (through = 'club', to = 'clubs') => ({ preset: 'shared', onOwnerDeleted: 'keep', through, columns: { [through]: ref(to), title: text } });
+
+test('what a group keeps is seen by its people only, through one group', () => {
+  const data = answer(['Books', 'group_only']);
+  assert.deepEqual(problems(data, { clubs: clubs(), books: books() }), []);
+  assert.match(problems(data, { books: table('members') })[0], /^Use the shared preset for books/);
+  assert.match(problems(data, { books: table('private') })[0], /^Use the shared preset for books/);
+  assert.match(problems(data, { clubs: clubs({ read: ['members'] }), books: books() })[0], /^clubs is more open .*"Books"/);
+  assert.match(problems(data, { clubs: clubs(), books: { ...books(), access: { read: ['people'], add: ['people'] } }, reviews: table('members', { book: ref('books') }, { private: true }) })[0],
+    /^reviews is more open .*Share it with the people of the same group/);
+  assert.match(problems(data, { clubs: clubs(), books: books(), circles: clubs(), reviews: { preset: 'shared', through: 'circle', columns: { circle: ref('circles'), book: ref('books') } } })[0],
+    /^reviews points at books, which other people can see\. Share both through clubs\./);
+});
+
+test('a group every member sees can still keep its own data to itself', () => {
+  const access = { read: ['members'] };
+  for (const who of ['author_changes', 'everyone']) {
+    const data = answer(['Bands', who], ['Songs', 'group_only']);
+    assert.deepEqual(problems(data, { bands: clubs(access), songs: books('band', 'bands') }), [], who);
+  }
+  const data = answer(['Bands', 'author_changes'], ['Songs', 'group_only']);
+  assert.match(problems(data, { bands: clubs({ ...access, edit: ['members'] }), songs: books('band', 'bands') })[0], /^Use the owner preset for bands/);
+  assert.match(problems(data, { bands: clubs(access), songs: { ...books('band', 'bands'), access: { read: ['members'] } } })[0], /^Use the shared preset for songs/);
+});
+
+test('a specification is held to the same presets, before anything is built', () => {
+  const data = answer(['Feeds', 'author_only'], ['Lists', 'everyone']);
+  const spec = (tables) => fromPlan('```json\n' + JSON.stringify({ tables }) + '\n```');
+  assert.deepEqual(agreed.specProblems(data, spec({ feeds: { preset: 'private' }, lists: { preset: 'members' } })), []);
+  assert.deepEqual(agreed.specProblems(data, fromPlan('no rules')), []);
+  assert.match(agreed.specProblems(data, spec({ feeds: { preset: 'members' } }))[0], /gives feeds the members preset, and the creator agreed to private/);
+});
+
+test('a first version is refused for a table more open than agreed, a function or a table left to one', () => {
+  const data = answer(['Feeds', 'author_only']);
+  const ask = (tables, options) => sourceProblems([], declare(tables), { read: () => '', firstVersion: true, agreed: data, ...options });
+  assert.deepEqual(ask({ feeds: table('private') }), []);
+  assert.match(ask({ feeds: table('members') })[0], /private preset for feeds/);
+  assert.match(ask({ feeds: table('private'), votes: table('hidden') })[0], /^Let people use votes directly/);
+  assert.match(ask({ feeds: table('private', { title: text }, { viaFunctions: ['add'] }) })[0], /^Let people use feeds directly/);
+  assert.match(ask({ feeds: table('private') }, { agreed: null })[0], /creator agreed to shared data/);
+});
+
+test('the app says who can see what, from its tables', () => {
+  assert.deepEqual(accessLines(declare({ lists: table('members') }), []), [MEMBER_NOTICE]);
+  const lines = accessLines(declare({ my_feeds: table('private'), lists: table('members'), old: table('members'), bands: clubs({ read: ['members'] }), songs: books('band', 'bands'),
+    votes: table('owner', { title: text }, { viaFunctions: ['add'] }) }), ["table('lists')"]);
+  assert.deepEqual(lines.map((l) => l.split(':')[0]).sort(), ['Bands', 'Every member includes people who join later.', 'Lists', 'My feeds', 'Songs', 'Votes', 'Who can see and change what']);
+  const of = (name) => lines.find((l) => l.startsWith(name));
+  assert.match(of('My feeds'), /only the person who added one can see/);
+  assert.match(of('Songs'), /only the people in the same group/);
+  assert.match(of('Bands'), /every member can see them\. Only the person who added one can change/);
+  assert.match(of('Votes'), /The app itself checks some of these changes\./);
+});
+
+test('the spec and the vote say what was agreed once, and a spec with other rules is asked for again', () => {
+  const contract = require('../src/framework2-creation/spec-contract');
+  const data = answer(['Feeds', 'author_only'], ['Lists', 'everyone']);
+  const said = agreed.statement(data);
+  const spec = (preset) => '# Reader\n\n## User-facing changes\n\nRead feeds.\n\n## Technical implementation\n\n```json\n'
+    + JSON.stringify({ tables: { feeds: { preset }, lists: { preset: 'members' } } }) + '\n```';
+  const made = contract.sharedSpec('generated', { ok: true, specMd: spec('private') }, data);
+  assert.ok(made.ok, JSON.stringify(made));
+  assert.equal(made.specMd.split(said).length, 2);
+  assert.ok(made.specMd.indexOf(said) < made.specMd.indexOf('## Technical'));
+  assert.doesNotMatch(made.specMd, /All current and future community members/);
+  assert.deepEqual(contract.sharedSpec('revision', { ok: true, specMd: made.specMd }, data).specMd, made.specMd);
+  // An earlier agreement's paragraph gives way to the new one.
+  const later = answer(['Feeds', 'author_only'], ['Lists', 'author_changes']);
+  const again = contract.sharedSpec('revision', { ok: true, specMd: made.specMd.replace('"members"', '"owner"') }, later);
+  assert.deepEqual([again.ok, again.specMd.includes(said), again.specMd.includes(agreed.statement(later))], [true, false, true]);
+  assert.equal(contract.sharedSpec('generated', { ok: true, specMd: spec('members') }, data).error, contract.SHAPE_ERROR);
+  assert.ok(contract.votingDescription(false, data).endsWith(said));
+});
+
+test('a review that would pass an app with other rules asks for the fix first', () => {
+  const { withCheckIssues } = require('../src/services/bot-review');
+  const ship = { ok: true, verdict: 'ship', issues: [] };
+  assert.equal(withCheckIssues(ship, {}), ship);
+  const got = withCheckIssues(ship, {}, problems(answer(['Feeds', 'author_only']), { feeds: table('members') }));
+  assert.equal(got.verdict, 'fix');
+  assert.deepEqual(got.issues.map((i) => [i.id, i.severity]), [['not-as-agreed', 'blocker']]);
+  assert.match(got.issues[0].fix, /^Use the private preset for feeds\./);
+});
