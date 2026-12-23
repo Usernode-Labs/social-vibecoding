@@ -980,6 +980,9 @@ const AppView = {
       AppView._restoreBoardMemory(appData.slug);
     }
     AppView.appData = appData;
+    // Whether this app offers itself as a template, for the "Use as
+    // template" bar under it (frontend/src/features/templates/open-record.js).
+    window.UsernodeReact?.templates?.noteOpenRecord?.(appData);
 
     // Mode visibility (App tab hidden for self-hosted apps, whose
     // appData.url maps to a slug-derived subdomain that doesn't resolve;

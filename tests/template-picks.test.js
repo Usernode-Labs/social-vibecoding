@@ -195,6 +195,6 @@ test('the handler is on the shell\'s message listener, and the React side publis
   assert.match(view, /TEMPLATE_PICKS_FRAMES: \['app-iframe', 'app-viewer-frame'\],/);
   assert.match(view, /window\.UsernodeReact\?\.templates\?\.keepPicksMessage\?\.\(data, bridge\.slug\);/);
   const mount = read('frontend/src/features/templates/mount.ts');
-  assert.match(mount, /w\.UsernodeReact\.templates = \{ keepPicksMessage, savePicks, readPicks \};/);
+  assert.match(mount, /w\.UsernodeReact\.templates = \{ keepPicksMessage, savePicks, readPicks, noteOpenRecord \};/);
   assert.match(read('frontend/src/main.tsx'), /import '\.\/features\/templates\/mount';/);
 });

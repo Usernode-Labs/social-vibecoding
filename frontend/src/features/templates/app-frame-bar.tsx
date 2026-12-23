@@ -7,7 +7,9 @@
  * ends above the bar and none of the app's own bottom controls is covered
  * (./template-ui.tsx TemplateUseBar says the same of the signed-out viewer).
  *
- * WHO SEES IT. The project's record says both things it turns on
+ * WHO SEES IT. The open app's own record says whether it is a template
+ * (./open-record.js), and nothing is asked about an app that is not one.
+ * For one that is, the project's record says both things the bar turns on
  * (`GET /api/apps/:slug/community`: `template`, the app's template block or
  * null, and `is_member`), so it is read through the page's own cache
  * (../dev-board/workshop/community-card.tsx useCachedCommunity): asked for
@@ -27,6 +29,7 @@ import { type ReactNode } from 'react';
 import { useStoreState } from '../../lib/use-store-state';
 import { appFrameStore } from '../app-frame/app-frame-store.js';
 import { useCachedCommunity } from '../dev-board/workshop/community-card';
+import { isTemplateBlock, openTemplateStore } from './open-record.js';
 import { canMakeHere, startFromTemplate } from './start';
 import { TemplateUseBar } from './template-ui';
 
@@ -35,8 +38,7 @@ export function offersTemplateBar(
   record: { template?: unknown; is_member?: unknown } | null | undefined,
 ): boolean {
   if (!record || record.is_member !== false) return false;
-  const block = record.template;
-  return !!block && typeof block === 'object' && !Array.isArray(block);
+  return isTemplateBlock(record.template);
 }
 
 function FrameBar({ slug }: { slug: string }): ReactNode {
@@ -48,7 +50,9 @@ function FrameBar({ slug }: { slug: string }): ReactNode {
 
 export function TemplateFrameBar(): ReactNode {
   const frame = useStoreState(appFrameStore);
+  const open = useStoreState(openTemplateStore);
   // A launch that failed draws its own card over the frame; nothing to like yet.
   if (!frame.active || !frame.slug || frame.cover?.failed) return null;
+  if (open.slug !== frame.slug) return null;
   return <FrameBar key={frame.slug} slug={frame.slug} />;
 }

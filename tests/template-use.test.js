@@ -230,6 +230,20 @@ test('signed in: under the frame, for a template the viewer is not a member of',
   assert.equal(offersTemplateBar({ template: [], is_member: false }), false);
   assert.equal(offersTemplateBar(null), false);
   const bar = read(FRAME_BAR);
+  // The open app's own record says whether it is a template, and nothing is
+  // asked about one that is not: a made-up app (`?shot=app-tone-dark`) has no
+  // project, so that read answered 404 and logged an error on every such load.
+  const { noteOpenRecord, openTemplateStore } = loadTsx('frontend/src/features/templates/open-record.js');
+  assert.equal(openTemplateStore.get().slug, '');
+  noteOpenRecord({ slug: 'organizer', template: block });
+  assert.equal(openTemplateStore.get().slug, 'organizer');
+  for (const other of [{ slug: 'chess', template: null }, { slug: 'chess', template: 'static' }, { slug: 'chess' }, null]) {
+    noteOpenRecord({ slug: 'organizer', template: block });
+    noteOpenRecord(other);
+    assert.equal(openTemplateStore.get().slug, '', JSON.stringify(other));
+  }
+  assert.match(bar, /if \(open\.slug !== frame\.slug\) return null;\n\s+return <FrameBar key=/);
+  assert.match(read('public/js/app-view.js'), /AppView\.appData = appData;\n(?:\s+\/\/.*\n)+\s+window\.UsernodeReact\?\.templates\?\.noteOpenRecord\?\.\(appData\);/);
   // Nothing before the frame is on screen, which is also what the prerender draws.
   assert.match(bar, /if \(!frame\.active \|\| !frame\.slug \|\| frame\.cover\?\.failed\) return null;/);
   assert.match(bar, /const record = useCachedCommunity\(slug\);\n\s+if \(!offersTemplateBar\(record\) \|\| !canMakeHere\(\)\) return null;/);
