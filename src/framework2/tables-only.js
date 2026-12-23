@@ -47,9 +47,6 @@ function sourceProblems(files, declarations, { read, firstVersion = false, agree
   if (files.some(p => p.startsWith('functions/') || p === 'server.js')) {
     problems.push('App servers and a functions folder are unsupported. Write backend code as a server function, in a .server.ts file under src.');
   }
-  if (firstVersion && Object.keys(declarations.functions).length) {
-    problems.push('Leave server functions out of this first version: ' + Object.keys(declarations.functions).join(', ') + '. A later change can add them.');
-  }
   if (files.some(p => p.startsWith('migrations/')) || declarations.drop.tables.length || Object.keys(declarations.drop.columns).length) {
     problems.push('Use additive table declarations. App migrations and drops are unsupported.');
   }
@@ -57,10 +54,10 @@ function sourceProblems(files, declarations, { read, firstVersion = false, agree
     if (isPeople(table)) continue; // Homeroom's own, made for a table listed here too.
     const preset = presetOf(table);
     if (!preset) problems.push('Use the members, owner, private, shared or hidden preset for ' + name + '.');
-    else if (firstVersion && !agreed && (preset !== 'members' || table.viaFunctions)) problems.push('Use the members preset for ' + name + '. The creator agreed to shared data for this first version.');
-    else if (firstVersion && (preset === 'hidden' || table.viaFunctions)) problems.push('Let people use ' + name + ' directly. A first version has no server functions, so nobody could reach what is left to them.');
+    else if (firstVersion && !agreed && preset !== 'members') problems.push('Use the members preset for ' + name + '. The creator agreed to shared data for this first version.');
     if (table.was || Object.values(table.columns).some(c => c.was)) problems.push('Renaming tables and columns is unsupported.');
   }
+  if (firstVersion) problems.push(...agreedRules.unreachable(declarations));
   if (firstVersion && agreed) problems.push(...agreedRules.problems(agreed, declarations, { base }));
   const restricted = restrictedTables(declarations);
   if (restricted.length) {

@@ -257,13 +257,14 @@ function creatorDraft(pool, res, d, { kind, uri, visit = null }) {
   return serve(pool, res, { vis: { appId: d.app_id }, sessionId: d.session_id, kind, uri, visit, creator: true, isProduction: false,
     who: { user: d.creator_id, role: 'admin', username: d.username },
     release: { seq: d.release_seq, frontendHash: d.frontend_hash, declarationsHash: d.declarations_hash,
-      oldest: d.oldest_api_version, spa: d.spa, db: d.draft_db } });
+      oldest: d.oldest_api_version, spa: d.spa, module: d.module, db: d.draft_db } });
 }
 
 // The probe has already checked its address, attempt and current reservation.
-// It can only use the preview signer and the verifier database.
+// It can only use the preview signer and the verifier database, for the
+// release's server functions too.
 function probe(res, { appId, sessionId, release, kind, uri, user }) {
-  if (!['file', 'tables', 'people'].includes(kind)) return res.status(404).send('Not found');
+  if (!['file', 'tables', 'people', 'fn'].includes(kind)) return res.status(404).send('Not found');
   return serve(null, res, { vis: { appId }, sessionId, release, kind, uri, isProduction: false,
     who: { user, role: 'member', username: 'probe' + user },
     // The check's two members are the whole project it sees.

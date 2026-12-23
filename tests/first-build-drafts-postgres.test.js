@@ -124,7 +124,7 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   function response() {
     return {
       code: 200, headers: {}, set(k, v) { this.headers[k] = v; return this; },
-      status(code) { this.code = code; return this; }, sendStatus(code) { this.code = code; return this; },
+      status(code) { this.code = code; return this; }, type() { return this; }, sendStatus(code) { this.code = code; return this; },
       cookie(k, v, options) { this.cookies = { [k]: v }; this.options = options; },
       redirect(code) { this.code = code; return this; }, send() { return this; }, json(body) { this.body = body; return this; },
     };
@@ -160,8 +160,11 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   const path = '/_homeroom/v1/t/tasks';
   assert.equal((await access(cookies, path, 'POST', { origin: 'https://other.invalid' })).code, 404);
   assert.equal((await access(cookies, '/sw.js', 'GET', { 'service-worker': 'script' })).code, 404);
-  assert.equal((await access(cookies, '/_homeroom/v1/f/other')).code, 404);
-  for (const [uri, method] of [[path, 'GET'], [path, 'POST'], ['/_homeroom/v1/live', 'GET']]) {
+  const fn = '/_homeroom/v1/f/addTask';
+  assert.equal((await access(cookies, fn, 'POST')).code, 404, 'this release has no functions');
+  await pool.query('UPDATE releases SET module=$2 WHERE app_id=$1 AND seq=1', [app.id, hash]);
+  assert.equal((await access(cookies, fn, 'POST', { origin: 'https://other.invalid' })).code, 404);
+  for (const [uri, method] of [[path, 'GET'], [path, 'POST'], [fn, 'POST'], ['/_homeroom/v1/live', 'GET']]) {
     const result = await access(cookies, uri, method);
     const claims = JSON.parse(Buffer.from(result.headers['X-Usernode-Pass'].split('.')[0], 'base64url'));
     assert.equal(claims.db, owned.draft_db);

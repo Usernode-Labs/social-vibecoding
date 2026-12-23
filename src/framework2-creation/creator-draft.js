@@ -36,7 +36,7 @@ async function discover(pool, appId, userId) {
 
 async function current(pool, { sessionId, release, sha, uid, sid }) {
   const { rows: [d] } = await pool.query(`SELECT d.*, a.slug, u.username,
-      l.frontend_hash, l.declarations_hash, l.oldest_api_version, l.spa
+      l.frontend_hash, l.declarations_hash, l.oldest_api_version, l.spa, l.module
     FROM verified_first_build_drafts d JOIN apps a ON a.id=d.app_id
     JOIN users u ON u.id=d.creator_id
     JOIN releases l ON l.app_id=d.app_id AND l.seq=d.release_seq AND l.commit_sha=d.sha
@@ -137,7 +137,7 @@ async function answer(pool, req, res, { host, slug, uri, method, ws }) {
   const kind = routes.kindOf(uri);
   const write = !['GET','HEAD'].includes(method);
   if (write && req.headers.origin !== 'https://' + host) return deny();
-  if (!exchange && (!['file','tables','people','live'].includes(kind) || (write && kind !== 'tables')
+  if (!exchange && (!['file','tables','people','live','fn'].includes(kind) || (write && !['tables','fn'].includes(kind))
       || req.headers.authorization || req.headers['x-usernode-token'])) return deny();
   const c = exchange ? read(/^DraftLaunch (\S+)$/.exec(req.headers.authorization || '')?.[1], 'launch', host)
     : read(req.cookies?.[COOKIE], 'access', host);

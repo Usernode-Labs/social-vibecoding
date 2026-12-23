@@ -1400,7 +1400,7 @@ function specPrompt({
     '  #12"), at most 72 characters, and no issue number: the proposal links the issue on its own.',
     ...specScopeLines(firstVersion, starter, { leanPlan, react }),
     ...(reactGuide ? guide.spec : []),
-    ...(react && !firstVersion ? PLAN_TABLE_RULES_LINES : []),
+    ...(react ? (firstVersion ? FIRST_VERSION_FUNCTION_LINES : PLAN_TABLE_RULES_LINES) : []),
     '- Written without em dashes: use a comma, a colon or a full stop. The group reads it, and its "User-facing',
     '  changes" half can become the change\'s description.',
     `- ${localeRule(locale)}`,
@@ -1466,7 +1466,7 @@ function specHtmlPrompt({ reactGuide, framework, tablesStarter, seed, buildNote,
     '  #12"), at most 72 characters, and no issue number: the proposal links the issue on its own.',
     ...specScopeLines(firstVersion, starter, { leanPlan, react }),
     ...(reactGuide ? guide.spec : []),
-    ...(react && !firstVersion ? PLAN_TABLE_RULES_LINES : []),
+    ...(react ? (firstVersion ? FIRST_VERSION_FUNCTION_LINES : PLAN_TABLE_RULES_LINES) : []),
     '- Written without em dashes: use a comma, a colon or a full stop. The group reads it, and its "User-facing',
     '  changes" half can become the change\'s description.',
     `- ${localeRule(locale)}`,
@@ -3592,16 +3592,9 @@ function isReactTables(framework, tablesStarter) {
   return Number(framework) === 2 && tablesStarter === 'react-vite';
 }
 
-// Who may see and change what is decided in the plan, where the group can
-// object to it, and the build copies it (framework2/table-rules.js reads the
-// block and compares the two).
-const PLAN_TABLE_RULES_LINES = Object.freeze([
-  '- Exact about who can see and change data. For each new table that not every member may read and change alike,',
-  '  "Technical implementation" gives its rules as they will stand in dapp.json, in one JSON code block:',
-  '  `{ "tables": { "<name>": { "preset": ... } } }` with the preset and its sharing keys only, no columns. The build',
-  '  copies it word for word. Start from the request: for each kind of person it names, what they may see, add,',
-  '  change and delete, and who lets others in. Use the simplest preset that does it. "User-facing changes" says the',
-  '  same in plain words, and every rule the request left open goes under Assumptions.',
+// The rules of a plan's server functions, the same for a later change and a
+// first version.
+const PLAN_FUNCTION_LINES = Object.freeze([
   '- Clear about what needs a server function. Use a table rule if one fits: the right preset, or `unique` for "only',
   '  once each". What needs a function: a rule that depends on other rows (a limit, "not after it is closed"), several',
   '  changes that must all happen or none, or a result shown without the rows behind it. Then read "Server functions" in',
@@ -3619,6 +3612,28 @@ const PLAN_TABLE_RULES_LINES = Object.freeze([
   '  and nothing runs by itself at a set time.',
 ]);
 
+// A first version's tables come from what its creator agreed to
+// (framework2-creation/access.js), so its spec adds only this to them.
+const FIRST_VERSION_FUNCTION_LINES = Object.freeze([
+  '- Without a server function unless the request needs one. Most first versions need none: then write no `functions`',
+  '  and leave `viaFunctions` out. "Technical implementation" gives each table a function closes, with its `preset` and',
+  '  its `viaFunctions`, and each function, in one JSON code block: `{ "tables": { ... }, "functions": { ... } }`.',
+  ...PLAN_FUNCTION_LINES,
+]);
+
+// Who may see and change what is decided in the plan, where the group can
+// object to it, and the build copies it (framework2/table-rules.js reads the
+// block and compares the two).
+const PLAN_TABLE_RULES_LINES = Object.freeze([
+  '- Exact about who can see and change data. For each new table that not every member may read and change alike,',
+  '  "Technical implementation" gives its rules as they will stand in dapp.json, in one JSON code block:',
+  '  `{ "tables": { "<name>": { "preset": ... } } }` with the preset and its sharing keys only, no columns. The build',
+  '  copies it word for word. Start from the request: for each kind of person it names, what they may see, add,',
+  '  change and delete, and who lets others in. Use the simplest preset that does it. "User-facing changes" says the',
+  '  same in plain words, and every rule the request left open goes under Assumptions.',
+  ...PLAN_FUNCTION_LINES,
+]);
+
 /** What a build is told of the rules its spec wrote down. Pure. */
 function specTableRulesLines(spec) {
   const plan = require('../framework2/table-rules').fromPlan(spec);
@@ -3633,43 +3648,48 @@ function specTableRulesLines(spec) {
   ];
 }
 
+/** What a branch declares: { manifest, sources }, its dapp.json (null without one) and the text of its .server.ts files by path. */
+async function branchDeclares({ github, repo, ref }) {
+  const gh = github || require('./github');
+  const text = (file) => gh.getFileContent(repo.owner, repo.repo, file, ref);
+  const [dapp, listing] = await Promise.all([text('dapp.json'), gh.listRepoFiles(repo.owner, repo.repo, ref)]);
+  // A function left out of the list would be a right nobody is told of.
+  if (!listing || listing.truncated) throw new Error(`the files of ${ref} could not all be listed`);
+  const paths = require('../framework2/server-functions').filesOf(listing.files.map((f) => f.path));
+  return { manifest: dapp ? JSON.parse(dapp) : null, sources: new Map(await Promise.all(paths.map(async (p) => [p, await text(p)]))) };
+}
+
 /**
  * The rules of the tables and server functions a branch adds
  * (framework2/table-rules.js report): its dapp.json and .server.ts files
  * beside main's, and its plan's. Null when it adds none or they cannot be
- * read; the build goes on without them. Never throws.
+ * read; the build goes on without them. With `strict`, not being able to read
+ * them throws.
  */
-async function branchTableRules({ github, repo, branchName, plan = null }) {
+async function branchTableRules({ github, repo, branchName, plan = null, strict = false }) {
   try {
-    const gh = github || require('./github');
-    const text = (file, ref) => gh.getFileContent(repo.owner, repo.repo, file, ref);
-    const read = async (ref) => {
-      const [dapp, listing] = await Promise.all([text('dapp.json', ref), gh.listRepoFiles(repo.owner, repo.repo, ref)]);
-      // A function left out of the list would be a right nobody is told of.
-      if (!listing || listing.truncated) throw new Error(`the files of ${ref} could not all be listed`);
-      const paths = require('../framework2/server-functions').filesOf(listing.files.map((f) => f.path));
-      return { manifest: dapp ? JSON.parse(dapp) : null, sources: new Map(await Promise.all(paths.map(async (p) => [p, await text(p, ref)]))) };
-    };
-    const [branch, main] = await Promise.all([read(branchName), read('main')]);
+    const [branch, main] = await Promise.all([branchName, 'main'].map((ref) => branchDeclares({ github, repo, ref })));
     return branch.manifest ? require('../framework2/table-rules').report({
       manifest: branch.manifest, sources: branch.sources, base: main.manifest, baseSources: main.sources, plan,
     }) : null;
   } catch (err) {
     log.warn('homeroom-bot', 'Could not read the rules of the tables a build adds', { branchName, err: err.message });
+    if (strict) throw err;
     return null;
   }
 }
 
 /**
  * Where the tables on a first version's branch leave what its creator agreed
- * to (framework2/agreed-rules.js), a sentence each. None when they cannot be
- * read: its preview checks the same again. Never throws.
+ * to (framework2/agreed-rules.js), its server functions included, a sentence
+ * each. None when they cannot be read: its preview checks the same again. Never throws.
  */
 async function branchAgreedProblems({ github, repo, branchName, agreed }) {
   try {
-    const dapp = await (github || require('./github')).getFileContent(repo.owner, repo.repo, 'dapp.json', branchName);
-    const { ok, declarations } = require('../framework2/declarations').checkDeclarations(JSON.parse(dapp));
-    return ok ? require('../framework2/agreed-rules').problems(agreed, declarations) : [];
+    const { manifest, sources } = await branchDeclares({ github, repo, ref: branchName });
+    const { ok, declarations } = require('../framework2/server-functions').readDeclarations(manifest, [...sources.keys()], (p) => sources.get(p));
+    const rules = require('../framework2/agreed-rules');
+    return ok ? [...rules.problems(agreed, declarations), ...rules.unreachable(declarations)] : [];
   } catch (err) {
     log.warn('homeroom-bot', 'Could not compare a first version\'s tables with what was agreed', { branchName, err: err.message });
     return [];
@@ -4091,7 +4111,7 @@ function buildPrompt({
     planNoteText(buildNote, firstVersion),
     ...specBlock,
     ...(spec && on('spec_as_plan') ? SPEC_AS_PLAN_LINES : []),
-    ...(spec && react && (!firstVersion || agreed) ? specTableRulesLines(spec) : []),
+    ...(spec && react ? specTableRulesLines(spec) : []),
     ...fromPlanLines(fromPlan),
     ...((on('starter_inline') || on('one_go')) && starterSnapshot ? starterLines(starterSnapshot, { claudeMdLoaded }) : []),
     ...(reactGuide ? [guide.project, '', ...guide.kit] : []),
@@ -6163,10 +6183,19 @@ async function buildAndPropose({
   // A change that adds tables shared row by row, or a server function with
   // rights of its own, is reviewed whatever its size: a wrong rule shows
   // somebody's data, and no screenshot of one person's screen shows it.
-  const readTableRules = !firstVersion && isReactTables(app.framework, app.tables_starter)
-    ? () => branchTableRules({ github: deps.github, repo, branchName: session.branch_name || branchName, plan: spec.ok ? spec.specMd : null })
+  // A first version's tables are the creator's own agreement, compared below,
+  // so its rules are given only when it has server functions: what one person
+  // may do is then in their code. Not being able to read them throws, since a
+  // first version goes live without a vote (reviewLanded).
+  const readTableRules = isReactTables(app.framework, app.tables_starter)
+    ? async () => {
+      const found = await branchTableRules({ github: deps.github, repo, branchName: session.branch_name || branchName, plan: spec.ok ? spec.specMd : null, strict: firstVersion });
+      return firstVersion && !found?.functions.length ? null : found;
+    }
     : null;
-  if (readTableRules) {
+  if (readTableRules && firstVersion) {
+    if (review) review = { ...review, readTableRules };
+  } else if (readTableRules) {
     const landedRules = await steps.once('table_rules', async () => {
       const found = await readTableRules();
       return found && { shares: found.shares, lends: found.lends };
@@ -6290,7 +6319,7 @@ async function buildAndPropose({
       buildText: memberAccess && !structuredAccess && access.conflicts(result.lastResultText) ? '' : result.lastResultText, model, checkedFirst, fromPlan,
       reviewNote: require('./bot-review').unreviewedLine(reviewed),
       // Read again: a review's fix may have changed them.
-      tableRules: readTableRules ? await readTableRules() : null,
+      tableRules: readTableRules ? await readTableRules().catch(() => null) : null,
     });
     return true;
   });
@@ -6550,8 +6579,13 @@ async function reviewLanded({
             detail: { round: Number(round), rounds: Number(reviewer.maxRounds) },
           });
         }
+        let tableRules;
+        try { tableRules = review.readTableRules ? await review.readTableRules() : null; } catch {
+          // A look that cannot read the server functions is no review of them.
+          return { ok: false, error: 'the rules and server functions could not be read', costUsd: 0, ms: 0 };
+        }
         const asked = {
-          tableRules: review.readTableRules ? await review.readTableRules() : null,
+          tableRules,
           pool, config, userId: bot.id, model: reviewer.model, seed, spec, previousIssues,
           round, maxRounds: reviewer.maxRounds, appId: app.id, sessionId: session.id, timeoutMs, locale,
           deps: deps.reviewDeps || {},

@@ -889,7 +889,7 @@ test('the Homeroom bot DM against the full PostgreSQL schema', { timeout: 180000
       assert.match(ready.content, /^\*\*Staging demo app\*\* · request #11: Staging demo, grey out finished items\n\nIt's ready to try\./);
       assert.equal(plan.metadata.homeroomBot.kind, 'plan');
       assert.equal(plan.metadata.homeroomBot.status, 'open');
-      assert.equal(plan.metadata.homeroomBot.plan.bullets.length, 3);
+      assert.equal(plan.metadata.homeroomBot.plan.bullets.length, 4);
       assert.match(plan.metadata.homeroomBot.plan.questions[0].accessId, /^members:/);
       assert.deepEqual(plan.metadata.homeroomBot.plan.questions[1].answers, ['List', 'Grid']);
       assert.match(plan.content, /^Here's my plan for \*\*Staging demo plants\*\*:/);

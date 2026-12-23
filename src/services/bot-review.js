@@ -195,7 +195,8 @@ function reviewerSystemPrompt(locale = null, memberAccess = false, reactGuide = 
     '',
     ...(memberAccess ? [require('../framework2-creation/access').guidance('review', false, agreed)] : []),
     ...(reactGuide ? ['The populated sample is isolated from real data. Judge the requested design and flow.'] : []),
-    ...(tableRules ? ['Check TABLE RULES before the screens.', ...TABLE_RULES_LINES, EMPTY_TABLES_LINE] : []),
+    // A React first version shows its sample data at an address of its own.
+    ...(tableRules ? ['Check TABLE RULES before the screens.', ...TABLE_RULES_LINES, ...(reactGuide ? [] : [EMPTY_TABLES_LINE])] : []),
     'Look at every screenshot first. Then decide what most needs fixing before the person sees it, judged against this rubric:',
     criteria,
     '',

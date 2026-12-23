@@ -14,8 +14,8 @@ const { sourceProblems, MEMBER_NOTICE } = require('../src/framework2/tables-only
 const text = { type: 'text' };
 const ref = (to, more = {}) => ({ type: 'ref', to, required: true, ...more });
 const table = (preset, columns = { title: text }, more = {}) => ({ preset, columns, onOwnerDeleted: 'keep', ...more });
-const declare = (tables) => {
-  const got = D.checkDeclarations({ tables: { entries: { preset: 'members', columns: { text: { type: 'text', required: true } } }, ...tables } });
+const declare = (tables, functions) => {
+  const got = D.checkDeclarations({ ...(functions ? { functions } : {}), tables: { entries: { preset: 'members', columns: { text: { type: 'text', required: true } } }, ...tables } });
   assert.ok(got.ok, JSON.stringify(got.errors));
   return got.declarations;
 };
@@ -162,7 +162,7 @@ test('a group\'s rows go with the group, and never with what others may delete',
 test('the builder hears how to keep other people\'s entries, when some are not everybody\'s', () => {
   const heard = (data) => agreed.instructions(data).some((line) => line.includes('"onDelete": "setNull"'));
   assert.ok(heard(answer(['Routes', 'everyone'], ['Climbs', 'author_changes'])));
-  assert.equal(heard(answer(['Seats', 'other'])), false);
+  assert.equal(heard(answer(['Lists', 'everyone'])), false);
 });
 
 test('a specification is held to the same presets, before anything is built', () => {
@@ -173,14 +173,43 @@ test('a specification is held to the same presets, before anything is built', ()
   assert.match(agreed.specProblems(data, spec({ feeds: { preset: 'members' } }))[0], /gives feeds the members preset, and the creator agreed to private/);
 });
 
-test('a first version is refused for a table more open than agreed, a function or a table left to one', () => {
+test('a first version is refused for a table more open than agreed, or one nobody could fill', () => {
   const data = answer(['Feeds', 'author_only']);
-  const ask = (tables, options) => sourceProblems([], declare(tables), { read: () => '', firstVersion: true, agreed: data, ...options });
+  const ask = (tables, options, functions) => sourceProblems([], declare(tables, functions), { read: () => '', firstVersion: true, agreed: data, ...options });
   assert.deepEqual(ask({ feeds: table('private') }), []);
   assert.match(ask({ feeds: table('members') })[0], /private preset for feeds/);
-  assert.match(ask({ feeds: table('private'), votes: table('hidden') })[0], /^Let people use votes directly/);
-  assert.match(ask({ feeds: table('private', { title: text }, { viaFunctions: ['add'] }) })[0], /^Let people use feeds directly/);
+  assert.match(ask({ feeds: table('private'), votes: table('hidden') })[0], /^Nobody can add to votes: .*\["read", "add"\]/);
+  assert.deepEqual(ask({ feeds: table('private'), votes: table('hidden') }, {}, { vote: { allow: { votes: ['read', 'add'] } } }), []);
+  assert.match(ask({ feeds: table('private', { title: text }, { viaFunctions: ['add'] }) })[0], /^Nobody can add to feeds: /);
   assert.match(ask({ feeds: table('private') }, { agreed: null })[0], /creator agreed to shared data/);
+});
+
+test('what no answer covers is kept behind the app, and an agreement from before it stays as it was', () => {
+  const data = answer(['Anonymous tips', 'other'], ['Lists', 'everyone']);
+  assert.deepEqual(data[0], { what: 'Anonymous tips', who: 'app_rules', table: 'anonymous_tips' });
+  assert.match(agreed.statement(data), /Anonymous tips.*no member can open these directly/);
+  assert.ok(agreed.restricts(data));
+  assert.ok(agreed.instructions(data).some((line) => /Only server functions reach a `hidden` table/.test(line)));
+  assert.match(problems(data, { anonymous_tips: table('private'), lists: table('members') })[0], /hidden preset for anonymous_tips/);
+  assert.deepEqual(problems(data, { anonymous_tips: table('hidden'), lists: table('members') }), []);
+  // Beside it, a row only its author sees shows nobody else anything.
+  const linked = { title: text, tip: ref('anonymous_tips', { required: false, onDelete: 'setNull' }) };
+  assert.match(problems(data, { anonymous_tips: table('hidden'), lists: table('members'), marks: table('members', linked, { private: true }) })[0], /private preset, or hidden/);
+  assert.deepEqual(problems(data, { anonymous_tips: table('hidden'), lists: table('members'), marks: table('private', linked) }), []);
+  const before = [{ what: 'Seats', who: 'other', table: 'seats' }];
+  assert.deepEqual(problems(before, { seats: table('members') }), []);
+});
+
+test('a function is not lent a change to rows other people were told only their author changes', () => {
+  const data = answer(['Votes', 'author_changes'], ['Notes', 'author_only'], ['Lists', 'everyone']);
+  const ask = (votes, functions) => agreed.problems(data, declare({ votes: table('owner', { title: text }, votes), notes: table('private'), lists: table('members') }, functions));
+  const [problem, ...rest] = ask({}, { close: { allow: { votes: ['edit'], lists: ['edit'] } } });
+  assert.match(problem, /^Take "edit" on votes out of what the server function close is allowed/);
+  assert.deepEqual(rest, []);
+  // Closed to everybody, the right is needed even for the caller's own row.
+  assert.deepEqual(ask({ viaFunctions: ['edit'] }, { change: { allow: { votes: ['edit'] } } }), []);
+  assert.deepEqual(ask({}, { count: { allow: { notes: ['read'] } } }), [], 'a count of rows its caller may not see');
+  assert.match(ask({}, { tidy: { allow: { notes: ['read', 'remove'] } } })[0], /^Take "remove" on notes/);
 });
 
 test('the app says who can see what, from its tables', () => {

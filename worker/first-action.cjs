@@ -7,7 +7,8 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 
-async function exercise(browser, url, action, notice) {
+// `notices` are the first lines the sharing notice may have: one of them shows.
+async function exercise(browser, url, action, notices) {
   const marker = 'Check ' + randomUUID().slice(0, 8);
   const button = (scope, name) => scope.getByRole('button', { name, exact: true });
   const row = page => page.getByRole('listitem').or(page.getByRole('row')).or(page.getByRole('article'))
@@ -17,13 +18,14 @@ async function exercise(browser, url, action, notice) {
       page.waitForResponse(r => {
         const target = new URL(r.url());
         const request = r.request();
-        return target.origin === new URL(url).origin && target.pathname.startsWith('/_homeroom/v1/t/')
+        // A table's row, or a server function that writes it.
+        return target.origin === new URL(url).origin && /^\/_homeroom\/v1\/[tf]\//.test(target.pathname)
           && (create ? request.method() === 'POST' && request.postData()?.includes(marker)
             : ['POST', 'PATCH', 'PUT'].includes(request.method()));
       }),
       control.click(),
     ]);
-    if (!response.ok()) throw new Error('The table write failed');
+    if (!response.ok()) throw new Error('The write failed');
   }
   // New contexts rule out memory, local storage and optimistic-only updates.
   const visit = async fn => {
@@ -36,9 +38,9 @@ async function exercise(browser, url, action, notice) {
     } finally { await context.close(); }
   };
   await visit(async page => {
-    if (notice) {
+    if (notices) {
       try {
-        await page.getByText(notice, { exact: true }).waitFor({ state: 'visible' });
+        await notices.map(text => page.getByText(text, { exact: true })).reduce((a, b) => a.or(b)).waitFor({ state: 'visible' });
       } catch {
         throw new Error('Keep the starter sharing notice visible exactly once on the home page.');
       }
@@ -60,7 +62,7 @@ async function exercise(browser, url, action, notice) {
   if (action.transition) await visit(page => row(page).getByText(action.result, { exact: true }).waitFor());
 }
 
-async function check(dir, action, notice) {
+async function check(dir, action, notices) {
   const maintenance = new URL(process.env.INLOOP_DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres');
   maintenance.pathname = '/postgres';
   const env = { ...process.env, INLOOP_DATABASE_URL: maintenance.href };
@@ -84,14 +86,14 @@ async function check(dir, action, notice) {
       });
     });
     browser = await chromium.launch({ channel: 'chromium', headless: true, args: ['--no-sandbox'] });
-    await exercise(browser, url, action, notice);
+    await exercise(browser, url, action, notices);
   } finally {
     host.kill('SIGTERM');
     if (browser) await browser.close();
   }
 }
 
-async function nominate({ branch, receipt, action, notice }, validate = check) {
+async function nominate({ branch, receipt, action, notices }, validate = check) {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8', timeout: 15000 }).trim();
   if (fs.existsSync(receipt)) return;
   if (git('branch', '--show-current') !== branch) throw new Error('Wrong build branch');
@@ -100,7 +102,7 @@ async function nominate({ branch, receipt, action, notice }, validate = check) {
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'first-action-'));
   try {
     git('checkout-index', '--all', '--prefix=' + dir + '/');
-    await validate(dir, action, notice);
+    await validate(dir, action, notices);
     if (git('write-tree') !== tree || git('branch', '--show-current') !== branch) throw new Error('Staged files changed');
     git('commit', '-m', 'Implement the first working action');
     const sha = git('rev-parse', 'HEAD');
