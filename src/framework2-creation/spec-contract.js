@@ -1,15 +1,22 @@
 'use strict';
 
 const access = require('./access');
+const agreedRules = require('../framework2/agreed-rules');
+const { fromPlan } = require('../framework2/table-rules');
 const { tokenize, MAX_SPEC_HTML_CHARS } = require('../services/spec-html');
 
 const paragraph = access.POLICY + ' Non-members cannot read or write entries.';
+// What a first version's documents say of access: the shared paragraph, or
+// the rules its creator agreed to (framework2/agreed-rules.js).
+const paragraphOf = (agreed) => (agreed ? agreedRules.statement(agreed) : paragraph);
+// A paragraph Homeroom wrote, for this version of the rules or an earlier one.
+const isOurs = (line) => [access.POLICY, paragraph].includes(line) || agreedRules.isStatement(line);
 
 // Neither a model description nor the free-form part of a plan is a
 // trusted source of permission claims. Use the same terms on every vote.
-function votingDescription(revised = false) {
+function votingDescription(revised = false, agreed = null) {
   const action = revised ? 'This revision updates the first version of the project.' : 'This proposal adds the first version of the project.';
-  return action + '\n\n' + paragraph;
+  return action + '\n\n' + paragraphOf(agreed);
 }
 
 function invalid(stage, source) {
@@ -19,7 +26,7 @@ function invalid(stage, source) {
 
 // Find the actual closing tag, ignoring examples in comments, screen templates
 // and nested sections. Do not serialize the document or alter the screen bytes.
-function composeHtml(html) {
+function composeHtml(html, agreed = null) {
   const sections = [];
   let end = null;
   let existing = null;
@@ -29,7 +36,7 @@ function composeHtml(html) {
     if (token.type === 'open' && token.name === 'p' && sections.length === 1 && sections[0]) {
       const text = tokens[i + 1];
       const close = tokens[i + 2];
-      if (text?.type === 'text' && [access.POLICY, paragraph].includes(text.text.trim())
+      if (text?.type === 'text' && isOurs(text.text.trim())
           && close?.type === 'close' && close.name === 'p') {
         // A revision may retain the previous writer's exact paragraph.
         // Never ignore a claim by matching just its prefix or a model tag.
@@ -56,12 +63,12 @@ function composeHtml(html) {
   }
   if (sections.length || end === null) return null;
   const result = existing
-    ? html.slice(0, existing.start) + '<p>' + paragraph + html.slice(existing.end)
-    : html.slice(0, end) + '<p>' + paragraph + '</p>' + html.slice(end);
+    ? html.slice(0, existing.start) + '<p>' + paragraphOf(agreed) + html.slice(existing.end)
+    : html.slice(0, end) + '<p>' + paragraphOf(agreed) + '</p>' + html.slice(end);
   return result.length <= MAX_SPEC_HTML_CHARS ? result : null;
 }
 
-function composeMarkdown(markdown) {
+function composeMarkdown(markdown, agreed = null) {
   const lines = markdown.split('\n');
   let fence = null;
   let user = -1;
@@ -90,11 +97,11 @@ function composeMarkdown(markdown) {
       if (tech < lines.length || user === -1) return null;
       tech = i;
     }
-    if (user >= 0 && i < tech && [access.POLICY, paragraph].includes(line.trimEnd())) existing = i;
+    if (user >= 0 && i < tech && isOurs(line.trimEnd())) existing = i;
   }
   if (comment || fence || user === -1) return null;
-  if (existing >= 0) lines[existing] = paragraph;
-  else lines.splice(tech, 0, '', paragraph, '');
+  if (existing >= 0) lines[existing] = paragraphOf(agreed);
+  else lines.splice(tech, 0, '', paragraphOf(agreed), '');
   return lines.join('\n').trim();
 }
 
@@ -137,12 +144,14 @@ function shapeFailure(stage, source) {
   return { ok: false, error: SHAPE_ERROR, conflict: { stage, source, reason: SHAPE_ERROR } };
 }
 
-function sharedSpec(stage, draft) {
+// With rules agreed to (`agreed`), a spec that writes down another preset for
+// one of their tables is asked for again too, before anything is built.
+function sharedSpec(stage, draft, agreed = null) {
   if (!draft.ok) return draft.conflict?.reason === SHAPE_ERROR ? shapeFailure(stage, draft.conflict.source) : draft;
   const { specMd, specHtml } = draft;
   const source = specHtml ? 'html' : 'markdown';
   const invalidShape = () => shapeFailure(stage, source);
-  const advisory = access.specConflict(stage, specMd, specHtml);
+  const advisory = agreed ? null : access.specConflict(stage, specMd, specHtml);
   let markdown, html;
   if (specHtml) {
     // A plain person-authored article may not have the writer's tabs.
@@ -152,7 +161,7 @@ function sharedSpec(stage, draft) {
       && token.name === 'section' && token.attrs['data-spec-tab']);
     const doc = hasTabs ? specHtml : specHtml.replace(/<\/article>$/i,
       '<section data-spec-tab="user"></section></article>');
-    html = composeHtml(doc);
+    html = composeHtml(doc, agreed);
     if (!html) return invalidShape();
     const normalized = require('../services/spec-html').normalizeSpecOutput(html);
     if (normalized.html !== html) return invalidShape();
@@ -162,11 +171,12 @@ function sharedSpec(stage, draft) {
     // A person can post plain Markdown without either standard heading.
     const doc = /^##[ \t]+user[- ]facing changes\b/im.test(specMd) ? specMd
       : specMd.replace(/^(# [^\n]+(?:\n|$))?/, (_, title) => (title || '') + '\n## User-facing changes\n\n');
-    markdown = composeMarkdown(doc.trim());
+    markdown = composeMarkdown(doc.trim(), agreed);
   }
-  if (!markdown || markdown.split(paragraph).length !== 2) return invalidShape();
+  if (!markdown || markdown.split(paragraphOf(agreed)).length !== 2) return invalidShape();
+  if (agreed && agreedRules.specProblems(agreed, fromPlan(markdown)).length) return invalidShape();
   return { ...draft, specMd: markdown, ...(html ? { specHtml: html } : {}),
     ...(advisory ? { advisory: access.diagnostic(advisory) } : {}) };
 }
 
-module.exports = { votingDescription, SHAPE_ERROR, sharedSpec, compose, checkSaved, invalid, paragraph };
+module.exports = { votingDescription, SHAPE_ERROR, sharedSpec, compose, checkSaved, invalid, paragraph, paragraphOf };

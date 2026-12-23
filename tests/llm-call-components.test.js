@@ -116,6 +116,7 @@ const CALLS = {
   generateAppSketch: () => llm.generateAppSketch({ system: 's', user: 'u', schema: { type: 'object' } }),
   inferAppCategory: () => llm.inferAppCategory({ system: 's', user: 'u', schema: { type: 'object' } }),
   generateFirstVersionPlan: () => llm.generateFirstVersionPlan({ system: 's', user: 'u', schema: { type: 'object' } }),
+  askFirstVersionRules: () => llm.askFirstVersionRules({ system: 's', user: 'u', schema: { type: 'object' }, model: 'claude-opus-5-5', effort: 'low', maxTokens: 100, timeoutMs: 1000 }),
   generateFirstLook: () => llm.generateFirstLook({ system: 's', user: 'u', model: 'claude-sonnet-5-5' }),
   gradeChallengeUnit: () => llm.gradeChallengeUnit({ system: 's', user: 'u', schema: { type: 'object' } }),
   generateIssueTitle: () => llm.generateIssueTitle({ description: 'The map does not load' }),

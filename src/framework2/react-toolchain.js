@@ -9,6 +9,7 @@ const { pathToFileURL } = require('node:url');
 const { createRequire } = require('node:module');
 const functions = require('./server-functions');
 const designKit = require('./design-kit');
+const { accessLines } = require('./access-lines');
 
 async function prepare(root) {
   const modules = path.join(root, 'node_modules');
@@ -237,9 +238,15 @@ function writeChanged(file, text) {
   fs.writeFileSync(file, text);
 }
 
+// What the root layout shows of who can see and change what (access-lines.js).
+const ACCESS_PATH = '.homeroom/access.ts';
+const GENERATED = new Set(['src/tables.gen.d.ts', 'src/routeTree.gen.ts']);
+
 function writeTableTypes(root) {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'dapp.json'), 'utf8'));
-  const checked = functions.readDeclarations(manifest, sources(root), (p) => fs.readFileSync(path.join(root, p), 'utf8'));
+  const files = sources(root);
+  const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+  const checked = functions.readDeclarations(manifest, files, read);
   if (!checked.ok) throw new Error(checked.problems.join('\n'));
   const lines = [
     '// Generated from dapp.json by app dev and app test.',
@@ -270,6 +277,9 @@ function writeTableTypes(root) {
   lines.push('}', BRIDGE_TYPES.trimStart());
   writeChanged(path.join(root, SERVER_TYPES_PATH), SERVER_TYPES);
   writeChanged(path.join(root, 'src/tables.gen.d.ts'), lines.join('\n'));
+  const own = files.filter((p) => /\.[jt]sx?$/.test(p) && !GENERATED.has(p)).map(read);
+  writeChanged(path.join(root, ACCESS_PATH), '// Generated from dapp.json by app dev and app test: who can see and change what, for the root layout.\n'
+    + 'export const accessLines: string[] = ' + JSON.stringify(accessLines(checked.declarations, own), null, 2) + ';\n');
 }
 
 /** A .server.ts file reaches the browser only as calls to its functions, by name. */

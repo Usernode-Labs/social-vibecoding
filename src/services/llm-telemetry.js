@@ -69,6 +69,9 @@ const COMPONENTS = new Set([
   'app_category',
   // A first version's plan at Make it (services/first-version-plan.js).
   'first_version_plan',
+  // Who sees and changes its data, asked beside the plan
+  // (framework2-creation/rules-question.js).
+  'first_version_rules',
   // And its early first look, drawn from that plan (services/first-version-early-look.js).
   'first_version_look',
   'challenge_grade',
@@ -1294,7 +1297,7 @@ function collectionComponent(value, fallback = null) {
 // the same counts, times and costs the ledger already holds.
 const HELPER_CALL_COMPONENTS = Object.freeze([
   'issue_title', 'quick_replies', 'short_description', 'project_name', 'chat_ask', 'workshop_ask',
-  'app_sketch', 'app_category', 'first_version_plan', 'first_version_look', 'session_title',
+  'app_sketch', 'app_category', 'first_version_plan', 'first_version_rules', 'first_version_look', 'session_title',
   'progress_estimate', 'challenge_grade', 'challenge_grade_feedback', 'challenge_grade_proposal',
   'report_summary', 'content_review', 'small_change', 'checks_explanation', 'request_summary',
 ]);

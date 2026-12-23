@@ -3,7 +3,9 @@
 // The conductor sends this file to a fresh worker without a project checkout.
 // Only the driver sees credentials. Never follow redirects or allow a service
 // worker to intercept the independent table observations.
-async function exercise(browser, { url, action, writer, reader }, stage = () => {}) {
+// `hidden` names the tables whose rows only their own people see: the reader,
+// who has nothing to do with the row, must then not get it.
+async function exercise(browser, { url, action, hidden = [], writer, reader }, stage = () => {}) {
   const marker = 'Check ' + require('node:crypto').randomUUID();
   const origin = new URL(url).origin;
   // The page can leave a fetch body unread. Read the exact upstream reply
@@ -84,7 +86,17 @@ async function exercise(browser, { url, action, writer, reader }, stage = () => 
     if (!reads.some(action.transition ? changed : matching)) throw new Error('Missing shared read');
   };
   if (action.transition) await visit(writer, confirm('result'));
-  await visit(reader, confirm('sharing'));
+  await visit(reader, hidden.includes(table.split('/').at(-1)) ? async (page, row, reads) => {
+    stage('sharing');
+    // Asked for directly, whatever the page itself reads, with proof that
+    // this person may read the table at all.
+    const got = await page.evaluate(async ([list, one]) => {
+      const all = await fetch(list);
+      return { listed: all.status, rows: (await all.json()).rows, one: (await fetch(one)).status };
+    }, [table, table + '/' + id]);
+    if (got.listed !== 200 || !Array.isArray(got.rows) || got.one !== 404) throw new Error('Unexpected read');
+    if ([...got.rows, ...reads].some(r => r?.id === id) || await row.count()) throw new Error('Somebody else sees the row');
+  } : confirm('sharing'));
 }
 
 async function main() {

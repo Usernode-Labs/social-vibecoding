@@ -744,7 +744,9 @@ async function ensureBotDmFixture(pool, user) {
         { question: 'How should entries be displayed?', answers: ['List', 'Grid'] },
         { question: 'How should plants be sorted?', answers: ['Next watering', 'Plant name'] },
       ],
-    });
+    }, require('../framework2/agreed-rules').fromAnswer({ data: [
+      { what: 'Plants', who: 'author_changes' }, { what: 'Plant notes', who: 'author_only' },
+    ] }));
     await conversations.sendMessage(pool, { id: bot.id }, opened.conversationId, {
       content: require('./homeroom-bot-dm').planCardText({ appName: 'Staging demo plants', plan }),
       idempotency_key: BOT_DM_PLAN_KEY, ...inFirst,

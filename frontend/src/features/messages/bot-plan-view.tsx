@@ -3,8 +3,8 @@ import { useId, useState, type ReactNode } from 'react';
 import { CheckIcon, InfoCircleIcon } from '@/components/ui/icons';
 import { ProgressRing } from '@/components/ui/progress-ring';
 
-import { useMessages } from '../../lib/i18n/react';
-import type { HomeroomBotPlan, HomeroomBotPlanQuestion } from './types';
+import { RichMessage, useMessages } from '../../lib/i18n/react';
+import type { HomeroomBotPlan, HomeroomBotPlanQuestion, WhoSees } from './types';
 
 /*
  * B6: a first version's plan, before anything is built.
@@ -151,7 +151,7 @@ export interface PlanCardViewProps {
 
 /** #4197: a question that was answered, and the answer it went with. */
 export interface AnsweredChoice {
-  question: string;
+  question: ReactNode;
   answer: string;
 }
 
@@ -226,6 +226,39 @@ const QUESTION_TOP = {
   plain: 'pt-3',
 } as const;
 
+// One line for each kind of data a first version keeps, in the words the
+// server holds the build to (src/framework2/agreed-rules.js SENTENCES).
+const WHO_SEES: ReadonlyMap<WhoSees, string> = new Map([
+  ['everyone', 'messages:bot.plan.who.everyone'],
+  ['author_changes', 'messages:bot.plan.who.authorChanges'],
+  ['author_only', 'messages:bot.plan.who.authorOnly'],
+  ['group_only', 'messages:bot.plan.who.groupOnly'],
+  ['other', 'messages:bot.plan.who.other'],
+]);
+
+/** Who can see and change each kind of data, for its creator to agree to. */
+function AccessRules({ question, id }: { question: HomeroomBotPlanQuestion; id?: string }) {
+  const t = useMessages('messages');
+  const rows = question.data || [];
+  // A newer server's answer this page has no words for: its own sentences.
+  if (!rows.length || rows.some((row) => !WHO_SEES.has(row.who))) {
+    return <p id={id} className="text-[0.9375rem] leading-5">{question.question}</p>;
+  }
+  return (
+    <div id={id} className="text-[0.9375rem] leading-5" data-bot-plan-rules={rows.length}>
+      <p className="font-[650]">{t('messages:bot.plan.who.title')}</p>
+      <ul className="mt-1 flex flex-col gap-1.5">
+        {rows.map((row) => (
+          <li key={`${row.who}:${row.what}`} data-bot-plan-rule={row.who}>
+            <RichMessage id={WHO_SEES.get(row.who)!} values={{ what: row.what }} components={[<span className="font-semibold" />]} />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5">{t('messages:bot.plan.who.later')}</p>
+    </div>
+  );
+}
+
 /**
  * A plan's questions, each one quiet single choice with its suggested
  * answer picked until another is: the plan card's (PlanCardView) and the
@@ -245,14 +278,16 @@ export function PlanChoices({ questions, picked, onPick, idBase, top = 'divided'
     <>
       {questions.map((q, index) => q.accessId ? (
         <div key={q.accessId} className={QUESTION_TOP[top]}>
-          <p id={`${idBase}-access`} className="text-[0.9375rem] leading-5">
-            {q.solo ? t('messages:bot.plan.soloAccess') : t('messages:bot.plan.sharedAccess')}
-            {q.contractVersion === 2 && <span className="mt-1 block">{t('messages:bot.plan.fixedAccess')}</span>}
-          </p>
+          {q.preset === 'rules' ? <AccessRules question={q} id={`${idBase}-access`} /> : (
+            <p id={`${idBase}-access`} className="text-[0.9375rem] leading-5">
+              {q.solo ? t('messages:bot.plan.soloAccess') : t('messages:bot.plan.sharedAccess')}
+              {q.contractVersion === 2 && <span className="mt-1 block">{t('messages:bot.plan.fixedAccess')}</span>}
+            </p>
+          )}
           <label className="flex min-h-11 items-center gap-2 text-[0.9375rem] font-semibold">
             <input type="checkbox" className="h-5 w-5 accent-[color:var(--accent)]" aria-describedby={`${idBase}-access`} checked={picked[index] === q.accessId}
               onChange={event => onPick(index, event.target.checked ? q.accessId! : '')} />
-            {t('messages:bot.plan.acceptAccess')}
+            {q.preset === 'rules' ? t('messages:bot.plan.who.accept') : t('messages:bot.plan.acceptAccess')}
           </label>
         </div>
       ) : (
@@ -305,8 +340,11 @@ export function PlanCardView({
   const went = choices.length ? choices
     : builtHere || busy ? plan.questions.map((q, i) => picked[i] || q.answers[0] || '') : [];
   const answered: AnsweredChoice[] = shown === 'built'
-    ? plan.questions.flatMap((q, i) => {
+    ? plan.questions.flatMap((q, i): AnsweredChoice[] => {
       if (!went[i]) return [];
+      if (q.accessId && q.preset === 'rules') return [{
+        question: <AccessRules question={q} />, answer: t('messages:bot.plan.who.accept'),
+      }];
       if (q.accessId) return [{
         question: q.solo ? t('messages:bot.plan.soloAccess') : t('messages:bot.plan.sharedAccess'),
         answer: t('messages:bot.plan.acceptAccess'),

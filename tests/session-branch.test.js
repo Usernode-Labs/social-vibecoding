@@ -616,7 +616,8 @@ test('the independent browser requires a shared persisted change on the same row
       }
     });
     </script>`;
-  let record, fake = false;
+  // `leak`: what a table only its writer reads still gives the reader.
+  let record, fake = false, hidden = false, leak = null;
   const assets = [];
   const server = require('node:http').createServer(async (req, res) => {
     if (req.url === '/usernode-bridge/v1/bridge.js') {
@@ -631,6 +632,12 @@ test('the independent browser requires a shared persisted change on the same row
       return res.end(reader && fake ? html.replace('if (rows[0].done)', 'if (true)') : html);
     }
     res.setHeader('Content-Type', 'application/json');
+    if (req.method === 'GET' && hidden && reader) {
+      const one = req.url.endsWith('/1');
+      if (one && leak !== 'row') { res.writeHead(404); return res.end('{"error":{"code":"not_found"}}'); }
+      if (leak === 'refused') { res.writeHead(403); return res.end('{}'); }
+      return res.end(JSON.stringify(one ? record : { rows: leak === 'list' ? [record] : [] }));
+    }
     if (req.method === 'GET') return res.end(JSON.stringify({ rows: record ? [{ ...record, done: fake && reader ? false : record.done }] : [] }));
     let input = '';
     for await (const chunk of req) input += chunk;
@@ -651,6 +658,30 @@ test('the independent browser requires a shared persisted change on the same row
   record = null;
   fake = true;
   await assert.rejects(exercise(browser, spec), /Missing shared read/);
+  // A table only its writer reads: the second person must not get the row.
+  fake = false;
+  hidden = true;
+  const own = { ...spec, hidden: ['entries'] };
+  record = null;
+  await assert.rejects(exercise(browser, spec), Error, 'the shared check would have refused a private table');
+  for (const [how, refused] of [[null, null], ['list', /Somebody else sees/], ['row', /Unexpected read/], ['refused', /Unexpected read/]]) {
+    record = null;
+    leak = how;
+    if (refused) await assert.rejects(exercise(browser, own), refused, how);
+    else await exercise(browser, own);
+  }
+});
+
+test('the second person of the draft check is kept from the rows only their own people see', () => {
+  const { checkDeclarations } = require('../src/framework2/declarations');
+  const { hiddenTables } = require('../src/framework2-creation/verify-draft');
+  const columns = { title: { type: 'text' } };
+  const { declarations } = checkDeclarations({ tables: {
+    open: { preset: 'members', columns }, scores: { preset: 'owner', columns }, notes: { preset: 'private', columns },
+    clubs: { preset: 'shared', columns }, bands: { preset: 'shared', access: { read: ['members'] }, columns },
+  } });
+  const people = Object.keys(declarations.tables).filter((name) => name.endsWith('_people'));
+  assert.deepEqual(hiddenTables(declarations).filter((name) => !people.includes(name)).sort(), ['clubs', 'notes']);
 });
 
 // test:changed: when src/framework2-creation/recovery (the generated hook and example)
@@ -660,11 +691,10 @@ test('the recovery starter shares a stream on retry, clears failed reads and sto
   const content = path => files.find(f => f.path === path).content;
   const original = content('src/tables.ts');
   require('../src/framework2-creation/starter').addRecovery(files);
-  const notice = require('../src/framework2-creation/access').POLICY;
-  assert.equal(content('src/routes/__root.tsx').split(notice).length, 2);
+  assert.equal(content('src/routes/__root.tsx').split('accessLines.map').length, 2);
   assert.match(content('src/routes/example.tsx'), /role="status">\s*No entries/);
   assert.match(content('src/routes/example.tsx'), /retry\(\);\s+input.current\?\.focus\(\)/);
-  assert.match(content('CLAUDE.md'), /single visible member access notice/);
+  assert.match(content('CLAUDE.md'), /single visible access notice/);
   assert.equal(starter.starterFiles().find(f => f.path === 'src/tables.ts').content, original);
 
   // Execute the generated TypeScript with a controlled effect lifetime. The
@@ -724,6 +754,19 @@ test('both React starters type window.homeroom and window.usernode from the gene
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'src'));
   fs.copyFileSync(path.join(starter.FILES_DIR, 'dapp.json'), path.join(root, 'dapp.json'));
+  tooling.writeTableTypes(root);
+  // Who can see and change what, for the root layout, on every build.
+  const shown = () => JSON.parse(fs.readFileSync(path.join(root, '.homeroom/access.ts'), 'utf8').split('string[] = ')[1].replace(/;\n$/, ''));
+  assert.deepEqual(shown(), [require('../src/framework2/tables-only').MEMBER_NOTICE]);
+  const manifest = path.join(root, 'dapp.json');
+  const before = fs.readFileSync(manifest, 'utf8');
+  const changed = JSON.parse(before);
+  changed.tables.notes = { preset: 'private', columns: { text: { type: 'text' } } };
+  fs.writeFileSync(manifest, JSON.stringify(changed));
+  tooling.writeTableTypes(root);
+  assert.deepEqual(shown(), ['Who can see and change what', 'Notes: only the person who added one can see, change or delete it.',
+    'Every member includes people who join later.'], 'and not the starter\'s table, which no screen uses');
+  fs.writeFileSync(manifest, before);
   tooling.writeTableTypes(root);
   const generated = fs.readFileSync(path.join(root, 'src/tables.gen.d.ts'), 'utf8');
   assert.doesNotMatch(generated, /declare global/, 'globals stay with the project\'s own tables.ts');

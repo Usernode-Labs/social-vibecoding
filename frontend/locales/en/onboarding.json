@@ -3,6 +3,10 @@
     "text": "This version can't keep entries private between members or limit editing to the owner.",
     "description": "First version data access confirmation for a project with shared tables."
   },
+  "firstSession.made.questions.rules": {
+    "text": "Homeroom keeps to these rules in the app. If one is wrong, change your request before building.",
+    "description": "Under the heading over who can see and change each kind of data in a new project, before its first version is built."
+  },
   "firstSession.made.questions.change": {
     "text": "Change my request",
     "description": "First version data access confirmation for a project with shared tables."

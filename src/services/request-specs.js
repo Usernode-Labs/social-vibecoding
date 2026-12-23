@@ -215,7 +215,7 @@ async function postRequestSpec(pool, { app, repo, issueNumber, issueTitle = null
     : await creation.resolve(pool, app, issueNumber);
   if (context?.version === creation.VERSION) {
     const contract = require('../framework2-creation/spec-contract');
-    const composed = contract.sharedSpec('saved', { ok: true, specMd: prepared.markdown, specHtml: prepared.html });
+    const composed = contract.sharedSpec('saved', { ok: true, specMd: prepared.markdown, specHtml: prepared.html }, context.agreed);
     if (!composed.ok || (!composed.specHtml && composed.specMd.length > MAX_SPEC_MARKDOWN_CHARS)) {
       throw new SpecError(422, contract.SHAPE_ERROR, 'Homeroom couldn’t add the sharing notice. Check the plan format and try again.');
     }
