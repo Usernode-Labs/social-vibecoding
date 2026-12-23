@@ -70,18 +70,21 @@ function rulesGuidance(stage, agreed) {
   const head = 'Who may see and change the data was agreed with the creator (takes precedence over sketches, the original request and earlier suggestions).';
   if (stage === 'review') {
     return [head, agreedRules.statement(agreed),
-      'Homeroom has compared the tables with this. Flag as a blocker a screen whose words say something else about who sees or changes the data, and a screen that offers a change its viewer may not make.'].join('\n');
+      'Homeroom has compared the tables with this, so a table rule that says the same is right, whatever the request says. A server function that shows or changes more than this is a blocker.',
+      'Flag as a blocker a screen whose words say something else about who sees or changes the data, and a screen that offers a change its viewer may not make.'].join('\n');
   }
   const rules = agreedRules.instructions(agreed);
+  const byApp = agreed.filter((d) => d.who === 'app_rules').map((d) => `"${d.what}"`).join(', ');
   if (stage === 'spec') {
     return [head, ...rules,
       'Homeroom adds the agreed sentences to the spec itself. Leave claims about who may see or change data out of "User-facing changes", drawings and labels.',
-      'In "Technical implementation" give the rules of every table, those you add included, in one JSON code block: `{ "tables": { "<name>": { "preset": ... } } }`, with the preset and its sharing keys only and no columns. The build copies it.',
+      ...(byApp ? [`The exception is ${byApp}: say in "User-facing changes" who sees and changes what there, as the request has it.`] : []),
+      'In "Technical implementation" give the rules of every table, those you add included, in one JSON code block: `{ "tables": { "<name>": { "preset": ... } } }`, with the preset, its sharing keys and `viaFunctions` only and no columns. The build copies it.',
       'The one thing to check is that nothing agreed above is too open. If the request clearly asks that some data be seen or changed by fewer people, do not write a spec: reply with a single line that starts with "BLOCKED:" and says which data. If it does not say, go on with what was agreed.',
     ].join('\n');
   }
   return [head, agreedRules.statement(agreed), ...rules,
-    'Homeroom enforces these rules, so write no permission checks of your own. Never use mine, hidden controls or client checks as authorization. Show a control only to people who may use it.',
+    'Homeroom enforces these rules, so outside a server function write no permission checks of your own. Never use mine, hidden controls or client checks as authorization. Show a control only to people who may use it.',
     'Test each rule in tests/project.test.js with two members: what the second one must see, must not see and must not change, and that somebody who is not a member is refused.',
     ...(stage === 'followup' ? ['Homeroom supplies the agreed sentences in an updated plan. Leave claims about access out of it. Do not copy those sentences from an earlier plan.'] : []),
   ].join('\n');
@@ -91,7 +94,7 @@ function guidance(stage, structured = false, agreed = null) {
   if (TABLE_POLICY.read !== 'members' || TABLE_POLICY.write !== 'members') throw new Error('Unknown creation policy');
   if (stage === 'plan' && structured) return PLAN;
   if (agreed) return rulesGuidance(stage, agreed);
-  const writer = 'Homeroom supplies the accepted access paragraph. Write only product behavior, design and implementation. Omit access policy, ownership rules and permission claims from the specification, including summaries, drawings and labels. Do not copy the access paragraph from an earlier plan.';
+  const writer = 'Homeroom supplies the accepted access paragraph. Write only product behavior, design and implementation. A limit, a closing time or a turn the request asks for is behavior: write it. Omit access policy, ownership rules and permission claims from the specification, including summaries, drawings and labels. Do not copy the access paragraph from an earlier plan.';
   if (stage === 'spec') return 'The creator accepted shared data. Use the members preset. This takes precedence over earlier suggestions. ' + writer;
   const common = [
     'Homeroom tables access (takes precedence over sketches, original requests and earlier suggestions).',
@@ -121,6 +124,7 @@ function guidance(stage, structured = false, agreed = null) {
 const PLAN = [
   'Homeroom decides separately, from the same description, who can see and change each kind of data, and shows that to the creator beside your plan.',
   'So leave access out of plan lines, questions, answers, assumptions and build notes, in every language: never say that something is private, shared, hidden, or only for some people, and never ask about it.',
+  'A limit, a closing time or a turn is not access. When the description gives one, say it in a plan line of its own, in plain words, such as "At most three people per shift". Homeroom enforces it. Never add one the description does not give.',
   'Plan what the app does with the data. Ask at most two product questions, only where they apply.',
 ].join('\n');
 
@@ -270,14 +274,21 @@ function conflicts(...texts) {
 // about who may see or change what.
 // Lines about adding stay, since every member may add everywhere.
 const TOUCH = '(?:sees?|views?|reads?|opens?|edits?|changes?|updates?|deletes?|removes?|manages?)';
+// So does one that says until when, or how many: "Nobody can change a vote
+// after it closes" is a limit, which the plan names (PLAN).
+const LIMIT = /\b(?:after|until|till|once|when|while|unless|if|before|at most|up to|no more than)\b/i;
+const EVERYBODY = new RegExp("\\b(?:every ?one|every member|(?:all|any|other) (?:the )?(?:members?|people|users)|any ?one(?: else)?|others|no ?body(?: else)?|no one(?: else)?)\\b[^.;,]{0,30}\\bcan(?:not|'t)?\\b[^.;]{0,20}\\b" + TOUCH + '\\b', 'i');
 const CLAIMS = [
   /\bprivate(?:ly)?\b|\bprivacy\b|\bread[ -]only\b/i,
   new RegExp('\\bonly (?:i|you|your|they|the|its|their|his|her|that|each|people|\\w+ members|members?|admins?|authors?|owners?|whoever)\\b[^.;]{0,60}\\b(?:adds?|' + TOUCH + ')\\b', 'i'),
   /\bonly (?:by )?(?:me|you)$/i,
-  new RegExp("\\b(?:every ?one|every member|(?:all|any|other) (?:the )?(?:members?|people|users)|any ?one(?: else)?|others|no ?body(?: else)?|no one(?: else)?)\\b[^.;,]{0,30}\\bcan(?:not|'t)?\\b[^.;]{0,20}\\b" + TOUCH + '\\b', 'i'),
+  EVERYBODY,
   /\b(?:visible|hidden|shared) (?:only )?(?:to|from|with) (?:only )?(?:you|every|all|any|other|the (?:group|club|household|members|people|person|whole)|their person|members|people|no ?(?:body|one))/i,
 ];
-const claimsAccess = (...texts) => texts.some((text) => CLAIMS.some((rule) => rule.test(String(text || '').replace(/’/g, "'").trim())));
+const claimsAccess = (...texts) => texts.some((text) => {
+  const said = String(text || '').replace(/’/g, "'").trim();
+  return CLAIMS.some((rule) => rule.test(said) && !(rule === EVERYBODY && LIMIT.test(said)));
+});
 
 /** The same for a question: one that opens with "who" asks about it too. */
 const asksAccess = ({ question, answers }) => /^who\b/i.test(String(question).trim()) || claimsAccess(question, ...answers);

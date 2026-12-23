@@ -403,7 +403,7 @@ export interface HomeroomBotWaits {
 }
 
 /** Who sees and changes one kind of a first version's data (src/framework2/agreed-rules.js). */
-export type WhoSees = 'everyone' | 'author_changes' | 'author_only' | 'group_only' | 'other';
+export type WhoSees = 'everyone' | 'author_changes' | 'author_only' | 'group_only' | 'other' | 'app_rules';
 
 /** B6: one of a plan's choices, or one of two questions: the suggested answer first. */
 export interface HomeroomBotPlanQuestion {

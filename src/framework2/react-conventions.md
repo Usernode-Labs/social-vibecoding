@@ -117,7 +117,7 @@ Backend code for what a table's rules cannot hold. **Use a table rule if one fit
 - several changes belong together: all of them or none
 - people may see a result but not the rows behind it.
 
-Write it in a `.server.ts` file under `src`, exported by name. The screen imports it and calls it. Its code never reaches the browser. A first version made by Homeroom bot has none.
+Write it in a `.server.ts` file under `src`, exported by name. The screen imports it and calls it. Its code never reaches the browser.
 
 **Example.** A tool library with one of each tool. Everyone sees who has what. Whoever borrowed a tool brings it back by deleting their row.
 

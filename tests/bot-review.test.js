@@ -1021,6 +1021,40 @@ test('a later change that adds tables shared row by row has those rules checked 
   assert.equal(old.given, 0, 'only React tables projects');
 });
 
+test('a first version\'s reviewer is given the code of its server functions, and never passes one it could not read', async () => {
+  const agreed = require('../src/framework2/agreed-rules').fromAnswer({ data: [{ what: 'Votes', who: 'author_changes' }] });
+  const tables = { votes: { preset: 'owner', onOwnerDeleted: 'keep', columns: { choice: { type: 'text' } } } };
+  const build = async (allow, { down = false } = {}) => {
+    const h = buildHarness({ verdicts: ['ship', 'ship'] });
+    const source = `import { serverFunction } from 'homeroom/server';\nexport const close = serverFunction({ ${allow} async run() {} });\n`;
+    h.deps.github = {
+      getFileContent: async (o, r, file, ref) => {
+        if (down && ref !== 'main') throw new Error('down');
+        return file !== 'dapp.json' ? source : JSON.stringify({ tables: ref === 'main' ? {} : tables });
+      },
+      listRepoFiles: async (o, r, ref) => ({ files: ref === 'main' || !allow ? [] : [{ path: 'src/votes.server.ts' }], truncated: false }),
+    };
+    const asked = [];
+    const answer = h.deps.reviewDeps.callReviewer;
+    h.deps.reviewDeps.callReviewer = async (args) => { asked.push(args); return answer(args); };
+    const out = await live.buildAndPropose({
+      pool: h.pool, deps: h.deps, ...ARGS, app: { ...ARGS.app, framework: 2, tables_starter: 'react-vite' }, agreed,
+      review: { reviewer: { ...REVIEWER, maxRounds: 1 }, owner: { botRunId: 900 } },
+    });
+    assert.equal(out.ok, true, out.error);
+    return { review: out.review, said: asked.map((a) => a.content[0].text) };
+  };
+  const reads = await build("allow: { votes: ['read'] },");
+  assert.match(reads.said[0], /==== src\/votes\.server\.ts ====[\s\S]*==== END TABLE RULES/);
+  assert.equal(reads.review.stop, 'ship');
+  const edits = await build("allow: { votes: ['edit'] },");
+  assert.match(JSON.stringify(edits.review.rounds[0]), /Take \\"edit\\" on votes out of what the server function close is allowed/);
+  const none = await build('');
+  assert.doesNotMatch(none.said[0], /TABLE RULES/, 'tables alone are compared with what was agreed');
+  const unread = await build("allow: { votes: ['read'] },", { down: true });
+  assert.deepEqual([unread.said.length, unread.review.stop], [0, 'reviewer_error']);
+});
+
 test('a review fix that broke the app is rolled back on the session branch before the first version goes on', async () => {
   // The fix turn lands sha2, whose capture does not boot.
   const h = buildHarness({ verdicts: ['fix'] });
@@ -1147,8 +1181,14 @@ test('24 Nov 2026: a reviewer call takes a short answer and a component of its o
   assert.deepEqual(seen, [[8192, 'homeroom_bot_review'], [400, 'draft_look_vision'], [8192, 'homeroom_bot_review']]);
 });
 
+// A React tables project's repository, with nothing but its tables in it.
+const TABLES_REPO = {
+  getFileContent: async () => JSON.stringify({ tables: {} }), listRepoFiles: async () => ({ files: [], truncated: false }),
+};
+
 test('React tables context survives planning, implementation and a fresh review fix', async () => {
   const h = buildHarness();
+  h.deps.github = TABLES_REPO;
   const app = { ...ARGS.app, framework: 2, tables_starter: 'react-vite' };
   const out = await live.buildAndPropose({
     ...ARGS, app, tweaks: ['lean_plan'], pool: h.pool, deps: h.deps,
@@ -1170,6 +1210,7 @@ test('React tables context survives planning, implementation and a fresh review 
 
 test('a measured live first version reports the revision captured before and after a fix', async () => {
   const h = buildHarness({ verdicts: ['fix', 'ship'] });
+  h.deps.github = TABLES_REPO;
   const records = [];
   const out = await live.buildAndPropose({
     pool: h.pool, deps: h.deps, ...ARGS, app: { ...ARGS.app, framework: 2, tables_starter: 'react-vite' },

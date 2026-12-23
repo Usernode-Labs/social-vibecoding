@@ -234,6 +234,7 @@ const WHO_SEES: ReadonlyMap<WhoSees, string> = new Map([
   ['author_only', 'messages:bot.plan.who.authorOnly'],
   ['group_only', 'messages:bot.plan.who.groupOnly'],
   ['other', 'messages:bot.plan.who.other'],
+  ['app_rules', 'messages:bot.plan.who.appRules'],
 ]);
 
 /** Who can see and change each kind of data, for its creator to agree to. */

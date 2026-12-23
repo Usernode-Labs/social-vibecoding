@@ -538,7 +538,7 @@ test('main action requires a successful table write and a persisted row and stat
   const { exercise } = require('../worker/first-action.cjs');
   const url = 'http://127.0.0.1:4400';
   const action = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
-  const run = async failure => {
+  const run = async (failure, kind = 't/entries') => {
     let saved, contexts = 0, closed = 0;
     const browser = { async newContext() {
       const visit = ++contexts;
@@ -570,17 +570,18 @@ test('main action requires a successful table write and a persisted row and stat
           } };
         },
         async waitForResponse(matches) {
-          assert.ok(matches({ url: () => url + '/_homeroom/v1/t/entries',
-            request: () => ({ method: () => visit === 1 ? 'POST' : 'PATCH', postData: () => saved }) }));
+          assert.ok(matches({ url: () => url + '/_homeroom/v1/' + kind,
+            request: () => ({ method: () => visit === 1 || kind.startsWith('f/') ? 'POST' : 'PATCH', postData: () => saved }) }));
           return { ok: () => failure !== 'write' };
         },
       };
       return { newPage: async () => page, close: async () => { closed++; } };
     } };
-    try { await exercise(browser, url, action, failure ? 'Members notice' : undefined); } finally { assert.equal(closed, contexts); }
+    try { await exercise(browser, url, action, failure ? ['Members notice'] : undefined); } finally { assert.equal(closed, contexts); }
     assert.equal(contexts, 3);
   };
   await run();
+  await run(null, 'f/addTask');
   await assert.rejects(run('notice'), /sharing notice visible exactly once/);
   await assert.rejects(run('write'), /write failed/);
   await assert.rejects(run('row'), /row missing/);
@@ -670,6 +671,75 @@ test('the independent browser requires a shared persisted change on the same row
     if (refused) await assert.rejects(exercise(browser, own), refused, how);
     else await exercise(browser, own);
   }
+});
+
+test('the independent browser follows a main action that server functions do', async t => {
+  let chromium;
+  try { ({ chromium } = require('playwright')); } catch {
+    try { ({ chromium } = require('playwright-core')); } catch { return t.skip('Playwright unavailable'); }
+  }
+  if (!fs.existsSync(chromium.executablePath())) return t.skip('Chromium unavailable');
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const { exercise } = require('../worker/verify-first-build.cjs');
+  const action = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
+  // The finish is a row of another table, as a sign-up is.
+  const html = `<label>Task<input></label><button>Add</button><article></article>
+    <script>
+    const api = '/_homeroom/v1/';
+    const call = (name, body) => fetch(api + 'f/' + name, { method: 'POST', body: JSON.stringify(body) });
+    const rows = name => fetch(api + 't/' + name).then(r => r.json()).then(r => r.rows);
+    const row = document.querySelector('article');
+    document.querySelector('button').onclick = () => call('addTask', { text: document.querySelector('input').value });
+    rows('finishes').then(finishes => rows('tasks').then(([task]) => {
+      if (!task) return;
+      row.textContent = task.text;
+      if (finishes.length) return row.insertAdjacentHTML('beforeend', '<span>Done</span>');
+      const finish = document.createElement('button');
+      finish.textContent = 'Finish';
+      finish.onclick = () => call('finish', { task: task.id });
+      row.append(finish);
+    }));
+    </script>`;
+  let tables, mode;
+  const server = require('node:http').createServer(async (req, res) => {
+    const reader = req.headers.authorization === 'DraftProbe second';
+    if (req.url === '/') { res.setHeader('Content-Type', 'text/html'); return res.end(html); }
+    res.setHeader('Content-Type', 'application/json');
+    let input = '';
+    for await (const chunk of req) input += chunk;
+    const [, , , kind, name, id] = req.url.split('/');
+    if (kind === 'f') {
+      if (mode === 'refused') { res.writeHead(409); return res.end('{"error":{"code":"refused"}}'); }
+      const { text } = JSON.parse(input);
+      if (name === 'addTask' && mode !== 'lost') tables.tasks.push({ id: 7, text });
+      if (name === 'finish' && mode !== 'nothing') tables.finishes.push({ id: 9, task: 7 });
+      return res.end('{"ok":true}');
+    }
+    if (name === 'tasks' && mode === 'unlisted') return res.end('{"rows":[]}');
+    const kept = ['private', 'leak'].includes(mode) && name === 'tasks' && reader;
+    if (id) {
+      if (kept) { res.writeHead(404); return res.end('{"error":{"code":"not_found"}}'); }
+      return res.end(JSON.stringify(tables[name].find(r => String(r.id) === id)));
+    }
+    res.end(JSON.stringify({ rows: kept && mode !== 'leak' ? [] : tables[name] || [] }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const spec = { url: 'http://127.0.0.1:' + server.address().port + '/', action, writer: 'first', reader: 'second' };
+  const run = (how, more = {}) => {
+    tables = { tasks: [], finishes: [] };
+    mode = how;
+    return exercise(browser, { ...spec, ...more });
+  };
+  await run(null);
+  await run(null, { action: { ...action, transition: '', result: '' } });
+  await run('private', { hidden: ['tasks'] });
+  await Promise.all([assert.rejects(run('refused'), /Create failed/)]);
+  await assert.rejects(run('leak', { hidden: ['tasks'] }), /Somebody else sees/);
+  await assert.rejects(run('nothing'), Error, 'a function that changed nothing shows no result');
+  await assert.rejects(run('lost'), Error, 'a function that kept nothing shows no row');
+  await assert.rejects(run('unlisted'), Error, 'a row no list has is not one to check');
 });
 
 test('the second person of the draft check is kept from the rows only their own people see', () => {
