@@ -106,6 +106,10 @@ function instructions(data) {
     'Keep each kind in its own table. Never put it in a column of a table that more people can see or change.',
     'A table you add beside these is at least as closed as the table it points at through a ref. If it points at none, it is as closed as the tables that point at it. If it is linked to none and some data here is not for every member, make it private.',
     'Leave the starter\'s `entries` table as it is, and unused.',
+    ...(restricts(data) ? [
+      'Nobody may delete somebody else\'s entry by deleting the row it points at. When a ref points at a row that people other than its owner may delete, make it optional with "onDelete": "setNull", and show the entry without that row.'
+        + ' In a table every member reads you may use "restrict" instead: the row then cannot be deleted while an entry points at it, and the screen says why. Never use "cascade" there.',
+    ] : []),
     ...(groups ? [
       '`shared` means only the people on a row see it. The group itself is a table with "preset": "shared" (add it if it is not listed), and what belongs to it uses "preset": "shared" with "through" naming its ref column to that table. Whoever adds the group adds its people on a screen you build. Read "shared" in the platform conventions first.',
       'If the group\'s own table is listed above as `members` or `owner`, make it `shared` too, with "access" that lets members read it and lets nobody change more than its line says.',
@@ -122,6 +126,30 @@ function levelOf(table) {
   const { read, edit, remove } = table.access;
   if (![read, edit, remove].some((right) => right.any.includes('members'))) return GROUP;
   return [edit, remove].every((right) => right.any.every((who) => who === 'owner')) ? AUTHOR : OPEN;
+}
+
+// Who besides a row's owner (and a project admin) may delete it.
+const NOBODY = 0;
+const PEOPLE = 1;
+const MEMBERS = 2;
+function othersDelete(table) {
+  if (!isShared(table)) return table.write === 'members' ? MEMBERS : NOBODY;
+  const { any } = table.access.remove;
+  if (any.includes('members')) return MEMBERS;
+  return any.some((who) => who !== 'owner') ? PEOPLE : NOBODY;
+}
+
+/**
+ * The refs through which somebody could delete an entry that is not theirs
+ * to delete: its rows go with a row that more people may delete. Deleting
+ * one's own row with what others hung on it stays allowed, and so does a
+ * group's row with what is kept in the group (`through`).
+ */
+function lostWithOthers(tables) {
+  return Object.entries(tables).flatMap(([name, table]) => (isPeople(table) ? [] : Object.entries(table.columns)
+    .filter(([column, c]) => c.type === 'ref' && c.onDelete === 'cascade' && tables[c.to]
+      && !(isShared(table) && table.shared.through === column) && othersDelete(tables[c.to]) > othersDelete(table))
+    .map(([column, c]) => ({ name, column, to: c.to }))));
 }
 
 /**
@@ -194,6 +222,12 @@ function problems(data, declarations, { base = null } = {}) {
     if (!need || level === null || level >= NEEDED[need.who]) continue;
     out.push(`${name} is more open than what the creator agreed on "${need.what}". ${USE[NEEDED[need.who]]} `
       + 'If its rows belong to data that more people may see, point a ref at that table.');
+  }
+  for (const { name, column, to } of lostWithOthers(tables)) {
+    const said = listed.get(name);
+    out.push(`Keep the rows of ${name} when a row of ${to} is deleted: people who may not delete them could delete them that way. `
+      + `Make ${column} optional with "onDelete": "setNull"${[OPEN, AUTHOR].includes(levelOf(tables[name])) ? ', or use "restrict"' : ''}.`
+      + (said ? ` The creator agreed on "${said.what}": ${SENTENCES[said.who]}` : ''));
   }
   // Another group's people would see what this group's row holds.
   const rootOf = (name) => (tables[name] && isShared(tables[name]) && levelOf(tables[name]) === GROUP ? tables[name].shared.table : null);
