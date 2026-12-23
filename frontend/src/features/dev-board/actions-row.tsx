@@ -63,7 +63,7 @@ import type { ReactNode } from 'react';
 
 import {
   AppWindowIcon, ArrowRightIcon, BookmarkIcon, BookmarkSolidIcon, ChevronDownIcon, ChevronRightIcon, CogIcon, EllipsisHorizontalIcon, EyeIcon, HomeIcon, LightBulbIcon,
-  PlusIcon, PushPinIcon, ShareIcon, UserGroupIcon, UserPlusIcon,
+  PushPinIcon, ShareIcon, UserGroupIcon, UserPlusIcon,
 } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
@@ -371,7 +371,7 @@ export function DevPlusMenu({
             {hubActs?.join ? (
               <PlusRow
                 data-plus="join"
-                icon={<PlusIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+                icon={<UserGroupIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
                 title={t('project:menu.join.title')}
                 onClick={act(hubActs.join)}
               />

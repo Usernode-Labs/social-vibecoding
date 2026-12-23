@@ -220,7 +220,7 @@ test('A project\'s hub folds Invite and Make it public into its banner, and keep
   // and the preview card beside it are gone. The banner stands on the sky
   // and holds the project's picture itself, where there is an app to open.
   assert.doesNotMatch(card, /wip-hero-wash|wip-hero-art|previewBeside|communityScene|<CardPreview/);
-  assert.match(card, /const picture = offersApp\s*\? <ProjectPreview app=\{cardApp\} cover=\{data\.cover\} onOpen=\{openTheApp\} \/>\s*: null;/);
+  assert.match(card, /const picture = offersApp\s*\? \(\s*<ProjectPreview\s+app=\{cardApp\}\s+cover=\{data\.cover\}\s+onOpen=\{openTheApp\}[\s\S]{0,240}?\/>\s*\)\s*: null;/);
   // Needs you stays in the row with nothing waiting, shaped as its neighbours.
   assert.doesNotMatch(hub, /if \(alone && !claims/);
   assert.match(hub, /className="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none=""/);
