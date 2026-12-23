@@ -148,11 +148,11 @@ export function readDesk(now = Date.now(), { fresh = false }: { fresh?: boolean 
   const past = fresh || freshNext;
   freshNext = false;
   if (!past && kept && now - kept.at < KEEP_MS) return kept.read;
-  const paths = threadListPaths(demo());
+  const qs = demo() ? '?demo=1' : '';
   const init = past ? FRESH : undefined;
   const read = Promise.all([
-    json<AiWork>(paths.work, init),
-    json<{ items?: NeedItem[] }>(paths.needs, init),
+    json<AiWork>(`/api/ai/work${qs}`, init),
+    json<{ items?: NeedItem[] }>(threadListPaths(demo()).needs, init),
   ]).then(([work, feed]) => ({
     work: titledWork(work.data),
     // A vote to close or reopen a request is titled from its data (lib/vote-title.ts).
