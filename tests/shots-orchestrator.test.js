@@ -102,6 +102,15 @@ test('a child app\'s brief says no browser holds a role in the app, and to skip 
     assert.match(child.appRoles.note, /do not try the other browsers/);
     assert.match(child.appRoles.note, /when hints\.setup says how to get it, do that first/);
 
+    // On the new framework Homeroom says who may do what, so the copies have
+    // people with those roles (framework2-platform/shots.js).
+    const tables = briefFor({ childApp: true, tablesApp: true });
+    assert.equal(tables.browsers.member.who, 'a member of this project');
+    assert.match(tables.browsers.read_only_admin.who, /^this project's admin/);
+    assert.match(tables.browsers.full_admin.who, /^a second ordinary member/);
+    assert.equal(tables.appRoles.heldByAnyBrowser, true);
+    assert.match(tables.appRoles.note, /Both copies start with no data/);
+
     const homeroom = briefFor({});
     assert.equal('appRoles' in homeroom, false);
     assert.equal(homeroom.browsers.member.who, 'an ordinary member');

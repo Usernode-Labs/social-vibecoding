@@ -4,6 +4,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const designKit = require('../design-kit');
 
 const FILES_DIR = path.join(__dirname, 'files');
 // The worker links node_modules to its prepared toolchain. A trailing slash
@@ -36,7 +37,12 @@ function starterFiles(template = [], projectName = null) {
   for (const file of template) {
     if (file.path.startsWith('design/') || file.path.startsWith('brand/') || file.path === '.claude/homeroom-canonical-repo') files.push(file);
   }
-  files.push({ path: '.gitignore', content: GITIGNORE });
+  // The look a project starts with, from the kit v1's starter has (design-kit.js):
+  // its colour values, its "## Design" notes and the frontend-design skill.
+  const file = (name) => files.find((f) => f.path === name);
+  file('src/styles.css').content = file('src/styles.css').content.replace('/* DESIGN_TOKENS */\n', () => designKit.tokenBlocks());
+  file('CLAUDE.md').content = file('CLAUDE.md').content.trimEnd() + '\n\n' + designKit.CLAUDE_SECTION + '\n';
+  files.push(...designKit.skillFiles(), { path: '.gitignore', content: GITIGNORE });
   return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 

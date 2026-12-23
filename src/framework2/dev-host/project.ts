@@ -1,15 +1,18 @@
 // A project directory on the new framework, read as the platform's build
 // reads a commit (build contract sections 3 and 9, frontend design A5): its
-// table declarations from dapp.json and its frontend files. What the build would refuse is a
-// problem here too, worded as the build words it, so an agent sees it
-// before it pushes.
+// declarations, from dapp.json and its .server.ts files, and its frontend
+// files. What the build would refuse is a problem here too, worded as the
+// build words it, so an agent sees it before it pushes.
 
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
 const D = require('../declarations');
+const F = require('../server-functions');
+const { CODE_RE } = require('../functions-module');
 
 interface ProjectManifest {
   name?: string;
@@ -43,6 +46,18 @@ function nameFromDir(dir: string) {
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
+/** The declarations main had when this work began, or null when git cannot say. */
+function publishedDeclarations(root: string): Declarations | null {
+  const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+  try {
+    const base = git('merge-base', 'HEAD', 'origin/main').trim();
+    const read = (p: string) => git('show', `${base}:./${p}`);
+    const files = git('ls-tree', '-r', '-z', '--name-only', base, '--', 'src').split('\0');
+    const got = F.readDeclarations(JSON.parse(read('dapp.json')), files, read);
+    return got.ok ? got.declarations : null;
+  } catch { return null; }
+}
+
 function readProject(dir: string, { appName = null }: { appName?: string | null } = {}) {
   const root = path.resolve(dir);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`${dir} is not a directory`);
@@ -56,13 +71,15 @@ function readProject(dir: string, { appName = null }: { appName?: string | null 
     try { manifest = JSON.parse(read('dapp.json').toString('utf8')); } catch (err) { problems.push(`dapp.json: not JSON (${err instanceof Error ? err.message : String(err)})`); }
   }
   let declarations: Declarations | null = null;
+  let functions: Record<string, string> = {};
+  const text = (p: string) => read(p).toString('utf8');
   if (manifest) {
-    const got = D.checkDeclarations(manifest);
-    if (got.ok) declarations = got.declarations;
-    else for (const e of got.errors) problems.push(`dapp.json ${e.path}: ${e.message}`);
+    const got = F.readDeclarations(manifest, files, text);
+    if (got.ok) ({ declarations, files: functions } = got);
+    else problems.push(...got.problems);
   }
 
-  if (declarations) problems.push(...require('../tables-only').sourceProblems(files, declarations));
+  if (declarations) problems.push(...require('../tables-only').sourceProblems(files, declarations, { read: text }));
 
   const frontend: ProjectFile[] = files.filter((p) => p.startsWith('public/') || FRONTEND_FILES.has(p)).map((p) => ({ path: p, content: read(p) }));
 
@@ -72,10 +89,14 @@ function readProject(dir: string, { appName = null }: { appName?: string | null 
     appName: name,
     manifest,
     declarations,
+    /** Each server function's file, by name. */
+    functions,
+    /** What the functions' module is built from; none without a function. */
+    code: Object.keys(functions).length ? files.filter((p) => CODE_RE.test(p)).map((p): ProjectFile => ({ path: p, content: read(p) })) : [],
     declHash: declarations ? String(D.declarationsHash(declarations)) : null,
     frontend,
     problems,
   };
 }
 
-export { readProject, nameFromDir };
+export { readProject, nameFromDir, publishedDeclarations };

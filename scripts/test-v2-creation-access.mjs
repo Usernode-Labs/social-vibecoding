@@ -70,3 +70,49 @@ test('existing loans become readable and writable when a second member joins', {
     assert.equal((await creator.list({})).rows[0].title, 'New');
   } finally { stop(); }
 });
+
+test('two people: owner rows are read by all and changed by one, private rows stay with their author', { timeout: 120000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'presets-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, 'public'));
+  await writeFile(join(dir, 'public/index.html'), '<!doctype html><html><head></head><body></body></html>');
+  const columns = { title: { type: 'text', required: true } };
+  await writeFile(join(dir, 'dapp.json'), JSON.stringify({ tables: {
+    posts: { preset: 'owner', columns }, notes: { preset: 'private', columns },
+  } }));
+  const host = await startDevHost({ dir, db: 'app_dev_presets_' + randomUUID().replaceAll('-', ''),
+    databaseUrl: process.env.TEST_DATABASE_URL, strict: true, allowReset: true });
+  t.after(async () => { closeLive(); await host.close({ drop: true }); });
+  const as = (name, role = 'member') => homeroomFor(host.url, { headers: {
+    'x-homeroom-dev-as': name, 'x-homeroom-dev-role': role,
+  } });
+  const refused = status => err => err.status === status;
+
+  const post = await as('ana').table('posts').create({ title: 'Post' });
+  assert.equal((await as('ben').table('posts').get(post.id)).title, 'Post');
+  await assert.rejects(as('ben').table('posts').update(post.id, { title: 'Changed' }), refused(403));
+  await assert.rejects(as('ben').table('posts').remove(post.id), refused(403));
+  await assert.rejects(as('cara', 'admin').table('posts').update(post.id, { title: 'Changed' }), refused(403));
+  await as('ana').table('posts').update(post.id, { title: 'Edited' });
+  await as('cara', 'admin').table('posts').remove(post.id);
+
+  // A live list open before the row is written never carries it either.
+  const first = Promise.withResolvers();
+  const lengths = [];
+  const stop = as('ben').table('notes').live({}, rows => { lengths.push(rows.length); first.resolve(); }, first.reject);
+  t.after(stop);
+  await first.promise;
+  const note = await as('ana').table('notes').create({ title: 'Mine' });
+  assert.equal((await as('ana').table('notes').get(note.id)).title, 'Mine');
+  // Someone who has left the project is signed in and no longer a member.
+  for (const [who, reader] of [['another member', as('ben')], ['an admin', as('cara', 'admin')], ['its author after leaving', as('ana', 'signed_in')]]) {
+    const notes = reader.table('notes');
+    assert.equal((await notes.list({})).rows.length, 0, who);
+    assert.equal((await notes.count({})).count, 0, who);
+    assert.equal(await notes.get(note.id), null, who);
+    await assert.rejects(notes.update(note.id, { title: 'Changed' }), err => [403, 404].includes(err.status), who);
+    await assert.rejects(notes.remove(note.id), err => [403, 404].includes(err.status), who);
+  }
+  assert.equal((await as('ana').table('notes').list({})).rows[0].title, 'Mine', 'there again on rejoining');
+  assert.deepEqual([...new Set(lengths)], [0]);
+});

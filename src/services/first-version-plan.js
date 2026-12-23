@@ -3,6 +3,7 @@
 const creation = require('../framework2-creation/eligibility');
 const planning = require('../framework2-creation/planning');
 const mainAction = require('../framework2-creation/main-action');
+const rulesQuestion = require('../framework2-creation/rules-question');
 
 
 /**
@@ -146,13 +147,11 @@ const PLAN_RULES = [
 ].join('\n');
 
 function planSystem(reactGuide) {
-  const starter = reactGuide ? [
-    'app uses React and follows the viewer’s light and dark theme. Its creator sees the plan before the spec and build.',
-    require('../framework2-creation/guidance').plan,
-  ] : [
+  const starter = [
     'app starts from Homeroom\'s starter template: one placeholder screen on Homeroom\'s design kit, with a light and a',
     'dark look that follow the viewer\'s Homeroom theme. A spec writer and a builder work from your plan; its creator',
     'sees it first.',
+    ...(reactGuide ? [require('../framework2-creation/guidance').plan] : []),
   ];
   return [
     'You plan the first version of a new app on Homeroom, where small groups of people (friends, a club, a household)',
@@ -337,6 +336,54 @@ async function makerOf(pool, user) {
 }
 
 /**
+ * Who sees and changes each kind of data in a first version
+ * (framework2-creation/rules-question.js), from the words the plan is
+ * written from. `changes` is what its creator asked to change since.
+ */
+function askRules({ llm, app, brief, changes = [], maker = null, members = null, onReply, pool }) {
+  const words = String(brief || '').slice(0, BRIEF_MAX);
+  return rulesQuestion.ask({
+    llm, onReply,
+    user: planUserPrompt({
+      name: app.name || app.slug, maker, members,
+      brief: changes.length ? words.slice(0, BRIEF_MAX - 1500) + '\n\nThen they were shown a plan and asked for this change:\n'
+        + changes.join('\n').slice(-1400) : words,
+    }),
+    telemetryContext: { pool, appId: app.id },
+  });
+}
+
+/** Records what a reply cost against `user`, whose first version it is. */
+function spendRecorder(pool, { llm, limits, app, user, model }) {
+  return async (reply) => {
+    if (!reply || !reply.usage || !user) return;
+    try {
+      await limits.recordSpend(pool, user.id, llm.estimateCostCents(reply.usage, reply.model || model), { byok: false });
+    } catch (err) {
+      log.warn('first-version-plan', 'Spend not recorded', { appId: app?.id, err: err.message });
+    }
+  };
+}
+
+/**
+ * The same question for a first version the bot reads and plans itself
+ * (homeroom-bot.js): one with no plan from Make it, or whose creator asked
+ * to change theirs (`changes`, oldest first). Resolves the agreement, or
+ * null when it was not answered.
+ */
+async function rulesForRead(pool, { app, changes = [], members = null, deps = {} }) {
+  const llm = deps.llm || require('./llm');
+  if (typeof llm.isEnabled === 'function' && !llm.isEnabled()) return null;
+  const { rows: [row] } = await pool.query('SELECT user_id, brief FROM homeroom_bot_first_versions WHERE app_id = $1', [app.id]);
+  if (!row) return null;
+  const user = { id: row.user_id };
+  return askRules({
+    llm, app, brief: row.brief, changes, members, maker: await makerOf(pool, user), pool,
+    onReply: spendRecorder(pool, { llm, limits: deps.limits || require('./limits'), app, user, model: rulesQuestion.MODEL }),
+  });
+}
+
+/**
  * The plan itself, from a project's name and description: the model's,
  * within PLAN_WAIT_MS, else none. What it cost is recorded against `user`.
  * Saves nothing. Resolves { plan, model, error }, `plan` null on failure.
@@ -346,14 +393,7 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
   const limits = deps.limits || require('./limits');
   const bot = deps.bot || require('./homeroom-bot');
   let model = await planModel(pool, deps);
-  const recordSpend = async (reply) => {
-    if (!reply || !reply.usage || !user) return;
-    try {
-      await limits.recordSpend(pool, user.id, llm.estimateCostCents(reply.usage, reply.model || model), { byok: false });
-    } catch (err) {
-      log.warn('first-version-plan', 'Spend not recorded', { appId: app?.id, err: err.message });
-    }
-  };
+  const recordSpend = spendRecorder(pool, { llm, limits, app, user, model });
   try {
     if (typeof llm.isEnabled === 'function' && !llm.isEnabled()) return { plan: null, model: null, error: 'no_model' };
     const maker = await makerOf(pool, user);
@@ -362,6 +402,9 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
       bot.starterOfApp(pool, app.id).catch(() => null),
     ]);
     const actions = context?.version === creation.VERSION;
+    // Beside the plan, never after it: who sees and changes each kind of
+    // data. Its answer never throws, so a plan that fails leaves it be.
+    const asking = actions ? askRules({ llm, app, brief, maker, members, onReply: recordSpend, pool }) : null;
     const call = llm.generateFirstVersionPlan({
       system: context ? planSystem(context.reactGuide) + '\n' + planning.guidance('plan', actions)
         + (actions ? '\n' + mainAction.guidance : '') : PLAN_SYSTEM,
@@ -381,7 +424,10 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
     await recordSpend(reply);
     model = reply.model || model;
     const read = readPlanReply(reply.text);
-    const plan = planning.prepare(context, read.plan);
+    // Without it there is no card to agree to: the triage asks both again.
+    const agreed = asking && read.plan ? await within(asking, deps.waitMs ?? PLAN_WAIT_MS) : null;
+    if (asking && read.plan && (!agreed || agreed === TIMED_OUT)) return { plan: null, model, error: rulesQuestion.UNANSWERED };
+    const plan = planning.prepare(context, read.plan, agreed);
     if (actions && plan) Object.assign(plan, mainAction.property(read.obj?.main_action));
     // A reply it cannot use keeps its shape (never its words) for the row.
     return plan ? { plan, model, error: null }
@@ -564,6 +610,7 @@ function planOf(row) {
         // one from the preceding release, which had neither field.
         ...(Object.hasOwn(q, 'contractVersion') ? { contractVersion: q.contractVersion } : {}),
         ...(Object.hasOwn(q, 'preset') ? { preset: q.preset } : {}),
+        ...(Object.hasOwn(q, 'data') ? { data: q.data } : {}),
         ...(q.accessId ? { accessId: q.accessId, solo: q.solo } : {}),
         question: q.question, answers: q.answers.filter((a) => typeof a === 'string' && a).slice(0, 4),
       })),
@@ -666,6 +713,7 @@ async function noteDecided(pool, { appId, issueNumber, answers = [], accessDecis
 
 module.exports = {
   designPlan,
+  rulesForRead,
   PLAN_MODEL,
   PLAN_WAIT_MS,
   READ_WAIT_MS,

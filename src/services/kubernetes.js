@@ -2675,6 +2675,25 @@ async function applyTwinIngress(config, { app, sessionId, name, hostname }) {
     appIngressManifest({ name, namespace, hostname, resourceLabels, cfg, assetBackend: true, gateBackend: APP_GATE_NAME }));
 }
 
+// The address of one side of a shots run's copies of a new-framework app
+// (framework2-platform/shots.js), named and labelled as an older app's copy
+// is, so the run's cleanup and the sweep of what runs left remove it too. It
+// is all there is of the copy here: no Deployment and no Service.
+async function applyShotsIngress(config, { app, sessionId, runId, side, hostname }) {
+  if (appGateMode(config) !== 'on') throw new Error('A new-framework app is reached only through the app gate (APP_GATE=on)');
+  const cfg = config.kubernetes;
+  const namespace = cfg.appNamespace;
+  const name = require('./shots-environment').runtimeName(runId, side, 'kubernetes');
+  const resourceLabels = {
+    ...labels({ appId: app.id, sessionId, environment: 'staging' }),
+    'social.usernode.io/runtime-name': name,
+    'social.usernode.io/shots-run': runId,
+    'social.usernode.io/shots-side': side,
+  };
+  await upsert(getClients().networking, 'readNamespacedIngress', 'createNamespacedIngress', 'replaceNamespacedIngress', namespace,
+    appIngressManifest({ name, namespace, hostname, resourceLabels, cfg, assetBackend: true, gateBackend: APP_GATE_NAME }));
+}
+
 // One object per immutable checkpoint. Neither the staging inventory nor a
 // gate-mode reconciliation may adopt it as a regular preview.
 const DRAFT_MANAGER = 'social-vibecoding-first-build-draft';
@@ -3933,16 +3952,22 @@ async function deletePreviewRoutingResource(config, kind, metadata) {
 // staging. Require both the exact run label and its deterministic name so
 // neither ordinary apps nor vote-backed previews enter this cleanup inventory.
 async function listShotsRuntimes(config) {
-  const deployments = await getClients().apps.listNamespacedDeployment({
-    namespace: config.kubernetes.appNamespace,
-    labelSelector: `app.kubernetes.io/managed-by=${MANAGED_BY}`,
-  });
+  const { apps, networking } = getClients();
+  const namespace = config.kubernetes.appNamespace;
+  const [deployments, addresses] = await Promise.all([
+    apps.listNamespacedDeployment({ namespace, labelSelector: `app.kubernetes.io/managed-by=${MANAGED_BY}` }),
+    // A new-framework app's copy is an address alone (applyShotsIngress).
+    networking.listNamespacedIngress({
+      namespace, labelSelector: `app.kubernetes.io/managed-by=${MANAGED_BY},social.usernode.io/shots-run`,
+    }),
+  ]);
   const { HOSTED_APP_ID } = require('../../worker/shots-hosted-app-contract');
   const runtimes = [];
-  for (const deployment of deployments.items || []) {
+  const seen = new Set();
+  for (const deployment of [...(deployments.items || []), ...(addresses.items || [])]) {
     const metadata = deployment.metadata || {};
     const labelsMap = metadata.labels || {};
-    if (labelsMap['app.kubernetes.io/managed-by'] !== MANAGED_BY) continue;
+    if (labelsMap['app.kubernetes.io/managed-by'] !== MANAGED_BY || seen.has(metadata.name)) continue;
     for (const tag of ['shots', 'evidence']) {
       const runId = labelsMap[`social.usernode.io/${tag}-run`];
       const side = labelsMap[`social.usernode.io/${tag}-side`];
@@ -3961,6 +3986,7 @@ async function listShotsRuntimes(config) {
         expected = appResourceName({ id: HOSTED_APP_ID, slug: `homeroom-${tag}-${runId.slice(0, 16)}` }, 'production');
       }
       if (!expected || metadata.name !== expected) continue;
+      seen.add(expected);
       runtimes.push({
         runtimeKind: 'kubernetes', runtimeName: expected, runId,
         sessionId: Number(session), createdAt: metadata.creationTimestamp || null,
@@ -5476,7 +5502,7 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 module.exports = {
   ensureAppModules, appModulesSecret, appModulesVolume, APP_MODULES_NAME, APP_MODULES_MOUNT,
   ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyFramework2ProductionIngress, applyTwinIngress, deleteTwinIngress,
-  ensureDraftIngress, sweepDraftIngresses,
+  ensureDraftIngress, sweepDraftIngresses, applyShotsIngress,
   wasmProductionRunnerImage, applyWasmProductionRunner, startWasmCheckRunner, deleteWasmCheckRunners, WASM_CHECK_NAME,
   _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmTablesManifest, wasmServiceManifests, wasmIdentityKeys, wasmCheckRunnerManifest },
   _resetWasmBackendsForTest: () => { wasmBackends = null; wasmBackendsRetryAfter = 0; wasmProductionPool = null; wasmProductionRetryAfter = 0; },

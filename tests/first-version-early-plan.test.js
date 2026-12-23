@@ -150,11 +150,38 @@ test('the plan is asked of the configuration\'s triage model through the helper 
     assert.match(args.system, /main_action/);
     return { text: JSON.stringify({ ...REPLY, main_action: action }) };
   };
-  const current = await fvPlan.makePlan(pool, {
-    app: { id: 3, name: 'Club Votes' }, user: { id: 7 }, brief: 'Polls', context: { version: 2 },
-    deps: { ...deps, llm: { ...deps.llm, generateFirstVersionPlan } },
-  });
+  // Who sees and changes its data is asked beside the plan, of its own model.
+  const asked = [];
+  const rules = (replies) => async (args) => {
+    asked.push(args);
+    const reply = replies[Math.min(asked.length, replies.length) - 1];
+    if (reply instanceof Error) throw reply;
+    return { text: JSON.stringify({ data: reply }), usage: { input_tokens: 5 }, model: args.model };
+  };
+  const make = (replies) => {
+    asked.length = 0;
+    return fvPlan.makePlan(pool, {
+      app: { id: 3, name: 'Club Votes' }, user: { id: 7 }, brief: 'Polls', context: { version: 2 },
+      deps: { ...deps, llm: { ...deps.llm, generateFirstVersionPlan, askFirstVersionRules: rules(replies) } },
+    });
+  };
+  const current = await make([[{ what: 'Polls', who: 'everyone' }, { what: 'Votes', who: 'author_only' }]]);
   assert.deepEqual(current.plan?.mainAction, action);
+  assert.deepEqual([asked[0].model, asked[0].effort], ['claude-opus-5-5', 'low']);
+  assert.match(asked[0].user, /WHAT IT SHOULD DO \(the creator's words\):\nPolls$/);
+  assert.deepEqual(spent.slice(1), [[7, 0.4]], 'paid for by its maker, the plan\'s own reply having no usage here');
+  const [card] = current.plan.questions;
+  assert.deepEqual([card.preset, card.answers], ['rules', ['Change my request', 'This is right']]);
+  assert.deepEqual(card.data, [{ what: 'Polls', who: 'everyone', table: 'polls' }, { what: 'Votes', who: 'author_only', table: 'votes' }]);
+  assert.deepEqual(fvPlan.planOf({ early_plan: current.plan, creation_contract_version: 2 }).questions[0], card, 'the stored card keeps them');
+  // All of it shared: the card is what it was before the question.
+  const shared = await make([[{ what: 'Polls', who: 'everyone' }]]);
+  assert.deepEqual([shared.plan.questions[0].preset, shared.plan.questions[0].data, shared.plan.questions[0].answers[1]], ['members', undefined, 'Use shared data']);
+  // One bad answer is asked again. Two leave no plan rather than a guess.
+  assert.equal((await make([new Error('529'), [{ what: 'Votes', who: 'author_only' }]])).plan.questions[0].preset, 'rules');
+  assert.equal(asked.length, 2);
+  const none = await make([new Error('529'), [{ what: 'Votes', who: 'the team' }]]);
+  assert.deepEqual([none.plan, none.error, asked.length], [null, 'access_unanswered', 2]);
   const row = { early_plan: current.plan, creation_contract_version: 2 };
   assert.deepEqual(fvPlan.planOf(row).mainAction, action);
   assert.equal(fvPlan.planOf({ ...row, creation_contract_version: null }).mainAction, undefined);
@@ -504,15 +531,6 @@ test('the server says the bot builds it once its plan is decided, not that it pl
     early_plan_status: 'ready', early_plan: { bullets: ['a'], questions: QS, buildNote: 'n' }, answers: null, answered_at: null,
   };
   const state = async (row, viewerId = 7) => dm.firstVersionState({ async query() { return { rows: [row] }; } }, 5, { viewerId, progress });
-  const compact = { ...ROW, creation_contract_version: 2, guidance_version: 2, spec_format_version: 1,
-    framework: 2, tables_starter: 'react-vite', answered_at: new Date().toISOString() };
-  const mine = await state(compact);
-  assert.equal(mine.compactSpec, true);
-  assert.equal(mine.steps.find(s => s.key === 'screens').compactSpec, true);
-  const other = await state(compact, 99);
-  assert.equal(other.compactSpec, undefined);
-  assert.equal(other.steps.find(s => s.key === 'screens').compactSpec, true);
-  assert.equal(other.early, undefined);
   const asking = await state(ROW);
   assert.equal(asking.line, 'planning');
   assert.deepEqual(asking.early, { status: 'ready', bullets: ['a'], questions: QS, answered: false });
@@ -788,6 +806,38 @@ test('assigned planning checks ownership across early, fallback and follow-up pa
     }
     assert.equal(planning.followup(context, { action: 'reply', reply: text }).reply, access.POLICY);
   }
+});
+
+test('a card with rules is accepted only as Homeroom wrote it, and the plan beside it says nothing else about access', () => {
+  const planning = require('../src/framework2-creation/planning');
+  const access = require('../src/framework2-creation/access');
+  const agreedRules = require('../src/framework2/agreed-rules');
+  const context = { version: 2, audience: 'invited' };
+  const agreed = agreedRules.fromAnswer({ data: [{ what: 'Films', who: 'everyone' }, { what: 'Reviews', who: 'author_changes' }, { what: 'Notes', who: 'author_only' }] });
+  const plan = planning.prepare(context, {
+    bullets: ['Everyone can edit every review', 'Edit your own review later', 'Only you can see your notes'], assumptions: [], buildNote: 'Films.',
+    questions: [
+      { question: 'Who can add a film?', answers: ['Everyone', 'Only the maker'] },
+      { question: 'How many stars can a film get?', answers: ['Five', 'Ten'] },
+    ],
+  }, agreed);
+  assert.deepEqual(plan.bullets, ['Edit your own review later']);
+  assert.deepEqual(plan.questions.slice(1).map((q) => q.question), ['How many stars can a film get?']);
+  const [card] = plan.questions;
+  const yes = [card.accessId, 'Ten'];
+  assert.equal(planning.accepts(plan.questions, yes), true);
+  for (const change of [
+    { data: undefined }, { preset: 'members' }, { question: access.statement(false) }, { answers: ['Change my request', 'Use shared data'] },
+    { data: agreed.slice(0, 2) }, { data: agreed.map((d) => ({ ...d, who: 'author_only' })) }, { data: [{ ...agreed[2], table: 'entries' }] },
+  ]) assert.equal(planning.accepts([{ ...card, ...change }, plan.questions[1]], yes), false, JSON.stringify(change));
+  const stored = { ...plan, accessDecision: card.accessId, access: { version: 2, preset: 'rules', data: agreed } };
+  assert.equal(planning.approved(stored, context), true);
+  assert.deepEqual(access.agreedOf(stored), agreed);
+  for (const bad of [{ version: 2, preset: 'members' }, { version: 2, preset: 'rules' }, { version: 2, preset: 'rules', data: agreed.slice(1) }]) {
+    assert.equal(planning.approved({ ...stored, access: bad }, context), false, JSON.stringify(bad));
+  }
+  const { access: _none, ...older } = stored;
+  assert.equal(planning.approved({ ...older, chosen: [{ question: card.question, answer: card.answers[1], suggested: false }] }, context), false, 'never from a worker that did not store them');
 });
 
 test('structured access preserves the plan and follow-up, discarding model-supplied access metadata', () => {

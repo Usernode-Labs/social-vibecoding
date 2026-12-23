@@ -18,8 +18,8 @@ const GROCERY = require('./fixtures/declarations/normalized-grocery.json');
 const decl = (manifest) => normalizeDeclarations(manifest);
 const codeOf = (fn) => { try { fn(); return 'ok'; } catch (err) { return err.code || err.message; } };
 
-test('names: the four roles, quoting and the database name rule', () => {
-  assert.deepEqual(S.roles('app_grocery'), { owner: 'app_grocery_owner', fn: 'app_grocery_fn', tbl: 'app_grocery_tbl', mig: 'app_grocery_mig', wasm: 'app_grocery_wasm' });
+test('names: the six roles, quoting and the database name rule', () => {
+  assert.deepEqual(S.roles('app_grocery'), { owner: 'app_grocery_owner', fn: 'app_grocery_fn', tbl: 'app_grocery_tbl', call: 'app_grocery_call', mig: 'app_grocery_mig', wasm: 'app_grocery_wasm' });
   assert.throws(() => S.roles('App'), /unusable database name/);
   assert.throws(() => S.roles(`a${'b'.repeat(57)}`), /unusable database name/, 'the owner role must fit 63 bytes');
   assert.equal(S.names.ident('lists'), '"lists"');
@@ -76,7 +76,7 @@ test('model: the grocery fixture\'s columns, rules, keys, indexes, grants and po
   assert.match(grants, /GRANT SELECT \("id", "owner_id", "created_at", "updated_at", "done", "list", "title"\) ON public\."items" TO "app_grocery_tbl"/);
   assert.match(grants, /GRANT INSERT \("done", "list", "title"\)/);
   assert.doesNotMatch(grants.split('\n').filter((l) => /INSERT|UPDATE/.test(l) && /_tbl/.test(l)).join('\n'), /owner_id/);
-  const policies = S.model.policyStatements(items).join('\n');
+  const policies = S.model.policyStatements('app_grocery', items).join('\n');
   assert.match(policies, /CREATE POLICY "hr_insert" ON public\."items" AS PERMISSIVE FOR INSERT TO PUBLIC WITH CHECK/);
   assert.match(policies, /EXISTS \(SELECT 1 FROM public\."lists" hr_ref WHERE hr_ref\."id" = "items"\."list"\)/);
   // Every name is a function of what it holds: the same declarations, the same names.
@@ -192,7 +192,7 @@ test('person data: erasure statements go children first and keep what others ref
   assert.deepEqual(exp.live.find((s) => s.table === 'items').sql, 'SELECT * FROM public."items" WHERE "owner_id" = $1 OR "helper" = $1 OR "who" = $1 ORDER BY "id"');
 });
 
-test('db-manager: a new-framework drop takes its four extra roles, an old drop is unchanged', async () => {
+test('db-manager: a new-framework drop takes its five extra roles, an old drop is unchanged', async () => {
   const dbManager = require('../src/services/db-manager');
   const run = async (options) => {
     const sqls = [];
@@ -212,6 +212,7 @@ test('db-manager: a new-framework drop takes its four extra roles, an old drop i
     'DROP ROLE IF EXISTS "app_demo_wasm"',
     'DROP ROLE IF EXISTS "app_demo_fn"',
     'DROP ROLE IF EXISTS "app_demo_tbl"',
+    'DROP ROLE IF EXISTS "app_demo_call"',
     'DROP ROLE IF EXISTS "app_demo_mig"',
     'DROP OWNED BY app_demo_owner CASCADE',
     'DROP ROLE IF EXISTS app_demo_owner',

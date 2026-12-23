@@ -44,6 +44,15 @@
 //!
 //! A build answers the module with its SHA-256, or 422 with the reason.
 //!
+//! FUNCTIONS (`x-wasm-framework: 2`): a new-framework app's server functions.
+//! The tar holds the project's sources and `homeroom.functions.json`, which
+//! names each function and the file that exports it; the platform makes it
+//! (src/framework2/server-functions.js). Steps 1, 6 to 9, with an entry made
+//! from that map and one alias, `homeroom/server` (guest/functions.js), so
+//! anything else that is not a file of the project is refused by name. The
+//! module carries no files: what it was made from, the map included, is in
+//! `usernode.inputs`, and its meta names the map as its entry.
+//!
 //! The runtime id (`runtime_id`) names everything that decides what a
 //! module made here is: `MAKE_VERSION` (steps 4 to 9), the guest protocol,
 //! both engines, esbuild and every guest file. A module made for another
@@ -72,6 +81,10 @@ const MAX_UNPACKED: u64 = 100 << 20;
 const MAX_ENTRIES: usize = 20_000;
 const MAX_FILES_BYTES: usize = 50 << 20;
 const ENTRY_NAME: &str = "__usernode_entry.js";
+/// A functions build's map, function name to file: `{ "borrow": "src/loans.server.ts" }`.
+const FUNCTIONS_MAP: &str = "homeroom.functions.json";
+/// What a server function imports the platform as.
+const FUNCTIONS_IMPORT: &str = "homeroom/server";
 /// A compile's limits: the engine's time, and its memory above the engine's image.
 const COMPILE_CPU: Duration = Duration::from_secs(10);
 const COMPILE_MEMORY: usize = 512 << 20;
@@ -83,6 +96,14 @@ const NODE_BUILTINS: &[&str] = &[
     "querystring", "readline", "repl", "stream", "string_decoder", "sys", "timers", "tls", "trace_events", "tty", "url", "util", "v8", "vm",
     "wasi", "worker_threads", "zlib", "sqlite", "test",
 ];
+
+/// What a module's entry is made from.
+enum Entry {
+    /// An old app: its server file, or the one a module made again names.
+    Server(Option<String>),
+    /// A new-framework app: its functions' map.
+    Functions,
+}
 
 #[derive(Debug)]
 pub enum BuildError {
@@ -171,8 +192,10 @@ impl Builder {
             }
             aliases.push((k, p));
         }
-        if !guest_dir.join("runtime.js").is_file() {
-            return Err(anyhow!("{} has no runtime.js", guest_dir.display()));
+        for name in ["runtime.js", "functions.js"] {
+            if !guest_dir.join(name).is_file() {
+                return Err(anyhow!("{} has no {name}", guest_dir.display()));
+            }
         }
         Ok(Builder {
             guest_dir,
@@ -220,8 +243,29 @@ impl Builder {
         // The files as written.
         let r2 = root.clone();
         let files = tokio::task::spawn_blocking(move || read_files(&r2)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
-        let mut made = self.make(&root, &work, files, None, None, None, deadline, keep_bundle).await?;
+        let made = self.make(&root, &work, files, None, Entry::Server(None), None, deadline, keep_bundle).await?;
+        self.built(made, stylesheet, store, t0)
+    }
 
+    /// A new-framework app's functions from `tar_gz` (see FUNCTIONS above).
+    pub async fn build_functions(&self, tar_gz: Bytes, store: &modules::Store, keep_bundle: bool) -> Result<Built, BuildError> {
+        let _permit = self.permits.acquire().await.map_err(|_| BuildError::Failed("shutting down".into()))?;
+        let t0 = Instant::now();
+        let dir = tempfile::Builder::new().prefix("wasm-build-").tempdir_in(&self.work_dir).map_err(|e| BuildError::Failed(format!("temporary directory: {e}")))?;
+        let work = dir.path().to_path_buf();
+        let root = tokio::task::spawn_blocking(move || {
+            let root = work.join("src");
+            std::fs::create_dir_all(&root).map_err(|e| BuildError::Failed(e.to_string()))?;
+            unpack(&tar_gz, &root).map(|()| root)
+        })
+        .await
+        .map_err(|e| BuildError::Failed(e.to_string()))??;
+        let made = self.make(&root, dir.path(), vec![], None, Entry::Functions, None, t0 + self.timeout, keep_bundle).await?;
+        self.built(made, Outcome::None("functions have none".into()), store, t0)
+    }
+
+    /// Compiles what was made once here, to check it and to serve it at once.
+    fn built(&self, mut made: Made, stylesheet: Outcome, store: &modules::Store, t0: Instant) -> Result<Built, BuildError> {
         let t = Instant::now();
         let wasm = Bytes::from(std::mem::take(&mut made.wasm));
         let sha = wasm_common::sha256_hex(&wasm);
@@ -239,16 +283,18 @@ impl Builder {
         let deadline = t0 + self.timeout;
         let refused = |why: String| Miss::Refused(format!("module {from} could not be made for runtime {}: {why}", self.runtime));
         let parts = modules::parts(wasm).map_err(refused)?;
-        let entry = parts.meta.entry.clone();
-        if !safe_rel(Path::new(&entry)) {
-            return Err(refused(format!("its entry {entry:?} is not a path in the project")));
-        }
+        let entry = match (parts.meta.framework, parts.meta.entry.clone()) {
+            (Some(2), _) => Entry::Functions,
+            (Some(n), _) => return Err(refused(format!("it is of framework {n}"))),
+            (None, entry) if safe_rel(Path::new(&entry)) => Entry::Server(Some(entry)),
+            (None, entry) => return Err(refused(format!("its entry {entry:?} is not a path in the project"))),
+        };
         let dir = tempfile::Builder::new().prefix("wasm-make-").tempdir_in(&self.work_dir).map_err(|e| Miss::Unavailable(format!("temporary directory: {e}")))?;
         let root = dir.path().join("src");
         let (r2, f2, i2) = (root.clone(), parts.files.clone(), parts.inputs.clone());
         let written = tokio::task::spawn_blocking(move || write_tree(&r2, &f2, &i2)).await.map_err(|e| Miss::Unavailable(e.to_string()))?;
         let made = match written {
-            Ok(()) => self.make(&root, dir.path(), parts.files, Some(parts.inputs), Some(entry), Some(from), deadline, false).await,
+            Ok(()) => self.make(&root, dir.path(), parts.files, Some(parts.inputs), entry, Some(from), deadline, false).await,
             Err(e) => Err(e),
         };
         let made = made.map_err(|e| match e {
@@ -277,14 +323,20 @@ impl Builder {
         work: &Path,
         files: Vec<(String, Bytes)>,
         inputs: Option<Vec<(String, Bytes)>>,
-        entry: Option<String>,
+        entry: Entry,
         from: Option<&str>,
         deadline: Instant,
         keep_bundle: bool,
     ) -> Result<Made, BuildError> {
         let t = Instant::now();
-        let (r2, runtime_js) = (root.to_path_buf(), self.guest_dir.join("runtime.js"));
-        let prepared = tokio::task::spawn_blocking(move || prepare(&r2, &runtime_js, entry)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
+        let (r2, runtime_js, functions_js) = (root.to_path_buf(), self.guest_dir.join("runtime.js"), self.guest_dir.join("functions.js"));
+        let functions = matches!(entry, Entry::Functions);
+        let prepared = tokio::task::spawn_blocking(move || match entry {
+            Entry::Server(entry) => prepare(&r2, &runtime_js, entry),
+            Entry::Functions => prepare_functions(&r2, &runtime_js, &functions_js),
+        })
+        .await
+        .map_err(|e| BuildError::Failed(e.to_string()))??;
 
         // Bundle.
         let metafile = work.join("meta.json");
@@ -299,7 +351,7 @@ impl Builder {
             "--supported:for-await=false".into(),
             "--supported:top-level-await=false".into(),
             "--main-fields=main,module".into(),
-            "--resolve-extensions=.js,.cjs,.mjs,.json".into(),
+            format!("--resolve-extensions={}", if functions { ".ts,.tsx,.js,.jsx,.mjs,.json" } else { ".js,.cjs,.mjs,.json" }),
             "--charset=utf8".into(),
             "--legal-comments=none".into(),
             "--minify-whitespace".into(),
@@ -309,12 +361,14 @@ impl Builder {
             format!("--metafile={}", metafile.display()),
             format!("--outfile={}", work.join("bundle.js").display()),
         ];
-        for (k, v) in &self.aliases {
-            args.push(format!("--alias:{k}={}", v.display()));
+        if functions {
+            args.push(format!("--alias:{FUNCTIONS_IMPORT}={}", self.guest_dir.join("functions.js").display()));
+        } else {
+            args.extend(self.aliases.iter().map(|(k, v)| format!("--alias:{k}={}", v.display())));
         }
         let out = run(&self.esbuild, &args, root, deadline).await?;
         if !out.ok {
-            return Err(BuildError::Refused(self.esbuild_reason(&out.stderr, work)));
+            return Err(BuildError::Refused(if functions { functions_reason(&out.stderr, work) } else { self.esbuild_reason(&out.stderr, work) }));
         }
         let bundle = std::fs::read(work.join("bundle.js")).map_err(|e| BuildError::Failed(format!("reading the bundle: {e}")))?;
         let files_bytes: usize = files.iter().map(|(_, d)| d.len()).sum();
@@ -322,7 +376,7 @@ impl Builder {
             Some(i) => i,
             None => {
                 let (r2, room) = (root.to_path_buf(), MAX_FILES_BYTES.saturating_sub(files_bytes));
-                tokio::task::spawn_blocking(move || inputs_of(&r2, &metafile, &prepared.originals, room)).await.map_err(|e| BuildError::Failed(e.to_string()))??
+                tokio::task::spawn_blocking(move || inputs_of(&r2, &metafile, &prepared.originals, room, functions)).await.map_err(|e| BuildError::Failed(e.to_string()))??
             }
         };
         let bundle_bytes = bundle.len();
@@ -345,6 +399,7 @@ impl Builder {
             from: from.map(str::to_string),
             abi: modules::ABI,
             engine: self.engine_id.clone(),
+            framework: functions.then_some(2),
         };
         let wasm = assemble(namespace, &bytecode, &files, &inputs, &meta)?;
         let wrap_ms = t.elapsed().as_secs_f64() * 1e3;
@@ -570,16 +625,21 @@ fn read_files(root: &Path) -> Result<Vec<(String, Bytes)>, BuildError> {
 
 /// The bundle's inputs (esbuild's metafile) in the project that the files
 /// leave out (`bundled`): a dotfile, a vendored package. As written, so
-/// before `prepare` changed them (`originals`). At most `room` bytes.
-fn inputs_of(root: &Path, metafile: &Path, originals: &HashMap<String, Vec<u8>>, room: usize) -> Result<Vec<(String, Bytes)>, BuildError> {
+/// before `prepare` changed them (`originals`). At most `room` bytes. A
+/// functions module has no files: all of them, and its map.
+fn inputs_of(root: &Path, metafile: &Path, originals: &HashMap<String, Vec<u8>>, room: usize, functions: bool) -> Result<Vec<(String, Bytes)>, BuildError> {
     let meta: serde_json::Value = std::fs::read(metafile)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .ok_or_else(|| BuildError::Failed("esbuild's metafile could not be read".into()))?;
     let mut out = vec![];
     let mut total = 0usize;
-    for rel in meta.get("inputs").and_then(|i| i.as_object()).map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default() {
-        if rel == ENTRY_NAME || bundled(&rel) || !safe_rel(Path::new(&rel)) {
+    let mut names = meta.get("inputs").and_then(|i| i.as_object()).map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
+    if functions {
+        names.push(FUNCTIONS_MAP.into());
+    }
+    for rel in names {
+        if rel == ENTRY_NAME || (!functions && bundled(&rel)) || !safe_rel(Path::new(&rel)) {
             continue;
         }
         let path = root.join(&rel);
@@ -665,6 +725,58 @@ fn prepare(root: &Path, runtime_js: &Path, entry: Option<String>) -> Result<Prep
     );
     std::fs::write(root.join(ENTRY_NAME), entry_js).map_err(|e| BuildError::Failed(e.to_string()))?;
     Ok(Prepared { entry, originals })
+}
+
+/// A functions module's entry, made from its map.
+fn prepare_functions(root: &Path, runtime_js: &Path, functions_js: &Path) -> Result<Prepared, BuildError> {
+    let refused = |why: String| BuildError::Refused(format!("{FUNCTIONS_MAP}: {why}"));
+    let map = std::fs::read(root.join(FUNCTIONS_MAP)).map_err(|_| refused("it is missing".into()))?;
+    let map: BTreeMap<String, String> = serde_json::from_slice(&map).map_err(|e| refused(e.to_string()))?;
+    if map.is_empty() {
+        return Err(refused("it names no function".into()));
+    }
+    let quote = |s: &str| serde_json::to_string(s).unwrap();
+    let mut table = String::new();
+    for (name, file) in &map {
+        if !wasm_tables::decl::valid_function_name(name) {
+            return Err(refused(format!("{name:?} is not a function's name")));
+        }
+        if !safe_rel(Path::new(file)) || !root.join(file).is_file() {
+            return Err(refused(format!("{name}'s file {file:?} is not in the project")));
+        }
+        table.push_str(&format!("  {}: () => require({}).{name},\n", quote(name), quote(&format!("./{file}"))));
+    }
+    let entry_js = format!(
+        "// Generated by the Wasm runner's build.\nconst runtime = require({});\nconst functions = require({});\nruntime.run(() => functions.serve({{\n{table}}}));\n",
+        quote(&runtime_js.display().to_string()),
+        quote(&functions_js.display().to_string()),
+    );
+    std::fs::write(root.join(ENTRY_NAME), entry_js).map_err(|e| BuildError::Failed(e.to_string()))?;
+    Ok(Prepared { entry: FUNCTIONS_MAP.into(), originals: HashMap::new() })
+}
+
+/// Why a functions build did not bundle: what a file may not import, by
+/// name and place, else esbuild's own words.
+fn functions_reason(stderr: &str, work: &Path) -> String {
+    let mut out: Vec<String> = vec![];
+    let mut lines = stderr.lines();
+    while let Some(line) = lines.next() {
+        let Some(name) = line.split("Could not resolve \"").nth(1).and_then(|r| r.split('"').next()) else { continue };
+        // The next line with text says where: `    src/loans.server.ts:3:20:`.
+        let at = lines.by_ref().find(|l| !l.trim().is_empty()).and_then(|l| l.trim().split(':').next()).unwrap_or("a server function");
+        let why = if name.starts_with('.') || name.starts_with('/') {
+            format!("{at} imports {name}, which is not in the project")
+        } else {
+            format!("{at} imports {name}: a server function and the files it imports may import only {FUNCTIONS_IMPORT} and the project's own files")
+        };
+        if !out.contains(&why) {
+            out.push(why);
+        }
+    }
+    if out.is_empty() {
+        return format!("the server functions did not bundle: {}", clean(stderr, work));
+    }
+    out.join("; ")
 }
 
 /// Writes the stylesheet to `public/tailwind.css`. Neither
@@ -1176,10 +1288,10 @@ mod tests {
         // The inputs the files leave out, as written: the dotfile, not the entry or the files.
         let meta = root.join("meta.json");
         std::fs::write(&meta, r#"{"inputs":{"__usernode_entry.js":{},"server.js":{},".config.js":{},"../../opt/wasm/guest/runtime.js":{},"/etc/passwd":{},"gone.js":{}}}"#).unwrap();
-        let inputs = inputs_of(root, &meta, &p.originals, 1 << 20).unwrap();
+        let inputs = inputs_of(root, &meta, &p.originals, 1 << 20, false).unwrap();
         assert_eq!(inputs.len(), 1);
         assert_eq!((inputs[0].0.as_str(), inputs[0].1.as_ref()), (".config.js", &b"module.exports = { dir: __dirname };\n"[..]));
-        assert!(matches!(inputs_of(root, &meta, &p.originals, 4), Err(BuildError::Refused(_))));
+        assert!(matches!(inputs_of(root, &meta, &p.originals, 4, false), Err(BuildError::Refused(_))));
     }
 
     /// A version 1 module: its sources as its build changed them, no inputs.
@@ -1196,7 +1308,7 @@ mod tests {
         assert_eq!(now.matches("var __dirname = \"/app\"").count(), 2, "{now}");
         assert_eq!(p.entry, "server.js");
         // The new module carries the files as they were stored, says what it was made from and for.
-        let meta = Meta { v: Some(2), runtime: Some("0123456789abcdef".into()), entry: p.entry, from: Some("a".repeat(64)), abi: modules::ABI, engine: "e".into() };
+        let meta = Meta { v: Some(2), runtime: Some("0123456789abcdef".into()), entry: p.entry, from: Some("a".repeat(64)), abi: modules::ABI, engine: "e".into(), framework: None };
         let wasm = Bytes::from(assemble("javy-default-plugin-v4", b"bytecode", &files, &[], &meta).unwrap());
         let back = modules::parts(&wasm).unwrap();
         assert_eq!(back.meta, meta);
@@ -1218,5 +1330,39 @@ mod tests {
         assert!(!safe_rel(Path::new("../a")));
         assert!(!safe_rel(Path::new("/etc/passwd")));
         assert!(!safe_rel(Path::new("a/../../b")));
+    }
+
+    #[test]
+    fn functions_are_an_entry_made_from_their_map() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let prepare = |map: &str| {
+            std::fs::write(root.join(FUNCTIONS_MAP), map).unwrap();
+            prepare_functions(root, Path::new("/opt/wasm/guest/runtime.js"), Path::new("/opt/wasm/guest/functions.js"))
+        };
+        std::fs::create_dir(root.join("src")).unwrap();
+        std::fs::write(root.join("src/loans.server.ts"), "export const borrow = 1;").unwrap();
+        let p = prepare(r#"{"borrow":"src/loans.server.ts"}"#).unwrap();
+        assert_eq!(p.entry, FUNCTIONS_MAP);
+        let entry = std::fs::read_to_string(root.join(ENTRY_NAME)).unwrap();
+        assert!(entry.contains(r#""borrow": () => require("./src/loans.server.ts").borrow,"#), "{entry}");
+        for bad in ["{}", r#"{"Borrow":"src/loans.server.ts"}"#, r#"{"borrow":"../x.ts"}"#, r#"{"borrow":"src/gone.ts"}"#, "[]"] {
+            assert!(matches!(prepare(bad), Err(BuildError::Refused(_))), "{bad}");
+        }
+        // Made again from its inputs: every source, and the map.
+        prepare(r#"{"borrow":"src/loans.server.ts"}"#).unwrap();
+        let meta = root.join("meta.json");
+        std::fs::write(&meta, r#"{"inputs":{"__usernode_entry.js":{},"src/loans.server.ts":{},"../guest/functions.js":{}}}"#).unwrap();
+        let names: Vec<String> = inputs_of(root, &meta, &HashMap::new(), 1 << 20, true).unwrap().into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, [FUNCTIONS_MAP, "src/loans.server.ts"]);
+    }
+
+    #[test]
+    fn a_functions_import_is_refused_by_name_and_place() {
+        let stderr = "\u{2718} [ERROR] Could not resolve \"stripe\"\n\n    src/pay.server.ts:2:19:\n      2 | import x from 'stripe'\n\n\u{2718} [ERROR] Could not resolve \"./gone\"\n\n    src/a.ts:1:7:\n";
+        let why = functions_reason(stderr, Path::new("/tmp/x"));
+        assert!(why.starts_with("src/pay.server.ts imports stripe: "), "{why}");
+        assert!(why.ends_with("src/a.ts imports ./gone, which is not in the project"), "{why}");
+        assert!(functions_reason("Unexpected \"}\"", Path::new("/tmp/x")).starts_with("the server functions did not bundle"));
     }
 }

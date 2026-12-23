@@ -7,9 +7,12 @@
 //! Only what this service needs is read: a table's `read` and `write`, its
 //! columns' `type`, `required`, `default`, `maxLength`, `min`, `max`,
 //! `oneOf` and `to`, and its `unique` lists (to name a conflict's columns).
-//! Other keys (`index`, `private`, `onOwnerDeleted`, `functions`, `drop`, a
-//! column's `was` or `sort`) are left to the platform. Names are checked
-//! again here, so a name that reaches SQL is always `[a-z][a-z0-9_]*`.
+//! The runner reads them here too, for each function's `call` and `input`
+//! (`call.rs`). Other keys (`index`, `private`, `onOwnerDeleted`, a function's
+//! `allow`, `drop`, a column's `was` or `sort`, and who may do what on a
+//! `shared` table, which the row policies alone decide) are left to the
+//! platform. Names are checked again here, so a name that reaches SQL is
+//! always `[a-z][a-z0-9_]*`.
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -79,6 +82,8 @@ pub enum Read {
     Owner,
     Admin,
     None,
+    /// By row: the policies know who is on each (`src/framework2/sharing.js`).
+    Shared,
 }
 
 /// Who may change them (B3).
@@ -88,6 +93,7 @@ pub enum Write {
     Owner,
     Admin,
     None,
+    Shared,
 }
 
 impl Read {
@@ -98,6 +104,7 @@ impl Read {
             "owner" => Read::Owner,
             "admin" => Read::Admin,
             "none" => Read::None,
+            "shared" => Read::Shared,
             _ => return None,
         })
     }
@@ -110,14 +117,20 @@ impl Write {
             "owner" => Write::Owner,
             "admin" => Write::Admin,
             "none" => Write::None,
+            "shared" => Write::Shared,
             _ => return None,
         })
     }
 }
 
-/// B3's allowed pairs: whoever may change a row may also see it.
+/// B3's allowed pairs: whoever may change a row may also see it. `shared`
+/// goes only with itself.
 pub fn allowed(read: Read, write: Write) -> bool {
+    if (read == Read::Shared) != (write == Write::Shared) {
+        return false;
+    }
     match read {
+        Read::Shared => true,
         Read::Anyone | Read::Members => true,
         Read::Owner => matches!(write, Write::Owner | Write::None),
         Read::Admin => matches!(write, Write::Admin | Write::None),
@@ -163,6 +176,9 @@ pub struct Table {
     pub name: String,
     pub read: Read,
     pub write: Write,
+    /// What only the app's functions do, whatever `write` says: some of
+    /// `add`, `edit` and `remove`.
+    pub via_functions: Vec<String>,
     /// The system columns, then the declared ones by name.
     pub columns: Vec<Column>,
     /// The table's unique rules, each a list of columns.
@@ -180,9 +196,24 @@ impl Table {
     }
 }
 
+/// Who may call a function.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Caller {
+    Members,
+    Admin,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Function {
+    pub call: Caller,
+    /// Its parameters, by name.
+    pub input: Vec<Column>,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Decls {
     pub tables: BTreeMap<String, Table>,
+    pub functions: BTreeMap<String, Function>,
 }
 
 #[derive(Deserialize)]
@@ -191,12 +222,24 @@ struct RawDecls {
     v: Option<u64>,
     #[serde(default)]
     tables: BTreeMap<String, RawTable>,
+    #[serde(default)]
+    functions: BTreeMap<String, RawFunction>,
+}
+
+#[derive(Deserialize)]
+struct RawFunction {
+    #[serde(default)]
+    call: Option<String>,
+    #[serde(default)]
+    input: BTreeMap<String, RawColumn>,
 }
 
 #[derive(Deserialize)]
 struct RawTable {
     read: String,
     write: String,
+    #[serde(default, rename = "viaFunctions")]
+    via_functions: Vec<String>,
     #[serde(default)]
     columns: BTreeMap<String, RawColumn>,
     #[serde(default)]
@@ -230,6 +273,38 @@ pub fn valid_name(s: &str) -> bool {
     !b.is_empty() && b.len() <= 63 && b[0].is_ascii_lowercase() && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
 }
 
+/// `[a-z][A-Za-z0-9]{0,63}`: a function's name.
+pub fn valid_function_name(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty() && b.len() <= 64 && b[0].is_ascii_lowercase() && b.iter().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// A declared column, or a function's parameter; `what` names its owner in an error.
+fn read_column(what: &str, name: &str, c: &RawColumn, tables: &BTreeMap<String, RawTable>) -> Result<Column, String> {
+    let ty = ColType::parse(&c.ty).ok_or_else(|| format!("{what} {name}: type {:?} is unknown", c.ty))?;
+    if ty == ColType::Ref && !c.to.as_ref().is_some_and(|to| tables.contains_key(to)) {
+        return Err(format!("{what} {name}: ref to {:?} names no table", c.to));
+    }
+    let max_length = match ty {
+        ColType::Text => Some(c.max_length.unwrap_or(DEFAULT_MAX_LENGTH)),
+        ColType::Zone => Some(ZONE_MAX_LENGTH),
+        _ => None,
+    };
+    Ok(Column {
+        name: name.to_string(),
+        ty,
+        system: false,
+        nullable: !c.required,
+        required: c.required,
+        has_default: c.default.as_ref().is_some_and(|d| !d.is_null()),
+        max_length,
+        min: c.min,
+        max: c.max,
+        one_of: c.one_of.clone(),
+        to: if ty == ColType::Ref { c.to.clone() } else { None },
+    })
+}
+
 /// Reads normalized declarations. An error here is the platform's: the
 /// release stored something this service cannot serve.
 pub fn parse(json: &[u8]) -> Result<Decls, String> {
@@ -247,6 +322,9 @@ pub fn parse(json: &[u8]) -> Result<Decls, String> {
         if !allowed(read, write) {
             return Err(format!("table {name}: read {} with write {} is not an allowed pair", t.read, t.write));
         }
+        if let Some(r) = t.via_functions.iter().find(|r| !matches!(r.as_str(), "add" | "edit" | "remove")) {
+            return Err(format!("table {name}: viaFunctions {r:?} is not a right"));
+        }
         let mut columns = vec![
             Column::system("id", ColType::Int, false),
             Column::system("owner_id", ColType::User, true),
@@ -257,31 +335,7 @@ pub fn parse(json: &[u8]) -> Result<Decls, String> {
             if !valid_name(cname) || SYSTEM.contains(&cname.as_str()) {
                 return Err(format!("table {name}: column name {cname:?} is not allowed"));
             }
-            let ty = ColType::parse(&c.ty).ok_or_else(|| format!("table {name}: column {cname}: type {:?} is unknown", c.ty))?;
-            if ty == ColType::Ref {
-                match &c.to {
-                    Some(to) if raw.tables.contains_key(to) => {}
-                    other => return Err(format!("table {name}: column {cname}: ref to {other:?} names no table")),
-                }
-            }
-            let max_length = match ty {
-                ColType::Text => Some(c.max_length.unwrap_or(DEFAULT_MAX_LENGTH)),
-                ColType::Zone => Some(ZONE_MAX_LENGTH),
-                _ => None,
-            };
-            columns.push(Column {
-                name: cname.clone(),
-                ty,
-                system: false,
-                nullable: !c.required,
-                required: c.required,
-                has_default: c.default.as_ref().is_some_and(|d| !d.is_null()),
-                max_length,
-                min: c.min,
-                max: c.max,
-                one_of: c.one_of.clone(),
-                to: if ty == ColType::Ref { c.to.clone() } else { None },
-            });
+            columns.push(read_column(&format!("table {name}: column"), cname, c, &raw.tables)?);
         }
         for u in &t.unique {
             for c in u {
@@ -290,9 +344,22 @@ pub fn parse(json: &[u8]) -> Result<Decls, String> {
                 }
             }
         }
-        tables.insert(name.clone(), Table { name: name.clone(), read, write, columns, unique: t.unique.clone() });
+        tables.insert(name.clone(), Table { name: name.clone(), read, write, via_functions: t.via_functions.clone(), columns, unique: t.unique.clone() });
     }
-    Ok(Decls { tables })
+    let mut functions = BTreeMap::new();
+    for (name, f) in &raw.functions {
+        if !valid_function_name(name) {
+            return Err(format!("function name {name:?} is not allowed"));
+        }
+        let call = match f.call.as_deref() {
+            None | Some("members") => Caller::Members,
+            Some("admin") => Caller::Admin,
+            Some(other) => return Err(format!("function {name}: call {other:?} is not members or admin")),
+        };
+        let input = f.input.iter().map(|(p, c)| read_column(&format!("function {name}: parameter"), p, c, &raw.tables)).collect::<Result<_, _>>()?;
+        functions.insert(name.clone(), Function { call, input });
+    }
+    Ok(Decls { tables, functions })
 }
 
 /// The canonical JSON the platform hashes (contract, section 3): keys
@@ -373,6 +440,22 @@ pub mod tests {
       "drop": { "tables": [], "columns": {} }
     }"#;
 
+    pub const SHARED: &str = r#"{ "v": 1, "tables": {
+        "clubs": { "read": "shared", "write": "shared", "private": false, "onOwnerDeleted": "delete",
+                   "access": { "read": { "any": ["members"], "own": [] } }, "index": [], "unique": [],
+                   "shared": { "table": "clubs", "through": null, "roles": ["member"], "grants": {}, "join": "member" },
+                   "columns": { "name": { "type": "text", "required": true, "maxLength": 80 } } },
+        "clubs_people": { "read": "shared", "write": "shared", "private": true,
+                   "shared": { "table": "clubs", "through": "row", "people": true },
+                   "columns": { "row": { "type": "ref", "to": "clubs", "required": true, "onDelete": "cascade" },
+                                "person": { "type": "user", "required": true },
+                                "role": { "type": "text", "required": true, "maxLength": 31, "oneOf": ["member"] } },
+                   "index": [["person", "row"]], "unique": [["row", "person"]] },
+        "messages": { "read": "shared", "write": "shared", "private": true, "shared": { "table": "clubs", "through": "club" },
+                   "columns": { "club": { "type": "ref", "to": "clubs", "required": true, "onDelete": "cascade" },
+                                "body": { "type": "text", "required": false } }, "unique": [] }
+      } }"#;
+
     #[test]
     fn reads_the_normalized_form() {
         let d = sample();
@@ -400,6 +483,7 @@ pub mod tests {
         assert!(bad(r#""_x":{"read":"members","write":"members","columns":{}}"#).contains("not allowed"));
         assert!(bad(r#""x":{"read":"owner","write":"members","columns":{}}"#).contains("allowed pair"));
         assert!(bad(r#""x":{"read":"none","write":"admin","columns":{}}"#).contains("allowed pair"));
+        assert!(bad(r#""x":{"read":"members","write":"members","viaFunctions":["read"],"columns":{}}"#).contains("not a right"));
         assert!(bad(r#""x":{"read":"public","write":"members","columns":{}}"#).contains("preset"));
         assert!(bad(r#""x":{"read":"members","write":"members","columns":{"owner_id":{"type":"int"}}}"#).contains("not allowed"));
         assert!(bad(r#""x":{"read":"members","write":"members","columns":{"a b":{"type":"int"}}}"#).contains("not allowed"));
@@ -432,12 +516,27 @@ pub mod tests {
 
     #[test]
     fn every_allowed_pair_and_no_other() {
-        let reads = [Read::Anyone, Read::Members, Read::Owner, Read::Admin, Read::None];
-        let writes = [Write::Members, Write::Owner, Write::Admin, Write::None];
+        let reads = [Read::Anyone, Read::Members, Read::Owner, Read::Admin, Read::None, Read::Shared];
+        let writes = [Write::Members, Write::Owner, Write::Admin, Write::None, Write::Shared];
         let n = reads.iter().flat_map(|r| writes.iter().map(move |w| allowed(*r, *w))).filter(|x| *x).count();
-        assert_eq!(n, 13);
+        assert_eq!(n, 14);
+        assert!(allowed(Read::Shared, Write::Shared) && !allowed(Read::Shared, Write::Members) && !allowed(Read::Members, Write::Shared));
         assert!(allowed(Read::Owner, Write::Owner) && !allowed(Read::Owner, Write::Admin));
         assert!(allowed(Read::Admin, Write::Admin) && !allowed(Read::Admin, Write::Owner));
+    }
+
+    /// A table shared with chosen people, one that follows it and the people
+    /// table Homeroom adds: read like any other, their extra keys left alone.
+    #[test]
+    fn reads_shared_tables() {
+        let d = parse(SHARED.as_bytes()).unwrap();
+        for t in ["clubs", "clubs_people", "messages"] {
+            assert_eq!((d.tables[t].read, d.tables[t].write), (Read::Shared, Write::Shared), "{t}");
+        }
+        let people = &d.tables["clubs_people"];
+        assert_eq!(people.column("row").unwrap().to.as_deref(), Some("clubs"));
+        assert_eq!(people.column("person").unwrap().ty, ColType::User);
+        assert_eq!(people.unique, vec![vec!["row".to_string(), "person".to_string()]]);
     }
 
     #[test]

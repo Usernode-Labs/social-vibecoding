@@ -1741,7 +1741,7 @@ test('only a planned live first build gets the probe and cannot infer completion
 });
 
 // test:changed: when src/framework2-creation/guidance.js (first-version prompt assembly)
-test('React first-version plan and filing preserve the brief without assigning project artwork', async () => {
+test('React first-version plan and filing preserve the brief and get v1\'s pictures and design text', async () => {
   const { usesReactGuide } = require('../src/framework2-creation/eligibility');
   const row = { framework: 2, tables_starter: 'react-vite', creation_contract_version: 2, guidance_version: 1 };
   assert.equal(usesReactGuide(row), true);
@@ -1749,10 +1749,9 @@ test('React first-version plan and filing preserve the brief without assigning p
     { guidance_version: null }, { guidance_version: 99 }]) assert.equal(usesReactGuide({ ...row, ...change }), false);
   const dm = require('../src/services/homeroom-bot-dm');
   const input = { name: 'Market', username: 'alice', brief: 'Include a custom orchard illustration.' };
-  assert.match(dm.firstVersionIssue(input).body, /brand\/icon/);
-  const { body } = dm.firstVersionIssue({ ...input, reactGuide: true });
+  const { body } = dm.firstVersionIssue(input);
   assert.ok(body.includes(input.brief));
-  assert.doesNotMatch(body, /brand\//);
+  assert.match(body, /brand\/icon/);
   const context = { version: 2, reactGuide: true };
   const fallback = require('../src/services/homeroom-bot').triagePromptFor({
     firstVersion: true, seed: body, issueNumber: 1, creationContext: context,
@@ -1767,7 +1766,7 @@ test('React first-version plan and filing preserve the brief without assigning p
   for (const prompt of [early, fallback]) {
     assert.match(prompt, /React\/Vite tables starter/);
     assert.match(prompt, /main_action/);
-    assert.doesNotMatch(prompt, /frontend-design|server\.js|app dev --port/);
+    assert.doesNotMatch(prompt, /server\.js|app dev --port/);
   }
 });
 
@@ -1781,6 +1780,7 @@ test('React first-version guidance matches the starter and defers sample data un
     guidance: skill.NUDGE + '\n\nPreserve this custom guidance.' };
   const build = live.buildPrompt({ ...opts, checkpointPrompt: 'CHECKPOINT COMMAND' });
   assert.ok(build.indexOf('CHECKPOINT COMMAND') > 0 && build.indexOf('CHECKPOINT COMMAND') < build.indexOf('?demo=1'));
+  // How it should look is v1's text (tests/framework2-design.test.js).
   assert.match(build, /isolated in-memory/);
   assert.match(build, /data-usernode-demo-note/);
   assert.doesNotMatch(live.buildPrompt({ ...opts, appChecks: false }), /usernode-app-check/);
@@ -1792,13 +1792,14 @@ test('React first-version guidance matches the starter and defers sample data un
   }
   const tables = files.find(f => f.path === 'src/tables.ts').content;
   for (const name of ['table', 'useLiveRows']) assert.ok(tables.includes('export function ' + name + '<') && build.includes(name + '()'));
-  const legacy = /frontend-design|btn-primary|brand\/|server\.js|app dev --port|## Design|v1\/images/;
+  // What a tables project has no use for: a server, its boot and its AI proxy.
+  const legacy = /server\.js|app dev --port|v1\/images|tailwind-input/;
   for (const html of [false, true]) {
     for (const tweaks of [[], ['lean_plan']]) {
       const prompt = live.specPrompt({ ...opts, html, tweaks });
       assert.doesNotMatch(prompt, legacy);
       assert.match(prompt, /read-only/);
-      assert.match(prompt, /read=members, write=members/);
+      assert.match(prompt, /Who may read and write each table is agreed with the creator and fixed/);
       assert.match(prompt, /Preserve this custom guidance/);
       assert.equal(prompt.includes('usernode-screen'), html);
       assert.doesNotMatch(prompt, /app test|INLOOP_PORT/);
@@ -1810,9 +1811,8 @@ test('React first-version guidance matches the starter and defers sample data un
     assert.match(prompt, /INLOOP_PORT/);
     assert.match(prompt, /social-vibecoding app test/);
   }
-  assert.match(review.reviewerSystemPrompt(null, true, true), /Default project artwork/);
+  assert.match(review.fixPrompt(opts), /"## Design" section records it/);
   assert.doesNotMatch(followup.followUpPrompt({ ...opts, canRevise: false, design: live.revisionDesignText(opts) }), /INLOOP_PORT/);
-  assert.match(live.buildPrompt({ ...opts, reactGuide: false }), /brand\/icon/);
 });
 
 // A bench trial of a React tables first version (services/bench/runner.js)
@@ -1836,11 +1836,6 @@ test('the stored guide follows generated and supplied specs on live first versio
     assert.equal(prompt.includes('PLATFORM FACTS'), enabled);
     assert.equal(/Each check is \{ "name", "path", "expectSelector" or "expectText" \}/.test(prompt), enabled);
     assert.ok(prompt.includes(require('../src/framework2-creation/spec-contract').paragraph));
-    // The design rules the review measures reach v2 React tables first
-    // versions only: a v1 app, a later change or a build without the guide
-    // never sees them.
-    assert.equal(prompt.includes('never put a card inside another card'), enabled);
-    if (!patch.presetSpec) assert.equal(h.calls.writer.includes('never put a card inside another card'), enabled);
     if (!patch.presetSpec) assert.equal(h.calls.writer.includes('REACT TABLES FIRST VERSION'), enabled);
   }
 });
@@ -1854,62 +1849,4 @@ test('the platform facts name only what the platform accepts', () => {
   assert.match(guide.project, /usernode\.reportContent/);
   assert.match(guide.project, /usernode:theme-changed/);
   assert.match(guide.checks, /Checks cannot click or type/);
-});
-
-test('first builds and their specs carry the design rules the review measures', () => {
-  const guide = require('../src/framework2-creation/guidance');
-  for (const rule of [/at least 44px wide and 44px tall/, /never put a card inside another card/,
-    /never uppercase letter-spaced labels/, /never emoji/, /At 390x844 the main action/, /never claim there is no data/]) {
-    assert.match(guide.design, rule);
-    assert.ok(guide.buildFinish(true).some(line => rule.test(line)), String(rule));
-    assert.ok(guide.spec(false).some(line => rule.test(line)), String(rule));
-  }
-
-  // The live first-version spec (compact) plans the layout the build follows.
-  assert.ok(guide.compact.some(line => /first 390x844 screen/.test(line) && /never by another card/.test(line)));
-});
-
-test('compact first specs keep approved choices and reuse the Markdown contract only on the assigned live path and its bench trials', async () => {
-  const args = { ...BUILD_ARGS, firstVersion: true, memberAccess: true, structuredAccess: true, reactGuide: true, compactSpec: true,
-    origin: { lane: 'live', runId: 17 }, app: { ...APP, framework: 2, tables_starter: 'react-vite' } };
-  const action = { open: '', fields: [{ label: 'Item name', type: 'text' }], submit: 'Add item', transition: '', result: '' };
-  args.mainAction = action;
-  for (const choice of ['Add milk with a quantity', 'Claim a dish', 'Mark returned with a navy and gold layout']) {
-    const h = buildHarness({ spec: SPEC.replace('\nx\n', '\n' + choice + '\n') });
-    const result = await live.buildAndPropose({ ...args, buildNote: choice, pool: h.pool, deps: h.deps });
-    assert.ok(result.ok, result.error);
-    assert.ok(h.calls.writer.includes(choice));
-    assert.ok(h.calls.writer.includes(JSON.stringify(action)));
-    assert.ok(h.calls.exec.opts.prompt.includes(JSON.stringify(action)));
-    assert.match(h.calls.writer, /compact Markdown spec/);
-    assert.doesNotMatch(h.calls.writer, /FIRST VERSION SCREENS|data-screens|you must run it/);
-    const prompt = h.calls.exec.opts.prompt;
-    assert.ok(prompt.includes(choice));
-    assert.ok(prompt.includes(require('../src/framework2-creation/spec-contract').paragraph));
-    assert.doesNotMatch(prompt, /spec drawings|the spec wins/);
-  }
-  for (const patch of [{ compactSpec: false }, { reactGuide: false }, { firstVersion: false },
-    { origin: null }, { propose: false }, { app: APP }, { structuredAccess: false }]) {
-    const h = buildHarness({ spec: SPEC });
-    await live.buildAndPropose({ ...args, ...patch, pool: h.pool, deps: h.deps });
-    assert.doesNotMatch(h.calls.writer, /compact Markdown spec/);
-  }
-  // A bench trial gets the compact spec and the plan's main action too.
-  const bench = buildHarness({ spec: SPEC });
-  const benched = await live.buildAndPropose({ ...args, ...BENCH_TRIAL, pool: bench.pool, deps: bench.deps });
-  assert.ok(benched.ok, benched.error);
-  assert.match(bench.calls.writer, /compact Markdown spec/);
-  assert.ok(bench.calls.exec.opts.prompt.includes(JSON.stringify(action)));
-  assert.equal(bench.calls.promoted.length, 0, 'a bench trial is never proposed');
-  for (const spec of ['# Incomplete', SPEC + '\n### Screen markup\n', SPEC + '\n## Unrelated', SPEC.replace('\nx\n', '\n\n')]) {
-    const h = buildHarness({ spec });
-    const result = await live.buildAndPropose({ ...args, pool: h.pool, deps: h.deps });
-    assert.equal(result.retrySpec, true, spec);
-    assert.equal(result.error, 'contract_shape');
-  }
-  const h = buildHarness();
-  const result = await live.buildAndPropose({ ...args, presetSpec: '# Prior plan\nKeep these choices.', pool: h.pool, deps: h.deps });
-  assert.ok(result.ok, result.error);
-  assert.ok(!h.calls.writer);
-  assert.match(h.calls.exec.opts.prompt, /Keep these choices/);
 });

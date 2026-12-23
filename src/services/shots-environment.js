@@ -509,6 +509,25 @@ async function preparePair(config, {
       checkoutExactRevision({ app, session, sha: baseSha, side: 'base', parentDir: rootDir }),
       checkoutExactRevision({ app, session, sha: headSha, side: 'head', parentDir: rootDir }),
     ]);
+    // A new-framework app has no image and no database to clone: each side
+    // is its commit's release (framework2-platform/shots.js).
+    if (Number(app.framework) === 2) {
+      stage('build_revisions');
+      const tables = require('../framework2-platform/shots');
+      const sides = await tables.prepare(config, pool, {
+        app, session, runId: run.id, shas: { base: baseSha, head: headSha },
+      });
+      return {
+        runId: run.id, sessionId: session.id, app, rootDir, pool, tables: true,
+        // Both sides start empty.
+        fixtureFingerprint: crypto.createHash('sha256').update('framework2:empty').digest('hex'),
+        sides: {
+          base: { sha: baseSha, checkout: baseCheckout.dir, runtimeName: runtimeName(run.id, 'base', 'kubernetes'), ...sides.base },
+          head: { sha: headSha, checkout: headCheckout.dir, runtimeName: runtimeName(run.id, 'head', 'kubernetes'), ...sides.head },
+        },
+        deployments: null,
+      };
+    }
     // Both revisions boot a platform pair from empty databases their own
     // code fills; a revision from before that cannot (platform-preview-data-policy.js).
     const previewPolicy = require('./platform-preview-data-policy');
@@ -866,6 +885,7 @@ async function applyChangeSeedsToBefore(config, pair, cloneBySide) {
 // caller that lost them to another process would otherwise remove that
 // process's copies (two owners of one run, across a release).
 async function resetPair(config, pair, { onProgress = null, guard = null, owns = null } = {}) {
+  if (pair?.tables) return startTablesPair(config, pair, { onProgress, guard, owns });
   if (!pair?.preparedSource || !pair?.sides) throw new ShotsEnvironmentError('invalid_shots_pair', 'Prepared shots pair is required.');
   await stopPair(config, pair, { strict: true });
   try {
@@ -1068,6 +1088,33 @@ async function resetPair(config, pair, { onProgress = null, guard = null, owns =
   }
 }
 
+// resetPair for a new-framework app: the same answer, with nothing seeded.
+async function startTablesPair(config, pair, { onProgress, guard, owns }) {
+  const tables = require('../framework2-platform/shots');
+  try {
+    const origins = await tables.start(config, pair.pool, {
+      app: pair.app, sessionId: pair.sessionId, runId: pair.runId, sides: pair.sides,
+    }, { onProgress, guard });
+    return {
+      origins,
+      baseSha: pair.sides.base.sha,
+      headSha: pair.sides.head.sha,
+      fixtureFingerprint: pair.fixtureFingerprint,
+      availableFixtures: [],
+      beforeSeeds: null,
+      afterSeeds: null,
+      baseImageDigest: pair.sides.base.imageDigest,
+      headImageDigest: pair.sides.head.imageDigest,
+      phoneTestCode: null,
+    };
+  } catch (err) {
+    if (typeof owns !== 'function' || owns()) {
+      await tables.remove(config, { runId: pair.runId, slug: pair.app.slug, sessionId: pair.sessionId });
+    }
+    throw err;
+  }
+}
+
 async function cleanupPair(config, pair) {
   if (!pair) return { cleaned: true, errors: [] };
   const errors = [];
@@ -1080,7 +1127,7 @@ async function cleanupPair(config, pair) {
   }
   for (const side of ['base', 'head']) {
     const dbName = pair.sides?.[side]?.dbName;
-    if (dbName) await dbManager.dropDatabase(dbName, { strict: true }).catch((err) => errors.push(err));
+    if (dbName) await dbManager.dropDatabase(dbName, { strict: true, ...(pair.tables ? { framework: 2 } : {}) }).catch((err) => errors.push(err));
   }
   if (pair.preparedSource) {
     await dbManager.releasePreparedCloneSource(pair.preparedSource).catch((err) => errors.push(err));

@@ -402,11 +402,17 @@ export interface HomeroomBotWaits {
   words: WorkWords;
 }
 
+/** Who sees and changes one kind of a first version's data (src/framework2/agreed-rules.js). */
+export type WhoSees = 'everyone' | 'author_changes' | 'author_only' | 'group_only' | 'other' | 'app_rules';
+
 /** B6: one of a plan's choices, or one of two questions: the suggested answer first. */
 export interface HomeroomBotPlanQuestion {
   accessId?: string;
   contractVersion?: 2;
   solo?: boolean;
+  /** The access card: `members` when all data is shared, `rules` with one entry of `data` for each kind when not. */
+  preset?: 'members' | 'rules';
+  data?: Array<{ what: string; who: WhoSees }>;
   question: string;
   answers: string[];
 }

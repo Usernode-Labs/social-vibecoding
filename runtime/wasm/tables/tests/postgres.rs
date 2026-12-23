@@ -57,7 +57,7 @@ fn read_expr(r: &str) -> Option<String> {
     match r {
         "anyone" => Some("true".into()),
         "members" => Some(IS_MEMBER.into()),
-        "owner" => Some(format!("owner_id = {WHO}")),
+        "owner" => Some(format!("{IS_MEMBER} AND owner_id = {WHO}")),
         "admin" => Some(IS_ADMIN.into()),
         _ => None,
     }
@@ -231,6 +231,8 @@ enum Who {
     SignedIn,
     Member,
     Owner,
+    /// Added a row, then left the project.
+    Former,
     Admin,
 }
 
@@ -240,21 +242,21 @@ impl Who {
             Who::Guest => None,
             Who::SignedIn => Some(SIGNED_IN),
             Who::Member => Some(MEMBER),
-            Who::Owner => Some(OWNER),
+            Who::Owner | Who::Former => Some(OWNER),
             Who::Admin => Some(ADMIN),
         }
     }
     fn role(self) -> Role {
         match self {
             Who::Guest => Role::Guest,
-            Who::SignedIn => Role::SignedIn,
+            Who::SignedIn | Who::Former => Role::SignedIn,
             Who::Member | Who::Owner => Role::Member,
             Who::Admin => Role::Admin,
         }
     }
 }
 
-const ALL_WHO: [Who; 5] = [Who::Guest, Who::SignedIn, Who::Member, Who::Owner, Who::Admin];
+const ALL_WHO: [Who; 6] = [Who::Guest, Who::SignedIn, Who::Member, Who::Owner, Who::Former, Who::Admin];
 
 struct Answer {
     status: u16,
@@ -463,7 +465,7 @@ fn visible(r: &str, who: Who, row_owner: i64) -> bool {
     match r {
         "anyone" => true,
         "members" => matches!(who, Who::Member | Who::Owner | Who::Admin),
-        "owner" => who.user() == Some(row_owner),
+        "owner" => who != Who::Former && who.user() == Some(row_owner),
         "admin" => who == Who::Admin,
         _ => false,
     }
@@ -476,7 +478,7 @@ fn pre_write(w: &str, who: Who) -> Option<(u16, &'static str)> {
         ("admin", Who::Admin) => None,
         ("admin", _) => Some((403, "forbidden")),
         (_, Who::Guest) => Some((401, "account_required")),
-        (_, Who::SignedIn) => Some((403, "join_required")),
+        (_, Who::SignedIn | Who::Former) => Some((403, "join_required")),
         _ => None,
     }
 }

@@ -15,6 +15,7 @@
 // rule made again.
 
 const N = require('./names');
+const sharing = require('../sharing');
 
 const INT_MAX = 9007199254740991; // 2^53 − 1: an `int` is a JSON number (B4)
 
@@ -32,6 +33,11 @@ const IS_ADMIN = `(${ROLE} = 'admin')`;
 const IS_OWNER = `("owner_id" = ${USER})`;
 
 const ON_DELETE = Object.freeze({ cascade: 'CASCADE', restrict: 'RESTRICT', setNull: 'SET NULL' });
+
+// The function the running call is of, set by the data service as the two
+// above (runtime/wasm/dsvc fw.rs); empty for a table request.
+const FN = "pg_catalog.current_setting('homeroom.fn', true)";
+const FUNCTION_NAME_RE = /^[a-z][A-Za-z0-9]{0,63}$/;
 
 class SchemaError extends Error {
   constructor(code, message, detail = {}) {
@@ -124,24 +130,209 @@ function columnRules(col) {
 }
 
 const checkName = (column, rule, params) => `hr_ck_${N.hash([column, rule, params], 20)}`;
-const fkName = (column, to, action) => `hr_fk_${N.hash([column, to, action], 20)}`;
+// `along`: the two tables' columns that name the shared row, for a reference
+// between rows of the same one ([its own, the target's]).
+const fkName = (column, to, action, along = null) => `hr_fk_${N.hash([column, to, action, ...(along ? [along] : [])], 20)}`;
 const indexName = (tableName, columns, unique) => `hr_ix_${N.hash([tableName, columns, !!unique], 20)}`;
 
-/** Policies of a table, by command, from its preset and its references (B3). */
-function policies(name, t, tables) {
+// ── Rows shared with chosen people (sharing.js) ──────────────────────────
+//
+// Who may see a club depends on clubs_people, and who may see clubs_people
+// on the club. Written as policies, each would ask the other, which Postgres
+// refuses. So a function answers instead, as the tables' owner: the ids of
+// the shared rows the person asking is one of `parties` on. It takes no
+// input and tells the caller only about themselves. A policy reads it once
+// per statement, as a set the index can use.
+
+/** A function's name and SQL, for one shared table and set of parties. */
+function rowsFunction(root, parties) {
+  const set = [...parties].sort();
+  const name = `${N.ROWS_FN_PREFIX}${N.hash([root, set], 20)}`;
+  const roles = set.filter((p) => p !== 'owner');
+  const c = sharing.PEOPLE_COLUMNS;
+  const parts = [];
+  if (set.includes('owner')) parts.push(`SELECT t."id" FROM ${N.table(root)} t WHERE t."owner_id" = ${USER} AND ${IS_MEMBER}`);
+  if (roles.length) {
+    parts.push(`SELECT p.${N.ident(c.row)} FROM ${N.table(`${root}${sharing.PEOPLE_SUFFIX}`)} p WHERE p.${N.ident(c.person)} = ${USER} AND p.${N.ident(c.role)} = ANY (ARRAY[${roles.map(N.text).join(', ')}]) AND ${IS_MEMBER}`);
+  }
+  return {
+    name,
+    sql: `CREATE OR REPLACE FUNCTION public.${N.ident(name)}() RETURNS bigint[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $rows$ SELECT ARRAY(${parts.join(' UNION ')}) $rows$`,
+  };
+}
+
+/** The four rights of a shared table as SQL conditions; null: nobody. */
+function sharedRules(name, t, tables, functions) {
+  const root = t.shared.table;
+  const column = `${N.ident(name)}.${N.ident(t.shared.through || 'id')}`;
+  const one = (parties) => {
+    if (!parties.length) return null;
+    if (parties.includes('members')) return IS_MEMBER;
+    const fn = rowsFunction(root, parties);
+    functions.set(fn.name, fn);
+    return `(${column} = ANY ((SELECT public.${N.ident(fn.name)}())::bigint[]))`;
+  };
+  const either = (...conditions) => {
+    const list = conditions.filter(Boolean);
+    return list.length > 1 ? `(${list.join(' OR ')})` : list[0] || null;
+  };
+  const and = (a, b) => (a && b ? `(${a} AND ${b})` : null);
+  if (t.shared.people) {
+    const { roles, grants, join } = tables[root].shared;
+    const c = sharing.PEOPLE_COLUMNS;
+    const role = `${N.ident(name)}.${N.ident(c.role)}`;
+    const self = `(${IS_MEMBER} AND ${N.ident(name)}.${N.ident(c.person)} = ${USER})`;
+    // Who may give the same roles share one condition.
+    const granters = new Map();
+    for (const g of roles.filter((r) => Object.prototype.hasOwnProperty.call(grants, r))) {
+      const key = JSON.stringify(grants[g]);
+      granters.set(key, [...(granters.get(key) || []), g]);
+    }
+    const manage = either(one(['owner']), ...[...granters].map(([may, who]) => and(one(who), `${role} = ANY (ARRAY[${JSON.parse(may).map(N.text).join(', ')}])`)));
+    // The owner's own entry (platform.js, _homeroom_owner_entry), whatever
+    // its role. Read under the asker's rules: everyone who may change an
+    // entry reads the row it is on (sharing.js, readRoot).
+    const ownersEntry = `EXISTS (SELECT 1 FROM ${N.table(root)} hr_root WHERE hr_root."id" = ${N.ident(name)}.${N.ident(c.row)} AND hr_root."owner_id" = ${N.ident(name)}.${N.ident(c.person)})`;
+    const notOwnerRole = `${role} <> ${N.text(sharing.OWNER_ROLE)}`;
+    return {
+      // A person sees their own place on a row as they take it: the row's
+      // set of people is read as it was before.
+      read: either(one(t.access.read.any), self),
+      // Only Homeroom puts the owner on, as the row is added.
+      add: and(either(manage, join ? and(self, `${role} = ${N.text(join)}`) : null), notOwnerRole),
+      edit: manage,
+      // The owner may hold a role and give it back; nobody else is the owner.
+      editCheck: and(manage, `(${notOwnerRole} OR ${ownersEntry})`),
+      // The owner stays on their row.
+      remove: and(either(self, manage), `NOT ${ownersEntry}`),
+    };
+  }
+  const right = ({ any, own }) => either(one(any), and(IS_OWNER, one(own)));
+  return {
+    // Likewise, whoever adds a shared row reads it back at once.
+    read: t.shared.through ? right(t.access.read) : either(right(t.access.read), `(${IS_MEMBER} AND ${IS_OWNER})`),
+    add: right(t.access.add),
+    edit: right(t.access.edit),
+    remove: right(t.access.remove),
+  };
+}
+
+/** The columns of a shared table no request changes once the row is there. */
+function fixedColumns(t) {
+  if (t.shared.people) return [sharing.PEOPLE_COLUMNS.row, sharing.PEOPLE_COLUMNS.person];
+  return t.shared.through && !sharing.movable(t) ? [t.shared.through] : [];
+}
+
+// ── What server functions are lent ───────────────────────────────────────
+//
+// A function's SQL runs as `<db>_call` with its caller's settings, so every
+// policy below holds for it as for the caller's own table requests. `allow`
+// lends one function more: a policy for `<db>_call` alone that holds while
+// `homeroom.fn` names it, which only the data service sets. `viaFunctions`
+// takes the caller's own right away: its policy is not written, for either
+// role, and the function that has it in `allow` still does.
+
+const COMMANDS = Object.freeze({ read: 'SELECT', add: 'INSERT', edit: 'UPDATE', remove: 'DELETE' });
+
+/** Who is lent what: Map of table → Map of right → the SQL condition of the calls that have it. */
+function lentRights(decl) {
+  const callers = new Map();
+  for (const f of Object.keys(decl.functions || {}).sort()) {
+    const { allow = {}, call } = decl.functions[f];
+    for (const t of Object.keys(allow)) {
+      if (!FUNCTION_NAME_RE.test(f)) throw new SchemaError('bad_declarations', `Unusable function name ${JSON.stringify(f)}`);
+      if (!Object.prototype.hasOwnProperty.call(decl.tables, t)) throw new SchemaError('bad_declarations', `The function ${f} is allowed ${JSON.stringify(t)}, which is not declared`);
+      for (const right of allow[t]) {
+        if (!Object.prototype.hasOwnProperty.call(COMMANDS, right)) throw new SchemaError('bad_declarations', `The function ${f} is allowed ${JSON.stringify(right)} on ${t}, which is not a right`);
+        if (!callers.has(t)) callers.set(t, new Map());
+        const rights = callers.get(t);
+        if (!rights.has(right)) rights.set(right, { members: [], admin: [] });
+        rights.get(right)[call === 'members' ? 'members' : 'admin'].push(f);
+      }
+    }
+  }
+  const among = (who, names) => (names.length ? `(${who} AND ${FN} = ANY (ARRAY[${names.map(N.text).join(', ')}]))` : null);
+  return new Map([...callers].map(([t, rights]) => [t, new Map([...rights].map(([right, { members, admin }]) => {
+    const list = [among(IS_MEMBER, members), among(IS_ADMIN, admin)].filter(Boolean);
+    return [right, list.length > 1 ? `(${list.join(' OR ')})` : list[0]];
+  }))]));
+}
+
+/**
+ * What a function lent a right on a shared table's people still may not do:
+ * the owner stays on their row, and nobody else becomes its owner (as
+ * sharedRules, except that it must see the shared row to say so).
+ */
+function peopleGuards(name, t) {
+  if (!sharing.isPeople(t)) return {};
+  const c = sharing.PEOPLE_COLUMNS;
+  const [role, row, person] = [c.role, c.row, c.person].map((column) => `${N.ident(name)}.${N.ident(column)}`);
+  const root = (is) => `EXISTS (SELECT 1 FROM ${N.table(t.shared.table)} hr_root WHERE hr_root."id" = ${row} AND hr_root."owner_id" ${is} ${person})`;
+  const notOwnerRole = `${role} <> ${N.text(sharing.OWNER_ROLE)}`;
+  return { add: notOwnerRole, edit: `(${notOwnerRole} OR ${root('=')})`, remove: root('IS DISTINCT FROM') };
+}
+
+/** Policies of a table: the caller's own rights less what is closed, then what functions are lent. */
+function policies(name, t, tables, functions, lent) {
+  const closed = new Set((t.viaFunctions || []).map((right) => COMMANDS[right]));
+  const own = (forCalls) => ownPolicies(name, t, tables, functions, forCalls ? lent : null).filter((p) => !closed.has(p.command));
+  const out = own(false);
+  // A row pointing at a table only functions read: refused to a table
+  // request whatever it names, to a call when it cannot read the row named.
+  const plain = new Map(out.map((p) => [p.name, p.check]));
+  for (const p of own(true)) if (p.check !== plain.get(p.name)) out.push({ ...p, name: p.name.replace('hr_', 'hr_call_'), calls: true });
+  const refs = referenceChecks(name, t, tables, lent);
+  const guards = peopleGuards(name, t);
+  for (const [right, is] of lent.get(name) || []) {
+    const guarded = [is, guards[right]].filter(Boolean);
+    out.push({
+      name: `hr_fn_${right}`,
+      command: COMMANDS[right],
+      using: right === 'add' ? null : right === 'edit' ? is : guarded.join(' AND '),
+      check: right === 'add' || right === 'edit' ? [...guarded, ...refs].join(' AND ') : null,
+      calls: true,
+    });
+  }
+  return out;
+}
+
+/**
+ * A reference may only name a row its writer can read, so it never tells of
+ * one they cannot. `lent`: for a call, which may read a table nobody else does.
+ */
+function referenceChecks(name, t, tables, lent = null) {
   const q = N.ident(name);
   const refChecks = [];
   for (const [colName, col] of Object.entries(t.columns)) {
     if (col.type !== 'ref') continue;
     const target = tables[col.to];
     const outer = `${q}.${N.ident(colName)}`;
-    const readable = target && target.read !== 'none'
+    const readable = target && (target.read !== 'none' || lent?.get(col.to)?.has('read'))
       ? `EXISTS (SELECT 1 FROM ${N.table(col.to)} hr_ref WHERE hr_ref."id" = ${outer})`
       : 'false';
     refChecks.push(col.required ? readable : `(${outer} IS NULL OR ${readable})`);
   }
+  return refChecks;
+}
+
+/** The caller's own policies, by command, from the table's preset and its references (B3). */
+function ownPolicies(name, t, tables, functions, lent) {
+  const refChecks = referenceChecks(name, t, tables, lent);
   const withRefs = (base) => [base, ...refChecks].join(' AND ');
-  const read = { anyone: 'true', members: IS_MEMBER, owner: IS_OWNER, admin: IS_ADMIN }[t.read] || null;
+  // Both of a person's rights end when they leave: their rows stay, and are
+  // theirs again if they rejoin.
+  const mine = `(${IS_MEMBER} AND ${IS_OWNER})`;
+  if (sharing.isShared(t)) {
+    const rule = sharedRules(name, t, tables, functions);
+    const add = rule.add && withRefs(rule.add);
+    return [
+      { name: 'hr_select', command: 'SELECT', using: rule.read, check: null },
+      { name: 'hr_insert', command: 'INSERT', using: null, check: add },
+      { name: 'hr_update', command: 'UPDATE', using: rule.edit, check: (rule.editCheck || rule.edit) && withRefs(rule.editCheck || rule.edit) },
+      { name: 'hr_delete', command: 'DELETE', using: rule.remove, check: null },
+    ].filter((p) => p.using || p.check);
+  }
+  const read = { anyone: 'true', members: IS_MEMBER, owner: mine, admin: IS_ADMIN }[t.read] || null;
   const out = [];
   if (read) out.push({ name: 'hr_select', command: 'SELECT', using: read, check: null });
   if (t.write === 'members' || t.write === 'admin') {
@@ -150,7 +341,6 @@ function policies(name, t, tables) {
     out.push({ name: 'hr_update', command: 'UPDATE', using: who, check: withRefs(who) });
     out.push({ name: 'hr_delete', command: 'DELETE', using: who, check: null });
   } else if (t.write === 'owner') {
-    const mine = `(${IS_MEMBER} AND ${IS_OWNER})`;
     out.push({ name: 'hr_insert', command: 'INSERT', using: null, check: withRefs(mine) });
     out.push({ name: 'hr_update', command: 'UPDATE', using: mine, check: withRefs(mine) });
     // An app admin may delete, not edit, another person's row that members
@@ -159,6 +349,28 @@ function policies(name, t, tables) {
     out.push({ name: 'hr_delete', command: 'DELETE', using: adminToo ? `(${mine} OR ${IS_ADMIN})` : mine, check: null });
   }
   return out;
+}
+
+const everyMemberReads = (t) => (sharing.isShared(t) ? sharing.covers(t.access.read.any, 'members') : t.read === 'anyone' || t.read === 'members');
+const follows = (t) => sharing.isShared(t) && !!t.shared.through && !t.shared.people;
+
+/** The generator's own guard on a shared table's rules (sharing.js wrote them). */
+function checkShared(name, t, tables) {
+  const bad = (why) => { throw new SchemaError('bad_declarations', `${name}: ${why}`); };
+  if (t.write !== 'shared' || !t.shared || !t.access) bad('a shared table without its rules');
+  const root = Object.prototype.hasOwnProperty.call(tables, t.shared.table) ? tables[t.shared.table] : null;
+  if (!root || !sharing.isShared(root) || root.shared.through) bad('does not follow a shared table');
+  if (t.shared.through) {
+    const col = t.columns[t.shared.through];
+    if (!col || col.type !== 'ref' || col.to !== t.shared.table || !col.required) bad('is not tied to its shared row');
+  } else if (root !== t) bad('names another table as itself');
+  const people = `${t.shared.table}${sharing.PEOPLE_SUFFIX}`;
+  if (root.shared.roles.length && !(tables[people] && sharing.isPeople(tables[people]))) bad(`the table ${people} is missing`);
+  const known = ['owner', 'members', ...root.shared.roles];
+  for (const right of sharing.RIGHTS) {
+    const { any, own } = t.access[right] || {};
+    if (!Array.isArray(any) || !Array.isArray(own) || [...any, ...own].some((who) => !known.includes(who))) bad(`unusable rule for ${right}`);
+  }
 }
 
 /**
@@ -176,6 +388,8 @@ function build(decl) {
     if (!N.declared(name)) throw new SchemaError('bad_declarations', `Unusable table name ${JSON.stringify(name)}`);
     const t = decl.tables[name];
     if (t.was != null && !N.declared(t.was)) throw new SchemaError('bad_declarations', `Unusable was ${JSON.stringify(t.was)}`);
+    if (sharing.isShared(t)) checkShared(name, t, decl.tables);
+    if (t.anonymous && t.write !== 'members') throw new SchemaError('bad_declarations', `${name}: anonymous on a table whose rows belong to somebody`);
     const columns = [];
     const checks = [];
     const fks = [];
@@ -192,11 +406,15 @@ function build(decl) {
         const onDelete = col.onDelete || 'restrict';
         if (!ON_DELETE[onDelete]) throw new SchemaError('bad_declarations', `Unknown onDelete ${JSON.stringify(onDelete)}`);
         if (onDelete === 'setNull' && col.required) throw new SchemaError('bad_declarations', `${name}.${colName}: setNull on a required reference`);
-        if (onDelete === 'restrict' && !['anyone', 'members'].includes(t.read)) {
+        if (onDelete === 'restrict' && !everyMemberReads(t)) {
           throw new SchemaError('bad_declarations', `${name}.${colName}: restrict from a table not every member reads`);
         }
         if (target.private && !t.private) throw new SchemaError('bad_declarations', `${name} refers to the private table ${col.to} and must be private too`);
-        fks.push({ name: fkName(colName, col.to, onDelete), column: colName, to: col.to, onDelete });
+        // A reference between two tables that follow the same shared one
+        // stays within one shared row: a comment is on a card of its board,
+        // and moves with it.
+        const along = follows(t) && follows(target) && t.shared.table === target.shared.table ? [t.shared.through, target.shared.through] : null;
+        fks.push({ name: fkName(colName, col.to, onDelete, along), column: colName, to: col.to, onDelete, along });
       }
       if (col.type === 'zone') fks.push({ name: fkName(colName, N.ZONES, 'zone'), column: colName, to: N.ZONES, onDelete: 'zone' });
     }
@@ -213,11 +431,18 @@ function build(decl) {
       if (t.read === 'owner' && !u.includes('owner_id')) {
         throw new SchemaError('bad_declarations', `${name}: a unique key on a table only its owners read must include owner_id`);
       }
+      if (sharing.isShared(t) && !sharing.isPeople(t) && sharing.keyTells(t, u)) {
+        throw new SchemaError('bad_declarations', `${name}: a unique key of a shared table would tell of a row its writer cannot see`);
+      }
       indexes.push({ columns: [...u], unique: true });
     }
+    // The rows of one shared row, in order; also what a reference between
+    // two such tables points at (`key`: made before those references).
+    if (follows(t)) indexes.push({ columns: [t.shared.through, 'id'], unique: true, key: true });
     // A declared index ends with `id`, so it also serves the cursor (B4).
     for (const ix of t.index || []) {
       checkCols(ix, 'index');
+      if (follows(t) && ix[0] === t.shared.through && (ix.length === 1 || (ix.length === 2 && ix[1] === 'id'))) continue;
       indexes.push({ columns: ix.includes('id') ? [...ix] : [...ix, 'id'], unique: false });
     }
     // Every reference is indexed, so a parent's delete finds its children
@@ -227,6 +452,8 @@ function build(decl) {
       if (k.onDelete === 'zone' || indexes.some((ix) => ix.columns[0] === k.column)) continue;
       indexes.push({ columns: [k.column, 'id'], unique: false, auto: true });
     }
+    // A person's own shared rows.
+    if (sharing.isShared(t) && !t.shared.through) indexes.push({ columns: ['owner_id', 'id'], unique: false, auto: true });
     const seen = new Set();
     const uniqIndexes = [];
     for (const ix of indexes) {
@@ -241,6 +468,11 @@ function build(decl) {
       read: t.read,
       write: t.write,
       private: !!t.private,
+      closed: [...(t.viaFunctions || [])],
+      anonymous: !!t.anonymous,
+      fixed: sharing.isShared(t) ? fixedColumns(t) : [],
+      // A shared table with roles: the table of its people, where its owner goes.
+      people: sharing.isShared(t) && !t.shared.through && t.shared.roles.length ? `${name}${sharing.PEOPLE_SUFFIX}` : null,
       onOwnerDeleted: t.onOwnerDeleted || 'delete',
       columns,
       checks,
@@ -250,49 +482,77 @@ function build(decl) {
       userColumns: columns.filter((c) => c.type === 'user').map((c) => c.name),
     });
   }
-  for (const [name, t] of tables) t.policies = policies(name, decl.tables[name], decl.tables);
-  return { tables, drop: decl.drop || { tables: [], columns: {} } };
+  const functions = new Map();
+  const lent = lentRights(decl);
+  for (const [name, t] of tables) {
+    t.lent = [...(lent.get(name) || new Map()).keys()];
+    t.policies = policies(name, decl.tables[name], decl.tables, functions, lent);
+  }
+  return { tables, functions: [...functions.values()], drop: decl.drop || { tables: [], columns: {} } };
 }
 
-const SYSTEM_COLUMNS_SQL = [
+/** The system columns of one table. Who added a row is its default alone: no role may write `owner_id`. */
+const systemColumnsSql = (t) => [
   '"id" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY',
-  `"owner_id" bigint DEFAULT ${USER}`,
+  `"owner_id" bigint${t.anonymous ? '' : ` DEFAULT ${USER}`}`,
   '"created_at" timestamptz NOT NULL DEFAULT pg_catalog.now()',
   '"updated_at" timestamptz NOT NULL DEFAULT pg_catalog.now()',
 ];
 
-/** The grants of one table, for the switch (B3: column by column for <db>_tbl). */
-function grantStatements(db, t) {
+/** Who may ask a shared table's functions: the roles whose policies do. */
+function functionGrants(db, fn) {
+  const f = `public.${N.ident(fn.name)}()`;
+  return [`REVOKE ALL ON FUNCTION ${f} FROM PUBLIC`, `GRANT EXECUTE ON FUNCTION ${f} TO ${N.ident(N.roles(db).tbl)}, ${N.ident(N.roles(db).call)}`];
+}
+
+/**
+ * Grants of columns of one table to the roles whose rights the policies
+ * decide, each only for what some policy could let it do. `columns`: those
+ * of each right (`remove`: whether to grant DELETE).
+ */
+function columnGrants(db, t, columns) {
   const r = N.roles(db);
   const q = N.table(t.name);
-  const out = [
-    `REVOKE ALL ON ${q} FROM PUBLIC, ${N.ident(r.fn)}, ${N.ident(r.tbl)}, ${N.ident(r.mig)}`,
-    // A function's role and a data migration's reach every row (BYPASSRLS).
-    `GRANT SELECT, INSERT, UPDATE, DELETE ON ${q} TO ${N.ident(r.fn)}, ${N.ident(r.mig)}`,
-  ];
-  const declaredCols = t.columns.map((c) => N.ident(c.name));
-  if (t.read !== 'none') {
-    out.push(`GRANT SELECT (${[...N.SYSTEM_COLUMNS.map(N.ident), ...declaredCols].join(', ')}) ON ${q} TO ${N.ident(r.tbl)}`);
-  }
-  if (t.write !== 'none') {
-    // `id`, `owner_id`, `created_at` and `updated_at` are never written by a
-    // table request: no grant, so a body naming one is refused (B3).
-    if (declaredCols.length) {
-      out.push(`GRANT INSERT (${declaredCols.join(', ')}), UPDATE (${declaredCols.join(', ')}) ON ${q} TO ${N.ident(r.tbl)}`);
-    }
-    out.push(`GRANT DELETE ON ${q} TO ${N.ident(r.tbl)}`);
+  const direct = (right) => (right === 'read' ? t.read !== 'none' : t.write !== 'none' && !t.closed.includes(right));
+  const out = [];
+  for (const [role, may] of [[r.tbl, direct], [r.call, (right) => direct(right) || t.lent.includes(right)]]) {
+    const list = (right) => (may(right) && columns[right]?.length ? [`${COMMANDS[right]} (${columns[right].join(', ')})`] : []);
+    const read = list('read');
+    const write = [...list('add'), ...list('edit')];
+    for (const what of [read, write]) if (what.length) out.push(`GRANT ${what.join(', ')} ON ${q} TO ${N.ident(role)}`);
+    if (columns.remove && may('remove')) out.push(`GRANT DELETE ON ${q} TO ${N.ident(role)}`);
   }
   return out;
 }
 
-function policyStatements(t) {
+/** The grants of one table, for the switch (B3: column by column for <db>_tbl and <db>_call). */
+function grantStatements(db, t) {
+  const r = N.roles(db);
   const q = N.table(t.name);
-  return t.policies.map((p) => `CREATE POLICY ${N.ident(p.name)} ON ${q} AS PERMISSIVE FOR ${p.command} TO PUBLIC`
+  const out = [
+    `REVOKE ALL ON ${q} FROM PUBLIC, ${N.servingRoles(db)}`,
+    // An erasure's role and a data migration's reach every row (BYPASSRLS).
+    `GRANT SELECT, INSERT, UPDATE, DELETE ON ${q} TO ${N.ident(r.fn)}, ${N.ident(r.mig)}`,
+  ];
+  const declared = t.columns.map((c) => N.ident(c.name));
+  return [...out, ...columnGrants(db, t, {
+    read: [...N.SYSTEM_COLUMNS.map(N.ident), ...declared],
+    // `id`, `owner_id`, `created_at` and `updated_at` are never written by a
+    // request or a call: no grant, so one that names them is refused (B3).
+    add: declared,
+    edit: t.columns.filter((c) => !t.fixed.includes(c.name)).map((c) => N.ident(c.name)),
+    remove: true,
+  })];
+}
+
+function policyStatements(db, t) {
+  const q = N.table(t.name);
+  return t.policies.map((p) => `CREATE POLICY ${N.ident(p.name)} ON ${q} AS PERMISSIVE FOR ${p.command} TO ${p.calls ? N.ident(N.roles(db).call) : 'PUBLIC'}`
     + (p.using ? ` USING (${p.using})` : '') + (p.check ? ` WITH CHECK (${p.check})` : ''));
 }
 
 module.exports = {
-  INT_MAX, COLUMN_TYPES, ICU, USER, ROLE, ON_DELETE, SYSTEM_COLUMNS_SQL,
+  INT_MAX, COLUMN_TYPES, ICU, USER, ROLE, ON_DELETE, systemColumnsSql,
   SchemaError, build, sqlType, catalogType, defaultSql, columnRules,
-  checkName, fkName, indexName, grantStatements, policyStatements,
+  checkName, fkName, indexName, functionGrants, columnGrants, grantStatements, policyStatements,
 };

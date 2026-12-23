@@ -9,6 +9,7 @@
 
 use crate::data::DataClient;
 use crate::fetch::{FetchCall, Fetcher};
+use crate::functions::FnCalls;
 use crate::identity::Identity;
 use crate::modules::Files;
 use crate::state::{self, Cached, Put, Space, Store};
@@ -48,6 +49,9 @@ pub struct Calls {
     pub state: Option<StateCtx>,
     /// The `incr` calls made so far: a resent request's n-th answers as the first's did.
     incrs: u32,
+    /// A new-framework app's function call: its statements run on its one
+    /// connection, and it reaches nothing else (functions.rs).
+    pub function: Option<FnCalls>,
 }
 
 /// What app state calls need: the store, the pass's app database and
@@ -91,6 +95,7 @@ impl Calls {
             deadline,
             state: None,
             incrs: 0,
+            function: None,
         }
     }
 }
@@ -122,7 +127,7 @@ pub fn is_read(sql: &str) -> bool {
         && !["INSERT ", "UPDATE ", "DELETE ", "MERGE ", " FOR UPDATE", " FOR SHARE", " FOR NO KEY", "NEXTVAL(", "SETVAL(", "PG_ADVISORY"].iter().any(|x| u.contains(x))
 }
 
-fn kill_now(what: &str) -> ! {
+pub fn kill_now(what: &str) -> ! {
     let what: String = what.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
     log::warn("test hook: exiting after a commit", json!({ "after": what }));
     log::flush();
@@ -159,6 +164,7 @@ impl Calls {
         let mut fetches: Vec<(usize, FetchCall, Option<Bytes>)> = vec![];
         let mut states: Vec<StateCall> = vec![];
 
+        let mut function = self.function.take();
         for (idx, call) in calls.into_iter().enumerate() {
             let mut body: Option<&[u8]> = None;
             if let Some(bl) = call.get("bl").and_then(Value::as_u64) {
@@ -167,6 +173,17 @@ impl Calls {
                 body_in = &body_in[bl..];
             }
             let kind = call.get("k").and_then(Value::as_str).unwrap_or("");
+            if let (Some(f), "q" | "rel" | "st" | "f") = (&mut function, kind) {
+                rs[idx] = Some(if kind == "q" {
+                    self.queries += 1;
+                    let sql = call.get("s").and_then(Value::as_str).unwrap_or("");
+                    let params = call.get("p").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
+                    f.query(&self.data, &self.db, &self.pass_raw, self.rid, sql, params).await
+                } else {
+                    json!({ "e": "a server function reaches only its database" }).to_string()
+                });
+                continue;
+            }
             match kind {
                 "q" | "rel" if self.no_database => {
                     if kind == "q" {
@@ -216,6 +233,8 @@ impl Calls {
                 }
             }
         }
+
+        self.function = function;
 
         // The waiting calls, all at once.
         let pass = self.pass_raw.clone();

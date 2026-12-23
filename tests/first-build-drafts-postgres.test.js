@@ -76,6 +76,19 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   await pool.query('UPDATE homeroom_bot_first_versions SET creation_contract_version=NULL');
   assert.equal(await drafts.reserve(pool, first), null);
   await pool.query('UPDATE homeroom_bot_first_versions SET creation_contract_version=2');
+  // Rules other than shared data count too, as the creator ticked them.
+  const { rows: [{ plan: shared }] } = await pool.query('SELECT plan FROM homeroom_bot_runs WHERE id=$1', [first.runId]);
+  const data = [{ what: 'Tasks', who: 'author_only', table: 'tasks' }];
+  const listed = async (access, card) => {
+    await pool.query('UPDATE homeroom_bot_runs SET plan=$2 WHERE id=$1',
+      [first.runId, { ...shared, access: { version: 2, ...access }, questions: [{ ...shared.questions[0], ...card }] }]);
+    return (await pool.query('SELECT 1 FROM first_build_draft_sources WHERE session_id=$1', [first.sessionId])).rowCount;
+  };
+  assert.equal(await listed({ preset: 'rules', data }, { preset: 'rules', data }), 1);
+  assert.equal(await listed({ preset: 'rules', data }, { preset: 'rules', data: [{ ...data[0], who: 'everyone' }] }), 0);
+  assert.equal(await listed({ preset: 'rules' }, { preset: 'rules' }), 0);
+  assert.equal(await listed({ preset: 'rules', data }, { data }), 0);
+  assert.equal(await listed({ preset: 'members' }, {}), 1);
   const [owned, retry] = await Promise.all([drafts.reserve(pool, first), drafts.reserve(pool, first)]);
   assert.ok(owned);
   assert.deepEqual(owned, retry);
@@ -111,7 +124,7 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   function response() {
     return {
       code: 200, headers: {}, set(k, v) { this.headers[k] = v; return this; },
-      status(code) { this.code = code; return this; }, sendStatus(code) { this.code = code; return this; },
+      status(code) { this.code = code; return this; }, type() { return this; }, sendStatus(code) { this.code = code; return this; },
       cookie(k, v, options) { this.cookies = { [k]: v }; this.options = options; },
       redirect(code) { this.code = code; return this; }, send() { return this; }, json(body) { this.body = body; return this; },
     };
@@ -147,8 +160,11 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
   const path = '/_homeroom/v1/t/tasks';
   assert.equal((await access(cookies, path, 'POST', { origin: 'https://other.invalid' })).code, 404);
   assert.equal((await access(cookies, '/sw.js', 'GET', { 'service-worker': 'script' })).code, 404);
-  assert.equal((await access(cookies, '/_homeroom/v1/f/other')).code, 404);
-  for (const [uri, method] of [[path, 'GET'], [path, 'POST'], ['/_homeroom/v1/live', 'GET']]) {
+  const fn = '/_homeroom/v1/f/addTask';
+  assert.equal((await access(cookies, fn, 'POST')).code, 404, 'this release has no functions');
+  await pool.query('UPDATE releases SET module=$2 WHERE app_id=$1 AND seq=1', [app.id, hash]);
+  assert.equal((await access(cookies, fn, 'POST', { origin: 'https://other.invalid' })).code, 404);
+  for (const [uri, method] of [[path, 'GET'], [path, 'POST'], [fn, 'POST'], ['/_homeroom/v1/live', 'GET']]) {
     const result = await access(cookies, uri, method);
     const claims = JSON.parse(Buffer.from(result.headers['X-Usernode-Pass'].split('.')[0], 'base64url'));
     assert.equal(claims.db, owned.draft_db);

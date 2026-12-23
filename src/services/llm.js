@@ -1978,6 +1978,34 @@ async function generateFirstVersionPlan({
   return { text, usage: resp.usage, model: served, reply: reply || null };
 }
 
+// Who sees and changes each kind of a first version's data
+// (framework2-creation/rules-question.js owns the question, the model and
+// the reading of the answer). The model is named by the caller and nothing
+// answers in its place: a weaker one gave data away in the tests. One request
+// a call, bounded by `timeoutMs`; the caller asks again. THROWS with no
+// client or on a provider error.
+async function askFirstVersionRules({ system, user, schema, model, effort, maxTokens, timeoutMs, telemetryContext }) {
+  const activeClient = client;
+  if (!activeClient) throw new Error('LLM not initialized');
+  if (!model) throw new Error('askFirstVersionRules: no model');
+  const { response: resp, model: served } = await helperMessage({
+    helper: 'first_version_rules',
+    activeClient,
+    model,
+    params: {
+      max_tokens: maxTokens,
+      system,
+      messages: [{ role: 'user', content: String(user || '') }],
+      output_config: { effort, format: { type: 'json_schema', schema: structuredOutputSchema(schema) } },
+    },
+    requestOptions: { timeout: timeoutMs, maxRetries: 0 },
+    telemetryContext,
+    defaults: { backend: 'helper', component: 'first_version_rules' },
+  });
+  const text = (resp.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  return { text, usage: resp.usage, model: served };
+}
+
 // A new project's EARLY first look (services/first-version-early-look.js
 // owns the prompt, the model and the parse): its main screen drawn as one
 // HTML <template> from the plan at Make it, for its maker to see while the
@@ -3227,7 +3255,7 @@ module.exports = {
   generateChecksExplanation, CHECKS_EXPLANATION_MAX,
   generateRequestSummary, REQUEST_SUMMARY_SCHEMA, REQUEST_SUMMARY_MAX, REQUEST_SUMMARY_STATUS_ROOM,
   requestSummaryClaimsStatus, dropStatusClaims,
-  generateFirstVersionPlan, generateFirstLook,
+  generateFirstVersionPlan, askFirstVersionRules, generateFirstLook,
   reviewContentRules,
   // The challenge scorer's one model call (services/topochain/
   // challenge-grader.js owns the rubrics; this owns the transport).

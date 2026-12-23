@@ -36,6 +36,12 @@ const CLOSEUP = { x: 0, y: 0, width: 20, height: 10, scale: 6.5 };
 // A page with something in its snapshot, that needs no network or proxy.
 const SNAPSHOT_PAGE = 'data:text/html,<title>Shots smoke</title><h1>Shots smoke</h1>';
 
+// How long a stopped browser server gets to close Chromium and exit.
+const EXIT_TIMEOUT_MS = 10_000;
+
+// Settles only once the browser server has exited: the observer writes a last
+// diagnostics line as it goes, so a caller that deleted the run's directory
+// any earlier could find a file back in it and fail the image build.
 function verifyBrowser(server, navigationChecks = [], { density = null, closeup = false, clip = false } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(server.command, server.args, {
@@ -50,9 +56,13 @@ function verifyBrowser(server, navigationChecks = [], { density = null, closeup 
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      const settle = () => (error ? reject(error) : resolve(tools));
+      // Never started, or already gone.
+      if (!child.pid || child.exitCode !== null || child.signalCode !== null) return settle();
+      const force = setTimeout(() => child.kill('SIGKILL'), EXIT_TIMEOUT_MS);
+      child.once('exit', () => { clearTimeout(force); settle(); });
       child.kill();
-      if (error) reject(error);
-      else resolve(tools);
+      return undefined;
     };
     const timeout = setTimeout(() => finish(new Error(`Browser MCP ${phase} timed out after 60 seconds: ${errors.slice(-500)}`)), 60_000);
     child.on('error', (error) => finish(error));
@@ -277,4 +287,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { verifyBrowser, pngWidth };
+module.exports = { verifyBrowser, pngWidth, REQUIRED_TOOLS };

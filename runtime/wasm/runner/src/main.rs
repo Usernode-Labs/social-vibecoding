@@ -2,6 +2,7 @@
 //! process of its own, and builds them from source.
 //!
 //!   GET  /health        200 (a request without a pass); 503 until an app process has started
+//!   POST /_homeroom/v1/f/<name>  with an `fn` pass: a new-framework app's function call (functions.rs)
 //!   POST /_wasm/build   bearer WASM_RUNNER_TOKEN, a gzip tar: the module, or 422 with the reason
 //!   POST /_wasm/setup   bearer + a `setup` pass: the module's top-level code once, queries allowed
 //!   POST /_wasm/check   bearer, {mod, env}: the module made for this runtime if need be, and its start tried once with no database
@@ -24,6 +25,7 @@ mod cpus;
 mod data;
 mod engine;
 mod fetch;
+mod functions;
 mod identity;
 mod ipc;
 mod lane;
@@ -82,6 +84,8 @@ struct State {
     streams: Arc<streams::Streams>,
     /// App state between requests (state.rs, `homeroom/state`).
     store: Arc<state::Store>,
+    /// New-framework apps' declarations, by hash (functions.rs).
+    decls: Option<wasm_tables::fetch::DeclStore>,
 }
 
 /// A warm instance: the app's process that holds it, and its number there.
@@ -245,7 +249,6 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let data = Arc::new(data::DataClient::new(cfg.data_addr.clone()));
     // Request numbers start at random, so two runners never share one at the data service.
     let rid0 = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos() as u64) ^ ((std::process::id() as u64) << 40);
-    let port = cfg.port;
     // An app's process holds its requests and its warm instances.
     let slots = (cfg.app_max_requests + 8) as u32;
     let namespaces = engines.namespaces.clone();
@@ -286,9 +289,10 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let maker: Arc<dyn modules::Remake> = builder.clone();
     let modules = modules::Store::new(engine, runtime.clone(), cfg.module_url.clone(), cfg.runner_token.clone(), cfg.module_cache_bytes, Some(maker))?;
     let stylesheet = stylesheet_guest.map(|m| stylesheet::Maker::new(m, workers.clone(), cfg.stylesheet_cpu_limit, cfg.memory_bytes));
+    let listener = tokio::net::TcpListener::bind((cfg.bind.as_str(), cfg.port)).await.with_context(|| format!("listening on {}", cfg.port))?;
     let started = json!({
         "stylesheet": stylesheet.as_ref().map(|m| short(m.sha()).to_string()),
-        "port": port, "engine": engine_id, "runtime": runtime, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
+        "port": listener.local_addr()?.port(), "engine": engine_id, "runtime": runtime, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
         "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "state_budget_mb": cfg.state_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
     });
     let warm = warm::Pool::new(warm::Config { recycle_after: cfg.warm.max(1), idle: cfg.warm_idle, max: cfg.warm_max, per_module: cfg.warm_per_module, budget: cfg.warm_budget_bytes, two_instances: cfg.warm_two_instances });
@@ -307,7 +311,10 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         budget: cfg.state_budget_bytes,
         idle_clear: cfg.state_idle_clear,
     }));
-    let state = Arc::new(State { cfg, passes, engine_id, runtime, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams, store });
+    let decls = cfg.declarations_url.as_deref().map(|u| wasm_tables::fetch::DeclStore::new(u, Some(cfg.runner_token.clone())));
+    let state = Arc::new(State {
+        cfg, passes, engine_id, runtime, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams, store, decls,
+    });
     {
         let st = state.clone();
         tokio::spawn(async move {
@@ -338,7 +345,6 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         });
     }
 
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
     log::info("runner listening", started);
     loop {
         let (sock, peer) = match listener.accept().await {
@@ -382,6 +388,7 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
         (&Method::POST, "/_wasm/setup") => setup(state, req).await,
         (&Method::POST, "/_wasm/check") => check(state, req).await,
         (_, p) if p.starts_with("/_wasm/") => refuse(StatusCode::NOT_FOUND, "no such runner endpoint"),
+        (_, p) if p.starts_with("/_homeroom/v1/f/") => functions::answer(state, req).await,
         _ => app_request(state, req, peer).await,
     }
 }
@@ -442,6 +449,12 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     if !bearer_ok(&state, &req) {
         return refuse(StatusCode::UNAUTHORIZED, "the runner token is required");
     }
+    // `x-wasm-framework: 2`: a new-framework app's functions (bundle.rs), which have no stylesheet.
+    let functions = match req.headers().get("x-wasm-framework").map(|v| v.as_bytes()) {
+        None => false,
+        Some(b"2") => true,
+        Some(_) => return refuse(StatusCode::BAD_REQUEST, "x-wasm-framework is 2, or absent for an old app"),
+    };
     // `x-wasm-stylesheet-length: N`: the body is N bytes of the built
     // stylesheet, then the gzip tar. The runner puts it at public/tailwind.css.
     // Without one, the runner makes it if it can; `x-wasm-stylesheet` says
@@ -463,7 +476,12 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     let source_bytes = body.len();
     // The test hook `bundle` (WASM_TEST_HOOKS=1, previews only): the answer is the bundle esbuild made, not the module.
     let want_bundle = test_hook(&headers, hooks_on(state.cfg.test_hooks, state.cfg.side)) == Some("bundle");
-    match state.builder.build(body, stylesheet, state.stylesheet.as_ref(), &state.modules, want_bundle).await {
+    let built = if functions {
+        state.builder.build_functions(body, &state.modules, want_bundle).await
+    } else {
+        state.builder.build(body, stylesheet, state.stylesheet.as_ref(), &state.modules, want_bundle).await
+    };
+    match built {
         Ok(b) => {
             let (css_ms, css_bytes) = match &b.stylesheet {
                 stylesheet::Outcome::Built { bytes, ms } => (Some(round(*ms)), Some(*bytes)),
@@ -473,7 +491,7 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
             log::info(
                 "built",
                 json!({
-                    "mod": b.sha, "runtime": state.runtime, "ms": round(b.ms), "bytes": b.wasm.len(), "bundle_bytes": m.bundle_bytes, "files_bytes": m.files_bytes, "inputs": m.inputs,
+                    "mod": b.sha, "functions": functions, "runtime": state.runtime, "ms": round(b.ms), "bytes": b.wasm.len(), "bundle_bytes": m.bundle_bytes, "files_bytes": m.files_bytes, "inputs": m.inputs,
                     "source_bytes": source_bytes, "intl": m.intl, "bundle_ms": round(m.times.bundle), "compile_ms": round(m.times.compile), "wrap_ms": round(m.times.wrap), "check_ms": round(b.check_ms),
                     "stylesheet": b.stylesheet.word(), "stylesheet_reason": b.stylesheet.reason(), "stylesheet_ms": css_ms, "stylesheet_bytes": css_bytes,
                 }),
@@ -550,7 +568,7 @@ fn pass_of(state: &State, req: &Request<hyper::body::Incoming>, scope: Scope) ->
     let side = state.cfg.side;
     let pass = check_pass(&state.passes, side, &raw, now_s())?;
     if pass.scope != scope {
-        return Err(format!("pass refused: its scope is not {}", if scope == Scope::Req { "req" } else { "setup" }));
+        return Err(format!("pass refused: its scope is not {}", scope.name()));
     }
     Ok((pass, raw, side))
 }
@@ -928,26 +946,7 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     worker.ensure(&module);
 
     // A warm instance of this app, or a fresh one (all busy, or WASM_WARM=0).
-    let mut warm_id: Option<u64> = None;
-    if state.cfg.warm > 0 {
-        let key = warm::Key::new(&pass.module, pass.app, &pass.db, &pass.env);
-        match state.warm.take(&key, Instant::now()) {
-            warm::Take::Warm(id, h) if Arc::ptr_eq(&h.worker, &worker) && !h.worker.is_gone() => warm_id = Some(id),
-            warm::Take::Warm(id, h) => {
-                // Its process is gone: this request runs fresh.
-                state.warm.remove(id);
-                h.retire();
-            }
-            warm::Take::New(id, evicted) => {
-                for h in evicted {
-                    h.retire();
-                }
-                state.warm.attach(id, WarmHandle { worker: worker.clone(), inst: id });
-                warm_id = Some(id);
-            }
-            warm::Take::Fresh => {}
-        }
-    }
+    let warm_id = take_warm(&state, &worker, &warm::Key::new(&pass.module, pass.app, &pass.db, &pass.env));
 
     let mut head = json!({ "m": method.as_str(), "u": url, "h": hs, "ip": ip, "env": app_env(&state, &pass, side), "warm": warm_id.is_some() });
     if let (Some(t), Some(c)) = (&token, &claims) {
@@ -1056,6 +1055,31 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     res.body(full(body)).unwrap_or_else(|_| refuse(StatusCode::INTERNAL_SERVER_ERROR, "the app's answer was not valid HTTP"))
 }
 
+/// A warm instance for a run of `key` in `worker`: one that is free, or a
+/// new one. None: the run gets a fresh instance.
+fn take_warm(state: &State, worker: &Arc<workers::Worker>, key: &warm::Key) -> Option<u64> {
+    if state.cfg.warm == 0 {
+        return None;
+    }
+    match state.warm.take(key, Instant::now()) {
+        warm::Take::Warm(id, h) if Arc::ptr_eq(&h.worker, worker) && !h.worker.is_gone() => Some(id),
+        warm::Take::Warm(id, h) => {
+            // Its process is gone: this run is fresh.
+            state.warm.remove(id);
+            h.retire();
+            None
+        }
+        warm::Take::New(id, evicted) => {
+            for h in evicted {
+                h.retire();
+            }
+            state.warm.attach(id, WarmHandle { worker: worker.clone(), inst: id });
+            Some(id)
+        }
+        warm::Take::Fresh => None,
+    }
+}
+
 /// A warm request is over: its instance is free again if it is sound and
 /// under its line (it is never collected, only let go), else let go; and
 /// the least recently used go while the warm instances are over budget.
@@ -1153,7 +1177,7 @@ mod tests {
         let previews = PassKey::from_base64(&STANDARD.encode(&preview_pub)).unwrap();
         let prod = PassKey::from_base64(&STANDARD.encode(&prod_pub)).unwrap();
         let now = 1_800_000_000;
-        let pass = |db: &str| Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, scope: Scope::Req, exp: now + 60, env: None };
+        let pass = |db: &str| Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, username: None, role: None, decl: None, scope: Scope::Req, exp: now + 60, env: None };
         let twin = "app_grocery_staging_s1_abcdef_w";
 
         let p = check_pass(&previews, Side::Preview, &sign(&preview_pk8, &pass(twin)).unwrap(), now).unwrap();

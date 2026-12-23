@@ -57,6 +57,7 @@ const HELPER_LABEL: Record<string, string> = {
   workshop_ask: 'The ask box',
   app_sketch: 'Sketch card',
   first_version_plan: 'Plan at Make it',
+  first_version_rules: 'Who sees and changes what',
   first_version_look: 'Early first look',
   session_title: 'Change title',
   progress_estimate: 'Progress guess',

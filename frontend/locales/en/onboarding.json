@@ -3,6 +3,10 @@
     "text": "This version can't keep entries private between members or limit editing to the owner.",
     "description": "First version data access confirmation for a project with shared tables."
   },
+  "firstSession.made.questions.rules": {
+    "text": "Homeroom keeps to these rules in the app. If one is wrong, change your request before building.",
+    "description": "Under the heading over who can see and change each kind of data in a new project, before its first version is built."
+  },
   "firstSession.made.questions.change": {
     "text": "Change my request",
     "description": "First version data access confirmation for a project with shared tables."
@@ -258,10 +262,6 @@
   "buildLine.step.plan": {
     "text": "Plan written",
     "description": "A row in the list of steps of making a new project's first version: the plan for it is written. Past tense once done; the row stays the same while it is under way."
-  },
-  "buildLine.step.details": {
-    "text": "Build details",
-    "description": "Step in the App tab where Homeroom bot writes the details of the first version before it starts building."
   },
   "buildLine.step.screens": {
     "text": "Screens drawn",

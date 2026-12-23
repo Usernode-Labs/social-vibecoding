@@ -133,8 +133,8 @@ Image: `docker build -f runtime/wasm/Dockerfile.tables runtime/wasm`.
   section 4 says (roles, policies, revokes, `_ops`, `_homeroom_zones`), the
   data service built from this workspace, and `tests/postgres.rs` through
   the table service: every allowed preset pair × guest, signed-in, member,
-  owner and admin × list, get, count, create, update and delete (390
-  calls); conflicts, references, `in_use`, zones, a repeated write; lists
+  owner, someone who left and admin × list, get, count, create, update
+  and delete (468 calls); conflicts, references, `in_use`, zones, a repeated write; lists
   with nulls paged both ways (no row skipped or repeated, never more than
   the limit); a deep page's plan over 200,000 rows, custom and generic,
   which starts from the index; a count past 10,000; `/me`; live signals.

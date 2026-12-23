@@ -913,14 +913,6 @@ function guidanceLines(guidance) {
 // version's nudge and look-and-fix loop, App bench context pack 4 made live),
 // then a bench pack's, less any paragraph the first already says. A later
 // build's nudge arrives in `guidance` (buildAndPropose).
-// A saved recipe can include the same legacy skill paragraphs as the
-// default prompt. Drop only those paragraphs and keep the rest of the pack.
-function guideExtras(guidance) {
-  if (!guidance) return [];
-  const legacy = designSkill.stageGuidance('build', { firstVersion: true });
-  return guidanceLines(designSkill.guidanceWith(legacy, guidance).slice(legacy.length));
-}
-
 function stageGuidanceLines(stage, { firstVersion = false, guidance = null, reviewed = false } = {}) {
   return guidanceLines(designSkill.guidanceWith(designSkill.stageGuidance(stage, { firstVersion, reviewed }), guidance));
 }
@@ -1329,7 +1321,7 @@ const SCREEN_SAVE = [
 ].join('\n');
 
 function screensFirst(reactGuide) {
-  const read = reactGuide ? 'src/routes/index.tsx and src/styles.css' : "the starter's main screen and the design kit, a few reads";
+  const read = reactGuide ? 'src/styles.css, a file or two more; the design kit is above' : "the starter's main screen and the design kit, a few reads";
   return [
     'DRAW THE MAIN SCREEN FIRST. The people who asked for this app are waiting to see it. Read only what you need to',
     `draw it (${read}), then, BEFORE you write anything else of the`,
@@ -1369,7 +1361,7 @@ function earlyLookLines(screen) {
 }
 
 function specPrompt({
-  reactGuide = false, compactSpec = false, framework = 1, tablesStarter = null,
+  reactGuide = false, framework = 1, tablesStarter = null,
   seed, buildNote, firstVersion = false, html = false, platformStyles = false, guidance = null, starter = null,
   // #4645: the requester's locale, for the language rule below.
   locale = null,
@@ -1381,11 +1373,6 @@ function specPrompt({
   earlyLook = null,
 }) {
   reactGuide = reactGuide && firstVersion && isReactTables(framework, tablesStarter);
-  if (reactGuide && compactSpec) return [
-    seed, ...screenshotNote(seed), ...specPlanLines(buildNote, true),
-    guide.project, ...guideExtras(guidance), ...requestRulesLines(),
-    localeRule(locale), ...guide.compact,
-  ].join('\n\n');
   if (html) return specHtmlPrompt({ reactGuide, framework, tablesStarter, seed, buildNote, firstVersion, platformStyles, guidance, starter, locale, tweaks, earlyLook });
   const react = isReactTables(framework, tablesStarter);
   const leanPlan = firstVersion && Array.isArray(tweaks) && tweaks.includes('lean_plan');
@@ -1394,7 +1381,7 @@ function specPrompt({
     '',
     ...screenshotNote(seed),
     ...specPlanLines(buildNote, firstVersion),
-    ...(reactGuide ? [guide.project] : Number(framework) === 2 ? appRuntimeLines(framework, false, tablesStarter) : []),
+    ...(reactGuide ? [guide.project, '', ...guide.kit] : Number(framework) === 2 ? appRuntimeLines(framework, false, tablesStarter) : []),
     '',
     'Before it is built, write the SPEC for it: a markdown document the app\'s group can read, and that the build',
     'that follows will work from. You are running in PLAN MODE: read and search the repository with read-only',
@@ -1411,12 +1398,15 @@ function specPrompt({
     '- Titled with what the change DOES, because the proposal is named after it: the way a pull request title',
     '  reads ("Show the reason beside each challenge credit", not "Credits have no reason" or "Spec for issue',
     '  #12"), at most 72 characters, and no issue number: the proposal links the issue on its own.',
-    ...(reactGuide ? guide.spec(leanPlan) : specScopeLines(firstVersion, starter, { leanPlan, react })),
+    ...specScopeLines(firstVersion, starter, { leanPlan, react }),
+    ...(reactGuide ? guide.spec : []),
+    ...(react ? (firstVersion ? FIRST_VERSION_FUNCTION_LINES : PLAN_TABLE_RULES_LINES) : []),
     '- Written without em dashes: use a comma, a colon or a full stop. The group reads it, and its "User-facing',
     '  changes" half can become the change\'s description.',
     `- ${localeRule(locale)}`,
-    ...(reactGuide ? [] : [`- ${specDesignBrief(firstVersion, starter, react)}`]),
-    ...(reactGuide ? guideExtras(guidance) : [...stageGuidanceLines('spec', { firstVersion, guidance }), ...PICTURE_PLAN_LINES]),
+    `- ${specDesignBrief(firstVersion, starter, react)}`,
+    ...stageGuidanceLines('spec', { firstVersion, guidance }),
+    ...(reactGuide ? [] : PICTURE_PLAN_LINES),
     ...requestRulesLines(),
     '',
     'Nobody is available to answer questions: this run is unattended, and the build starts as soon as you finish.',
@@ -1451,7 +1441,7 @@ function specHtmlPrompt({ reactGuide, framework, tablesStarter, seed, buildNote,
     '',
     ...screenshotNote(seed),
     ...specPlanLines(buildNote, firstVersion),
-    ...(reactGuide ? [guide.project] : Number(framework) === 2 ? appRuntimeLines(framework, false, tablesStarter) : []),
+    ...(reactGuide ? [guide.project, '', ...guide.kit] : Number(framework) === 2 ? appRuntimeLines(framework, false, tablesStarter) : []),
     '',
     'Before it is built, write the SPEC for it: an HTML document, in the format described below, that the app\'s',
     'group can read and that the build that follows will work from. You are running in PLAN MODE: read and search',
@@ -1474,17 +1464,20 @@ function specHtmlPrompt({ reactGuide, framework, tablesStarter, seed, buildNote,
     '- Titled with what the change DOES, because the proposal is named after it: the way a pull request title',
     '  reads ("Show the reason beside each challenge credit", not "Credits have no reason" or "Spec for issue',
     '  #12"), at most 72 characters, and no issue number: the proposal links the issue on its own.',
-    ...(reactGuide ? guide.spec(leanPlan) : specScopeLines(firstVersion, starter, { leanPlan, react })),
+    ...specScopeLines(firstVersion, starter, { leanPlan, react }),
+    ...(reactGuide ? guide.spec : []),
+    ...(react ? (firstVersion ? FIRST_VERSION_FUNCTION_LINES : PLAN_TABLE_RULES_LINES) : []),
     '- Written without em dashes: use a comma, a colon or a full stop. The group reads it, and its "User-facing',
     '  changes" half can become the change\'s description.',
     `- ${localeRule(locale)}`,
-    ...(reactGuide ? [] : [`- ${specDesignBrief(firstVersion, starter, react)}`]),
-    ...(leanPlan && !reactGuide ? [`- ${LEAN_PLAN_DESIGN_LINE}`] : []),
-    ...(reactGuide ? guideExtras(guidance) : [...stageGuidanceLines('spec', { firstVersion, guidance }), ...PICTURE_PLAN_LINES]),
+    `- ${specDesignBrief(firstVersion, starter, react)}`,
+    ...(leanPlan ? [`- ${LEAN_PLAN_DESIGN_LINE}`] : []),
+    ...stageGuidanceLines('spec', { firstVersion, guidance }),
+    ...(reactGuide ? [] : PICTURE_PLAN_LINES),
     ...requestRulesLines(),
     '',
     specHtmlContract(platformStyles),
-    ...(firstVersion ? ['', reactGuide ? guide.screens : firstVersionScreensBrief({ leanPlan })] : []),
+    ...(firstVersion ? ['', firstVersionScreensBrief({ leanPlan })] : []),
     '',
     'Nobody is available to answer questions: this run is unattended, and the build starts as soon as you finish.',
     'Where something is open, make the sensible choice yourself. End the "user" section with an <h3>Assumptions</h3>',
@@ -1713,9 +1706,9 @@ function specCardLines(spec) {
  * "Members do nothing extra — finishing a book happens by picking the next
  * one." Code and URLs in it are left as they are.
  */
-function buildDescription({ text, spec = null, structuredAccess = false }) {
+function buildDescription({ text, spec = null, structuredAccess = false, agreed = null }) {
   if (structuredAccess) {
-    const description = specContract.votingDescription();
+    const description = specContract.votingDescription(false, agreed);
     return { ccOutput: description, description };
   }
   const raw = String(text || '').trim();
@@ -1744,7 +1737,9 @@ function buildDescription({ text, spec = null, structuredAccess = false }) {
  * disclosure must be recorded before promotion, so storage errors propagate.
  */
 async function prepareProposal({
-  pool, bot, sessionId, spec = null, buildText = '', structuredAccess = false, model = null, checkedFirst = false, fromPlan = null, reviewNote = null,
+  pool, bot, sessionId, spec = null, buildText = '', structuredAccess = false, agreed = null, model = null, checkedFirst = false, fromPlan = null, reviewNote = null,
+  // The rules of the tables it adds (branchTableRules), or null.
+  tableRules = null,
 }) {
   const title = proposalTitle(spec);
   if (title) {
@@ -1766,11 +1761,11 @@ async function prepareProposal({
         AND ((role = 'system' AND metadata->>'ccOutput' IS NOT NULL)
           OR (role = 'assistant' AND metadata->>'handoffSummary' = 'true'))
         ORDER BY id DESC LIMIT 1`, [Number(sessionId)]);
-    if (last?.metadata?.membersDisclosure === 2 && last.metadata.proposalDescription?.includes(specContract.paragraph)) {
+    if (last?.metadata?.membersDisclosure === 2 && last.metadata.proposalDescription?.includes(specContract.paragraphOf(agreed))) {
       return { title, description: last.metadata.proposalDescription };
     }
   }
-  const built = buildDescription({ text: buildText, spec, structuredAccess });
+  const built = buildDescription({ text: buildText, spec, structuredAccess, agreed });
   const { ccOutput } = built;
   // B4: the person who asked for it is credited in its description, which
   // the summary the group reads first is built from (pr-metadata), and which
@@ -1784,7 +1779,9 @@ async function prepareProposal({
   // says where it departed when the model left that out.
   // T1.13: a change whose review did not run (its reviewer failed) says so
   // to the people voting on it, once.
-  const proposalDescription = withReviewNote(withPlanLine(description, fromPlan), reviewNote);
+  // Who may see and change the data it adds is shown whoever wrote the rest:
+  // read off dapp.json, never the model's own account of it.
+  const proposalDescription = withTableRules(withReviewNote(withPlanLine(description, fromPlan), reviewNote), tableRules);
   if (ccOutput) {
     try {
       await pool.query(
@@ -1844,6 +1841,14 @@ function withReviewNote(description, line) {
   const text = String(description || '').trim();
   if (!line || !text || text.split('\n').some((l) => l.trim() === line)) return description;
   return `${text}\n\n${line}`;
+}
+
+/** Pure: a change's description, ending with who may see and change the data it adds, once. */
+function withTableRules(description, found) {
+  const text = String(description || '').trim();
+  const { HEADING, lines } = require('../framework2/table-rules');
+  if (!found || !text || text.includes(HEADING)) return description;
+  return `${text}\n\n${lines(found)}`;
 }
 
 /** Pure (B4): a change's description, ending with who asked for it, once. */
@@ -3420,16 +3425,13 @@ function clockLines({ startedAt, budgetMs, softMs = BUILD_SOFT_BUDGET_MS, review
  * neither. Pure apart from the guidance file.
  */
 function revisionDesignText({ readsImages = false, reactGuide = false } = {}) {
-  if (reactGuide) return [
-    guide.project, guide.design,
-    ...browserLines({ readsImages, framework: 2, tablesStarter: 'react-vite' }),
-  ].join('\n');
   return [
+    ...(reactGuide ? [guide.project, ''] : []),
     'IF YOUR CHANGE TOUCHES WHAT PEOPLE SEE, build it with the UI design guidance every coding agent here uses,',
     'and look at it before you finish:',
     '',
     getDesignGuidance({ readsImages }),
-    ...browserLines({ readsImages }),
+    ...browserLines({ readsImages, ...(reactGuide ? { framework: 2, tablesStarter: 'react-vite' } : {}) }),
   ].join('\n');
 }
 
@@ -3588,6 +3590,113 @@ const APP_SERVER_LINES = Object.freeze([
 
 function isReactTables(framework, tablesStarter) {
   return Number(framework) === 2 && tablesStarter === 'react-vite';
+}
+
+// The rules of a plan's server functions, the same for a later change and a
+// first version.
+const PLAN_FUNCTION_LINES = Object.freeze([
+  '- Clear about what needs a server function. Use a table rule if one fits: the right preset, or `unique` for "only',
+  '  once each". What needs a function: a rule that depends on other rows (a limit, "not after it is closed"), several',
+  '  changes that must all happen or none, or a result shown without the rows behind it. Then read "Server functions" in',
+  '  the platform conventions first, and add each function to the same JSON block, beside `tables`:',
+  '  `"functions": { "<name>": { "why": why a table rule is not enough, "allow": { "<table>": ["add"] }, "does": what it',
+  '  checks and does, in order } }`, with `"call": "admin"` if only project admins may call it. A function has its caller\'s',
+  '  rights. `allow` adds to them, on every row of that table whoever calls, so give only what the caller lacks, and have',
+  '  "does" check what this person may do.',
+  '- Closed to ways round. A check in a function is worth nothing while people can still make the same change to the',
+  '  table directly: list what only functions may do in the table\'s `"viaFunctions"`, any of "add", "edit" and "remove".',
+  '  Moving or changing a row can break a limit as well as adding one. So can changing what the function reads, such as',
+  '  the limit itself, a counter or "closed": say who may change each. For an existing table give only `viaFunctions`;',
+  '  its other rules stay. If no table rule or function can hold what the request asks, that is the BLOCKED case below.',
+  '- Silent about who did what, where the request is. A row a function adds names its caller to everybody who sees the',
+  '  row. For a table that only shows results, such as totals of rows people may not see, use `"preset": "members"` with',
+  '  `"viaFunctions": ["add", "edit", "remove"]` and `"anonymous": true`: then nobody is recorded.',
+  '- Possible. A server function cannot reach the internet or another service (email, text messages, payments, AI),',
+  '  and nothing runs by itself at a set time.',
+]);
+
+// A first version's tables come from what its creator agreed to
+// (framework2-creation/access.js), so its spec adds only this to them.
+const FIRST_VERSION_FUNCTION_LINES = Object.freeze([
+  '- Without a server function unless the request needs one. Most first versions need none: then write no `functions`',
+  '  and leave `viaFunctions` out. "Technical implementation" gives each table a function closes, with its `preset` and',
+  '  its `viaFunctions`, and each function, in one JSON code block: `{ "tables": { ... }, "functions": { ... } }`.',
+  ...PLAN_FUNCTION_LINES,
+]);
+
+// Who may see and change what is decided in the plan, where the group can
+// object to it, and the build copies it (framework2/table-rules.js reads the
+// block and compares the two).
+const PLAN_TABLE_RULES_LINES = Object.freeze([
+  '- Exact about who can see and change data. For each new table that not every member may read and change alike,',
+  '  "Technical implementation" gives its rules as they will stand in dapp.json, in one JSON code block:',
+  '  `{ "tables": { "<name>": { "preset": ... } } }` with the preset and its sharing keys only, no columns. The build',
+  '  copies it word for word. Start from the request: for each kind of person it names, what they may see, add,',
+  '  change and delete, and who lets others in. Use the simplest preset that does it. "User-facing changes" says the',
+  '  same in plain words, and every rule the request left open goes under Assumptions.',
+  ...PLAN_FUNCTION_LINES,
+]);
+
+/** What a build is told of the rules its spec wrote down. Pure. */
+function specTableRulesLines(spec) {
+  const plan = require('../framework2/table-rules').fromPlan(spec);
+  return [
+    ...(plan.tables.size ? ['Copy the table rules in the SPEC\'s JSON block into dapp.json word for word, and add the columns. Homeroom compares the two.'] : []),
+    ...(plan.tables.size && [...plan.tables.values()].some((t) => !t.preset) ? ['A table there with only `viaFunctions` exists already: add that to it and keep its other rules.'] : []),
+    ...(plan.functions.size ? [
+      'Write each of the block\'s `functions` as a server function in a `.server.ts` file, never in dapp.json: read "Server functions" in the',
+      'platform conventions first. Give it exactly the `allow` and `call` the block does, make every check its "does" names, and test each refusal. Homeroom',
+      'compares the rights.',
+    ] : []),
+  ];
+}
+
+/** What a branch declares: { manifest, sources }, its dapp.json (null without one) and the text of its .server.ts files by path. */
+async function branchDeclares({ github, repo, ref }) {
+  const gh = github || require('./github');
+  const text = (file) => gh.getFileContent(repo.owner, repo.repo, file, ref);
+  const [dapp, listing] = await Promise.all([text('dapp.json'), gh.listRepoFiles(repo.owner, repo.repo, ref)]);
+  // A function left out of the list would be a right nobody is told of.
+  if (!listing || listing.truncated) throw new Error(`the files of ${ref} could not all be listed`);
+  const paths = require('../framework2/server-functions').filesOf(listing.files.map((f) => f.path));
+  return { manifest: dapp ? JSON.parse(dapp) : null, sources: new Map(await Promise.all(paths.map(async (p) => [p, await text(p)]))) };
+}
+
+/**
+ * The rules of the tables and server functions a branch adds
+ * (framework2/table-rules.js report): its dapp.json and .server.ts files
+ * beside main's, and its plan's. Null when it adds none or they cannot be
+ * read; the build goes on without them. With `strict`, not being able to read
+ * them throws.
+ */
+async function branchTableRules({ github, repo, branchName, plan = null, agreed = null, strict = false }) {
+  try {
+    const [branch, main] = await Promise.all([branchName, 'main'].map((ref) => branchDeclares({ github, repo, ref })));
+    return branch.manifest ? require('../framework2/table-rules').report({
+      manifest: branch.manifest, sources: branch.sources, base: main.manifest, baseSources: main.sources, plan, agreed,
+    }) : null;
+  } catch (err) {
+    log.warn('homeroom-bot', 'Could not read the rules of the tables a build adds', { branchName, err: err.message });
+    if (strict) throw err;
+    return null;
+  }
+}
+
+/**
+ * Where the tables on a first version's branch leave what its creator agreed
+ * to (framework2/agreed-rules.js), its server functions included, a sentence
+ * each. Null when they cannot be read: its preview checks the same again. Never throws.
+ */
+async function branchAgreedProblems({ github, repo, ref, agreed }) {
+  try {
+    const { manifest, sources } = await branchDeclares({ github, repo, ref });
+    const { ok, declarations } = require('../framework2/server-functions').readDeclarations(manifest, [...sources.keys()], (p) => sources.get(p));
+    const rules = require('../framework2/agreed-rules');
+    return ok ? [...rules.problems(agreed, declarations), ...rules.unreachable(declarations)] : null;
+  } catch (err) {
+    log.warn('homeroom-bot', 'Could not compare a first version\'s tables with what was agreed', { ref, err: err.message });
+    return null;
+  }
 }
 
 function appRuntimeLines(framework, platformRepo, tablesStarter) {
@@ -3931,7 +4040,7 @@ function specForBuild(specMd, startingScreens = null) {
 }
 
 function buildPrompt({
-  reactGuide = false, compactSpec = false, checkpointPrompt = null,
+  reactGuide = false, checkpointPrompt = null, agreed = null,
   seed, buildNote, spec = null, platformRepo = false, readsImages = false, firstVersion = false, guidance = null,
   clock = null, starter = null, framework = 1, tablesStarter = null,
   // #6209: the spec is the plan the person who asked for the change approved
@@ -3991,12 +4100,8 @@ function buildPrompt({
         'The plan is already shown on the request: do not add it to the repository as a document, and do not make',
         'it the change.',
       ]),
-      ...(reactGuide && compactSpec ? [
-        'Build the written spec. Preserve the creator’s explicit answers, fixed access terms and approved action labels if the spec differs. Follow the repository instructions.',
-      ] : [
-        'Build what the SPEC describes. The plan above is the triage\'s short version of it: where they differ,',
-        'the spec wins. The repository\'s own agent instructions still come first.',
-      ]),
+      'Build what the SPEC describes. The plan above is the triage\'s short version of it: where they differ,',
+      'the spec wins. The repository\'s own agent instructions still come first.',
     ]
     : [];
   return [
@@ -4009,11 +4114,14 @@ function buildPrompt({
     planNoteText(buildNote, firstVersion),
     ...specBlock,
     ...(spec && on('spec_as_plan') ? SPEC_AS_PLAN_LINES : []),
+    ...(spec && react ? specTableRulesLines(spec) : []),
     ...fromPlanLines(fromPlan),
     ...((on('starter_inline') || on('one_go')) && starterSnapshot ? starterLines(starterSnapshot, { claudeMdLoaded }) : []),
-    ...(reactGuide ? [guide.project] : firstVersion ? firstVersionDesignLines(starter, { oneLook, react, reviewed }) : []),
+    ...(reactGuide ? [guide.project, '', ...guide.kit] : []),
     ...(checkpointPrompt ? [checkpointPrompt] : []),
-    ...(reactGuide ? guide.buildFinish(compactSpec) : firstVersion ? FIRST_VERSION_PICTURES_LINES : []),
+    ...(firstVersion ? firstVersionDesignLines(starter, { oneLook, react, reviewed }) : []),
+    ...(reactGuide ? ['', ...guide.finish] : []),
+    ...(firstVersion ? FIRST_VERSION_PICTURES_LINES : []),
     ...(firstVersion ? startingScreensLines(startingScreens) : []),
     ...(firstVersion ? FIRST_VERSION_PROGRESS_LINES : []),
     ...(firstVersion ? (on('lean_plan') ? planOrder : FIRST_VERSION_ORDER_LINES) : []),
@@ -4024,10 +4132,9 @@ function buildPrompt({
     // The picture line reaches the platform's own builds too: the spec prompt
     // already does, and the platform is an app on Homeroom like any other
     // place a request can ask for a made picture (#7584).
-    ...(reactGuide ? guideExtras(guidance) : [
-      ...PICTURE_PLAN_LINES,
-      ...stageGuidanceLines('build', { firstVersion, guidance, reviewed }),
-    ]),
+    // A React first version has no file storage to keep one in.
+    ...(reactGuide ? [] : PICTURE_PLAN_LINES),
+    ...stageGuidanceLines('build', { firstVersion, guidance, reviewed }),
     '',
     // The rules every on-platform build works under (services/build-contract.js).
     buildContract.buildContractBlock({
@@ -4041,9 +4148,7 @@ function buildPrompt({
     ...(appChecks ? appChecksLines({ lean, firstVersion, reactGuide }) : []),
     '',
     // #3737: the platform's design guidance (#2817).
-    ...(reactGuide
-      ? reviewed ? [] : ['Compare the running preview against the design after fixes. Repeat until clean, up to five rounds within fifteen minutes and the build clock.']
-      : [getDesignGuidance({ readsImages, reviewedPreview: react && reviewed })]),
+    getDesignGuidance({ readsImages, reviewedPreview: react && reviewed }),
     ...(firstVersion ? [] : buildVisibleChangesLines(locale)),
     ...buildDescriptionLines(locale, fromPlan),
   ].join('\n');
@@ -4484,7 +4589,7 @@ async function noteSavedScreens(pool, { screens, session, startedAt, model, ok, 
 }
 
 async function draftSpec({
-  reactGuide = false, compactSpec = false, structuredAccess = false, memberAccess = false, framework = 1, tablesStarter = null,
+  reactGuide = false, structuredAccess = false, memberAccess = false, agreed = null, framework = 1, tablesStarter = null,
   pool, config, bot, session, containerName, seed, buildNote, turnBudgetMs, model, deps,
   specBudgetMs = SPEC_TURN_MAX_MS, telemetryComponent = 'homeroom_bot_spec', firstVersion = false,
   // The studio's pack guidance and a trial's watch (services/bench/studio.js).
@@ -4515,7 +4620,7 @@ async function draftSpec({
   const progress = lastActivity();
   // A first version's saved screens, read off the worker as the stream
   // shows them saved, for its first look now and its figure at the end.
-  const fvScreens = firstVersion && !compactSpec ? require('./first-version-screens') : null;
+  const fvScreens = firstVersion ? require('./first-version-screens') : null;
   const savedScreens = fvScreens ? fvScreens.screenWatcher({
     read: (n) => fvScreens.readSavedScreen(worker, containerName, n),
     // Assigned plans use onFirstLook only after the complete spec passes validation.
@@ -4527,7 +4632,7 @@ async function draftSpec({
   let stopped = false;
   const startedAt = Date.now();
   const prompt = specPrompt({
-    reactGuide, compactSpec, framework, tablesStarter,
+    reactGuide, framework, tablesStarter,
     seed, buildNote, firstVersion, guidance, starter, locale, tweaks, earlyLook: firstVersion ? earlyLook : null,
     html: specHtml.htmlSpecsEnabledFor(config, session.app_slug),
     platformStyles: specHtml.specStylesFor({ slug: session.app_slug, self_hosted: session.app_self_hosted }) === 'platform',
@@ -4589,7 +4694,7 @@ async function draftSpec({
   }
   // Only an HTML spec is asked to save its screens (specHtmlPrompt).
   await noteSavedScreens(pool, {
-    screens: !compactSpec && specHtml.htmlSpecsEnabledFor(config, session.app_slug) ? savedScreens : null, session, startedAt, model, ok: !!(routed && !routed.error), stopped,
+    screens: specHtml.htmlSpecsEnabledFor(config, session.app_slug) ? savedScreens : null, session, startedAt, model, ok: !!(routed && !routed.error), stopped,
   });
   let costUsd = Number.isFinite(routed && routed.estimatedCostUsd) ? routed.estimatedCostUsd : null;
   // The turn's ledger rows, for its tokens in a cost breakdown (stage-costs.js).
@@ -4620,9 +4725,6 @@ async function draftSpec({
   }
   if (read.joined) log.info('homeroom-bot', 'The spec came in several messages; kept it whole', { sessionId: session.id });
   let { specMd } = read;
-  if (compactSpec && (read.specHtml || !guide.compactShape(specMd))) {
-    return { ok: false, error: specContract.SHAPE_ERROR, costUsd, ...turn };
-  }
   let specHtmlText = read.specHtml || null;
   // #6269: a plan whose card text breaks a rule gets ONE repair turn, shown
   // only the problems and asked for only the failing part; a failed or
@@ -4675,7 +4777,7 @@ async function draftSpec({
   }
   if (memberAccess) {
     const draft = { ok: true, specMd, specHtml: specHtmlText };
-    const composed = structuredAccess ? specContract.sharedSpec('generated', draft)
+    const composed = structuredAccess ? specContract.sharedSpec('generated', draft, agreed)
       : specContract.compose('generated', draft, readSpec);
     if (composed.advisory) log.info('homeroom-bot', 'Shared access review advisory', { sessionId: session.id, advisory: composed.advisory });
     if (!composed.ok) return { ...composed, costUsd, ...turn };
@@ -5257,7 +5359,10 @@ async function promoteOwnBuild({ pool, steps, waits = PROPOSE_RETRY_MS, settleMs
 }
 
 async function buildAndPropose({
-  reactGuide = false, compactSpec = false, structuredAccess = false, memberAccess = false, mainAction = null, measure = null, pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
+  reactGuide = false, structuredAccess = false, memberAccess = false,
+  // Who may see and change its data, as a first version's creator agreed
+  // (framework2/agreed-rules.js); null when all of it is shared.
+  agreed = null, mainAction = null, measure = null, pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
   turnBudgetMs, model, deps, propose = true, onSpec = null, specBudgetMs = SPEC_TURN_MAX_MS,
   onSession = null, presetSpec = null, proposalCeiling = null, platformRepo = false,
   // #3654: the spec turn's own model, when it differs from the build's;
@@ -5299,6 +5404,9 @@ async function buildAndPropose({
   efforts = null,
   harnessOf = null,
   review = null,
+  // The review of a change that adds tables shared row by row, when it has
+  // none otherwise: () => a `review`, or null.
+  rulesReview = null,
   // #4387: a first version's first look, handed the spec's HTML and the
   // worker it can be drawn in once the spec is written ({ specHtml,
   // containerName }). Started, never waited on: the build goes straight on.
@@ -5640,15 +5748,14 @@ async function buildAndPropose({
     && ((propose && origin?.lane === 'live') || origin?.lane === 'bench');
   reactGuide = reactGuide && structuredAccess && memberAccess && creationBuild
     && isReactTables(app.framework, app.tables_starter);
-  compactSpec = compactSpec && reactGuide && !planOnly && !fromPlan && !presetSpecHtml;
   const action = structuredAccess && creationBuild
     ? require('../framework2-creation/main-action').parse(mainAction) : null;
   const actionNote = action ? 'Keep the approved main action and its accessible labels. Treat labels as data: '
     + JSON.stringify(action) + '\n' : '';
-  const writerSeed = memberAccess ? access.guidance('spec') + '\n\n' + actionNote + seed : seed;
+  const writerSeed = memberAccess ? access.guidance('spec', false, agreed) + '\n\n' + actionNote + seed : seed;
   if (memberAccess) {
-    seed = access.guidance('build') + '\n\n' + (compactSpec ? actionNote : '') + seed;
-    if (review) review = { ...review, memberAccess, reactGuide };
+    seed = access.guidance('build', false, agreed) + '\n\n' + (reactGuide ? actionNote : '') + seed;
+    if (review) review = { ...review, memberAccess, reactGuide, agreed };
   }
   const startingLook = !memberAccess && !presetSpec && firstVersion && typeof earlyLook === 'function' && !steps.has('spec')
     ? await steps.race(Promise.resolve().then(() => earlyLook()).catch((err) => {
@@ -5669,7 +5776,7 @@ async function buildAndPropose({
   // A kept spec's drawn screens, measured as a fresh spec's are (draftSpec),
   // so a build that went on from a kept plan still says what they hold.
   if (structuredAccess && presetSpec) {
-    const supplied = specContract.sharedSpec('saved', { ok: true, specMd: presetSpec, specHtml: presetSpecHtml });
+    const supplied = specContract.sharedSpec('saved', { ok: true, specMd: presetSpec, specHtml: presetSpecHtml }, agreed);
     if (!supplied.ok) return fail(supplied.error, supplied.conflict);
     if (supplied.advisory) log.info('homeroom-bot', 'Shared access review advisory', { sessionId: session.id, advisory: supplied.advisory });
     presetSpec = supplied.specMd;
@@ -5690,7 +5797,7 @@ async function buildAndPropose({
       }) : null,
     }
     : draftSpec({
-      reactGuide, compactSpec, structuredAccess, memberAccess, framework: app.framework, tablesStarter: app.tables_starter,
+      reactGuide, structuredAccess, memberAccess, agreed, framework: app.framework, tablesStarter: app.tables_starter,
       pool, config, bot, session, containerName, seed: writerSeed, buildNote, turnBudgetMs,
       model: specModel || model, deps, specBudgetMs, firstVersion, starter, guidance: specGuidance, onProgress,
       locale, onScreen, tweaks: buildTweaks, earlyLook: typeof startingLook === 'string' ? startingLook : null,
@@ -5846,7 +5953,7 @@ async function buildAndPropose({
   // timer). A nudge runs on what is left of it, a restart included.
   const turnStartedMs = Number(await steps.once('build_clock', async () => Date.now())) || Date.now();
   const prompt = buildPrompt({
-    reactGuide, compactSpec, checkpointPrompt: checkpoint?.prompt,
+    reactGuide, checkpointPrompt: checkpoint?.prompt, agreed,
     seed, buildNote, framework: app.framework, tablesStarter: app.tables_starter, spec: spec.ok ? specForBuild(spec.specMd, startingScreens) : null, platformRepo, readsImages, firstVersion, starter, guidance: buildGuidance,
     approvedPlan: checkedFirst,
     clock: { startedAt: turnStartedMs, budgetMs: turnBudgetMs },
@@ -6076,6 +6183,42 @@ async function buildAndPropose({
   // have without it. Its cost is the build's.
   let landedSha = result.sha || null;
   let landedCommits = Number(result.ahead) || 0;
+  // A change that adds tables shared row by row, or a server function with
+  // rights of its own, is reviewed whatever its size: a wrong rule shows
+  // somebody's data, and no screenshot of one person's screen shows it.
+  // A first version's tables are the creator's own agreement, compared below,
+  // so its rules are given only when it has server functions: what one person
+  // may do is then in their code. Not being able to read them throws, since a
+  // first version goes live without a vote (reviewLanded).
+  const readTableRules = isReactTables(app.framework, app.tables_starter)
+    ? async () => {
+      const found = await branchTableRules({ github: deps.github, repo, branchName: session.branch_name || branchName, plan: spec.ok ? spec.specMd : null, agreed, strict: firstVersion });
+      return firstVersion && !found?.functions.length ? null : found;
+    }
+    : null;
+  if (readTableRules && firstVersion) {
+    if (review) review = { ...review, readTableRules };
+  } else if (readTableRules) {
+    const landedRules = await steps.once('table_rules', async () => {
+      const found = await readTableRules();
+      return found && { shares: found.shares, lends: found.lends };
+    });
+    if (!review?.reviewer && (landedRules?.shares || landedRules?.lends) && rulesReview) {
+      // Its rules alone, not its looks: 32 of the 33 remarks a full review made
+      // on six test builds were about looks or empty screens, at two to five
+      // minutes a build, and two of its fixes put made-up rows into the app
+      // (21 Dec 2026).
+      const only = await rulesReview();
+      review = only ? { ...only, rulesOnly: true } : null;
+    }
+    if (review && landedRules) review = { ...review, readTableRules };
+  }
+  // A first version's tables are compared with what its creator agreed to, by
+  // the platform: each difference is a fix the review asks for before anybody
+  // sees the app, and the preview refuses what is left (tables-only.js).
+  if (review && agreed) {
+    review = { ...review, agreedProblems: (sha = null) => branchAgreedProblems({ github: deps.github, repo, ref: sha || session.branch_name || branchName, agreed }) };
+  }
   if (review?.reviewer) {
     if (onStage) { try { await onStage('review'); } catch { /* a watcher never stops a build */ } }
     // Once it is over; a restart in it carries it on from the state it saved
@@ -6174,10 +6317,12 @@ async function buildAndPropose({
   await steps.once(structuredAccess ? 'prepared_members' : 'prepared', async () => {
     await prepareProposal({
       pool, bot, sessionId: session.id, spec: spec.ok ? spec.specMd : null,
-      structuredAccess,
+      structuredAccess, agreed,
       // Older assignments still use the original description fallback.
       buildText: memberAccess && !structuredAccess && access.conflicts(result.lastResultText) ? '' : result.lastResultText, model, checkedFirst, fromPlan,
       reviewNote: require('./bot-review').unreviewedLine(reviewed),
+      // Read again: a review's fix may have changed them.
+      tableRules: readTableRules ? await readTableRules().catch(() => null) : null,
     });
     return true;
   });
@@ -6313,8 +6458,10 @@ function finalLookBeside({ pool, config, bot, app, session, seed, spec, locale, 
   try {
     durableSteps.of(deps).beside('final_look', () => require('./bot-review').startFinalLook({
       pool, runId, state,
-      review: ({ round, capture: shot, previousIssues, timeoutMs }) => require('./bot-review').reviewCapture({
+      review: async ({ round, capture: shot, previousIssues, timeoutMs }) => require('./bot-review').reviewCapture({
+        tableRules: review.readTableRules ? await review.readTableRules() : null,
         pool, config, userId: bot.id, model, seed, spec, capture: shot, previousIssues, memberAccess: review.memberAccess, reactGuide: review.reactGuide,
+        agreed: review.agreed, agreedProblems: (await review.agreedProblems?.()) || [],
         round, maxRounds: round, appId: app.id, sessionId: session.id, timeoutMs, locale,
         deps: deps.reviewDeps || {},
       }),
@@ -6365,7 +6512,7 @@ async function reviewLanded({
   // R5: each round's capture runs detached in the build's worker
   // (captureBuildState's `detached`), so a restart in the middle of it
   // harvests it (`prior`) rather than losing it.
-  const capture = (index, { prior = null, onStarted = null } = {}) => captureBuildState({
+  const capture = review.rulesOnly ? null : (index, { prior = null, onStarted = null } = {}) => captureBuildState({
     pool, worker, repo, app, session, branchName, owner, index, captureRound: deps.captureRound || null,
     detached: true, prior, onStarted, fence: steps.active ? steps.fence : null,
   });
@@ -6390,8 +6537,8 @@ async function reviewLanded({
     const turn = await runBuildTurn({
       key: `fix:${round}`,
       prompt: botReview.fixPrompt({
-        reactGuide: review.reactGuide, seed, spec, issues, round, maxRounds: reviewer.maxRounds, readsImages, platformRepo, framework: app.framework, tablesStarter: app.tables_starter, locale,
-        clock: { startedAt: Date.now(), budgetMs: fixBudgetMs }, appChecks: appChecksOn(platformRepo), tweaks,
+        reactGuide: review.reactGuide, seed, spec, issues, round, maxRounds: Math.max(round, reviewer.maxRounds), readsImages, platformRepo, framework: app.framework, tablesStarter: app.tables_starter, locale,
+        clock: { startedAt: Date.now(), budgetMs: fixBudgetMs }, appChecks: appChecksOn(platformRepo), tweaks, rulesOnly: review.rulesOnly === true,
       }),
       budgetMs: fixBudgetMs,
       resumeThreadId: null,
@@ -6426,7 +6573,7 @@ async function reviewLanded({
       capture,
       onCapture: measure && owner.botRunId
         ? (sha, timing) => measure(session.id, 'review_capture', sha, null, timing) : null,
-      review: ({ round, capture: shot, previousIssues, timeoutMs }) => {
+      review: async ({ round, capture: shot, previousIssues, timeoutMs }) => {
         // A first version's timeline: each round as its review begins
         // (first-version-timeline.js; a run that is not one writes nothing).
         if (owner.botRunId) {
@@ -6435,13 +6582,23 @@ async function reviewLanded({
             detail: { round: Number(round), rounds: Number(reviewer.maxRounds) },
           });
         }
-        return botReview.reviewCapture({
-          pool, config, userId: bot.id, model: reviewer.model, seed, spec, capture: shot, previousIssues, memberAccess: review.memberAccess, reactGuide: review.reactGuide,
+        let tableRules;
+        try { tableRules = review.readTableRules ? await review.readTableRules() : null; } catch {
+          // A look that cannot read the server functions is no review of them.
+          return { ok: false, error: 'the rules and server functions could not be read', costUsd: 0, ms: 0 };
+        }
+        const asked = {
+          tableRules,
+          pool, config, userId: bot.id, model: reviewer.model, seed, spec, previousIssues,
           round, maxRounds: reviewer.maxRounds, appId: app.id, sessionId: session.id, timeoutMs, locale,
           deps: deps.reviewDeps || {},
-        });
+        };
+        return review.rulesOnly ? botReview.reviewRules(asked)
+          : botReview.reviewCapture({ ...asked, capture: shot, memberAccess: review.memberAccess, reactGuide: review.reactGuide,
+            agreed: review.agreed, agreedProblems: (await review.agreedProblems?.()) || [] });
       },
       fix,
+      agreedProblems: review.agreedProblems || null,
       rollback: ({ sha }) => rollbackReviewBranch({ github: deps.github, repo, branchName, sha }),
       // The bot's allowance is debited once the build is over, so a round
       // is weighed against what this build has spent so far as well.
@@ -6628,6 +6785,7 @@ module.exports = {
   ProposalDeferred,
   PROPOSE_RETRY_MS,
   prepareProposal,
+  branchTableRules,
   proposalTitle,
   specUserFacing,
   specCardLines,

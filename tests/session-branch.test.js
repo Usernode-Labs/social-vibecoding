@@ -538,7 +538,7 @@ test('main action requires a successful table write and a persisted row and stat
   const { exercise } = require('../worker/first-action.cjs');
   const url = 'http://127.0.0.1:4400';
   const action = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
-  const run = async failure => {
+  const run = async (failure, kind = 't/entries') => {
     let saved, contexts = 0, closed = 0;
     const browser = { async newContext() {
       const visit = ++contexts;
@@ -570,17 +570,18 @@ test('main action requires a successful table write and a persisted row and stat
           } };
         },
         async waitForResponse(matches) {
-          assert.ok(matches({ url: () => url + '/_homeroom/v1/t/entries',
-            request: () => ({ method: () => visit === 1 ? 'POST' : 'PATCH', postData: () => saved }) }));
+          assert.ok(matches({ url: () => url + '/_homeroom/v1/' + kind,
+            request: () => ({ method: () => visit === 1 || kind.startsWith('f/') ? 'POST' : 'PATCH', postData: () => saved }) }));
           return { ok: () => failure !== 'write' };
         },
       };
       return { newPage: async () => page, close: async () => { closed++; } };
     } };
-    try { await exercise(browser, url, action, failure ? 'Members notice' : undefined); } finally { assert.equal(closed, contexts); }
+    try { await exercise(browser, url, action, failure ? ['Members notice'] : undefined); } finally { assert.equal(closed, contexts); }
     assert.equal(contexts, 3);
   };
   await run();
+  await run(null, 'f/addTask');
   await assert.rejects(run('notice'), /sharing notice visible exactly once/);
   await assert.rejects(run('write'), /write failed/);
   await assert.rejects(run('row'), /row missing/);
@@ -616,7 +617,8 @@ test('the independent browser requires a shared persisted change on the same row
       }
     });
     </script>`;
-  let record, fake = false;
+  // `leak`: what a table only its writer reads still gives the reader.
+  let record, fake = false, hidden = false, leak = null;
   const assets = [];
   const server = require('node:http').createServer(async (req, res) => {
     if (req.url === '/usernode-bridge/v1/bridge.js') {
@@ -631,6 +633,12 @@ test('the independent browser requires a shared persisted change on the same row
       return res.end(reader && fake ? html.replace('if (rows[0].done)', 'if (true)') : html);
     }
     res.setHeader('Content-Type', 'application/json');
+    if (req.method === 'GET' && hidden && reader) {
+      const one = req.url.endsWith('/1');
+      if (one && leak !== 'row') { res.writeHead(404); return res.end('{"error":{"code":"not_found"}}'); }
+      if (leak === 'refused') { res.writeHead(403); return res.end('{}'); }
+      return res.end(JSON.stringify(one ? record : { rows: leak === 'list' ? [record] : [] }));
+    }
     if (req.method === 'GET') return res.end(JSON.stringify({ rows: record ? [{ ...record, done: fake && reader ? false : record.done }] : [] }));
     let input = '';
     for await (const chunk of req) input += chunk;
@@ -651,6 +659,99 @@ test('the independent browser requires a shared persisted change on the same row
   record = null;
   fake = true;
   await assert.rejects(exercise(browser, spec), /Missing shared read/);
+  // A table only its writer reads: the second person must not get the row.
+  fake = false;
+  hidden = true;
+  const own = { ...spec, hidden: ['entries'] };
+  record = null;
+  await assert.rejects(exercise(browser, spec), Error, 'the shared check would have refused a private table');
+  for (const [how, refused] of [[null, null], ['list', /Somebody else sees/], ['row', /Unexpected read/], ['refused', /Unexpected read/]]) {
+    record = null;
+    leak = how;
+    if (refused) await assert.rejects(exercise(browser, own), refused, how);
+    else await exercise(browser, own);
+  }
+});
+
+test('the independent browser follows a main action that server functions do', async t => {
+  let chromium;
+  try { ({ chromium } = require('playwright')); } catch {
+    try { ({ chromium } = require('playwright-core')); } catch { return t.skip('Playwright unavailable'); }
+  }
+  if (!fs.existsSync(chromium.executablePath())) return t.skip('Chromium unavailable');
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const { exercise } = require('../worker/verify-first-build.cjs');
+  const action = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: 'Finish', result: 'Done' };
+  // The finish is a row of another table, as a sign-up is.
+  const html = `<label>Task<input></label><button>Add</button><article></article>
+    <script>
+    const api = '/_homeroom/v1/';
+    const call = (name, body) => fetch(api + 'f/' + name, { method: 'POST', body: JSON.stringify(body) });
+    const rows = name => fetch(api + 't/' + name).then(r => r.json()).then(r => r.rows);
+    const row = document.querySelector('article');
+    document.querySelector('button').onclick = () => call('addTask', { text: document.querySelector('input').value });
+    rows('finishes').then(finishes => rows('tasks').then(([task]) => {
+      if (!task) return;
+      row.textContent = task.text;
+      if (finishes.length) return row.insertAdjacentHTML('beforeend', '<span>Done</span>');
+      const finish = document.createElement('button');
+      finish.textContent = 'Finish';
+      finish.onclick = () => call('finish', { task: task.id });
+      row.append(finish);
+    }));
+    </script>`;
+  let tables, mode;
+  const server = require('node:http').createServer(async (req, res) => {
+    const reader = req.headers.authorization === 'DraftProbe second';
+    if (req.url === '/') { res.setHeader('Content-Type', 'text/html'); return res.end(html); }
+    res.setHeader('Content-Type', 'application/json');
+    let input = '';
+    for await (const chunk of req) input += chunk;
+    const [, , , kind, name, id] = req.url.split('/');
+    if (kind === 'f') {
+      if (mode === 'refused') { res.writeHead(409); return res.end('{"error":{"code":"refused"}}'); }
+      const { text } = JSON.parse(input);
+      if (name === 'addTask' && mode !== 'lost') tables.tasks.push({ id: 7, text });
+      if (name === 'finish' && mode !== 'nothing') tables.finishes.push({ id: 9, task: 7 });
+      return res.end('{"ok":true}');
+    }
+    if (name === 'tasks' && mode === 'unlisted') return res.end('{"rows":[]}');
+    const kept = ['private', 'leak'].includes(mode) && name === 'tasks' && reader;
+    if (id) {
+      if (kept) { res.writeHead(404); return res.end('{"error":{"code":"not_found"}}'); }
+      return res.end(JSON.stringify(tables[name].find(r => String(r.id) === id)));
+    }
+    res.end(JSON.stringify({ rows: kept && mode !== 'leak' ? [] : tables[name] || [] }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const spec = { url: 'http://127.0.0.1:' + server.address().port + '/', action, writer: 'first', reader: 'second' };
+  const run = (how, more = {}) => {
+    tables = { tasks: [], finishes: [] };
+    mode = how;
+    return exercise(browser, { ...spec, ...more });
+  };
+  await run(null);
+  await run(null, { action: { ...action, transition: '', result: '' } });
+  await run('private', { hidden: ['tasks'] });
+  await Promise.all([assert.rejects(run('refused'), /Create failed/)]);
+  await assert.rejects(run('leak', { hidden: ['tasks'] }), /Somebody else sees/);
+  await assert.rejects(run('nothing'), Error, 'a function that changed nothing shows no result');
+  await assert.rejects(run('lost'), Error, 'a function that kept nothing shows no row');
+  await assert.rejects(run('unlisted'), Error, 'a row no list has is not one to check');
+});
+
+test('the second person of the draft check is kept from the rows only their own people see', () => {
+  const { checkDeclarations } = require('../src/framework2/declarations');
+  const { hiddenTables } = require('../src/framework2-creation/verify-draft');
+  const columns = { title: { type: 'text' } };
+  const { declarations } = checkDeclarations({ tables: {
+    open: { preset: 'members', columns }, scores: { preset: 'owner', columns }, notes: { preset: 'private', columns },
+    clubs: { preset: 'shared', columns }, bands: { preset: 'shared', access: { read: ['members'] }, columns },
+  } });
+  const people = Object.keys(declarations.tables).filter((name) => name.endsWith('_people'));
+  assert.deepEqual(hiddenTables(declarations).filter((name) => !people.includes(name)).sort(), ['clubs', 'notes']);
 });
 
 // test:changed: when src/framework2-creation/recovery (the generated hook and example)
@@ -660,11 +761,10 @@ test('the recovery starter shares a stream on retry, clears failed reads and sto
   const content = path => files.find(f => f.path === path).content;
   const original = content('src/tables.ts');
   require('../src/framework2-creation/starter').addRecovery(files);
-  const notice = require('../src/framework2-creation/access').POLICY;
-  assert.equal(content('src/routes/__root.tsx').split(notice).length, 2);
-  assert.match(content('src/routes/example.tsx'), /role="status">No entries/);
+  assert.equal(content('src/routes/__root.tsx').split('accessLines.map').length, 2);
+  assert.match(content('src/routes/example.tsx'), /role="status">\s*No entries/);
   assert.match(content('src/routes/example.tsx'), /retry\(\);\s+input.current\?\.focus\(\)/);
-  assert.match(content('CLAUDE.md'), /single visible member access notice/);
+  assert.match(content('CLAUDE.md'), /single visible access notice/);
   assert.equal(starter.starterFiles().find(f => f.path === 'src/tables.ts').content, original);
 
   // Execute the generated TypeScript with a controlled effect lifetime. The
@@ -724,6 +824,19 @@ test('both React starters type window.homeroom and window.usernode from the gene
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   fs.mkdirSync(path.join(root, 'src'));
   fs.copyFileSync(path.join(starter.FILES_DIR, 'dapp.json'), path.join(root, 'dapp.json'));
+  tooling.writeTableTypes(root);
+  // Who can see and change what, for the root layout, on every build.
+  const shown = () => JSON.parse(fs.readFileSync(path.join(root, '.homeroom/access.ts'), 'utf8').split('string[] = ')[1].replace(/;\n$/, ''));
+  assert.deepEqual(shown(), [require('../src/framework2/tables-only').MEMBER_NOTICE]);
+  const manifest = path.join(root, 'dapp.json');
+  const before = fs.readFileSync(manifest, 'utf8');
+  const changed = JSON.parse(before);
+  changed.tables.notes = { preset: 'private', columns: { text: { type: 'text' } } };
+  fs.writeFileSync(manifest, JSON.stringify(changed));
+  tooling.writeTableTypes(root);
+  assert.deepEqual(shown(), ['Who can see and change what', 'Notes: only the person who added one can see, change or delete it.',
+    'Every member includes people who join later.'], 'and not the starter\'s table, which no screen uses');
+  fs.writeFileSync(manifest, before);
   tooling.writeTableTypes(root);
   const generated = fs.readFileSync(path.join(root, 'src/tables.gen.d.ts'), 'utf8');
   assert.doesNotMatch(generated, /declare global/, 'globals stay with the project\'s own tables.ts');

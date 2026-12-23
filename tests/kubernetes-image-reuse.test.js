@@ -264,7 +264,7 @@ test('the standalone React starter matches an empty platform project', () => {
 test('the packaged worker supports the app CLI and React release checkout', t => {
   const cwd = workerPackage(t);
   const run = (...args) => execFileSync(process.execPath, args, { cwd, encoding: 'utf8' });
-  assert.match(run('tools/social-vibecoding', 'app', 'conventions', '--list'), /shared-tables/);
+  assert.match(run('tools/social-vibecoding', 'app', 'conventions', '--list'), /who-can-see-and-change-a-table/);
   run('-e', `
     const assert = require('node:assert/strict');
     const files = require('./src/framework2/starter').starterFiles();

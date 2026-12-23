@@ -53,10 +53,15 @@
 const N = require('./names');
 const M = require('./model');
 const P = require('./platform');
+const W = require('./wall');
 const Z = require('./zones');
 const catalog = require('./catalog');
 const { splitStatements } = require('./split');
 const { run } = require('./run');
+const { OWNER_ROLE } = require('../sharing');
+
+// The trigger that puts a shared row's owner on its people (platform.js).
+const OWNER_TRIGGER = 'hr_people_owner';
 
 const { SchemaError } = M;
 const LOCK_TIMEOUT = '2s';
@@ -115,6 +120,12 @@ async function asOwner(client, db, fn) {
     await run(client, 'RESET lock_timeout').catch(() => {});
     await run(client, 'RESET ROLE').catch(() => {});
   }
+}
+
+/** A database made before `<db>_call` gets it with its next release (wall.js). */
+async function ensureCallRole(client, db) {
+  if ((await run(client, W.callRoleSql(db))).rows.length) return;
+  for (const sql of W.callRoleStatements(db)) await run(client, sql);
 }
 
 async function record(client, row) {
@@ -260,7 +271,7 @@ function diff(model, cur) {
       }
     }
     for (const k of t.fks) {
-      const alt = M.fkName(nowOf(k.column), targetNow(k.to), k.onDelete);
+      const alt = M.fkName(nowOf(k.column), targetNow(k.to), k.onDelete, k.along);
       if (have.constraints.has(k.name)) plan.keepKeys.set(`${tc}.${k.name}`, k);
       else if (alt !== k.name && have.constraints.has(alt)) {
         plan.keepKeys.set(`${tc}.${alt}`, k);
@@ -291,7 +302,7 @@ function diff(model, cur) {
 
 function createTableSql(t) {
   const q = N.table(t.name);
-  const cols = [...M.SYSTEM_COLUMNS_SQL];
+  const cols = M.systemColumnsSql(t);
   for (const c of t.columns) cols.push(`${N.ident(c.name)} ${c.sql}${c.default ? ` DEFAULT ${c.default}` : ''}`);
   for (const k of t.checks) cols.push(`CONSTRAINT ${N.ident(k.name)} CHECK (${k.sql(N.ident(k.column))})`);
   return `CREATE TABLE ${q} (\n  ${cols.join(',\n  ')}\n)`;
@@ -315,6 +326,12 @@ function keySql(tableNow, columnNow, key, targetNow) {
   const q = N.table(tableNow);
   if (key.onDelete === 'zone') {
     return `ALTER TABLE ${q} ADD CONSTRAINT ${N.ident(key.name)} FOREIGN KEY (${N.ident(columnNow)}) REFERENCES ${N.table(N.ZONES)} ("name") NOT VALID`;
+  }
+  if (key.along) {
+    // Both rows are of one shared row, and stay so when the target moves.
+    const [own, theirs] = key.along.map(N.ident);
+    const gone = key.onDelete === 'setNull' ? `SET NULL (${N.ident(columnNow)})` : M.ON_DELETE[key.onDelete];
+    return `ALTER TABLE ${q} ADD CONSTRAINT ${N.ident(key.name)} FOREIGN KEY (${N.ident(columnNow)}, ${own}) REFERENCES ${N.table(targetNow)} ("id", ${theirs}) ON DELETE ${gone} ON UPDATE CASCADE NOT VALID`;
   }
   return `ALTER TABLE ${q} ADD CONSTRAINT ${N.ident(key.name)} FOREIGN KEY (${N.ident(columnNow)}) REFERENCES ${N.table(targetNow)} ("id") ON DELETE ${M.ON_DELETE[key.onDelete]} NOT VALID`;
 }
@@ -346,9 +363,7 @@ async function expand(client, plan, { db, log = [] } = {}) {
   for (const a of plan.addChecks) {
     await exec(`ALTER TABLE ${N.table(a.tableNow)} ADD CONSTRAINT ${N.ident(a.check.name)} CHECK (${a.check.sql(N.ident(a.columnNow))}) NOT VALID`);
   }
-  for (const a of plan.addKeys) await exec(keySql(a.tableNow, a.columnNow, a.key, a.targetNow));
-  for (const a of plan.addIndexes) {
-    if (a.index.unique) continue; // Enforce a new uniqueness rule only in the switch transaction.
+  const build = async (a) => {
     const name = a.index.name;
     const dropInvalid = `DROP INDEX CONCURRENTLY IF EXISTS public.${N.ident(name)}`;
     if (a.invalid) await exec(dropInvalid);
@@ -364,7 +379,13 @@ async function expand(client, plan, { db, log = [] } = {}) {
       if (err && err.code === '23505') throw uniqueFailure(err, { table: a.table.name, name });
       throw err;
     }
-  }
+  };
+  // First what a reference between two followers of a shared row points at.
+  // No new rule for the serving release: `id` alone is unique already.
+  for (const a of plan.addIndexes) if (a.index.key) await build(a);
+  for (const a of plan.addKeys) await exec(keySql(a.tableNow, a.columnNow, a.key, a.targetNow));
+  // Enforce a new uniqueness rule only in the switch transaction.
+  for (const a of plan.addIndexes) if (!a.index.unique) await build(a);
   return log;
 }
 
@@ -528,37 +549,52 @@ function switchStatements(db, model, plan, cur) {
   // (42P01, a 503 the SDK retries, then a 426), as for a rename. Revoked
   // here, such a request was refused instead (42501, a 403 nobody retries:
   // found by step 8's local run, 9 Dec).
-  const r = N.roles(db);
   for (const name of plan.dropTables) {
     const have = cur.tables.get(name);
     for (const k of have.constraints.values()) {
       if (isRuleName(k.name) || isKeyName(k.name)) out.push(`ALTER TABLE ${N.table(name)} DROP CONSTRAINT IF EXISTS ${N.ident(k.name)}`);
     }
   }
+  // Before the policies that ask them.
+  for (const fn of model.functions) out.push(fn.sql, ...M.functionGrants(db, fn));
   for (const t of model.tables.values()) {
     const q = N.table(t.name);
     if (t.cur) {
       const defaults = t.columns.map((c) => `ALTER COLUMN ${N.ident(c.name)} ${c.default ? `SET DEFAULT ${c.default}` : 'DROP DEFAULT'}`);
+      // A preview's own table may still become anonymous, or stop being it.
+      if (t.anonymous === !!cur.tables.get(t.cur).columns.get('owner_id')?.default) {
+        defaults.push(`ALTER COLUMN "owner_id" ${t.anonymous ? 'DROP DEFAULT' : `SET DEFAULT ${M.USER}`}`);
+      }
       if (defaults.length) out.push(`ALTER TABLE ${q} ${defaults.join(', ')}`);
       for (const p of cur.tables.get(t.cur).policies) out.push(`DROP POLICY IF EXISTS ${N.ident(p)} ON ${q}`);
     }
     out.push(`ALTER TABLE ${q} ENABLE ROW LEVEL SECURITY`);
     out.push(...M.grantStatements(db, t));
-    // A column this release drops keeps the table role's grant, under the
+    // A column this release drops keeps the grants of the roles that serve
+    // requests, under the
     // table's rules as they are now, until the contract copies it out and
     // drops it (keepColumn), for the same reason as a dropped table above:
     // its rules and key are already off, so it refuses no write of this
     // release.
     const dropped = plan.dropColumns.filter((d) => d.table === t.name && !d.pending).map((d) => N.ident(d.column));
-    if (dropped.length && t.read !== 'none') out.push(`GRANT SELECT (${dropped.join(', ')}) ON ${q} TO ${N.ident(r.tbl)}`);
-    if (dropped.length && t.write !== 'none') {
-      out.push(`GRANT INSERT (${dropped.join(', ')}), UPDATE (${dropped.join(', ')}) ON ${q} TO ${N.ident(r.tbl)}`);
-    }
-    out.push(...M.policyStatements(t));
+    if (dropped.length) out.push(...M.columnGrants(db, t, { read: dropped, add: dropped, edit: dropped }));
+    out.push(...M.policyStatements(db, t));
     out.push(`CREATE OR REPLACE TRIGGER "hr_touch" BEFORE UPDATE ON ${q} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_touch"()`);
     out.push(t.zoneColumns.length
       ? `CREATE OR REPLACE TRIGGER "hr_zone" BEFORE INSERT OR UPDATE ON ${q} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_zone"(${t.zoneColumns.map(N.text).join(', ')})`
       : `DROP TRIGGER IF EXISTS "hr_zone" ON ${q}`);
+    // A shared row's owner is on its people (platform.js). The rows there
+    // before the trigger get their owner's entry once, where the owner is
+    // not on the row already in a role.
+    if (t.people) {
+      const people = N.table(t.people);
+      if (t.cur && !cur.tables.get(t.cur).triggers.includes(OWNER_TRIGGER)) {
+        out.push(`INSERT INTO ${people} ("owner_id", "row", "person", "role") SELECT r."owner_id", r."id", r."owner_id", ${N.text(OWNER_ROLE)} FROM ${q} r WHERE r."owner_id" IS NOT NULL ON CONFLICT ("row", "person") DO NOTHING`);
+      }
+      out.push(`CREATE OR REPLACE TRIGGER ${N.ident(OWNER_TRIGGER)} AFTER INSERT ON ${q} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_owner_entry"(${N.text(t.people)})`);
+    } else {
+      out.push(`DROP TRIGGER IF EXISTS ${N.ident(OWNER_TRIGGER)} ON ${q}`);
+    }
     out.push(`COMMENT ON TABLE ${q} IS ${t.private ? "'staging:private'" : 'NULL'}`);
   }
   out.push(...P.grantStatements(db));
@@ -595,8 +631,7 @@ async function keepColumn(client, { db, table, column, model, previous, pendingT
     });
     const kept = `${N.KEPT_PREFIX}${id}`;
     await run(client, `CREATE TABLE ${N.table(kept)} AS SELECT ${copied.map(N.ident).join(', ')} FROM ${N.table(table)}`);
-    const r = N.roles(db);
-    await run(client, `REVOKE ALL ON ${N.table(kept)} FROM PUBLIC, ${N.ident(r.fn)}, ${N.ident(r.tbl)}, ${N.ident(r.mig)}`);
+    await run(client, `REVOKE ALL ON ${N.table(kept)} FROM PUBLIC, ${N.servingRoles(db)}`);
     if (t && t.private) await run(client, `COMMENT ON TABLE ${N.table(kept)} IS 'staging:private'`);
     await run(client, `UPDATE ${N.table(N.SCHEMA)} SET "name" = $1 WHERE "id" = $2`, [kept, id]);
     await run(client, `ALTER TABLE ${N.table(table)} DROP COLUMN ${N.ident(column)}`);
@@ -625,8 +660,7 @@ async function keepTable(client, { db, table, previous, release, declHash, now }
     });
     const kept = `${N.KEPT_PREFIX}${id}`;
     const q = N.table(table);
-    const r = N.roles(db);
-    await run(client, `REVOKE ALL ON ${q} FROM PUBLIC, ${N.ident(r.fn)}, ${N.ident(r.tbl)}, ${N.ident(r.mig)}`);
+    await run(client, `REVOKE ALL ON ${q} FROM PUBLIC, ${N.servingRoles(db)}`);
     for (const p of have.policies) await run(client, `DROP POLICY IF EXISTS ${N.ident(p)} ON ${q}`);
     for (const tg of have.triggers) await run(client, `DROP TRIGGER IF EXISTS ${N.ident(tg)} ON ${q}`);
     // Stripped of its keys, so it blocks no insert or delete anywhere: its
@@ -724,6 +758,7 @@ async function prepare(client, { db, declarations, declHash = null, release = nu
   N.roles(db);
   const model = M.build(declarations);
   await checkDatabase(client);
+  await ensureCallRole(client, db);
   return asOwner(client, db, async () => {
     await bootstrap(client);
     const zones = await fillZones(client);
@@ -775,7 +810,7 @@ async function switchTo(client, handle) {
       const cur = await readCatalog(client);
       const plan = diff(model, cur);
       if (plan.newTables.length || plan.addColumns.length || plan.addChecks.length || plan.addKeys.length
-        || plan.addIndexes.some((a) => !a.index.unique) || plan.alterTypes.length) {
+        || plan.addIndexes.some((a) => !a.index.unique || a.index.key) || plan.alterTypes.length) {
         throw new SchemaError('not_expanded', 'The switch found the database not expanded for this release');
       }
       const sql = switchStatements(db, model, plan, cur);
@@ -858,6 +893,14 @@ async function contract(client, handle, { now = new Date() } = {}) {
     for (const name of handle.droppedTables || []) {
       const kept = await withLockRetry(() => keepTable(client, { db, table: name, previous: handle.pendingTables?.[name] ? { tables: handle.pendingTables } : previous, release, declHash, now }));
       if (kept) done.push(`kept ${name} as ${kept}`);
+    }
+    // No policy asks these any more: the tables that did are gone or switched.
+    const asked = new Set(model.functions.map((fn) => fn.name));
+    for (const name of cur.functions) {
+      if (asked.has(name)) continue;
+      const sql = `DROP FUNCTION IF EXISTS public.${N.ident(name)}()`;
+      await withLockRetry(() => run(client, sql));
+      done.push(sql);
     }
     if (done.length) await record(client, { kind: 'contract', release, declHash, sql: done.join(';\n') });
     return done;

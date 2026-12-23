@@ -809,6 +809,14 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
       host, slug, uri, method, authorization: req.headers.authorization, ws: isWebSocketUpgrade(req.headers),
     });
   }
+  // A shots run's before or after copy of a new-framework app: it takes the
+  // run's own identities only, and answers only while the run is under way.
+  if (!isProduction && /--s[0-9]+--[bh][0-9a-f]{8}$/.test(parsed.label)) {
+    if (header(req.headers, 'x-usernode-gate') !== 'kubernetes') return res.status(404).send('Not found');
+    return require('../framework2-platform/shots').answer(pool, req, res, {
+      slug, label: parsed.label, uri, ws: isWebSocketUpgrade(req.headers),
+    });
+  }
   const vis = await appAccess.getHostVisibility(pool, slug);
   if (!vis) return res.status(404).send('Not found');
   if (vis.suspended) return res.status(403).send('App suspended by moderation');

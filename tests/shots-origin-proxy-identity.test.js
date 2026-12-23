@@ -77,7 +77,7 @@ function startProxy(t, options) {
 }
 
 async function startProxyOn(t, ports, {
-  base, head, hosted, platformAssets = '1', withPersonaPorts = true, guestToken = null,
+  base, head, hosted, platformAssets = '1', withPersonaPorts = true, guestToken = null, env = {}, nodeArgs = [],
 }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-proxy-identity-'));
   const ready = path.join(dir, 'proxy.ready');
@@ -85,7 +85,7 @@ async function startProxyOn(t, ports, {
   fs.writeFileSync(hostedFile, JSON.stringify({
     version: 2, baseOrigin: base, headOrigin: head, apps: [{ origin: hosted, slug: 'hosted-app' }],
   }));
-  const proxy = spawn(process.execPath, [path.join(__dirname, '..', 'worker', 'shots-origin-proxy.js')], {
+  const proxy = spawn(process.execPath, [...nodeArgs, path.join(__dirname, '..', 'worker', 'shots-origin-proxy.js')], {
     env: {
       PATH: process.env.PATH,
       SHOTS_ALLOWED_ORIGINS: JSON.stringify([base, head]),
@@ -98,6 +98,7 @@ async function startProxyOn(t, ports, {
       SHOTS_FULL_ADMIN_TOKEN: TOKENS.full_admin,
       ...(guestToken != null ? { SHOTS_GUEST_TOKEN: guestToken } : {}),
       ...(withPersonaPorts ? { SHOTS_PROXY_PERSONA_PORTS: JSON.stringify(ports) } : {}),
+      ...env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -430,4 +431,73 @@ test('each persona\'s browser is configured onto its own listener', () => {
     < runner.indexOf('unset SHOTS_MEMBER_TOKEN SHOTS_ADMIN_TOKEN SHOTS_FULL_ADMIN_TOKEN SHOTS_GUEST_TOKEN'));
   assert.ok(runner.indexOf("export SHOTS_PROXY_PERSONA_PORTS=")
     < runner.indexOf('node /usr/local/bin/shots-origin-proxy.js &'));
+});
+
+// A new-framework app's pair answers over https only (src/framework2-platform/
+// shots.js), on a domain such as .dev, where Chromium asks for nothing but
+// https (the HSTS preload list). The browser opens each copy over http under a
+// private name, so the proxy can sign each request in, and the proxy sends it
+// on over https to the same first label on the real domain. Nothing listens at
+// the private name, so the tunnel Playwright opens for its own requests (the
+// sign-in's) ends in the proxy.
+test('a pair on a preloaded domain is opened under private names and reached on its real https addresses, signed in', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-proxy-https-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const [key, cert] = ['key.pem', 'cert.pem'].map((name) => path.join(dir, name));
+  try {
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=copies.dev',
+      '-addext', 'subjectAltName=DNS:*.copies.dev', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  } catch { t.skip('openssl is not installed'); return; }
+  const seen = [];
+  const server = require('node:https').createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
+    seen.push({ host: req.headers.host, path: req.url, token: req.headers['x-usernode-token'] || null,
+      origin: req.headers.origin || null, referer: req.headers.referer || null });
+    if (req.url === '/moved') {
+      res.writeHead(302, { location: `https://${req.headers.host}/there?y=2` });
+      return res.end();
+    }
+    return res.end('ok');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const real = `copies.dev:${server.address().port}`;
+  // The copies' real names resolve to this test's server.
+  const resolver = path.join(dir, 'resolve.js');
+  fs.writeFileSync(resolver, `const dns = require('node:dns'); const lookup = dns.lookup;
+dns.lookup = (host, options, callback) => {
+  if (typeof options === 'function') { callback = options; options = {}; }
+  if (!String(host).endsWith('.copies.dev')) return lookup(host, options, callback);
+  return options && options.all ? callback(null, [{ address: '127.0.0.1', family: 4 }]) : callback(null, '127.0.0.1', 4);
+};\n`);
+  const base = 'http://notes--s7--b0123abcd.shots.internal';
+  const head = 'http://notes--s7--h0123abcd.shots.internal';
+  const env = { SHOTS_PAIR_DOMAIN: real, NODE_EXTRA_CA_CERTS: cert };
+  const proxy = await startProxy(t, { base, head, hosted: 'https://hosted.example', env, nodeArgs: ['--require', resolver] });
+
+  assert.equal((await exchange(proxy.ports.member, `${head}/a?b=1`, { origin: head, referer: `${head}/list` }, 'POST')).status, 200);
+  assert.deepEqual(seen.pop(), { host: `notes--s7--h0123abcd.${real}`, path: '/a?b=1', token: TOKENS.member,
+    origin: `https://notes--s7--h0123abcd.${real}`, referer: `https://notes--s7--h0123abcd.${real}/list` });
+  assert.equal((await exchange(proxy.shared, `${base}/`)).status, 200);
+  assert.deepEqual([seen.at(-1).host, seen.pop().token], [`notes--s7--b0123abcd.${real}`, null]);
+  // A redirect to the real address comes back to the private one.
+  assert.deepEqual(await exchange(proxy.ports.member, `${base}/moved`), { status: 302, location: `${base}/there?y=2` });
+  seen.pop();
+
+  const tunnelled = (port, headers) => new Promise((resolve, reject) => {
+    const connect = http.request({ hostname: '127.0.0.1', port, method: 'CONNECT', path: `${new URL(base).host}:80` });
+    connect.on('error', reject);
+    connect.on('connect', (_response, socket) => {
+      http.get({ createConnection: () => socket, host: new URL(base).host, path: '/?x=1', headers }, (response) => {
+        response.resume();
+        response.on('end', () => { socket.destroy(); resolve(response.statusCode); });
+      }).on('error', reject);
+    });
+    connect.end();
+  });
+  assert.equal(await tunnelled(proxy.shared, { 'x-usernode-token': 'own.fixture.jwt' }), 200);
+  assert.deepEqual([seen.at(-1).host, seen.at(-1).path, seen.pop().token], [`notes--s7--b0123abcd.${real}`, '/?x=1', 'own.fixture.jwt']);
+  assert.equal(await tunnelled(proxy.ports.full_admin, {}), 200);
+  assert.equal(seen.pop().token, TOKENS.full_admin);
+  assert.doesNotMatch(proxy.output(), /fixture\.jwt/);
+  assert.equal(seen.length, 0);
 });

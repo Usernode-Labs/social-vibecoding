@@ -8,14 +8,14 @@
 //   session advisory locks, large objects and setseed, all refused;
 // - a database whose revokes are missing is refused, then served once fixed;
 // - two concurrent repeats of one operation on a unique table: one row, one answer;
-// - functions' operations bound to the person, retry_diverged, the records;
-// - a function's transactions carry the caller (owner_id by default, a
-//   guest's NULL), and nothing is left on a connection afterwards;
+// - a function's call: its caller's rights and what the function is lent,
+//   one transaction, one signal, its answer kept for a repeat of it by the
+//   same person, and nothing left on a connection afterwards;
+// - calls that clash: said to be run again, never both let through; copies
+//   of one call at once: one runs, both get its answer;
 // - the 10 s transaction cut, idle and mid-statement; pinned clients' share;
 // - signals on the watch port only for commits that changed an app's rows;
-// - erase in one client, under migrate's timers (no 10 s cut);
-// - migrate as <db>_mig, each statement on its own, resumed; a function can
-//   neither read nor forge a migration record;
+// - erase in one client, under its own timers (no 10 s cut);
 // - production mode's login, and _ops never made by the service;
 // and that an old twin's answers are the base commit's, byte for byte.
 'use strict';
@@ -53,7 +53,7 @@ function sign(p) {
 function pass(db, scope, who = {}) {
   const p = { v: 1, app: 9, ses: 0, db, scope, exp: nowS() + (who.ttl ?? 300) };
   if (['req', 'setup', 'fn'].includes(scope)) p.mod = MOD;
-  if (['tables', 'fn', 'migrate'].includes(scope)) p.decl = who.decl || DECL;
+  if (['tables', 'fn'].includes(scope)) p.decl = who.decl || DECL;
   if (['tables', 'fn', 'watch'].includes(scope)) p.role = who.role || 'guest';
   p.user = who.user ?? null;
   if (who.username) p.username = who.username;
@@ -179,11 +179,13 @@ async function check(name, fn) {
 // ------------------------------------------------------------ databases
 
 /** A new-framework database, as B3 and the build contract's section 4 make it. */
-function makeNewDb(db, { secret = SECRET, revokes = true, ops = true, mig = true } = {}) {
+function makeNewDb(db, { secret = SECRET, revokes = true, ops = true, mig = true, call = true } = {}) {
   const o = `${db}_owner`;
   const f = `${db}_fn`;
   const tb = `${db}_tbl`;
   const w = `${db}_wasm`;
+  const cl = `${db}_call`;
+  const serve = call ? `"${tb}", "${cl}"` : `"${tb}"`;
   psql('postgres', `
 CREATE ROLE "${o}" NOLOGIN;
 CREATE ROLE "${f}" NOLOGIN BYPASSRLS;
@@ -191,6 +193,8 @@ CREATE ROLE "${tb}" NOLOGIN;
 CREATE ROLE "${w}" LOGIN NOINHERIT PASSWORD '${hmac(secret, db)}';
 GRANT "${f}" TO "${w}" WITH INHERIT FALSE, SET TRUE;
 GRANT "${tb}" TO "${w}" WITH INHERIT FALSE, SET TRUE;
+${call ? `CREATE ROLE "${cl}" NOLOGIN;
+GRANT "${cl}" TO "${w}" WITH INHERIT FALSE, SET TRUE;` : ''}
 ${mig ? `-- What <db>_fn holds (inherited; BYPASSRLS is not), and the records below.
 CREATE ROLE "${db}_mig" NOLOGIN BYPASSRLS;
 GRANT "${f}" TO "${db}_mig" WITH INHERIT TRUE, SET FALSE;
@@ -201,7 +205,7 @@ CREATE DATABASE "${db}" OWNER "${o}" TEMPLATE template0 ENCODING 'UTF8';
   const isMember = `current_setting('homeroom.role', true) IN ('member', 'admin')`;
   psql(db, `
 REVOKE TEMPORARY ON DATABASE "${db}" FROM PUBLIC;
-GRANT USAGE ON SCHEMA public TO "${f}", "${tb}";
+GRANT USAGE ON SCHEMA public TO "${f}", ${serve};
 SET ROLE "${o}";
 -- read members, write owner (an admin may delete)
 CREATE TABLE public.items (
@@ -216,7 +220,7 @@ CREATE POLICY items_read ON public.items FOR SELECT TO PUBLIC USING (${isMember}
 CREATE POLICY items_insert ON public.items FOR INSERT TO PUBLIC WITH CHECK (${isMember});
 CREATE POLICY items_update ON public.items FOR UPDATE TO PUBLIC USING (owner_id = ${who}) WITH CHECK (owner_id = ${who});
 CREATE POLICY items_delete ON public.items FOR DELETE TO PUBLIC USING (owner_id = ${who} OR current_setting('homeroom.role', true) = 'admin');
-GRANT SELECT (id, owner_id, created_at, updated_at, title), INSERT (title), UPDATE (title), DELETE ON public.items TO "${tb}";
+GRANT SELECT (id, owner_id, created_at, updated_at, title), INSERT (title), UPDATE (title), DELETE ON public.items TO ${serve};
 -- read anyone, write members
 CREATE TABLE public.notes (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -227,7 +231,18 @@ CREATE TABLE public.notes (
 ALTER TABLE public.notes ENABLE ROW LEVEL SECURITY;
 CREATE POLICY notes_read ON public.notes FOR SELECT TO PUBLIC USING (true);
 CREATE POLICY notes_insert ON public.notes FOR INSERT TO PUBLIC WITH CHECK (${isMember});
-GRANT SELECT (id, owner_id, created_at, updated_at, body), INSERT (body) ON public.notes TO "${tb}";
+GRANT SELECT (id, owner_id, created_at, updated_at, body), INSERT (body) ON public.notes TO ${serve};
+${call ? `-- read members, added to only by the function claimPlace
+CREATE TABLE public.claims (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  owner_id bigint DEFAULT ${who},
+  n int,
+  CONSTRAINT claims_n UNIQUE (n));
+ALTER TABLE public.claims ENABLE ROW LEVEL SECURITY;
+CREATE POLICY claims_read ON public.claims FOR SELECT TO PUBLIC USING (${isMember});
+CREATE POLICY claims_add ON public.claims FOR INSERT TO "${cl}" WITH CHECK (${isMember} AND current_setting('homeroom.fn', true) = ANY (ARRAY['claimPlace']));
+GRANT SELECT (id, owner_id, n) ON public.claims TO ${serve};
+GRANT INSERT (n) ON public.claims TO "${cl}";` : ''}
 INSERT INTO public.notes (body) VALUES ('hello');
 ${ops ? `CREATE TABLE public._ops (op text, seq int, user_id bigint, stmt text, reply text, at timestamptz DEFAULT now(), PRIMARY KEY (op, seq));
 COMMENT ON TABLE public._ops IS 'staging:private';
@@ -267,12 +282,14 @@ async function main() {
   const NEW = 'app_nf_staging_s1_aaaaaa_w';
   const BARE = 'app_nr_staging_s2_bbbbbb_w';
   const NOMIG = 'app_nm_staging_s5_eeeeee_w';
+  const NOCALL = 'app_nc_staging_s6_ffffff_w';
   const TWIN_OLD = 'app_ot_staging_s3_cccccc_w';
   const TWIN_NEW = 'app_nt_staging_s4_dddddd_w';
   const PROD = 'app_nfprod';
   makeNewDb(NEW);
   makeNewDb(BARE, { revokes: false });
   makeNewDb(NOMIG, { mig: false });
+  makeNewDb(NOCALL, { call: false });
   makeTwin(TWIN_OLD);
   makeTwin(TWIN_NEW);
   makeNewDb(PROD, { secret: PROD_SECRET, ops: false });
@@ -285,7 +302,27 @@ async function main() {
   await startService(NEW_BIN, { port: base + 4, watchPort: base + 5, mode: 'production', secret: PROD_SECRET });
   const c = await new Conn(base).open();
   const tables = (who, s, p = [], op = undefined) => c.ask({ pass: pass(NEW, 'tables', who), r: 1, s, p, ...(op ? { op } : { ro: true }) });
-  const fnq = (who, frame) => c.ask({ pass: pass(NEW, 'fn', who), r: 1, ...frame });
+  let clients = 100;
+  /** One call of a function: its frames, and `run` for a statement in it alone. */
+  const call = (who, name, { op, on = c, db = NEW } = {}) => {
+    const id = { pass: pass(db, 'fn', who), r: 1, c: (clients += 1) };
+    return {
+      begin: () => on.ask({ ...id, tx: 'begin', fn: name, ...(op ? { op } : {}) }, 25000),
+      run: (s, p = []) => on.ask({ ...id, s, p }, 30000),
+      commit: (a = null) => on.ask({ ...id, tx: 'commit', a: JSON.stringify(a) }),
+      rollback: () => on.ask({ ...id, tx: 'rollback' }),
+    };
+  };
+  const OK = { ok: true };
+  /** A statement in a call of its own, committed. */
+  const once = async (who, s, p = [], name = 'other') => {
+    const f = call(who, name);
+    assert.deepEqual(await f.begin(), OK);
+    const a = await f.run(s, p);
+    const end = await f.commit();
+    if (!a.e) assert.deepEqual(end, OK);
+    return a;
+  };
   const watch = await new Conn(base + 1).open();
   const sub = await watch.ask({ pass: pass(NEW, 'watch', { ...member(42), ttl: 1800 }), sub: NEW });
   assert.equal(sub.sub, NEW, JSON.stringify(sub));
@@ -358,20 +395,24 @@ async function main() {
       const a = await tables(member(42), s, [], op);
       assert.equal(a.code, 'refused', `${s}: ${JSON.stringify(a)}`);
     }
-    for (const s of ['BEGIN', 'COMMIT', 'SET LOCAL ROLE x', 'SELECT 1; SELECT 2', 'SELECT * INTO stolen FROM items', 'DO $$ BEGIN END $$']) {
-      const a = await fnq(member(42), { s });
+    const f = call(member(42), 'other');
+    await f.begin();
+    for (const s of ['BEGIN', 'COMMIT', 'SET LOCAL ROLE x', "SET LOCAL homeroom.fn = 'claimPlace'", 'SELECT 1; SELECT 2', 'SELECT * INTO stolen FROM items', 'DO $$ BEGIN END $$', 'SELECT * FROM items FOR UPDATE']) {
+      const a = await f.run(s);
       assert.equal(a.code, 'refused', `fn ${s}: ${JSON.stringify(a)}`);
     }
+    assert.deepEqual((await f.run('SELECT 1 AS one')).rows, [[1]], 'refused before Postgres: the call goes on');
+    assert.deepEqual(await f.commit(), OK);
     assert.equal(psql(NEW, `SELECT count(*) FROM pg_class WHERE relname = 'stolen'`), '0');
     assert.equal(psql(NEW, `SELECT relrowsecurity FROM pg_class WHERE relname = 'items'`), 't');
-    // Batches: refused under tables and erase, item by item under fn.
+    // No batch in any of these scopes.
     const tb = await c.ask({ pass: pass(NEW, 'tables', member(42)), r: 1, b: [{ s: 'SELECT 1' }] });
     assert.equal(tb.code, 'refused');
     const eb = await c.ask({ pass: pass(NEW, 'erase', { user: 42 }), r: 1, b: [{ s: 'SELECT 1' }] });
     assert.equal(eb.code, 'refused');
-    const fb = await fnq(member(42), { b: [{ s: 'SELECT 1 AS a' }, { s: 'SET ROLE x' }, { s: 'SELECT 2 AS b' }] });
-    assert.equal(fb.rs.length, 3);
-    assert.deepEqual([fb.rs[0].rows, fb.rs[1].code, fb.rs[2].rows], [[[1]], 'refused', [[2]]]);
+    const fb = await c.ask({ pass: pass(NEW, 'fn', member(42)), r: 1, c: 1, b: [{ s: 'SELECT 1' }] });
+    assert.equal(fb.code, 'refused');
+    assert.equal((await c.ask({ pass: pass(NEW, 'erase', { user: 42 }), r: 1, s: 'SELECT 1', op: 'x' })).code, 'refused');
     // A read must be a SELECT, a write must carry its operation.
     assert.equal((await tables(member(42), 'DELETE FROM public.items')).code, 'refused');
     assert.equal((await c.ask({ pass: pass(NEW, 'tables', member(42)), r: 1, s: 'DELETE FROM public.items' })).code, 'refused');
@@ -400,56 +441,207 @@ async function main() {
       assert.ok(['42501', '25006', '0A000'].includes(a.code), `tables ${s}: ${JSON.stringify(a)}`);
     }
     for (const [s] of escapes) {
-      const a = await fnq(member(42), { s });
-      assert.ok(a.e, `fn ${s}: ${JSON.stringify(a)}`);
+      const a = await once(member(42), s);
+      assert.ok(a.e && a.code !== 'refused', `fn ${s}: ${JSON.stringify(a)}`);
     }
-    // ALTER ROLE through a statement run inside a statement, as <db>_fn.
-    const alter = await fnq(member(42), { s: `SELECT query_to_xml('ALTER ROLE CURRENT_USER SET work_mem = ''1MB''', true, true, '')` });
+    for (const s of ["SELECT set_config('homeroom.fn', 'claimPlace', true)", `SELECT query_to_xml('SET LOCAL homeroom.fn = ''claimPlace''', true, true, '')`]) {
+      const a = await once(member(42), s);
+      assert.ok(['42501', '0A000', '25006'].includes(a.code), `a function names itself another: ${JSON.stringify(a)}`);
+    }
+    // ALTER ROLE through a statement run inside a statement, as <db>_call.
+    const alter = await once(member(42), `SELECT query_to_xml('ALTER ROLE CURRENT_USER SET work_mem = ''1MB''', true, true, '')`);
     assert.ok(alter.e, JSON.stringify(alter));
     // query_to_xml of a SELECT stays under the policies.
     const x = await tables(GUEST, `SELECT query_to_xml('SELECT count(*) AS n FROM public.items', true, true, '')::text AS x`);
     assert.match(x.rows[0][0], /<n>0<\/n>/);
-    // The transaction-level lock stays, and the session is still <db>_fn afterwards.
-    assert.equal((await fnq(member(42), { s: 'SELECT pg_advisory_xact_lock(1)' })).n, 1);
-    const who = await fnq(member(42), { s: "SELECT current_user, coalesce(current_setting('homeroom.user', true), '') AS u" });
-    assert.deepEqual(who.rows, [[fnRole, '42']], 'a function runs as <db>_fn, with its caller in the settings');
   });
 
-  await check('fn: every transaction a function opens carries the caller; nothing is left on a connection', async () => {
-    const settings = "SELECT coalesce(current_setting('homeroom.user', true), '') AS u, coalesce(current_setting('homeroom.role', true), '') AS r";
-    const ownerOf = (a) => a.rows && a.rows[0][0];
-    // A statement on its own: in a transaction of its own, with the caller.
-    const own = await fnq(member(42), { s: 'INSERT INTO items (title) VALUES ($1) RETURNING owner_id', p: ['fn-own'] });
-    assert.equal(ownerOf(own), '42', `the column default names the caller: ${JSON.stringify(own)}`);
-    const set = await fnq(member(42), { s: 'INSERT INTO items (title, owner_id) VALUES ($1, $2) RETURNING owner_id', p: ['fn-set', '7'] });
-    assert.equal(ownerOf(set), '7', `a function may still set owner_id itself: ${JSON.stringify(set)}`);
-    const guest = await fnq(GUEST, { s: 'INSERT INTO notes (body) VALUES ($1) RETURNING owner_id', p: ['fn-guest'] });
-    assert.ok(!guest.e && ownerOf(guest) === null, `a guest's row has no owner: ${JSON.stringify(guest)}`);
-    assert.deepEqual((await fnq(member(43), { s: settings })).rows, [['43', 'member']]);
-    assert.deepEqual((await fnq(GUEST, { s: settings })).rows, [['', 'guest']]);
-    // With an operation (a transaction of its own with its record).
-    const withOp = await fnq(member(44), { s: 'INSERT INTO items (title) VALUES ($1) RETURNING owner_id', p: ['fn-op'], op: 'own-op', seq: 1 });
-    assert.equal(ownerOf(withOp), '44', JSON.stringify(withOp));
-    // In a client's transaction, from its begin.
-    const cl = (frame) => c.ask({ pass: pass(NEW, 'fn', { role: 'admin', user: 45, username: 'u45' }), r: 3, c: 1, ...frame });
-    await cl({ tx: 'begin' });
-    assert.deepEqual((await cl({ s: settings })).rows, [['45', 'admin']]);
-    assert.equal(ownerOf(await cl({ s: 'INSERT INTO items (title) VALUES ($1) RETURNING owner_id', p: ['fn-tx'] })), '45');
-    await cl({ tx: 'commit' });
-    // A client's statement outside its transaction, and a batch's reads, each in one of their own.
-    assert.deepEqual((await cl({ s: settings })).rows, [['45', 'admin']]);
-    await cl({ rel: true });
-    const batch = await c.ask({ pass: pass(NEW, 'fn', member(46)), r: 1, b: [{ s: settings }, { s: 'SELECT 1/0 AS x' }, { s: settings }] });
-    assert.deepEqual([batch.rs[0].rows, batch.rs[1].code, batch.rs[2].rows], [[['46', 'member']], '22012', [['46', 'member']]],
-      `a failed read ends only its own: ${JSON.stringify(batch)}`);
-    const writes = await c.ask({ pass: pass(NEW, 'fn', member(47)), r: 1, b: [{ s: 'INSERT INTO items (title) VALUES ($1) RETURNING owner_id', p: ['fn-b1'] }, { s: settings }] });
-    assert.deepEqual([writes.rs[0].rows, writes.rs[1].rows], [[['47']], [['47', 'member']]], JSON.stringify(writes));
-    assert.equal(psql(NEW, `SELECT string_agg(coalesce(owner_id::text, '-'), ',' ORDER BY id) FROM items WHERE title LIKE 'fn-%' AND title IN ('fn-own','fn-set','fn-op','fn-tx','fn-b1')`), '42,7,44,45,47');
-    // Nothing on the connections afterwards: an erasure sets no person, and sees none.
-    for (let i = 0; i < 4; i += 1) {
-      const left = await c.ask({ pass: pass(NEW, 'erase', { user: 42 }), r: 4, s: settings });
-      assert.deepEqual(left.rows, [['', '']], `a later request sees nobody: ${JSON.stringify(left)}`);
+  await check('fn: a call is its caller, with one signal at its commit and none when it is undone', async () => {
+    const f = call({ role: 'admin', user: 45, username: 'u45' }, 'other');
+    assert.deepEqual(await f.begin(), OK);
+    const who = await f.run("SELECT current_user, current_setting('homeroom.user') AS u, current_setting('homeroom.role') AS r, current_setting('homeroom.fn') AS f, current_setting('transaction_isolation') AS i");
+    assert.deepEqual(who.rows, [[`${NEW}_call`, '45', 'admin', 'other', 'serializable']]);
+    assert.deepEqual((await f.run('INSERT INTO items (title) VALUES ($1) RETURNING owner_id', ['fn-1'])).rows, [['45']], 'its rows are the caller\'s');
+    await f.run('INSERT INTO items (title) VALUES ($1)', ['fn-2']);
+    assert.equal(await signals(), 0, 'nothing before the commit');
+    assert.deepEqual(await f.commit(), OK);
+    assert.equal(await signals(), 1);
+    const g = call(member(42), 'other');
+    await g.begin();
+    await g.run('INSERT INTO items (title) VALUES ($1)', ['fn-3']);
+    assert.deepEqual(await g.rollback(), OK);
+    assert.equal(await signals(), 0);
+    assert.deepEqual((await once(member(42), 'SELECT count(*)::int AS n FROM items')).rows.length, 1);
+    assert.equal(await signals(), 0, 'reading signals nothing');
+    assert.equal((await once(member(42), "MERGE INTO items t USING (SELECT 'fn-merged' AS title) s ON t.title = s.title WHEN NOT MATCHED THEN INSERT (title) VALUES (s.title)")).n, 1);
+    assert.equal(await signals(), 1);
+    assert.equal(psql(NEW, `SELECT string_agg(title, ',' ORDER BY title) FROM items WHERE title LIKE 'fn-%'`), 'fn-1,fn-2,fn-merged');
+  });
+
+  await check('fn: the caller\'s rights, and what one function is lent', async () => {
+    const id = psql(NEW, `SELECT id FROM items WHERE title = 'fn-1'`);
+    assert.equal((await once(member(42), 'UPDATE items SET title = $1 WHERE id = $2', ['x', id])).n, 0, 'another\'s row is not theirs to edit through a function');
+    assert.equal((await once(member(42), 'INSERT INTO items (title, owner_id) VALUES ($1, 7)', ['x'])).code, '42501', 'nobody writes who a row is by');
+    const add = 'INSERT INTO claims (n) VALUES ($1) RETURNING owner_id';
+    assert.equal((await tables(member(42), 'INSERT INTO "claims" ("n") VALUES ($1)', ['100'], 'op-direct')).code, '42501', 'closed to a table write');
+    assert.equal((await once(member(42), add, ['100'])).code, '42501', 'and to another function');
+    assert.deepEqual((await once(member(42), add, ['100'], 'claimPlace')).rows, [['42']]);
+    assert.equal(await signals(), 1);
+    // The service's own records and the platform's are no function's.
+    for (const s of ['SELECT * FROM _ops', "INSERT INTO _ops (op, seq, reply) VALUES ('x', 1, '{}')", 'SELECT * FROM _homeroom_schema']) {
+      assert.equal((await once(member(42), s)).code, '42501', s);
     }
+  });
+
+  await check('fn: who begins a call, and what is not one', async () => {
+    for (const who of [GUEST, { role: 'signed_in', user: 50 }]) assert.equal((await call(who, 'other').begin()).code, 'refused');
+    for (const name of [undefined, '', "x'; RESET ROLE", 'claim_place', 'Claim']) assert.equal((await call(member(42), name).begin()).code, 'refused', String(name));
+    const loose = call(member(42), 'other');
+    assert.equal((await loose.run('SELECT 1')).code, 'refused', 'no statement outside a call');
+    assert.equal((await loose.commit()).code, 'refused');
+    assert.deepEqual(await loose.rollback(), OK, 'an end with nothing to end is one');
+    const f = call(member(42), 'other');
+    await f.begin();
+    assert.equal((await f.begin()).code, 'refused', 'one begin a call');
+    // A frame with another database's pass never reaches this call's client.
+    assert.ok((await c.ask({ pass: pass(PROD, 'fn', member(42)), r: 1, c: clients, s: 'SELECT 1' })).e);
+    // Nor another person's.
+    assert.match((await c.ask({ pass: pass(NEW, 'fn', member(43)), r: 1, c: clients, s: 'SELECT 1' })).e || '', /belongs to something else/);
+    assert.deepEqual(await f.commit(), OK);
+  });
+
+  await check('fn: a repeat gets the first answer, one person\'s and one function\'s', async () => {
+    const run = async (who, name, n) => {
+      const f = call(who, name, { op: 'op-fn' });
+      const b = await f.begin();
+      if (b.a) return { again: JSON.parse(b.a) };
+      const r = await f.run('INSERT INTO claims (n) VALUES ($1) RETURNING id', [String(n)]);
+      if (r.e) { await f.rollback(); return r; }
+      return { ended: await f.commit({ id: r.rows[0][0] }), id: r.rows[0][0] };
+    };
+    const first = await run(member(42), 'claimPlace', 200);
+    assert.deepEqual(first.ended, OK, JSON.stringify(first));
+    assert.equal(await signals(), 1);
+    assert.deepEqual(await run(member(42), 'claimPlace', 200), { again: { id: first.id } });
+    assert.equal(await signals(), 0);
+    assert.deepEqual((await run(member(43), 'claimPlace', 201)).ended, OK, 'another person\'s is another call');
+    assert.equal((await run(member(42), 'other', 202)).code, '42501', 'and another function\'s is too');
+    await signals();
+    // A call that changed nothing keeps nothing.
+    const kept = () => psql(NEW, 'SELECT count(*) FROM _ops WHERE seq = -1');
+    const before = kept();
+    const f = call(member(42), 'other', { op: 'op-reads' });
+    await f.begin();
+    await f.run('SELECT count(*) FROM items');
+    assert.deepEqual(await f.commit({ n: 1 }), OK);
+    assert.equal(kept(), before);
+    // An answer too large undoes the call.
+    const big = call(member(42), 'claimPlace', { op: 'op-big' });
+    await big.begin();
+    await big.run('INSERT INTO claims (n) VALUES (203)');
+    assert.equal((await big.commit('x'.repeat(2 ** 20))).code, 'refused');
+    assert.equal(psql(NEW, 'SELECT count(*) FROM claims WHERE n = 203'), '0');
+    assert.equal(await signals(), 0);
+  });
+
+  await check('fn: an error ends the call, whatever its code did with it', async () => {
+    const f = call(member(42), 'claimPlace', { op: 'op-err' });
+    await f.begin();
+    await f.run('INSERT INTO claims (n) VALUES (300)');
+    const bad = await f.run('INSERT INTO claims (n) VALUES (200)');
+    assert.equal(bad.code, '23505', JSON.stringify(bad));
+    assert.deepEqual(await f.run('SELECT 1'), bad, 'later statements repeat it');
+    assert.deepEqual(await f.commit({ ok: true }), bad, 'and so does the commit');
+    assert.equal(psql(NEW, `SELECT (SELECT count(*) FROM claims WHERE n = 300) + (SELECT count(*) FROM _ops WHERE op = '${sha('42:claimPlace:op-err')}')`), '0');
+    assert.equal(await signals(), 0);
+  });
+
+  await check('fn: copies of one call at once: one runs, both get its answer', async () => {
+    const c2 = await new Conn(base).open();
+    for (const at of ['statement', 'commit']) {
+      const n = at === 'statement' ? '310' : null; // the unique rule refuses the copy, or nothing does
+      const x = call(member(42), 'claimPlace', { op: `op-copy-${at}` });
+      const y = call(member(42), 'claimPlace', { op: `op-copy-${at}`, on: c2 });
+      assert.deepEqual([await x.begin(), await y.begin()], [OK, OK]);
+      await y.run('SELECT count(*) FROM items');
+      const s = 'INSERT INTO claims (n) VALUES ($1) RETURNING id';
+      const mine = await x.run(s, [n]);
+      const theirs = y.run(s, [n]);
+      await sleep(200);
+      assert.deepEqual(await x.commit({ id: mine.rows[0][0] }), OK);
+      const t = await theirs;
+      const end = t.e ? await y.rollback() : await y.commit({ id: t.rows[0][0] });
+      assert.deepEqual(JSON.parse(end.a || 'null'), { id: mine.rows[0][0] }, `${at}: ${JSON.stringify([t, end])}`);
+    }
+    assert.equal(psql(NEW, 'SELECT count(*) FILTER (WHERE n = 310) || \',\' || count(*) FILTER (WHERE n IS NULL) FROM claims'), '1,1');
+    c2.close();
+    await signals();
+  });
+
+  await check('fn: calls that clash are run again: no place is given twice, and numbers follow on', async () => {
+    // Ten people at once for three places: each looks, then writes, with no lock.
+    psql(NEW, 'DELETE FROM claims');
+    let reruns = 0;
+    const race = async (user, body) => {
+      const on = await new Conn(base).open();
+      try {
+        for (let i = 0; i < 40; i += 1) {
+          const f = call(member(user), 'claimPlace', { on, op: `op-race-${user}` });
+          let r = await f.begin();
+          if (!r.e) r = await body(f);
+          if (r.done) return r.done;
+          await f.rollback();
+          if (!r.again) return r;
+          reruns += 1;
+          await sleep(Math.random() * 30);
+        }
+        throw new Error('never got through');
+      } finally {
+        on.close();
+      }
+    };
+    const people = Array.from({ length: 10 }, (_, i) => 500 + i);
+    const got = await Promise.all(people.map((u) => race(u, async (f) => {
+      const n = await f.run('SELECT count(*)::int AS n FROM claims');
+      if (n.e) return n;
+      if (n.rows[0][0] >= 3) { const e = await f.commit('full'); return e.e ? e : { done: 'full' }; }
+      const a = await f.run('INSERT INTO claims (n) VALUES (NULL)');
+      if (a.e) return a;
+      const e = await f.commit('in');
+      return e.e ? e : { done: 'in' };
+    })));
+    assert.deepEqual(got.slice().sort(), [...Array(7).fill('full'), ...Array(3).fill('in')], JSON.stringify(got));
+    assert.equal(psql(NEW, 'SELECT count(*) FROM claims'), '3');
+    // The next number, on a unique column: the loser is told to run again, not that the number is taken.
+    psql(NEW, 'DELETE FROM claims');
+    const next = await Promise.all(people.map((u) => race(u + 100, async (f) => {
+      const n = await f.run('SELECT coalesce(max(n), 0) + 1 AS n FROM claims');
+      if (n.e) return n;
+      const a = await f.run('INSERT INTO claims (n) VALUES ($1)', [String(n.rows[0][0])]);
+      if (a.e) return a;
+      const e = await f.commit('in');
+      return e.e ? e : { done: 'in' };
+    })));
+    assert.deepEqual(next, Array(10).fill('in'), JSON.stringify(next));
+    assert.equal(psql(NEW, `SELECT string_agg(n::text, ',' ORDER BY n) FROM claims`), '1,2,3,4,5,6,7,8,9,10');
+    assert.ok(reruns > 0, 'the calls did clash');
+    console.log(`       ${reruns} reruns for 20 calls`);
+    await signals();
+  });
+
+  await check('fn: a call whose Postgres connection closes is run again, never refused', async () => {
+    const cut = () => psql(NEW, `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '${NEW}' AND pid <> pg_backend_pid()`);
+    const again = (r, what) => assert.ok(r.e && (r.again || !r.code), `${what}: ${JSON.stringify(r)}`);
+    for (const end of ['statement', 'commit']) {
+      const f = call(member(42), 'other', { op: `op-cut-${end}` });
+      assert.deepEqual(await f.begin(), OK);
+      assert.ok(!(await f.run('INSERT INTO items (title) VALUES ($1)', [`cut-${end}`])).e);
+      cut();
+      await sleep(end === 'statement' ? 0 : 200); // the service has not seen it close, or has
+      again(end === 'statement' ? await f.run('SELECT 1') : await f.commit(), end);
+      await f.rollback();
+    }
+    assert.equal(psql(NEW, `SELECT count(*) FROM items WHERE title LIKE 'cut-%'`), '0');
     await signals();
   });
 
@@ -462,8 +654,16 @@ async function main() {
     // One grant put back by hand, to <db>_mig alone: the next new connection refuses the database.
     psql(BARE, `GRANT EXECUTE ON FUNCTION pg_catalog.setseed(double precision) TO "${BARE}_mig"`);
     await sleep(2500); // idle connections close after IDLE_MS (1 s)
-    const d = await c.ask({ pass: pass(BARE, 'fn', member(1)), r: 1, s: 'SELECT 1' });
+    const d = await c.ask({ pass: pass(BARE, 'tables', member(1)), r: 1, s: 'SELECT 1', ro: true });
     assert.match(d.e || '', new RegExp(`not served: 1 still granted \\(setseed\\(double precision\\) to ${BARE}_mig\\)`), JSON.stringify(d));
+    psql(BARE, `REVOKE EXECUTE ON FUNCTION pg_catalog.setseed(double precision) FROM "${BARE}_mig"; GRANT EXECUTE ON FUNCTION pg_catalog.setseed(double precision) TO "${BARE}_call"`);
+    const e = await c.ask({ pass: pass(BARE, 'tables', member(1)), r: 1, s: 'SELECT 1', ro: true });
+    assert.match(e.e || '', new RegExp(`setseed\\(double precision\\) to ${BARE}_call`), JSON.stringify(e));
+    // A database made before <db>_call serves its tables; its calls wait for its next release.
+    assert.deepEqual((await c.ask({ pass: pass(NOCALL, 'tables', GUEST), r: 1, s: 'SELECT "body" FROM public."notes"', ro: true })).rows, [['hello']]);
+    const early = call(member(1), 'other', { db: NOCALL });
+    assert.match((await early.begin()).e || '', /_call" does not exist/);
+    assert.deepEqual((await c.ask({ pass: pass(NOCALL, 'tables', GUEST), r: 1, s: 'SELECT "body" FROM public."notes"', ro: true })).rows, [['hello']], 'and its connection is none the worse');
     // A database with no <db>_mig is not served either.
     const n = await c.ask({ pass: pass(NOMIG, 'tables', member(1)), r: 1, s: 'SELECT 1', ro: true });
     assert.match(n.e || '', /revokes.*_mig" does not exist/, JSON.stringify(n));
@@ -481,93 +681,31 @@ async function main() {
     assert.equal(await signals(), 1);
   });
 
-  await check('fn: operations bound to the person, retry_diverged, the records', async () => {
-    const ins = { s: 'INSERT INTO items (title) VALUES ($1) RETURNING id', p: ['fn-1'], op: 'call-1', seq: 3 };
-    const a = await fnq(member(42), ins);
-    assert.equal(a.n, 1, JSON.stringify(a));
-    assert.equal(await signals(), 1);
-    assert.deepEqual(await fnq(member(42), ins), a, 'a repeat gets the stored answer');
-    assert.equal(await signals(), 0);
-    const other = await fnq(member(42), { ...ins, s: 'INSERT INTO items (title) VALUES ($1) RETURNING id, title' });
-    assert.equal(other.code, 'retry_diverged', JSON.stringify(other));
-    // Another person's same operation is theirs, not a repeat.
-    const theirs = await fnq(member(44), { ...ins, p: ['fn-2'] });
-    assert.equal(theirs.n, 1);
-    await signals();
-    // The function host's records.
-    assert.deepEqual(await fnq(member(42), { op: 'call-2', rec: 'get' }), { start: null, answer: null });
-    assert.deepEqual(await fnq(member(42), { op: 'call-2', rec: 'start', v: { now: 1 } }), { v: { now: 1 } });
-    assert.deepEqual(await fnq(member(42), { op: 'call-2', rec: 'start', v: { now: 2 } }), { v: { now: 1 } }, 'the first start stands');
-    assert.deepEqual(await fnq(member(42), { op: 'call-2', rec: 'answer', v: { ok: true } }), { v: { ok: true } });
-    assert.deepEqual(await fnq(member(42), { op: 'call-2', rec: 'get' }), { start: { now: 1 }, answer: { ok: true } });
-    assert.deepEqual(await fnq(member(43), { op: 'call-2', rec: 'get' }), { start: null, answer: null }, 'bound to the person');
-    // A function that only reads signals nothing; MERGE is a function's.
-    await fnq(member(42), { s: 'SELECT count(*) FROM items' });
-    assert.equal(await signals(), 0);
-    const m = await fnq(member(42), { s: "MERGE INTO items t USING (SELECT 'merged' AS title) s ON t.title = s.title WHEN NOT MATCHED THEN INSERT (title) VALUES (s.title)" });
-    assert.equal(m.n, 1, JSON.stringify(m));
-    assert.equal(await signals(), 1);
-    // Writes to the platform's own tables never signal; a writing WITH always does.
-    await fnq(member(42), { s: "INSERT INTO _ops (op, seq, reply) VALUES ('x', 1, '{}')" });
-    assert.equal(await signals(), 0);
-    await fnq(member(42), { s: 'WITH d AS (DELETE FROM items WHERE false RETURNING id) SELECT count(*) FROM d' });
-    assert.equal(await signals(), 1);
-    // A pruned answer more than an hour old.
-    assert.equal(psql(NEW, `SELECT count(*) FROM _ops WHERE op = 'old'`), '0');
-  });
-
-  await check('fn: a client transaction signals once at its commit, never at a rollback', async () => {
-    const f = (frame) => fnq(member(42), { c: 5, ...frame });
-    assert.equal((await f({ tx: 'begin' })).cmd, 'BEGIN');
-    await f({ s: 'INSERT INTO items (title) VALUES ($1)', p: ['tx-1'] });
-    await f({ s: 'INSERT INTO items (title) VALUES ($1)', p: ['tx-2'] });
-    assert.equal(await signals(), 0, 'nothing before the commit');
-    assert.equal((await f({ tx: 'commit' })).cmd, 'COMMIT');
-    assert.equal(await signals(), 1);
-    await f({ tx: 'begin' });
-    await f({ s: 'INSERT INTO items (title) VALUES ($1)', p: ['tx-3'] });
-    assert.equal((await f({ tx: 'rollback' })).cmd, 'ROLLBACK');
-    assert.equal(await signals(), 0);
-    // A failed statement ends the chance to commit: nothing signalled.
-    await f({ tx: 'begin' });
-    await f({ s: 'INSERT INTO items (title) VALUES ($1)', p: ['tx-4'] });
-    assert.equal((await f({ s: 'INSERT INTO items (title) VALUES ($1)', p: ['tx-1'] })).code, '23505');
-    await f({ tx: 'commit' });
-    assert.equal(await signals(), 0);
-    assert.equal(psql(NEW, `SELECT string_agg(title, ',' ORDER BY title) FROM items WHERE title LIKE 'tx-%'`), 'tx-1,tx-2');
-    assert.deepEqual(await f({ rel: true }), { ok: true });
-  });
-
-  await check('the 10 s cut: an idle transaction, and one mid-statement', async () => {
-    const f = (frame) => fnq(member(42), { c: 6, ...frame });
-    await f({ tx: 'begin' });
-    await f({ s: 'INSERT INTO items (title) VALUES ($1)', p: ['cut-1'] });
-    await sleep(11000);
-    assert.equal(psql(NEW, `SELECT count(*) FROM pg_stat_activity WHERE datname = '${NEW}' AND state LIKE 'idle in transaction%'`), '0');
-    const late = await f({ s: 'SELECT 1' });
-    assert.equal(late.code, 'tx_timeout', JSON.stringify(late));
-    assert.equal(psql(NEW, `SELECT count(*) FROM items WHERE title = 'cut-1'`), '0', 'rolled back');
-    const g = (frame) => fnq(member(42), { c: 7, ...frame });
-    await g({ tx: 'begin' });
+  await check('the 10 s cut: an idle call, and one mid-statement', async () => {
+    const f = call(member(42), 'other');
+    const g = call(member(42), 'other', { on: await new Conn(base).open() });
+    assert.deepEqual([await f.begin(), await g.begin()], [OK, OK]);
+    await f.run('INSERT INTO items (title) VALUES ($1)', ['cut-1']);
     const t0 = Date.now();
-    const slow = await g({ s: 'SELECT pg_sleep(25)' }, 30000);
+    const slow = await g.run('SELECT pg_sleep(25)');
     const took = Date.now() - t0;
     assert.equal(slow.code, 'tx_timeout', JSON.stringify(slow));
     assert.ok(took >= 9000 && took < 13000, `cut after ${took} ms`);
     await sleep(1500);
-    assert.equal(psql(NEW, `SELECT count(*) FROM pg_stat_activity WHERE datname = '${NEW}' AND query LIKE '%pg_sleep(25)%' AND pid <> pg_backend_pid()`), '0', 'its backend is gone');
-    // The client is gone: its next frame opens a new one.
-    assert.deepEqual((await g({ s: 'SELECT 1 AS one' })).rows, [[1]]);
-    await g({ rel: true });
+    assert.equal(psql(NEW, `SELECT count(*) FROM pg_stat_activity WHERE datname = '${NEW}' AND (state LIKE 'idle in transaction%' OR query LIKE '%pg_sleep(25)%') AND pid <> pg_backend_pid()`), '0', 'both backends are gone');
+    const late = await f.commit();
+    assert.equal(late.code, 'tx_timeout', JSON.stringify(late));
+    assert.equal(psql(NEW, `SELECT count(*) FROM items WHERE title = 'cut-1'`), '0', 'rolled back');
+    assert.deepEqual((await once(member(42), 'SELECT 1 AS one')).rows, [[1]]);
   });
 
-  await check('pinned clients hold at most PER_APP - 2 connections; table reads keep theirs', async () => {
-    const h = (c, frame) => fnq(member(42), { c, ...frame });
-    await h(11, { tx: 'begin' });
-    await h(12, { tx: 'begin' });
+  await check('calls hold at most PER_APP - 2 connections; table reads keep theirs', async () => {
+    const [x, y] = [call(member(42), 'other'), call(member(42), 'other')];
+    await x.begin();
+    await y.begin();
     const c3 = await new Conn(base).open();
     const t0 = Date.now();
-    const third = c3.ask({ pass: pass(NEW, 'fn', member(42)), r: 1, c: 13, tx: 'begin' }, 15000);
+    const third = call(member(42), 'other', { on: c3 }).begin();
     await sleep(300);
     const read = await tables(member(42), 'SELECT count(*) FROM public.items');
     assert.equal(read.rows.length, 1, 'a table read still answers');
@@ -575,8 +713,8 @@ async function main() {
     assert.match(refusedPin.e || '', /no room for another open transaction/, JSON.stringify(refusedPin));
     assert.ok(Date.now() - t0 >= 9500);
     c3.close();
-    await h(11, { rel: true });
-    await h(12, { rel: true });
+    await x.rollback();
+    await y.rollback();
   });
 
   await check('erase: statements as <db>_fn in one client, one signal, 5-minute limits', async () => {
@@ -592,7 +730,7 @@ async function main() {
     assert.equal(psql(NEW, 'SELECT count(*) FROM items WHERE owner_id = 42'), '0');
     assert.equal(psql(NEW, 'SELECT count(*) FROM _ops WHERE user_id = 42'), '0');
     assert.equal((await e({ s: 'SELECT 1', op: 'x' })).code, 'refused', 'erase stores no operations');
-    // The migrate scope's timers: 5 minutes for a statement and for the transaction.
+    // Its own timers: 5 minutes for a statement and for the transaction.
     const limit = "SELECT current_setting('statement_timeout') AS t";
     await e({ tx: 'begin' });
     assert.deepEqual((await e({ s: limit })).rows, [['5min']]);
@@ -602,35 +740,13 @@ async function main() {
     await e({ rel: true });
     const alone = await c.ask({ pass: pass(NEW, 'erase', { user: 42 }), r: 2, s: limit });
     assert.deepEqual(alone.rows, [['5min']], 'a statement outside a client runs under the raise too');
-    assert.deepEqual((await fnq(member(42), { s: limit })).rows, [['30s']], 'a function keeps 30 s');
+    assert.deepEqual((await once(member(42), limit)).rows, [['30s']], 'a function keeps 30 s');
+    assert.deepEqual((await once(member(42), "SELECT coalesce(current_setting('homeroom.user', true), '') AS u")).rows, [['42']]);
+    for (let i = 0; i < 4; i += 1) {
+      const left = await c.ask({ pass: pass(NEW, 'erase', { user: 42 }), r: 4, s: "SELECT current_user, coalesce(current_setting('homeroom.user', true), '') AS u, coalesce(current_setting('homeroom.fn', true), '') AS f" });
+      assert.deepEqual(left.rows, [[`${NEW}_fn`, '', '']], `nothing of a call is left on a connection: ${JSON.stringify(left)}`);
+    }
     assert.equal(await signals(), 0);
-  });
-
-  await check('migrate: as <db>_mig, each statement committed on its own, a run resumed; records not a function\'s', async () => {
-    const m = (seq, s) => c.ask({ pass: pass(NEW, 'migrate'), r: 3, s, seq });
-    psql(NEW, `INSERT INTO items (title) VALUES ('m-a'), ('m-b')`);
-    const one = "UPDATE items SET title = title || '!' WHERE title LIKE 'm-%'";
-    assert.equal((await m(0, one)).n, 2);
-    assert.equal(await signals(), 1);
-    const bad = await m(1, 'INSERT INTO items (title) VALUES (NULL)');
-    assert.equal(bad.code, '23502', JSON.stringify(bad));
-    // Resumed: the first is answered done and not run again; the fixed second runs.
-    const again = await m(0, one);
-    assert.equal(again.done, true, JSON.stringify(again));
-    assert.equal((await m(1, "INSERT INTO items (title) VALUES ('m-c')")).n, 1);
-    assert.equal(psql(NEW, `SELECT string_agg(title, ',' ORDER BY title) FROM items WHERE title LIKE 'm-%'`), 'm-a!,m-b!,m-c');
-    assert.equal((await m(0, "UPDATE items SET title = title || '?'")).code, 'retry_diverged');
-    assert.equal(psql(NEW, `SELECT count(*) FROM _homeroom_schema WHERE kind = 'migrate' AND decl = '${DECL}'`), '2');
-    assert.equal((await m(2, 'SELECT pg_sleep(0.1)')).rows.length, 1, 'a statement may run past the usual limits');
-    const who = await m(3, "SELECT current_user, current_setting('statement_timeout') AS t");
-    assert.deepEqual(who.rows, [[`${NEW}_mig`, '5min']], JSON.stringify(who));
-    // The records are <db>_mig's alone: a function can neither read nor forge one.
-    const read = await fnq(member(42), { s: 'SELECT count(*) FROM public._homeroom_schema' });
-    assert.equal(read.code, '42501', JSON.stringify(read));
-    const forge = await fnq(member(42), { s: "INSERT INTO public._homeroom_schema (kind, decl, seq, stmt) VALUES ('migrate', $1, 9, 'x')", p: [DECL] });
-    assert.equal(forge.code, '42501', JSON.stringify(forge));
-    assert.equal(psql(NEW, `SELECT count(*) FROM _homeroom_schema WHERE seq = 9`), '0');
-    assert.equal((await c.ask({ pass: pass(NEW, 'migrate'), r: 3, s: 'SELECT 1', c: 1 })).code, 'refused');
   });
 
   await check('scopes fit the database: an old pass never reaches a new database, nor the reverse', async () => {
@@ -649,8 +765,10 @@ async function main() {
     const p = await new Conn(base + 4).open();
     const read = await p.ask({ pass: pass(PROD, 'tables', GUEST), r: 1, s: 'SELECT "body" FROM public."notes"', ro: true });
     assert.deepEqual(read.rows, [['hello']], JSON.stringify(read));
-    const who = await p.ask({ pass: pass(PROD, 'fn', member(1)), r: 1, s: 'SELECT session_user, current_user' });
-    assert.deepEqual(who.rows, [[`${PROD}_wasm`, `${PROD}_fn`]]);
+    const f = call(member(1), 'other', { on: p, db: PROD });
+    assert.deepEqual(await f.begin(), OK);
+    assert.deepEqual((await f.run('SELECT session_user, current_user')).rows, [[`${PROD}_wasm`, `${PROD}_call`]]);
+    await f.rollback();
     const w = await p.ask({ pass: pass(PROD, 'tables', member(1)), r: 1, s: 'INSERT INTO public."notes" ("body") VALUES ($1)', p: ['x'], op: 'op-p' });
     assert.equal(w.code, '42P01', JSON.stringify(w));
     assert.equal(psql(PROD, `SELECT count(*) FROM pg_class WHERE relname = '_ops'`), '0');

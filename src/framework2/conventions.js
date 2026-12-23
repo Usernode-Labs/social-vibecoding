@@ -102,6 +102,7 @@ function sections(general, slugify, app) {
   const shared = app?.tables_starter === 'react-vite'
     ? ['native-feel-ui-kit-centrally-hosted-usernode-native', 'the-platforms-light-dark-theme-inside-the-app-frame',
       'safe-area-insets-inside-the-app-frame', 'browser-capabilities-in-the-app-frame', 'user-language-preference',
+      'games-draw-the-play-area-on-a-canvas',
       'content-rules-what-no-app-may-show', 'data-rules-what-no-app-may-collect-or-load', 'writing-user-facing-copy-no-em-dashes']
     : SHARED_SLUGS;
   for (const slug of shared) {
@@ -111,6 +112,15 @@ function sections(general, slugify, app) {
       used.add(slug);
       out.push(s);
     }
+  }
+  // The icon's rules and style sit inside the general document's dapp.json
+  // section, whose secrets a tables project does not have.
+  const icon = app?.tables_starter === 'react-vite'
+    ? general('per-app-secrets-dapp-json')?.content.match(/^### Top-level `icon`[^\n]*\n[\s\S]*?(?=^### |^Per-field rules:)/m)?.[0].trim()
+    : null;
+  if (icon) {
+    const title = 'The app icon and the icon style';
+    out.push({ slug: slugify(title), title, bytes: Buffer.byteLength(icon, 'utf8'), content: icon });
   }
   cachedSections.set(file, out);
   return out;

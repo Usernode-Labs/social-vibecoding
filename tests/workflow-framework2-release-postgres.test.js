@@ -284,6 +284,77 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.deepEqual(result.rows, [{ title: 'first', pinned: false }, { title: 'second', pinned: false }]);
   });
 
+  await t.test('a release gives the project the icon and the first version\'s card picture its commit holds', async () => {
+    const p = await app();
+    const { rows: [issue] } = await pool.query('SELECT COALESCE(MAX(github_issue_number), 0) + 1 AS n FROM issues WHERE app_id = $1', [p.id]);
+    await pool.query(
+      `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, bot_builds, status, issue_number) VALUES ($1, $2, 'Notes', TRUE, 'filed', $3)`,
+      [p.id, owner.id, issue.n]);
+    await pool.query(
+      `INSERT INTO chat_sessions (app_id, user_id, linked_issues, merged_at) VALUES ($1, $2, ARRAY[$3::int], NOW())`,
+      [p.id, owner.id, issue.n]);
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const files = tree({ tables: { notes: NOTES } });
+    files[0].content = Buffer.from(JSON.stringify({ name: 'Notes', tables: { notes: NOTES }, icon: { image: 'brand/icon.png', emoji: '📝', color: '#FFA552' } }));
+    COMMITS.set(SHA('c'), [...files, { path: 'brand/icon.png', content: PNG }, { path: 'brand/card.png', content: PNG }]);
+    await deploy(p, SHA('c'));
+    const row = await appRow(p);
+    assert.equal(row.current_release, 1);
+    assert.ok(row.icon_image_id);
+    assert.equal(row.icon_color.toLowerCase(), '#ffa552');
+    assert.equal(row.featured_illustration.tint, 'orange');
+    const { rows: [icon] } = await pool.query('SELECT data FROM app_icons WHERE app_id = $1', [p.id]);
+    assert.ok(icon.data.equals(PNG));
+  });
+
+  await t.test('server functions are built with their release, and a change to one moves only the pointer', async (t) => {
+    const p = await app();
+    const wasmRuntime = require('../src/services/wasm-runtime');
+    const { buildModule } = wasmRuntime;
+    t.after(() => { wasmRuntime.buildModule = buildModule; });
+    const module = (c) => c.repeat(64);
+    let answer = module('a');
+    const asked = [];
+    wasmRuntime.buildModule = async (_config, db, { archive, production, headers }) => {
+      const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'f2-functions-'));
+      try {
+        require('node:child_process').execFileSync('tar', ['-xzf', '-', '-C', dir], { input: archive });
+        asked.push({ production, headers, map: JSON.parse(fs.readFileSync(path.join(dir, 'homeroom.functions.json'), 'utf8')),
+          files: fs.readdirSync(dir, { recursive: true }).filter((f) => /\.\w+$/.test(f)).sort() });
+      } finally { fs.rmSync(dir, { recursive: true }); }
+      if (!answer) throw Object.assign(new Error('Wasm build refused: x'), { wasmBuild: true, reason: 'src/lists.server.ts imports pg' });
+      await db.query('INSERT INTO wasm_modules (sha256, bytes, size, app_id, used_at) VALUES ($1, $2, 1, $3, NOW() - INTERVAL \'3 days\')', [answer, Buffer.from('x'), p.id]);
+      return { moduleHash: answer };
+    };
+    const commit = (body) => [...tree({ tables: { notes: { ...NOTES, viaFunctions: ['add'] } } }),
+      { path: 'src/limits.ts', content: Buffer.from('export const MOST = 3;') },
+      { path: 'src/notes.server.ts', content: Buffer.from(`import { serverFunction } from 'homeroom/server';
+        export const addNote = serverFunction({ allow: { notes: ['add'] }, async run() { ${body} } });`) }];
+    COMMITS.set(SHA('d'), commit('return 1;'));
+    COMMITS.set(SHA('e'), commit('return 2;'));
+    COMMITS.set(SHA('f'), commit('return 3;'));
+    await deploy(p, SHA('d'));
+    assert.deepEqual(asked[0], { production: true, headers: { 'x-wasm-framework': '2' }, map: { addNote: 'src/notes.server.ts' },
+      files: ['homeroom.functions.json', 'src/limits.ts', 'src/notes.server.ts'] });
+    const [r1] = await releases(p);
+    assert.equal(r1.module, module('a'));
+    assert.deepEqual(r1.declarations.functions, { addNote: { allow: { notes: ['add'] }, call: 'members', input: {} } });
+    answer = module('b');
+    await deploy(p, SHA('e'));
+    assert.deepEqual((await switches(prodDb(p))).map((s) => s.release), ['1'], 'the database is not touched');
+    assert.equal((await appRow(p)).current_release, 2);
+    // The sweep keeps the module an address serves, however long unused.
+    await wasmRuntime.sweepModules(pool);
+    assert.deepEqual((await pool.query('SELECT sha256 FROM wasm_modules WHERE app_id = $1', [p.id])).rows, [{ sha256: module('b') }]);
+    // A refused build leaves what serves, with the runner's reason.
+    answer = null;
+    await deploy(p, SHA('f'));
+    assert.equal((await appRow(p)).current_release, 2);
+    const event = (await told(DELIVERY, deliveryKey(p.id))).at(-1);
+    assert.equal(event.type, 'ReleaseFailed');
+    assert.match(event.payload.result.message, /The server functions were refused: src\/lists\.server\.ts imports pg/);
+  });
+
   await t.test('a drop or custom migration leaves the serving pointer and items intact', async () => {
     for (const revision of ['4', '5', '6']) {
       await deploy(a, SHA(revision));
@@ -559,6 +630,7 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     const files = require('../src/services/app-creator').starterFiles(project);
     const manifest = JSON.parse(files.find(f => f.path === 'dapp.json').content);
     manifest.tables.entries.columns.color = { type: 'text' };
+    manifest.tables.notes = { preset: 'private', columns: { text: { type: 'text' } } };
     const changed = files.map(f => f.path === 'dapp.json' ? { ...f, content: JSON.stringify(manifest) } : f);
     COMMITS.set(SHA('0'), files);
     COMMITS.set(SHA('e'), changed);
@@ -580,6 +652,20 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     const values = database => inDb(database, async c => (await c.query('SELECT text FROM entries ORDER BY id')).rows.map(row => row.text));
     await inDb(db, c => c.query("INSERT INTO entries (text, owner_id) VALUES ('keep me', 1)"));
 
+    // The change that builds the first version stays shared, as its creator
+    // agreed. The same commit is accepted from any other change.
+    await pool.query(`INSERT INTO homeroom_bot_first_versions
+      (app_id,user_id,brief,bot_builds,status,issue_number,creation_contract_version) VALUES ($1,$2,'Tasks',true,'filed',1,2)`,
+    [project.id, owner.id]);
+    const build = async issue => {
+      const { rows: [s] } = await pool.query(`INSERT INTO chat_sessions (app_id,user_id,status,branch_name,created_from_issue_number)
+        VALUES ($1,$2,'active',$3,$4) RETURNING id`, [project.id, owner.id, 'issue-' + issue, issue]);
+      return release.buildRelease(config, pool, { app: await appRow(project), source: { sha: SHA('e'), files: changed },
+        base: await release.currentRelease(pool, project.id), isProduction: false, sessionId: s.id });
+    };
+    await assert.rejects(build(1), err => err.code === 'tables_only' && /creator agreed to shared data/.test(err.message));
+    assert.ok((await build(2)).seq > first);
+
     const { rows: [session] } = await pool.query(
       "INSERT INTO chat_sessions (app_id, user_id, status, branch_name, pr_number, reviewed_head_sha) VALUES ($1,$2,'promoted','feature',42,$3) RETURNING id",
       [project.id, owner.id, SHA('e')]);
@@ -599,6 +685,8 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.ok((await appRow(project)).current_release > first);
     assert.ok((await columns(db, 'entries')).includes('color'));
     assert.deepEqual(await values(db), ['keep me']);
+    const rules = await inDb(db, c => c.query("SELECT qual FROM pg_policies WHERE tablename = 'notes' AND policyname = 'hr_select'"));
+    assert.match(rules.rows[0].qual, /owner_id/, 'the private table is live with its rule');
   });
 
   await t.test('deleting the app drops its database with its roles', async () => {

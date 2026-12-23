@@ -17,14 +17,19 @@
 //                     statement's record in the statement's own transaction
 //                     (runtime/wasm/dsvc fw.rs: ('migrate', decl, seq, stmt)),
 //                     which its unique key refuses twice and its guard
-//                     trigger lets carry nothing else; <db>_fn and <db>_tbl
-//                     have no grant on it.
+//                     trigger lets carry nothing else; the roles that serve
+//                     requests have no grant on it.
 //   _homeroom_zones   the zone names a `zone` column accepts (zones.js).
 //
-// Two trigger functions, run as the role writing (so <db>_tbl and <db>_fn
-// read _homeroom_zones): `_homeroom_touch` keeps updated_at, and
+// Two trigger functions, run as the role writing (so each of them reads
+// _homeroom_zones): `_homeroom_touch` keeps updated_at, and
 // `_homeroom_zone` stores a zone column's canonical name, leaving an
 // unknown name as sent so its foreign key refuses it (B8).
+//
+// A third, `_homeroom_owner_entry`, runs as the owner: when a shared row is
+// added, its owner goes on the row's people (`<table>_people`, named by the
+// trigger's argument) with the role `owner`, a value that only it writes
+// (model.js, sharedRules), so a person's request cannot.
 
 const N = require('./names');
 
@@ -89,6 +94,14 @@ BEGIN
   END IF;
   RETURN NEW;
 END $zone$`,
+    `CREATE OR REPLACE FUNCTION public."_homeroom_owner_entry"() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $owner$
+BEGIN
+  IF NEW."owner_id" IS NOT NULL THEN
+    EXECUTE pg_catalog.format('INSERT INTO public.%I ("owner_id", "row", "person", "role") VALUES ($1, $2, $1, ''owner'')', TG_ARGV[0])
+      USING NEW."owner_id", NEW."id";
+  END IF;
+  RETURN NULL;
+END $owner$`,
     // <db>_mig may add a statement's record and nothing else: every other
     // kind (a switch with its declarations, a kept table, a finished file)
     // is the schema step's, written as the owner, so a data migration
@@ -106,6 +119,7 @@ END $guard$`,
     `REVOKE ALL ON FUNCTION public."_homeroom_touch"() FROM PUBLIC`,
     `REVOKE ALL ON FUNCTION public."_homeroom_zone"() FROM PUBLIC`,
     `REVOKE ALL ON FUNCTION public."_homeroom_schema_guard"() FROM PUBLIC`,
+    `REVOKE ALL ON FUNCTION public."_homeroom_owner_entry"() FROM PUBLIC`,
   ];
 }
 
@@ -114,13 +128,16 @@ function grantStatements(db) {
   const r = N.roles(db);
   const fn = N.ident(r.fn);
   const tbl = N.ident(r.tbl);
+  const call = N.ident(r.call);
   const mig = N.ident(r.mig);
   // <db>_mig holds what <db>_fn holds, and the migration records (contract
-  // section 4); <db>_fn and <db>_tbl have no grant on _homeroom_schema.
+  // section 4); no role that serves requests has a grant on
+  // _homeroom_schema, and <db>_tbl and <db>_call have none on _ops: a stored
+  // answer is the data service's, never a statement's of the app.
   return [
-    `REVOKE ALL ON ${N.table(N.OPS)}, ${N.table(N.SCHEMA)}, ${N.table(N.ZONES)} FROM PUBLIC, ${fn}, ${tbl}, ${mig}`,
+    `REVOKE ALL ON ${N.table(N.OPS)}, ${N.table(N.SCHEMA)}, ${N.table(N.ZONES)} FROM PUBLIC, ${N.servingRoles(db)}`,
     `GRANT SELECT, INSERT, UPDATE, DELETE ON ${N.table(N.OPS)} TO ${fn}, ${mig}`,
-    `GRANT SELECT ON ${N.table(N.ZONES)} TO ${fn}, ${tbl}, ${mig}`,
+    `GRANT SELECT ON ${N.table(N.ZONES)} TO ${fn}, ${tbl}, ${call}, ${mig}`,
     `GRANT SELECT, INSERT ON ${N.table(N.SCHEMA)} TO ${mig}`,
   ];
 }

@@ -13,11 +13,14 @@
 //!   `ref` column's policy, B3) read the same, 400 "no such row"; a `zone`
 //!   the key to `_homeroom_zones` refused, 400; 23502 and 23514 → 400; a
 //!   data exception (22xxx) → 400;
+//! - on a table shared with chosen people a policy's refusal is about who
+//!   may do what there more often than about a reference: 403, in words
+//!   that fit both, so neither is told apart from the other;
 //! - 42703 and 42P01 (a renamed column or table mid-release, B8) and
 //!   transient errors → 503 with `retry-after: 1`;
 //! - anything else → 500, logged by SQLSTATE only.
 
-use crate::decl::{ColType, Table};
+use crate::decl::{ColType, Table, Write};
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -171,6 +174,9 @@ pub fn from_data_error(e: &Value, kind: Kind, t: &Table, written: &[&str]) -> Ap
         // A write with a reference reads as a refused reference whatever
         // refused it, so the policy's refusal and the key's read the same.
         ("23503", _, _) => zone_refused(t, e.get("constraint").and_then(Value::as_str), written).unwrap_or_else(|| ref_refused(t, written)),
+        ("42501", _, _) if t.write == Write::Shared => {
+            ApiError::forbidden("you may not do this here, or a row it refers to is not one you can see")
+        }
         ("42501", _, Kind::Insert | Kind::Update) if written.iter().any(|n| is_ref(t, n)) => ref_refused(t, written),
         ("42501", _, _) => ApiError::forbidden("not allowed"),
         ("23502", _, _) => ApiError::bad_request("a required column is missing", None),
@@ -254,6 +260,18 @@ mod tests {
         // A policy refusal of a write that names no reference is a refusal.
         assert_eq!(map(json!({"code": "42501"}), Kind::Update, &["title"]).status, 403);
         assert_eq!(map(json!({"code": "42501"}), Kind::Read, &[]).status, 403);
+    }
+
+    #[test]
+    fn a_refusal_on_a_shared_table_is_one_of_rights() {
+        let d = crate::decl::parse(crate::decl::tests::SHARED.as_bytes()).unwrap();
+        let m = |v: Value, kind, w: &[&str]| from_data_error(&v, kind, &d.tables["messages"], w);
+        // Reading somebody's club is not enough to add to it: not "no such row".
+        let add = m(json!({"code": "42501"}), Kind::Insert, &["club", "body"]);
+        assert_eq!((add.status, add.code), (403, "forbidden"));
+        assert_eq!(m(json!({"code": "42501"}), Kind::Update, &["body"]), add);
+        // A row of another club, where both can be seen, is still no such row.
+        assert_eq!(m(json!({"code": "23503"}), Kind::Insert, &["club", "body"]).status, 400);
     }
 
     #[test]

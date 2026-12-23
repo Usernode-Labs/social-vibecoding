@@ -170,6 +170,29 @@ const platformAssetsOrigin = (() => {
   } catch { return null; }
 })();
 const childAppPair = process.env.SHOTS_PLATFORM_ASSETS === '1';
+// A new-framework app's pair is reached like its previews, at two https
+// addresses behind the app gate, which signs a request in by the same header
+// (src/framework2-platform/shots.js). The browser opens them over http, since
+// a request in a TLS tunnel is one this process could sign nobody into, and
+// under a private name, since Chromium asks for nothing but https on a domain
+// in its HSTS preload list (.dev, .app). Each request goes on from here, over
+// https, to the same first label on SHOTS_PAIR_DOMAIN (a domain, and a port
+// when it is not 443).
+const pairDomain = /^(?=.{1,253}(?::\d{1,5})?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9](?::\d{1,5})?$/
+  .test(process.env.SHOTS_PAIR_DOMAIN || '') ? process.env.SHOTS_PAIR_DOMAIN : '';
+const pairHttps = pairDomain !== '';
+
+// The copy's real address for one of the pair's private ones.
+function pairUpstream(target) {
+  return new URL(`https://${target.hostname.split('.')[0]}.${pairDomain}${target.pathname}${target.search}`);
+}
+
+// A header naming the private address, as the copy's real one (Origin,
+// Referer: the app compares them with its own address).
+function towardPair(value, from, to) {
+  if (typeof value !== 'string') return value;
+  return value === from.origin || value.startsWith(`${from.origin}/`) ? `${to.origin}${value.slice(from.origin.length)}` : value;
+}
 // A legacy child app still on the Tailwind CDN script renders with it in
 // staging and production. It is an ordinary public host now; its use is
 // still counted, since apps are meant to move off it.
@@ -511,7 +534,15 @@ function forward(persona, req, res, target, side, vetted) {
   // the token.
   if (isDocument) diagnostic({ kind: 'document_request', documentOrdinal: ordinal, side,
     ...(persona ? { identityAttached: !!token } : {}) });
-  const transport = target.protocol === 'https:' ? https : http;
+  let address = target;
+  if (pairHttps && origins.has(target.origin)) {
+    address = pairUpstream(target);
+    headers.host = address.host;
+    for (const name of ['origin', 'referer']) {
+      if (headers[name] !== undefined) headers[name] = towardPair(headers[name], target, address);
+    }
+  }
+  const transport = address.protocol === 'https:' ? https : http;
   // Pin a public destination to the address that was checked, so a second
   // lookup cannot answer with an internal one.
   const pinned = vetted ? {
@@ -519,7 +550,7 @@ function forward(persona, req, res, target, side, vetted) {
       ? callback(null, [{ address: vetted.address, family: vetted.family }])
       : callback(null, vetted.address, vetted.family)),
   } : {};
-  const upstream = transport.request(target, { method: req.method, headers, ...pinned }, (upstreamResponse) => {
+  const upstream = transport.request(address, { method: req.method, headers, ...pinned }, (upstreamResponse) => {
     let bodyBytes = 0;
     upstreamResponse.on('data', (chunk) => { bodyBytes += chunk.length; });
     if (isDocument) res.once('finish', () => diagnostic({
@@ -532,8 +563,12 @@ function forward(persona, req, res, target, side, vetted) {
     if (carriedDisplay) {
       noteAppRedirect(persona, target, upstreamResponse.statusCode, upstreamResponse.headers.location);
     }
-    res.writeHead(upstreamResponse.statusCode || 502,
-      withDisplayLocation(persona, target, upstreamResponse.headers));
+    let returned = withDisplayLocation(persona, target, upstreamResponse.headers);
+    // A redirect to the copy's real address comes back to its private one.
+    if (address !== target && typeof returned.location === 'string') {
+      returned = { ...returned, location: towardPair(returned.location, address, target) };
+    }
+    res.writeHead(upstreamResponse.statusCode || 502, returned);
     upstreamResponse.pipe(res);
   });
   upstream.on('error', () => {
@@ -582,9 +617,33 @@ async function connectTunnel(req, client, head, onUpstream) {
   return undefined;
 }
 
+// Playwright's own requests (the sign-in's, session-bootstrap.js) open a
+// tunnel even to an http address. Of a pair served over https, nothing need
+// answer at that port, so the tunnel ends here and its requests go on as any
+// other of the pair's do.
+function pairTunnel(persona) {
+  const handle = handleRequest(persona);
+  const inner = http.createServer((req, res) => {
+    req.url = `http://${req.socket.pairAuthority.replace(/:80$/, '')}${req.url.startsWith('/') ? req.url : '/'}`;
+    return handle(req, res);
+  });
+  return (client, authority, head) => {
+    client.pairAuthority = authority;
+    client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    if (head?.length) client.unshift(head);
+    inner.emit('connection', client);
+  };
+}
+
 function listener(persona) {
   const server = http.createServer(handleRequest(persona));
-  server.on('connect', handleConnect);
+  const tunnel = pairHttps ? pairTunnel(persona) : null;
+  server.on('connect', (req, client, head) => {
+    const authority = String(req.url || '').toLowerCase();
+    if (!tunnel || !authorities.has(authority)) return handleConnect(req, client, head);
+    client.on('error', () => client.destroy());
+    return tunnel(client, authority, head);
+  });
   return server;
 }
 

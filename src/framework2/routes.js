@@ -10,6 +10,8 @@
 //
 //   /_homeroom/v1/t/…      'tables'  the table service (a table's rows)
 //   /_homeroom/v1/me       'tables'  the table service (who is asking)
+//   /_homeroom/v1/people   'people'  the platform itself, in its answer to the
+//                                    gate (who the project's members are)
 //   /_homeroom/v1/live     'live'    the table service, as one long stream
 //   /_homeroom/v1/f/<name> 'fn'      a Wasm runner (a named function)
 //   anything else under /_homeroom/, raw or percent-encoded,
@@ -28,9 +30,10 @@ const crypto = require('node:crypto');
 const PREFIX = '/_homeroom/';
 const LIVE_PATH = '/_homeroom/v1/live';
 const ME_PATH = '/_homeroom/v1/me';
+const PEOPLE_PATH = '/_homeroom/v1/people';
 const TABLES_PREFIX = '/_homeroom/v1/t/';
 const FUNCTIONS_PREFIX = '/_homeroom/v1/f/';
-const KINDS = Object.freeze(['file', 'tables', 'live', 'fn', 'none']);
+const KINDS = Object.freeze(['file', 'tables', 'people', 'live', 'fn', 'none']);
 // B2's limits on what a write may carry: the gate holds it whole to hash it
 // and to send it once more (B5).
 const BODY_LIMITS = Object.freeze({ tables: 256 * 1024, fn: 1024 * 1024, live: 0 });
@@ -66,6 +69,7 @@ function kindOf(url) {
     if (unsafeApiPath(path)) return 'none';
     if (path === LIVE_PATH) return 'live';
     if (path === ME_PATH) return 'tables';
+    if (path === PEOPLE_PATH) return 'people';
     if (path.startsWith(TABLES_PREFIX) && path.length > TABLES_PREFIX.length) return 'tables';
     if (path.startsWith(FUNCTIONS_PREFIX) && path.length > FUNCTIONS_PREFIX.length) return 'fn';
     return 'none';
@@ -125,6 +129,6 @@ function passClaims(pass) {
 }
 
 module.exports = {
-  PREFIX, LIVE_PATH, ME_PATH, TABLES_PREFIX, FUNCTIONS_PREFIX, KINDS, BODY_LIMITS,
+  PREFIX, LIVE_PATH, ME_PATH, PEOPLE_PATH, TABLES_PREFIX, FUNCTIONS_PREFIX, KINDS, BODY_LIMITS,
   pathOf, kindOf, isWrite, tooOld, operationId, passClaims,
 };

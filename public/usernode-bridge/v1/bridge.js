@@ -7952,7 +7952,9 @@
           if (res.ok) return res.status === 204 ? null : res.json();
           return Promise.resolve().then(function () { return res.json(); }).catch(function () { return null; }).then(function (parsed) {
             var err = errorOf(res.status, parsed);
-            if (err.code === "join_required") announceJoin(err);
+            // Not for the list of members: a screen reads it for names as it
+            // opens, and one that anyone may see needs nobody to join.
+            if (err.code === "join_required" && !/^\/people(\?|$)/.test(path)) announceJoin(err);
             throw err;
           });
         }, function (failure) {
@@ -8154,6 +8156,12 @@
       apiVersion: Number(apiVersion),
       HomeroomError: HomeroomError,
       table: table,
+      // Runs a server function: what it returns, or its refusal as a
+      // HomeroomError. The build writes these calls in place of an import
+      // from a .server.ts file.
+      call: function (name, input) {
+        return request("POST", "/f/" + encodeURIComponent(name), input === undefined ? {} : input);
+      },
       // Who is asking, read once a page: { id, username, role } or null.
       me: function () {
         if (!mePromise) {
@@ -8163,6 +8171,21 @@
           mePromise.catch(function () { mePromise = null; });
         }
         return mePromise;
+      },
+      // The project's members: { people: [{ id, username }], more }. `ids`
+      // keeps those people (names for stored ids), `search` the names that
+      // start with it. `more` is true when `limit` (100, at most 200) cut it.
+      people: function (opts) {
+        opts = opts || {};
+        var q = new URLSearchParams();
+        if (opts.ids) {
+          if (!opts.ids.length) return Promise.resolve({ people: [], more: false });
+          q.set("ids", opts.ids.join(","));
+        }
+        if (opts.search) q.set("search", String(opts.search));
+        if (opts.limit != null) q.set("limit", String(opts.limit));
+        var s = q.toString();
+        return request("GET", "/people" + (s ? "?" + s : ""));
       },
     };
   })();

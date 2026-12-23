@@ -398,7 +398,7 @@ test('database identities preserve runtime, migration and tenant-copy behavior',
         await assert.rejects(check(), /required privileges/);
         await admin.query(`DROP DATABASE ${db}`);
         await check(); // retry after the database goes, before its roles go
-        for (const suffix of ['_wasm', '_fn', '_tbl', '_mig', '_owner']) {
+        for (const suffix of ['_wasm', '_fn', '_tbl', '_call', '_mig', '_owner']) {
           await admin.query(`DROP ROLE ${db}${suffix}`);
         }
         // A similar name and an ordinary membership grant prove no provenance.

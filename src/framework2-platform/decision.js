@@ -19,7 +19,9 @@
 //                         the gate uses it for that kind only
 //   X-Usernode-Upstream   the service for that kind: the frontend server
 //                         (the gate reaches it by GATE_FRONTEND_URL), the
-//                         table service, or the runners
+//                         table service, or the runners. Absent for `people`,
+//                         which this answers itself (framework2/people.js): the list is
+//                         this answer's body, and the gate hands it on
 //   X-Usernode-Pass       ONLY the pass for that kind: a frontend pass
 //                         (frontend-pass.js) for a file, `tables` for a
 //                         table call and /me, `watch` for /live, `fn` for a
@@ -96,12 +98,10 @@ function resetForTest() {
  * fresh decision (B8; app-gate.js forgetDecision). The release row itself
  * never changes once made, so it is kept.
  *
- * The row is read whole (`to_jsonb`, less the declarations, which their
- * readers fetch by hash) so the two facts no build step stores yet are
- * picked up by name when they land, and read as absent until then:
- * `module`, the SHA-256 of the release's functions module (a release with no
- * functions has none, B6), and `spa`, true for a frontend that declares
- * itself a single-page app (part A2).
+ * The declarations stay out of it: their readers fetch them by hash.
+ * `module` is the SHA-256 of the release's functions module, null for a
+ * release with no server functions, and `spa` is true for a frontend that
+ * declares itself a single-page app (part A2).
  */
 async function releaseOf(pool, { appId, sessionId = null, kept = false }) {
   let seq = null;
@@ -139,6 +139,7 @@ async function releaseOf(pool, { appId, sessionId = null, kept = false }) {
       apiVersion: Number(r.api_version),
       oldest: Number(r.oldest_api_version),
       spa: r.spa === true,
+      module: r.module || null,
     });
     boundedSet(releaseRows, key, release);
   }
@@ -210,6 +211,7 @@ function apiPass({ kind, appId, sessionId, release, who }) {
     appId, db: release.db, scope, role: who.role, userId: who.user,
     ...(who.username ? { username: who.username } : {}),
     ...(kind === 'live' ? {} : { declHash: release.declarationsHash }),
+    ...(kind === 'fn' ? { moduleHash: release.module } : {}),
   };
   return sessionId == null
     ? require('../services/wasm-production').signPass(claims)
@@ -246,27 +248,38 @@ async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = fal
     return kind === 'file' ? res.status(404).send('Not found') : sendJson(res, 404, NOT_FOUND);
   }
 
-  return serve(pool, res, { vis, slug, kind, sessionId, release, who, isProduction, cacheApp, visit });
+  return serve(pool, res, { vis, slug, kind, uri, sessionId, release, who, isProduction, cacheApp, visit });
 }
 
 // The verified view and the live login were checked on this request.
 // The creator is a community member and the project admin, as in roleFor.
-function creatorDraft(res, d, kind, visit) {
-  return serve(null, res, { vis: { appId: d.app_id }, sessionId: d.session_id, kind, visit, creator: true, isProduction: false,
+function creatorDraft(pool, res, d, { kind, uri, visit = null }) {
+  return serve(pool, res, { vis: { appId: d.app_id }, sessionId: d.session_id, kind, uri, visit, creator: true, isProduction: false,
     who: { user: d.creator_id, role: 'admin', username: d.username },
     release: { seq: d.release_seq, frontendHash: d.frontend_hash, declarationsHash: d.declarations_hash,
-      oldest: d.oldest_api_version, spa: d.spa, db: d.draft_db } });
+      oldest: d.oldest_api_version, spa: d.spa, module: d.module, db: d.draft_db } });
 }
 
 // The probe has already checked its address, attempt and current reservation.
-// It can only use the preview signer and the verifier database.
-function probe(res, { appId, sessionId, release, kind, user }) {
-  if (!['file', 'tables'].includes(kind)) return res.status(404).send('Not found');
-  return serve(null, res, { vis: { appId }, sessionId, release, kind, isProduction: false,
-    who: { user, role: 'member', username: 'probe' + user } });
+// It can only use the preview signer and the verifier database, for the
+// release's server functions too.
+function probe(res, { appId, sessionId, release, kind, uri, user }) {
+  if (!['file', 'tables', 'people', 'fn'].includes(kind)) return res.status(404).send('Not found');
+  return serve(null, res, { vis: { appId }, sessionId, release, kind, uri, isProduction: false,
+    who: { user, role: 'member', username: 'probe' + user },
+    // The check's two members are the whole project it sees.
+    members: [1, 2].map(id => ({ id, username: 'probe' + id })) });
 }
 
-async function serve(pool, res, { vis, slug, kind, sessionId, release, who, isProduction, cacheApp, visit, creator = false }) {
+// A shots run's copy has checked its address, its run and who is asking
+// (shots.js), and names its own people. `person` is null for a guest.
+function shots(res, { appId, sessionId, release, kind, uri, person, members }) {
+  return serve(null, res, { vis: { appId }, sessionId, release, kind, uri, isProduction: false,
+    who: person ? { user: person.id, role: person.role, username: person.username } : { user: null, role: 'guest', username: null },
+    members: members.map(({ id, username }) => ({ id, username })) });
+}
+
+async function serve(pool, res, { vis, slug, kind, uri, sessionId, release, who, isProduction, cacheApp, visit, members = null, creator = false }) {
   if (visit && sessionId && kind === 'tables' && who.user) {
     const proofs = require('../framework2-creation/preview-journey').writeReceipts(visit, who.user, sessionId, release.seq, creator ? ['creator'] : []);
     if (proofs) res.set('X-Usernode-Write-Proofs', proofs);
@@ -291,7 +304,16 @@ async function serve(pool, res, { vis, slug, kind, sessionId, release, who, isPr
     return res.status(200).send('ok');
   }
 
-  if (kind === 'fn') return sendJson(res, 404, { error: { code: 'not_found', message: 'This app has no functions.' } });
+  if (kind === 'people') {
+    const people = require('../framework2/people');
+    const { status, body } = await people.answer({
+      role: who.role, uri,
+      lookup: members ? people.among(members)
+        : (q) => require('../services/user-directory').listAppMembers(pool, vis.appId, q.limit, q),
+    });
+    return sendJson(res.set('Cache-Control', 'no-store'), status, body);
+  }
+  if (kind === 'fn' && !release.module) return sendJson(res, 404, { error: { code: 'not_found', message: 'This app has no functions.' } });
   const previews = require('../services/wasm-previews');
   const production = require('../services/wasm-production');
   if (sessionId == null) {
@@ -304,7 +326,7 @@ async function serve(pool, res, { vis, slug, kind, sessionId, release, who, isPr
     return sendJson(res, 503, { error: { code: 'unavailable', message: 'This app is starting. Try again shortly.' } });
   }
   const side = sessionId == null ? 'production' : 'preview';
-  res.set('X-Usernode-Upstream', TABLES_UPSTREAM[side]);
+  res.set('X-Usernode-Upstream', kind === 'fn' ? (sessionId == null ? production : previews).RUNNER_NAME : TABLES_UPSTREAM[side]);
   res.set('X-Usernode-Pass', apiPass({ kind, appId: vis.appId, sessionId, release, who }));
   return res.status(200).send('ok');
 }
@@ -313,5 +335,5 @@ module.exports = {
   POINTER_TTL_MS,
   FRONTEND_UPSTREAM, TABLES_UPSTREAM, CAPTURE_ROLES,
   creatorDraft,
-  releaseOf, roleFor, answer, probe, resetForTest,
+  releaseOf, roleFor, answer, probe, shots, resetForTest,
 };

@@ -1,13 +1,13 @@
-//! The new framework's scopes (`apps.framework = 2`): `tables`, `fn`,
-//! `erase` and `migrate` on the main port (the watch port is `watch.rs`).
+//! The new framework's scopes (`apps.framework = 2`): `tables`, `fn` and
+//! `erase` on the main port (the watch port is `watch.rs`).
 //! Old apps' `req` and `setup` never come here (service.rs).
 //!
 //! Every connection here is `<db>_wasm` acting as `<db>_fn` (pool.rs), every
 //! statement passes the parser check first (check.rs), and the service keeps
 //! its own time limits: a statement 30 s, a transaction 10 s from its BEGIN,
 //! after which its connection is cut and the transaction rolled back
-//! (`TX_LIMIT`). Under `migrate` and `erase` a statement may run 5 minutes,
-//! and an erasure's transaction too (`LONG`).
+//! (`TX_LIMIT`). An erasure's statement may run 5 minutes, and its
+//! transaction too (`LONG_LIMIT`).
 //!
 //! TABLES (`{pass, r, s, p, op?, ro}`, one statement the table service built):
 //! a read runs `BEGIN READ ONLY`, the person's settings and `SET LOCAL ROLE
@@ -19,41 +19,45 @@
 //! service writes from the pass's own claims: `homeroom.user` (`''` for a
 //! guest) and `homeroom.role`.
 //!
-//! FN (the runner's function calls): today's statement, batch and client
-//! frames, each statement checked (`MERGE` allowed too). A transaction is
-//! opened and ended only by the service's own frames on a client,
-//! `{pass, r, c, tx: "begin"|"commit"|"rollback"}`: a `BEGIN` sent as a
-//! statement is refused, so the service always knows what is open. Every
-//! transaction a function opens carries the person's settings, set LOCAL
-//! from the pass's own claims as `tables` sets them (`homeroom.user`, `''`
-//! for a guest, and `homeroom.role`; the role stays `<db>_fn`): a client's
-//! `begin`, a statement with an operation, and a statement sent outside a
-//! transaction, which runs in one of its own (`BEGIN`, the settings, the
-//! statement and `COMMIT` in one flight; a batch's plain reads each so, in
-//! order). A row a function inserts therefore gets the caller as
-//! `owner_id` through the column's default, unless the function sets it.
-//! The settings end with their transaction: nothing is left on a
-//! connection for the next request. An
-//! operation's statements are stored by `sha256(user ":" op)` and `seq`,
-//! with the person and the SHA-256 of the statement's text; a repeat whose
-//! statement's text differs gets `retry_diverged` rather than another
-//! statement's result (B5). The function host's two records,
-//! `{pass, r, op, rec: "get"}` and `{pass, r, op, rec: "start"|"answer", v}`,
-//! are kept under the same key at `seq` −1 and −2.
+//! FN (the runner's function calls): a call is one transaction on a client of
+//! its own (`c` > 0), opened and ended by the service's frames:
 //!
-//! ERASE: statements and client frames as under `fn` (no `MERGE`, no
-//! operations, no batch), run as `<db>_fn`: the platform sends B10's
-//! statements in one client, between `tx` frames, under migrate's limits
-//! (5 minutes a statement and for the transaction). A statement sent outside
-//! a transaction runs in one of its own, so the longer limit applies to it.
+//!   `{pass, r, c, tx: "begin", fn, op?}`   the call starts
+//!   `{pass, r, c, s, p}`                   one of its statements
+//!   `{pass, r, c, tx: "commit", a}`        it succeeded with the answer `a`
+//!   `{pass, r, c, tx: "rollback"}`         it did not (as does `rel`)
 //!
-//! MIGRATE (`{pass, r, s, p, seq}`): run as `<db>_mig` (`SET LOCAL ROLE`),
-//! the one role that may read and write the records in `_homeroom_schema`,
-//! so a function cannot forge one. Each statement in a transaction of its
-//! own with its record, so a run that failed resumes at the statement that
-//! failed: a statement already recorded for the pass's `decl` and `seq` is
-//! answered `done` and not run again (and refused as `retry_diverged` if its
-//! text changed).
+//! Its statements run as `<db>_call`, so the row policies decide as for the
+//! caller's own table requests, plus what the function `fn` is lent
+//! (`src/framework2/schema/model.js`). `homeroom.user`, `homeroom.role` and
+//! `homeroom.fn` are LOCAL to the transaction, from the pass and the runner's
+//! frame, and no statement can set them. Only members and admins call.
+//!
+//! The transaction is SERIALIZABLE, so calls that clash end in an error with
+//! `"again": true` (Postgres's 40001 or 40P01), as does a plan a release made
+//! stale or a connection a restarting Postgres closed. The runner then runs
+//! the function again from the start; the author locks nothing (check.rs).
+//! The first statement that fails ends the call:
+//! later frames repeat its error, and a `commit` rolls back, whatever the
+//! function's code caught.
+//!
+//! A call with an `op` that changed rows keeps its answer in `_ops` in its own
+//! transaction, bound to the person and the function. `begin` answers a
+//! repeat `{"a": …}` with it. Two copies running at once both go on, and one
+//! commits: any way the other can then end (a clash, a unique key the first
+//! took, its answer already there) is answered with the first's, because a
+//! call that did not commit looks for one before it says so (unless its
+//! connection is gone: then the next `begin` finds it). `begin` looks
+//! before its transaction opens: read inside it, every call would depend on
+//! every other's place in `_ops`, and unrelated calls would clash. A call
+//! that changed nothing keeps nothing: running it again is as good.
+//!
+//! ERASE: statements, `tx` frames (`begin`, `commit`, `rollback`) and
+//! releases on a client, with no `MERGE`, operations or batch, run as
+//! `<db>_fn`: the platform sends B10's statements in one client, between
+//! `tx` frames, with 5 minutes for each and for the transaction. A statement
+//! sent outside a transaction runs in one of its own, so the longer limit
+//! applies to it.
 //!
 //! A commit that changed an app table's rows is signalled on the watch port
 //! (B7): an `INSERT`, `UPDATE`, `DELETE` or `MERGE` with a row count above
@@ -78,43 +82,38 @@ use wasm_common::{sha256_hex, tbl_role};
 
 /// A statement's limit (B3).
 pub const STATEMENT_LIMIT: Duration = Duration::from_secs(30);
-/// A data migration's or an erasure's statement limit, and an erasure's
-/// transaction limit (B8, B10).
-pub const MIGRATE_LIMIT: Duration = Duration::from_secs(300);
+/// An erasure's statement and transaction limit (B10).
+pub const LONG_LIMIT: Duration = Duration::from_secs(300);
 /// How long a transaction may stay open after its BEGIN (B3, B6).
 pub const TX_LIMIT: Duration = Duration::from_secs(10);
 
-/// A scope's time limits on the client paths.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Limits {
-    statement: Duration,
-    tx: Duration,
-    /// Postgres's own `statement_timeout` raised inside the transaction (the
-    /// connection starts with 30 s), and a statement outside a client's
-    /// transaction run in one of its own so that the raise applies.
-    long: bool,
-}
-
-/// `fn`'s limits.
-/// `erase`'s: the `migrate` scope's timers, not the 10 s cut.
-const LONG: Limits = Limits { statement: MIGRATE_LIMIT, tx: MIGRATE_LIMIT, long: true };
 /// How often a database's `_ops` is pruned by a process that keeps serving it.
 const PRUNE_EVERY: Duration = Duration::from_secs(3600);
 
 const OPS_PRUNE: &str = "DELETE FROM public._ops WHERE at < now() - interval '1 hour'";
-const OPS_GET: &str = "SELECT reply, stmt FROM public._ops WHERE op = $1 AND seq = $2";
+const OPS_GET: &str = "SELECT reply FROM public._ops WHERE op = $1 AND seq = $2";
 const OPS_PUT: &str = "INSERT INTO public._ops (op, seq, user_id, stmt, reply) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (op, seq) DO NOTHING";
 const OP_LOCK: &str = "SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended($1, 0))";
-const MIGRATE_TIMEOUT: &str = "SET LOCAL statement_timeout = '300s'";
-/// The function host's records' places under an operation.
+/// Postgres's own limit raised for an erasure (a connection starts with 30 s).
+const LONG_TIMEOUT: &str = "SET LOCAL statement_timeout = '300s'";
+/// Where a call's answer is kept under its operation (a table write's is at 0).
+const CALL_SEQ: i64 = -1;
+/// A call's answer, at most (its input is at most this too).
+const ANSWER_MAX: usize = 1 << 20;
+
+/// A function call: what its open transaction is (`Conn::call`).
+pub struct Call {
+    /// Whose it is, from the pass that began it.
+    who: (Option<i64>, Option<Role>),
+    /// Its operation's key in `_ops`, when it has one.
+    key: Option<String>,
+    /// The first error a statement ended with: the transaction is over.
+    failed: Option<String>,
+}
 
 /// An answer the service refuses on purpose, before Postgres.
 pub fn refused(why: impl std::fmt::Display) -> String {
     json!({ "e": why.to_string(), "code": "refused" }).to_string()
-}
-
-fn diverged() -> String {
-    json!({ "e": "this retry took another path than the first attempt: its statement differs from the one stored", "code": "retry_diverged" }).to_string()
 }
 
 fn cut_error(limit: Duration) -> String {
@@ -150,10 +149,30 @@ pub fn person_settings(pass: &Pass) -> String {
     format!("{}; SET LOCAL ROLE \"{}\"", person(pass), tbl_role(&pass.db))
 }
 
-/// The settings a scope's transactions carry: the person's under `fn`
-/// (the role stays `<db>_fn`), none under `erase`.
-fn scope_settings(pass: &Pass) -> Option<String> {
-    matches!(pass.scope, Scope::Fn).then(|| person(pass))
+/// The person's settings, the function's name and the call role (`fn`).
+/// `name` has passed `is_function_name`, so it holds no quote.
+fn call_settings(pass: &Pass, name: &str) -> String {
+    format!("{}; SET LOCAL homeroom.fn = '{name}'; SET LOCAL ROLE \"{}\"", person(pass), wasm_common::call_role(&pass.db))
+}
+
+/// A declared function's name (`declarations.js` FUNCTION_NAME_RE).
+fn is_function_name(s: &str) -> bool {
+    s.len() <= 64 && s.starts_with(|c: char| c.is_ascii_lowercase()) && s.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// A failed call's error; `again` when running it once more can succeed.
+fn call_error(e: &tokio_postgres::Error) -> String {
+    let mut v = sql::error_json(e);
+    // It clashed with another call, or Postgres is restarting and closed its connection.
+    let undone = e.as_db_error().is_some_and(|d| matches!(d.code().code(), "40001" | "40P01" | "57P01" | "57P02" | "57P03"));
+    if undone || sql::is_stale_plan_error(e) {
+        v["again"] = true.into();
+    }
+    v.to_string()
+}
+
+fn answer(a: String) -> String {
+    json!({ "a": a }).to_string()
 }
 
 fn back_to_fn(db: &str) -> String {
@@ -168,13 +187,18 @@ fn t(s: impl Into<String>) -> Text {
     Text(Some(s.into()))
 }
 
+/// What a frame of an erasure asks for.
+enum Step<'a> {
+    Tx(&'a str),
+    Run(&'a str, Checked),
+}
+
 /// What a sequence of the service's own statements ended as.
 enum Done {
     /// The statement's answer, and whether it changed an app table.
     Ran(String, bool),
     /// A stored answer (a repeat).
     Stored(String),
-    Diverged,
 }
 
 impl Service {
@@ -185,6 +209,7 @@ impl Service {
         }
         match pass.scope {
             Scope::Tables => self.tables(&pass, q).await,
+            Scope::Fn => self.call(&pass, q, held).await,
             Scope::Erase => self.erase(&pass, q, held).await,
             other => json!({ "e": format!("pass refused: a {} pass is not for this port", other.name()), "code": "pass" }).to_string(),
         }
@@ -228,7 +253,7 @@ impl Service {
     // ------------------------------------------------------------- tables
 
     async fn tables(&self, pass: &Pass, q: Req) -> String {
-        if q.b.is_some() || q.c != 0 || q.rel || q.tx.is_some() || q.rec.is_some() {
+        if q.b.is_some() || q.c != 0 || q.rel || q.tx.is_some() {
             return refused("a tables pass sends one statement, with no batch, client or transaction");
         }
         let Some(sql_text) = q.s else { return refused("no statement") };
@@ -354,12 +379,11 @@ impl Service {
                 let _ = conn.client.batch_execute("ROLLBACK").await;
                 self.pools.stats.replays.fetch_add(1, Relaxed);
                 if json.is_empty() {
-                    stored(conn, &key, 0).await.map_err(|e| pg(&e))?.map(|(r, _)| r).ok_or_else(|| err("lost the stored result"))
+                    stored(conn, &key, 0).await.map_err(|e| pg(&e))?.ok_or_else(|| err("lost the stored result"))
                 } else {
                     Ok(json)
                 }
             }
-            Ok(Done::Diverged) => unreachable!("a table write is not compared"),
             Err(e) => {
                 let _ = conn.client.batch_execute("ROLLBACK").await;
                 if sql::is_stale_plan_error(&e) {
@@ -377,40 +401,242 @@ impl Service {
 
     // ----------------------------------------------------------------- fn
 
+    /// One frame of a function call (see FN above). A call holds its client
+    /// from its `begin` to its end.
+    async fn call(&self, pass: &Pass, q: Req, held: &mut HashMap<(u64, u32), Held>) -> String {
+        if q.b.is_some() || q.c == 0 {
+            return refused("a function call is one client's frames, with no batch");
+        }
+        let key = (q.r, q.c);
+        let end = q.rel || q.tx.as_deref() == Some("rollback");
+        let Some(h) = held.get_mut(&key) else {
+            return match q.tx.as_deref() {
+                Some("begin") => self.call_begin(pass, q, held).await,
+                _ if end => "{\"ok\":true}".into(),
+                _ => refused("a function's statement runs inside its call, which begins first"),
+            };
+        };
+        if h.target() != &Target::new(&pass.db) || h.conn().call.as_ref().is_none_or(|c| c.who != (pass.user, pass.role)) {
+            return err("this client belongs to something else");
+        }
+        let out = match (q.tx.as_deref(), q.s) {
+            _ if h.conn().was_cut() || h.conn().client.is_closed() => Err(err("this call's connection is closed")),
+            _ if end => {
+                let h = held.remove(&key).unwrap();
+                return self.call_undone(h, None).await;
+            }
+            (Some("commit"), None) => {
+                let h = held.remove(&key).unwrap();
+                return self.call_commit(pass, h, q.a).await;
+            }
+            (None, Some(s)) => self.call_statement(h, &s, &q.p).await,
+            _ => return refused("a call's frame is one statement, or its commit or rollback"),
+        };
+        // One that closed after it answered is the next frame's to say.
+        if out.is_err() && (h.conn().was_cut() || h.conn().client.is_closed()) {
+            let mut h = held.remove(&key).unwrap();
+            let cut = h.conn().was_cut();
+            h.discard();
+            self.pools.stats.errors.fetch_add(1, Relaxed);
+            return if cut { cut_error(TX_LIMIT) } else { out.unwrap_or_else(|e| e) };
+        }
+        out.unwrap_or_else(|e| {
+            self.pools.stats.errors.fetch_add(1, Relaxed);
+            e
+        })
+    }
+
+    async fn call_begin(&self, pass: &Pass, q: Req, held: &mut HashMap<(u64, u32), Held>) -> String {
+        let Some(name) = q.name.filter(|n| is_function_name(n)) else { return refused("a call names its function") };
+        if !matches!(pass.role, Some(Role::Member | Role::Admin)) {
+            return refused("only the project's members call a function");
+        }
+        let op = q.op.filter(|o| !o.is_empty() && o.len() <= 128).map(|op| op_key(pass.user, &format!("{name}:{op}")));
+        if op.is_some() {
+            self.prune_ops(&pass.db);
+        }
+        let permit = match self.pools.pin_permit(&pass.db).await {
+            Ok(p) => p,
+            Err(e) => return err(e),
+        };
+        let mut h = match self.pools.get(&Target::new(&pass.db)).await {
+            Ok(h) => h,
+            Err(e) => {
+                self.pools.log_failure(&pass.db, &e);
+                return err(e);
+            }
+        };
+        h.set_permit(permit);
+        let conn = h.conn();
+        let lookup = match op {
+            Some(key) => match conn.prepare(OPS_GET).await {
+                Ok(st) => Some((key, st)),
+                Err(e) => return call_error(&e),
+            },
+            None => None,
+        };
+        conn.in_tx = true;
+        conn.dirty = false;
+        conn.start_clock(TX_LIMIT);
+        let begin = format!("BEGIN ISOLATION LEVEL SERIALIZABLE; {}", call_settings(pass, &name));
+        let client = &conn.client;
+        // In one flight, the lookup first and on its own (see FN).
+        let (first, began) = futures::join!(
+            async {
+                let Some((key, get)) = &lookup else { return Ok(None) };
+                let p = [t(key.as_str()), t(CALL_SEQ.to_string())];
+                client.query_opt(get, &[&p[0], &p[1]]).await
+            },
+            client.batch_execute(&begin)
+        );
+        conn.call = Some(Call { who: (pass.user, pass.role), key: lookup.map(|(key, _)| key), failed: None });
+        match (first, began) {
+            (Ok(None), Ok(())) => {
+                held.insert((q.r, q.c), h);
+                "{\"ok\":true}".into()
+            }
+            (Ok(Some(row)), _) => {
+                self.pools.stats.replays.fetch_add(1, Relaxed);
+                end_call(h).await;
+                answer(row.get(0))
+            }
+            (Err(e), _) | (Ok(None), Err(e)) => {
+                self.pools.stats.errors.fetch_add(1, Relaxed);
+                end_call(h).await;
+                call_error(&e)
+            }
+        }
+    }
+
+    async fn call_statement(&self, h: &mut Held, sql_text: &str, params: &[Option<String>]) -> Result<String, String> {
+        let conn = h.conn();
+        if let Some(e) = conn.call.as_ref().and_then(|c| c.failed.clone()) {
+            return Err(e);
+        }
+        // Refused before Postgres: the transaction stands.
+        let checked = self.checked(sql_text, Allow::Call)?;
+        self.pools.stats.statements.fetch_add(1, Relaxed);
+        match run_one(conn, sql_text, params, checked.kind.command(), STATEMENT_LIMIT).await {
+            Ok((json, rows)) => {
+                conn.dirty |= checked.changed(rows);
+                Ok(json)
+            }
+            Err(e) => {
+                let e = call_error(&e);
+                if let Some(c) = conn.call.as_mut() {
+                    c.failed = Some(e.clone());
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// The call's end when its function returned: its answer kept with what
+    /// it changed, then `COMMIT`.
+    async fn call_commit(&self, pass: &Pass, mut h: Held, a: Option<String>) -> String {
+        let conn = h.conn();
+        let failed = conn.call.as_ref().and_then(|c| c.failed.clone());
+        if failed.is_some() {
+            return self.call_undone(h, failed).await;
+        }
+        let a = a.unwrap_or_else(|| "null".into());
+        if a.len() > ANSWER_MAX {
+            return self.call_undone(h, Some(refused(format!("a function answers with at most {} KiB", ANSWER_MAX >> 10)))).await;
+        }
+        let key = conn.call.as_ref().and_then(|c| c.key.clone());
+        let changed = conn.dirty;
+        if let (Some(key), true) = (key, changed) {
+            let put = match conn.prepare(OPS_PUT).await {
+                Ok(s) => s,
+                Err(e) => return self.call_undone(h, Some(call_error(&e))).await,
+            };
+            let p = [t(key), t(CALL_SEQ.to_string()), Text(pass.user.map(|u| u.to_string())), Text(None), t(a)];
+            let back = back_to_fn(&pass.db);
+            let args: [&(dyn tokio_postgres::types::ToSql + Sync); 5] = [&p[0], &p[1], &p[2], &p[3], &p[4]];
+            let (b, n) = futures::join!(conn.client.batch_execute(&back), conn.client.execute(&put, &args));
+            match b.and(n) {
+                Ok(1) => {}
+                // Another copy of this call was first: its answer stands.
+                Ok(_) => return self.call_undone(h, Some(err("this call was already made"))).await,
+                Err(e) => return self.call_undone(h, Some(call_error(&e))).await,
+            }
+        }
+        match conn.client.batch_execute("COMMIT").await {
+            Ok(()) => {
+                conn.stop_clock();
+                conn.in_tx = false;
+                conn.dirty = false;
+                conn.call = None;
+                if changed {
+                    self.signal(&pass.db);
+                }
+                "{\"ok\":true}".into()
+            }
+            Err(e) => self.call_undone(h, Some(call_error(&e))).await,
+        }
+    }
+
+    /// The call's end when it did not commit. If another copy of it did, its
+    /// answer is this one's too; else `why`, or that it was undone.
+    async fn call_undone(&self, mut h: Held, why: Option<String>) -> String {
+        let key = h.conn().call.as_ref().and_then(|c| c.key.clone());
+        let cut = h.conn().was_cut();
+        let Some(mut h) = end_call(h).await else {
+            self.pools.stats.errors.fetch_add(1, Relaxed);
+            return if cut { cut_error(TX_LIMIT) } else { why.unwrap_or_else(|| "{\"ok\":true}".into()) };
+        };
+        if let Some(key) = key {
+            if let Ok(Some(a)) = stored(h.conn(), &key, CALL_SEQ).await {
+                self.pools.stats.replays.fetch_add(1, Relaxed);
+                return answer(a);
+            }
+        }
+        match why {
+            Some(e) => {
+                self.pools.stats.errors.fetch_add(1, Relaxed);
+                e
+            }
+            None => "{\"ok\":true}".into(),
+        }
+    }
+
+    // -------------------------------------------------------------- erase
+
     /// A statement, a `tx` frame or a release, on a pooled connection
-    /// (`c` 0) or a client (`c` > 0), under `fn` or `erase`.
-    async fn client_frame(&self, pass: &Pass, q: Req, held: &mut HashMap<(u64, u32), Held>, allow: Allow, ops: bool, limits: Limits) -> String {
+    /// (`c` 0) or a client (`c` > 0).
+    async fn erase(&self, pass: &Pass, q: Req, held: &mut HashMap<(u64, u32), Held>) -> String {
         let target = Target::new(&pass.db);
+        if q.b.is_some() {
+            return refused("an erase pass sends statements and client frames, no batch");
+        }
         if q.rel {
             if q.c == 0 {
                 return refused("only a client is released");
             }
             return self.release_client(held, (q.r, q.c)).await;
         }
-        let tx = q.tx.as_deref();
-        let checked = match (tx, &q.s) {
+        if q.op.is_some() {
+            return refused("this scope stores no operations");
+        }
+        if q.tx.is_some() && q.c == 0 {
+            return refused("a transaction is a client's: tx frames need c > 0");
+        }
+        let step = match (q.tx.as_deref(), &q.s) {
             (Some(_), Some(_)) => return refused("a tx frame carries no statement"),
-            (Some(_), None) => None,
+            (Some(word), None) => Step::Tx(word),
             (None, None) => return refused("no statement"),
-            (None, Some(s)) => match self.checked(s, allow) {
-                Ok(c) => Some(c),
+            (None, Some(s)) => match self.checked(s, Allow::Plain) {
+                Ok(c) => Step::Run(s, c),
                 Err(e) => return e,
             },
         };
-        if tx.is_some() && q.c == 0 {
-            return refused("a transaction is a client's: tx frames need c > 0");
-        }
-        if !ops && q.op.is_some() {
-            return refused("this scope stores no operations");
-        }
-        let op = if ops { q.op.filter(|o| !o.is_empty() && o.len() <= 128) } else { None };
         self.pools.stats.statements.fetch_add(1, Relaxed);
         let out = if q.c == 0 {
             match self.pools.get(&target).await {
                 Ok(mut h) => {
-                    let r = self.run_statement(&mut h, pass, q.s.as_deref().unwrap_or(""), &q.p, checked.as_ref().unwrap(), op.as_deref(), q.seq, limits).await;
+                    let r = self.erase_step(&mut h, &step, &q.p).await;
                     if h.conn().was_cut() {
-                        Err(cut_error(limits.tx))
+                        Err(cut_error(LONG_LIMIT))
                     } else {
                         r
                     }
@@ -438,25 +664,22 @@ impl Service {
                 held.insert(key, h);
             }
             let h = held.get_mut(&key).unwrap();
-            if h.target() != &target {
-                return err("this client belongs to another database");
+            if h.target() != &target || h.conn().call.is_some() {
+                return err("this client belongs to something else");
             }
             if h.conn().was_cut() || h.conn().client.is_closed() {
                 let cut = h.conn().was_cut();
                 if let Some(h) = held.remove(&key) {
                     h.discard();
                 }
-                return if cut { cut_error(limits.tx) } else { err("this client's connection is closed") };
+                return if cut { cut_error(LONG_LIMIT) } else { err("this client's connection is closed") };
             }
-            let r = match tx {
-                Some(word) => self.tx_frame(h, word, limits, scope_settings(pass).as_deref()).await,
-                None => self.run_statement(h, pass, q.s.as_deref().unwrap_or(""), &q.p, checked.as_ref().unwrap(), op.as_deref(), q.seq, limits).await,
-            };
+            let r = self.erase_step(h, &step, &q.p).await;
             if h.conn().was_cut() {
                 if let Some(h) = held.remove(&key) {
                     h.discard();
                 }
-                Err(cut_error(limits.tx))
+                Err(cut_error(LONG_LIMIT))
             } else {
                 r
             }
@@ -483,9 +706,39 @@ impl Service {
         "{\"ok\":true}".into()
     }
 
-    /// `{tx: "begin" | "commit" | "rollback"}` on a client; a `begin` sets
-    /// the scope's settings (`settings`) in the transaction it opens.
-    async fn tx_frame(&self, h: &mut Held, word: &str, limits: Limits, settings: Option<&str>) -> Result<String, String> {
+    /// One step of an erasure. A statement outside a client's transaction
+    /// runs in one of its own, so that `statement_timeout` can be raised for
+    /// it, with the transaction's clock running.
+    async fn erase_step(&self, h: &mut Held, step: &Step<'_>, params: &[Option<String>]) -> Result<String, String> {
+        let (sql_text, checked) = match step {
+            Step::Tx(word) => return self.tx_frame(h, word).await,
+            Step::Run(s, c) => (*s, c),
+        };
+        let alone = !h.conn().in_tx;
+        if alone {
+            self.tx_frame(h, "begin").await?;
+        }
+        let conn = h.conn();
+        let r = match run_one(conn, sql_text, params, checked.kind.command(), LONG_LIMIT).await {
+            Ok((json, rows)) => {
+                conn.dirty |= checked.changed(rows);
+                Ok(json)
+            }
+            Err(e) => {
+                // An error ends the transaction's chance to commit: nothing to signal.
+                conn.dirty = false;
+                Err(pg(&e))
+            }
+        };
+        if alone {
+            let ended = self.tx_frame(h, if r.is_ok() { "commit" } else { "rollback" }).await;
+            return r.and_then(|json| ended.map(|_| json));
+        }
+        r
+    }
+
+    /// An erasure's `begin`, `commit` or `rollback` (its settings: none).
+    async fn tx_frame(&self, h: &mut Held, word: &str) -> Result<String, String> {
         let db = h.db().to_string();
         let conn = h.conn();
         match word {
@@ -495,13 +748,8 @@ impl Service {
                 }
                 conn.in_tx = true;
                 conn.dirty = false;
-                conn.start_clock(limits.tx);
-                let begin = match (limits.long, settings) {
-                    (true, _) => format!("BEGIN; {MIGRATE_TIMEOUT}"),
-                    (false, Some(s)) => format!("BEGIN; {s}"),
-                    (false, None) => "BEGIN".to_string(),
-                };
-                match conn.client.batch_execute(&begin).await {
+                conn.start_clock(LONG_LIMIT);
+                match conn.client.batch_execute(&format!("BEGIN; {LONG_TIMEOUT}")).await {
                     Ok(()) => Ok(tx_result("BEGIN")),
                     Err(e) => {
                         conn.stop_clock();
@@ -541,247 +789,21 @@ impl Service {
             other => Err(refused(format!("tx is begin, commit or rollback, not {other:?}"))),
         }
     }
+}
 
-    /// One checked statement: on its own (autocommit), inside its client's
-    /// transaction, or with an operation in a transaction of its own.
-    async fn run_statement(&self, h: &mut Held, pass: &Pass, sql_text: &str, params: &[Option<String>], checked: &Checked, op: Option<&str>, seq: u32, limits: Limits) -> Result<String, String> {
-        let db = h.db().to_string();
-        let settings = scope_settings(pass);
-        let Some(op) = op else {
-            let conn = h.conn();
-            if limits.long && !conn.in_tx {
-                return self.own_long_transaction(h, sql_text, params, checked, limits).await;
-            }
-            if let (Some(settings), false) = (&settings, conn.in_tx) {
-                return self.own_short_transaction(h, settings, sql_text, params, checked, limits).await;
-            }
-            let r = run_one(conn, sql_text, params, checked.kind.command(), limits.statement).await;
-            return match r {
-                Ok((json, rows)) => {
-                    if checked.changed(rows) {
-                        if conn.in_tx {
-                            conn.dirty = true;
-                        } else {
-                            self.signal(&db);
-                        }
-                    }
-                    Ok(json)
-                }
-                Err(e) => {
-                    // An error ends the transaction's chance to commit: nothing to signal.
-                    conn.dirty = false;
-                    Err(pg(&e))
-                }
-            };
-        };
-        self.prune_ops(&db);
-        let key = op_key(pass.user, op);
-        let stmt = sha256_hex(sql_text.as_bytes());
-        let user = pass.user.map(|u| u.to_string());
-        let seq_s = seq.to_string();
-        let conn = h.conn();
-        if conn.in_tx {
-            // Inside the function's transaction: stored with it, or not at all.
-            let r: Result<Done, tokio_postgres::Error> = async {
-                match stored(conn, &key, seq as i64).await? {
-                    Some((_, s)) if s.as_deref() != Some(stmt.as_str()) => return Ok(Done::Diverged),
-                    Some((r, _)) => return Ok(Done::Stored(r)),
-                    None => {}
-                }
-                let (json, rows) = run_one(conn, sql_text, params, checked.kind.command(), limits.statement).await?;
-                if put(conn, &key, &seq_s, user.clone(), &stmt, &json).await? == 0 {
-                    return Ok(Done::Stored(String::new()));
-                }
-                Ok(Done::Ran(json, checked.changed(rows)))
-            }
-            .await;
-            return match r {
-                Ok(Done::Ran(json, changed)) => {
-                    conn.dirty |= changed;
-                    Ok(json)
-                }
-                Ok(Done::Stored(r)) if !r.is_empty() => {
-                    self.pools.stats.replays.fetch_add(1, Relaxed);
-                    Ok(r)
-                }
-                Ok(Done::Stored(_)) => {
-                    conn.dirty = false;
-                    Err(err("this operation was already applied by another attempt"))
-                }
-                Ok(Done::Diverged) => Err(diverged()),
-                Err(e) => {
-                    conn.dirty = false;
-                    Err(pg(&e))
-                }
-            };
-        }
-        conn.in_tx = true;
-        conn.start_clock(limits.tx);
-        let begin = match &settings {
-            Some(s) => format!("BEGIN; {s}"),
-            None => "BEGIN".to_string(),
-        };
-        let result: Result<Done, tokio_postgres::Error> = async {
-            conn.client.batch_execute(&begin).await?;
-            match stored(conn, &key, seq as i64).await? {
-                Some((_, s)) if s.as_deref() != Some(stmt.as_str()) => return Ok(Done::Diverged),
-                Some((r, _)) => return Ok(Done::Stored(r)),
-                None => {}
-            }
-            let (json, rows) = run_one(conn, sql_text, params, checked.kind.command(), limits.statement).await?;
-            if put(conn, &key, &seq_s, user.clone(), &stmt, &json).await? == 0 {
-                return Ok(Done::Stored(String::new()));
-            }
-            Ok(Done::Ran(json, checked.changed(rows)))
-        }
-        .await;
-        if conn.was_cut() {
-            return Err(cut_error(limits.tx));
-        }
-        let out = match result {
-            Ok(Done::Ran(json, changed)) => match conn.client.batch_execute("COMMIT").await {
-                Ok(()) => {
-                    if changed {
-                        self.signal(&db);
-                    }
-                    Ok(json)
-                }
-                Err(e) => Err(pg(&e)),
-            },
-            Ok(Done::Stored(r)) => {
-                let _ = conn.client.batch_execute("ROLLBACK").await;
-                self.pools.stats.replays.fetch_add(1, Relaxed);
-                if r.is_empty() {
-                    match stored(conn, &key, seq as i64).await.map_err(|e| pg(&e))? {
-                        Some((_, s)) if s.as_deref() != Some(stmt.as_str()) => Err(diverged()),
-                        Some((r, _)) => Ok(r),
-                        None => Err(err("lost the stored result")),
-                    }
-                } else {
-                    Ok(r)
-                }
-            }
-            Ok(Done::Diverged) => {
-                let _ = conn.client.batch_execute("ROLLBACK").await;
-                Err(diverged())
-            }
-            Err(e) => {
-                let _ = conn.client.batch_execute("ROLLBACK").await;
-                Err(pg(&e))
-            }
-        };
-        if !conn.client.is_closed() {
-            conn.in_tx = false;
-        }
-        conn.stop_clock();
-        out
+/// Ends a call's transaction and hands its connection back for another use;
+/// none when the connection is gone.
+async fn end_call(mut h: Held) -> Option<Held> {
+    let conn = h.conn();
+    conn.stop_clock();
+    conn.dirty = false;
+    conn.call = None;
+    if conn.was_cut() || conn.client.batch_execute("ROLLBACK").await.is_err() {
+        h.discard();
+        return None;
     }
-
-    /// A function's statement outside a transaction: in one of its own, so
-    /// the person's settings (`settings`) apply to it and end with it.
-    /// `BEGIN` and the settings, the statement and `COMMIT` go in one flight
-    /// (an error leaves the transaction aborted, and `COMMIT` then rolls it
-    /// back), under the statement's limit as before; a plan made stale by a
-    /// table's change is prepared and run again once, as outside a
-    /// transaction. Until it has ended the connection counts as in a
-    /// transaction, so one cut short is closed rather than handed back.
-    async fn own_short_transaction(&self, h: &mut Held, settings: &str, sql_text: &str, params: &[Option<String>], checked: &Checked, limits: Limits) -> Result<String, String> {
-        let db = h.db().to_string();
-        let conn = h.conn();
-        let begin = format!("BEGIN; {settings}");
-        for attempt in 0..2 {
-            let st = prepare(conn, sql_text).await?;
-            conn.in_tx = true;
-            let token = conn.cancel_token();
-            let client = &conn.client;
-            let (b, r, c) = sql::limited(token, limits.statement, async {
-                futures::join!(client.batch_execute(&begin), sql::execute(client, &st, params, checked.kind.command()), client.batch_execute("COMMIT"))
-            })
-            .await;
-            let out = match (b, r, c) {
-                (Ok(()), Ok((json, rows)), Ok(())) => Ok((json, checked.changed(rows))),
-                (Err(e), _, _) | (Ok(()), Err(e), _) | (Ok(()), Ok(_), Err(e)) => Err(e),
-            };
-            if conn.client.is_closed() {
-                return out.map(|(json, _)| json).map_err(|e| pg(&e));
-            }
-            if out.is_err() {
-                // A failed BEGIN or COMMIT can leave a transaction open: end it here.
-                if conn.client.batch_execute("ROLLBACK").await.is_err() {
-                    return out.map(|(json, _)| json).map_err(|e| pg(&e));
-                }
-            }
-            conn.in_tx = false;
-            match out {
-                Ok((json, changed)) => {
-                    if changed {
-                        self.signal(&db);
-                    }
-                    return Ok(json);
-                }
-                Err(e) if sql::is_stale_plan_error(&e) && attempt == 0 => conn.forget(sql_text),
-                Err(e) => {
-                    if sql::is_stale_plan_error(&e) {
-                        conn.forget(sql_text);
-                    }
-                    return Err(pg(&e));
-                }
-            }
-        }
-        unreachable!("returns within two attempts")
-    }
-
-    /// A statement outside a client's transaction under longer limits
-    /// (`erase`): in a transaction of its own, so `statement_timeout` can be
-    /// raised for it alone, with the transaction's clock running.
-    async fn own_long_transaction(&self, h: &mut Held, sql_text: &str, params: &[Option<String>], checked: &Checked, limits: Limits) -> Result<String, String> {
-        let db = h.db().to_string();
-        let conn = h.conn();
-        conn.in_tx = true;
-        conn.start_clock(limits.tx);
-        let r: Result<(String, Option<u64>), tokio_postgres::Error> = async {
-            conn.client.batch_execute(&format!("BEGIN; {MIGRATE_TIMEOUT}")).await?;
-            run_one(conn, sql_text, params, checked.kind.command(), limits.statement).await
-        }
-        .await;
-        if conn.was_cut() {
-            return Err(cut_error(limits.tx));
-        }
-        let out = match r {
-            Ok((json, rows)) => match conn.client.batch_execute("COMMIT").await {
-                Ok(()) => {
-                    if checked.changed(rows) {
-                        self.signal(&db);
-                    }
-                    Ok(json)
-                }
-                Err(e) => Err(pg(&e)),
-            },
-            Err(e) => {
-                let _ = conn.client.batch_execute("ROLLBACK").await;
-                Err(pg(&e))
-            }
-        };
-        if !conn.client.is_closed() {
-            conn.in_tx = false;
-        }
-        conn.stop_clock();
-        out
-    }
-
-    /// A batch under `fn`: each item checked (a refused one answers its
-    /// refusal), then as today: plain reads with no operation together, on
-    /// one connection; anything else one by one, in order.
-    async fn erase(&self, pass: &Pass, q: Req, held: &mut HashMap<(u64, u32), Held>) -> String {
-        if q.b.is_some() || q.rec.is_some() {
-            return refused("an erase pass sends statements and client frames, no batch");
-        }
-        self.client_frame(pass, q, held, Allow::Plain, false, LONG).await
-    }
-
-    // ------------------------------------------------------------ migrate
-
-
+    conn.in_tx = false;
+    Some(h)
 }
 
 /// Prepares a statement on a connection (kept for the next time).
@@ -809,16 +831,10 @@ async fn run_one(conn: &mut crate::pool::Conn, sql_text: &str, params: &[Option<
     unreachable!("returns within two attempts")
 }
 
-async fn stored(conn: &mut crate::pool::Conn, key: &str, seq: i64) -> Result<Option<(String, Option<String>)>, tokio_postgres::Error> {
+async fn stored(conn: &mut crate::pool::Conn, key: &str, seq: i64) -> Result<Option<String>, tokio_postgres::Error> {
     let st = conn.prepare(OPS_GET).await?;
     let p = [t(key), t(seq.to_string())];
-    Ok(conn.client.query_opt(&st, &[&p[0], &p[1]]).await?.map(|r| (r.get::<_, String>(0), r.get::<_, Option<String>>(1))))
-}
-
-async fn put(conn: &mut crate::pool::Conn, key: &str, seq: &str, user: Option<String>, stmt: &str, reply: &str) -> Result<u64, tokio_postgres::Error> {
-    let st = conn.prepare(OPS_PUT).await?;
-    let p = [t(key), t(seq), Text(user), t(stmt), t(reply)];
-    conn.client.execute(&st, &[&p[0], &p[1], &p[2], &p[3], &p[4]]).await
+    Ok(conn.client.query_opt(&st, &[&p[0], &p[1]]).await?.map(|r| r.get::<_, String>(0)))
 }
 
 #[cfg(test)]
@@ -847,11 +863,25 @@ mod tests {
     }
 
     #[test]
+    fn a_call_runs_as_its_caller_with_its_function_named() {
+        let p = Pass { db: "app_x".into(), user: Some(42), role: Some(Role::Member), scope: Scope::Fn, ..Default::default() };
+        assert_eq!(
+            call_settings(&p, "claimPlace"),
+            "SET LOCAL homeroom.\"user\" = '42'; SET LOCAL homeroom.role = 'member'; SET LOCAL homeroom.fn = 'claimPlace'; SET LOCAL ROLE \"app_x_call\""
+        );
+        for ok in ["a", "claimPlace", "a1"] {
+            assert!(is_function_name(ok), "{ok}");
+        }
+        let long = "a".repeat(65);
+        for bad in ["", "A", "1a", "a_b", "a'b", "a b", "a;", "é", long.as_str()] {
+            assert!(!is_function_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
     fn the_limits() {
-        assert_eq!((STATEMENT_LIMIT.as_secs(), MIGRATE_LIMIT.as_secs(), TX_LIMIT.as_secs()), (30, 300, 10));
-        // An erasure runs under the migrate scope's timers, not the 10 s cut.
-        assert_eq!((LONG.statement, LONG.tx, LONG.long), (MIGRATE_LIMIT, MIGRATE_LIMIT, true));
-        assert!(cut_error(MIGRATE_LIMIT).contains("300 s"));
+        assert_eq!((STATEMENT_LIMIT.as_secs(), LONG_LIMIT.as_secs(), TX_LIMIT.as_secs()), (30, 300, 10));
+        assert!(cut_error(LONG_LIMIT).contains("300 s"));
         assert!(OPS_PRUNE.contains("interval '1 hour'"));
         assert!(OP_LOCK.contains("pg_advisory_xact_lock(pg_catalog.hashtextextended($1, 0))"));
     }

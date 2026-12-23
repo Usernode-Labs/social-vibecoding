@@ -86,7 +86,7 @@ test('an app with no backend has the empty declarations; the rest of dapp.json i
 test('every shorthand expands to its pair (B3)', () => {
   const pairs = {
     public: ['anyone', 'members'], members: ['members', 'members'], owner: ['members', 'owner'],
-    private: ['owner', 'owner'], admin: ['members', 'admin'], functions_only: ['none', 'none'],
+    private: ['owner', 'owner'], admin: ['members', 'admin'], hidden: ['none', 'none'],
   };
   for (const [preset, [read, write]] of Object.entries(pairs)) {
     const t = norm({ tables: { t: { preset } } }).tables.t;
@@ -166,7 +166,7 @@ test('unknown keys are refused by name, not ignored', () => {
 });
 
 test('who reads and writes: a preset or an allowed pair, never both, never half', () => {
-  refused({ tables: { t: { preset: 'everyone' } } }, /"everyone" is not one of "public", "members", "owner", "private", "admin", "functions_only"/);
+  refused({ tables: { t: { preset: 'everyone' } } }, /"everyone" is not one of "public", "members", "owner", "private", "admin", "hidden"/);
   refused({ tables: { t: { preset: 'members', read: 'anyone' } } }, /either "preset" or "read" and "write", not both/);
   refused({ tables: { t: { read: 'members' } } }, /says who reads and who writes it/);
   refused({ tables: { t: { read: 'owner', write: 'members' } } }, /read "owner" with write "members" is not an allowed pair: whoever may change a row must also be able to read it/);
@@ -466,7 +466,7 @@ test('named cases from the design: narrower flags nothing; wider and incomparabl
   assert.equal(flags(rule('owner'), rule('private')), false, 'private drops the admin delete too');
   assert.equal(flags(rule('private'), rule('owner')), true);
   assert.equal(flags(rule('admin'), rule('members')), true);
-  assert.equal(flags(rule('members'), rule('functions_only')), false);
+  assert.equal(flags(rule('members'), rule('hidden')), false);
   assert.equal(flags(pair('admin', 'none'), pair('owner', 'none')), true, 'read admin → owner: the owner gains');
   assert.equal(flags(pair('members', 'owner'), pair('members', 'admin')), true, 'write owner → admin: admins gain update');
   const msg = d.compareDeclarations(norm(rule('private')), norm(rule('public'))).secondYes[0].message;
@@ -515,6 +515,73 @@ test("an app's first release compares with nothing: no refusals, no reasons but 
   assert.deepEqual([got.ok, got.breaking, got.reasons], [true, [], ['data_migration']]);
 });
 
+// ── What functions are lent, and what tables leave to them ──────────────
+
+const shifts = (over = {}, functions = { claimPlace: { allow: { claims: ['read', 'add'] } } }) => norm({
+  tables: {
+    shifts: { read: 'members', write: 'admin', columns: { places: { type: 'int' } } },
+    claims: { preset: 'members', columns: { note: { type: 'text' } }, ...over },
+    codes: { preset: 'hidden', columns: { code: { type: 'text' } } },
+  },
+  functions,
+});
+
+test('viaFunctions and allow: in their own order, and absent when they say nothing', () => {
+  const got = shifts({ viaFunctions: ['remove', 'add'] }, { b: { allow: { shifts: ['edit', 'read'], claims: [] } }, a: { allow: {} } });
+  assert.deepEqual(got.tables.claims.viaFunctions, ['add', 'remove']);
+  assert.deepEqual(got.functions.b.allow, { shifts: ['read', 'edit'] });
+  assert.ok(!('allow' in got.functions.a) && !('viaFunctions' in got.tables.shifts));
+  assert.equal(d.canonicalJson(shifts({ viaFunctions: [] })), d.canonicalJson(shifts()), 'an empty list says nothing');
+  const hidden = norm({ tables: { codes: { preset: 'hidden', viaFunctions: ['add'], columns: {} } } });
+  assert.ok(!('viaFunctions' in hidden.tables.codes), 'nobody adds to it directly as it is');
+});
+
+test('viaFunctions and allow: what is refused, and why', () => {
+  const refuses = (manifest, re) => assert.throws(() => norm(manifest), (err) => { assert.match(err.message, re); return true; });
+  const t = (over) => ({ tables: { claims: { preset: 'members', columns: {}, ...over } } });
+  refuses(t({ viaFunctions: ['read'] }), /viaFunctions\[0\].*"read" is not one of/);
+  refuses(t({ viaFunctions: ['add', 'add'] }), /listed twice/);
+  refuses(t({ viaFunctions: 'add' }), /viaFunctions.*is a list of/);
+  refuses({ ...t(), functions: { f: { allow: { nope: ['read'] } } } }, /functions\.f\.allow\.nope.*"nope" is not a declared table/);
+  refuses({ ...t(), functions: { f: { allow: { claims: ['write'] } } } }, /"write" is not one of/);
+  refuses({ ...t(), functions: { f: { allow: ['claims'] } } }, /functions\.f\.allow.*is an object of tables/);
+  // A change of rows its caller cannot see would find none, so it says "read" too.
+  const on = (access, rights, call = 'members') => ({ tables: { x: { ...access, columns: {} } }, functions: { f: { call, allow: { x: rights } } } });
+  refuses(on({ preset: 'hidden' }, ['add']), /needs "read" too, to add rows of "x".*\["read","add"\]/);
+  refuses(on({ read: 'owner', write: 'owner' }, ['edit', 'remove']), /needs "read" too, to edit and remove/);
+  refuses(on({ read: 'admin', write: 'admin' }, ['edit']), /needs "read" too/);
+  const club = (read, on_) => ({ tables: { clubs: { preset: 'shared', roles: ['member'], access: { read }, columns: {} } }, functions: { f: { allow: { [on_]: ['remove'] } } } });
+  refuses(club(['people'], 'clubs'), /needs "read" too, to remove rows of "clubs"/);
+  refuses(club(['members'], 'clubs_people'), /needs "read" too, to remove rows of "clubs_people"/);
+  norm(club(['members'], 'clubs'));
+  for (const ok of [on({ preset: 'hidden' }, ['read', 'add']), on({ read: 'owner', write: 'owner' }, ['add']), on({ preset: 'members' }, ['remove']), on({ read: 'admin', write: 'admin' }, ['edit'], 'admin')]) {
+    norm(ok);
+  }
+});
+
+test('viaFunctions and allow: opening needs a second Yes, closing does not', () => {
+  const kinds = (a, b) => d.compareDeclarations(a, b).secondYes.map((s) => `${s.reason} ${s.path}`);
+  const closed = shifts({ viaFunctions: ['add'] });
+  assert.deepEqual(kinds(shifts(), closed), [], 'leaving a right to functions takes one away');
+  assert.deepEqual(kinds(closed, shifts()), ['data_access tables.claims.viaFunctions']);
+  assert.deepEqual(kinds(closed, closed), []);
+  const none = shifts({}, {});
+  assert.deepEqual(kinds(none, shifts()), ['data_access functions.claimPlace.allow.claims'], 'a new function on rows people have');
+  assert.deepEqual(kinds(shifts(), none), []);
+  assert.deepEqual(kinds(shifts(), shifts({}, { claimPlace: { allow: { claims: ['read', 'add', 'remove'] } } })), ['data_access functions.claimPlace.allow.claims']);
+  assert.deepEqual(kinds(null, shifts()), [], 'a first release opens nothing people have');
+  // Through a rename: the same right on the same rows.
+  const renamed = norm({
+    tables: {
+      shifts: { read: 'members', write: 'admin', columns: { places: { type: 'int' } } },
+      places: { was: 'claims', preset: 'members', columns: { note: { type: 'text' } } },
+      codes: { preset: 'hidden', columns: { code: { type: 'text' } } },
+    },
+    functions: { claimPlace: { allow: { places: ['read', 'add'] } } },
+  });
+  assert.deepEqual(kinds(shifts(), renamed), []);
+});
+
 test('migration files: new, changed and removed, only under migrations/', () => {
   assert.deepEqual(d.migrationChanges(
     { 'migrations/a.sql': '1', 'migrations/b.sql': '2', 'migrations/c.sql': '3', 'src/x.sql': '9' },
@@ -534,4 +601,15 @@ test("names that are Object's own (constructor, toString) are ordinary names, ne
   assert.deepEqual(got.breaking.map((b) => b.kind), ['function_removed']);
   assert.deepEqual(compare({ functions: { f: { input: { x: 'int' } } } }, { functions: { f: { input: { toString: 'int' } } } }).breaking.map((b) => b.kind),
     ['param_removed', 'param_required_added']);
+});
+
+test('anonymous: only for rows a function adds to a table members share', () => {
+  const read = (more) => d.checkDeclarations({ tables: { sums: { preset: 'members', viaFunctions: ['add'], columns: { n: { type: 'int' } }, ...more } } });
+  assert.equal(read({ anonymous: true }).declarations.tables.sums.anonymous, true);
+  assert.equal('anonymous' in read({ anonymous: false }).declarations.tables.sums, false);
+  const refused = (more, why) => { const got = read({ anonymous: true, ...more }); assert.equal(got.ok, false); assert.match(got.errors[0].message, why); };
+  refused({ viaFunctions: ['edit'] }, /put "add" in its "viaFunctions"/);
+  for (const preset of ['owner', 'private', 'hidden']) refused({ preset }, /only for a table with the members preset/);
+  refused({ anonymous: 'yes' }, /true or false/);
+  refused({ unique: [['n', 'owner_id']] }, /have no "owner_id"/);
 });

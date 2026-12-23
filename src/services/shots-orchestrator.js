@@ -171,6 +171,7 @@ function publicSessionAndApp(row) {
       name: row.app_name,
       repo_url: row.repo_url,
       manifest_snapshot: row.manifest_snapshot,
+      framework: row.app_framework,
     },
   };
 }
@@ -178,7 +179,7 @@ function publicSessionAndApp(row) {
 async function loadSession(pool, sessionId) {
   const { rows } = await pool.query(
     `SELECT cs.*, a.slug AS app_slug, a.name AS app_name, a.repo_url,
-            a.manifest_snapshot
+            a.manifest_snapshot, a.framework AS app_framework
        FROM chat_sessions cs
        JOIN apps a ON a.id = cs.app_id
       WHERE cs.id = $1`,
@@ -481,6 +482,22 @@ const CHILD_APP_ROLES = Object.freeze({
     + 'app itself is different: when hints.setup says how to get it, do that first.',
 });
 
+// On the new framework Homeroom itself says who may do what in an app, so
+// its copies have a member, an admin and a second member
+// (framework2-platform/shots.js people). They start with no rows at all.
+const TABLES_APP_WHO = Object.freeze({
+  member: 'a member of this project',
+  read_only_admin: 'this project\'s admin, so it sees and may do what the app keeps for admins',
+  full_admin: 'a second ordinary member of this project, for what one member shares with another',
+});
+const TABLES_APP_ROLES = Object.freeze({
+  heldByAnyBrowser: true,
+  note: 'The read_only_admin browser is this project\'s admin here, and may change things in the app; the member and '
+    + 'full_admin browsers are two ordinary members. These three are everybody in the project, so a list of its '
+    + 'people names only them. Both copies start with no data: when a change needs something to be there, make it '
+    + 'in the app first, the same way on the before and the after address, with short, made-up, ordinary text.',
+});
+
 // The signed-in browsers are three different accounts, so a step somebody
 // other than a change's persona takes (a reply to the member's message, a
 // vote on their change) can be taken in another persona's browser. The
@@ -706,13 +723,14 @@ function seedSentence(seeds, reasonTexts = []) {
 
 function shotsBrief({
   run, session, revision, pair, deployment, intent, guestKind = null, homeTile = null, selfApp = false,
-  childApp = false, afterOnly = false, declaredChecks = null,
+  childApp = false, tablesApp = false, afterOnly = false, declaredChecks = null,
 }) {
   const testingPaths = testingPathsForSession(session);
   const phones = new Set(planContract.phonePersonas(intent));
   const invitedInstalled = new Set((deployment.availableFixtures || [])
     .map((fixture) => (OPT_IN_PERSONAS.has(fixture?.persona) ? fixture.persona : null))
     .filter(Boolean));
+  const childWho = tablesApp ? TABLES_APP_WHO : CHILD_APP_WHO;
   const browser = (persona, who) => ({
     tool: BROWSER_TOOLS[persona],
     ...(phones.has(persona) ? { phoneTool: phoneTool(persona) } : {}),
@@ -738,10 +756,10 @@ function shotsBrief({
       after: revision.headSha.slice(0, 12),
     },
     browsers: {
-      member: browser('member', childApp ? CHILD_APP_WHO.member : 'an ordinary member'),
+      member: browser('member', childApp ? childWho.member : 'an ordinary member'),
       read_only_admin: browser('read_only_admin',
-        childApp ? CHILD_APP_WHO.read_only_admin : 'an administrator with read-only rights'),
-      full_admin: browser('full_admin', childApp ? CHILD_APP_WHO.full_admin
+        childApp ? childWho.read_only_admin : 'an administrator with read-only rights'),
+      full_admin: browser('full_admin', childApp ? childWho.full_admin
         : 'a full administrator that exists only in these two throwaway copies'),
       guest: browser('guest', GUEST_WHO[guestKind] || 'a visitor who is not signed in'),
       // The invited fixtures' browsers, only when this pair installed them
@@ -775,7 +793,7 @@ function shotsBrief({
     },
     screenBrowsers: screenBrowsers(intent),
     secondAccount: secondAccountBrief(selfApp),
-    ...(childApp ? { appRoles: { ...CHILD_APP_ROLES } } : {}),
+    ...(childApp ? { appRoles: { ...(tablesApp ? TABLES_APP_ROLES : CHILD_APP_ROLES) } } : {}),
     ...(afterOnly ? { afterOnly: { ...AFTER_ONLY } } : {}),
     changedFiles: {
       items: files.slice(0, 200),
@@ -1342,8 +1360,8 @@ async function resolveRevision(pool, { sessionId, headSha }, githubService = git
 // Remove everything the copies of run `runId` may have left: both runtimes
 // and databases, the hosted fixture, the clone source. By the run's own
 // names, so it finds what a process that died left.
-function removeCopies(config, { runId, appSlug }) {
-  return require('./shots-gc').cleanupRunResources(config, { id: runId, app_slug: appSlug });
+function removeCopies(config, { runId, appSlug, sessionId, framework }) {
+  return require('./shots-gc').cleanupRunResources(config, { id: runId, app_slug: appSlug, session_id: sessionId, framework });
 }
 
 /**
@@ -1493,7 +1511,7 @@ async function buildCopies(config, pool, {
   if (await ended()) return { stale: true };
   await hold();
   if (!fresh) {
-    const left = await deps.removeCopies(config, { runId, appSlug: app.slug });
+    const left = await deps.removeCopies(config, { runId, appSlug: app.slug, sessionId, framework: app.framework });
     if (left.length) {
       throw Object.assign(new ShotsOrchestrationError('shots_copies_left',
         'What an earlier attempt left of these copies could not be removed.'), { shotsPlatformFault: 'database' });
@@ -1568,6 +1586,7 @@ async function buildCopies(config, pool, {
       homeTile: shotsHomeTile.briefEntry(homeTiles),
       selfApp,
       childApp: !selfApp,
+      tablesApp: Number(app.framework) === 2,
       afterOnly,
       declaredChecks,
     });
@@ -1603,6 +1622,10 @@ async function buildCopies(config, pool, {
       // platform, which the edge routes in production; the shots browser's
       // proxy does the same. The platform serves its own.
       platformAssets: !selfApp,
+      // A new-framework app is reached at its https address; the browser
+      // opens it under a private name, which its proxy sends on to this
+      // domain, signing each request in (framework2-platform/shots.js).
+      pairDomain: Number(app.framework) === 2 ? require('../framework2-platform/shots').upstreamDomain() : null,
       selfApp,
       // Experimental and off by default: stills at the screen's own density
       // (3x phone, 2x desktop) instead of 1x. Read once, so the whole run
@@ -1834,6 +1857,7 @@ async function dispatchAgent(config, pool, {
         browserPersonas: Array.isArray(a.browserPersonas) ? a.browserPersonas : [],
         twinBrowsers: Array.isArray(a.twinBrowsers) ? a.twinBrowsers : [],
         platformAssets: a.platformAssets === true,
+        pairDomain: a.pairDomain || null,
         deviceDensity: a.deviceDensity === true,
         replay: a.replay === true,
         onProgress: onProgress ? (line) => onProgress(`Shots agent: ${line}`) : null,
@@ -2047,6 +2071,13 @@ async function stoppedAnyway(pool, { sessionId, runId, stopError }, injected = {
  * imported or merged proposal's agent ran in. Throws while anything is
  * left (its turn's record included), so the work is tried again.
  */
+// Which framework the proposal's app is on: it decides what its copies are.
+async function frameworkOf(pool, sessionId) {
+  const { rows } = await pool.query(
+    'SELECT a.framework FROM chat_sessions s JOIN apps a ON a.id = s.app_id WHERE s.id = $1', [sessionId]);
+  return rows[0]?.framework ?? null;
+}
+
 async function cleanupRun(config, pool, {
   runId, sessionId, appSlug, worker: dropWorker = false, stopTurn = false,
 }, injected = {}) {
@@ -2076,7 +2107,9 @@ async function cleanupRun(config, pool, {
       }
     }
   }
-  const left = await (injected.removeCopies || removeCopies)(config, { runId, appSlug });
+  const left = await (injected.removeCopies || removeCopies)(config, {
+    runId, appSlug, sessionId, framework: await frameworkOf(pool, sessionId),
+  });
   if (left.length) {
     throw new ShotsOrchestrationError('shots_cleanup_incomplete',
       `The copies could not all be removed: ${left.map((err) => err.message).slice(0, 3).join('; ')}`);

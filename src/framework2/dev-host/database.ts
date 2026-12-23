@@ -1,5 +1,5 @@
 // An app's database on the dev host, made and changed with the platform's
-// own schema step (src/framework2/schema): the five roles, the wall, then
+// own schema step (src/framework2/schema): the six roles, the wall, then
 // each release's declarations applied (expand, migrate, validate, switch,
 // contract). A change the build would refuse (a table gone without
 // `drop`, a type changed) is refused here first, as compareDeclarations
@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { Client } from './postgres.ts';
-import type { Project } from './project.ts';
+import { publishedDeclarations, type Project } from './project.ts';
 
 const require = createRequire(import.meta.url);
 const S = require('../schema');
@@ -73,7 +73,7 @@ async function applyProject({ serverUrl, db, project, password }: Database & { p
     const cur = await S.catalog.read(client);
     const last = S.catalog.lastSwitch(cur.records);
     const cmp: { refusals: SchemaMessage[]; secondYes: SchemaMessage[]; breaking: SchemaMessage[] } = D.compareDeclarations(last?.declarations, project.declarations);
-    for (const message of require('../tables-only').changeProblems(last?.declarations, project.declarations)) {
+    for (const message of require('../tables-only').changeProblems(last?.declarations, project.declarations, { published: publishedDeclarations(project.dir) ?? last?.declarations })) {
       cmp.refusals.push({ message });
     }
     if (cmp.refusals.length) throw new ReleaseRefused(cmp.refusals);

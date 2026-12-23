@@ -7,7 +7,7 @@
 // B10, B11, B12; the seams: app-reviews/STEP2-BUILD-CONTRACT.md section 4.
 //
 //   names.js        role and object names, literals
-//   wall.js         the five roles, the UTF8 database, the revokes and their check
+//   wall.js         the six roles, the UTF8 database, the revokes and their check
 //   model.js        declarations → columns, rules, keys, indexes, grants, policies
 //   platform.js     _ops, _homeroom_schema, _homeroom_zones and the triggers
 //   zones.js        _homeroom_zones' rows (tzdata-links.json)
@@ -67,7 +67,7 @@ async function withClient(connect, db, fn) {
 }
 
 /**
- * Makes a new-framework database: its five roles (the Wasm login with
+ * Makes a new-framework database: its six roles (the Wasm login with
  * `password`), the database UTF8 from template0, who may connect, then,
  * inside it, the revokes, checked. Throws WallError when a revoke did not
  * take (an administrative login that is not a superuser). The schema step
@@ -111,6 +111,9 @@ async function prepareCopy({ admin, connect, db, password, prewalled = false }) 
       try {
         if (last) {
           const m = model.build(last.declarations);
+          for (const fn of m.functions) {
+            if (cur.functions.includes(fn.name)) for (const sql of model.functionGrants(db, fn)) await run(client, sql);
+          }
           for (const t of m.tables.values()) {
             if (!cur.tables.has(t.name)) continue;
             await run(client, `ALTER TABLE ${N.table(t.name)} ENABLE ROW LEVEL SECURITY`);
@@ -141,7 +144,7 @@ async function prepareCopy({ admin, connect, db, password, prewalled = false }) 
 /** The roles a new-framework database has besides its owner, dropped after it (the login first). */
 function extraRoles(db) {
   const r = N.roles(db);
-  return [r.wasm, r.fn, r.tbl, r.mig];
+  return [r.wasm, r.fn, r.tbl, r.call, r.mig];
 }
 
 module.exports = {

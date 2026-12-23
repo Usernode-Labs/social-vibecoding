@@ -1,14 +1,18 @@
 //! The new framework's statement check (B3): every statement sent under the
-//! `tables`, `fn`, `erase` and `migrate` scopes is parsed with Postgres's
+//! `tables`, `fn` and `erase` scopes is parsed with Postgres's
 //! own parser (libpg_query, through the `pg_query` crate), and only exactly
 //! one plain statement passes: a `SELECT` without `INTO`, an `INSERT`, an
-//! `UPDATE`, a `DELETE`, or under `fn` a `MERGE`. Everything else is refused
-//! before it reaches Postgres: `SET`, `RESET`, `BEGIN`, `COMMIT`, `LISTEN`,
-//! DDL, `DECLARE`, `DO`, `CALL`, `COPY`, `EXPLAIN`, `PREPARE`, `DISCARD`, a
-//! string of several statements, and a comment hiding any of them (the
-//! parser reads comments as Postgres does). So nothing a request sends
-//! changes a setting or a role, opens or ends a transaction, or leaves
-//! anything on a connection; the data service's own frames do those.
+//! `UPDATE`, a `DELETE`, or under `fn` a `MERGE`. Under `fn` a row lock
+//! (`FOR UPDATE` and the like) is refused wherever it is: a function's SQL
+//! runs with its caller's rights, and Postgres locks only rows the caller
+//! may change, so a lock on a row they may only read finds nothing. Calls
+//! need none (fw.rs, FN). Everything else is refused before it reaches
+//! Postgres: `SET`, `RESET`, `BEGIN`, `COMMIT`, `LISTEN`, DDL, `DECLARE`,
+//! `DO`, `CALL`, `COPY`, `EXPLAIN`, `PREPARE`, `DISCARD`, a string of
+//! several statements, and a comment hiding any of them (the parser reads
+//! comments as Postgres does). So nothing a request sends changes a setting
+//! or a role, opens or ends a transaction, or leaves anything on a
+//! connection; the data service's own frames do those.
 //!
 //! The parse also says what a statement writes, for the live-update signal
 //! (B7): its target table and its row count for an `INSERT`, `UPDATE`,
@@ -32,8 +36,8 @@ use std::sync::Mutex;
 pub enum Allow {
     /// `SELECT` (no `INTO`), `INSERT`, `UPDATE`, `DELETE`: `tables`, `erase`, `migrate`.
     Plain,
-    /// The same and `MERGE`: `fn`.
-    WithMerge,
+    /// The same and `MERGE`, with no row locks: `fn`.
+    Call,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,7 +99,7 @@ pub fn check(sql: &str, allow: Allow) -> Result<Checked, String> {
         N::InsertStmt(s) => (Kind::Insert, s.relation.as_ref(), s.with_clause.as_ref()),
         N::UpdateStmt(s) => (Kind::Update, s.relation.as_ref(), s.with_clause.as_ref()),
         N::DeleteStmt(s) => (Kind::Delete, s.relation.as_ref(), s.with_clause.as_ref()),
-        N::MergeStmt(s) if allow == Allow::WithMerge => (Kind::Merge, s.relation.as_ref(), s.with_clause.as_ref()),
+        N::MergeStmt(s) if allow == Allow::Call => (Kind::Merge, s.relation.as_ref(), s.with_clause.as_ref()),
         other => return Err(format!("statement refused: {} is not allowed here", statement_name(other))),
     };
     // `SELECT … INTO` makes a table. Postgres honours it on the top
@@ -104,6 +108,9 @@ pub fn check(sql: &str, allow: Allow) -> Result<Checked, String> {
     let tree = serde_json::to_value(node).map_err(|e| format!("statement refused: {e}"))?;
     if has_into(&tree) {
         return Err("statement refused: SELECT … INTO is not allowed".into());
+    }
+    if allow == Allow::Call && has_lock(&tree) {
+        return Err("statement refused: a function takes no row lock (FOR UPDATE, FOR SHARE). Leave it out: check, then write. Homeroom runs the call again if another one gets in between".into());
     }
     let writes_app_table = target.is_some_and(is_app_table);
     let writing_with = with.is_some_and(writes_app_tables);
@@ -121,6 +128,15 @@ fn has_into(v: &Value) -> bool {
     match v {
         Value::Object(m) => m.iter().any(|(k, x)| (k == "into_clause" && !x.is_null()) || has_into(x)),
         Value::Array(a) => a.iter().any(has_into),
+        _ => false,
+    }
+}
+
+/// A locking clause anywhere in the tree (a subquery's, a `WITH`'s).
+fn has_lock(v: &Value) -> bool {
+    match v {
+        Value::Object(m) => m.iter().any(|(k, x)| (k == "locking_clause" && x.as_array().is_some_and(|a| !a.is_empty())) || has_lock(x)),
+        Value::Array(a) => a.iter().any(has_lock),
         _ => false,
     }
 }
@@ -220,7 +236,6 @@ mod tests {
             ("VALUES (1), (2)", Kind::Select),
             ("TABLE items", Kind::Select),
             ("WITH x AS (SELECT 1) SELECT * FROM x", Kind::Select),
-            ("SELECT * FROM items FOR UPDATE", Kind::Select),
             ("INSERT INTO public.\"items\" (title) VALUES ($1) RETURNING *", Kind::Insert),
             ("UPDATE items SET done = true WHERE id = $1", Kind::Update),
             ("DELETE FROM items WHERE id = $1", Kind::Delete),
@@ -228,10 +243,11 @@ mod tests {
             ("SELECT set_config('role', 'x_fn', true)", Kind::Select),
         ] {
             assert_eq!(ok(sql, Allow::Plain).kind, kind, "{sql}");
-            assert_eq!(ok(sql, Allow::WithMerge).kind, kind, "{sql}");
+            assert_eq!(ok(sql, Allow::Call).kind, kind, "{sql}");
         }
+        assert_eq!(ok("SELECT * FROM items FOR UPDATE", Allow::Plain).kind, Kind::Select);
         let merge = "MERGE INTO items t USING (SELECT 1 AS id) s ON t.id = s.id WHEN MATCHED THEN DELETE";
-        assert_eq!(ok(merge, Allow::WithMerge).kind, Kind::Merge);
+        assert_eq!(ok(merge, Allow::Call).kind, Kind::Merge);
         assert!(refused(merge, Allow::Plain).contains("MergeStmt"));
     }
 
@@ -294,13 +310,35 @@ mod tests {
             "CREATE TABLE t AS SELECT 1",
             "SELECT 1 FROM",
         ] {
-            refused(sql, Allow::WithMerge);
+            refused(sql, Allow::Call);
             refused(sql, Allow::Plain);
         }
         assert!(refused("SELECT 1; BEGIN", Allow::Plain).contains("one statement"));
         assert!(refused("BEGIN", Allow::Plain).contains("TransactionStmt"));
         assert!(refused("SET ROLE x", Allow::Plain).contains("VariableSetStmt"));
         assert!(refused("SELECT * INTO t FROM items", Allow::Plain).contains("INTO"));
+    }
+
+    /// A lock finds nothing on a row the caller may only read, so a function is told.
+    #[test]
+    fn a_function_takes_no_row_lock() {
+        for sql in [
+            "SELECT places FROM shifts WHERE id = $1 FOR UPDATE",
+            "SELECT 1 FROM shifts FOR NO KEY UPDATE",
+            "SELECT 1 FROM shifts FOR SHARE",
+            "select 1 from shifts for key share skip locked",
+            "SELECT * FROM (SELECT * FROM shifts FOR UPDATE) s",
+            "WITH s AS (SELECT * FROM shifts FOR UPDATE) SELECT * FROM s",
+            "WITH s AS MATERIALIZED (SELECT id FROM shifts FOR UPDATE NOWAIT) INSERT INTO claims (shift) SELECT id FROM s",
+            "INSERT INTO claims (shift) SELECT id FROM shifts FOR UPDATE",
+            "UPDATE shifts SET n = 1 WHERE id = (SELECT id FROM shifts LIMIT 1 FOR UPDATE)",
+            "DELETE FROM shifts WHERE EXISTS (SELECT 1 FROM claims FOR SHARE)",
+        ] {
+            assert!(refused(sql, Allow::Call).contains("no row lock"), "{sql}");
+            ok(sql, Allow::Plain);
+        }
+        // Words that only look like one.
+        ok("SELECT 'for update' AS note, for_update FROM shifts -- FOR UPDATE", Allow::Call);
     }
 
     /// B7: what counts as a change.
@@ -336,7 +374,7 @@ mod tests {
         assert!(c.plain_read && !c.changed(Some(10)));
         assert!(!ok("SELECT * FROM items FOR UPDATE", Allow::Plain).plain_read);
         assert!(!ok("SELECT 1 UNION SELECT a FROM items FOR SHARE", Allow::Plain).plain_read);
-        let m = ok("MERGE INTO items t USING (SELECT 1 AS id) s ON t.id = s.id WHEN MATCHED THEN DELETE", Allow::WithMerge);
+        let m = ok("MERGE INTO items t USING (SELECT 1 AS id) s ON t.id = s.id WHEN MATCHED THEN DELETE", Allow::Call);
         assert!(m.writes_app_table && m.changed(Some(1)) && !m.changed(Some(0)));
     }
 
@@ -349,7 +387,7 @@ mod tests {
         }
         // Kept per scope: MERGE passes for fn only.
         let merge = "MERGE INTO items t USING (SELECT 1 AS id) s ON t.id = s.id WHEN MATCHED THEN DELETE";
-        assert!(c.check(merge, Allow::WithMerge).is_ok());
+        assert!(c.check(merge, Allow::Call).is_ok());
         assert!(c.check(merge, Allow::Plain).is_err());
         assert_eq!(c.m.lock().unwrap().len(), 4);
     }

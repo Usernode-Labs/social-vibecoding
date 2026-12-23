@@ -417,7 +417,8 @@
     },
     "framework2-release": {
       "services | uses src/framework2-platform/release.js:releaseProduction": "a new-framework app's production release (framework2.release): the release row made once (its seq kept in the item's checkpoint), the backend applied through db-manager.applyFramework2Schema, whose steps start from the app database's own _homeroom_schema records, and apps.current_release moved in one statement; keeps nothing in the process, so a retry or another process resumes",
-      "services | uses src/framework2-platform/release.js:releasePreview": "a new-framework app's preview attempt (framework2.preview): the release row and the database copy made once (kept in the item's checkpoint), the release applied to the copy, chat_sessions.release_seq and wasm_twin moved only while the preview machine still prepares that attempt (read from wf_instances under the update); keeps nothing in the process"
+      "services | uses src/framework2-platform/release.js:releasePreview": "a new-framework app's preview attempt (framework2.preview): the release row and the database copy made once (kept in the item's checkpoint), the release applied to the copy, chat_sessions.release_seq and wasm_twin moved only while the preview machine still prepares that attempt (read from wf_instances under the update); keeps nothing in the process",
+      "services | uses src/services/first-version-pictures.js:applyReleasePictures": "after a production release (not a rename), applies the released commit's app icon and the first version's card picture, as a v1 deploy does: reads the commit through release.io.readCommit into a temporary folder it removes, reconcileAppIcon compares the manifest with the apps row before writing, and applyFirstCard writes once under a FOR UPDATE lock on homeroom_bot_first_versions guarded by card_picture_at, so a retry or another process repeats nothing; never throws, keeps nothing in the process"
     }
   }
 }

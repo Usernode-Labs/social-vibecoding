@@ -95,6 +95,11 @@ test.before(async () => {
     };
     if (req.headers['x-homeroom-visit'] === 'observed') headers['x-usernode-write-proofs'] = 'passed.denied';
     if (host === SPA) headers['x-usernode-spa'] = '1';
+    // The members are the platform's own answer, with no pass and no service.
+    if (kind === 'people') {
+      res.writeHead(200, { ...headers, 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ people: [{ id: 1, username: 'ana' }], more: false, asked: uri }));
+    }
     if (kind === 'file') {
       headers['x-usernode-upstream'] = 'usernode-frontend';
       headers['x-usernode-pass'] = frontendPass.signPass({ appId: APP_ID, release: release.hash });
@@ -433,6 +438,24 @@ test('caching and robots: an offline app\'s files keep the app\'s lifetime; API 
   assert.equal(state.files.at(-1).headers['if-none-match'], file.headers.etag);
 });
 
+test('the project\'s members: the platform\'s own answer, for that question only, read with GET', async (t) => {
+  const go = await ownGate(t);
+  const own = { cookie: '__Host-usernode_access=one', 'sec-fetch-site': 'same-origin' };
+  for (const headers of [own, {}]) {
+    state.asks.length = 0;
+    const all = await go({ path: '/_homeroom/v1/people', headers });
+    assert.equal(all.status, 200);
+    assert.equal(all.headers['cache-control'], 'no-store');
+    assert.equal(all.headers['x-usernode-release'], undefined, 'nothing the platform told the gate');
+    assert.deepEqual(JSON.parse(all.body).people, [{ id: 1, username: 'ana' }]);
+    const some = await go({ path: '/_homeroom/v1/people?ids=2', headers });
+    assert.equal(JSON.parse(some.body).asked, '/_homeroom/v1/people?ids=2', 'not the answer to the question before');
+    assert.equal(state.asks.length, 2);
+  }
+  assert.equal((await go({ path: '/_homeroom/v1/people', method: 'POST', headers: own, body: '{}' })).status, 405);
+  assert.equal(state.tables.length + state.runner.length, 0, 'no service is asked');
+});
+
 test('a signed-in read from the app\'s own page is kept per credential and kind; a write is always asked', async (t) => {
   const go = await ownGate(t);
   const own = { cookie: '__Host-usernode_access=one', 'sec-fetch-site': 'same-origin' };
@@ -628,6 +651,28 @@ test('the preview SDK binds paint and final write outcomes to the served release
     { kind: 'table_write_ok', proof: '201' },
     { kind: 'table_write_failed', proof: '403' },
   ]);
+});
+
+test('somebody outside the project is asked to join for rows and writes, never for the list of members', async () => {
+  const source = require('node:fs').readFileSync(require.resolve('../public/usernode-bridge/v1/bridge.js'), 'utf8')
+    .split('/* __USERNODE_HOMEROOM_SDK_BEGIN__ */')[1].split('/* __USERNODE_HOMEROOM_SDK_END__ */')[0];
+  const asked = [];
+  const window = {
+    location: new URL('https://app.example/'), crypto, addEventListener() {},
+    dispatchEvent(event) { asked.push(event.type); },
+    fetch: async () => new Response('{"error":{"code":"join_required","message":"Join"}}', { status: 403 }),
+  };
+  window.parent = window;
+  require('node:vm').runInNewContext(source, {
+    window, location: window.location, URL, URLSearchParams, setTimeout, CustomEvent: class { constructor(type) { this.type = type; } },
+    document: { querySelector: () => ({ getAttribute: () => '1' }), addEventListener() {}, removeEventListener() {} },
+  });
+  const { homeroom } = window;
+  for (const opts of [undefined, { ids: [1] }]) await assert.rejects(homeroom.people(opts), { code: 'join_required' });
+  assert.deepEqual(asked, []);
+  await assert.rejects(homeroom.table('entries').list(), { code: 'join_required' });
+  await assert.rejects(homeroom.table('entries').create({ text: 'x' }), { code: 'join_required' });
+  assert.deepEqual(asked, ['homeroom:join-required', 'homeroom:join-required']);
 });
 
 // The worker image runs starter tests against the same SDK with a minimal

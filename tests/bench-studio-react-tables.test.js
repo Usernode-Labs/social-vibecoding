@@ -25,25 +25,23 @@ const V1 = { id: 6, slug: 'app-bench-v1', framework: 1, tables_starter: null, se
 test('a brief-made React tables project records today\'s versions, and nothing else does', () => {
   assert.deepEqual(creation.briefVersions(V2), {
     creation_variant: creation.VARIANT, creation_contract_version: creation.VERSION,
-    guidance_version: creation.RECOVERY_GUIDE, spec_format_version: creation.COMPACT_SPEC,
+    guidance_version: creation.RECOVERY_GUIDE,
   });
-  assert.equal(creation.briefVersions(V2, { fromDesign: true }).spec_format_version, null);
-  const none = { creation_variant: null, creation_contract_version: null, guidance_version: null, spec_format_version: null };
+  const none = { creation_variant: null, creation_contract_version: null, guidance_version: null };
   assert.deepEqual(creation.briefVersions(V1), none);
   assert.deepEqual(creation.briefVersions(null), none);
 });
 
 test('a brief-made React tables project\'s context and build flags are what the stored record resolves to', () => {
   const context = creation.briefContext(V2);
-  assert.deepEqual(context, { variant: creation.VARIANT, version: creation.VERSION, reactGuide: true, compactSpec: true, audience: 'solo' });
+  assert.deepEqual(context, { variant: creation.VARIANT, version: creation.VERSION, reactGuide: true, audience: 'solo' });
   assert.equal(creation.briefContext(V1), null);
   assert.equal(creation.briefContext(null), null);
-  // The record resolveStored reads gives the same guide and spec.
+  // The record resolveStored reads gives the same guide.
   const row = { ...creation.briefVersions(V2), framework: 2, tables_starter: 'react-vite' };
   assert.equal(creation.usesReactGuide(row), true);
-  assert.equal(creation.usesCompactSpec(row), true);
   assert.deepEqual(creation.buildFlags(context, { firstVersion: true }),
-    { memberAccess: true, structuredAccess: true, reactGuide: true, compactSpec: true });
+    { memberAccess: true, structuredAccess: true, reactGuide: true });
   assert.deepEqual(creation.buildFlags(context), { memberAccess: true });
   assert.deepEqual(creation.buildFlags({ ...context, version: 1 }, { firstVersion: true }), { memberAccess: true });
   assert.deepEqual(creation.buildFlags(null, { firstVersion: true }), {});

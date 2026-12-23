@@ -289,12 +289,9 @@ test('creating a project for someone, against the full schema', { timeout: 18000
     const dm = require('../src/services/homeroom-bot-dm');
     const args = { app: project, user: viewer, brief };
     assert.equal((await resolve(pool, project)).reactGuide, true);
-    assert.equal((await resolve(pool, project)).compactSpec, true);
-    await pool.query('UPDATE homeroom_bot_first_versions SET spec_format_version = NULL WHERE app_id = $1', [project.id]);
-    assert.equal((await resolve(pool, project)).compactSpec, undefined, 'the previous recovery starter keeps its original writer');
     const { starterFiles, creationStarter } = require('../src/services/app-creator');
     const starter = await creationStarter(pool, project);
-    assert.ok(starter.find(f => f.path === 'src/routes/__root.tsx').content.includes(require('../src/framework2-creation/access').POLICY));
+    assert.ok(starter.find(f => f.path === 'src/routes/__root.tsx').content.includes('accessLines.map'), 'the access note Homeroom writes on every build');
     assert.deepEqual(await creationStarter(pool, project), starter, 'setup retries after pilot revocation use the same files');
     await pool.query('UPDATE homeroom_bot_first_versions SET bot_builds = FALSE WHERE app_id = $1', [project.id]);
     assert.deepEqual(await creationStarter(pool, project), starterFiles(project));

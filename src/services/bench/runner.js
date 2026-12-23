@@ -92,7 +92,7 @@ class BenchSideEffectError extends Error {
 // ── The GitHub a trial may use ──────────────────────────────────────────
 
 const GITHUB_READS = Object.freeze([
-  'isEnabled', 'getBotUsername', 'getBranchSha', 'getFileContent', 'compareFiles', 'listChangedFiles',
+  'isEnabled', 'getBotUsername', 'getBranchSha', 'getFileContent', 'listRepoFiles', 'compareFiles', 'listChangedFiles',
   'compareRefs', 'getProposalDiff', 'fetchPublicIssue', 'fetchIssueComments', 'getPR', 'getCommitAt',
 ]);
 
@@ -1395,7 +1395,7 @@ function creationContext(app) {
 /**
  * The answers a creator gives a plan by tapping Build it without changing
  * anything: the suggested one to each question, and for a React tables
- * project's access question "Use shared data", which it must confirm before
+ * project's access card its second answer, which it must confirm before
  * anything is built (homeroom-bot.js goAhead). Pure.
  */
 function buildItAnswers(questions) {
@@ -1684,7 +1684,8 @@ async function firstVersionStage(ctx) {
   // its plan named, as a live first version of one is built (homeroom-bot.js).
   const context = creationContext(ctx.app);
   const creationFlags = context ? {
-    ...require('../../framework2-creation/eligibility').buildFlags(context, { firstVersion: true }),
+    ...require('../../framework2-creation/eligibility').buildFlags(
+      { ...context, agreed: require('../../framework2-creation/access').agreedOfCard(plan?.questions?.[0]) }, { firstVersion: true }),
     ...require('../../framework2-creation/main-action').property(plan?.mainAction),
   } : null;
   step('spec');

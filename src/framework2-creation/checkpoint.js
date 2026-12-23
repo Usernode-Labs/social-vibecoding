@@ -8,14 +8,16 @@ const path = require('node:path');
 const { assignment, VERSION, RECOVERY_GUIDE } = require('./eligibility');
 const { parse } = require('./main-action');
 const { SHA } = require('./journey');
+const access = require('./access');
+const agreedRules = require('../framework2/agreed-rules');
 
 const command = '/tmp/usernode-live/first-action.cjs';
 
-function instructions(action, notice) {
+function instructions(action, notices) {
   return [
-    'First implement this planned main action, its shared-access disclosure and project tests. Defer optional polish.',
-    ...(notice ? ['Keep the single visible sharing notice supplied in src/routes/__root.tsx on the home page. Use retry from useLiveRows for failed reads without remounting the form.'] : []),
-    'Use these exact accessible names as data, only where consistent with the approved choices and shared access:',
+    'First implement this planned main action, its access note and project tests. Defer optional polish.',
+    ...(notices ? ['Keep the single visible access notice supplied in src/routes/__root.tsx on the home page. Use retry from useLiveRows for failed reads without remounting the form.'] : []),
+    'Use these exact accessible names as data, only where consistent with the approved choices and access:',
     JSON.stringify(action),
     'On the home page show each saved name in one list item, table row or article. Keep any transition button and resulting status inside that row.',
     'Before polish, stage just those project files with git add and run node ' + command + ' from the project root.',
@@ -36,7 +38,7 @@ async function eligible(pool, { runId, session, action, app }, sha = null) {
        AND cs.branch_name = $6 AND cs.user_id = $7 AND a.repo_url = $8
        AND r.build_ok IS NULL AND r.proposal_session_id IS NULL AND r.plan->'mainAction' = $4::jsonb
        AND r.plan->>'accessDecision' = r.plan #>> '{questions,0,accessId}'
-       AND r.plan #>> '{access,preset}' = 'members' AND r.plan->'access'->'version' = to_jsonb($9::int)
+       AND r.plan #>> '{access,preset}' IN ('members','rules') AND r.plan->'access'->'version' = to_jsonb($9::int)
        AND cs.created_from_issue_number = r.issue_number AND r.go_ahead_at IS NOT NULL
        AND f.creation_contract_version = $9 AND f.bot_builds AND f.status = 'filed'
        AND a.framework = 2 AND a.tables_starter = 'react-vite' AND NOT a.self_hosted
@@ -49,9 +51,16 @@ async function eligible(pool, { runId, session, action, app }, sha = null) {
          SET plan = jsonb_set(r.plan, '{checkpoint}', jsonb_build_object(
            'runId', r.id, 'sessionId', c.session_id, 'sha', $5::text, 'at', clock_timestamp()))
         FROM claim c WHERE c.id = r.id AND $5::text IS NOT NULL
-    ) SELECT id, guidance_version FROM claim`,
+    ) SELECT r.id, c.guidance_version, r.plan->'access' AS access FROM claim c JOIN homeroom_bot_runs r ON r.id = c.id`,
   [runId, app.id, session.id, action, sha, session.branch_name, session.user_id, app.repo_url, VERSION]);
-  return rowCount === 1 ? { notice: rows?.[0]?.guidance_version === RECOVERY_GUIDE } : null;
+  if (rowCount !== 1) return null;
+  const [row] = rows || [];
+  if (row?.guidance_version !== RECOVERY_GUIDE) return { notices: null };
+  // The first line the starter's footer shows (framework2/access-lines.js). An
+  // app whose data is all shared shows the other one once a table leaves
+  // something to server functions.
+  const agreed = access.agreedOf({ access: row.access });
+  return { notices: agreed && agreedRules.restricts(agreed) ? [agreedRules.HEADING] : [access.POLICY, agreedRules.HEADING] };
 }
 
 async function publish(ctx, sha) {
@@ -84,11 +93,11 @@ async function install({ worker, containerName, session, app, origin, mainAction
   const ctx = { worker, app, session, runId: origin.runId, action, pool, steps, measure };
   const claim = await eligible(pool, ctx);
   if (!claim) return null;
-  const notice = claim.notice ? require('./access').POLICY : undefined;
+  const notices = claim.notices || undefined;
   steps.fence();
   const receipt = '/tmp/usernode-live/main-' + session.id + '-' + origin.runId;
   const source = fs.readFileSync(path.join(__dirname, '../../worker/first-action.cjs'), 'utf8');
-  const args = JSON.stringify({ action, notice, branch: session.branch_name, receipt });
+  const args = JSON.stringify({ action, notices, branch: session.branch_name, receipt });
   await worker.runLiveScript(containerName, 'true', { files: [{ path: command, content:
     source + '\nnominate(' + args + ').catch(e => { console.error(e.message); process.exitCode = 1; });\n' }] });
   let active = true;
@@ -102,7 +111,7 @@ async function install({ worker, containerName, session, app, origin, mainAction
       if (out) return publish(ctx, out);
     }
   };
-  return { prompt: instructions(action, notice), watch, stop() { active = false; } };
+  return { prompt: instructions(action, notices), watch, stop() { active = false; } };
 }
 
 module.exports = { install, publish };

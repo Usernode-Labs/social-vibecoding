@@ -156,12 +156,12 @@ test('the work order prepared from a new-framework app\'s answer hands over its 
   const fw2Order = await workOrderFor(await answerFor(appRowWith({ framework: 2 })));
   assert.ok(fw2Order.includes('https://usernode.example/claude.md?framework=2'), 'the address of its own conventions');
   assert.ok(fw2Order.includes(prompts.getWorkOrderEssentials({ framework: 2 }).trim().split('\n')[0]), 'its own essentials');
-  assert.match(fw2Order, /declare member tables/);
+  assert.match(fw2Order, /declare tables in dapp\.json with the members, owner or private preset/);
 
   const oldOrder = await workOrderFor(await answerFor(appRowWith({ framework: 1 })));
   assert.ok(!oldOrder.includes('?framework=2'));
   assert.ok(oldOrder.includes(prompts.getWorkOrderEssentials().trim().split('\n')[0]), 'the essentials every app read');
-  assert.ok(!/declare member tables/.test(oldOrder));
+  assert.ok(!/declare tables in dapp\.json/.test(oldOrder));
 });
 
 test('an older app\'s row, as `RETURNING *` reads it, names neither new column; a new app\'s keeps both', () => {

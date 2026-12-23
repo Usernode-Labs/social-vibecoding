@@ -10,6 +10,7 @@
 !src/framework2
 !src/shared
 !src/prompts
+!src/templates/app-scaffold/frontend-design
 !.agents/hooks
 !public/usernode-bridge
 !public/usernode-native
@@ -20,5 +21,7 @@
 !runtime/wasm/common
 !runtime/wasm/dsvc
 !runtime/wasm/tables
-!runtime/wasm/runner/Cargo.toml
-!runtime/wasm/runner/src/main.rs
+!runtime/wasm/runner
+!runtime/wasm/guest
+!runtime/wasm/intl
+!runtime/wasm/plugin
