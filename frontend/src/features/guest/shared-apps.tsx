@@ -12,8 +12,9 @@
  *     "28 matches" once a kind is picked or a search is typed. On a phone the
  *     heading is small caps, as More apps' was;
  *   * THE BAR: the search (it used to be the top bar's, ./guest-home.tsx
- *     GuestBarSearch, which a project's page still has), the kind chips and,
- *     from 768px, the sort. A kind or a search narrows this list alone:
+ *     GuestBarSearch, which a project's page still has), the kind chips
+ *     (All, then Templates where the directory has one, then its kinds:
+ *     ./guest-data.ts presentKinds) and, from 768px, the sort. A kind or a search narrows this list alone:
  *     Featured above it stays whole, and its apps are among the matches;
  *   * THE GRID of small cards (SharedCard): from 768px two rows' worth less
  *     one, then "Build a new app" as the last tile, and "See more shared apps"
@@ -40,8 +41,9 @@ import { OPEN_PAGE, OPEN_SORTS, type OpenSort, fmt, sortOpen } from '../home/mor
 import { rankCommunities } from '../home/use-home-query';
 import { WipCard } from '../home/wip-kit';
 import { shownPlays } from '../popularity/popularity';
+import { TemplateTag } from '../templates/template-ui';
 import { CARD_MOTION, CardArrow, NewTag, ProjectLink } from './guest-discover';
-import { isNew, type GuestApp } from './guest-data';
+import { isNew, isTemplate, templateCommunities, type GuestApp } from './guest-data';
 import { GUEST_SHARED_ID } from './guest-home';
 
 
@@ -57,8 +59,10 @@ export function sharedPage(cols: number, phone: boolean): { first: number; step:
 }
 
 /**
- * A small card: the picture (or the icon on its colour), "New" over it where
- * it is new. From 768px the icon beside the name over its use and how many
+ * A small card: the picture (or the icon on its colour), "Template" over it
+ * for a template, else "New" where it is new. A template says how many
+ * communities use it ("38 communities") where another card says its opens.
+ * From 768px the icon beside the name over its use and how many
  * members ("175 opens · 45 members"), then at its foot what went live this
  * week as a green tag and who built it; on a phone the name, what it is, its
  * use on a line of its own, and who built it. Its use is the plays (a game)
@@ -76,15 +80,22 @@ export function SharedCard({ app, eager = false, phone = false }: { app: GuestAp
   const live = Math.max(0, Math.floor(Number(app.merged_week) || 0));
   const active = Math.max(0, Math.floor(Number(app.active_users) || 0));
   const plays = shownPlays(app.plays);
-  const uses = plays
-    ? t(community.played ? 'home:communities.plays' : 'home:communities.opens', { count: plays, formatted: plays.toLocaleString() })
-    : '';
+  // A template says how many communities use it where another card says its
+  // opens; one nobody has started from yet reads as any other card.
+  const communities = templateCommunities(app);
+  const uses = communities
+    ? t('home:communities.templateCommunities', { count: communities, formatted: communities.toLocaleString() })
+    : plays
+      ? t(community.played ? 'home:communities.plays' : 'home:communities.opens', { count: plays, formatted: plays.toLocaleString() })
+      : '';
+  // What marks the line for the checks: the communities, else the plays.
+  const usesAttrs = communities ? { 'data-cm-communities': String(communities) } : { 'data-cm-plays': String(plays) };
   const about = (app.description || '').trim();
-  const line = about || (!plays && active ? t('home:open.activeWeek', { count: active, n: fmt(active) }) : '');
+  const line = about || (!uses && active ? t('home:open.activeWeek', { count: active, n: fmt(active) }) : '');
   return (
     <article data-guest-card={app.slug} data-cm-size="shared" data-cm-lift="" className={CARD_MOTION}>
       <CommunityPicture community={community} eager={eager} attrs={{ 'data-guest-card-cover': '' }} onPicture={setPicture}>
-        {isNew(app) ? <NewTag /> : null}
+        {isTemplate(app) ? <TemplateTag /> : isNew(app) ? <NewTag /> : null}
         <CardArrow />
       </CommunityPicture>
       <span className="cm-card-body">
@@ -103,11 +114,11 @@ export function SharedCard({ app, eager = false, phone = false }: { app: GuestAp
             {phone ? (
               <>
                 {line ? <span className="gh-shared-line" data-guest-card-about="">{line}</span> : null}
-                {uses ? <span className="gh-shared-uses" data-cm-plays={String(plays)}>{uses}</span> : null}
+                {uses ? <span className="gh-shared-uses" {...usesAttrs}>{uses}</span> : null}
               </>
             ) : uses || members ? (
               <span className="cm-card-members gh-shared-facts" data-cm-members="">
-                {uses ? <span data-cm-plays={String(plays)}>{uses}</span> : null}
+                {uses ? <span {...usesAttrs}>{uses}</span> : null}
                 {members ? <span>{t('home:communities.members', { count: members, formatted: members.toLocaleString() })}</span> : null}
               </span>
             ) : null}

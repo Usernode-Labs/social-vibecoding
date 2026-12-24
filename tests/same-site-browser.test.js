@@ -167,6 +167,9 @@ const EXEMPT = new Map([
   // Versions: whether a version gets its original's updates, as a proposal;
   // `follow` is a boolean read from a JSON body.
   ['versions.js POST /api/apps/:slug/follow-pr', JSON_FIELD],
+  // Templates: whether an app offers itself as one, as a proposal;
+  // `enabled` is a boolean read from a JSON body.
+  ['versions.js POST /api/apps/:slug/template-pr', JSON_FIELD],
   ['apps.js POST /api/apps/:slug/favorite', JSON_FIELD],
   ['apps.js POST /api/apps/:slug/membership', JSON_FIELD],
   ['auth.js POST /api/auth/login', JSON_FIELD],

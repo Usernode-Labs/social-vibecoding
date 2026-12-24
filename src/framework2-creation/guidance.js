@@ -11,7 +11,8 @@ const project = [
   'Use strict TypeScript and Vite. Start in src/routes/index.tsx and src/styles.css. TanStack Router owns src/routes. Follow the repository instructions and consult specific convention sections as needed.',
   'Use src/routes/example.tsx as a reference. Declare tables in dapp.json, keep frontend.starter react-vite and import table() and useLiveRows() from src/tables.ts. Types and the route tree are generated.',
   'Who may read and write each table is agreed with the creator and fixed. Homeroom supplies the spec disclosure. Filters never restrict access.',
-  'Keep entries and all existing tables, columns, types and permissions. Only add tables and columns. New required columns on existing tables need defaults. No custom functions, server, migrations, drops or renames.',
+  'Keep entries and all existing tables, columns, types and permissions. Only add tables and columns. New required columns on existing tables need defaults. No app server, migrations, drops or renames.',
+  'Server functions: write exactly those the SPEC names, and none when it names none. Read "Server functions" in the platform conventions before you plan or write one.',
   'Preserve the approved scope and accessible names.',
   // What builds otherwise read Homeroom's own source to find out (runs 352
   // and 353: every measured build read it before its first edit).

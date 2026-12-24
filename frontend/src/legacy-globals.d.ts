@@ -270,7 +270,7 @@ declare global {
        * when another of its screens holds the view.
        */
       firstSession?: {
-        create?(opts?: { import?: boolean }): boolean;
+        create?(opts?: { import?: boolean; template?: { slug: string; name?: string } }): boolean;
         [key: string]: unknown;
       };
       messages?: {

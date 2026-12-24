@@ -13,10 +13,10 @@ const agreedRules = require('../framework2/agreed-rules');
 
 const command = '/tmp/usernode-live/first-action.cjs';
 
-function instructions(action, notice) {
+function instructions(action, notices) {
   return [
     'First implement this planned main action, its access note and project tests. Defer optional polish.',
-    ...(notice ? ['Keep the single visible access notice supplied in src/routes/__root.tsx on the home page. Use retry from useLiveRows for failed reads without remounting the form.'] : []),
+    ...(notices ? ['Keep the single visible access notice supplied in src/routes/__root.tsx on the home page. Use retry from useLiveRows for failed reads without remounting the form.'] : []),
     'Use these exact accessible names as data, only where consistent with the approved choices and access:',
     JSON.stringify(action),
     'On the home page show each saved name in one list item, table row or article. Keep any transition button and resulting status inside that row.',
@@ -55,10 +55,12 @@ async function eligible(pool, { runId, session, action, app }, sha = null) {
   [runId, app.id, session.id, action, sha, session.branch_name, session.user_id, app.repo_url, VERSION]);
   if (rowCount !== 1) return null;
   const [row] = rows || [];
-  if (row?.guidance_version !== RECOVERY_GUIDE) return { notice: null };
-  // The first line the starter's footer shows (framework2/access-lines.js).
+  if (row?.guidance_version !== RECOVERY_GUIDE) return { notices: null };
+  // The first line the starter's footer shows (framework2/access-lines.js). An
+  // app whose data is all shared shows the other one once a table leaves
+  // something to server functions.
   const agreed = access.agreedOf({ access: row.access });
-  return { notice: agreed && agreedRules.restricts(agreed) ? agreedRules.HEADING : access.POLICY };
+  return { notices: agreed && agreedRules.restricts(agreed) ? [agreedRules.HEADING] : [access.POLICY, agreedRules.HEADING] };
 }
 
 async function publish(ctx, sha) {
@@ -91,11 +93,11 @@ async function install({ worker, containerName, session, app, origin, mainAction
   const ctx = { worker, app, session, runId: origin.runId, action, pool, steps, measure };
   const claim = await eligible(pool, ctx);
   if (!claim) return null;
-  const notice = claim.notice || undefined;
+  const notices = claim.notices || undefined;
   steps.fence();
   const receipt = '/tmp/usernode-live/main-' + session.id + '-' + origin.runId;
   const source = fs.readFileSync(path.join(__dirname, '../../worker/first-action.cjs'), 'utf8');
-  const args = JSON.stringify({ action, notice, branch: session.branch_name, receipt });
+  const args = JSON.stringify({ action, notices, branch: session.branch_name, receipt });
   await worker.runLiveScript(containerName, 'true', { files: [{ path: command, content:
     source + '\nnominate(' + args + ').catch(e => { console.error(e.message); process.exitCode = 1; });\n' }] });
   let active = true;
@@ -109,7 +111,7 @@ async function install({ worker, containerName, session, app, origin, mainAction
       if (out) return publish(ctx, out);
     }
   };
-  return { prompt: instructions(action, notice), watch, stop() { active = false; } };
+  return { prompt: instructions(action, notices), watch, stop() { active = false; } };
 }
 
 module.exports = { install, publish };

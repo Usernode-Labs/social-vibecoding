@@ -16,7 +16,9 @@
  * made); afterwards it is the Who can see & change it sheet's.
  *
  * The presets sheet is drawn through a portal on <body>: the make screen's
- * form rises on a transform, which would trap a fixed overlay inside it.
+ * form rises on a transform, which would trap a fixed overlay inside it. Its
+ * frame is `MakeSheet`, which a template's three sheets share
+ * (./template-sheets.tsx).
  *
  * WHAT HAPPENS NEXT (#5266, 20 Oct 2026): a small ⓘ right after the words
  * opens a tip saying what Make it leads to — a ready-made idea ready in
@@ -31,7 +33,7 @@
  * trap it and it needs no portal.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { reducedMotion } from '../../lib/reduced-motion';
 import { createPortal } from 'react-dom';
 
@@ -52,6 +54,12 @@ function hasHover(): boolean {
 }
 
 /**
+ * THE MAKE SCREEN'S SHEET: the frame every Change on the make screen opens
+ * (the four presets below, and a template's three sheets,
+ * ./template-sheets.tsx). The scrim, the panel that slides up from the foot,
+ * its grabber, the title with ✕ beside it and one line under them; `children`
+ * draws the rest and is handed `close`, the one way out.
+ *
  * IT LEAVES THE WAY IT CAME (polish board #8, 19 Oct 2026). It slid up over
  * 200ms and every way out (✕, Done, Use, the scrim, Escape) unmounted it in
  * the same frame, so it vanished. Now a way out slides it down first and
@@ -59,14 +67,16 @@ function hasHover(): boolean {
  * or SHEET_SLIDE_MS and a little after, whichever comes first). With
  * reduced motion it goes at once.
  */
-function PresetsSheet({ now, viewer, onPick, onGone }: {
-  now: PresetKey;
-  viewer: Viewer;
-  onPick: (key: PresetKey) => void;
+export function MakeSheet({ attrs, titleId, title, intro, onGone, children }: {
+  /** What names the sheet on its root (`data-make-rule-sheet`, `data-make-template-sheet`). */
+  attrs: Record<`data-${string}`, string>;
+  titleId: string;
+  title: string;
+  intro: string;
   onGone: () => void;
+  children: (close: () => void) => ReactNode;
 }) {
   const t = useMessages('onboarding');
-  const [picked, setPicked] = useState<PresetKey>(now);
   const [shown, setShown] = useState(false);
   const leaving = useRef(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -109,44 +119,70 @@ function PresetsSheet({ now, viewer, onPick, onGone }: {
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, []);
-  const changed = picked !== now;
   return (
-    <div className="fixed inset-0 z-[9002]" data-make-rule-sheet="">
+    <div className="fixed inset-0 z-[9002]" {...attrs}>
       <div aria-hidden="true" onClick={close}
         className={`absolute inset-0 bg-[color:var(--pane-scrim)] transition-opacity duration-200 ${shown ? 'opacity-100' : 'opacity-0'}`} />
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="make-rule-sheet-title"
+        aria-labelledby={titleId}
         className={`absolute inset-x-0 bottom-0 mx-auto max-h-[92%] max-w-lg overflow-y-auto rounded-t-[20px] bg-[color:var(--dc-sheet-solid)] px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-2 text-start transition-transform duration-200 ease-out ${shown ? 'translate-y-0' : 'translate-y-full'}`}
       >
         <div className="mx-auto h-1.5 w-10 rounded-full bg-zinc-300 dark:bg-zinc-700" aria-hidden="true" />
         <div className="mt-3 flex items-center gap-3">
-          <h2 id="make-rule-sheet-title" className="min-w-0 flex-1 text-[17px] font-semibold">{t('onboarding:firstSession.make.rule.title')}</h2>
+          <h2 id={titleId} className="min-w-0 flex-1 text-[17px] font-semibold">{title}</h2>
           <button type="button" onClick={close} aria-label={t('onboarding:firstSession.make.rule.close')}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
             <XIcon className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <p className="mt-1 text-[14px] text-zinc-500 dark:text-zinc-400">{t('onboarding:firstSession.make.rule.intro')}</p>
-        <div className="mt-4">
-          {/* No "Now" badge here (phone review #122, 23 Nov 2026): nothing is
-              in force before the project is made, and the word did not say it
-              meant the pick so far. The ring marks the pick, and the button
-              under the tiles says whether it would change ("Use ...") or not
-              ("Done"). */}
-          <PresetTiles picked={picked} now={null} viewer={viewer} onPick={setPicked} labelId="make-rule-sheet-title" />
-        </div>
-        <SectionHeader className="px-1 pb-1.5 pt-4">{t('onboarding:firstSession.make.rule.plays')}</SectionHeader>
-        <PlaysOut preset={picked} viewer={viewer} />
-        <Button type="button" layout="full" variant="pillAccent" size="pillLg" ink="solidLate" className="mt-4 flex items-center justify-center"
-          data-make-rule-done=""
-          onClick={() => { if (changed) onPick(picked); close(); }}>
-          {changed ? t('onboarding:firstSession.make.rule.use', { preset: presetName(picked, viewer) }) : t('onboarding:firstSession.make.rule.done')}
-        </Button>
+        <p className="mt-1 text-[14px] text-zinc-500 dark:text-zinc-400">{intro}</p>
+        {children(close)}
       </div>
     </div>
+  );
+}
+
+/** "Who can change it?": the four presets, how the picked one plays out, and Done (or Use, once another is picked). */
+function PresetsSheet({ now, viewer, onPick, onGone }: {
+  now: PresetKey;
+  viewer: Viewer;
+  onPick: (key: PresetKey) => void;
+  onGone: () => void;
+}) {
+  const t = useMessages('onboarding');
+  const [picked, setPicked] = useState<PresetKey>(now);
+  const changed = picked !== now;
+  return (
+    <MakeSheet
+      attrs={{ 'data-make-rule-sheet': '' }}
+      titleId="make-rule-sheet-title"
+      title={t('onboarding:firstSession.make.rule.title')}
+      intro={t('onboarding:firstSession.make.rule.intro')}
+      onGone={onGone}
+    >
+      {(close) => (
+        <>
+          <div className="mt-4">
+            {/* No "Now" badge here (phone review #122, 23 Nov 2026): nothing is
+                in force before the project is made, and the word did not say it
+                meant the pick so far. The ring marks the pick, and the button
+                under the tiles says whether it would change ("Use ...") or not
+                ("Done"). */}
+            <PresetTiles picked={picked} now={null} viewer={viewer} onPick={setPicked} labelId="make-rule-sheet-title" />
+          </div>
+          <SectionHeader className="px-1 pb-1.5 pt-4">{t('onboarding:firstSession.make.rule.plays')}</SectionHeader>
+          <PlaysOut preset={picked} viewer={viewer} />
+          <Button type="button" layout="full" variant="pillAccent" size="pillLg" ink="solidLate" className="mt-4 flex items-center justify-center"
+            data-make-rule-done=""
+            onClick={() => { if (changed) onPick(picked); close(); }}>
+            {changed ? t('onboarding:firstSession.make.rule.use', { preset: presetName(picked, viewer) }) : t('onboarding:firstSession.make.rule.done')}
+          </Button>
+        </>
+      )}
+    </MakeSheet>
   );
 }
 

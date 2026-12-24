@@ -31,6 +31,7 @@
 import { type CSSProperties, type MutableRefObject, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  AppWindowIcon,
   BookOpenIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -57,7 +58,7 @@ import { COMMUNITIES_PATH } from '../auth/story';
 import type { MonthActivity } from '../auth/landing';
 import { MostActive, PeopleBox, liveLine, mostActive } from '../home/open-apps';
 import { useSearchHint } from '../home/search-hint';
-import { featuredApps, presentCategories, type GuestApp } from './guest-data';
+import { featuredApps, presentKinds, type GuestApp } from './guest-data';
 import { GuestDemo, MotionToggle } from './guest-demo';
 import { GuestIcon } from './guest-discover';
 
@@ -78,6 +79,7 @@ export function scrollToPart(id: string): void {
 
 /** Each kind's glyph in the Browse menu. */
 const KIND_ICON: Record<string, (p: { className?: string; strokeWidth?: string }) => ReactNode> = {
+  templates: AppWindowIcon,
   games: GamepadIcon,
   social: UserGroupIcon,
   tools: SlidersIcon,
@@ -220,7 +222,7 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow, he
   // Once the visitor presses More or Less, the fold is theirs and room no longer moves it.
   const chosen = useRef(false);
   const choose = (open: boolean) => { chosen.current = true; setMore(open); };
-  const kinds = presentCategories(apps);
+  const kinds = presentKinds(apps);
   const shown = menuKinds(kinds, kind ?? null, more);
   const folded = kinds.length - shown.length;
   const active = mostActive(apps, MENU_ACTIVE);

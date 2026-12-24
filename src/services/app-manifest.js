@@ -59,6 +59,7 @@ const path = require('path');
 const log = require('./logger');
 const usernames = require('./usernames');
 const governanceRules = require('./governance-rules');
+const appTemplate = require('./app-template');
 const appPermissions = require('./app-permissions');
 const { validatePath } = require('./testing-notes');
 const topicFigures = require('./topic-figures');
@@ -901,6 +902,20 @@ function readFollowOriginal(parsed) {
   return null;
 }
 
+// `"template": { … }`: the app presents itself as something a group starts
+// its own from (docs/plans/versions.md, "Templates"). The block as the
+// platform keeps it (services/app-template.js normalize: defaults filled,
+// unknown keys dropped), or null for an app that is not a template: no
+// block, or `enabled: false`. A part that cannot be read is logged and left
+// out, never the whole block. Never throws.
+function readTemplate(parsed) {
+  const raw = parsed?.template;
+  if (raw == null) return null;
+  const said = appTemplate.problems(raw);
+  if (said.length) log.warn('app-manifest', 'Ignoring part of the template block', { errors: said.slice(0, 10) });
+  return appTemplate.normalize(raw);
+}
+
 // Allowed values for the optional top-level `visibility` block (issue
 // #124). `build` maps to apps.collab_visibility, `view` to
 // apps.view_visibility — same value set as the DB columns.
@@ -1531,9 +1546,9 @@ function read(cloneDir) {
   try {
     raw = fs.readFileSync(filePath, 'utf-8');
   } catch (err) {
-    if (err.code === 'ENOENT') return { name: null, description: null, charter: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null };
+    if (err.code === 'ENOENT') return { name: null, description: null, charter: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null, template: null };
     log.warn('app-manifest', 'Read failed (treating as empty)', { filePath, err: err.message });
-    return { name: null, description: null, charter: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null };
+    return { name: null, description: null, charter: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null, template: null };
   }
 
   let parsed;
@@ -1541,7 +1556,7 @@ function read(cloneDir) {
     parsed = JSON.parse(raw);
   } catch (err) {
     log.warn('app-manifest', 'Parse failed (treating as empty)', { filePath, err: err.message });
-    return { name: null, description: null, charter: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null };
+    return { name: null, description: null, charter: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null, template: null };
   }
 
   const platformEnv = readPlatformEnv(parsed);
@@ -1565,6 +1580,7 @@ function read(cloneDir) {
     category: readCategory(parsed),
     followOriginal: readFollowOriginal(parsed),
     offline: readOffline(parsed),
+    template: readTemplate(parsed),
     // A private app can opt in if its frame document bundles its startup
     // resources and its later requests authenticate with an app token.
     ...(parsed?.cookieFreeFrame === true ? { cookieFreeFrame: true } : {}),
@@ -2457,6 +2473,38 @@ async function reconcileAppFollow(pool, app, manifest) {
 }
 
 /**
+ * Deploy-time template reconcile (docs/plans/versions.md, "Templates"):
+ * sibling of reconcileAppFollow. dapp.json's `template` block is the source
+ * of truth for `apps.template_block`: the normalized block while the app
+ * offers itself as a template, NULL when it does not (no block, or
+ * `enabled: false`). Offering it, or stopping, is a vote like any other
+ * line there (POST /api/apps/:slug/template-pr), and applies here, on the
+ * rebuild its merge triggered.
+ *
+ * A version is never itself a template: its link (`apps.upstream`) keeps the
+ * column NULL whatever its dapp.json says. Unlike its siblings an absent
+ * block is not a no-op, because absent is how a template stops being one.
+ * Best-effort like them.
+ */
+async function reconcileAppTemplate(pool, app, manifest) {
+  if (!manifest) return false;
+  const block = manifest.template && typeof manifest.template === 'object' ? manifest.template : null;
+  const { rows } = await pool.query(
+    `UPDATE apps
+        SET template_block = CASE WHEN upstream IS NULL THEN $2::jsonb END
+      WHERE id = $1
+        AND template_block IS DISTINCT FROM (CASE WHEN upstream IS NULL THEN $2::jsonb END)
+      RETURNING template_block IS NOT NULL AS offered`,
+    [app.id, block ? JSON.stringify(block) : null]
+  );
+  if (!rows.length) return false;
+  log.info('app-manifest', 'Reconciled the template block from dapp.json', {
+    appId: app.id, slug: app.slug, template: !!rows[0].offered,
+  });
+  return true;
+}
+
+/**
  * Load + validate the icon image file the manifest points at, from the
  * freshly-cloned working tree. Returns `{ data, contentType, sha256 }`
  * or null on any validation failure (missing file, symlink escaping the
@@ -2684,6 +2732,7 @@ module.exports = {
   MAX_CHARTER_LENGTH,
   readCategory,
   readFollowOriginal,
+  readTemplate,
   APP_CATEGORIES,
   readLlm,
   readVisibility,
@@ -2723,6 +2772,7 @@ module.exports = {
   reconcileAppGovernance,
   reconcileAppScreenshot,
   reconcileAppFollow,
+  reconcileAppTemplate,
   reconcileAppIcon,
   reconcileAppAdmins,
   reconcileAppTopics,

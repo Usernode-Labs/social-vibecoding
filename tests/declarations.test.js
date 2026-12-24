@@ -602,3 +602,14 @@ test("names that are Object's own (constructor, toString) are ordinary names, ne
   assert.deepEqual(compare({ functions: { f: { input: { x: 'int' } } } }, { functions: { f: { input: { toString: 'int' } } } }).breaking.map((b) => b.kind),
     ['param_removed', 'param_required_added']);
 });
+
+test('anonymous: only for rows a function adds to a table members share', () => {
+  const read = (more) => d.checkDeclarations({ tables: { sums: { preset: 'members', viaFunctions: ['add'], columns: { n: { type: 'int' } }, ...more } } });
+  assert.equal(read({ anonymous: true }).declarations.tables.sums.anonymous, true);
+  assert.equal('anonymous' in read({ anonymous: false }).declarations.tables.sums, false);
+  const refused = (more, why) => { const got = read({ anonymous: true, ...more }); assert.equal(got.ok, false); assert.match(got.errors[0].message, why); };
+  refused({ viaFunctions: ['edit'] }, /put "add" in its "viaFunctions"/);
+  for (const preset of ['owner', 'private', 'hidden']) refused({ preset }, /only for a table with the members preset/);
+  refused({ anonymous: 'yes' }, /true or false/);
+  refused({ unique: [['n', 'owner_id']] }, /have no "owner_id"/);
+});

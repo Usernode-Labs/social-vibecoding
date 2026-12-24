@@ -14,8 +14,8 @@ const { sourceProblems, MEMBER_NOTICE } = require('../src/framework2/tables-only
 const text = { type: 'text' };
 const ref = (to, more = {}) => ({ type: 'ref', to, required: true, ...more });
 const table = (preset, columns = { title: text }, more = {}) => ({ preset, columns, onOwnerDeleted: 'keep', ...more });
-const declare = (tables) => {
-  const got = D.checkDeclarations({ tables: { entries: { preset: 'members', columns: { text: { type: 'text', required: true } } }, ...tables } });
+const declare = (tables, functions) => {
+  const got = D.checkDeclarations({ ...(functions ? { functions } : {}), tables: { entries: { preset: 'members', columns: { text: { type: 'text', required: true } } }, ...tables } });
   assert.ok(got.ok, JSON.stringify(got.errors));
   return got.declarations;
 };
@@ -128,6 +128,43 @@ test('a group every member sees can still keep its own data to itself', () => {
   assert.match(problems(data, { bands: clubs(access), songs: { ...books('band', 'bands'), access: { read: ['members'] } } })[0], /^Use the shared preset for songs/);
 });
 
+test('nobody deletes somebody else\'s entry by deleting what it points at', () => {
+  const data = answer(['Routes', 'everyone'], ['Climbs', 'author_changes'], ['Notes', 'author_only']);
+  const to = (table, onDelete) => ({ type: 'ref', to: table, onDelete });
+  const with_ = (climb, note, more = {}) => problems(data, { routes: table('members'), climbs: table('owner', { route: climb }), notes: table('private', { route: note }), ...more });
+  const kept = to('routes', 'setNull');
+  assert.deepEqual(with_(kept, kept), []);
+  assert.deepEqual(with_(ref('routes'), kept), [], 'refusing the delete keeps them too, and is what an open table does unless told');
+  assert.match(with_(to('routes', 'cascade'), kept)[0], /^Keep the rows of climbs when a row of routes is deleted.*Make route optional with "onDelete": "setNull", or use "restrict"\. The creator agreed on "Climbs"/);
+  const [note, ...rest] = with_(kept, ref('routes'));
+  assert.deepEqual(rest, [], 'a private table deletes unless told otherwise');
+  assert.match(note, /^Keep the rows of notes .*"setNull"\. The creator agreed on "Notes"/, 'refusing the delete would tell of a private row');
+  const votes = { votes: table('owner', { route: to('routes', 'cascade') }) };
+  assert.match(with_(kept, kept, votes)[0], /^Keep the rows of votes [^"]*"onDelete": "setNull", or use "restrict"\.$/, 'a table nobody named keeps its rows as well');
+  assert.deepEqual(with_(kept, kept, { photos: table('members', { route: to('routes', 'cascade') }) }), [], 'who may delete the one may delete the other');
+  assert.deepEqual(with_(kept, kept, { replies: table('owner', { climb: to('climbs', 'cascade') }) }), [], 'one\'s own entry goes with what others hung on it');
+  assert.equal(with_(kept, kept, { photos: table('members', { climb: kept, route: to('routes', 'cascade') }), likes: table('owner', { photo: to('photos', 'cascade') }) }).length, 1, 'through a table between');
+});
+
+test('a group\'s rows go with the group, and never with what others may delete', () => {
+  const data = answer(['Books', 'group_only'], ['Genres', 'everyone']);
+  const inClub = (more, access) => ({ preset: 'shared', onOwnerDeleted: 'keep', through: 'club', ...(access ? { access } : {}), columns: { club: ref('clubs'), title: text, ...more } });
+  const all = (more) => ({ clubs: clubs(), genres: table('members'), books: books(), ...more });
+  const cascade = (to) => ({ type: 'ref', to, onDelete: 'cascade' });
+  assert.deepEqual(problems(data, all()), []);
+  assert.match(problems(data, all({ books: inClub({ genre: cascade('genres') }) }))[0], /^Keep the rows of books when a row of genres is deleted.*"setNull"\. The creator agreed on "Books"/);
+  assert.deepEqual(problems(data, all({ books: inClub({ genre: { type: 'ref', to: 'genres', onDelete: 'setNull' } }) })), []);
+  const open = { read: ['people'], add: ['people'], edit: ['people'], remove: ['people'] };
+  assert.match(problems(data, all({ books: inClub({}, open), marks: table('private', { book: cascade('books') }) }))[0], /^Keep the rows of marks when a row of books is deleted/, 'people of the group may delete a book, not each other\'s marks');
+  assert.deepEqual(problems(data, all({ books: inClub({}, open), quotes: inClub({ book: cascade('books') }, open) })), []);
+});
+
+test('the builder hears how to keep other people\'s entries, when some are not everybody\'s', () => {
+  const heard = (data) => agreed.instructions(data).some((line) => line.includes('"onDelete": "setNull"'));
+  assert.ok(heard(answer(['Routes', 'everyone'], ['Climbs', 'author_changes'])));
+  assert.equal(heard(answer(['Lists', 'everyone'])), false);
+});
+
 test('a specification is held to the same presets, before anything is built', () => {
   const data = answer(['Feeds', 'author_only'], ['Lists', 'everyone']);
   const spec = (tables) => fromPlan('```json\n' + JSON.stringify({ tables }) + '\n```');
@@ -136,14 +173,43 @@ test('a specification is held to the same presets, before anything is built', ()
   assert.match(agreed.specProblems(data, spec({ feeds: { preset: 'members' } }))[0], /gives feeds the members preset, and the creator agreed to private/);
 });
 
-test('a first version is refused for a table more open than agreed, a function or a table left to one', () => {
+test('a first version is refused for a table more open than agreed, or one nobody could fill', () => {
   const data = answer(['Feeds', 'author_only']);
-  const ask = (tables, options) => sourceProblems([], declare(tables), { read: () => '', firstVersion: true, agreed: data, ...options });
+  const ask = (tables, options, functions) => sourceProblems([], declare(tables, functions), { read: () => '', firstVersion: true, agreed: data, ...options });
   assert.deepEqual(ask({ feeds: table('private') }), []);
   assert.match(ask({ feeds: table('members') })[0], /private preset for feeds/);
-  assert.match(ask({ feeds: table('private'), votes: table('hidden') })[0], /^Let people use votes directly/);
-  assert.match(ask({ feeds: table('private', { title: text }, { viaFunctions: ['add'] }) })[0], /^Let people use feeds directly/);
+  assert.match(ask({ feeds: table('private'), votes: table('hidden') })[0], /^Nobody can add to votes: .*\["read", "add"\]/);
+  assert.deepEqual(ask({ feeds: table('private'), votes: table('hidden') }, {}, { vote: { allow: { votes: ['read', 'add'] } } }), []);
+  assert.match(ask({ feeds: table('private', { title: text }, { viaFunctions: ['add'] }) })[0], /^Nobody can add to feeds: /);
   assert.match(ask({ feeds: table('private') }, { agreed: null })[0], /creator agreed to shared data/);
+});
+
+test('what no answer covers is kept behind the app, and an agreement from before it stays as it was', () => {
+  const data = answer(['Anonymous tips', 'other'], ['Lists', 'everyone']);
+  assert.deepEqual(data[0], { what: 'Anonymous tips', who: 'app_rules', table: 'anonymous_tips' });
+  assert.match(agreed.statement(data), /Anonymous tips.*no member can open these directly/);
+  assert.ok(agreed.restricts(data));
+  assert.ok(agreed.instructions(data).some((line) => /Only server functions reach a `hidden` table/.test(line)));
+  assert.match(problems(data, { anonymous_tips: table('private'), lists: table('members') })[0], /hidden preset for anonymous_tips/);
+  assert.deepEqual(problems(data, { anonymous_tips: table('hidden'), lists: table('members') }), []);
+  // Beside it, a row only its author sees shows nobody else anything.
+  const linked = { title: text, tip: ref('anonymous_tips', { required: false, onDelete: 'setNull' }) };
+  assert.match(problems(data, { anonymous_tips: table('hidden'), lists: table('members'), marks: table('members', linked, { private: true }) })[0], /private preset, or hidden/);
+  assert.deepEqual(problems(data, { anonymous_tips: table('hidden'), lists: table('members'), marks: table('private', linked) }), []);
+  const before = [{ what: 'Seats', who: 'other', table: 'seats' }];
+  assert.deepEqual(problems(before, { seats: table('members') }), []);
+});
+
+test('a function is not lent a change to rows other people were told only their author changes', () => {
+  const data = answer(['Votes', 'author_changes'], ['Notes', 'author_only'], ['Lists', 'everyone']);
+  const ask = (votes, functions) => agreed.problems(data, declare({ votes: table('owner', { title: text }, votes), notes: table('private'), lists: table('members') }, functions));
+  const [problem, ...rest] = ask({}, { close: { allow: { votes: ['edit'], lists: ['edit'] } } });
+  assert.match(problem, /^Take "edit" on votes out of what the server function close is allowed/);
+  assert.deepEqual(rest, []);
+  // Closed to everybody, the right is needed even for the caller's own row.
+  assert.deepEqual(ask({ viaFunctions: ['edit'] }, { change: { allow: { votes: ['edit'] } } }), []);
+  assert.deepEqual(ask({}, { count: { allow: { notes: ['read'] } } }), [], 'a count of rows its caller may not see');
+  assert.match(ask({}, { tidy: { allow: { notes: ['read', 'remove'] } } })[0], /^Take "remove" on notes/);
 });
 
 test('the app says who can see what, from its tables', () => {
@@ -186,4 +252,59 @@ test('a review that would pass an app with other rules asks for the fix first', 
   assert.equal(got.verdict, 'fix');
   assert.deepEqual(got.issues.map((i) => [i.id, i.severity]), [['not-as-agreed', 'blocker']]);
   assert.match(got.issues[0].fix, /^Use the private preset for feeds\./);
+});
+
+const onlyFunctions = { viaFunctions: ['add', 'edit', 'remove'] };
+const optional = (to) => ({ type: 'ref', to, onDelete: 'setNull' });
+
+test('a table only functions change is as closed as one its author changes', () => {
+  const data = answer(['Games', 'author_changes'], ['Points', 'other']);
+  const ask = (more) => agreed.problems(data, declare({ games: table('owner'), points: table('hidden', { game: optional('games') }),
+    tallies: table('members', { game: optional('games'), total: { type: 'int' } }, more) }));
+  assert.deepEqual(ask(onlyFunctions), []);
+  assert.deepEqual(ask({ ...onlyFunctions, anonymous: true }), []);
+  for (const viaFunctions of [['add'], ['add', 'edit'], ['add', 'remove']]) {
+    assert.match(ask({ viaFunctions })[0], /^tallies is more open than what the creator agreed on "Games"/, viaFunctions.join());
+  }
+  // It is still seen by everybody, and a table that was agreed keeps its own preset.
+  assert.match(problems(answer(['Notes', 'author_only']), { notes: table('private'), sums: table('members', { title: text }, onlyFunctions) })[0], /^sums is more open/);
+  const lists = answer(['Lists', 'everyone'], ['Notes', 'author_only']);
+  assert.deepEqual(problems(lists, { lists: table('members', { title: text }, onlyFunctions), notes: table('private') }), []);
+});
+
+test('a row a function adds may not name who used data nobody else may see', () => {
+  const data = answer(['Games', 'author_changes'], ['Points', 'other']);
+  const ask = (tallies, { allow = { points: ['read', 'add'], tallies: ['add', 'edit'] }, games } = {}) => agreed.problems(data, declare({
+    games: table('owner', { title: text }, games), points: table('hidden', { game: optional('games') }),
+    tallies: table(tallies.preset, { game: optional('games'), total: { type: 'int' }, ...tallies.columns }, tallies.more),
+  }, { give: { allow } }));
+  const [members, owner] = ['members', 'owner'].map((preset) => ask({ preset, more: onlyFunctions }));
+  for (const found of [members, owner]) {
+    assert.equal(found.length, 1);
+    assert.match(found[0], /^tallies tells who uses "Points": the server function give adds its rows.*"anonymous": true/);
+  }
+  assert.deepEqual(ask({ preset: 'members', more: { ...onlyFunctions, anonymous: true } }), []);
+  assert.deepEqual(ask({ preset: 'members', more: { ...onlyFunctions, anonymous: true }, columns: { winner: { type: 'user' } } }), [], 'naming somebody on purpose is a column');
+  assert.deepEqual(ask({ preset: 'members', more: onlyFunctions }, { allow: { tallies: ['add'] } }), [], 'nothing hidden is used');
+  assert.deepEqual(ask({ preset: 'members', more: { ...onlyFunctions, anonymous: true } }, { allow: { points: ['read'], games: ['add'], tallies: ['add'] }, games: { viaFunctions: ['add'] } }), [],
+    'an agreed table says itself whose its rows are');
+  assert.ok(agreed.instructions(data).some((line) => line.includes('"anonymous": true')));
+  assert.ok(!agreed.instructions(answer(['Notes', 'author_only'])).some((line) => line.includes('anonymous')));
+});
+
+test('the plan is no reason to leave the agreement', () => {
+  const rules = require('../src/framework2/table-rules');
+  const data = answer(['Votes', 'author_changes'], ['Notes', 'author_only']);
+  const manifest = { tables: { votes: table('owner'), notes: table('private'), sums: table('private') } };
+  const plan = (votes, sums = 'private') => rules.fromPlan(`\`\`\`json\n${JSON.stringify({ tables: { votes: { preset: votes }, sums: { preset: sums } } })}\n\`\`\``);
+  assert.equal(rules.differences(plan('members', 'members'), manifest).length, 2, 'any other change is held to its plan');
+  assert.deepEqual(rules.differences(plan('members', 'members'), manifest, data), []);
+  assert.match(rules.differences(plan('owner'), { tables: { ...manifest.tables, votes: table('members') } }, data)[0], /^votes was built with other rules than the plan/);
+  const stricter = { ...manifest.tables, sums: table('members') };
+  assert.match(rules.differences(plan('owner'), { tables: stricter }, data)[0], /^sums was built with other rules/);
+});
+
+test('the lines on the screen say that the app changes a table nobody changes directly', () => {
+  const lines = accessLines(declare({ tallies: table('members', { total: { type: 'int' } }, { ...onlyFunctions, anonymous: true }) }), []);
+  assert.ok(lines.includes('Tallies: every member can see them. The app changes them by its own rules.'), lines.join('\n'));
 });

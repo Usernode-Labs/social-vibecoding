@@ -86,6 +86,14 @@ test('the island puts the door under the header only from Create, and only when 
   assert.equal(platformHeaderShown(doc(0)), false, 'hidden (chromeless, inside an app; the side panel): full screen as before');
   assert.equal(platformHeaderShown({ getElementById: () => null }), false);
   assert.equal(platformHeaderShown(null), false);
+  // Inside an open app the header element is the floating pill, still drawn:
+  // the door takes the whole screen there, as a template's bar opens it.
+  const inApp = (surface, hidden) => ({ getElementById: (id) => (id === 'platform-header'
+    ? { getClientRects: () => ({ length: 1 }) }
+    : id === 'app-view' ? { getAttribute: () => surface, classList: { contains: () => hidden } } : null) });
+  assert.equal(platformHeaderShown(inApp('app', false)), false);
+  assert.equal(platformHeaderShown(inApp('platform', false)), true, 'a project page keeps the header');
+  assert.equal(platformHeaderShown(inApp('app', true)), true, 'an app view left hidden behind another screen');
 });
 
 test('using the header, or any route change, leaves the door by its own leave path', () => {

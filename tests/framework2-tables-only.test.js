@@ -64,15 +64,20 @@ test('leaving a right to functions is offered to changes, and is never taken bac
   assert.deepEqual(changeProblems(lists(['add']), lists(['edit'])), ['Keep the existing rules for lists.']);
 });
 
-test('a first version its creator agreed is shared has no functions', () => {
+test('a first version its creator agreed is shared may leave a right to functions', () => {
   const declarations = D.normalizeDeclarations({
     tables: { lists: { preset: 'members', viaFunctions: ['add'], columns: COLUMNS } }, functions: { addList: { allow: { lists: ['add'] } } },
   });
-  const [functions, table, ...rest] = problems(declarations, { firstVersion: true });
-  assert.match(functions, /^Leave server functions out of this first version: addList\./);
-  assert.match(table, /^Use the members preset for lists\./);
-  assert.deepEqual(rest, []);
+  assert.deepEqual(problems(declarations, { firstVersion: true }), []);
   assert.deepEqual(problems(declarations), []);
+  // A table nobody could add to is refused while nobody has any rows in it.
+  const alone = declare({ lists: { preset: 'members', viaFunctions: ['add'], columns: COLUMNS } });
+  const [problem, ...rest] = problems(alone, { firstVersion: true });
+  assert.match(problem, /^Nobody can add to lists: .*"allow": \{ "lists": \["add"\] \}/);
+  assert.deepEqual(rest, []);
+  assert.deepEqual(problems(alone), []);
+  assert.deepEqual(problems(declare({ lists: { preset: 'members', viaFunctions: ['edit', 'remove'], columns: COLUMNS } }), { firstVersion: true }), [],
+    'rows nobody may change are a rule');
 });
 
 test('there is one place for backend code', () => {

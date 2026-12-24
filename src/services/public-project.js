@@ -125,7 +125,10 @@ function approvedBy(yesPeople, creatorYes) {
 }
 
 async function loadProjectOverview(pool, slug, { gh = github } = {}) {
-  const [app] = await listPublicApps(pool, { includeWallets: false, slug: String(slug) });
+  // `templateBlock`: the one app the page reads also says what its make
+  // screen asks, when it offers itself as a template (docs/plans/versions.md,
+  // "Templates"); the directory's list never carries it.
+  const [app] = await listPublicApps(pool, { includeWallets: false, slug: String(slug), templateBlock: true });
   if (!app) return null;
 
   const [votes, merged, repo] = await Promise.all([
@@ -189,6 +192,11 @@ async function loadProjectOverview(pool, slug, { gh = github } = {}) {
   const { contributors, ...card } = app;
   return {
     app: { ...card, builders: (contributors || []).length },
+    // The template's block, normalized, or null for an app that is not one;
+    // the same value as `app.template_block`, for a reader of either.
+    // `app.template`, `app.communities` and `app.template_plays` say the
+    // rest, as they do on the directory's rows.
+    template_block: card.template_block || null,
     // How many took part this week, how many changes went live this month.
     activity: counts ? { active_week: counts.active_week, merged_month: counts.shipped_month } : null,
     votes: votes.rows.map((r) => ({

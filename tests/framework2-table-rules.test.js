@@ -66,7 +66,10 @@ test('what is left to server functions, and what they may do, reads the same way
   const found = rules.report({ manifest, sources });
   assert.deepEqual([found.shares, found.lends], [true, true]);
   const told = Object.fromEntries([...found.tables, ...found.functions].map((x) => [x.name, x.text]));
-  assert.equal(told.seats, 'See: every project member. Add and change: only through a server function. Delete: who added the row, or a project admin.');
+  assert.equal(told.seats, 'See: every project member. Add and change: only through a server function. Delete: who added the row, or a project admin. Whoever sees a row sees whose call added it.');
+  const sums = (more) => rules.report({ manifest: { tables: { sums: { preset: 'members', viaFunctions: ['add', 'edit', 'remove'], columns: { t: text }, ...more } } } }).tables[0].text;
+  assert.match(sums({ anonymous: true }), /function\. Nobody is recorded as who added a row\.$/);
+  assert.match(sums({}), /Whoever sees a row sees whose call added it\.$/);
   assert.equal(told.secrets, 'See, add, change and delete: only through a server function.');
   assert.match(told.clubs, /Add: only through a server function\. Who calls it is then its owner\. Change: owner, leader\. Delete: only through a server function\./);
   assert.equal(told.take, 'Called by: every project member. Beyond what they may do themselves, it can add rows to `seats`, see every row of `secrets` and change any row of `secrets`.');
@@ -169,21 +172,24 @@ test('every shape can be told', () => {
   }
 });
 
-test('the planner writes the rules down and the builder copies them, in later changes only', () => {
+test('the planner writes the rules down and the builder copies them', () => {
   const seed = 'Add clubs people can join.';
   for (const html of [false, true]) {
     assert.match(live.specPrompt({ ...REACT, seed, buildNote: '- clubs', html }), /in one JSON code block/);
-    assert.doesNotMatch(live.specPrompt({ ...REACT, seed, buildNote: '- clubs', html, firstVersion: true }), /in one JSON code block/);
+    const first = live.specPrompt({ ...REACT, seed, buildNote: '- clubs', html, firstVersion: true });
+    assert.match(first, /Without a server function unless the request needs one/);
+    assert.doesNotMatch(first, /Clear about who may see/, 'its creator agreed to that before');
     assert.doesNotMatch(live.specPrompt({ framework: 1, seed, buildNote: '- clubs', html }), /in one JSON code block/);
   }
   const copy = /Copy the table rules in the SPEC/;
   assert.match(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned({ clubs: club }) }), copy);
   assert.doesNotMatch(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: '# Clubs' }), copy);
-  // The same for server functions, which a first version never has.
+  // The same for server functions, in a first version too.
   const write = /Write each of the block's `functions` as a server function/;
   const fns = { take: { why: 'a limit', allow: { seats: ['add'] }, does: 'counts' } };
   assert.match(live.specPrompt({ ...REACT, seed, buildNote: '- clubs' }), /What needs a function: a rule that depends on other rows/);
-  assert.doesNotMatch(live.specPrompt({ ...REACT, seed, buildNote: '- clubs', firstVersion: true }), /What needs a function/);
+  assert.match(live.specPrompt({ ...REACT, seed, buildNote: '- clubs', firstVersion: true }), /What needs a function: a rule that depends on other rows/);
+  assert.match(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', firstVersion: true, spec: planned({ seats: { viaFunctions: ['add'] } }, fns) }), write);
   const both = live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned({ seats: { viaFunctions: ['add'] } }, fns) });
   assert.match(both, write);
   assert.match(both, /only `viaFunctions` exists already/);
@@ -195,6 +201,7 @@ test('the reviewer checks the rules against the request, when there are any', ()
   const tableRules = rules.report({ manifest: built() });
   assert.match(review.reviewerSystemPrompt(null, false, false, true), /Start from the REQUEST, not from the SPEC/);
   assert.match(review.reviewerSystemPrompt(null, false, false, true), /never ask for sample, demo or made-up data/);
+  assert.doesNotMatch(review.reviewerSystemPrompt(null, false, true, true), /never ask for sample, demo or made-up data/);
   assert.doesNotMatch(review.reviewerSystemPrompt(), /TABLE RULES/);
   const said = (more) => review.reviewerContent({ brief: 'x', spec: 'y', ...more })[0].text;
   assert.match(said({ tableRules }), /==== TABLE RULES ====\n[\s\S]*`messages`: In each row of `clubs`/);
@@ -238,6 +245,7 @@ test('a branch\'s rules are read off its dapp.json, and a failed read stops noth
   assert.deepEqual(found.functions.map((f) => [f.name, f.path]), [['rename', 'src/clubs.server.ts']]);
   assert.deepEqual(found.differences, []);
   assert.equal(await live.branchTableRules({ github: { ...github, getFileContent: async () => { throw new Error('down'); } }, repo, branchName: 'work' }), null);
+  await assert.rejects(live.branchTableRules({ github: { ...github, getFileContent: async () => { throw new Error('down'); } }, repo, branchName: 'work', strict: true }), /down/);
 
   assert.equal(await live.branchTableRules({ github: { ...github, listRepoFiles: async () => ({ files: [], truncated: true }) }, repo, branchName: 'work' }), null,
     'a cut list could hide a function');

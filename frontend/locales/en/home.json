@@ -1103,6 +1103,34 @@
     "text": "{{formatted}} opens",
     "description": "Part of the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many times the community's app, which is not a game, was opened, counting one per person per day. \"Opens\" is a plural noun here: openings of the app. It follows how many hearts the app has, after a dot, and comes before how many changes went live this week. Shown only from 20 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."
   },
+  "communities.templateCommunities_one": {
+    "text": "{{formatted}} community",
+    "description": "Line under the name on a community's card in the public directory (Featured and the lists under it on Home, the Communities page and the visitor's page), on the card of a template: an app that presents itself as something a group starts its own from. It stands where other cards say how many members they have, or how many times they were opened, and says how many communities have made their own from this template. {{formatted}} is that number written with digit grouping, for example 1,284; {{count}} is the same number and only selects the plural form."
+  },
+  "communities.templateCommunities_other": {
+    "text": "{{formatted}} communities",
+    "description": "Line under the name on a community's card in the public directory (Featured and the lists under it on Home, the Communities page and the visitor's page), on the card of a template: an app that presents itself as something a group starts its own from. It stands where other cards say how many members they have, or how many times they were opened, and says how many communities have made their own from this template. {{formatted}} is that number written with digit grouping, for example 1,284; {{count}} is the same number and only selects the plural form."
+  },
+  "template.tag": {
+    "text": "Template",
+    "description": "Small yellow tag over the picture on an app's card in the public directory, and over the picture at the top of its page: this app is a template, something a group starts its own from. A noun."
+  },
+  "template.use": {
+    "text": "Use as template",
+    "description": "Button in the bar under a template while it is open (a template is an app a group starts its own from): opens the screen that makes the person's own from it, after signing up if they have no account."
+  },
+  "template.bar.title": {
+    "text": "Ready when you are",
+    "description": "First line of the bar under a template while somebody is trying it, beside the Use as template button, on every step: they can make their own from it whenever they like."
+  },
+  "template.bar.sub": {
+    "text": "Your picks come with you",
+    "description": "Second line of the bar under a template while somebody is trying it, under Ready when you are and beside the Use as template button: what they picked while trying it (its tools, its look) is kept when they make their own from it."
+  },
+  "template.bar.label": {
+    "text": "Make your own from this template",
+    "description": "Not shown on screen: the name a screen reader gives the bar under a template while it is open, which holds Ready when you are and the Use as template button."
+  },
   "communities.hearts_one": {
     "text": "{{formatted}} heart",
     "description": "Read by a screen reader in place of a heart glyph and a number, in the line at the foot on a community's big card (Featured and Communities to join on Home, the Communities page and the visitor's page; the Communities page's own pinned communities do not say it): how many accounts gave the community's app a heart, the way a person likes something. Shown only from 10 up. {{formatted}} is the number with digit grouping; {{count}} is the same number and only selects the plural form."

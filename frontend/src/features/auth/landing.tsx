@@ -94,7 +94,9 @@ import { GUEST_HOW_ID, GUEST_SHARED_ID, GuestBarSearch, GuestHero, scrollToPart 
 import { guestSearchFrom, withGuestSearch } from '../guest/search-history';
 import { type GuestIntent } from '../guest/guest-project';
 import { GuestProjectPage } from '../guest/guest-project-page';
-import { type GuestApp, NEW_ACCOUNTS_WAIT, newAccountsWait, projectHash } from '../guest/guest-data';
+import { type GuestApp, NEW_ACCOUNTS_WAIT, isTemplate, newAccountsWait, projectHash } from '../guest/guest-data';
+import { startFromTemplate } from '../templates/start';
+import { TemplateUseBar } from '../templates/template-ui';
 import { menuIsPopover, VisitorAppMenu, VisitorMark, VisitorSuggestPrompt } from '../guest/visitor-app-menu';
 import { noteSignUpFrom } from './sign-up-from';
 import { watchVisitorPlay } from '../popularity/popularity';
@@ -1808,6 +1810,17 @@ export function LandingScreen() {
     setResume(null);
     setIntent(i);
   }, []);
+  // USE AS TEMPLATE on a template (its page's button, or the bar under it
+  // while it is open): the one act every such button is
+  // (../templates/start.ts). Signed out, which this screen is, it notes the
+  // template for the make screen and opens the same sheet as any other
+  // thing tried here; the account then lands on that screen, started from
+  // the template. Anything else, and "Use as template" on a project that is
+  // not a template, is asked for as it was.
+  const askForProject = useCallback((i: GuestIntent) => {
+    if (i.kind === 'template' && isTemplate(i.app)) startFromTemplate(i.app, () => askFor(i));
+    else askFor(i);
+  }, [askFor]);
   const closeIntent = useCallback(() => { setIntent(null); setResume(null); }, []);
   // A project's page's Share: the system's share sheet where there is one,
   // else the link copied. The clean `/app/<slug>` address, which opens this
@@ -2649,7 +2662,7 @@ export function LandingScreen() {
               app={guestProject}
               signedIn={waitingGuest}
               primaryClass={PRIMARY_PILL}
-              onIntent={askFor}
+              onIntent={askForProject}
               onOpenInside={(app, from) => { st.pressed = from || null; void live.current.openLandingApp(app); }}
               onShare={shareProject}
               onAllCommunities={onBack}
@@ -2714,6 +2727,18 @@ export function LandingScreen() {
         <InviteJoinBar preview={invite!} primaryClass={PRIMARY_PILL} onJoin={() => setSheet('join')} />
       ) : null}
       <ViewerRegion />
+      {/*
+          A TEMPLATE, OPEN: "Like it? Your picks come with you" and Use as
+          template, under the app (../templates/template-ui.tsx). The
+          column's next child after the viewer, as the invite's Join bar is
+          after the scroller, so the app's frame ends above it and none of
+          the app's own bottom controls is covered. Only for a visitor: an
+          account still waiting cannot make a project yet. Never in the
+          first render (`openApp` starts null).
+      */}
+      {openApp && !session && openAppRow && isTemplate(openAppRow) ? (
+        <TemplateUseBar slug={openApp.slug} onUse={() => askForProject({ kind: 'template', app: openAppRow })} />
+      ) : null}
       {openApp && !session && appMenu ? (
         <VisitorAppMenu
           app={{ slug: openApp.slug, name: openApp.name || openApp.slug, row: openAppRow }}
@@ -2756,6 +2781,7 @@ export function LandingScreen() {
           native={nativeSignIn}
           phone={phoneSignIn}
           askName={!invite!.project!.public}
+          community={invite!.project!.name}
           from="invite"
           returnTo={location.pathname}
           resume={resume}

@@ -389,6 +389,7 @@ function build(decl) {
     const t = decl.tables[name];
     if (t.was != null && !N.declared(t.was)) throw new SchemaError('bad_declarations', `Unusable was ${JSON.stringify(t.was)}`);
     if (sharing.isShared(t)) checkShared(name, t, decl.tables);
+    if (t.anonymous && t.write !== 'members') throw new SchemaError('bad_declarations', `${name}: anonymous on a table whose rows belong to somebody`);
     const columns = [];
     const checks = [];
     const fks = [];
@@ -468,6 +469,7 @@ function build(decl) {
       write: t.write,
       private: !!t.private,
       closed: [...(t.viaFunctions || [])],
+      anonymous: !!t.anonymous,
       fixed: sharing.isShared(t) ? fixedColumns(t) : [],
       // A shared table with roles: the table of its people, where its owner goes.
       people: sharing.isShared(t) && !t.shared.through && t.shared.roles.length ? `${name}${sharing.PEOPLE_SUFFIX}` : null,
@@ -489,9 +491,10 @@ function build(decl) {
   return { tables, functions: [...functions.values()], drop: decl.drop || { tables: [], columns: {} } };
 }
 
-const SYSTEM_COLUMNS_SQL = [
+/** The system columns of one table. Who added a row is its default alone: no role may write `owner_id`. */
+const systemColumnsSql = (t) => [
   '"id" bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY',
-  `"owner_id" bigint DEFAULT ${USER}`,
+  `"owner_id" bigint${t.anonymous ? '' : ` DEFAULT ${USER}`}`,
   '"created_at" timestamptz NOT NULL DEFAULT pg_catalog.now()',
   '"updated_at" timestamptz NOT NULL DEFAULT pg_catalog.now()',
 ];
@@ -549,7 +552,7 @@ function policyStatements(db, t) {
 }
 
 module.exports = {
-  INT_MAX, COLUMN_TYPES, ICU, USER, ROLE, ON_DELETE, SYSTEM_COLUMNS_SQL,
+  INT_MAX, COLUMN_TYPES, ICU, USER, ROLE, ON_DELETE, systemColumnsSql,
   SchemaError, build, sqlType, catalogType, defaultSql, columnRules,
   checkName, fkName, indexName, functionGrants, columnGrants, grantStatements, policyStatements,
 };

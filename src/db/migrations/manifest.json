@@ -940,6 +940,11 @@
       "id": "first-version-agreed-rules",
       "sha256": "15382bcf5a5e29fdd62bbcec0e7f3740961c7466c3c8198d83c253b54fbcb97c",
       "schemaSha256": "ca772dcee1c534ef29de1354a190044b99bbe7758b955b18168209092331ccf4"
+    },
+    {
+      "id": "app-template-block",
+      "sha256": "eebafed8794822aacec3776542483e84a1f21f3f2dfc00079a9eb316ba11b21f",
+      "schemaSha256": "308d3360b8a4c34090c9c3f8c81533aed8d24a921bf7a27061e6e64e8ea25300"
     }
   ]
 }

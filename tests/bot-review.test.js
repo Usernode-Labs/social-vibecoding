@@ -1021,6 +1021,41 @@ test('a later change that adds tables shared row by row has those rules checked 
   assert.equal(old.given, 0, 'only React tables projects');
 });
 
+test('a first version\'s reviewer is given the code of its server functions, and never passes one it could not read', async () => {
+  const agreed = require('../src/framework2/agreed-rules').fromAnswer({ data: [{ what: 'Votes', who: 'author_changes' }] });
+  const tables = { votes: { preset: 'owner', onOwnerDeleted: 'keep', columns: { choice: { type: 'text' } } } };
+  const build = async (allow, { down = false } = {}) => {
+    const h = buildHarness({ verdicts: ['ship', 'ship'] });
+    const source = `import { serverFunction } from 'homeroom/server';\nexport const close = serverFunction({ ${allow} async run() {} });\n`;
+    h.deps.github = {
+      getFileContent: async (o, r, file, ref) => {
+        if (down && ref !== 'main') throw new Error('down');
+        return file !== 'dapp.json' ? source : JSON.stringify({ tables: ref === 'main' ? {} : tables });
+      },
+      listRepoFiles: async (o, r, ref) => ({ files: ref === 'main' || !allow ? [] : [{ path: 'src/votes.server.ts' }], truncated: false }),
+    };
+    const asked = [];
+    const answer = h.deps.reviewDeps.callReviewer;
+    h.deps.reviewDeps.callReviewer = async (args) => { asked.push(args); return answer(args); };
+    const out = await live.buildAndPropose({
+      pool: h.pool, deps: h.deps, ...ARGS, app: { ...ARGS.app, framework: 2, tables_starter: 'react-vite' }, agreed,
+      review: { reviewer: { ...REVIEWER, maxRounds: 1 }, owner: { botRunId: 900 } },
+    });
+    assert.equal(out.ok, true, out.error);
+    return { review: out.review, said: asked.map((a) => a.content[0].text) };
+  };
+  const reads = await build("allow: { votes: ['read'] },");
+  assert.match(reads.said[0], /==== src\/votes\.server\.ts ====[\s\S]*==== END TABLE RULES/);
+  assert.equal(reads.review.stop, 'ship');
+  const edits = await build("allow: { votes: ['edit'] },");
+  assert.match(JSON.stringify(edits.review.rounds[0]), /Take \\"edit\\" on votes out of what the server function close is allowed/);
+  assert.deepEqual(edits.review.rounds.map((r) => [r.round, !!r.extra, r.issues[0].id]), [[1, false, 'not-as-agreed'], [2, true, 'not-as-agreed']], 'still so after the last round: once more');
+  const none = await build('');
+  assert.doesNotMatch(none.said[0], /TABLE RULES/, 'tables alone are compared with what was agreed');
+  const unread = await build("allow: { votes: ['read'] },", { down: true });
+  assert.deepEqual([unread.said.length, unread.review.stop], [0, 'reviewer_error']);
+});
+
 test('a review fix that broke the app is rolled back on the session branch before the first version goes on', async () => {
   // The fix turn lands sha2, whose capture does not boot.
   const h = buildHarness({ verdicts: ['fix'] });
@@ -1147,8 +1182,14 @@ test('24 Nov 2026: a reviewer call takes a short answer and a component of its o
   assert.deepEqual(seen, [[8192, 'homeroom_bot_review'], [400, 'draft_look_vision'], [8192, 'homeroom_bot_review']]);
 });
 
+// A React tables project's repository, with nothing but its tables in it.
+const TABLES_REPO = {
+  getFileContent: async () => JSON.stringify({ tables: {} }), listRepoFiles: async () => ({ files: [], truncated: false }),
+};
+
 test('React tables context survives planning, implementation and a fresh review fix', async () => {
   const h = buildHarness();
+  h.deps.github = TABLES_REPO;
   const app = { ...ARGS.app, framework: 2, tables_starter: 'react-vite' };
   const out = await live.buildAndPropose({
     ...ARGS, app, tweaks: ['lean_plan'], pool: h.pool, deps: h.deps,
@@ -1170,6 +1211,7 @@ test('React tables context survives planning, implementation and a fresh review 
 
 test('a measured live first version reports the revision captured before and after a fix', async () => {
   const h = buildHarness({ verdicts: ['fix', 'ship'] });
+  h.deps.github = TABLES_REPO;
   const records = [];
   const out = await live.buildAndPropose({
     pool: h.pool, deps: h.deps, ...ARGS, app: { ...ARGS.app, framework: 2, tables_starter: 'react-vite' },
@@ -1190,4 +1232,45 @@ test('the reviewer of the rules is told what Homeroom does by itself, so it does
   assert.match(said, /a check followed by a change holds, also when two people call at the same moment/);
   assert.match(said, /Never ask for a lock/);
   assert.match(said, /a row it adds points at a row there that its caller may not see/);
+});
+
+/** A loop on a first version whose tables at each commit are right or wrong. */
+function agreedHarness({ wrong = [], unread = [], ...given } = {}) {
+  const h = loopHarness({ maxRounds: 2, ...given });
+  h.opts.agreedProblems = async (sha) => (unread.includes(sha) ? null : wrong.includes(sha) ? ['Use the owner preset for votes.'] : []);
+  return h;
+}
+
+test('a last round that leaves the agreement gets one more fix, for the tables alone', async () => {
+  // Round 1 puts the tables right, round 2 takes it back (23 Dec 2026).
+  const h = agreedHarness({ verdicts: ['fix', 'fix'], wrong: ['sha0', 'sha2'] });
+  const out = await review.runReviewLoop(h.opts);
+  assert.deepEqual(h.calls.fix.map((f) => [f.round, f.ids]), [[1, ['r1']], [2, ['r2']], [3, ['not-as-agreed']]]);
+  assert.deepEqual([out.finalSha, out.stop, out.roundsUsed, h.calls.rollback], ['sha3', 'round_limit', 2, []]);
+  assert.deepEqual([out.rounds[2].extra, out.rounds[2].reviewedBy, out.finalCapture.booted], [true, 'platform', true]);
+  assert.equal(Number(out.costUsd.toFixed(2)), 2 * 0.2 + 3 * 0.13, 'and its cost is counted');
+  assert.match(out.rounds[2].issues[0].problem, /before the spec/);
+  assert.deepEqual(review.finalLookDue(out).issues.map((i) => i.id), ['r2'], 'the last look is still at what round 2 asked');
+  for (const verdicts of [['ship'], ['fix', 'error']]) {
+    const kept = agreedHarness({ verdicts });
+    const got = await review.runReviewLoop(kept.opts);
+    assert.equal(got.rounds.some((r) => r.extra), false, 'none when the tables are right');
+  }
+  // Whatever ended the loop: a refused app is no use to anybody.
+  const down = agreedHarness({ verdicts: ['error'], wrong: ['sha0'] });
+  assert.equal((await review.runReviewLoop(down.opts)).finalSha, 'sha3');
+});
+
+test('tables that stay other than agreed go back to the last commit that booted and agreed', async () => {
+  const h = agreedHarness({ verdicts: ['fix', 'fix'], wrong: ['sha0', 'sha2', 'sha3'] });
+  const out = await review.runReviewLoop(h.opts);
+  assert.deepEqual(h.calls.rollback, [{ sha: 'sha1', from: 'sha3' }]);
+  assert.deepEqual([out.finalSha, out.stop, out.rolledBack.why, out.finalCapture.shots[0].artifactId], ['sha1', 'regressed', 'left what the creator agreed to', 'a11']);
+  const spent = agreedHarness({ verdicts: ['fix', 'fix'], wrong: ['sha0', 'sha2'], budget: ({ spentUsd }) => (spentUsd > 0.6 ? 'the budget is spent' : null) });
+  const s = await review.runReviewLoop(spent.opts);
+  assert.deepEqual([spent.calls.fix.length, s.finalSha], [2, 'sha1'], 'no money for the fix: straight back');
+  const never = agreedHarness({ verdicts: ['fix', 'fix'], wrong: ['sha0', 'sha1', 'sha2', 'sha3'] });
+  assert.deepEqual([(await review.runReviewLoop(never.opts)).finalSha, never.calls.rollback], ['sha3', []], 'none to go back to: the preview says why');
+  const unread = agreedHarness({ verdicts: ['fix', 'fix'], unread: ['sha0', 'sha1', 'sha2'], captures: { 2: 'down' } });
+  assert.deepEqual([(await review.runReviewLoop(unread.opts)).finalSha, unread.calls.fix.length], ['sha1', 2], 'unread tables stop nothing, nor a rollback of what does not boot');
 });

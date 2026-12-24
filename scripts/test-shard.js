@@ -87,16 +87,16 @@ function runOptionsOf(pkg) {
 // per file on top of its old space (the young generation, code, node
 // itself), and no file below MIN_HEAP_MIB. Whatever the limit leaves over is
 // shared out as heap: 201 MiB each for seven files in the 3Gi pod. Every
-// test file but the two below passed with 201 MiB (1 Dec 2026, the whole
+// test file but the first two below passed with 201 MiB (1 Dec 2026, the whole
 // suite); dev-workshop, the heaviest of them, fails at 96 and passes at 160.
 // With no limit (a laptop, an unlimited cgroup) nothing changes:
 // (cores - 1) files, V8's own heap size, one pass.
 //
-// Two files need more than any shared cap could give seven at once, so
+// These files need more than any shared cap could give seven at once, so
 // they are named here with what they need and why, and run in a pass of
 // their own (before the rest, with nothing else beside them) rather than
-// raising the cap for every file. Each was measured as the smallest old
-// space it passes in, then rounded up. A file added here must say why.
+// raising the cap for every file. The first two were measured as the smallest
+// old space they pass in, then rounded up. A file added here must say why.
 //
 // Shard 1 also validates the SQL beside its tests (`npm run lint:sql`,
 // started by the pod's script in src/services/unit-suite.js), and
@@ -121,6 +121,16 @@ const HEAP_OVERRIDES = Object.freeze({
     heapMiB: 512,
     why: 'parses and binds every frontend/ TypeScript file with the compiler (fails at 384 MiB, '
       + '0.55 GB peak RSS)',
+  }),
+  'tests/clock-sweep.test.js': Object.freeze({
+    heapMiB: 1536,
+    why: 'runs nine suites at four instants at once in processes it starts, which no cap here reaches: '
+      + 'four runners and up to eight test processes beside the shard\'s own (23 Dec 2026)',
+  }),
+  'tests/tailwind-build.test.js': Object.freeze({
+    heapMiB: 512,
+    why: 'compiles the whole stylesheet in a process it starts, which no cap here reaches '
+      + '(0.47 GB peak RSS, fails with a 256 MiB old space)',
   }),
 });
 
