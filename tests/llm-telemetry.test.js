@@ -151,6 +151,32 @@ test('a refusal is one invocation: no server-side fallback, no retry on a recomm
   });
 });
 
+// The 5.6 models' answer to a schema they could not hold to: a billed 200
+// whose text may be half a JSON object, or one that happens to parse.
+test('an answer that does not hold its schema is a failed call, never parsed, and its cost is kept', async () => {
+  await withTelemetrySink(async (rows) => {
+    const usage = { input_tokens: 30, output_tokens: 7 };
+    const failed = { ...finalMessage(), stop_reason: 'schema_enforcement_failed', usage,
+      content: [{ type: 'text', text: '{"summary":"Half an ans"}' }] };
+    const client = { messages: { create: async () => failed } };
+    await withClient(client, async () => {
+      await assert.rejects(
+        () => llm.generateSinceSummary({ changes: [], total: 5, truncated: false, fromDate: 'x' }),
+        (err) => err.code === 'schema_enforcement_failed' && err.usage === usage,
+      );
+      const answers = await llm.translateCatalogDirect([
+        { customId: 'es-0', params: { model: 'claude-sonnet-5-6', max_tokens: 50, messages: [{ role: 'user', content: 'x' }] } },
+      ], { telemetryContext: { component: 'language_sync' } });
+      assert.deepEqual(answers.get('es-0'), { error: 'schema_enforcement_failed', usage },
+        'the translation step counts what it was billed and uses none of the text');
+    });
+    assert.deepEqual(rows.map((row) => [row.component, row.outcome, row.stop_reason]), [
+      ['since_summary', 'error', 'schema_enforcement_failed'],
+      ['language_sync', 'error', 'schema_enforcement_failed'],
+    ], 'one row each: the response, not a second one for the throw');
+  });
+});
+
 test('direct helpers emit their fixed provider-neutral component labels', async () => {
   await withTelemetrySink(async (rows) => {
     const responses = [

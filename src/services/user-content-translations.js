@@ -25,7 +25,7 @@ const log = require('./logger');
 const { matchTag } = require('./admin-text-translations');
 const { mentionTokens } = require('./mentions');
 
-const MODEL = 'claude-sonnet-5-5';
+const MODEL = 'claude-sonnet-5-6';
 const MAX_TEXTS = 2;
 const MAX_TEXT = 8000;
 // One person may ask for this many NEW translations a day; cache hits are free.

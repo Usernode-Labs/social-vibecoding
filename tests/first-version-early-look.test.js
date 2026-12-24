@@ -62,7 +62,7 @@ function workingDeps(overrides = {}) {
     llm: {
       isEnabled: () => true,
       estimateCostCents: () => 4.2,
-      async generateFirstLook(args) { seen.llm.push(args); return { text: `Here it is:\n${SCREEN}`, usage: { input_tokens: 5000, output_tokens: 3000 }, model: 'claude-sonnet-5-5' }; },
+      async generateFirstLook(args) { seen.llm.push(args); return { text: `Here it is:\n${SCREEN}`, usage: { input_tokens: 5000, output_tokens: 3000 }, model: 'claude-sonnet-5-6' }; },
     },
     limits: { async recordSpend(_pool, userId, cents) { seen.spent.push([userId, cents]); } },
     bot: {
@@ -108,7 +108,7 @@ test('it draws the screen with Sonnet at low effort, pictures it in the bot sess
   // The call: its own helper wrapper, the model and effort chosen, and the plan's suggested answer.
   assert.equal(seen.llm.length, 1);
   assert.equal(seen.llm[0].model, early.LOOK_MODEL);
-  assert.equal(early.LOOK_MODEL, 'claude-sonnet-5-5');
+  assert.equal(early.LOOK_MODEL, 'claude-sonnet-5-6');
   assert.equal(seen.llm[0].effort, 'low');
   assert.equal(seen.llm[0].timeoutMs, early.MODEL_WAIT_MS);
   assert.deepEqual(seen.llm[0].telemetryContext, { pool, appId: APP.id });
@@ -134,7 +134,7 @@ test('it draws the screen with Sonnet at low effort, pictures it in the bot sess
   assert.ok(sql.findIndex((s) => /INSERT INTO first_version_early_looks/.test(s))
     < sql.findIndex((s) => /SET status = 'drawn'/.test(s)));
   const drawn = pool.calls.find((c) => /SET status = 'drawn'/.test(c.sql));
-  assert.deepEqual(drawn.params, [APP.id, SCREEN, 'claude-sonnet-5-5']);
+  assert.deepEqual(drawn.params, [APP.id, SCREEN, 'claude-sonnet-5-6']);
   const ready = pool.calls.find((c) => /SET status = 'ready'/.test(c.sql));
   assert.ok(Buffer.isBuffer(ready.params[1]) && ready.params[1].equals(PNG));
   assert.deepEqual(ready.params.slice(2), [1, 1, PNG.length]);
@@ -203,7 +203,7 @@ test('run eight: a text that is only the words APP NAME is drawn as the app\'s n
   // On its way through: the screen kept for the spec and the picture carry the name.
   const labelled = SCREEN.replace('<h1>Club Votes</h1>', '<p>APP NAME</p><h1>Open decisions</h1>');
   const { deps, seen } = workingDeps();
-  deps.llm.generateFirstLook = async (args) => { seen.llm.push(args); return { text: labelled, usage: null, model: 'claude-sonnet-5-5' }; };
+  deps.llm.generateFirstLook = async (args) => { seen.llm.push(args); return { text: labelled, usage: null, model: 'claude-sonnet-5-6' }; };
   const pool = lookPool();
   assert.deepEqual(await look(pool, deps), { ok: true, error: null });
   assert.match(seen.llm[0].user, /write "Club Votes"/);
@@ -242,7 +242,7 @@ test('HOMEROOM_BOT_EARLY_FIRST_LOOK=0 turns it off: nothing drawn, shown or hand
     if (prev === undefined) delete process.env.HOMEROOM_BOT_EARLY_FIRST_LOOK; else process.env.HOMEROOM_BOT_EARLY_FIRST_LOOK = prev;
   }
   // Another Claude model can be named; anything else is the default.
-  assert.equal(early.lookModel({ HOMEROOM_BOT_EARLY_FIRST_LOOK_MODEL: 'claude-opus-5-5' }), 'claude-opus-5-5');
+  assert.equal(early.lookModel({ HOMEROOM_BOT_EARLY_FIRST_LOOK_MODEL: 'claude-opus-5-6' }), 'claude-opus-5-6');
   assert.equal(early.lookModel({ HOMEROOM_BOT_EARLY_FIRST_LOOK_MODEL: 'gpt; rm -rf' }), early.LOOK_MODEL);
 });
 

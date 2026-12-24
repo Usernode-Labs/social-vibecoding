@@ -79,10 +79,10 @@ test('the token budget prices its cached share at the model\'s cache rates, and 
   assert.equal(Math.round(catalog.budgetTrialCost(glm53, 'first_version') * 100) / 100, 0.41);
   assert.equal(Math.round(catalog.budgetTrialCost({ ...glm53, cacheReadPerMillion: null }, 'first_version') * 100) / 100, 1.44);
   // A model that bills writes has its 5% priced as writes.
-  const sonnet = { id: 'anthropic/claude-sonnet-5.5', inputPerMillion: 2, outputPerMillion: 10, cacheReadPerMillion: 0.2, cacheWritePerMillion: 2.5 };
+  const sonnet = { id: 'anthropic/claude-sonnet-5.6', inputPerMillion: 2, outputPerMillion: 10, cacheReadPerMillion: 0.1, cacheWritePerMillion: 2.5 };
   assert.ok(Math.abs(catalog.budgetTrialCost(sonnet, 'build')
     - modelCosts.tokenCostUsd(
-      { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 2.5 },
+      { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.1, cacheWritePricePerMillion: 2.5 },
       { inputTokens: 6_000_000, cachedInputTokens: 5_700_000, cacheWriteInputTokens: 300_000, outputTokens: 120_000 },
     )) < 1e-12);
   // The studio's per-trial estimate is this figure.
@@ -95,8 +95,8 @@ test('the token budget prices its cached share at the model\'s cache rates, and 
         id: 'z-ai/glm-5.3-flash', context_length: 1048576,
         pricing: { prompt: '0.00000015', completion: '0.0000005', input_cache_read: '0.00000003' },
       }, {
-        id: 'anthropic/claude-sonnet-5.5', context_length: 1000000,
-        pricing: { prompt: '0.000002', completion: '0.00001', input_cache_read: '0.0000002', input_cache_write: '0.0000025' },
+        id: 'anthropic/claude-sonnet-5.6', context_length: 1000000,
+        pricing: { prompt: '0.000002', completion: '0.00001', input_cache_read: '0.0000001', input_cache_write: '0.0000025' },
       }] }] };
     },
   };
@@ -105,8 +105,8 @@ test('the token budget prices its cached share at the model\'s cache rates, and 
   const g = catalog.modelInfo(listed, 'z-ai/glm-5.3-flash');
   assert.ok(near(g.cacheReadPerMillion, 0.03), String(g.cacheReadPerMillion));
   assert.equal(g.cacheWritePerMillion, null, 'a price the catalog does not list is null, never a false zero');
-  const s = catalog.modelInfo(listed, 'anthropic/claude-sonnet-5.5');
-  assert.ok(near(s.cacheReadPerMillion, 0.2) && near(s.cacheWritePerMillion, 2.5));
+  const s = catalog.modelInfo(listed, 'anthropic/claude-sonnet-5.6');
+  assert.ok(near(s.cacheReadPerMillion, 0.1) && near(s.cacheWritePerMillion, 2.5));
   assert.equal(catalog.modelInfo(listed, 'x/unlisted').cacheReadPerMillion, null);
 });
 

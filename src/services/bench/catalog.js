@@ -34,7 +34,7 @@ const CANDIDATES = Object.freeze([
   // pieces; a triage turn's reading runs long.
   { id: 'moonshotai/kimi-k2.7-code', label: 'Kimi K2.7 Code', contextTokens: 262_144, stages: ['build', 'spec'] },
   // The quality ceiling: what the stages look like on a frontier model.
-  { id: 'anthropic/claude-sonnet-5.5', label: 'Claude Sonnet 5.5', role: 'ceiling' },
+  { id: 'anthropic/claude-sonnet-5.6', label: 'Claude Sonnet 5.6', role: 'ceiling' },
 ]);
 const BASELINE = 'z-ai/glm-5.3-flash';
 

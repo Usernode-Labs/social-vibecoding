@@ -16,15 +16,15 @@
 // suites evaluate this file as a classic script.
 const PlatformModels = {
   MODELS: {
-    'claude-sonnet-5-5': {
-      label: 'Sonnet 5.5',
+    'claude-sonnet-5-6': {
+      label: 'Sonnet 5.6',
       changeSize: {
         short: 'simple, small changes',
         long: 'One small thing at a time: a text tweak, a colour, a single file.',
       },
     },
-    'claude-opus-5-5': {
-      label: 'Opus 5.5',
+    'claude-opus-5-6': {
+      label: 'Opus 5.6',
       changeSize: {
         short: 'general coding work',
         long: 'Anything from a quick fix to a multi-file feature, a refactor, or debugging that needs real digging.',
@@ -40,7 +40,7 @@ const PlatformModels = {
   },
 
   // Overwritten by GET /api/models with the server's own default.
-  defaultModel: 'claude-opus-5-5',
+  defaultModel: 'claude-opus-5-6',
 
   // Replace the seeded map with the server's allowlist, so a model added or
   // removed there reaches the picker without a client release. On any

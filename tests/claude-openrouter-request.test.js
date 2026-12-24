@@ -1282,6 +1282,40 @@ test('only the latest few images reach the model; an older one becomes a note, a
   assert.equal(kept(body.messages).length, 3);
 });
 
+// Opus 5.6 and Sonnet 5.6 refuse a conversation whose earlier messages have
+// changed since they thought about it, so what was sent once is sent again
+// as it was, screenshots and long tool output included.
+test('nothing already sent to an Anthropic model is cut from a later request', () => {
+  const shot = (n) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: `SHOT${n}` } });
+  const conversation = (n) => {
+    const messages = [{ role: 'user', content: 'Plan it.' }];
+    for (let i = 1; i <= n; i += 1) {
+      messages.push({ role: 'assistant', content: [
+        { type: 'thinking', thinking: '', signature: `sig${i}` },
+        { type: 'tool_use', id: `t${i}`, name: 'Bash', input: { command: 'npm run shot' } },
+      ] });
+      messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: [{ type: 'text', text: 'x'.repeat(5000) }, shot(i)] }] });
+    }
+    return messages;
+  };
+  const send = (model, n) => {
+    const imageCounts = { sent: 0, moved: 0, omitted: 0, pruned: 0 };
+    const outputCounts = { pruned: 0, chars: 0 };
+    const body = applyTurnPolicy({ max_tokens: 10, messages: conversation(n) }, {
+      model, maxOutputTokens: 64_000, imageInput: true, imageCounts, pruneToolOutput: true, outputCounts,
+    });
+    return { messages: body.messages, imageCounts, outputCounts };
+  };
+  for (const model of ['anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.6', '~anthropic/claude-opus-latest']) {
+    const { messages, imageCounts, outputCounts } = send(model, 12);
+    assert.deepEqual(messages, conversation(12), `${model}: as Claude Code sent it`);
+    assert.deepEqual([imageCounts.sent, imageCounts.pruned, outputCounts.pruned], [12, 0, 0]);
+    assert.deepEqual(messages.slice(0, 11), send(model, 5).messages, `${model}: an earlier request is this one's start`);
+  }
+  const other = send(GLM, 12);
+  assert.ok(other.imageCounts.pruned > 0 && other.outputCounts.pruned > 0, 'any other model is cut as before');
+});
+
 test('Claude Code keeps less of each tool\'s output, unless the environment already says how much', () => {
   const mod = require('../worker/claude-openrouter-request');
   assert.deepEqual(mod.TOOL_OUTPUT_LIMITS, { BASH_MAX_OUTPUT_LENGTH: '15000', MAX_MCP_OUTPUT_TOKENS: '12000' });

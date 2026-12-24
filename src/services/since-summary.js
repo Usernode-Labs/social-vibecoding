@@ -3,7 +3,7 @@
 // ── The hub's since-your-last-visit line ─────────────────────────────
 //
 // One or two sentences at the top of a project's page on what LANDED while
-// a member was away, written by Claude Sonnet 5.5 from each merged
+// a member was away, written by Claude Sonnet 5.6 from each merged
 // change's own plain-English summary (llm.generateSinceSummary).
 //
 // WHY WINDOWS, NOT VISITS. The last visit is the viewer's own (the hub
