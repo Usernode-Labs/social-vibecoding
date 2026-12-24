@@ -58,12 +58,14 @@ const state = {
   blocked: new Set(),          // `${uid}:${appId}`
   customHostQueries: [],
   touched: [],                 // [sessionId, slug]: a preview's use, noted
+  links: null,                 // the private app's public links: { code: id, address: id }
 };
 function resetState() {
   state.liveSessions = new Set([`${SID}:${MEMBER_ID}`, `${SID}:${OUTSIDER_ID}`]);
   state.redeemed = new Set();
   state.blocked = new Set();
   state.customHostQueries = [];
+  state.links = null;
 }
 resetState();
 // Custom domains (#4405): the public app at app.example.com, the private one
@@ -93,7 +95,7 @@ const fakePool = {
     }
     if (/SELECT id, view_visibility, moderation_suspended_at,[\s\S]*?FROM apps WHERE slug/.test(sql)) {
       const app = APPS[params[0]];
-      return { rows: app ? [{ id: app.id, framework: app.framework, view_visibility: app.view_visibility }] : [] };
+      return { rows: app ? [{ id: app.id, framework: app.framework, view_visibility: app.view_visibility, public_links: app.id === PRIV_APP_ID ? state.links : null }] : [] };
     }
     if (/SELECT view_visibility, moderation_suspended_at FROM apps WHERE id/.test(sql)) {
       const app = byId(params[0]);
@@ -1182,4 +1184,131 @@ test('the platform’s auth middleware lets the apex hop answer a signed-out vis
   });
   assert.deepEqual(await run('/__access/authorize'), { next: true, user: undefined });
   assert.deepEqual(await run('/__access/authorize-something-else'), { redirected: '/' }, 'that path only');
+});
+
+// ── A private app's public link (docs/plans/community-apps.md) ─────────
+
+const linkPass = (claims, opts) => edgeToken('edge:link', { host: PRIV_HOST, appId: PRIV_APP_ID, linkId: null, ...claims }, { expiresIn: '1m', ...opts });
+const visitorCookie = (claims) => `__usernode_link=${edgeToken('edge:visitor', { host: PRIV_HOST, appId: PRIV_APP_ID, linkId: null, ...claims })}`;
+const followLink = (pass) => gate({ host: PRIV_HOST, uri: `/__usernode_access?link=${encodeURIComponent(pass)}&next=%2F` });
+const linkCookieOf = (r) => setCookies(r).find((v) => v.startsWith('__usernode_link=') && !v.startsWith('__usernode_link=;'))?.split(';')[0];
+const guestOnPrivate = (r) => identityOf(r)
+  && platformJwt.orNull(() => platformJwt.verifyGuestToken(identityOf(r), { appId: PRIV_APP_ID }));
+
+test('public link: a followed code link opens the app to a visitor, as a guest who can change nothing', async () => {
+  state.links = { code: 31 };
+  const followed = await followLink(linkPass({ linkId: 31 }));
+  assert.equal(followed.status, 302);
+  const cookie = linkCookieOf(followed);
+  assert.ok(cookie, 'the pass became this browser\'s own cookie');
+  assert.equal(accessSet(followed), undefined, 'and signs nobody in');
+  const seen = await gate({ host: PRIV_HOST, cookie: `${cookie}; __usernode_anon=1`, dest: 'document' });
+  assert.equal(seen.status, 200);
+  assert.ok(guestOnPrivate(seen), 'the app is told a guest is looking');
+  assert.equal((await gate({ host: PRIV_HOST, cookie, dest: 'script' })).status, 200, 'the page\'s own files too');
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    const write = await gate({ host: PRIV_HOST, method, cookie, site: 'same-origin', origin: `https://${PRIV_HOST}` });
+    assert.equal(write.status, 401, `${method} asks for an account`);
+  }
+});
+
+test('public link: nothing but that link opens it, and turning it off closes it for whoever followed it', async () => {
+  state.links = { code: 31 };
+  const closed = async (cookie, why) => {
+    const r = await gate({ host: PRIV_HOST, cookie, dest: 'document' });
+    assert.ok(isAuthorize(r.headers.location) && !/visitor=1/.test(r.headers.location), why);
+    assert.equal(identityOf(r), undefined, why);
+  };
+  await closed(undefined, 'no cookie');
+  await closed('__usernode_anon=1', 'having asked who is there opens nothing by itself');
+  await closed(visitorCookie({ linkId: 30 }), 'the code it replaced');
+  await closed(visitorCookie({ linkId: null }), 'no link named');
+  await closed(visitorCookie({ linkId: 31, appId: 8 }), 'another app\'s');
+  await closed(visitorCookie({ linkId: 31, host: PUB_HOST }), 'another address\'s');
+  await closed(`__usernode_link=${linkPass({ linkId: 31 })}`, 'the pass itself is no cookie');
+  await closed(`__usernode_link=${edgeToken('edge:visitor', { host: PRIV_HOST, appId: PRIV_APP_ID, linkId: 31 }, { secret: 'forged' })}`, 'forged');
+  state.links = null;
+  appAccess.invalidateAllVisibility();
+  await closed(visitorCookie({ linkId: 31 }), 'the link was turned off');
+  await closed(visitorCookie({ linkId: null }), 'and off is not a match for none');
+});
+
+test('public link: a pass that is not a live link\'s sets no cookie', async () => {
+  state.links = { code: 31 };
+  for (const [why, pass] of [
+    ['a replaced code', linkPass({ linkId: 30 })],
+    ['no link', linkPass({})],
+    ['another app', linkPass({ linkId: 31, appId: PUB_APP_ID })],
+    ['another address', linkPass({ linkId: 31, host: PUB_HOST })],
+    ['expired', linkPass({ linkId: 31 }, { expiresIn: '-1s' })],
+    ['forged', linkPass({ linkId: 31 }, { secret: 'forged' })],
+    ['a visitor cookie as a pass', edgeToken('edge:visitor', { host: PRIV_HOST, appId: PRIV_APP_ID, linkId: 31 })],
+  ]) {
+    const r = await followLink(pass);
+    assert.equal(r.status, 302, why);
+    assert.equal(linkCookieOf(r), undefined, why);
+    assert.equal(r.headers.location, chromeless('privapp'), why);
+  }
+});
+
+test('public link: turned on a moment ago, a followed link does not wait for this process\'s copy', async () => {
+  await gate({ host: PRIV_HOST, dest: 'document' });
+  state.links = { code: 31 };
+  assert.ok(linkCookieOf(await followLink(linkPass({ linkId: 31 }))), 'read again before it is refused');
+});
+
+test('the app\'s own address open: a visit asks the apex who it is first, then looks around; a member is themselves', async () => {
+  state.links = { address: 40 };
+  const first = await gate({ host: PRIV_HOST, dest: 'document' });
+  assert.ok(isAuthorize(first.headers.location));
+  assert.match(first.headers.location, /&visitor=1$/);
+  const anon = await authorize({ host: PRIV_HOST, next: '/', state: STATE, visitor: '1' }, { sessionCookie: null });
+  assert.match(anon.headers.location, new RegExp(`^https://${PRIV_HOST.replace(/\./g, '\\.')}/__usernode_access\\?anon=`), 'nobody is sent back, not away');
+  const back = await gate({ host: PRIV_HOST, uri: anon.headers.location.slice(`https://${PRIV_HOST}`.length) });
+  assert.ok(setCookies(back).some((v) => v.startsWith('__usernode_anon=1')));
+  const seen = await gate({ host: PRIV_HOST, cookie: '__usernode_anon=1', dest: 'document' });
+  assert.equal(seen.status, 200);
+  assert.ok(guestOnPrivate(seen));
+  const member = await gate({ host: PRIV_HOST, cookie: accessCookie(MEMBER_ID, PRIV_HOST, PRIV_APP_ID), site: 'same-origin' });
+  assert.equal(platformJwt.verifyAppIdentityToken(identityOf(member), { appId: PRIV_APP_ID }).id, MEMBER_ID, 'a member is never made a visitor');
+});
+
+test('at the apex: somebody signed in who is not a member looks around like anybody; without a link nobody does', async () => {
+  apexUser = { id: OUTSIDER_ID };
+  const query = { host: PRIV_HOST, next: '/', state: STATE, visitor: '1' };
+  assert.doesNotMatch((await authorize(query)).headers.location || '', /anon=/, 'no link, whatever the address says');
+  state.links = { code: 31 };
+  appAccess.invalidateAllVisibility();
+  assert.match((await authorize(query)).headers.location, /anon=/);
+  assert.doesNotMatch((await authorize({ ...query, visitor: '0' })).headers.location || '', /anon=/, 'a code link is no reason to say so to a browser that has not followed it');
+  apexUser = { id: MEMBER_ID };
+  assert.match((await authorize(query)).headers.location, /\?code=/, 'a member is signed in');
+});
+
+test('a public link opens no preview, no custom address but the app\'s, and nothing with app sign-in off', async () => {
+  state.links = { address: 40, code: 31 };
+  const preview = await gate({ host: `privapp--s42.${DOMAIN}`, cookie: '__usernode_anon=1', dest: 'document' });
+  assert.notEqual(preview.status, 200);
+  const custom = await gate({ host: CUSTOM_PRIV_HOST, cookie: '__usernode_anon=1', dest: 'document' });
+  assert.equal(custom.status, 200, 'its own domain is its own address');
+  process.env.APP_HOST_SIGNIN = 'off';
+  assert.notEqual((await gate({ host: PRIV_HOST, cookie: '__usernode_anon=1', dest: 'document' })).status, 200);
+});
+
+test('See it as a visitor: a member\'s ten minutes as a guest, link or no link, until they are done', async () => {
+  const followed = await followLink(linkPass({ look: true }));
+  const cookie = linkCookieOf(followed);
+  assert.ok(cookie);
+  assert.match(setCookies(followed).find((v) => v.startsWith('__usernode_link=')), /Max-Age=600/);
+  const member = accessCookie(MEMBER_ID, PRIV_HOST, PRIV_APP_ID);
+  const seen = await gate({ host: PRIV_HOST, cookie: `${member}; ${cookie}`, dest: 'document' });
+  assert.equal(seen.status, 200);
+  assert.ok(guestOnPrivate(seen), 'a guest, though they are a member');
+  const done = await gate({ host: PRIV_HOST, uri: '/__usernode_access?look=off&next=%2F', cookie: `${member}; ${cookie}` });
+  assert.equal(done.headers.location, '/');
+  assert.ok(setCookies(done).some((v) => v.startsWith('__usernode_link=;')));
+});
+
+test('the visitor\'s cookie never reaches the app', () => {
+  assert.equal(edgeGate.stripGateCookies(`a=1; ${visitorCookie({ linkId: 31 })}; __Host-usernode_link=x; b=2`), 'a=1; b=2');
 });

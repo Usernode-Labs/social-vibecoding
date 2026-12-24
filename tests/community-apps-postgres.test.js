@@ -205,6 +205,26 @@ test('a community with more than one app', { timeout: 120000 }, async (t) => {
     assert.equal(more.rows[0].stage, 'vote', 'what waits on people first');
   });
 
+  await t.test('a request about people on an added app is answered by the first one', async () => {
+    const poolPath = require.resolve('../src/db/pool');
+    const prior = require.cache[poolPath];
+    require.cache[poolPath] = { id: poolPath, filename: poolPath, loaded: true, exports: { getPool: () => pool } };
+    try {
+      const people = require('../src/routes/community-apps').peopleOfFirstApp({});
+      const to = async (url) => { const req = { url }; await people(req, {}, (err) => { if (err) throw err; }); return req.url; };
+      for (const what of ['collaborators', 'invites/3', 'invite-links?x=1', 'membership', 'visibility-pr']) {
+        assert.equal(await to(`/api/apps/${news.slug}/${what}`), `/api/apps/${home.slug}/${what}`);
+      }
+      // Its own rule, its own page and the first app itself stay where they are.
+      for (const url of [`/api/apps/${news.slug}/governance`, `/api/apps/${news.slug}`, `/api/apps/${home.slug}/membership`, '/api/apps/nobody-000009/membership']) {
+        assert.equal(await to(url), url);
+      }
+    } finally {
+      if (prior) require.cache[poolPath] = prior; else delete require.cache[poolPath];
+      delete require.cache[require.resolve('../src/routes/community-apps')];
+    }
+  });
+
   await t.test('its rows in a list say whose community they are', async () => {
     const rows = await communityApps.attachShelves(pool, [{ id: home.id, home_app_id: null }, { id: news.id, home_app_id: home.id }]);
     assert.deepEqual(rows[0].added_apps.map((a) => a.slug), [news.slug]);
