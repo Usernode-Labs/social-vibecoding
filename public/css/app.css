@@ -42377,3 +42377,7 @@ html:root:where([data-motion="reduce"]) .apb .shelf-tile { transition: none; }
 }
 /* An app's own tile among a community's places, in the tray and the sidebar. */
 .dev-ws-place-tile, .platform-rail-nest .platform-rail-tile.platform-rail-sub-glyph { border-radius: 5px; font-size: 13px; line-height: 1; }
+/* Alone on a phone's last row, Add an app takes all of it. */
+@media (max-width: 767.98px) {
+  html:root .apb > .shelf-row[data-shelf-look="pictures"] > .shelf-tile-add:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

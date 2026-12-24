@@ -29,13 +29,13 @@ import { hasShelf, opensLine, PICTURES_UP_TO, type Opens, type Shelf, type Shelf
 
 const OPENS_ICON: Record<Opens, typeof LinkIcon> = { anyone: GlobeIcon, link: LinkIcon, members: UserGroupIcon };
 
-/** An app's icon in its tile, at the size the class says. */
+/** An app's icon in its tile, at the size the class says: an emoji or a letter at the tile's own type size. */
 export function AppTile({ app, className }: {
   app: Pick<ShelfApp, 'name' | 'icon_url' | 'icon_emoji'>;
   className?: string;
 }): ReactNode {
   return (
-    <span className={cn('app-icon-tile flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] text-lg font-bold', className)} data-icon={appIconKind(app)} aria-hidden="true">
+    <span className={cn('app-icon-tile flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] text-lg font-bold [&>span]:text-[length:inherit]', className)} data-icon={appIconKind(app)} aria-hidden="true">
       <AppIconContent app={app} />
     </span>
   );

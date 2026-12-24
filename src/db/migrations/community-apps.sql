@@ -73,12 +73,14 @@ CREATE TRIGGER apps_home_audience
              OR NEW.view_visibility IS DISTINCT FROM OLD.view_visibility))
   EXECUTE FUNCTION apps_home_audience();
 
--- An added app opens for everybody the first one opens for.
+-- An added app opens for everybody the first one opens for, since the day
+-- they joined the community: a new app must not make everybody a recent
+-- arrival, whose votes a change would then wait for.
 CREATE OR REPLACE FUNCTION apps_added_people() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
-  SELECT NEW.id, c.user_id, 'member', NOW()
+  SELECT NEW.id, c.user_id, 'member', c.accepted_at
     FROM app_collaborators c
    WHERE c.app_id = NEW.home_app_id AND c.status = 'member'
   ON CONFLICT (app_id, user_id) DO NOTHING;
@@ -102,11 +104,11 @@ BEGIN
     RETURN NULL;
   END IF;
   INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
-  SELECT a.id, NEW.user_id, 'member', NOW()
+  SELECT a.id, NEW.user_id, 'member', NEW.accepted_at
     FROM apps a
    WHERE a.home_app_id = NEW.app_id
   ON CONFLICT (app_id, user_id) DO UPDATE
-    SET status = 'member', accepted_at = COALESCE(app_collaborators.accepted_at, NOW())
+    SET status = 'member', accepted_at = EXCLUDED.accepted_at
     WHERE app_collaborators.status <> 'member';
   RETURN NULL;
 END;

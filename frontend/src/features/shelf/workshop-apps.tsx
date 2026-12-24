@@ -23,8 +23,9 @@ import { createStore } from '../../lib/plain-store.js';
 import { agoStamp } from '../../lib/timestamp';
 import { useStoreState } from '../../lib/use-store-state';
 import type { Line } from '../ai/lines';
-import { glyphOf, type TaskFacts, type TaskKind } from '../dev-board/list/task-model';
+import { glyphOf, type TaskFacts } from '../dev-board/list/task-model';
 import { openPlace } from '../dev-board/workshop/place-store';
+import { codeWords, type RowBrief } from '../dev-board/workshop/work-row';
 import { communityScopeStore, type CommunityInfo } from '../workshop/community-scope';
 import { AppTile } from './hub-shelf';
 import { hasShelf, type Shelf, type ShelfApp } from './model';
@@ -83,7 +84,7 @@ interface OpenRow {
   href: string;
 }
 
-const KIND: Record<OpenRow['kind'], TaskKind> = { change: 'change', decision: 'vote', request: 'request' };
+const KIND: Record<OpenRow['kind'], 'change' | 'vote' | 'request'> = { change: 'change', decision: 'vote', request: 'request' };
 
 /** Pure: whether the viewer still owes this row their vote, by the keys their counts name votes by. */
 export function owesVote(row: Pick<OpenRow, 'kind' | 'id'>, owed: readonly string[] | undefined): boolean {
@@ -105,7 +106,7 @@ export function openFacts(row: OpenRow, owed: readonly string[] | undefined, vie
  * burst of moves at once.
  */
 export function useOpenBeside(slug: string, shelf: Shelf | null | undefined, shown: boolean): Line[] | null {
-  const t = useMessages('project');
+  const t = useMessages('messages');
   const { homes } = useStoreState(onlyFirstStore);
   const { info } = useStoreState(communityScopeStore);
   const wanted = hasShelf(shelf) && shelf.apps.length > 1 && shelf.home === slug && !homes[slug];
@@ -132,12 +133,11 @@ export function useOpenBeside(slug: string, shelf: Shelf | null | undefined, sho
   return useMemo(() => {
     if (!wanted) return null;
     if (read?.slug !== slug || !shelf) return [];
-    return shelf.apps.filter((a) => !a.home).flatMap((app) => (read.apps[app.slug]?.rows || []).map((row) => lineOf(row, app, info[app.slug], viewer, t)));
+    return shelf.apps.filter((a) => !a.home).flatMap((app) => (read.apps[app.slug]?.rows || []).map((row) => lineOf(row, app, info[app.slug], viewer, t('messages:ai.pill.vote'))));
   }, [wanted, read, slug, shelf, info, viewer, t]);
 }
 
-function lineOf(row: OpenRow, app: ShelfApp, known: CommunityInfo | undefined, viewer: string | null,
-  t: (id: 'project:workRow.code.request' | 'project:workRow.code.change', values: { number: number }) => string): Line {
+function lineOf(row: OpenRow, app: ShelfApp, known: CommunityInfo | undefined, viewer: string | null, vote: string): Line {
   const task = openFacts(row, known?.owed, viewer);
   const ago = agoStamp(row.at).text;
   return {
@@ -147,13 +147,14 @@ function lineOf(row: OpenRow, app: ShelfApp, known: CommunityInfo | undefined, v
     glyph: glyphOf(task, KIND[row.kind]),
     number: row.number,
     title: row.title,
-    right: '',
+    right: task.asks ? vote : '',
+    end: task.asks ? { kind: 'act', text: vote, decision: true } : undefined,
     tooltip: row.title,
     why: null,
     owe: !!task.asks,
     open: () => { window.location.hash = row.href; },
     project: app.name,
-    ref: !row.number ? '' : t(row.kind === 'request' ? 'project:workRow.code.request' : 'project:workRow.code.change', { number: row.number }),
+    ref: codeWords({ noun: KIND[row.kind], n: row.kind === 'decision' ? row.id : row.number } as RowBrief),
     sub: [row.by, ago].filter(Boolean).join(' · '),
     when: ago,
     task,
