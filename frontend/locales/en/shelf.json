@@ -383,6 +383,42 @@
     "text": "A newsletter, a website or your own idea, for the same people.",
     "description": "Line under \"Add an app\" in a community's settings."
   },
+  "name.title": {
+    "text": "Community name",
+    "description": "Title of a row in a community's settings, and the label of the box it opens: what the community is called, apart from its apps."
+  },
+  "name.afterFirst": {
+    "text": "{{app}}, after its first app",
+    "description": "Second line of the Community name row while the community has no name of its own. {{app}} is the name of the community's first app, which the community is called by."
+  },
+  "name.voting": {
+    "text": "“{{name}}” is up for a vote",
+    "description": "Second line of the Community name row while the community votes on being called something else. {{name}} is the proposed name."
+  },
+  "name.note": {
+    "text": "For the community's page, invites and emails. Each app keeps its own name.",
+    "description": "Line under the box for a community's name, while it has none of its own."
+  },
+  "name.noteOwn": {
+    "text": "Leave it empty to use {{app}} again, after the first app.",
+    "description": "Line under the box for a community's name, when it already has a name of its own. {{app}} is the name of the community's first app."
+  },
+  "name.vote": {
+    "text": "The community votes on it first.",
+    "description": "Sentence after the line under the box for a community's name, where more than one person is in the community. 'It' is the new name."
+  },
+  "name.empty": {
+    "text": "Write a name.",
+    "description": "Error under the box for a community's name when it was sent empty and the community has no name of its own."
+  },
+  "name.same": {
+    "text": "The community is already called that.",
+    "description": "Error under the box for a community's name when it is the name the community already has."
+  },
+  "name.now": {
+    "text": "Change it",
+    "description": "Button under the box for a community's name for somebody alone in their community: the name changes at once. 'It' is the name."
+  },
   "connections.reads": {
     "text": "{{reader}} reads {{offer}} from {{provider}}",
     "description": "Row in a community's settings about one app reading something from another. {{reader}} and {{provider}} are app names; {{offer}} is what is read, for example Upcoming runs."

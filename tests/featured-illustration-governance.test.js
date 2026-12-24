@@ -177,10 +177,10 @@ test('the governance kinds, the by-id read and the share resolver carry the kind
     'the governance machine decides it');
   const issues = read('src/routes/issues.js');
   // #6019 added 'thread_move' after it, then the three about a community's apps.
-  assert.match(issues, /AND i\.kind IN \('secret_change', 'rename', 'close_issue', 'reopen_issue', 'maintenance_campaign',\s*'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection'\)\s*LIMIT 1/,
+  assert.match(issues, /AND i\.kind IN \('secret_change', 'rename', 'close_issue', 'reopen_issue', 'maintenance_campaign',\s*'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection',\s*'community_name'\)\s*LIMIT 1/,
     'GET /api/apps/:slug/governance/:id resolves the kind');
   const shared = read('src/services/shared-objects.js');
-  assert.equal((shared.match(/'maintenance_campaign',\s*'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection'\)/g) || []).length, 2);
+  assert.equal((shared.match(/'maintenance_campaign',\s*'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection',\s*'community_name'\)/g) || []).length, 2);
   // The generic create route does not accept it: the bytes travel with the
   // save, through the illustration endpoint.
   assert.match(issues, /const VALID_KINDS = \['general', 'secret_change', 'close_issue', 'reopen_issue', 'maintenance_campaign'\];/);
@@ -289,6 +289,6 @@ test('the card offers admins the force-apply row, and the kind is in the board f
     || (viewer._cardMenuRegistry && viewer._cardMenuRegistry[mv.rail.menuKey]) || [];
   assert.ok(!vmenu.map((x) => x.label).includes('Admin merge'), 'a plain member gets no admin row');
   assert.equal(viewer._govApplyLabel('featured_illustration'), 'Updating illustration…');
-  assert.match(APP_VIEW_SRC, /\|\| i\.kind === 'maintenance_campaign' \|\| i\.kind === 'featured_illustration' \|\| i\.kind === 'thread_move'\s+\|\| i\.kind === 'community_app' \|\| i\.kind === 'app_link' \|\| i\.kind === 'app_connection'\);/);
-  assert.match(APP_VIEW_SRC, /data\?\.campaignStarted \|\| data\?\.illustrationChanged\s+\|\| data\?\.appAdded \|\| data\?\.linkTurnedOn \|\| data\?\.connectionAllowed \|\| null;/);
+  assert.match(APP_VIEW_SRC, /\|\| i\.kind === 'maintenance_campaign' \|\| i\.kind === 'featured_illustration' \|\| i\.kind === 'thread_move'\s+\|\| i\.kind === 'community_app' \|\| i\.kind === 'app_link' \|\| i\.kind === 'app_connection'\s+\|\| i\.kind === 'community_name'\);/);
+  assert.match(APP_VIEW_SRC, /data\?\.campaignStarted \|\| data\?\.illustrationChanged\s+\|\| data\?\.appAdded \|\| data\?\.linkTurnedOn \|\| data\?\.connectionAllowed \|\| data\?\.communityNamed \|\| null;/);
 });

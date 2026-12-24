@@ -21,7 +21,7 @@ export type GovernanceOutcome = 'open' | 'applying' | 'applied' | 'refused' | 'w
 export type GovernanceKind =
   | 'rename' | 'secret_change' | 'maintenance_campaign' | 'featured_illustration'
   | 'close_issue' | 'reopen_issue' | 'thread_move'
-  | 'community_app' | 'app_link' | 'app_connection';
+  | 'community_app' | 'app_link' | 'app_connection' | 'community_name';
 
 /** A picture the featured-illustration preview draws (card/model.ts's spec). */
 export interface GovernancePicture {
@@ -43,6 +43,8 @@ export type GovernanceContent =
   | { kind: 'app'; purpose: string; template: string | null; link: 'code' | 'address' | null }
   | { kind: 'link'; link: 'code' | 'address' }
   | { kind: 'connection'; reader: string; provider: string; offer: string; why: string }
+  /** The community's own name, or (`own` false) back to its first app's. */
+  | { kind: 'name'; from: string; to: string; own: boolean }
   | { kind: 'close'; number: number | null; title: string; reason: string };
 
 export interface GovernanceVotes {
@@ -90,6 +92,7 @@ const KICKERS: Record<string, string> = {
   community_app: 'project:topic.decision.bar.app',
   app_link: 'project:topic.decision.bar.link',
   app_connection: 'project:topic.decision.bar.connection',
+  community_name: 'project:topic.decision.bar.name',
 };
 
 /**
@@ -161,6 +164,8 @@ export function governanceContent(row: any, appName = ''): GovernanceContent {
       return { kind: 'link', link: p.linkKind === 'address' ? 'address' : 'code' };
     case 'app_connection':
       return { kind: 'connection', reader: text(p.readerName), provider: appName, offer: text(p.offerName), why: text(row.description) };
+    case 'community_name':
+      return { kind: 'name', from: text(p.oldName), to: text(p.name) || appName, own: !!text(p.name) };
     default:
       return {
         kind: 'close',

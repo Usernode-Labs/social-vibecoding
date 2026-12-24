@@ -47,8 +47,14 @@ export function readSuggested(raw: unknown): SuggestedApp[] {
 export interface Shelf {
   /** The first app's slug. */
   home: string;
-  /** Its name, which is the community's. */
+  /** What the community is called: the name it set for itself, else its first app's. */
   name: string;
+  /** The name it set for itself, or null. */
+  ownName?: string | null;
+  /** Another name being voted on; `name` null for its first app's again. */
+  naming?: { issueId: number; name: string | null; href: string; askedBy: string | null } | null;
+  /** Whether this person may ask for another name: from the second app, or once it has its own. */
+  canName?: boolean;
   apps: ShelfApp[];
   slots: { used: number; max: number };
   /** Apps being voted on. */
@@ -108,6 +114,15 @@ const at = (slug: string, rest: string) => `/api/apps/${encodeURIComponent(slug)
 /** Ask for another app: a vote, or at once for somebody alone in the community. */
 export function askForApp(slug: string, body: AddBody): Promise<Asked> {
   return call(at(slug, '/apps'), 'POST', body, translate('shelf:add.failed'));
+}
+
+/** As an app's name (src/services/app-manifest.js). */
+export const NAME_MIN = 3;
+export const NAME_MAX = 64;
+
+/** Ask for the community to be called `name`, or by its first app's name again (blank). */
+export function askForName(slug: string, name: string): Promise<Asked> {
+  return call(at(slug, '/community-name'), 'POST', { name }, translate('shelf:add.failed'));
 }
 
 export interface PublicLinks {

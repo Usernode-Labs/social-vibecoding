@@ -3,7 +3,7 @@
 const { decrypt } = require('./secrets');
 const { ALLOWED_KINDS, buildMessage, isPushParked } = require('./mobile-push-policy');
 const { classifyError } = require('./mobile-push-provider');
-const { countUnread } = require('./notifications');
+const { countUnread, NOTICE_PLACE_SQL } = require('./notifications');
 const { pushTranslator } = require('./push-language');
 const log = require('./logger');
 
@@ -318,7 +318,7 @@ class MobilePushWorker {
               recipient.locale AS recipient_locale,
               recipient.invalid_at AS recipient_invalid_at,
               EXISTS (SELECT 1 FROM user_app_blocks b WHERE b.user_id = n.user_id AND b.app_id = n.app_id) AS app_blocked,
-              a.name AS app_name,
+              ${NOTICE_PLACE_SQL} AS app_name,
               a.self_hosted AS app_self_hosted,
               c.title AS conversation_title,
               c.status AS conversation_status,

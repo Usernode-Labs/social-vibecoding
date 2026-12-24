@@ -84,6 +84,7 @@ import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
 import { CheckIcon, ChevronRightIcon, LockIcon, PlayIcon, PlusIcon, ShieldCheckIcon, UserGroupIcon, UserIcon, UserPlusIcon, XIcon } from '@/components/ui/icons';
 import { InlineError } from '../../apps/load-error';
+import { onAppFace } from '../../../lib/app-face';
 import { plainErrorText } from '../../../lib/error-text';
 import { focusInOrLost } from '../../../lib/modal-focus';
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
@@ -513,6 +514,13 @@ export function openInviteLinks(): void {
   if (!ctx) return;
   void ctx.openInvite?.();
 }
+
+// The community was given another name (../../../lib/app-face.ts): its page and
+// its apps' pages say so without being opened again.
+onAppFace((patch, source) => {
+  if (source !== 'push' || patch.communityName === undefined) return;
+  for (const [slug, held] of communities) if (held.shelf?.home === patch.slug) void reloadCommunity(slug);
+});
 
 export function reloadCommunity(slug: string, inspect = false): Promise<void> {
   if (!slug) return Promise.resolve();
@@ -1098,13 +1106,15 @@ export interface HubMenuActs {
 }
 const NO_ACTS: HubMenuActs = { invite: null, share: null, join: null, addApp: null };
 
-export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, menu, canOpenApp = false, onJoinedByInvite, platform = false }: {
+export function CommunityCard({ slug, name, communityName = null, iconUrl = null, iconEmoji = null, menu, canOpenApp = false, onJoinedByInvite, platform = false }: {
   slug: string;
   /** Homeroom's own community: it has no app, so its banner has no picture and Invite is its main button. */
   platform?: boolean;
   /** The app's identity as the page already knows it (improveStore), so the
       hero draws the same tile and name as the header's chip. */
   name?: string;
+  /** What the community set itself as its name, over its first app's (../../../lib/app-face.ts). */
+  communityName?: string | null;
   iconUrl?: string | null;
   iconEmoji?: string | null;
   /** The ⋯ and its menu (../actions-row.tsx DevPlusMenu), last in the
@@ -1220,7 +1230,7 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
     if (asking) { asking.answer(false); return; }
     setBusy(true);
     try {
-      await offerJoin({ code: 'join_required', app: { slug, name: name || data.name || slug } });
+      await offerJoin({ code: 'join_required', app: { slug, name: communityName || name || data.name || slug } });
     } finally {
       setBusy(false);
       void load();
@@ -1253,7 +1263,8 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   // the community (services/community-invites.js), and the pane says so when
   // the viewer cannot make one yet. Collaborators and approvals stay behind
   // the ⋯'s own gate.
-  const displayName = name || data.name || slug;
+  const appName = name || data.name || slug;
+  const displayName = communityName || appName;
   const solo = data.audience === 'solo';
   // OPENED FROM AN INVITE LINK and not in it yet (#3700): who invited them
   // and one prominent Join lead the hero, and that Join is the only one on
@@ -1368,7 +1379,7 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
       ink="none"
       className={CARD_MAIN_BTN}
       data-ws-template-use=""
-      onClick={() => { startFromTemplate({ slug, name: displayName }); }}
+      onClick={() => { startFromTemplate({ slug, name: appName }); }}
     >
       <span className="truncate">{t('project:communityCard.useAsTemplate')}</span>
     </Button>
@@ -1408,7 +1419,7 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
     >
       <span className="truncate">
         {useAsTemplate ? t('project:communityCard.tryIt')
-          : joinButton ? t('project:communityCard.openApp') : t('project:communityCard.openNamed', { project: displayName })}
+          : joinButton ? t('project:communityCard.openApp') : t('project:communityCard.openNamed', { project: appName })}
       </span>
     </Button>
   ) : null;

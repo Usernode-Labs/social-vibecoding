@@ -298,6 +298,33 @@ test('governance-proposal machine against the full PostgreSQL schema', { timeout
     assert.deepEqual(lines.map((l) => Number(l.thread_ref)), [77, 78], 'each request says so in its own discussion');
   });
 
+  await t.test('a community\'s own name is set, or dropped for its first app\'s, with the transition', async () => {
+    const [author, voter] = [await user(), await user()];
+    const a = await app();
+    const called = async () => (await pool.query('SELECT community_name($1) AS name', [a.id])).rows[0].name;
+    const named = await issue(a, author, 'community_name', { name: 'Riverside Runners', oldName: a.name });
+    await file(named);
+    assert.equal(await called(), a.name, 'nothing changes while it waits');
+    await vote(named, voter, 'up');
+    assert.equal((await inst(named)).state, 'applied');
+    assert.equal(await called(), 'Riverside Runners');
+    assert.equal((await pool.query('SELECT name FROM apps WHERE id = $1', [a.id])).rows[0].name, a.name, 'the app keeps its own');
+    assert.match((await lines(named)).at(-1), /The community is now called "Riverside Runners" by group vote \(1\/1\)/);
+    const push = () => pushed.filter((p) => p.data?.action === 'community_named' && p.data.appId === a.id).at(-1).data;
+    assert.deepEqual([push().slug, push().communityName, push().appName], [a.slug, 'Riverside Runners', a.name]);
+    const back = await issue(a, author, 'community_name', { name: null, oldName: 'Riverside Runners' });
+    await file(back);
+    await vote(back, voter, 'up');
+    assert.equal(await called(), a.name);
+    assert.equal(push().communityName, null);
+    // A row with no name in it is closed with its reason, and changes nothing.
+    const none = await issue(a, author, 'community_name', { oldName: a.name });
+    await file(none);
+    await vote(none, voter, 'up');
+    assert.equal((await inst(none)).state, 'refused');
+    assert.equal(await called(), a.name);
+  });
+
   await t.test('a featured illustration is published, kept or removed with the transition', async () => {
     const [author, voter] = [await user(), await user()];
     const hex = (ch) => ch.repeat(32);

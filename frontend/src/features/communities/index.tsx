@@ -69,6 +69,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { SearchIcon } from '@/components/ui/icons';
 
+import { communityNameOf } from '../../lib/app-face';
 import { useMessages } from '../../lib/i18n/react';
 import { useMinWidth } from '../../lib/use-min-width';
 import { useStoreState } from '../../lib/use-store-state';
@@ -185,7 +186,7 @@ export function CommunitiesScreen() {
   const mine = useMemo(() => new Set([...state.joined.map((c) => c.slug), ...state.pins.map((p) => p.slug)]), [state.joined, state.pins]);
   useEffect(() => { if (q) setEditing(false); }, [q]);
   // The directory answered and none of the communities to join match the words.
-  const noneToJoin = !!directory && !directory.some((a) => !mine.has(a.slug) && matchesQuery(q, a.name, a.slug, a.description));
+  const noneToJoin = !!directory && !directory.some((a) => !mine.has(a.slug) && matchesQuery(q, a.name, a.community_name, a.slug, a.description));
 
   // Each group is ranked on its own: a community named what was typed leads
   // its group (#7021), the way Home's search ranks yours.
@@ -195,7 +196,7 @@ export function CommunitiesScreen() {
     const rows = state.joined
       .filter((c) => !on.has(c.slug))
       .map((c) => ({
-        slug: c.slug, name: c.name || c.slug, iconUrl: c.icon_url || null, iconEmoji: c.icon_emoji || null, iconColor: c.icon_color || null,
+        slug: c.slug, name: communityNameOf(c), iconUrl: c.icon_url || null, iconEmoji: c.icon_emoji || null, iconColor: c.icon_color || null,
         members: c.member_count,
       }));
     return rankCommunities(rows, q);

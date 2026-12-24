@@ -4119,10 +4119,11 @@ const App = {
     return true;
   },
   handleAppUpdate(data) {
-    if (data.action === 'renamed' || data.action === 'icon_changed' || data.action === 'illustration_changed') {
+    if (data.action === 'renamed' || data.action === 'icon_changed' || data.action === 'illustration_changed' || data.action === 'community_named') {
       // An app's FACE changed: its name (a vote, or a deploy's dapp.json
       // `name`), its icon and colour (a deploy's dapp.json `icon`), or its
-      // card picture (#2086). One call tells every place that keeps a copy,
+      // card picture (#2086), or its community took another name
+      // (services/community-name.js). One call tells every place that keeps a copy,
       // here and in the bundle (frontend/src/lib/app-face.ts): the open
       // project's header, hero and colour, the Resume strip, the sidebar and
       // the switcher, Home, Messages. It used to patch Home's tile alone, so
@@ -4624,7 +4625,13 @@ const App = {
     // it records a real previous route rather than null (#1565).
     App._currentRoute = location.hash || '';
     window.addEventListener('popstate', () => App._routeFromHash());
-    window.addEventListener('hashchange', () => App._routeFromHash());
+    // A fragment's hashchange comes after its own popstate, and an item's
+    // panel may have opened between the two on a slow device: that pass is
+    // not a Back (AppView._leavePanelAddress).
+    window.addEventListener('hashchange', () => {
+      App._afterPopstate = true;
+      try { App._routeFromHash(); } finally { App._afterPopstate = false; }
+    });
   },
 
   // What popstate / hashchange run: the router, then the fragment-scoped
@@ -6941,7 +6948,8 @@ const App = {
     return true;
   },
 
-  // The face push (`app_update`: renamed, icon_changed, illustration_changed).
+  // The face push (`app_update`: renamed, icon_changed, illustration_changed,
+  // community_named).
   _applyAppFaceUpdate(data) {
     App._subscribeAppFace();
     try {
@@ -6971,6 +6979,7 @@ const App = {
       if (patch.name) own.name = patch.name;
     }
     for (const face of recs) {
+      if (patch.communityName !== undefined) face.community_name = patch.communityName;
       if (patch.iconUrl !== undefined) {
         face.icon_url = patch.iconUrl || null;
         if ('icon_image_id' in face) face.icon_image_id = App._appIconIdOf(patch.iconUrl);

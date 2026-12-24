@@ -1584,6 +1584,7 @@ const RESULT_KEYS = new Map([
   ['reopen_issue', 'issueReopened'],
   ['maintenance_campaign', 'campaignStarted'], ['featured_illustration', 'illustrationChanged'],
   ['thread_move', 'threadMoved'], ['community_app', 'appAdded'], ['app_link', 'linkTurnedOn'], ['app_connection', 'connectionAllowed'],
+  ['community_name', 'communityNamed'],
 ]);
 
 // What the machine recorded as its answer (VoteCast, AdminApply): either

@@ -895,6 +895,7 @@ const Leaderboard = {
     community_app: 'leaderboard:kudos.history.kind.communityApp',
     app_link: 'leaderboard:kudos.history.kind.appLink',
     app_connection: 'leaderboard:kudos.history.kind.appConnection',
+    community_name: 'leaderboard:kudos.history.kind.communityName',
   }),
 
   // 15 Dec 2026: a vote to close or reopen a request, by the request's number

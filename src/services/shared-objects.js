@@ -170,7 +170,8 @@ async function validateForShare(pool, user, raw, { conversationId = null, viewer
          FROM issues
         WHERE id = $1 AND app_id = $2
           AND kind IN ('secret_change', 'rename', 'close_issue', 'reopen_issue', 'maintenance_campaign',
-                       'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection')`,
+                       'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection',
+                       'community_name')`,
       [ref.objectRef, app.id]
     ));
   } else if (ref.type === 'spec') {
@@ -297,7 +298,8 @@ async function hydrateOne(pool, user, ref) {
            FROM issues i LEFT JOIN users u ON u.id = i.created_by
           WHERE i.id = $1 AND i.app_id = $2
             AND i.kind IN ('secret_change', 'rename', 'close_issue', 'reopen_issue', 'maintenance_campaign',
-                           'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection')`,
+                           'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection',
+                           'community_name')`,
         [ref.object_ref, app.id]
       );
       if (!rows.length) return unavailable(ref);

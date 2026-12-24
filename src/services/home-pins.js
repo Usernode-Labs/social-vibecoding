@@ -35,7 +35,7 @@ async function list(db, userId) {
   const { rows } = await db.query(
     `SELECT slug, name, icon_image_id, icon_emoji, icon_color, is_member, illustration_id, illustration_dark_id FROM (
        SELECT DISTINCT ON (p.community_id) p.position, p.pinned_at,
-              a.slug, a.name, a.icon_image_id, a.icon_emoji, a.icon_color,
+              a.slug, community_name(a.id) AS name, a.icon_image_id, a.icon_emoji, a.icon_color,
               CASE WHEN a.featured_illustration IS NOT NULL THEN ill.id END AS illustration_id,
               CASE WHEN a.featured_illustration IS NOT NULL THEN ill.dark_id END AS illustration_dark_id,
               EXISTS (SELECT 1 FROM community_members m
@@ -71,7 +71,7 @@ async function list(db, userId) {
 
 async function findApp(db, user, slug) {
   const { rows } = await db.query(
-    `SELECT ${appAccess.ACCESS_COLUMNS}, name, community_id FROM apps WHERE slug = $1`,
+    `SELECT ${appAccess.ACCESS_COLUMNS}, community_name(id) AS name, community_id FROM apps WHERE slug = $1`,
     [slug]
   );
   const app = rows[0];

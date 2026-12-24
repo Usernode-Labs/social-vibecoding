@@ -93,6 +93,21 @@ test('what a template goes well with: nothing is ticked for anybody, and a tick 
   } finally { delete globalThis.sessionStorage; }
 });
 
+test('the community\'s name in Settings: its own or its first app\'s, a box to change it, or the vote it waits on', () => {
+  const { CommunityNameRow } = loadTsx(`${FEATURES}/settings-cards.tsx`);
+  const row = (more) => draw(CommunityNameRow, { slug: 'runs', shelf: shelf(more), alone: false, onNamed: () => {} });
+  const first = row({ canName: true, ownName: null });
+  assert.match(first, /<button[^>]*data-ws-setting="community-name"/);
+  assert.match(first, /Runs, after its first app/);
+  const own = row({ canName: true, ownName: 'Riverside Runners', name: 'Riverside Runners' });
+  assert.match(own, /Riverside Runners/);
+  assert.ok(!own.includes('after its first app'));
+  const waiting = { issueId: 9, name: 'Riverside Runners', href: '#app/runs/dev/governance/9', askedBy: 'theo' };
+  assert.match(row({ canName: true, naming: waiting }), /<a[^>]*href="#app\/runs\/dev\/governance\/9"[\s\S]*“Riverside Runners” is up for a vote/);
+  assert.match(row({ canName: true, naming: { ...waiting, name: null }, name: 'Riverside Runners' }), /“Runs” is up for a vote/, 'back to its first app\'s');
+  assert.equal(row({ canName: false }), '', 'somebody who may not ask');
+});
+
 test('the public link in Share: off with a switch for a member, on with a new code and a look, and the vote it waits on', () => {
   const { PublicLinkRows } = loadTsx(`${FEATURES}/public-link.tsx`);
   const nothing = { reload: async () => {}, onMake: () => {}, onLeave: () => {} };

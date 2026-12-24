@@ -25,7 +25,7 @@ const DDL = `
     anthropic_key_enc TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
-  CREATE TABLE communities (id SERIAL PRIMARY KEY);
+  CREATE TABLE communities (id SERIAL PRIMARY KEY, name TEXT);
   CREATE TABLE apps (
     id SERIAL PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
@@ -299,6 +299,12 @@ test('export holds the account\'s own data and none of its secrets', async (t) =
     assert.deepEqual(data.points.activities.map((a) => [a.kind, a.points, a.event, a.challengeId]), [['challenge', '12.50', 'Week one', '7']]);
     assert.deepEqual(data.points.allocations.map((a) => [a.season, a.totalPoints]), [['Season one', '12.50']]);
     assert.deepEqual(data.messages.map((m) => m.conversationId).sort(), [1, 2]);
+
+    // A community that set a name for itself is listed under it.
+    await pool.query("UPDATE communities SET name = 'Green Thumbs' WHERE id = $1", [communities[0].id]);
+    const named = await accountExport.buildExport(pool, owner.id);
+    assert.deepEqual([named.communities, named.pins.home, named.pins.sidebar].map((rows) => rows.map((r) => r.name)),
+      [['Green Thumbs'], ['Green Thumbs'], ['Green Thumbs']]);
 
     // A section with more rows than the limit keeps the limit and says so.
     const small = await accountExport.buildExport(pool, owner.id, { limit: 1 });

@@ -312,9 +312,10 @@ is no replay plan to write and nothing to verify locally.
   off the app's `view_visibility` and its member/invite count. A second
   stored copy is one the visibility reconcile would have to remember.
 - **A community can own up to eight apps** (`docs/plans/community-apps.md`).
-  The first is the community's face: its name, icon, hub, people and audience
-  are the community's, and `apps.home_app_id` on every other app points at
-  it. A query from a community to its app adds `a.home_app_id IS NULL`, and a
+  The first is the community's face: its icon, hub, people and audience are
+  the community's, and so is its name until the community sets its own (a
+  query naming the community calls `community_name(app id)`, never `a.name`).
+  `apps.home_app_id` on every other app points at it. A query from a community to its app adds `a.home_app_id IS NULL`, and a
   route that manages people acts on `communityApps.homeOf(pool, app)`. A
   community with one app is drawn as that project, with no separate layer.
 - **Membership gates taking part, not reading.** Starting a change,

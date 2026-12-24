@@ -42,6 +42,7 @@ import { createStore } from '../../lib/plain-store.js';
  * @property {string|null} repoUrl
  * @property {string|null} iconUrl
  * @property {string|null} iconEmoji
+ * @property {string|null} communityName  the community's own name, on its first app, if it set one
  * @property {string|null} iconColor  the colour dapp.json sets beside the icon, if any
  * @property {boolean} pending  the target is a launcher's or this device's remembered record, until the app's own read lands
  * @property {string|null} version
@@ -122,6 +123,8 @@ const INITIAL = {
    * Published by ../app-context/platform-target.js through Home.
    */
   restricted: false,
+  /** On a community's first app: the name the community set for itself (../../lib/app-face.ts), or null. */
+  communityName: null,
   /** `appData.repo_url`, or null — gates the About pane's Code row (GitHub's, or the git host's). */
   repoUrl: null,
   /** The open app's own artwork, for the header cluster's 28px tile. Both

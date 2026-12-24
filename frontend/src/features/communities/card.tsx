@@ -96,6 +96,7 @@ import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import { CheckIcon, HeartIcon, PlusIcon } from '@/components/ui/icons';
 import { StateTag } from '@/components/ui/state-tag';
 
+import { communityNameOf } from '../../lib/app-face';
 import { bandWash, useIconMainColor } from '../../lib/community-color';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
@@ -722,7 +723,7 @@ export function featuredBigRows(n: number, lead: number, cols: number): number {
 
 /** A row of the public directory (GET /api/public/apps) as the card draws it. */
 export function communityFromDirectory(app: {
-  slug: string; name: string; icon_url?: string | null; icon_emoji?: string | null; icon_color?: string | null;
+  slug: string; name: string; community_name?: string | null; icon_url?: string | null; icon_emoji?: string | null; icon_color?: string | null;
   illustration_url?: string | null; illustration_dark_url?: string | null; member_count?: number;
   description?: string | null; active_users?: number; merged_week?: number;
   plays?: number; hearts?: number; category?: string | null; contributors?: unknown[] | null;
@@ -732,7 +733,7 @@ export function communityFromDirectory(app: {
   const template = app.template === true;
   return {
     slug: app.slug,
-    name: app.name,
+    name: communityNameOf(app),
     iconUrl: app.icon_url,
     iconEmoji: app.icon_emoji,
     iconColor: app.icon_color,

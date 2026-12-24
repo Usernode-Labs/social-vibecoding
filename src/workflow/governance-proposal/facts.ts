@@ -11,6 +11,7 @@ import { parseRepoAddress } from '../rules/github-url.ts';
 import { connectionRefusal } from '../rules/app-connections.ts';
 import { linkRefusal } from '../rules/app-links.ts';
 import { addRefusal, readKeptGroups } from '../rules/community-apps.ts';
+import { nameRefusal } from '../rules/community-name.ts';
 import { missingProposalImage } from '../rules/illustrations.ts';
 import { isWritableKey, normalizeValue, validateValue } from '../rules/platform-vars.ts';
 import { decrypt } from '../rules/secrets.ts';
@@ -210,6 +211,8 @@ async function readRefusal(tx: Tx, issue: Issue, dataKey: string): Promise<strin
       return linkRefusal(tx, issue.appId, p);
     case 'app_connection':
       return connectionRefusal(tx, issue.appId, p);
+    case 'community_name':
+      return nameRefusal(p);
     case 'thread_move': {
       // #6019: the move it votes on, still waiting for this vote.
       if (!(Number(p.moveId) > 0)) return 'missing_move';

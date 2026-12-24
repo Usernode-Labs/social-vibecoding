@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 
+import { communityNameOf } from '../../lib/app-face';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
 import type { GuestApp } from '../guest/guest-data';
@@ -119,7 +120,7 @@ export function HomeSearchMake() {
   if (!noApps || !pins.ready || !win?.App?.user || win.App.user.privateMember) return null;
   const idea = words === null ? null : searchIdea(words, {
     noApps,
-    communities: [...pins.pins, ...pins.joined],
+    communities: [...pins.pins, ...pins.joined.map((c) => ({ ...c, name: communityNameOf(c) }))],
     directory,
   });
   return idea ? <SearchMakeOffer idea={idea} /> : null;

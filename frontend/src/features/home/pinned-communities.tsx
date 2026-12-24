@@ -42,6 +42,7 @@ import { useEffect, useMemo, type CSSProperties } from 'react';
 
 import { PlusIcon } from '@/components/ui/icons';
 
+import { communityNameOf } from '../../lib/app-face';
 import { bandWash, useCommunityColor, useIconMainColor } from '../../lib/community-color';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
@@ -255,7 +256,7 @@ export function HomeCommunityMatches() {
     const on = new Set(state.pins.map((p) => p.slug));
     const joined = state.joined
       .filter((c) => !on.has(c.slug))
-      .map((c) => ({ slug: c.slug, name: c.name || c.slug, iconUrl: c.icon_url || null, iconEmoji: c.icon_emoji || null, iconColor: c.icon_color || null }));
+      .map((c) => ({ slug: c.slug, name: communityNameOf(c), iconUrl: c.icon_url || null, iconEmoji: c.icon_emoji || null, iconColor: c.icon_color || null }));
     return rankCommunities([...state.pins, ...joined], query);
   }, [state.pins, state.joined, query]);
   // Read after mount only (state.ready), so the prerender and the first

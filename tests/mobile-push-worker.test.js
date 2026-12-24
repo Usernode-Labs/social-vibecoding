@@ -341,7 +341,8 @@ test('delivery reload includes the current deployment state and activation times
   assert.match(seen.sql, /LEFT JOIN conversations c ON c\.id = n\.conversation_id/);
   assert.match(seen.sql, /LEFT JOIN conversation_messages conversation_message/);
   assert.match(seen.sql, /LEFT JOIN conversation_members conversation_member/);
-  assert.match(seen.sql, /a\.name AS app_name/);
+  // The app, or the community for a notice about who is in it.
+  assert.match(seen.sql, /CASE WHEN n\.kind IN \('collab_invite',[^)]*\)\s*THEN community_name\(a\.id\) ELSE a\.name END AS app_name/);
   assert.match(seen.sql, /a\.self_hosted AS app_self_hosted/);
   assert.match(seen.sql, /su\.username AS source_username/);
   assert.match(seen.sql, /cm\.content AS message_content/);

@@ -58,10 +58,11 @@ import { currentValue, presetName, presetOf, presetValue, type PresetKey } from 
 import { Picked, PresetTiles, type Viewer } from '../../who-decides/parts';
 import { proposeWhoDecides } from '../../who-decides/propose';
 import { homeOfAdded } from '../../shelf/model';
-import { AppsRows, ConnectionRows, SuggestsRows } from '../../shelf/settings-cards';
+import { AppsRows, CommunityNameRow, ConnectionRows, SuggestsRows } from '../../shelf/settings-cards';
 import { callAppView } from '../card/fold';
 import { SuggestBackDialog, suggestBackTarget, versionOfApp } from '../suggest-back-dialog';
 import { approvalLine, openInviteLinks, reloadCommunity, type CommunityPayload } from './community-card';
+import { hubAlone } from './hub-cards';
 
 const HEAD = 'px-1 pb-0 pt-2';
 const WRAP = 'whitespace-normal';
@@ -661,6 +662,10 @@ export function HubSettings({ slug, name, app, data, selfHosted, showsMembers, c
       <div className="dev-ws-hub-cols" data-ws-hub-cols="two">
         <div className="dev-ws-hub-side">
           <Card name="general" title={t('project:settings.general.title')}>
+            {/* What the community is called, once it has a second app; then what its first one is. */}
+            {shelf && !partOf ? (
+              <CommunityNameRow slug={slug} shelf={shelf} alone={hubAlone(data)} onNamed={() => { void reloadCommunity(slug); }} />
+            ) : null}
             <NameRow slug={slug} name={name} />
             {canManageIllustration ? (
               <DoorRow row="featured-illustration" icon={<PencilSparklesIcon aria-hidden="true" />}

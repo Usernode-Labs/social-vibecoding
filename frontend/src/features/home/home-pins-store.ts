@@ -27,7 +27,7 @@
  * that fails keeps the numbers already on screen instead of zeroing them.
  */
 import { plainErrorText } from '../../lib/error-text';
-import { onAppFace, patchFace, patchRow } from '../../lib/app-face';
+import { communityFace, onAppFace, patchFace, patchRow } from '../../lib/app-face';
 import { keepCopy, keptCopy, keptLoaded } from '../../lib/kept-copies';
 import { createStore } from '../../lib/plain-store.js';
 import { sharedJson } from '../../lib/shared-read';
@@ -54,6 +54,8 @@ export interface HomePin {
 export interface JoinedCommunity {
   slug: string;
   name?: string;
+  /** The name the community set for itself, or null (../../lib/app-face.ts communityNameOf). */
+  community_name?: string | null;
   icon_url?: string | null;
   icon_emoji?: string | null;
   icon_color?: string | null;
@@ -218,7 +220,9 @@ export async function holdHomePins(): Promise<void> {
 onAppFace((patch, source) => {
   const cur = homePinsStore.get();
   if (!cur.ready) return;
-  const pins = cur.pins.map((pin) => patchFace(pin, patch));
+  // A pin is named as its community is.
+  const named = communityFace(patch);
+  const pins = cur.pins.map((pin) => patchFace(pin, named));
   const joined = cur.joined.map((row) => patchRow(row, patch));
   const changed = pins.some((pin, i) => pin !== cur.pins[i]) || joined.some((row, i) => row !== cur.joined[i]);
   if (changed) {

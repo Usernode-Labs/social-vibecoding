@@ -12723,7 +12723,8 @@ const AppView = {
           .filter((i) => i.kind === 'secret_change' || i.kind === 'rename' || i.kind === 'close_issue'
             || i.kind === 'reopen_issue'
             || i.kind === 'maintenance_campaign' || i.kind === 'featured_illustration' || i.kind === 'thread_move'
-            || i.kind === 'community_app' || i.kind === 'app_link' || i.kind === 'app_connection');
+            || i.kind === 'community_app' || i.kind === 'app_link' || i.kind === 'app_connection'
+            || i.kind === 'community_name');
       }
       if (!keep(promotedData)) AppView._proposalsCtx = {
         majority,
@@ -14460,7 +14461,9 @@ const AppView = {
       stamp = state && typeof state === 'object' ? state[AppView.PANEL_ADDRESS_STATE_KEY] : null;
     } catch { return false; }
     if (!stamp || typeof stamp !== 'object' || typeof stamp.slug !== 'string' || typeof stamp.from !== 'string') {
-      AppView._closeArrivedPanel();
+      // Not on the hashchange that follows an address's own popstate: the item
+      // that address just opened would close again.
+      if (typeof App === 'undefined' || !App._afterPopstate) AppView._closeArrivedPanel();
       return false;
     }
     const here = AppView._hereAddress();
@@ -22386,6 +22389,7 @@ const AppView = {
     community_app: { now: 'changes:governance.apply.app', slow: 'changes:governance.apply.appSlow' },
     app_link: { now: 'changes:governance.apply.link', slow: 'changes:governance.apply.linkSlow' },
     app_connection: { now: 'changes:governance.apply.connection', slow: 'changes:governance.apply.connectionSlow' },
+    community_name: { now: 'changes:governance.apply.name', slow: 'changes:governance.apply.nameSlow' },
   },
   _govApplyLabel(kind, targetIssueNumber, slow) {
     // 15 Dec 2026: a request's close or reopen names GitHub, slow, only
@@ -29529,7 +29533,7 @@ const AppView = {
       // { applied, superseded, awaitingAdmin, error, … } shape).
       const outcome = data?.issueClosed || data?.secretChanged
         || data?.renamed || data?.campaignStarted || data?.illustrationChanged
-        || data?.appAdded || data?.linkTurnedOn || data?.connectionAllowed || null;
+        || data?.appAdded || data?.linkTurnedOn || data?.connectionAllowed || data?.communityNamed || null;
       finish();
       if (outcome && outcome.applied) {
         if (kind === 'close_issue') {
@@ -29544,6 +29548,8 @@ const AppView = {
           PlatformUI.toast(PlatformI18n.t('changes:vote.toast.linkOn'));
         } else if (kind === 'app_connection') {
           PlatformUI.toast(PlatformI18n.t('changes:vote.toast.connectionOn'));
+        } else if (kind === 'community_name') {
+          PlatformUI.toast(PlatformI18n.t('changes:vote.toast.communityNamed'));
         }
       } else if (outcome && outcome.superseded) {
         // Not an error: the guard found the target already closed and

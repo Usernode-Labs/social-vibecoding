@@ -173,9 +173,12 @@ async function coverJpeg(app, { icon = null, picture = null, address = '' } = {}
   const color = hexOf(coverColor(app, pixels));
   const own = picture && picture.data && PICTURE_TYPES.includes(picture.contentType) ? picture.data : null;
   return linkPicture.projectJpeg({
-    name: app.name || app.slug || '', color, icon: drawn, picture: own, address,
+    name: titleOf(app), color, icon: drawn, picture: own, address,
   });
 }
+
+/** What the page is called: its community, where that has a name of its own, else the project. */
+const titleOf = (app) => app.community_name || app.name || app.slug || '';
 
 /** What the link says the project is: its own words, and that it is made together. */
 function descriptionOf(app) {
@@ -190,7 +193,7 @@ function descriptionOf(app) {
  * gets a new one and is fetched again.
  */
 function coverVersion(app) {
-  const from = [app.name, app.icon_url, app.icon_emoji, app.icon_color, app.illustration_url]
+  const from = [titleOf(app), app.icon_url, app.icon_emoji, app.icon_color, app.illustration_url]
     .map((v) => (v == null ? '' : String(v))).join('|');
   return crypto.createHash('sha256').update(from).digest('hex').slice(0, 10);
 }
@@ -213,7 +216,7 @@ function previewTags(app, origin, { player = false, canonical = null } = {}) {
   // caller has one (as landingTags), else the origin the pictures use.
   const home = ORIGIN_RE.test(String(canonical || '')) ? canonical : origin;
   const address = pageUrl(home, app.slug);
-  const title = app.name || app.slug;
+  const title = titleOf(app);
   const description = descriptionOf(app);
   const image = `${origin}${coverPath(app.slug, coverVersion(app))}`;
   // `player` is X's frame around the embed page (request 6274) and stays
@@ -404,7 +407,7 @@ function pagePath(slug) { return `/app/${encodeURIComponent(slug)}`; }
  * called for a project the public directory lists.
  */
 function projectContent(app) {
-  const title = app.name || app.slug;
+  const title = titleOf(app);
   return [
     '<noscript>',
     `<h1>${escapeAttr(title)}</h1>`,
@@ -426,7 +429,7 @@ function landingContent(apps = []) {
   const links = (Array.isArray(apps) ? apps : [])
     .filter((app) => app && app.slug)
     .slice(0, LANDING_LINKS_MAX)
-    .map((app) => `<li><a href="${escapeAttr(pagePath(app.slug))}">${escapeAttr(app.name || app.slug)}</a></li>`);
+    .map((app) => `<li><a href="${escapeAttr(pagePath(app.slug))}">${escapeAttr(titleOf(app))}</a></li>`);
   return [
     '<noscript>',
     `<h1>${escapeAttr(LANDING_TITLE)}</h1>`,
@@ -450,6 +453,7 @@ function withBody(html, block) {
 }
 
 module.exports = {
+  titleOf,
   previewTags,
   withPreview,
   landingTags,

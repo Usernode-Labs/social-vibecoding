@@ -1383,6 +1383,10 @@
     "text": "Connected apps",
     "description": "Label in the person's history for a vote on letting one app of a community read something from another."
   },
+  "kudos.history.kind.communityName": {
+    "text": "Community name",
+    "description": "Label in the person's history for a vote on what a community is called."
+  },
   "kudos.button.collaboratorsOnly": {
     "text": "Only collaborators can give kudos",
     "description": "Tooltip of a disabled kudos button on a change, for a viewer who is not a collaborator on the project."

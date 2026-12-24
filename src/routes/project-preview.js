@@ -202,7 +202,7 @@ function projectPreviewRoutes(config) {
     try {
       const apps = listedProjects(await listPublicApps(pool, { includeWallets: false }))
         .slice(0, preview.LANDING_LINKS_MAX)
-        .map((app) => ({ slug: app.slug, name: app.name }));
+        .map((app) => ({ slug: app.slug, name: preview.titleOf(app) }));
       landingLinks = { apps, expiresAt: Date.now() + SITEMAP_TTL_MS };
       return apps;
     } catch (err) {
@@ -306,7 +306,7 @@ function projectPreviewRoutes(config) {
       });
       res.setHeader('Cache-Control', shellAssetCacheControl('index.html'));
       applyShellDocumentHeaders(res, INDEX_PATH);
-      const page = preview.withPreview(html, tags, entry.app.name || slug);
+      const page = preview.withPreview(html, tags, preview.titleOf(entry.app) || slug);
       if (inside) {
         const robots = searchRobots.shellRobots({ path: req.path });
         if (robots) res.setHeader('X-Robots-Tag', robots);

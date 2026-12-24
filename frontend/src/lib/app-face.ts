@@ -40,7 +40,9 @@
  * Two kinds of news come in:
  *   - the server's push (`applyAppUpdate`): `renamed`, `icon_changed` and
  *     `illustration_changed`, the three `app_update` actions that are about
- *     the face;
+ *     the face, and `community_named`, about the name its community set for
+ *     itself, which a copy that stands for the community is drawn with
+ *     (`communityFace`);
  *   - an app's record as the server answered it (`applyAppRecord`): the app
  *     view's read of GET /api/apps/:slug, never the service worker's saved
  *     copy (AppView._noteAppRecordRead). That is how a device that was asleep
@@ -68,6 +70,8 @@ export interface AppFacePatch {
   slug: string;
   /** A name of its own, never the slug standing in for one. */
   name?: string;
+  /** On a community's first app: the name the community set for itself, or null for none. */
+  communityName?: string | null;
   /** The icon image, `/app-icons/<id>`, or null for none. */
   iconUrl?: string | null;
   /** The emoji icon, for an app with no image, or null. */
@@ -126,6 +130,7 @@ export function faceFromRecord(row: unknown): AppFacePatch | null {
   const patch: AppFacePatch = { slug };
   const name = str(r.name);
   if (name && name !== slug) patch.name = name;
+  if ('community_name' in r) patch.communityName = str(r.community_name);
   const iconUrl = rowIconUrl(r);
   if (iconUrl !== undefined) patch.iconUrl = iconUrl;
   if ('icon_emoji' in r) patch.iconEmoji = str(r.icon_emoji);
@@ -144,6 +149,10 @@ export function faceFromAppUpdate(data: unknown): AppFacePatch | null {
     const name = str(d.newName);
     return name && name !== slug ? { slug, name } : null;
   }
+  if (d.action === 'community_named') {
+    const name = str(d.appName);
+    return { slug, ...(name && name !== slug ? { name } : {}), communityName: str(d.communityName) };
+  }
   if (d.action === 'icon_changed') {
     const patch: AppFacePatch = { slug, iconUrl: str(d.iconUrl), iconEmoji: str(d.iconEmoji) };
     // The colour rides the same push from the deploys that send it; a push
@@ -155,6 +164,32 @@ export function faceFromAppUpdate(data: unknown): AppFacePatch | null {
     return { slug, featuredIllustration: d.illustration ?? null };
   }
   return null;
+}
+
+// The names communities set for themselves, as the shared store knows them
+// (features/workshop/community-scope.ts registers itself here): a copy of a
+// face then asks for one without importing that store.
+let ownNames: (slug: string) => string | null | undefined = () => null;
+export function readCommunityNames(read: typeof ownNames): void { ownNames = read; }
+
+/**
+ * The face as a copy that stands for the COMMUNITY takes it (a pin, its
+ * channel): named by the name the community set for itself, where it has one.
+ */
+export function communityFace(patch: AppFacePatch): AppFacePatch {
+  // A rename of its first app does not say what the community is called.
+  const own = patch.communityName !== undefined ? patch.communityName : ownNames(patch.slug);
+  return own ? { ...patch, name: own } : patch;
+}
+
+/**
+ * What the community is called, off an API row of any app in it, or the shared
+ * store's entry for it: either says so where that is not the app's own name.
+ */
+export function communityNameOf(row: {
+  slug?: string; name?: string | null; community_name?: string | null; communityName?: string | null; home_name?: string | null;
+} | null | undefined): string {
+  return row?.home_name || row?.community_name || row?.communityName || row?.name || row?.slug || '';
 }
 
 function same(a: unknown, b: unknown): boolean {
@@ -207,6 +242,7 @@ export function patchRow<T extends { slug?: string | null }>(row: T, patch: AppF
     const value = patch[field];
     if (value !== undefined) put(ROW_FIELDS[field], value);
   }
+  if (patch.communityName !== undefined) put('community_name', patch.communityName);
   if (patch.iconUrl !== undefined && 'icon_image_id' in r) {
     const id = typeof patch.iconUrl === 'string' ? /^\/app-icons\/([^/?#]+)$/.exec(patch.iconUrl)?.[1] || null : null;
     put('icon_image_id', id);

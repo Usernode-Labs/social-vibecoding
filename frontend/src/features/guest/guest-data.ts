@@ -12,12 +12,15 @@
  */
 
 import { isNative, type PublicApp } from '../auth/shared';
+import { communityNameOf } from '../../lib/app-face';
 import { rankSearch } from '../../lib/search-rank.js';
 
 /** A row of GET /api/public/apps, with the fields the guest pages read. */
 export interface GuestApp extends PublicApp {
   slug: string;
   name: string;
+  /** The name the community set for itself, on its first app's row; null while it is that app's. */
+  community_name?: string | null;
   description?: string | null;
   category?: string | null;
   featured?: boolean;
@@ -292,7 +295,7 @@ function createdAt(app: GuestApp): number {
 export function sortApps(apps: readonly GuestApp[], sort: GuestSort): GuestApp[] {
   const indexed = apps.map((app, i) => ({ app, i }));
   if (sort === 'name') {
-    indexed.sort((a, b) => NAME_ORDER.compare(a.app.name || '', b.app.name || '') || a.i - b.i);
+    indexed.sort((a, b) => NAME_ORDER.compare(communityNameOf(a.app), communityNameOf(b.app)) || a.i - b.i);
     return indexed.map((x) => x.app);
   }
   const key = (app: GuestApp): number => {
@@ -344,8 +347,8 @@ export function filterApps(apps: readonly GuestApp[], query: string, category: s
   return rankSearch(
     kind,
     query,
-    (a: GuestApp) => [a.name],
-    (a: GuestApp) => [`${a.name} ${a.description || ''}`],
+    (a: GuestApp) => [communityNameOf(a), a.name],
+    (a: GuestApp) => [`${communityNameOf(a)} ${a.name} ${a.description || ''}`],
   ) as GuestApp[];
 }
 

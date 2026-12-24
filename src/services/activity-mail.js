@@ -34,6 +34,7 @@
 const crypto = require('crypto');
 const { PRODUCTION_ORIGIN } = require('./cli-auth-constants');
 const { englishFrom, englishTexts } = require('./push-text');
+const { NOTICE_PLACE_SQL } = require('./notifications');
 
 const KINDS = Object.freeze(['build_ready', 'invite_activity', 'project_opened', 'app_slots_granted']);
 
@@ -287,7 +288,7 @@ async function mailNotice(pool, notificationId, steps) {
             n.conversation_message_id,
             -- #7272: where the first message sits, for its words and its link.
             cm.thread_type, cm.thread_ref,
-            a.slug AS app_slug, a.name AS app_name, u.username,
+            a.slug AS app_slug, ${NOTICE_PLACE_SQL} AS app_name, u.username,
             ru.username AS recipient_username
        FROM notifications n
        LEFT JOIN apps a ON a.id = n.app_id

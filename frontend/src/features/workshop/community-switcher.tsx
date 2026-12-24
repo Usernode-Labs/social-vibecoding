@@ -54,6 +54,7 @@ import { createPortal } from 'react-dom';
 import { ListRow } from '@/components/ui/grouped-list';
 import { CheckIcon, HomeroomBotIcon, PlusIcon, SearchIcon, UserGroupIcon } from '@/components/ui/icons';
 import { AppIconContent, appIconKind } from '../apps/app-card-view';
+import { communityNameOf } from '../../lib/app-face';
 import { useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
 import { useMenu } from '../../lib/menu';
@@ -125,7 +126,7 @@ function Row({ info, current, go }: { info: CommunityInfo; current: boolean; go:
   // Subscribed: the second line (switcherSub) is read in the language on screen.
   useMessages('communities');
   const color = useCommunityColor({ color: info.iconColor, iconUrl: info.iconUrl, iconEmoji: info.iconEmoji, key: info.slug });
-  const app = { slug: info.slug, name: info.name, icon_url: info.iconUrl, icon_emoji: info.iconEmoji };
+  const app = { slug: info.slug, name: communityNameOf(info), icon_url: info.iconUrl, icon_emoji: info.iconEmoji };
   return (
     <ListRow
       as="button"
@@ -140,7 +141,7 @@ function Row({ info, current, go }: { info: CommunityInfo; current: boolean; go:
           <AppIconContent app={app as never} />
         </span>
       )}
-      title={info.name}
+      title={communityNameOf(info)}
       subtitle={switcherSub(info)}
       trailing={<><Waiting n={Number(info.needs) || 0} /><SwitcherTick on={current} color={color} /></>}
       chevron={false}

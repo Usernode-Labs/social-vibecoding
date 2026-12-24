@@ -45,6 +45,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowTopRightOnSquareIcon, EllipsisHorizontalIcon, PauseIcon, PlayIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
+import { communityNameOf } from '../../lib/app-face';
 import { useMessages } from '../../lib/i18n/react';
 import { markPreviewFailed, onPreviewsPref, previewFailed, previewsAllowed } from '../../lib/card-previews';
 import { GuestIcon } from './guest-discover';
@@ -282,7 +283,7 @@ export function ProjectCard({ place, app, cover, color, description, actions, ch
       <div className="flex min-w-0 items-center gap-3.5">
         <span className="apb-tile shrink-0 rounded-2xl"><GuestIcon app={app} size="lg" eager /></span>
         <Heading data-project-card-name="" className="apb-name min-w-0 [overflow-wrap:anywhere]">
-          {app.name}
+          {communityNameOf(app)}
         </Heading>
       </div>
       {description ? (

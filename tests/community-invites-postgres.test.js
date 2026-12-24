@@ -15,6 +15,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { COMMUNITY_NAME_SQL } = require('./lib/community-name');
 
 const DSN = process.env.TEST_DATABASE_URL
   || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
@@ -54,7 +55,7 @@ async function connectPool() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       needs_communities_choice BOOLEAN NOT NULL DEFAULT FALSE,
       getting_started_seen JSONB);
-    CREATE TABLE communities (id SERIAL PRIMARY KEY);
+    CREATE TABLE communities (id SERIAL PRIMARY KEY, name TEXT);
     CREATE TABLE apps (
       id SERIAL PRIMARY KEY, slug TEXT NOT NULL, name TEXT,
       created_by INTEGER, self_hosted BOOLEAN NOT NULL DEFAULT FALSE,
@@ -67,7 +68,9 @@ async function connectPool() {
       manifest_snapshot JSONB, featured_illustration JSONB,
       approver_policy TEXT NOT NULL DEFAULT 'anyone', approvals_required INTEGER,
       locked BOOLEAN NOT NULL DEFAULT FALSE,
+      home_app_id INTEGER,
       community_id INTEGER REFERENCES communities(id));
+    ${COMMUNITY_NAME_SQL}
     -- WP-D: the sketch a project still being built shows (pictureFor).
     CREATE TABLE app_sketches (
       app_id INTEGER PRIMARY KEY, user_id INTEGER, status TEXT NOT NULL DEFAULT 'pending',

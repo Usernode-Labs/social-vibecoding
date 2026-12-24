@@ -116,7 +116,7 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
   // The project's places are named in its own catalog (the App place's "App").
   const tProject = useMessages('project');
   const { text, subtitle } = useStoreState(headerTitleStore);
-  const { slug, tab, subTab, name, iconUrl, iconEmoji, selfHosted } = useStoreState(improveStore);
+  const { slug, tab, subTab, name: appName, communityName: calledBy, iconUrl, iconEmoji, selfHosted } = useStoreState(improveStore);
   const { screen } = useStoreState(navStore);
   const viewMode = useDevViewMode();
     // "Your communities" (features/workshop/community-switcher.tsx): the
@@ -140,6 +140,9 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
   // platform's own project the record carries the brand mark instead of a
   // stored icon (PLATFORM_MARK_SRC above).
   const inApp = screen === 'app-view';
+  // On the community's page, what the community is called; over its running
+  // app, that app's own name.
+  const name = (tab === 'dev' && calledBy) || appName;
   const record = selfHosted
     ? { icon_url: PLATFORM_MARK_SRC, icon_emoji: null, name: name || text }
     : { icon_url: iconUrl, icon_emoji: iconEmoji, name: name || text };

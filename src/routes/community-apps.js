@@ -8,6 +8,10 @@
  *                                              with what its template suggests
  *   POST   /api/apps/:slug/apps                ask for another app
  *   GET    /api/apps/:slug/apps/open           what is open on its other apps
+ *   POST   /api/apps/:slug/community-name      ask for the community to be
+ *                                              called something else: { name },
+ *                                              blank for its first app's
+ *                                              (community-name.js)
  *   GET    /api/apps/:slug/public-links        this app's links (app-links.js)
  *   POST   /api/apps/:slug/public-links        ask for one: { kind }
  *   DELETE /api/apps/:slug/public-links/:kind  turn it off, at once
@@ -32,6 +36,7 @@ const log = require('../services/logger');
 const appAccess = require('../services/app-access');
 const communities = require('../services/communities');
 const communityApps = require('../services/community-apps');
+const communityName = require('../services/community-name');
 const appLinks = require('../services/app-links');
 const appConnections = require('../services/app-connections');
 const suggestedApps = require('../services/suggested-apps');
@@ -83,6 +88,9 @@ function communityAppsRoutes(config) {
 
   router.get('/api/apps/:slug/apps/open', on('Reading what is open', async ({ app }) => (
     communityApps.openWork(pool, { home: await communityApps.homeOf(pool, app) }))));
+
+  router.post('/api/apps/:slug/community-name', drainGuard, issueCreateLimiter, sameOriginBrowserOnly, member, on('Asking for a name', async ({ app, user, req }) => (
+    communityName.ask(pool, { home: await communityApps.homeOf(pool, app), user, name: req.body?.name }))));
 
   router.get('/api/apps/:slug/public-links', on('Reading public links', ({ app, user, req }) => (
     appLinks.linksFor(pool, { app, user, origin: requestOrigin(req) }))));

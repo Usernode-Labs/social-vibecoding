@@ -1207,6 +1207,13 @@
       "preview": "`SELECT cs.id FROM chat_sessions cs WHERE cs.id = ANY($1::int[]) AND ${require('../workflow/session-work.ts').workedOnSql({ exceptHolder: ownHolder() })}`"
     },
     {
+      "source": "src/services/activity-mail.js",
+      "kind": "structural-template",
+      "fingerprint": "ca17160a19ded00e98e4",
+      "count": 1,
+      "preview": "`SELECT n.id, n.user_id, n.kind, n.detail, n.mailed_at, n.created_at > NOW() - make_interval(hours => $2::int) AS recent, n.conversation_message_id, -- #7272: w"
+    },
+    {
       "source": "src/services/admin-approval.js",
       "kind": "structural-template",
       "fingerprint": "eccf2f5dfb3499411ebb",
@@ -1314,9 +1321,9 @@
     {
       "source": "src/services/community-invites.js",
       "kind": "structural-template",
-      "fingerprint": "bf6874bf28f4c7f0ddd4",
+      "fingerprint": "308bb7bce432958d17e9",
       "count": 1,
-      "preview": "`SELECT i.id, i.token, i.community_id, i.app_id, i.created_by, i.max_uses, i.uses, i.expires_at, i.revoked_at, i.paused_at, i.note, a.slug, a.name, a.icon_emoji"
+      "preview": "`SELECT i.id, i.token, i.community_id, i.app_id, i.created_by, i.max_uses, i.uses, i.expires_at, i.revoked_at, i.paused_at, i.note, a.slug, community_name(a.id)"
     },
     {
       "source": "src/services/community-invites.js",
@@ -1328,9 +1335,9 @@
     {
       "source": "src/services/community-pins.js",
       "kind": "structural-template",
-      "fingerprint": "d7a070a025b2937f44aa",
+      "fingerprint": "5f3a47102b33a60aa86e",
       "count": 1,
-      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, community_id FROM apps WHERE slug = $1`"
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, community_name(id) AS name, community_id FROM apps WHERE slug = $1`"
     },
     {
       "source": "src/services/connector-limits.js",
@@ -1769,9 +1776,9 @@
     {
       "source": "src/services/home-pins.js",
       "kind": "structural-template",
-      "fingerprint": "d7a070a025b2937f44aa",
+      "fingerprint": "5f3a47102b33a60aa86e",
       "count": 1,
-      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, community_id FROM apps WHERE slug = $1`"
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, community_name(id) AS name, community_id FROM apps WHERE slug = $1`"
     },
     {
       "source": "src/services/homeroom-bot-about-project.js",
@@ -2019,6 +2026,13 @@
       "preview": "`SELECT EXISTS ( SELECT 1 FROM shot_run_files WHERE object_key = $1 OR dense_object_key = $1${sizedOf('shot_run_files')} UNION ALL SELECT 1 FROM shot_artifacts "
     },
     {
+      "source": "src/services/mobile-push-worker.js",
+      "kind": "structural-template",
+      "fingerprint": "8d8d5f97820d9e15fbad",
+      "count": 1,
+      "preview": "`SELECT d.id, d.attempts, d.expires_at, d.created_at AS delivery_created_at, n.id AS notification_id, n.user_id AS notification_user_id, n.kind, n.read_at, n.de"
+    },
+    {
       "source": "src/services/moderation.js",
       "kind": "structural-template",
       "fingerprint": "019f8f2d7d06854088c8",
@@ -2140,13 +2154,6 @@
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "13e7d25a8ef9e6cff169",
-      "count": 1,
-      "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
-    },
-    {
-      "source": "src/services/notifications.js",
-      "kind": "structural-template",
       "fingerprint": "2143c30b78b24f117d56",
       "count": 1,
       "preview": "`${HYDRATE_SELECT_SQL} WHERE n.id = $1 AND ${HYDRATE_LISTED_SQL}`"
@@ -2154,7 +2161,14 @@
     {
       "source": "src/services/notifications.js",
       "kind": "structural-template",
-      "fingerprint": "7e0af46bf2f91ae0b754",
+      "fingerprint": "8002ea5a2a3949d18b7e",
+      "count": 1,
+      "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
+    },
+    {
+      "source": "src/services/notifications.js",
+      "kind": "structural-template",
+      "fingerprint": "8b693cc55b0acab795ce",
       "count": 1,
       "preview": "`SELECT n.id, n.kind, CASE WHEN n.read_at IS NULL AND ${DECIDED_ASK_SETTLED_SQL} THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at) ELSE n.read_at END AS"
     },

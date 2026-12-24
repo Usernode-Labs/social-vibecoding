@@ -4612,13 +4612,14 @@
     },
     {
       "id": "shelf.part-of",
-      "name": "An app added to a community has its own page, which says whose it is and has no discussion of its own",
+      "name": "An app added to a community has its own page, which says whose it is, by the name the community set for itself, and has no discussion of its own",
       "path": "/?ws=status#app/staging-demo-club-news/workshop",
       "expectSelector": "#dev-workshop .dev-ws:not(:has([data-ws-hub-discussion])) .dev-ws-hero a[data-shelf-part-of=\"staging-demo-club\"]",
-      "expectText": "Part of [Mock] Run club",
+      "expectText": "Part of [Mock] Riverside Runners",
       "impact": [
         "frontend/src/features/shelf/**",
         "src/services/community-apps.js",
+        "src/services/community-name.js",
         "src/routes/community-apps.js",
         "src/db/migrate.js",
         "frontend/src/features/dev-board/workshop/community-card.tsx"

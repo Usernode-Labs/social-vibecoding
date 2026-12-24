@@ -894,3 +894,31 @@ test('#6110: a write of the page\'s own address waits while the panel holds an i
     assert.equal(writes.length, 0);
   });
 });
+
+test('an item its address opened closes on a Back onto the list, not on the hashchange after its own popstate', () => {
+  // Pressing `#app/garden/dev/issues/12` fires popstate, which opens the
+  // item, then hashchange. On a slow device the panel is up in between, and
+  // the second pass read the Workshop's entry as a Back and closed it.
+  const win = fakeWindow('/app/garden/workshop');
+  const wasDoor = AppView._panelDoor;
+  withPanel(win, (app) => {
+    const closes = () => win.events.filter((e) => e.type === 'usernode:workshop-panel-close').length;
+    try {
+      AppView._notePanelDoor('garden');
+      app._afterPopstate = true;
+      assert.equal(AppView._leavePanelAddress(), false);
+      assert.equal(closes(), 0, 'the second event of the press that opened it');
+      app._afterPopstate = false;
+      assert.equal(AppView._leavePanelAddress(), false);
+      assert.equal(closes(), 1, 'a Back onto the list closes it');
+    } finally { AppView._panelDoor = wasDoor; }
+  });
+  const listeners = {};
+  const passes = [];
+  const lift = APP_JS.slice(APP_JS.indexOf("    window.addEventListener('popstate', () => App._routeFromHash());"));
+  const ctx = vm.createContext({ window: { addEventListener: (type, fn) => { listeners[type] = fn; } }, passes });
+  vm.runInContext(`const App = { _routeFromHash() { passes.push(!!App._afterPopstate); } };
+    ${lift.slice(0, lift.indexOf('    });\n') + 8)}`, ctx);
+  for (const type of ['popstate', 'hashchange', 'popstate']) listeners[type]();
+  assert.deepEqual(passes, [false, true, false]);
+});

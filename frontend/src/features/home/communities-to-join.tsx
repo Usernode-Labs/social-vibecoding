@@ -139,7 +139,7 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
 
   // A search with nothing to join (none match, or the directory is not in)
   // draws no section: the page says so.
-  if (query && !rest?.some((a) => matchesQuery(query, a.name, a.slug, a.description))) return emptyLine ?? null;
+  if (query && !rest?.some((a) => matchesQuery(query, a.name, a.community_name, a.slug, a.description))) return emptyLine ?? null;
   // Nothing drawn on a card depends on being signed in (#6609): a member and
   // a visitor get the same card, and Join is the project page's.
   const heading = signedIn ? t('home:join.heading') : t('home:join.headingSignedOut');

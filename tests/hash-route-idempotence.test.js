@@ -144,7 +144,7 @@ test('the state-painting shot appliers re-run on every fragment change', () => {
 test('both history listeners route AND re-apply, through one entry point', () => {
   assert.match(appJs, /window\.addEventListener\('popstate', \(\) => App\._routeFromHash\(\)\);/,
     'popstate goes through _routeFromHash');
-  assert.match(appJs, /window\.addEventListener\('hashchange', \(\) => App\._routeFromHash\(\)\);/,
+  assert.match(appJs, /window\.addEventListener\('hashchange', \(\) => \{\s*App\._afterPopstate = true;\s*try \{ App\._routeFromHash\(\); \} finally/,
     'hashchange goes through _routeFromHash');
   const fn = body(appJs, '  _routeFromHash() {');
   assert.match(fn, /App\.restoreFromHash\(\);[\s\S]*App\._applyRouteShots\(\);/,

@@ -248,7 +248,7 @@ async function identityPublicRefusal(pool, userId) {
 }
 
 function joinRequiredBody(app) {
-  const name = app.name || app.slug || 'this project';
+  const name = app.community_name || app.name || app.slug || 'this project';
   return {
     error: `Join ${name} to take part: members start changes, file requests, vote and chat there.`,
     code: 'join_required',
@@ -256,9 +256,10 @@ function joinRequiredBody(app) {
   };
 }
 
+// `community_name` is what the person is asked to join, on any of its apps.
 // The columns every gate below reads, off an `apps` row aliased `a`, with
 // `$2` the caller's user id.
-const GATE_COLUMNS = `a.id, a.slug, a.name, a.community_id, a.created_by, a.collab_visibility, a.view_visibility,
+const GATE_COLUMNS = `a.id, a.slug, a.name, community_name(a.id) AS community_name, a.community_id, a.created_by, a.collab_visibility, a.view_visibility,
                 EXISTS (SELECT 1 FROM community_members m
                          WHERE m.community_id = a.community_id AND m.user_id = $2) AS is_member`;
 

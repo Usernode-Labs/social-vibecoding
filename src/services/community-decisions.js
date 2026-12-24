@@ -1,17 +1,17 @@
 'use strict';
 
-// Putting a question about a community's apps to the community
+// Putting a question about a community or its apps to the community
 // (docs/plans/community-apps.md): add an app, turn on a public link, let
-// one app read another. Each is a governance row like any other: the
-// governance machine counts its votes by the app's own rule and applies it
-// (src/workflow/governance-proposal/).
+// one app read another, give the community a name of its own. Each is a
+// governance row like any other: the governance machine counts its votes by
+// the app's own rule and applies it (src/workflow/governance-proposal/).
 //
 // Somebody who is the only member has nobody else to ask, so their asking is
 // their Yes: it is cast for them, and what they asked for happens at once.
 
 const log = require('./logger');
 
-const KINDS = Object.freeze(['community_app', 'app_link', 'app_connection']);
+const KINDS = Object.freeze(['community_app', 'app_link', 'app_connection', 'community_name']);
 
 /** The page a question is voted on, as every other governance link is built. */
 function pagePath(slug, issueId) {
