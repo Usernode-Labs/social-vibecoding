@@ -33,6 +33,13 @@
     {
       "source": "src/db/migrate.js",
       "kind": "structural-template",
+      "fingerprint": "49c9989b0452f69639b7",
+      "count": 1,
+      "preview": "`INSERT INTO apps (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}) ON CONFLICT (slug) DO NOTHING`"
+    },
+    {
+      "source": "src/db/migrate.js",
+      "kind": "structural-template",
       "fingerprint": "5827127ec18b1ca8f607",
       "count": 1,
       "preview": "`INSERT INTO topic_attribute_votes (app_id, target_type, target_ref, field, value, user_id, created_at) VALUES ($1, 'proposal', $2, $3, $4, $5, ${when}) ON CONF"
@@ -278,13 +285,6 @@
     {
       "source": "src/routes/apps.js",
       "kind": "structural-template",
-      "fingerprint": "4848ee7c9c4a5b91ede7",
-      "count": 1,
-      "preview": "` SELECT ${appAccess.appListColumnList('a')}, COALESCE(msg_counts.cnt, 0) AS message_count, COALESCE(activity.total_seconds, 0) AS total_seconds, COALESCE(au.cn"
-    },
-    {
-      "source": "src/routes/apps.js",
-      "kind": "structural-template",
       "fingerprint": "58934a77d0b7e4b0f3da",
       "count": 1,
       "preview": "`SAVEPOINT ${name}`"
@@ -313,9 +313,9 @@
     {
       "source": "src/routes/apps.js",
       "kind": "structural-template",
-      "fingerprint": "c28fd4dd747faa78cf4a",
+      "fingerprint": "93e203b2197f13529559",
       "count": 1,
-      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter, LEFT(manifest_snapshot->>'description', 280) AS description, LEFT(manifest_snaps"
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter, community_id, home_app_id, manifest_snapshot, LEFT(manifest_snapshot->>'descript"
     },
     {
       "source": "src/routes/apps.js",
@@ -323,6 +323,13 @@
       "fingerprint": "d73e9f82213f7fe53d1c",
       "count": 1,
       "preview": "`SELECT ${appAccess.nonSecretAppColumnList()}, template, framework, tables_starter, current_release, ${communities.audienceSql('apps', '(SELECT COUNT(*) FROM co"
+    },
+    {
+      "source": "src/routes/apps.js",
+      "kind": "structural-template",
+      "fingerprint": "f938a3fc44740606493a",
+      "count": 1,
+      "preview": "` SELECT ${appAccess.appListColumnList('a')}, COALESCE(msg_counts.cnt, 0) AS message_count, COALESCE(activity.total_seconds, 0) AS total_seconds, COALESCE(au.cn"
     },
     {
       "source": "src/routes/auth.js",
@@ -1296,6 +1303,13 @@
       "fingerprint": "5c0f6f71276d5c1f5622",
       "count": 1,
       "preview": "`SELECT a.community_id, (SELECT COUNT(*)::int FROM community_members m WHERE m.community_id = a.community_id) AS member_count, EXISTS (SELECT 1 FROM community_m"
+    },
+    {
+      "source": "src/services/community-apps.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "08f833e70bf1270cca07",
+      "count": 1,
+      "preview": "OPEN_WORK_SQL"
     },
     {
       "source": "src/services/community-invites.js",

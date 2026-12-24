@@ -102,8 +102,14 @@ function appMailPublicRoutes(config) {
     if (!app) return publicPage.send(res, 404, { heading: 'This list is not here any more' });
     const asked = await appMail.askToSubscribe(pool, { app, email: req.body?.email });
     if (!asked.ok) return publicPage.send(res, 400, listPage(app, { lines: [asked.message], action: formAction(req.params.code) }));
+    if (!asked.sent) {
+      return publicPage.send(res, 503, listPage(app, {
+        lines: ['We could not send the email just now. Try again later.'], action: formAction(req.params.code),
+      }));
+    }
     return publicPage.send(res, 200, listPage(app, {
-      heading: 'Check your email', lines: [`We sent you a link. Open it to get ${app.name}.`],
+      heading: 'Check your email',
+      lines: [`If this address is not on the list yet, a link is on its way. Open it to get ${app.name}.`],
     }));
   }));
 

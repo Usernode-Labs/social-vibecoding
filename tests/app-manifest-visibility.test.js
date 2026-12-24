@@ -86,7 +86,7 @@ function mockPool(appRow) {
     calls,
     query: async (sql, params) => {
       calls.push({ sql, params });
-      if (/SELECT id, slug, self_hosted, collab_visibility, view_visibility, repo_url FROM apps/.test(sql)) {
+      if (/SELECT id, slug, self_hosted, home_app_id, collab_visibility, view_visibility, repo_url FROM apps/.test(sql)) {
         return { rows: appRow ? [appRow] : [] };
       }
       if (/DELETE FROM app_collaborators/.test(sql)) {
@@ -151,5 +151,11 @@ test('reconcile: self-hosted app is skipped', async () => {
   const changed = await appManifest.reconcileAppVisibility(pool, { id: 3 },
     { visibility: { build: 'private', view: 'private' } });
   assert.equal(changed, false);
+  assert.equal(updates(pool).length, 0);
+});
+
+test('reconcile: an app added to a community keeps the community\'s audience', async () => {
+  const pool = mockPool({ id: 9, slug: 'c', self_hosted: false, home_app_id: 5, collab_visibility: 'private', view_visibility: 'private' });
+  assert.equal(await appManifest.reconcileAppVisibility(pool, { id: 9 }, { visibility: { build: 'public', view: 'public' } }), false);
   assert.equal(updates(pool).length, 0);
 });

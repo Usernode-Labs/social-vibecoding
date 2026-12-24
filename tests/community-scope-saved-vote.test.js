@@ -187,3 +187,36 @@ test('a saved group decision answers its governance key, and the count falls', (
   cards.publishGovVoteSaved(4, null);
   assert.equal(st().info.a.needs, 2, 'a toggle-off asks again');
 });
+
+// ── A community with several apps (docs/plans/community-apps.md) ────────
+
+test('a community\'s count is all its apps\', and each vote counts once', () => {
+  fakeWindow(7);
+  const { cards, scope } = loadScope();
+  // GET /api/workshop/counts: the community's total has its added apps' in it.
+  const counts = { runs: { needs: 3, owed: ['proposal:1@1', 'governance:5', 'proposal:9@1'], added: { news: { needs: 1, owed: ['proposal:9@1'] } } }, news: { needs: 1, owed: ['proposal:9@1'] } };
+  assert.deepEqual(scope.ownCounts(counts)('runs'), { owedCount: 2, owed: ['proposal:1@1', 'governance:5'], unchosen: false });
+  scope.communityScopeStore.set({ list: ['runs'], info: { runs: { slug: 'runs', name: 'Runs', apps: ['news'] }, news: { slug: 'news', name: 'Club News', home: 'runs' } } });
+  scope.takeCounts(counts);
+  const info = () => scope.communityScopeStore.get().info;
+  assert.deepEqual([info().runs.needs, info().news.needs], [3, 1]);
+  assert.equal(scope.communityScopeStore.get().badgeNeeds, 3);
+  cards.publishVoteSaved(9, 'yes', 1);
+  assert.deepEqual([info().runs.needs, info().news.needs], [2, 0], 'a vote on the added app leaves both');
+  assert.equal(scope.communityScopeStore.get().badgeNeeds, 2);
+});
+
+test('on an added app\'s page the community you are in is its community', () => {
+  fakeWindow(7);
+  const { scope } = loadScope();
+  scope.communityScopeStore.set({ list: ['runs'], info: { runs: { slug: 'runs', name: 'Runs', apps: ['news'] }, news: { slug: 'news', name: 'Club News', home: 'runs' } } });
+  assert.equal(scope.homeOf('news'), 'runs');
+  assert.equal(scope.homeOf('runs'), 'runs');
+  assert.equal(scope.homeOf('unknown'), 'unknown');
+  scope.setScope('news');
+  assert.equal(scope.communityScopeStore.get().slug, 'runs');
+  // A page opened before anything said whose it is: its own word moves the scope.
+  scope.communityScopeStore.set({ slug: 'site', info: { ...scope.communityScopeStore.get().info } });
+  scope.describe('site', { name: 'Website', home: 'runs' });
+  assert.equal(scope.communityScopeStore.get().slug, 'runs');
+});

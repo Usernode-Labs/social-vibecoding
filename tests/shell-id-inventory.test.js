@@ -507,6 +507,10 @@ const RETIRED_IDS = {
 
 // Ids a conversion chunk deliberately added, each with the reason.
 const ADDED_IDS = {
+  // ── A community with several apps (docs/plans/community-apps.md) ────
+  'add-app-modal': 'Add an app: another app for a community, asked for from its hub, its Settings or the sidebar (features/shelf/add-app.tsx).',
+  'add-app-title': 'Its heading, which the dialog is labelled by.',
+  'add-app-close': 'Its close button, which every shell dialog names.',
   // ── All workshop threads is the Workshop (10 Dec 2026) ──────────────
   // The page's list draws with the Workshop's List rules (public/css/app.css),
   // each written against the Workshop's own ids; these are its twins of them.

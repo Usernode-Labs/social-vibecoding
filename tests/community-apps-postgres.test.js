@@ -159,6 +159,58 @@ test('a community with more than one app', { timeout: 120000 }, async (t) => {
     } finally { delete process.env.COMMUNITY_APPS_MAX; }
   });
 
+  await t.test('active in one of its apps is active in all of them', async () => {
+    const { getActiveUserStats, listActiveUserIds } = require('../src/services/active-users');
+    // Joined long ago: a new app must not count everybody as a new arrival.
+    await pool.query("UPDATE app_collaborators SET accepted_at = NOW() - INTERVAL '60 days' WHERE app_id = $1", [home.id]);
+    const crowd = [];
+    for (let i = 0; i < 6; i += 1) crowd.push((await user('crowd')).id);
+    await pool.query("INSERT INTO app_collaborators (app_id, user_id, status, accepted_at) SELECT $1, UNNEST($2::int[]), 'member', NOW() - INTERVAL '60 days'", [home.id, crowd]);
+    const bakes = await one(`INSERT INTO apps (name, slug, created_by, status, home_app_id) VALUES ('Bakes', 'bakes-000001', $1, 'running', $2) RETURNING id`, [maya.id, home.id]);
+    const joined = await one('SELECT accepted_at FROM app_collaborators WHERE app_id = $1 AND user_id = $2', [bakes.id, crowd[0]]);
+    assert.ok(Date.now() - new Date(joined.accepted_at) > 59 * 86_400_000, 'they keep the day they joined the community');
+    for (const id of crowd.slice(0, 5)) {
+      await pool.query('INSERT INTO app_activity (app_id, user_id, seconds_spent, date) VALUES ($1, $2, 90, CURRENT_DATE)', [home.id, id]);
+    }
+    for (const id of [home.id, bakes.id]) {
+      assert.deepEqual((await listActiveUserIds(pool, id)).sort((a, b) => a - b), crowd.slice(0, 5), 'the same people, whichever app is asked about');
+      assert.deepEqual(await getActiveUserStats(pool, id), { active: 5, majority: 3 });
+    }
+    await pool.query('DELETE FROM apps WHERE id = $1', [bakes.id]);
+    assert.equal((await many('SELECT 1 FROM community_members m JOIN apps a ON a.community_id = m.community_id WHERE a.id = $1', [home.id])).length, 8,
+      'an added app that goes takes nobody with it');
+    await pool.query('DELETE FROM app_collaborators WHERE app_id = $1 AND user_id = ANY($2)', [home.id, crowd]);
+  });
+
+  await t.test('All in the Workshop: what is open on its other apps', async () => {
+    const change = (app, status, title, more = {}) => {
+      const row = { app_id: app.id, user_id: theo.id, branch_name: `b-${++seq}`, status, pr_title: title, shared_at: new Date(), ...more };
+      return one(`INSERT INTO chat_sessions (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`, Object.values(row));
+    };
+    const vote = await change(news, 'promoted', 'A photo at the top', { pr_number: 4 });
+    await change(news, 'active', 'Being made');
+    await change(news, 'active', 'Nobody was shown this', { shared_at: null });
+    await change(news, 'merged', 'Live already');
+    await change(home, 'promoted', 'The first app\'s own');
+    const { apps } = await communityApps.openWork(pool, { home });
+    assert.deepEqual(Object.keys(apps), [news.slug], 'the first app\'s own list has its own work');
+    assert.equal(apps[news.slug].total, 2);
+    assert.deepEqual(apps[news.slug].rows.map((r) => [r.kind, r.stage, r.title, r.by]), [
+      ['change', 'vote', 'A photo at the top', theo.username], ['change', 'making', 'Being made', theo.username]]);
+    assert.equal(apps[news.slug].rows[0].id, vote.id);
+    for (let i = 0; i < 10; i += 1) await change(news, 'active', `More ${i}`);
+    const more = (await communityApps.openWork(pool, { home })).apps[news.slug];
+    assert.equal(more.rows.length, 8, 'the first few of each, and how many there are');
+    assert.equal(more.total, 12);
+    assert.equal(more.rows[0].stage, 'vote', 'what waits on people first');
+  });
+
+  await t.test('its rows in a list say whose community they are', async () => {
+    const rows = await communityApps.attachShelves(pool, [{ id: home.id, home_app_id: null }, { id: news.id, home_app_id: home.id }]);
+    assert.deepEqual(rows[0].added_apps.map((a) => a.slug), [news.slug]);
+    assert.deepEqual([rows[1].home_slug, rows[1].home_name, rows[1].added_apps], [home.slug, 'Runs', undefined]);
+  });
+
   await t.test('somebody alone in it has nobody to wait for', async () => {
     const solo = await one(`INSERT INTO apps (name, slug, created_by, status, collab_visibility, view_visibility)
       VALUES ('Shelf', 'shelf-000001', $1, 'running', 'private', 'private') RETURNING *`, [lena.id]);

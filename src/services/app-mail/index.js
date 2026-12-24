@@ -352,8 +352,10 @@ async function byCode(pool, code) {
 }
 
 /**
- * Ask an address to confirm. Answers the same whatever becomes of it, so the
- * page tells nobody who is on a list.
+ * Ask an address to confirm. An address that is on the list already, or may
+ * not be written to, answers as one that was asked, so the page tells nobody
+ * who is on a list. `sent: false` is nothing to do with the address: email is
+ * off or held, or the send failed, and the person may ask again.
  */
 async function askToSubscribe(pool, { app, email: raw, env = process.env, deps = {} }) {
   const email = cleanEmail(raw);
@@ -370,13 +372,17 @@ async function askToSubscribe(pool, { app, email: raw, env = process.env, deps =
      ON CONFLICT (app_id, email) DO UPDATE SET asked_at = NOW(), asks = app_mail_subscribers.asks + 1
        WHERE app_mail_subscribers.confirmed_at IS NULL AND app_mail_subscribers.asks < $4
          AND app_mail_subscribers.asked_at < NOW() - make_interval(mins => $5)
-     RETURNING token`, [app.id, email, newToken(), LIMITS.confirmAsks, LIMITS.confirmGapMinutes]);
-  if (!row) return { ok: true, sent: false };
+     RETURNING id, token`, [app.id, email, newToken(), LIMITS.confirmAsks, LIMITS.confirmGapMinutes]);
+  if (!row) return { ok: true, sent: true };
   try {
     await deliver(pool, s, { sender, to: email, kind: 'app_mail_confirm', deps, payload: { url: confirmUrl(row.token) } });
     return { ok: true, sent: true };
   } catch (err) {
     log.warn('app-mail', 'Confirmation not sent', { appId: app.id, message: err.message });
+    // An ask that went nowhere is not one of the three, and need not wait.
+    await pool.query(
+      'UPDATE app_mail_subscribers SET asks = asks - 1, asked_at = asked_at - make_interval(mins => $2) WHERE id = $1',
+      [row.id, LIMITS.confirmGapMinutes]);
     return { ok: true, sent: false };
   }
 }

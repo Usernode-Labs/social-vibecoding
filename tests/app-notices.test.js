@@ -140,7 +140,7 @@ test('a door to a project\'s hub opens the hub; a page opened again reads the ta
   // #7049: the row always opens the hub, even while its badge counts
   // decisions waiting on you; a plain click only (the same suite presses it).
   const sheetSrc = read('frontend/src/features/app-context/app-context-sheet.tsx');
-  assert.match(sheetSrc, /onClick=\{\(e\) => openCommunityRow\(e, slug, owed\)\}/);
+  assert.match(sheetSrc, /onClick=\{\(e\) => openCommunityRow\(e, shelf\?\.home \|\| slug, owed\)\}/);
   assert.match(sheetSrc, /if \(slug\) \{\n\s*const view = \(window as any\)\.AppView;\n\s*view\?\._landOnHub\?\.\(slug\);\n\s*\}\n\s*followThenDismiss\(e,/);
   // One Home (#6361): a Home card's "Go to community" and an old
   // `#apps/<slug>` details address are doors to the hub too.
