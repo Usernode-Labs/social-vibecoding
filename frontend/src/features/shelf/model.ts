@@ -39,6 +39,11 @@ export interface SuggestedApp {
   icon_color?: string | null;
 }
 
+/** `goes_well_with` as a template's payloads carry it, held to what a screen draws. */
+export function readSuggested(raw: unknown): SuggestedApp[] {
+  return (Array.isArray(raw) ? raw : []).filter((s) => s && typeof s.slug === 'string' && typeof s.name === 'string').slice(0, 4);
+}
+
 export interface Shelf {
   /** The first app's slug. */
   home: string;

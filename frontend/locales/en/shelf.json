@@ -79,10 +79,6 @@
     "text": "Change which other apps are added",
     "description": "Accessible name of the \"Change\" link at the end of the \"Also adds\" line."
   },
-  "goesWell.notAdded": {
-    "text": "{{apps}} could not be added yet. You can add it from the community’s page.",
-    "description": "Shown after making a project from a template when some of the other apps picked with it could not be made. {{apps}} is a list of names."
-  },
   "add.title": {
     "text": "Add an app",
     "description": "Title of the sheet that adds another app to a community, and the button that opens it."
@@ -442,5 +438,29 @@
   "suggests.failed": {
     "text": "That did not go through. Try again.",
     "description": "Shown when changing a template's suggestions failed for no known reason."
+  },
+  "chips.label": {
+    "text": "Which app",
+    "description": "Accessible name of the row of chips over a community's Workshop list, one for each of its apps."
+  },
+  "chips.all": {
+    "text": "All",
+    "description": "First chip over a community's Workshop list: work on every one of its apps."
+  },
+  "chips.votes_one": {
+    "text": "{{count}} to vote",
+    "description": "Said by a screen reader after an app's name on its chip: how many votes wait on the reader there."
+  },
+  "chips.votes_other": {
+    "text": "{{count}} to vote",
+    "description": "Said by a screen reader after an app's name on its chip: how many votes wait on the reader there."
+  },
+  "menu.also": {
+    "text": "Also in this community",
+    "description": "Heading in an app's menu over the other apps its community has, one row each."
+  },
+  "menu.share": {
+    "text": "Share {{app}}",
+    "description": "Row in an app's menu, in a community with several apps: opens the Share dialog. {{app}} is the app's name."
   }
 }

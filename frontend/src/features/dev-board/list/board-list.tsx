@@ -258,9 +258,15 @@ export interface BoardListProps {
    * THE CLOSE CHIP). A private thread in the chat beside the list has none.
    */
   closeOpen?: () => void;
+  /**
+   * What is open on the community's other apps (../../shelf/workshop-apps.tsx),
+   * placed among this list's rows by the same rules, every row then naming its
+   * app; null where the list is one app's.
+   */
+  beside?: readonly Line[] | null;
 }
 
-export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [], onWeek, onEarlier, shown = true, closeOpen }: BoardListProps): ReactNode {
+export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [], onWeek, onEarlier, shown = true, closeOpen, beside = null }: BoardListProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
   const v = useStoreState(devKanbanStore);
@@ -497,7 +503,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
         if (href && typeof window !== 'undefined') window.location.hash = href;
       },
       // On the Workshop's list, one project's, the row names its number alone, beside its picture.
-      project: '',
+      // Beside other apps' rows it names its app too, and wears its icon.
+      project: beside ? app.name || '' : '',
       ref: b.n ? codeWords(b) : '',
       sub: rowWords(b, { whoFirst: true, code: false }),
       // The narrow row's "R#7364 · 5d ago": the time its second line says.
@@ -505,7 +512,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       end: end || undefined,
       dismiss: tab?.dismiss ?? null,
       fresh: !!tab?.fresh,
-      pic: b.pic || null,
+      pic: b.pic || (beside ? undefined : null),
       // 1 Dec 2026 (one task list): what the row is as the one set of rules
       // reads it, when it was made (Needs you is newest first) and its kind.
       // 11 Dec 2026: the moment the row says ("12m ago", "Nov 4": `agoAt`,
@@ -674,8 +681,13 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
       ? t('project:boardList.card.votesHidden', { count: hidden })
       : t(noneId(key))
   );
+  // The other apps' rows, narrowed as this list's are: the search by title
+  // and number, Yours by who made it. A filter is this app's alone.
+  const words = (filters.q || '').trim().toLowerCase();
+  const besideRows = (beside || []).filter((line) => (!yoursOn || !!line.task?.yours) && (
+    words ? `${line.title} ${line.ref || ''}`.toLowerCase().includes(words) : !filtering));
   // Every open row, whichever band the board had it in, for the rules to place.
-  const openRows = [...needsMarked, ...othersMarked, ...movingMarked];
+  const openRows = [...needsMarked, ...othersMarked, ...movingMarked, ...besideRows];
 
   // RULE 14: what In progress held that was no row (an archived session,
   // a note) is a picture row, pressed to restore it, or a quiet note; and

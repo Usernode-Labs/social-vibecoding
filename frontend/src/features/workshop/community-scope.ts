@@ -42,6 +42,15 @@
  * still in Needs you and the switcher: they just do not summon anybody
  * until the community is theirs.
  *
+ * ── A community with several apps (docs/plans/community-apps.md) ──────
+ *
+ * The list, the tab and the scope are COMMUNITIES, each named by its first
+ * app's slug. An app added to one has its own entry in `info` (its name, its
+ * face, the votes owed on it), which says whose it is (`home`), and the
+ * community's entry lists them (`apps`) and counts their votes in its own
+ * `needs`. So on an added app's page, or in its app, the scope is its
+ * community (`homeOf`), and no screen shows it as a community of its own.
+ *
  * ── The switcher ───────────────────────────────────────────────────────
  *
  * "Your communities": a search over every community you are in, then the
@@ -113,6 +122,10 @@ export interface CommunityInfo {
   createdBy?: number | null;
   /** When it was created (`apps.created_at`), so a new one leads for a day. */
   createdAt?: string | null;
+  /** On an app added to a community: that community, by its first app's slug. */
+  home?: string;
+  /** On a community's first app: the apps added beside it, in order. */
+  apps?: string[];
 }
 
 /**
@@ -177,6 +190,34 @@ export function votesWaiting(entry: { needs?: number; unchosen?: boolean } | nul
   return entry && !entry.unchosen ? Number(entry.needs) || 0 : 0;
 }
 
+type Counts = Record<string, { needs?: number; owed?: unknown; unchosen?: boolean; added?: Record<string, { needs?: number; owed?: unknown }> } | undefined>;
+
+/**
+ * Each app's OWN votes out of GET /api/workshop/counts. The answer counts an
+ * added app's twice, under its own slug and in its community's total, and a
+ * vote passed over is remembered under the app it is on (./needs-seen.ts),
+ * so a community's own are the total less its added apps'.
+ */
+export function ownCounts(counts: Counts): (slug: string) => Pick<CommunityInfo, 'owedCount' | 'owed' | 'unchosen'> {
+  return (slug) => {
+    const c = counts[slug];
+    const theirs = Object.values(c?.added || {});
+    const elsewhere = new Set(theirs.flatMap((a) => (Array.isArray(a?.owed) ? a.owed.map(String) : [])));
+    return {
+      owedCount: Math.max(0, theirs.reduce((n, a) => n - (Number(a?.needs) || 0), Number(c?.needs) || 0)),
+      // #3526: which votes, so the ones passed over can be left out.
+      owed: Array.isArray(c?.owed) ? c.owed.map(String).filter((key) => !elsewhere.has(key)) : undefined,
+      // Read fresh on every load: the first vote cast there ends it.
+      unchosen: c?.unchosen === true,
+    };
+  };
+}
+
+/** The community an app is in, by its first app's slug: itself for every app but an added one. */
+export function homeOf(slug: string, info: Record<string, CommunityInfo> = communityScopeStore.get().info): string {
+  return info[slug]?.home || slug;
+}
+
 /**
  * GET /api/workshop/counts, read by All communities (./index.tsx), handed in
  * here too (#5296): the page and the tab then count from the same answer, so
@@ -184,21 +225,15 @@ export function votesWaiting(entry: { needs?: number; unchosen?: boolean } | nul
  * the tab trailing by up to thirty seconds. Only the communities already
  * listed are touched; until the list is read there is nothing to sum.
  */
-export function takeCounts(counts: Record<string, { needs?: number; owed?: unknown; unchosen?: boolean } | undefined>): void {
+export function takeCounts(counts: Counts): void {
   const cur = communityScopeStore.get();
   if (!cur.list || !counts || typeof counts !== 'object') return;
   const info = { ...cur.info };
-  for (const slug of cur.list) {
+  const own = ownCounts(counts);
+  for (const slug of cur.list.flatMap((s) => [...(info[s]?.apps || []), s])) {
     const prev = info[slug];
     if (!prev) continue;
-    const c = counts[slug];
-    const owed = c?.owed;
-    info[slug] = derive({
-      ...prev,
-      owedCount: Number(c?.needs) || 0,
-      owed: Array.isArray(owed) ? owed.map(String) : undefined,
-      unchosen: c?.unchosen === true,
-    });
+    info[slug] = derive({ ...prev, ...own(slug) }, info);
   }
   communityScopeStore.set({ info, ...sums(cur.list, info) });
   if (cur.slug && info[cur.slug]) saveInfo(info[cur.slug]);
@@ -252,6 +287,8 @@ function keptInfo(info: CommunityInfo): CommunityInfo {
     status: info.status,
     createdBy: info.createdBy ?? null,
     createdAt: info.createdAt ?? null,
+    ...(info.home ? { home: info.home } : null),
+    ...(info.apps?.length ? { apps: info.apps } : null),
   };
 }
 
@@ -259,7 +296,7 @@ function saveList(viewer: string | null, list: string[], info: Record<string, Co
   if (!viewer) return;
   try {
     const kept: Record<string, CommunityInfo> = {};
-    for (const s of list) if (info[s]) kept[s] = keptInfo(info[s]);
+    for (const s of list.flatMap((x) => [x, ...(info[x]?.apps || [])])) if (info[s]) kept[s] = keptInfo(info[s]);
     window.localStorage.setItem(LIST_KEY, JSON.stringify({ viewer, list, info: kept }));
   } catch { /* the rows arrive with the read, as they used to */ }
 }
@@ -272,7 +309,10 @@ function readList(viewer: string | null): { list: string[]; info: Record<string,
     const list = raw.list.filter((s: unknown): s is string => typeof s === 'string' && !!raw.info[s]
       && typeof raw.info[s].slug === 'string');
     const info: Record<string, CommunityInfo> = {};
-    for (const s of list) info[s] = keptInfo(raw.info[s] as CommunityInfo);
+    for (const s of list) {
+      info[s] = keptInfo(raw.info[s] as CommunityInfo);
+      for (const a of info[s].apps || []) if (raw.info[a]?.slug === a) info[a] = keptInfo(raw.info[a] as CommunityInfo);
+    }
     return { list, info };
   } catch {
     return null;
@@ -303,8 +343,11 @@ export function hydrateCommunityScope(viewer: string | null = null): void {
       if (raw && typeof raw.slug === 'string') described = raw as CommunityInfo;
     } catch { /* nothing kept */ }
     slug = cur.slug || viewSlug;
-    if (described && viewSlug && described.slug === viewSlug && !cur.info[viewSlug]) {
-      info = { ...info, [viewSlug]: described };
+    // The description kept is the community's, also when the page the tab
+    // reopens is one of the apps added to it.
+    if (described && viewSlug && (described.slug === viewSlug || (described.apps || []).includes(viewSlug)) && !cur.info[described.slug]) {
+      info = { ...info, [described.slug]: described };
+      if (slug === viewSlug) slug = described.slug;
     }
   }
   let list: string[] | null = null;
@@ -315,12 +358,14 @@ export function hydrateCommunityScope(viewer: string | null = null): void {
     // the chosen community's own description, votes and all.
     if (kept) { info = { ...kept.info, ...info }; list = kept.list; }
   }
+  if (slug) slug = homeOf(slug, info);
   communityScopeStore.set({ slug, info, ...(list ? { list } : {}) });
 }
 
-/** The router's word: the tab is now on `slug`, or on All communities. */
-export function setScope(slug: string | null): void {
+/** The router's word: the tab is now on `slug`'s community, or on All communities. */
+export function setScope(at: string | null): void {
   const cur = communityScopeStore.get();
+  const slug = at ? homeOf(at, cur.info) : at;
   if (cur.slug === slug) return;
   communityScopeStore.set({ slug });
   saveInfo(slug ? cur.info[slug] || null : null);
@@ -368,9 +413,20 @@ export function owedLessSaved(
  * lowered on a guess, as in `unseenNeeds` and `stripAnsweredCounts`. The
  * stored `owedCount` / `owed` stay what the describer handed in, so
  * re-deriving after either store moves lands on the same number.
+ *
+ * A community's `needs` counts the votes on the apps added to it as well,
+ * each read from its own entry in `all`, so derive those first.
  */
-function derive(info: CommunityInfo): CommunityInfo {
-  if (info.owedCount == null) return info;
+function derive(info: CommunityInfo, all: Record<string, CommunityInfo> = communityScopeStore.get().info): CommunityInfo {
+  const own = ownNeeds(info);
+  if (own == null) return info;
+  const needs = (info.apps || []).reduce((n, slug) => n + (all[slug] ? ownNeeds(all[slug]) || 0 : 0), own);
+  return needs === info.needs ? info : { ...info, needs };
+}
+
+/** The votes owed on this one app alone, or null while nobody has counted them. */
+function ownNeeds(info: CommunityInfo): number | null {
+  if (info.owedCount == null) return null;
   let count = info.owedCount;
   let owed = info.owed;
   if (Array.isArray(owed) && owed.length) {
@@ -379,8 +435,7 @@ function derive(info: CommunityInfo): CommunityInfo {
     if (answered > 0) count = Math.max(0, count - answered);
     owed = left;
   }
-  const needs = unseenNeeds(info.slug, count, owed);
-  return needs === info.needs ? info : { ...info, needs };
+  return unseenNeeds(info.slug, count, owed);
 }
 
 /** The list of votes compares by what is in it, not by which array it is. */
@@ -400,8 +455,13 @@ export function describe(slug: string, patch: Partial<CommunityInfo>): void {
   });
   if (prev && Object.keys(next).every((k) => same((next as any)[k], (prev as any)[k]))) return;
   const info = { ...cur.info, [slug]: next };
-  communityScopeStore.set({ info, ...(cur.list ? sums(cur.list, info) : {}) });
-  if (cur.slug === slug) saveInfo(next);
+  // An added app's votes are its community's too.
+  const home = next.home && info[next.home] ? next.home : null;
+  if (home) info[home] = derive(info[home], info);
+  // The page up is an app just found to belong to a community: the scope is that.
+  const scope = cur.slug === slug && next.home ? next.home : cur.slug;
+  communityScopeStore.set({ slug: scope, info, ...(cur.list ? sums(cur.list, info) : {}) });
+  if (scope && (scope === slug || scope === home)) saveInfo(info[scope] || null);
 }
 
 /**
@@ -466,6 +526,8 @@ type AppRow = {
   status?: string;
   created_by?: number | null;
   created_at?: string | null;
+  /** On a community with several apps: the ones added beside this first one. */
+  added_apps?: Array<Pick<AppRow, 'slug' | 'name' | 'status' | 'icon_url' | 'icon_emoji' | 'icon_color'>>;
 };
 
 let loading: Promise<void> | null = null;
@@ -498,15 +560,27 @@ export function loadCommunities(force = false): Promise<void> {
       const joined = rows.filter((r) => r && r.slug && (
         typeof home?.isJoined === 'function' ? home.isJoined(r) : !!r.is_member
       ));
-      const counts: Record<string, { needs?: number; owed?: unknown; unchosen?: boolean }> =
-        (countsBody && countsBody.counts) || {};
+      const own = ownCounts(((countsBody && countsBody.counts) || {}) as Counts);
       // Newest first, the order the Communities list and its sections use.
       const ordered = orderRows(joined as any) as unknown as AppRow[];
       hydrateNeedsSeen();
       const cur = communityScopeStore.get();
       const info = { ...cur.info };
       for (const r of ordered) {
-        const owed = counts[r.slug]?.owed;
+        const beside = r.added_apps || [];
+        for (const a of beside) {
+          info[a.slug] = derive({
+            ...(info[a.slug] || {}),
+            slug: a.slug,
+            name: a.name || a.slug,
+            iconUrl: a.icon_url || null,
+            iconEmoji: a.icon_emoji || null,
+            iconColor: a.icon_color || null,
+            status: a.status,
+            home: r.slug,
+            ...own(a.slug),
+          }, info);
+        }
         info[r.slug] = derive({
           ...(info[r.slug] || {}),
           slug: r.slug,
@@ -516,21 +590,20 @@ export function loadCommunities(force = false): Promise<void> {
           iconColor: r.icon_color || null,
           audience: r.audience,
           memberCount: Number(r.member_count) || 0,
-          // #3526: which votes, so the ones passed over can be left out.
-          owedCount: Number(counts[r.slug]?.needs) || 0,
-          owed: Array.isArray(owed) ? owed.map(String) : undefined,
-          // Read fresh on every load: the first vote cast there ends it.
-          unchosen: counts[r.slug]?.unchosen === true,
+          ...own(r.slug),
+          apps: beside.map((a) => a.slug),
+          home: undefined,
           selfHosted: !!r.self_hosted,
           lastActiveAt: r.last_active_at || null,
           status: r.status,
           createdBy: r.created_by ?? null,
           createdAt: r.created_at ?? null,
-        });
+        }, info);
       }
       const list = ordered.map((r) => r.slug);
-      communityScopeStore.set({ info, list, ...sums(list, info) });
-      if (cur.slug && info[cur.slug]) saveInfo(info[cur.slug]);
+      const slug = cur.slug ? homeOf(cur.slug, info) : cur.slug;
+      communityScopeStore.set({ slug, info, list, ...sums(list, info) });
+      if (slug && info[slug]) saveInfo(info[slug]);
       saveList(navStore.get().viewer, list, info);
       loadedAt = Date.now();
     } catch {
@@ -677,7 +750,7 @@ function rederiveAll(): void {
   let changed = false;
   const info: Record<string, CommunityInfo> = {};
   for (const [slug, entry] of Object.entries(cur.info)) {
-    info[slug] = derive(entry);
+    info[slug] = derive(entry, cur.info);
     if (info[slug] !== entry) changed = true;
   }
   if (!changed) return;

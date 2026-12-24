@@ -129,7 +129,7 @@
 
 import { Fragment, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 
-import { AppWindowIcon, PushPinIcon, SearchIcon, XIcon } from '@/components/ui/icons';
+import { AppWindowIcon, PlusIcon, PushPinIcon, SearchIcon, XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
 import { listText } from '../../lib/i18n/runtime';
@@ -144,7 +144,8 @@ import { useCommunity } from '../dev-board/workshop/community-card';
 import { openPlace, placeStore } from '../dev-board/workshop/place-store';
 import { ProjectPlaces } from '../dev-board/workshop/project-places';
 import { openCommunitiesSearch } from '../workshop/communities-search';
-import { communityScopeStore, goToCommunity, type CommunityInfo } from '../workshop/community-scope';
+import { openAddApp } from '../shelf/open';
+import { communityScopeStore, goToCommunity, homeOf, type CommunityInfo } from '../workshop/community-scope';
 import { pressLitTab } from '../workshop/tab-ladder';
 import { navStore } from './nav-store.js';
 import { isPinned, openPinMenu, togglePin } from './pin-actions';
@@ -177,6 +178,11 @@ export function railRows(shown: readonly string[], here: string | null, live: re
     if (slug && !shown.includes(slug) && !lead.includes(slug)) lead.push(slug);
   }
   return [...lead, ...shown];
+}
+
+/** The communities these apps are in, each once, in the apps' order. Pure. */
+export function homesOf(slugs: readonly string[], info: Record<string, CommunityInfo>): string[] {
+  return [...new Set(slugs.map((slug) => homeOf(slug, info)))];
 }
 
 /** This device's order, per viewer. */
@@ -328,7 +334,9 @@ export function useRailCommunities(): string[] {
   const { viewer } = useStoreState(navStore);
   const { slug, list: yours } = useStoreState(communityScopeStore);
   const { apps: pins } = useStoreState(pinnedAppsStore);
-  const live = useLiveAppSlugs();
+  const { info } = useStoreState(communityScopeStore);
+  // A running app keeps the row of its community.
+  const live = homesOf(useLiveAppSlugs(), info);
   // The five are the most recent of yours that are not pinned.
   const pinned = pins.map((app: { slug: string }) => app.slug);
   const listKey = yours ? yours.filter((s) => !pinned.includes(s)).join() : null;
@@ -375,7 +383,13 @@ export function useRailCommunities(): string[] {
 }
 
 /** A community's places, nested under its row: the project's own list. */
-function RailPlaces({ slug, onPage, needs = 0 }: { slug: string; onPage: boolean; needs?: number }) {
+function RailPlaces({ slug, onPage, needs = 0, many = false }: {
+  slug: string;
+  onPage: boolean;
+  needs?: number;
+  /** It has several apps: its Needs you counts the votes on all of them, which the page's own count does not. */
+  many?: boolean;
+}) {
   const place = useStoreState(placeStore);
   const v = useStoreState(devWorkshopStore);
   const community = useCommunity(slug);
@@ -392,7 +406,7 @@ function RailPlaces({ slug, onPage, needs = 0 }: { slug: string; onPage: boolean
       // Off its page (in its app) the row's own count moves here: it hid
       // the row's figure when the part opened, and Needs you drew nothing,
       // so the one count that asks for you vanished (audit N04).
-      owed={here ? place.owed : needs}
+      owed={here && !many ? place.owed : needs}
       places={community?.places}
       // #2915: the Workshop's dot, as the page's own list draws it.
       filtered={here && v.slug === slug && !!v.meta?.filtered && place.place !== 'all'}
@@ -471,9 +485,143 @@ export interface RailRecord {
 }
 
 /**
+ * An app's row in the nested part, with its dot while the app runs: "App" for
+ * a community that has the one, and the app's own icon and name (`own`) in a
+ * community that has several.
+ */
+function RailAppRow({ slug, name, onApp, live, own = null, lit = false }: {
+  slug: string;
+  name: string;
+  onApp: string | null;
+  live: readonly string[];
+  own?: CommunityInfo | null;
+  /** Its own page is up. */
+  lit?: boolean;
+}) {
+  const t = useMessages('core');
+  const running = live.includes(slug);
+  // The "still open" dot is for an app you are NOT in: it marks the one kept
+  // loaded behind another page and sits where its close X shows. On the App
+  // row of the app on screen it said nothing ("still open" while you look at
+  // it), and an unexplained grey dot on the lit row read as a warning
+  // (audit N04, 1 Nov 2026).
+  const keptOpen = running && onApp !== slug;
+  const appName = own ? name : t('core:rail.appOf', { name });
+  // One still being made has no app to open yet: its page says where it stands.
+  const ready = !own?.status || own.status === 'running';
+  const icon = own ? { icon_url: own.iconUrl, icon_emoji: own.iconEmoji, name } : null;
+  // The App row, which the close control hands the focus to before it goes.
+  const appRef = useRef<HTMLAnchorElement | null>(null);
+  return (
+    // A row wrapper, because the close control cannot live inside the
+    // anchor: a button in a link is not allowed. The dot stays in the
+    // anchor where dapp.json's kept-apps check finds it.
+    <div className="platform-rail-app-row">
+      <a
+        ref={appRef}
+        className="platform-rail-sub platform-rail-app"
+        href={ready ? `/app/${encodeURIComponent(slug)}` : `#app/${encodeURIComponent(slug)}/workshop`}
+        data-rail-app={slug}
+        {...(running ? { 'data-live': 'true' } : null)}
+        title={appName}
+        // "Game Corner app", and that it is still open: the row's words
+        // are only "App", under the community's name.
+        aria-label={keptOpen ? listText([appName, liveAppLabel()]) : appName}
+        aria-current={onApp === slug || lit ? 'page' : undefined}
+        onClick={(event) => {
+          if (isNativeClick(event)) return;
+          event.preventDefault();
+          // #3618: a running app grows back out of the row that was pressed.
+          if (running && onApp !== slug) {
+            noteResumeOrigin(slug, event.currentTarget.querySelector('.platform-rail-sub-glyph') || event.currentTarget);
+          }
+          // The router's "this app, this tab" entry point: it switches to
+          // an app that is still open and navigates to any other.
+          (window as unknown as { App?: { openAppTab?: (slug: string, tab: string) => void } }).App?.openAppTab?.(slug, ready ? 'app' : 'dev');
+        }}
+      >
+        {icon ? (
+          <span className="app-icon-tile platform-rail-tile platform-rail-sub-glyph" data-icon={appIconKind(icon)} aria-hidden="true">
+            <AppIconContent app={icon} />
+          </span>
+        ) : <AppWindowIcon className="platform-rail-sub-glyph" aria-hidden="true" />}
+        <span className="platform-rail-sub-name">{own ? name : t('core:rail.app')}</span>
+        {keptOpen ? <LiveAppDot className="platform-rail-live" /> : null}
+      </a>
+      {/* Close the app (#5525): an X where the dot sits, shown on hover
+          or keyboard focus (app.css). Not offered for the app on
+          screen — there is nothing to close it away from. Pressing it
+          must not press the row's own open. */}
+      {keptOpen ? (
+        <button
+          type="button"
+          className="platform-rail-live-stop"
+          title={t('core:liveApp.closeTitle')}
+          aria-label={t('core:liveApp.close', { app: appName })}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            // The row folds away with the app, so the focus it had
+            // would fall to the body: it lands on the App row.
+            appRef.current?.focus();
+            closeLiveApp(slug);
+          }}
+        >
+          <XIcon className="platform-rail-live-stop-glyph" aria-hidden="true" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * THE APPS OF A COMMUNITY THAT HAS SEVERAL (docs/plans/community-apps.md),
+ * under its places while you are in it, with "Add an app" for a member.
+ * Folded, only the ones still running keep their rows.
+ */
+function RailApps({ slug, apps, info, open, onApp, live }: {
+  slug: string;
+  apps: string[];
+  info: Record<string, CommunityInfo>;
+  open: boolean;
+  onApp: string | null;
+  live: readonly string[];
+}) {
+  const t = useMessages('core');
+  const page = useStoreState(placeStore).slug;
+  const community = useCommunity(open ? slug : '');
+  const rows = open ? apps : apps.filter((a) => live.includes(a) || a === onApp);
+  if (!rows.length) return null;
+  return (
+    <div className="platform-rail-group" role="group" aria-label={t('core:rail.apps')} data-rail-apps={slug} {...(open ? { 'data-rail-headed': '' } : null)}>
+      {open ? <span className="platform-rail-subhead" aria-hidden="true">{t('core:rail.apps')}</span> : null}
+      {rows.map((a) => (
+        <RailAppRow
+          key={a}
+          slug={a}
+          name={info[a]?.name || a}
+          own={info[a] || { slug: a, name: a, iconUrl: null, iconEmoji: null, iconColor: null }}
+          onApp={onApp}
+          live={live}
+          // The first app's page is the community's own, lit by its places.
+          lit={open && !onApp && a !== slug && page === a}
+        />
+      ))}
+      {open && community?.shelf?.canAdd ? (
+        <button type="button" className="platform-rail-sub platform-rail-add-app" data-rail-add-app={slug} onClick={() => openAddApp(slug)}>
+          <PlusIcon className="platform-rail-sub-glyph" aria-hidden="true" />
+          <span className="platform-rail-sub-name">{t('core:rail.addApp')}</span>
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * One community's row and its nested part: App (with its dot while the app
- * runs), then its places while you are in it. The sections draw every
- * community with it: the five, a visit, a running app's, a pin.
+ * runs), then its places while you are in it; with several apps, the places
+ * and then the apps by name. The sections draw every community with it: the
+ * five, a visit, a running app's, a pin.
  */
 export function RailCommunityRow({ slug, here, record = null, pin }: {
   slug: string;
@@ -499,16 +647,12 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
   const yours = !!record || (!!list && list.includes(slug));
   // Its places open while you are on its page, or in its app when it is one
   // of yours: an app you have not joined shows its App row alone.
-  const inside = onPage === slug || onApp === slug;
-  const open = sidebarRows && (onPage === slug || (onApp === slug && yours));
+  const many = c?.apps?.length ? [slug, ...c.apps] : null;
+  const inApp = !!onApp && (many || [slug]).includes(onApp);
+  const inside = onPage === slug || inApp;
+  const open = sidebarRows && (onPage === slug || (inApp && yours));
   const app = hasAppRow(slug, info, list);
-  const running = live.includes(slug);
-  // The "still open" dot is for an app you are NOT in: it marks the one kept
-  // loaded behind another page and sits where its close X shows. On the App
-  // row of the app on screen it said nothing ("still open" while you look at
-  // it), and an unexplained grey dot on the lit row read as a warning
-  // (audit N04, 1 Nov 2026).
-  const keptOpen = running && onApp !== slug;
+  const running = (many || [slug]).some((a) => live.includes(a));
   // Open, its votes are Needs you's count under it.
   const needs = c && !c.unchosen ? Number(c.needs) || 0 : 0;
   const votes = open ? 0 : needs;
@@ -517,17 +661,14 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
   // (community-scope.ts noteAppStatus), so `creating` is no longer true.
   const me = viewerId();
   const creating = !!c && c.status === 'creating' && me != null && Number(c.createdBy) === Number(me);
-  const appName = t('core:rail.appOf', { name });
   const href = `#app/${encodeURIComponent(slug)}/workshop`;
-  // The App row, which the close control hands the focus to before it goes.
-  const appRef = useRef<HTMLAnchorElement | null>(null);
   // While Home is on show, a section row can be dragged onto My apps (#6025).
   // A pin keeps its own drag-out to unpin, so it is not one of these.
   const dragToHome = !pin && sidebarRows && screen === 'home-screen';
   const stuck = !!pin || isPinned(slug);
   const keepTop = () => togglePin({ slug, name, iconUrl: icon.icon_url, iconEmoji: icon.icon_emoji });
   // The part: everything while you are in it, its App row alone while its app runs.
-  const part = open || (sidebarRows && app && (running || onApp === slug));
+  const part = open || (sidebarRows && app && (running || inApp));
   return (
     <Fragment>
       {/* RECENTS' ROW (One Home, #6361): the link fills the row, and the count
@@ -555,8 +696,10 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
           }
           if (isNativeClick(event)) return;
           event.preventDefault();
-          // On its page, a press goes up the page; from its app, to its page.
-          if (onPage === slug) pressLitTab(screen, { stopAtCommunity: true });
+          // On its page, a press goes up the page; from its app, or from the
+          // page of an app added to it, to its page.
+          const at = (window as unknown as { App?: { currentApp?: string | null } }).App?.currentApp;
+          if (onPage === slug && !(many && at !== slug)) pressLitTab(screen, { stopAtCommunity: true });
           else pressPlace(() => goToCommunity(slug));
         }}
         // One of yours pins or unpins from its right-click menu, which
@@ -599,65 +742,13 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
       </div>
       {creating ? <span className="platform-rail-creating">{t('core:rail.creating')}</span> : null}
       <NestSlot open={part} className="platform-rail-nest" rows=".platform-rail-app, .dev-ws-place, .dev-ws-places-head">
-        {app ? (
-          // A row wrapper, because the close control cannot live inside the
-          // anchor: a button in a link is not allowed. The dot stays in the
-          // anchor where dapp.json's kept-apps check finds it.
-          <div className="platform-rail-app-row">
-            <a
-              ref={appRef}
-              className="platform-rail-sub platform-rail-app"
-              href={`/app/${encodeURIComponent(slug)}`}
-              data-rail-app={slug}
-              {...(running ? { 'data-live': 'true' } : null)}
-              title={appName}
-              // "Game Corner app", and that it is still open: the row's words
-              // are only "App", under the community's name.
-              aria-label={keptOpen ? listText([appName, liveAppLabel()]) : appName}
-              aria-current={onApp === slug ? 'page' : undefined}
-              onClick={(event) => {
-                if (isNativeClick(event)) return;
-                event.preventDefault();
-                // #3618: a running app grows back out of the row that was pressed.
-                if (running && onApp !== slug) {
-                  noteResumeOrigin(slug, event.currentTarget.querySelector('.platform-rail-sub-glyph') || event.currentTarget);
-                }
-                // The router's "this app, this tab" entry point: it switches to
-                // an app that is still open and navigates to any other.
-                (window as unknown as { App?: { openAppTab?: (slug: string, tab: string) => void } }).App?.openAppTab?.(slug, 'app');
-              }}
-            >
-              <AppWindowIcon className="platform-rail-sub-glyph" aria-hidden="true" />
-              <span className="platform-rail-sub-name">{t('core:rail.app')}</span>
-              {keptOpen ? <LiveAppDot className="platform-rail-live" /> : null}
-            </a>
-            {/* Close the app (#5525): an X where the dot sits, shown on hover
-                or keyboard focus (app.css). Not offered for the app on
-                screen — there is nothing to close it away from. Pressing it
-                must not press the row's own open. */}
-            {keptOpen ? (
-              <button
-                type="button"
-                className="platform-rail-live-stop"
-                title={t('core:liveApp.closeTitle')}
-                aria-label={t('core:liveApp.close', { app: appName })}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  // The row folds away with the app, so the focus it had
-                  // would fall to the body: it lands on the App row.
-                  appRef.current?.focus();
-                  closeLiveApp(slug);
-                }}
-              >
-                <XIcon className="platform-rail-live-stop-glyph" aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
+        {app && !many ? (
+          <RailAppRow slug={slug} name={name} onApp={onApp} live={live} />
         ) : null}
         <NestSlot open={open} className="platform-rail-nest platform-rail-places" rows=".dev-ws-place, .dev-ws-places-head">
-          <RailPlaces slug={slug} onPage={onPage === slug} needs={needs} />
+          <RailPlaces slug={slug} onPage={onPage === slug} needs={needs} many={!!many} />
         </NestSlot>
+        {many ? <RailApps slug={slug} apps={many} info={info} open={open} onApp={onApp} live={live} /> : null}
       </NestSlot>
     </Fragment>
   );
@@ -687,13 +778,15 @@ export function RailCommunities({ shown }: { shown: string[] }) {
     }).Home;
     return Home?._attachDiscoverPlacement?.(el, { itemSelector: RAIL_DRAG_ITEMS }) || undefined;
   }, [onHome]);
+  const live = homesOf(here.live, info);
   // A visit and a running app that are not among the five, first, then the
   // five (10 Dec 2026); a pinned one is in its own section. An app the
   // viewer just created leads the five (liftCreated).
   const lifted = here.sidebarRows
-    ? liftCreated(shown, list, info, me, Date.now(), here.live, RAIL_COMMUNITIES)
+    ? liftCreated(shown, list, info, me, Date.now(), live, RAIL_COMMUNITIES)
     : shown;
-  const rows = (here.sidebarRows ? railRows(lifted, here.onPage || here.onApp, here.live) : lifted)
+  const at = here.onPage || (here.onApp ? homeOf(here.onApp, info) : null);
+  const rows = (here.sidebarRows ? railRows(lifted, at, live) : lifted)
     .filter((slug) => !pinned.includes(slug));
   return (
     <div

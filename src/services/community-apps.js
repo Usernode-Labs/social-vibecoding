@@ -19,10 +19,14 @@ const crypto = require('crypto');
 const log = require('./logger');
 const appAccess = require('./app-access');
 const communities = require('./communities');
+const { changeHref } = require('./change-destination');
 const createOptions = require('./create-options');
 const decisions = require('./community-decisions');
 const templateBlock = require('./app-template');
 const links = require('./app-links');
+const { governanceKindsSql } = require('./governance-kinds');
+const { draftSessionSql } = require('./live-drafts');
+const { planRecordSql } = require('./request-specs');
 
 const rules = () => require('../workflow/rules/community-apps.ts');
 
@@ -121,6 +125,65 @@ async function shelf(pool, { app, user }) {
     canAdd: takesPart && used + open.length < max,
     full: used + open.length >= max,
   };
+}
+
+// $1 the first app, $2 the most rows of each app. What is open on the apps
+// added beside it: changes up for a vote or shared while they are made, open
+// decisions, and the requests nobody has such a change for. A posted plan is
+// no change, and a live draft is none until it is proposed, as every other
+// list reads them (ai-work.js THREADS_SQL).
+const OPEN_ROWS = 8;
+const OPEN_WORK_SQL = `
+  WITH beside AS (
+    SELECT id, slug FROM apps WHERE home_app_id = $1 AND moderation_suspended_at IS NULL
+  ), changes AS (
+    SELECT b.slug, cs.app_id, cs.thread_id, cs.id, cs.pr_number AS number,
+           COALESCE(NULLIF(cs.pr_title, ''), NULLIF(cs.session_title, ''), '') AS title,
+           u.username AS by, cs.last_activity_at AS at,
+           CASE WHEN cs.status = 'promoted' THEN 'vote' WHEN cs.status = 'merging' THEN 'going' ELSE 'making' END AS stage
+      FROM beside b
+      JOIN chat_sessions cs ON cs.app_id = b.id
+      LEFT JOIN users u ON u.id = cs.user_id
+     WHERE cs.is_headless = FALSE AND NOT ${planRecordSql('cs')} AND NOT ${draftSessionSql('cs')}
+       AND (cs.status IN ('promoted', 'merging') OR (cs.status IN ('active', 'paused') AND cs.shared_at IS NOT NULL))
+  ), work AS (
+    SELECT 'change' AS kind, slug, id, number, title, by, at, stage FROM changes
+    UNION ALL
+    SELECT 'decision', b.slug, i.id, NULL, i.title, u.username, i.created_at, 'vote'
+      FROM beside b JOIN issues i ON i.app_id = b.id LEFT JOIN users u ON u.id = i.created_by
+     WHERE i.status = 'open' AND ${governanceKindsSql('i')}
+    UNION ALL
+    SELECT 'request', b.slug, r.id, r.number, r.title, COALESCE(u.username, NULLIF(r.author_login, '')), r.updated_at, 'open'
+      FROM beside b JOIN requests r ON r.app_id = b.id LEFT JOIN users u ON u.id = r.created_by
+     WHERE r.state = 'open'
+       AND NOT EXISTS (SELECT 1 FROM changes c WHERE c.app_id = r.app_id AND c.thread_id = r.thread_id)
+  )
+  SELECT * FROM (
+    SELECT work.*, COUNT(*) OVER (PARTITION BY slug)::int AS total,
+           ROW_NUMBER() OVER (PARTITION BY slug ORDER BY (stage = 'vote') DESC, at DESC NULLS LAST) AS place
+      FROM work) ranked
+   WHERE place <= $2
+   ORDER BY slug, place`;
+
+/**
+ * What is open on a community's other apps, for All in its Workshop, whose
+ * list is its first app's: { apps: { slug: { total, rows } } }. Whoever may
+ * see the first app may see these: the audience is the community's.
+ */
+async function openWork(pool, { home }) {
+  const { rows } = await pool.query(OPEN_WORK_SQL, [home.id, OPEN_ROWS]);
+  const apps = {};
+  for (const { slug, total, place, ...row } of rows) {
+    const app = (apps[slug] ||= { total, rows: [] });
+    app.rows.push({
+      kind: row.kind, id: Number(row.id), number: row.number == null ? null : Number(row.number),
+      title: row.title, by: row.by || null, at: row.at, stage: row.stage,
+      href: row.kind === 'request' ? `#app/${encodeURIComponent(slug)}/dev/issues/${Number(row.number)}`
+        : row.kind === 'decision' ? decisions.pagePath(slug, row.id)
+          : changeHref(slug, row.id, row.number),
+    });
+  }
+  return { apps };
 }
 
 /**
@@ -365,4 +428,4 @@ async function make(pool, config, issueId) {
 }
 
 module.exports = {
-  attachShelves, hasAdded, STARTERS, homeOf, appsOf, shelf, ask, make, briefFor };
+  attachShelves, openWork, hasAdded, STARTERS, homeOf, appsOf, shelf, ask, make, briefFor };

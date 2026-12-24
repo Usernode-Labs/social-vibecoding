@@ -46,7 +46,9 @@ import { useMessages } from '../../../lib/i18n/react';
 import { listText, t as translate } from '../../../lib/i18n/runtime';
 import { capCount } from '../../../lib/count-cap';
 import { liveAppLabel, LiveAppDot, useLiveAppSlugs } from '../../app-frame/live-apps';
+import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { noteResumeOrigin } from '../../nav/resume-motion';
+import type { ShelfApp } from '../../shelf/model';
 import type { PlacesPayload } from './community-card';
 import { channelPlace, isChannelPlace, litPlace, liveTopics, PAGE_PLACES, placeHref, type PlaceKey } from './places';
 
@@ -132,16 +134,22 @@ function PlaceLink({ slug, k, label, count, lit, title, extra, onPlace }: {
   );
 }
 
-/** The project's app, the list's first row: it opens the app, and a running one resumes. */
-function AppPlace({ slug, name }: { slug: string; name: string }) {
+/**
+ * The project's app, the list's first row: it opens the app, and a running
+ * one resumes. In a community with several apps (`own`) it is one of their
+ * rows, by its icon and its name.
+ */
+function AppPlace({ slug, name, own = null }: { slug: string; name: string; own?: ShelfApp | null }) {
   const t = useMessages('project');
   const running = useLiveAppSlugs().includes(slug);
-  const label = t('project:places.list.appOf', { project: name });
+  const label = own ? name : t('project:places.list.appOf', { project: name });
+  // One still being made has no app to open yet: its page says where it stands.
+  const ready = !own || own.status === 'running';
   return (
     <a
       className="dev-ws-place"
-      href={`/app/${encodeURIComponent(slug)}`}
-      data-place-app=""
+      href={ready ? `/app/${encodeURIComponent(slug)}` : `#app/${encodeURIComponent(slug)}/workshop`}
+      data-place-app={own ? slug : ''}
       {...(running ? { 'data-live': 'true' } : null)}
       // "Chess app", and that it is still open: the row's words are only "App".
       aria-label={running ? listText([label, liveAppLabel()]) : label}
@@ -152,17 +160,19 @@ function AppPlace({ slug, name }: { slug: string; name: string }) {
         event.preventDefault();
         // #3618: a running app grows back out of the row that was pressed.
         if (running) noteResumeOrigin(slug, event.currentTarget.querySelector('.dev-ws-place-glyph') || event.currentTarget);
-        (window as unknown as { App?: { openAppTab?: (slug: string, tab: string) => void } }).App?.openAppTab?.(slug, 'app');
+        (window as unknown as { App?: { openAppTab?: (slug: string, tab: string) => void } }).App?.openAppTab?.(slug, ready ? 'app' : 'dev');
       }}
     >
-      <AppWindowIcon className="dev-ws-place-glyph" aria-hidden="true" />
-      <span className="dev-ws-place-label">{t('project:places.list.app')}</span>
+      {own ? (
+        <span className="app-icon-tile dev-ws-place-glyph dev-ws-place-tile" data-icon={appIconKind(own)} aria-hidden="true"><AppIconContent app={own} /></span>
+      ) : <AppWindowIcon className="dev-ws-place-glyph" aria-hidden="true" />}
+      <span className="dev-ws-place-label">{own ? name : t('project:places.list.app')}</span>
       {running ? <LiveAppDot className="dev-ws-place-live" /> : null}
     </a>
   );
 }
 
-export function ProjectPlaces({ slug, name, place, owed, places, filtered = false, app = false, onPlace, onSwitch }: {
+export function ProjectPlaces({ slug, name, place, owed, places, filtered = false, app = false, apps = null, onPlace, onSwitch }: {
   slug: string;
   /** The project's name, which names the list for a screen reader. */
   name: string;
@@ -175,6 +185,8 @@ export function ProjectPlaces({ slug, name, place, owed, places, filtered = fals
   filtered?: boolean;
   /** Lead with the project's App row (the tray, the phone's drawer; never Homeroom's own). */
   app?: boolean;
+  /** A community with several apps: all of them, under its places, instead of that one row. */
+  apps?: ShelfApp[] | null;
   onPlace: (key: PlaceKey) => void;
   /** The tray's foot: "Switch community". */
   onSwitch?: (el: HTMLElement | null) => void;
@@ -185,7 +197,7 @@ export function ProjectPlaces({ slug, name, place, owed, places, filtered = fals
   return (
     <div className="dev-ws-places" data-places={slug}>
       <nav className="dev-ws-places-nav" aria-label={name ? t('project:places.list.name', { project: name }) : t('project:places.list.nameUnnamed')}>
-        {app ? <AppPlace slug={slug} name={name || slug} /> : null}
+        {app && !apps ? <AppPlace slug={slug} name={name || slug} /> : null}
         {rows.pages.map((p) => (
           <PlaceLink
             key={p.key}
@@ -204,6 +216,12 @@ export function ProjectPlaces({ slug, name, place, owed, places, filtered = fals
           />
         ))}
       </nav>
+      {apps ? (
+        <div className="dev-ws-places-group" role="group" aria-label={t('project:places.list.apps')} data-places-apps="">
+          <div className="dev-ws-places-head" aria-hidden="true">{t('project:places.list.apps')}</div>
+          {apps.map((a) => <AppPlace key={a.slug} slug={a.slug} name={a.name} own={a} />)}
+        </div>
+      ) : null}
       {onSwitch ? (
         <div className="dev-ws-places-foot">
           <button

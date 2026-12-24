@@ -251,6 +251,8 @@ export type CommunityPayload = {
       not a template. The App tab's Use as template bar reads it
       (../../templates/app-frame-bar.tsx). */
   template?: import('../../guest/guest-data').TemplateBlock | null;
+  /** A template's own suggestions, for somebody not in it (../../shelf/goes-well.tsx). */
+  goes_well_with?: unknown;
   /** How many communities run a version made from this template. */
   template_communities?: number;
   member_count: number;

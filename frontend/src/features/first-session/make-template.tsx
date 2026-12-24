@@ -42,6 +42,8 @@ import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
 import { mayFocusByCodeNow } from '../auth/sign-in-sheet';
 import { invalidateAppAllowance } from '../dialogs/app-allowance-store.js';
+import { AlsoAdds, setPicked, usePicked } from '../shelf/goes-well';
+import type { SuggestedApp } from '../shelf/model';
 import { TemplateLines } from '../who-decides/template-lines';
 import type { Made } from './make';
 import {
@@ -55,6 +57,8 @@ const FIELD = 'px-4 pt-3 pb-2 [&:not(:last-child)]:border-b [&:not(:last-child)]
 const LABEL = 'block text-[13px] text-zinc-500 dark:text-zinc-400';
 const INPUT = 'w-full border-0 bg-transparent px-0 pb-1 pt-2 text-[17px] text-zinc-900 dark:text-zinc-100 placeholder-zinc-500 focus:outline-none';
 const NEEDED = 'pb-1 text-xs text-red-700 dark:text-red-400';
+
+const NONE: SuggestedApp[] = [];
 
 /** The heading: "Make your Community Organizer", or without a name to say yet. */
 export function templateTitle(name: string | null): string {
@@ -85,7 +89,7 @@ export function nameGapLine(gap: NameGap): string | null {
  */
 export async function postTemplateVersion(
   slug: string,
-  body: { name: string; follow: true; template: { picks: Picks; getIn: GetIn; approval: Approval } },
+  body: { name: string; follow: true; template: { picks: Picks; getIn: GetIn; approval: Approval }; also?: string[] },
 ): Promise<{ ok: true; app: { slug: string; name: string | null } } | { ok: false; error: string }> {
   let res: Response;
   try {
@@ -147,6 +151,7 @@ export function TemplateForm({ className, source, loaded, who, onMade, allowance
   const [approval, setApproval] = useState<Approval>(DEFAULT_APPROVAL);
   // The template's own name once it is read, else the one handed in.
   const templateName = loaded?.name || source.name || null;
+  const also = usePicked(source.slug, loaded?.suggested || NONE);
 
   const make = useCallback(async () => {
     if (busy || makingRef.current || !loaded || !picks) return;
@@ -164,6 +169,9 @@ export function TemplateForm({ className, source, loaded, who, onMade, allowance
         name: name.trim(),
         follow: true,
         template: templateSetup(loaded.block, { picks, getIn, approval }),
+        // Each is made in the new community at once; one that could not be is
+        // offered again on its page (../shelf/hub-shelf.tsx GoesWellCard).
+        ...(also.length ? { also } : {}),
       });
       // Made or refused, the allowance is read again (the fork dialog's rule).
       void invalidateAppAllowance();
@@ -171,6 +179,7 @@ export function TemplateForm({ className, source, loaded, who, onMade, allowance
         setError(reply.error);
         return;
       }
+      setPicked(source.slug, []);
       onMade({
         slug: reply.app.slug,
         name: reply.app.name || name.trim(),
@@ -185,7 +194,7 @@ export function TemplateForm({ className, source, loaded, who, onMade, allowance
       makingRef.current = false;
       setBusy(false);
     }
-  }, [busy, loaded, picks, name, source.slug, getIn, approval, templateName, onMade]);
+  }, [busy, loaded, picks, also, name, source.slug, getIn, approval, templateName, onMade]);
 
   const needed = nameGapLine(gap);
   return (
@@ -256,6 +265,7 @@ export function TemplateForm({ className, source, loaded, who, onMade, allowance
           ))}
         </SkeletonGroup>
       )}
+      {loaded?.suggested ? <AlsoAdds template={source.slug} suggested={loaded.suggested} /> : null}
       {allowance}
       {error ? <p role="alert" className="mt-3 text-[14px] text-red-700 dark:text-red-400">{error}</p> : null}
       <Button

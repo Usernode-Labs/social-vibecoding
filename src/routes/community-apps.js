@@ -7,6 +7,7 @@
  *   GET    /api/apps/:slug/apps                the shelf (community-apps.js),
  *                                              with what its template suggests
  *   POST   /api/apps/:slug/apps                ask for another app
+ *   GET    /api/apps/:slug/apps/open           what is open on its other apps
  *   GET    /api/apps/:slug/public-links        this app's links (app-links.js)
  *   POST   /api/apps/:slug/public-links        ask for one: { kind }
  *   DELETE /api/apps/:slug/public-links/:kind  turn it off, at once
@@ -79,6 +80,9 @@ function communityAppsRoutes(config) {
   }));
   router.post('/api/apps/:slug/apps', drainGuard, issueCreateLimiter, sameOriginBrowserOnly, member, on('Asking for an app', ({ app, user, req }) => (
     communityApps.ask(pool, config, { app, user, body: req.body || {} }))));
+
+  router.get('/api/apps/:slug/apps/open', on('Reading what is open', async ({ app }) => (
+    communityApps.openWork(pool, { home: await communityApps.homeOf(pool, app) }))));
 
   router.get('/api/apps/:slug/public-links', on('Reading public links', ({ app, user, req }) => (
     appLinks.linksFor(pool, { app, user, origin: requestOrigin(req) }))));

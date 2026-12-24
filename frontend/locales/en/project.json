@@ -6011,6 +6011,10 @@
     "text": "{{project}} app",
     "description": "Accessible name of that App row, which opens the project's app. {{project}} is the project's name."
   },
+  "places.list.apps": {
+    "text": "Apps",
+    "description": "Small heading in a community's list of places over its apps, when it has several."
+  },
   "places.list.showMore_one": {
     "text": "Show {{count}} more",
     "description": "Last row under Topics in a project's places, nested under the community in the desktop sidebar (a window 1024px or wider), when the sidebar shows only the first topics: shows the rest. {{count}} is how many more topics there are (here 1)."

@@ -4665,7 +4665,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     try {
       const showSelfHosted = !!req.user?.isAdmin || !!config.selfAppPublicVoting;
       const { rows: appRows } = await pool.query(
-        `SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter, community_id, home_app_id,
+        `SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter, community_id, home_app_id, manifest_snapshot,
                 LEFT(manifest_snapshot->>'description', 280) AS description,
                 LEFT(manifest_snapshot->>'charter', 600) AS charter,
                 (NOT self_hosted AND created_at > NOW() - INTERVAL '7 days') AS first_week,
@@ -4951,6 +4951,13 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         log.warn('apps', 'Could not read the versions for the hub', { slug: app.slug, message: err.message });
         return { made_from: null, versions: null, template: null, template_communities: 0 };
       });
+      // What a template goes well with, for somebody looking at it to pick
+      // from before they make their own; a member is offered it in Settings.
+      const goesWell = versionFields.template && !membership?.is_member
+        ? await suggestedApps.forTemplate(pool, app, req.user).catch((err) => {
+          log.warn('apps', 'Could not read what a template suggests', { slug: app.slug, message: err.message });
+          return [];
+        }) : [];
       // HEARTS AND PLAYS (services/app-popularity.js), for the hub's card:
       // how many times the app was played or opened, how many accounts
       // hearted it and whether this reader has. The platform's own project
@@ -5054,6 +5061,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         // otherwise), and how many were made from it.
         template: versionFields.template,
         template_communities: versionFields.template_communities,
+        ...(goesWell.length ? { goes_well_with: goesWell } : {}),
         shelf,
       });
     } catch (err) {

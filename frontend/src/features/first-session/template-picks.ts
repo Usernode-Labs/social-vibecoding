@@ -26,6 +26,7 @@
  */
 
 import { listText, t as translate } from '../../lib/i18n/runtime';
+import { readSuggested, type SuggestedApp } from '../shelf/model';
 
 /** A choice's colours, for the small square on its tile: one or two, each `#RRGGBB`. */
 export type Swatch = readonly [string] | readonly [string, string];
@@ -291,6 +292,8 @@ export type TemplateFrom = {
   /** Its icon, for the new version's card until its own is read: an image on this origin, or an emoji. */
   iconUrl: string | null;
   iconEmoji: string | null;
+  /** The other templates it suggests, when it suggests any (../shelf/goes-well.tsx). */
+  suggested?: SuggestedApp[];
 };
 
 /** An icon image's address, only when it is a path on this origin. */
@@ -310,5 +313,6 @@ export function templateOf(body: unknown): TemplateFrom | null {
   if (!block) return null;
   const name = typeof app.name === 'string' && app.name.trim() && app.name !== app.slug ? app.name.trim() : null;
   const emoji = typeof app.icon_emoji === 'string' && app.icon_emoji.trim() ? app.icon_emoji : null;
-  return { block, name, iconUrl: ownPath(app.icon_url), iconEmoji: emoji };
+  const suggested = readSuggested(app.goes_well_with);
+  return { block, name, iconUrl: ownPath(app.icon_url), iconEmoji: emoji, ...(suggested.length ? { suggested } : {}) };
 }
