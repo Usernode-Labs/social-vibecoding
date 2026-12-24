@@ -310,6 +310,14 @@ const ANTHROPIC_MODEL = /^~?anthropic\//;
 // instead of resending every old image on every request forever. Between
 // KEEP_LATEST_IMAGES and KEEP_LATEST_IMAGES + PRUNE_STEP_IMAGES - 1 images
 // are sent.
+//
+// Not for Anthropic's models (Dec 2026, applyTurnPolicy). Each of their
+// thinking blocks is tied to the conversation it was written in, and Opus
+// 5.6 and Sonnet 5.6 answer 400 when an earlier message has changed since
+// ("bound to a different conversation"). Claude Code then drops all the
+// thinking so far and asks again, so a cut would cost a plan its reasoning.
+// Their cache reads cost a twentieth of the prompt price, so the images
+// stay. The same goes for shortened tool output below.
 const KEEP_LATEST_IMAGES = 3;
 const PRUNE_STEP_IMAGES = 3;
 const PRUNED_IMAGE_NOTE = '[an earlier image, left out to keep the request small: take a new screenshot to look again]';
@@ -731,7 +739,10 @@ function applyTurnPolicy(body, {
 }) {
   body.model = model;
   if (Array.isArray(body.messages)) body.messages = pairToolIds(body.messages);
-  if (pruneToolOutput === true && Array.isArray(body.messages)) {
+  // Claude's thinking is good only for the conversation as it was sent, so
+  // nothing already sent to an Anthropic model is cut later.
+  const mayPrune = !ANTHROPIC_MODEL.test(String(model));
+  if (mayPrune && pruneToolOutput === true && Array.isArray(body.messages)) {
     body.messages = pruneStaleToolOutput(body.messages, { counts: outputCounts });
   }
   if (Array.isArray(body.messages)) {
@@ -739,8 +750,8 @@ function applyTurnPolicy(body, {
     const counts = imageCounts || { sent: 0, moved: 0, omitted: 0 };
     // Only the latest few images reach the model (pruneOldImages). For a
     // text-only model they become a note below anyway.
-    if (images) body.messages = pruneOldImages(body.messages, { counts });
-    const moveImages = images && !ANTHROPIC_MODEL.test(String(model));
+    if (mayPrune && images) body.messages = pruneOldImages(body.messages, { counts });
+    const moveImages = images && mayPrune;
     const toolNames = moveImages ? toolUseNames(body.messages) : null;
     body.messages = body.messages.map((message) => {
       if (!message || !Array.isArray(message.content)) return message;

@@ -30,7 +30,7 @@ const LOCALES = path.join('frontend', 'locales');
 // system prompt (glossary, rules) is a small share of what is sent.
 const CHUNK_SIZE = 60;
 const MAX_TOKENS = 16000;
-const MODEL = 'claude-sonnet-5-5';
+const MODEL = 'claude-sonnet-5-6';
 
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const readJson = (file, fallback) => {

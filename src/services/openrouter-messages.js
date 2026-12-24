@@ -13,8 +13,8 @@
 // harness's worker listener, worker/claude-openrouter-request.js, has used
 // it since #3296). What changes on the way:
 //
-//   the model   a Claude id as the platform writes it ('claude-sonnet-5-5')
-//               becomes OpenRouter's ('anthropic/claude-sonnet-5.5');
+//   the model   a Claude id as the platform writes it ('claude-sonnet-5-6')
+//               becomes OpenRouter's ('anthropic/claude-sonnet-5.6');
 //               anything that is not a Claude model is refused, so the
 //               relays stay the Claude Messages contract they always were.
 //   the key     the platform's existing OpenRouter key, the Homeroom bot's

@@ -57,13 +57,13 @@
 
 const log = require('./logger');
 
-// Claude Sonnet 5.5 at low effort: its drawing sets the look the spec (Opus
-// 5.5) then refines and the build makes, so it needs the spec's quality of
+// Claude Sonnet 5.6 at low effort: its drawing sets the look the spec (an
+// Opus) then refines and the build makes, so it needs the spec's quality of
 // design, and it must be in within about a minute. Sonnet writes a screen of
 // about 10,000 characters (3,000 tokens or so) well inside MODEL_WAIT_MS at
 // low effort; Opus would take about twice as long, and GLM 5.3 Flash and
 // Haiku 5.5, though quicker, draw a plainer screen than the spec would.
-const LOOK_MODEL = 'claude-sonnet-5-5';
+const LOOK_MODEL = 'claude-sonnet-5-6';
 const LOOK_EFFORT = 'low';
 // Room for a screen of SCREEN_BUDGET characters and the little thinking low
 // effort does; a runaway ends at the cap, as `cut_off`.

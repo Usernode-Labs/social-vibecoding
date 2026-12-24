@@ -32,7 +32,7 @@ const GRADE_BASE = 9366000;
 const MODELS = Object.freeze([
   { id: 'z-ai/glm-5.3-flash', quality: 0.62, triage: 0.012, build: 0.31, dm: 0.03, ms: 95_000 },
   { id: 'qwen/qwen3.8-flash', quality: 0.7, triage: 0.019, build: 0.44, dm: 0.04, ms: 110_000 },
-  { id: 'anthropic/claude-sonnet-5.5', quality: 0.9, triage: 0.24, build: 3.1, dm: 0.5, ms: 140_000 },
+  { id: 'anthropic/claude-sonnet-5.6', quality: 0.9, triage: 0.24, build: 3.1, dm: 0.5, ms: 140_000 },
   { id: 'moonshotai/kimi-k2.7-code', quality: 0.66, triage: null, build: 0.82, dm: null, ms: 160_000 },
 ]);
 

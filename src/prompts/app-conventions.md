@@ -2108,7 +2108,7 @@ const resp = await fetch(`${process.env.USERNODE_LLM_PROXY_URL}/v1/messages`, {
 
 The body/response are standard Anthropic Messages API shapes
 (streaming SSE included). Name a Claude model the way Anthropic does
-(`claude-sonnet-5-5`); the platform serves it through OpenRouter, and a
+(`claude-sonnet-5-6`); the platform serves it through OpenRouter, and a
 model that is not Claude is refused with `400 { code: 'unsupported_model' }`.
 Error codes the app must handle:
 

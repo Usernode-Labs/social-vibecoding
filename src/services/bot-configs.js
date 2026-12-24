@@ -90,6 +90,9 @@ const { num } = require('./bot-review');
 const registry = require('../agents/registry');
 
 const GLM = 'z-ai/glm-5.3-flash';
+// The seeds' Opus. Each seed below is a row written once and never rewritten,
+// so it keeps the model it was written with; an admin moves the configuration
+// in use to a newer one by saving its next version.
 const OPUS = 'anthropic/claude-opus-5.5';
 const ROLES = Object.freeze(['current', 'side', 'retired']);
 const SCOPES = Object.freeze(['first_version', 'later']);

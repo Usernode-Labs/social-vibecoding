@@ -37,7 +37,7 @@ const MAX_TEXT = 5000;
 // owes thousands; the clock's next look carries on, under the budget.
 const MAX_PER_PASS = 300;
 const MAX_STRINGS_READ = 5000;
-const MODEL_ERRORS_PAID_FOR = new Set(['refusal', 'max_tokens']);
+const MODEL_ERRORS_PAID_FOR = new Set(['refusal', 'max_tokens', 'schema_enforcement_failed']);
 
 const DEFAULT_MUST = 'A required update is available. Please update the app to continue.';
 const DEFAULT_SHOULD = 'A new version is available. We recommend updating.';

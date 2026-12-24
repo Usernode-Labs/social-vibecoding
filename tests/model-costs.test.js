@@ -42,10 +42,10 @@ test('an estimate is per-token pricing times the typical change, in cents', () =
     ),
     300,
   );
-  // The real default profile, on the published Opus 5.5 price (#2818:
-  // $4 in / $20 out, below Opus 5's $5 / $25), its cache reads at $0.20 and
-  // its cache writes at $5.
-  const opus = modelCosts.estimateCents(modelCosts.publishedPricing('claude-opus-5-5'));
+  // The real default profile, on the published Opus 5.6 price ($4 in / $20
+  // out, as Opus 5.5's was), its cache reads at $0.20 and its cache writes at
+  // $5.
+  const opus = modelCosts.estimateCents(modelCosts.publishedPricing('claude-opus-5-6'));
   const {
     inputTokens, cachedInputTokens, cacheWriteInputTokens, outputTokens,
   } = modelCosts.TYPICAL_CHANGE;
@@ -57,7 +57,7 @@ test('an estimate is per-token pricing times the typical change, in cents', () =
   // The ladder the picker will show is the ladder the prices describe.
   // DeepSeek v4.1 Flash reads cheaper than GLM 5.3 Flash but writes at more
   // than twice its price, and a change writes 120k tokens.
-  const sonnet = modelCosts.estimateCents(modelCosts.publishedPricing('claude-sonnet-5-5'));
+  const sonnet = modelCosts.estimateCents(modelCosts.publishedPricing('claude-sonnet-5-6'));
   const fable = modelCosts.estimateCents(modelCosts.publishedPricing('claude-fable-5-1'));
   const glm = modelCosts.estimateCents(modelCosts.publishedPricing('z-ai/glm-5.3-flash'));
   const deepseek = modelCosts.estimateCents(modelCosts.publishedPricing('deepseek/deepseek-v4.1-flash'));
@@ -77,12 +77,12 @@ test('an estimate is per-token pricing times the typical change, in cents', () =
   assert.deepEqual(
     { deepseek: shown(deepseek), glm: shown(glm), sonnet: shown(sonnet),
       opus: shown(opus), fable: shown(fable) },
-    { deepseek: '$0.21', glm: '$0.15', sonnet: '$1.99',
+    { deepseek: '$0.21', glm: '$0.15', sonnet: '$1.75',
       opus: '$3.50', fable: '$8.16' },
     'at 2.5M in (95% cache reads, 5% cache writes) / 120k out, these are the five figures the picker states',
   );
   const src = read('src/services/model-costs.js');
-  assert.match(src, /about \$0\.15 on\n\/\/ GLM 5\.3 Flash, \$0\.21 on DeepSeek v4\.1 Flash, \$1\.99 on Sonnet 5\.5, \$3\.50 on\n\/\/ Opus 5\.5 and \$8\.16 on Fable 5\.1/,
+  assert.match(src, /about \$0\.15 on\n\/\/ GLM 5\.3 Flash, \$0\.21 on DeepSeek v4\.1 Flash, \$1\.75 on Sonnet 5\.6, \$3\.50 on\n\/\/ Opus 5\.6 and \$8\.16 on Fable 5\.1/,
     'the comment that states what a typical change costs says the same five figures');
 });
 
@@ -165,21 +165,24 @@ test('a forecast prices tokens exactly the way the turn ledger records them', ()
 });
 
 test('the published prices are OpenRouter\'s catalog, cache prices included (2026-10-07)', () => {
-  // Read from GET https://openrouter.ai/api/v1/models on 2026-10-07. A
+  // Read from GET https://openrouter.ai/api/v1/models on 2026-10-07, and the
+  // 5.5 and 5.6 rows on 2026-12-24. A
   // change to any of these is a change to what the picker states, so it is a
   // deliberate edit here, with the date.
   const table = {};
-  for (const id of [...modelCosts.curatedModelIds(), 'claude-opus-5', 'claude-sonnet-5']) {
+  for (const id of [...modelCosts.curatedModelIds(), 'claude-opus-5', 'claude-sonnet-5', 'claude-opus-5-5', 'claude-sonnet-5-5']) {
     table[id] = { ...modelCosts.publishedPricing(id) };
   }
   assert.deepEqual(table, {
-    'claude-sonnet-5-5': { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 2.5 },
-    'claude-opus-5-5': { inputPricePerMillion: 4, outputPricePerMillion: 20, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 5 },
+    'claude-sonnet-5-6': { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.1, cacheWritePricePerMillion: 2.5 },
+    'claude-opus-5-6': { inputPricePerMillion: 4, outputPricePerMillion: 20, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 5 },
     'claude-fable-5-1': { inputPricePerMillion: 10, outputPricePerMillion: 50, cacheReadPricePerMillion: 0.25, cacheWritePricePerMillion: 12.5 },
     'z-ai/glm-5.3-flash': { inputPricePerMillion: 0.15, outputPricePerMillion: 0.5, cacheReadPricePerMillion: 0.03 },
     'deepseek/deepseek-v4.1-flash': { inputPricePerMillion: 0.05, outputPricePerMillion: 1.2, cacheReadPricePerMillion: 0.024 },
     'claude-opus-5': { inputPricePerMillion: 5, outputPricePerMillion: 25, cacheReadPricePerMillion: 0.5, cacheWritePricePerMillion: 6.25 },
     'claude-sonnet-5': { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 2.5 },
+    'claude-opus-5-5': { inputPricePerMillion: 4, outputPricePerMillion: 20, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 5 },
+    'claude-sonnet-5-5': { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.1, cacheWritePricePerMillion: 2.5 },
   });
 });
 
@@ -188,17 +191,24 @@ test('the retired Opus 5 keeps its price for recorded history, but is not offere
     { inputPricePerMillion: 5, outputPricePerMillion: 25, cacheReadPricePerMillion: 0.5, cacheWritePricePerMillion: 6.25 });
   assert.ok(!modelCosts.curatedModelIds().includes('claude-opus-5'),
     'the picker and the admin table do not list it as a curated model');
-  assert.ok(modelCosts.curatedModelIds().includes('claude-opus-5-5'));
+  assert.ok(modelCosts.curatedModelIds().includes('claude-opus-5-6'));
 });
 
 test('the retired Sonnet 5 keeps its price for recorded history, but is not offered (#3579)', () => {
   assert.deepEqual(modelCosts.publishedPricing('claude-sonnet-5'),
     { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 2.5 });
-  assert.deepEqual(modelCosts.publishedPricing('claude-sonnet-5-5'),
-    { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 2.5 });
   assert.ok(!modelCosts.curatedModelIds().includes('claude-sonnet-5'),
     'the picker and the admin table do not list it as a curated model');
-  assert.ok(modelCosts.curatedModelIds().includes('claude-sonnet-5-5'));
+  assert.ok(modelCosts.curatedModelIds().includes('claude-sonnet-5-6'));
+});
+
+test('the retired 5.5 models keep their prices for recorded history, but are not offered', () => {
+  for (const [id, successor] of [['claude-opus-5-5', 'claude-opus-5-6'], ['claude-sonnet-5-5', 'claude-sonnet-5-6']]) {
+    assert.ok(modelCosts.publishedPricing(id), id);
+    assert.ok(!modelCosts.curatedModelIds().includes(id), `${id} is not listed as a curated model`);
+    assert.ok(modelCosts.curatedModelIds().includes(successor), successor);
+    assert.deepEqual(modelCosts.publishedPricing(successor), modelCosts.publishedPricing(id), 'at the same price');
+  }
 });
 
 test('a model with no published price gets no estimate rather than a zero', () => {
@@ -476,24 +486,24 @@ test('an override replaces the shown estimate and clears back to the derived one
   };
   assert.deepEqual(await modelCosts.readOverrides(pool), {});
 
-  await modelCosts.writeOverride(pool, { modelId: 'claude-opus-5-5', cents: 250, actorId: 1 });
-  assert.deepEqual(await modelCosts.readOverrides(pool), { 'claude-opus-5-5': 250 });
+  await modelCosts.writeOverride(pool, { modelId: 'claude-opus-5-6', cents: 250, actorId: 1 });
+  assert.deepEqual(await modelCosts.readOverrides(pool), { 'claude-opus-5-6': 250 });
 
   const row = (payload, id) => payload.rows.find((r) => r.modelId === id);
   const admin = await modelCosts.adminPayload(pool, { days: 30 });
-  assert.equal(row(admin, 'claude-opus-5-5').shownCents, 250,
+  assert.equal(row(admin, 'claude-opus-5-6').shownCents, 250,
     'the override the admin typed, not the derived 1240');
-  assert.equal(row(admin, 'claude-opus-5-5').overrideCents, 250);
-  assert.equal(row(admin, 'claude-sonnet-5-5').overrideCents, null,
+  assert.equal(row(admin, 'claude-opus-5-6').overrideCents, 250);
+  assert.equal(row(admin, 'claude-sonnet-5-6').overrideCents, null,
     'the models nobody overrode keep their derived figure');
-  assert.equal(row(admin, 'claude-sonnet-5-5').shownCents, row(admin, 'claude-sonnet-5-5').derivedCents);
+  assert.equal(row(admin, 'claude-sonnet-5-6').shownCents, row(admin, 'claude-sonnet-5-6').derivedCents);
   assert.equal(admin.typicalChange.source, 'documented_constant');
 
-  await modelCosts.writeOverride(pool, { modelId: 'claude-opus-5-5', cents: null, actorId: 1 });
+  await modelCosts.writeOverride(pool, { modelId: 'claude-opus-5-6', cents: null, actorId: 1 });
   assert.deepEqual(await modelCosts.readOverrides(pool), {});
   const cleared = await modelCosts.adminPayload(pool, { days: 30 });
-  assert.equal(row(cleared, 'claude-opus-5-5').overrideCents, null);
-  assert.equal(row(cleared, 'claude-opus-5-5').shownCents, row(cleared, 'claude-opus-5-5').derivedCents);
+  assert.equal(row(cleared, 'claude-opus-5-6').overrideCents, null);
+  assert.equal(row(cleared, 'claude-opus-5-6').shownCents, row(cleared, 'claude-opus-5-6').derivedCents);
 
   // Garbage in the setting is ignored rather than rendered.
   stored = '{"good/model": 10, "bad/model": "nope", "": 5}';

@@ -104,11 +104,11 @@ test('a Codex session gets the platform\'s Claude shots agent with the shots con
     agentTurn: new Proxy({}, { get: (_target, name) => { throw new Error(`agentTurn.${String(name)} was called`); } }),
   });
   assert.equal(result.backend, 'claude_code');
-  assert.equal(result.model, 'claude-sonnet-5-5');
+  assert.equal(result.model, 'claude-sonnet-5-6');
   assert.equal(result.threadId, 'shots-thread');
   assert.equal(result.fallbackReason, undefined);
   assert.equal(dispatched.agentBackend, 'claude_code');
-  assert.equal(dispatched.model, 'claude-sonnet-5-5');
+  assert.equal(dispatched.model, 'claude-sonnet-5-6');
   assert.equal(dispatched.mode, 'shots');
   assert.equal(dispatched.resumeSessionId, null);
   assert.equal(dispatched.systemPrompt, agent.SYSTEM_PROMPT);
@@ -352,7 +352,7 @@ test('backend results cannot silently turn an errored model turn into success', 
 });
 
 test('the Claude shots agent runs on its own model in a fresh thread, whatever the author used', async () => {
-  assert.equal(agent.DEFAULT_AGENT_MODEL, 'claude-sonnet-5-5');
+  assert.equal(agent.DEFAULT_AGENT_MODEL, 'claude-sonnet-5-6');
   const sent = [];
   const workerService = {
     ensureWorker: async () => ({}),
@@ -360,7 +360,7 @@ test('the Claude shots agent runs on its own model in a fresh thread, whatever t
   };
   const session = {
     id: 42, repo_url: 'https://github.com/acme/demo.git', branch_name: 'proposal',
-    agent_backend: 'claude_code', model: 'claude-fable-5-1', agent_model: 'claude-opus-5-5',
+    agent_backend: 'claude_code', model: 'claude-fable-5-1', agent_model: 'claude-opus-5-6',
     cc_session_id: 'authoring-thread', agent_thread_id: 'authoring-thread',
   };
   const input = {
@@ -369,13 +369,13 @@ test('the Claude shots agent runs on its own model in a fresh thread, whatever t
   };
   // Without resumeThreadId at all, the author's thread is still not resumed.
   const pinned = await agent.dispatch({ shots: {} }, input, { workerService });
-  assert.equal(pinned.model, 'claude-sonnet-5-5');
-  assert.equal(sent[0].model, 'claude-sonnet-5-5');
+  assert.equal(pinned.model, 'claude-sonnet-5-6');
+  assert.equal(sent[0].model, 'claude-sonnet-5-6');
   assert.equal(sent[0].resumeSessionId, null);
   // An operator override is used as given.
-  const override = await agent.dispatch({ shots: { agentModel: 'claude-opus-5-5' } }, input, { workerService });
-  assert.equal(override.model, 'claude-opus-5-5');
-  assert.equal(sent[1].model, 'claude-opus-5-5');
+  const override = await agent.dispatch({ shots: { agentModel: 'claude-opus-5-6' } }, input, { workerService });
+  assert.equal(override.model, 'claude-opus-5-6');
+  assert.equal(sent[1].model, 'claude-opus-5-6');
 });
 
 test('a shots agent whose process vanished says how, from the worker\'s fixed reasons only', async () => {
@@ -415,18 +415,22 @@ test('a shots agent whose process vanished says how, from the worker\'s fixed re
 
 test('the worker runs a shots turn on its pinned model, and every other turn on the author allowlist', () => {
   const worker = require('../src/services/worker');
-  // Without this, resolve() turned the unlisted Sonnet 5.5 back into Opus 5.5.
+  // Without this, resolve() turned a model it did not list back into the
+  // author default. An operator may still name a retired one.
+  assert.equal(worker.claudeTurnModel('shots', 'claude-sonnet-5-6'), 'claude-sonnet-5-6');
+  assert.equal(worker.claudeTurnModel('shots', 'claude-opus-5-6'), 'claude-opus-5-6');
   assert.equal(worker.claudeTurnModel('shots', 'claude-sonnet-5-5'), 'claude-sonnet-5-5');
-  assert.equal(worker.claudeTurnModel('shots', 'claude-opus-5-5'), 'claude-opus-5-5');
-  for (const odd of ['', null, 'gpt-5', 'claude-sonnet-5-5 --bare', 'claude-Sonnet']) {
-    assert.equal(worker.claudeTurnModel('shots', odd), 'claude-opus-5-5', String(odd));
+  for (const odd of ['', null, 'gpt-5', 'claude-sonnet-5-6 --bare', 'claude-Sonnet']) {
+    assert.equal(worker.claudeTurnModel('shots', odd), 'claude-opus-5-6', String(odd));
   }
   for (const mode of ['build', 'scout', 'sync']) {
-    // #3579: Sonnet 5.5 is on the author allowlist now, and a turn that
-    // still names the retired Sonnet 5 runs on its successor.
-    assert.equal(worker.claudeTurnModel(mode, 'claude-sonnet-5-5'), 'claude-sonnet-5-5', mode);
-    assert.equal(worker.claudeTurnModel(mode, 'claude-sonnet-5'), 'claude-sonnet-5-5', mode);
-    assert.equal(worker.claudeTurnModel(mode, 'claude-nope'), 'claude-opus-5-5', mode);
+    // Sonnet 5.6 is on the author allowlist, and a turn that still names a
+    // retired Sonnet runs on it (#3579).
+    assert.equal(worker.claudeTurnModel(mode, 'claude-sonnet-5-6'), 'claude-sonnet-5-6', mode);
+    assert.equal(worker.claudeTurnModel(mode, 'claude-sonnet-5'), 'claude-sonnet-5-6', mode);
+    assert.equal(worker.claudeTurnModel(mode, 'claude-sonnet-5-5'), 'claude-sonnet-5-6', mode);
+    assert.equal(worker.claudeTurnModel(mode, 'claude-opus-5-5'), 'claude-opus-5-6', mode);
+    assert.equal(worker.claudeTurnModel(mode, 'claude-nope'), 'claude-opus-5-6', mode);
   }
 });
 
@@ -509,7 +513,7 @@ test('a shots turn says what it spent, also when it failed or ran out of time', 
   const liveAgentSpend = require('../src/services/live-agent-spend');
   const tracker = liveAgentSpend.createTracker();
   liveAgentSpend.observe(tracker, { type: 'stream_event', event: { type: 'message_start', message: { id: 'm1',
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     usage: { input_tokens: 10, cache_read_input_tokens: 500, cache_creation_input_tokens: 20, output_tokens: 1 } } } });
   const streamed = agent.turnUsage({ liveSpend: tracker });
   assert.equal(streamed.streamed, 1);

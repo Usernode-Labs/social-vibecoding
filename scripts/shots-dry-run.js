@@ -73,7 +73,7 @@ function usage() {
   --fixtures FILE        JSON array of the fixtures seeded on both builds, as the
                          hosted reset returns them (the brief's availableFixtures)
   --model ID             model for the shots agent (default: the hosted
-                         shots agent's, claude-sonnet-5-5)
+                         shots agent's, claude-sonnet-5-6)
   --timeout-ms N         agent budget (default 480000, the hosted default)
   --playwright-mcp CMD   how to start Playwright MCP (default: the patched one
                          "npm run shots:pair -- up" installs in .shots-dry-run/pw)
@@ -81,7 +81,7 @@ function usage() {
   --executable-path P    browser binary, when Playwright's own is not installed
   --claude-args "..."    extra arguments for claude (for example --bare)
   --claude-bin PATH      the claude CLI to run (default: claude on PATH); it
-                         must know the model, e.g. Sonnet 5.5 needs 2.1.284+
+                         must know the model, e.g. Sonnet 5.6 needs 2.1.354+
   --agent-command FILE   run this node script as the agent instead of claude;
                          it receives the MCP config path as its argument
 `;

@@ -118,7 +118,7 @@ function validateRecipe(raw) {
   const recipe = {};
   if (raw.model != null && raw.model !== '') {
     const model = String(raw.model).trim();
-    if (!MODEL_RE.test(model)) return httpError(400, 'model is a Claude model id, such as claude-sonnet-5-5');
+    if (!MODEL_RE.test(model)) return httpError(400, 'model is a Claude model id, such as claude-sonnet-5-6');
     recipe.model = model;
   }
   for (const [field, max] of [['systemPrompt', MAX_SYSTEM_PROMPT_CHARS], ['guidance', MAX_GUIDANCE_CHARS],

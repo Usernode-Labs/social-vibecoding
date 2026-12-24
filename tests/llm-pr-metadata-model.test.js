@@ -1,9 +1,9 @@
 'use strict';
 
 // The per-change metadata call (title, description and the plain-English
-// summary every voter reads first) runs on Claude Sonnet 5.5.
+// summary every voter reads first) runs on Claude Sonnet 5.6.
 //
-//   - Sonnet 5.5 thinks by default and the thinking counts against
+//   - Sonnet 5.6 always thinks and the thinking counts against
 //     max_tokens, so the call asks for low effort and leaves room for it:
 //     the old 512 ended the call before the JSON was written.
 //   - It opts into the server-side refusal fallback, through the beta
@@ -24,7 +24,7 @@ const ANSWER = '{"title":"Show who voted","body":"- List voters","summary":"You 
 
 function reply(overrides = {}) {
   return {
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     stop_reason: 'end_turn',
     stop_details: null,
     content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: ANSWER }],
@@ -50,18 +50,18 @@ async function withClient(c, fn) {
   try { return await fn(); } finally { llm._setClientForTests(null); }
 }
 
-test('the metadata call runs on Sonnet 5.5 at low effort with room past its thinking', async () => {
+test('the metadata call runs on Sonnet 5.6 at low effort with room past its thinking', async () => {
   const c = client([reply()]);
   const out = await withClient(c, () => llm.generatePrMetadata({ userRequest: 'show voters', ccSummary: 'done' }));
-  assert.equal(llm.PR_METADATA_MODEL, 'claude-sonnet-5-5');
+  assert.equal(llm.PR_METADATA_MODEL, 'claude-sonnet-5-6');
   assert.equal(c.calls.length, 1);
   const { params } = c.calls[0];
-  assert.equal(params.model, 'claude-sonnet-5-5');
+  assert.equal(params.model, 'claude-sonnet-5-6');
   assert.ok(params.max_tokens >= 4000, 'room for thinking before the JSON');
   assert.deepEqual(params.output_config, { effort: 'low' });
-  assert.equal(params.thinking, undefined, 'Sonnet 5.5 rejects thinking: disabled; effort is the control');
+  assert.equal(params.thinking, undefined, 'Sonnet 5.6 rejects thinking: disabled; effort is the control');
   assert.equal(out.summary, 'You can see who voted.');
-  assert.equal(out.model, 'claude-sonnet-5-5');
+  assert.equal(out.model, 'claude-sonnet-5-6');
 });
 
 // Task 2275: the call goes to OpenRouter, where Anthropic's server-side
@@ -87,10 +87,10 @@ test('a refusal throws so the caller keeps its deterministic title', async () =>
 
 test('the answer is billed at the model asked for, as OpenRouter names it or not', async () => {
   const served = reply({
-    model: 'anthropic/claude-sonnet-5.5',
+    model: 'anthropic/claude-sonnet-5.6',
     usage: { input_tokens: 900, output_tokens: 120 },
   });
   const c = client([served]);
   const out = await withClient(c, () => llm.generatePrMetadata({ userRequest: 'x', ccSummary: 'y' }));
-  assert.equal(out.model, 'claude-sonnet-5-5');
+  assert.equal(out.model, 'claude-sonnet-5-6');
 });

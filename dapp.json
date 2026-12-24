@@ -3537,7 +3537,7 @@
     {
       "name": "Model costs lists each model's note beside what its changes actually cost (#2570)",
       "path": "/#admin/model-costs",
-      "expectSelector": "#admin-model-costs-table tbody tr[data-model-cost=\"claude-opus-5-5\"]",
+      "expectSelector": "#admin-model-costs-table tbody tr[data-model-cost=\"claude-opus-5-6\"]",
       "expectText": "general coding work"
     },
     {

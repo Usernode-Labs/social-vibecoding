@@ -81,8 +81,8 @@ test('the guidance keeps Opus the general pick and gives Fable design and diffic
   // "difficult coding" must not revert Opus to a big-or-tricky framing.
   const { MODELS } = loadPlatformModels();
   const short = (id) => `${MODELS[id].label}: ${MODELS[id].changeSize.short}`;
-  assert.equal(short('claude-sonnet-5-5'), 'Sonnet 5.5: simple, small changes');
-  assert.equal(short('claude-opus-5-5'), 'Opus 5.5: general coding work');
+  assert.equal(short('claude-sonnet-5-6'), 'Sonnet 5.6: simple, small changes');
+  assert.equal(short('claude-opus-5-6'), 'Opus 5.6: general coding work');
   assert.equal(short('claude-fable-5-1'), 'Fable 5.1: design, taste, and difficult coding');
 });
 

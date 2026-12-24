@@ -646,7 +646,7 @@ function load() {
         // The shots agent's own model, not the author's pick: following
         // declared steps and saving screenshots does not need the model that
         // wrote the change. A malformed override keeps the default.
-        agentModel: /^claude-[a-z0-9][a-z0-9-]{0,62}$/.test(agentModel) ? agentModel : 'claude-sonnet-5-5',
+        agentModel: /^claude-[a-z0-9][a-z0-9-]{0,62}$/.test(agentModel) ? agentModel : 'claude-sonnet-5-6',
         failedMetadataRetentionDays: boundedInt('SHOTS_FAILED_RETENTION_DAYS', 'VISUAL_EVIDENCE_FAILED_RETENTION_DAYS', 30, 1),
         failedArtifactRetentionHours: boundedInt('SHOTS_FAILED_ARTIFACT_RETENTION_HOURS',
           'VISUAL_EVIDENCE_FAILED_ARTIFACT_RETENTION_HOURS', 24, 1),

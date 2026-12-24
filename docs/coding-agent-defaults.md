@@ -61,6 +61,44 @@ default, the helper model and the stage models to 1017 in the bot's settings
 and make configuration versions 14 (later changes) and 16 (first versions)
 current again.
 
+## Claude models: Opus 5.6 and Sonnet 5.6 (December 2026)
+
+Every Claude call the platform names in code moved from Opus 5.5 and Sonnet
+5.5 to the 5.6 models: the two entries in the model picker and its default
+(`services/models.js`), a change's title and summary, the since-your-last-visit
+line, the Workshop's categories, translations, a first version's early look,
+the merge of main into a change, and the shots agent. A saved pick of a
+retired id runs on its successor. Prices are the 5.5 models'.
+
+What the 5.6 models do differently, and what the platform does about it:
+
+- **An answer that does not hold its schema** ends as a billed 200 with
+  `stop_reason: "schema_enforcement_failed"`. `llm.js`
+  `createMessageWithTelemetry` throws on it, so nothing parses half a JSON
+  object.
+- **An edited conversation is refused.** The worker's OpenRouter adapter cuts
+  old screenshots, and under `lean_turns` old tool output, from what it
+  resends. It no longer does either for an Anthropic model.
+- **Opus 5.6's maker keeps requests for 30 days** for safety checks, and does
+  not train on them. On OpenRouter no zero-retention host serves it, so an
+  account set to zero retention only could not call it. Sonnet 5.6 has such
+  hosts.
+- **Claude Code must be 2.1.354 or later.** Worker images take the newest
+  release when they are built.
+
+What still names Opus 5.5:
+
+- **The question who sees and changes a first version's data**
+  (`framework2-creation/rules-question.js`). It was chosen on a test (64 of 64
+  tries right) that has not been run on 5.6, and a wrong answer shows
+  somebody's data to others.
+- **Saved bot configurations.** A version is never rewritten, so an admin
+  moves the configuration in use by saving its next version with
+  `anthropic/claude-opus-5.6` and making that current.
+
+Not measured before the switch: none of these calls was compared side by side
+on the two generations.
+
 ## Before 2026-12-15: DeepSeek V4.1 Flash 1017 (decided 2026-10-19)
 
 `deepseek/deepseek-v4.1-flash-1017` replaced GLM 5.3 Flash as the default
