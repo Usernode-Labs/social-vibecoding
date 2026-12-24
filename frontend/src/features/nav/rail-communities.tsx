@@ -132,6 +132,7 @@ import { Fragment, useEffect, useRef, useState, type MouseEvent, type PointerEve
 import { Button } from '@/components/ui/button';
 import { AppWindowIcon, PlusIcon, PushPinIcon, SearchIcon, XIcon } from '@/components/ui/icons';
 
+import { communityNameOf } from '../../lib/app-face';
 import { useMessages } from '../../lib/i18n/react';
 import { listText } from '../../lib/i18n/runtime';
 import { useStoreState } from '../../lib/use-store-state';
@@ -401,7 +402,7 @@ function RailPlaces({ slug, onPage, needs = 0, many = false }: {
   return (
     <ProjectPlaces
       slug={slug}
-      name={community?.name || slug}
+      name={community?.shelf?.name || community?.name || slug}
       // Nothing lit until the page has said where it is.
       place={here ? place.place : null}
       // Off its page (in its app) the row's own count moves here: it hid
@@ -642,7 +643,8 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
   // record to read (the shots' made-up apps have none, and a read that
   // 404s is a console error).
   const visit = useCommunity(c || record || recent || onPage !== slug ? '' : slug);
-  const name = c?.name || record?.name || recent?.name || visit?.name || slug;
+  // What the community is called; its first app's own row under it has that app's name.
+  const name = (c && communityNameOf(c)) || record?.name || recent?.name || visit?.shelf?.name || visit?.name || slug;
   const face = c || record || recent;
   const icon = { icon_url: face?.iconUrl || null, icon_emoji: face?.iconEmoji || null, name };
   const yours = !!record || (!!list && list.includes(slug));
@@ -744,7 +746,7 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
       {creating ? <span className="platform-rail-creating">{t('core:rail.creating')}</span> : null}
       <NestSlot open={part} className="platform-rail-nest" rows=".platform-rail-app, .dev-ws-place, .dev-ws-places-head">
         {app && !many ? (
-          <RailAppRow slug={slug} name={name} onApp={onApp} live={live} />
+          <RailAppRow slug={slug} name={c?.name || name} onApp={onApp} live={live} />
         ) : null}
         <NestSlot open={open} className="platform-rail-nest platform-rail-places" rows=".dev-ws-place, .dev-ws-places-head">
           <RailPlaces slug={slug} onPage={onPage === slug} needs={needs} many={!!many} />

@@ -12,7 +12,7 @@
 
 import { flushSync } from 'react-dom';
 
-import { onAppFace } from '../../lib/app-face';
+import { communityFace, onAppFace } from '../../lib/app-face';
 import { knownApp, withKnownName } from './app-names';
 import { navStore, tabForScreen } from './nav-store.js';
 import { parkedStore, patchParked, patchRunningApp, readParked, setParked, setRunningApp } from './parked-store.js';
@@ -53,7 +53,7 @@ onAppFace((patch) => {
   patchParked(patch);
   patchRunningApp(patch);
   patchRecentApps(patch, viewer);
-  patchPinnedApps(patch, viewer);
+  patchPinnedApps(communityFace(patch), viewer);
 });
 
 // The desktop rail is the layout (./sidebar-rows.ts): from 768px up, where a

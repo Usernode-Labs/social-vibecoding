@@ -6823,6 +6823,10 @@
     "text": "Connect apps #{{number}}",
     "description": "Small line above the title in the header of a governance vote's page, for a vote to let one of the community's apps read something from another. {{number}} is the vote's number."
   },
+  "topic.decision.bar.name": {
+    "text": "Community name #{{number}}",
+    "description": "Small line above the title in the header of a governance vote's page, for a vote to call the community something else. {{number}} is the vote's number."
+  },
   "topic.decision.bar.more": {
     "text": "More actions",
     "description": "Accessible name and tooltip of the ⋯ button in the header of a governance vote's page: opens the menu with Copy link and, for the person who proposed it, Withdraw."
@@ -6890,6 +6894,18 @@
   "topic.decision.connection.only": {
     "text": "It reads nothing else in {{provider}} and changes nothing there. Any member can stop it.",
     "description": "One line in the list of what a yes would mean, on the page of a vote to connect two of the community's apps. {{provider}} is the name of the app being read."
+  },
+  "topic.decision.name.own": {
+    "text": "This is the name on the community's page, its invites and its emails.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to give a community a name of its own."
+  },
+  "topic.decision.name.after": {
+    "text": "The community is called after its first app again.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to drop a community's own name and use the name of its first app, as a community without a name of its own does."
+  },
+  "topic.decision.name.apps": {
+    "text": "Its apps keep their own names, and no address changes.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to call a community something else. The apps are the community's apps; an address is a web address."
   },
   "topic.decision.close.request": {
     "text": "It would close the request <0>#{{number}}</0> {{title}}.",

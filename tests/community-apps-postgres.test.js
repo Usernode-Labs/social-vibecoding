@@ -231,11 +231,82 @@ test('a community with more than one app', { timeout: 120000 }, async (t) => {
     assert.deepEqual([rows[1].home_slug, rows[1].home_name, rows[1].added_apps], [home.slug, 'Runs', undefined]);
   });
 
+  await t.test('a name of its own: asked, voted in, shown for the community and never for its apps', async () => {
+    const communityName = require('../src/services/community-name');
+    const nameRules = require('../src/workflow/rules/community-name.ts');
+    const invites = require('../src/services/community-invites');
+    const homePins = require('../src/services/home-pins');
+    const { NOTICE_PLACE_SQL } = require('../src/services/notifications');
+    const ask = async (name, who = theo) => communityName.ask(pool, { home: await homeRow(), user: who, name, deps });
+    const calls = async (id) => (await one('SELECT community_name($1) AS name', [id])).name;
+    // With none, everything says what it always did.
+    assert.deepEqual([await calls(home.id), await calls(news.id)], ['Runs', 'Runs']);
+    let shelf = await communityApps.shelf(pool, { app: news, user: theo });
+    assert.deepEqual([shelf.name, shelf.ownName, shelf.naming, shelf.canName], ['Runs', null, null, true]);
+
+    assert.equal((await ask('Riverside Run Club', lena)).code, 'join_required');
+    assert.equal((await ask('ab')).code, 'bad_name');
+    assert.equal((await ask('x'.repeat(65))).code, 'bad_name');
+    assert.equal((await ask('Runs')).code, 'same_name');
+    assert.equal((await ask('')).code, 'same_name', 'it has none of its own to drop');
+
+    const asked = await ask('  Riverside   Run Club ');
+    assert.equal(asked.ok, true);
+    assert.equal(asked.decided, false, 'the community votes on it');
+    const issue = await one('SELECT * FROM issues WHERE id = $1', [asked.issueId]);
+    assert.deepEqual([issue.kind, issue.app_id, issue.title, issue.payload],
+      ['community_name', home.id, 'Call the community Riverside Run Club', { name: 'Riverside Run Club', oldName: 'Runs' }]);
+    const again = await ask('Something Else');
+    assert.deepEqual([again.code, again.href], ['already_asked', asked.href], 'one at a time');
+    shelf = await communityApps.shelf(pool, { app: news, user: theo });
+    assert.deepEqual([shelf.name, shelf.naming.name, shelf.naming.href], ['Runs', 'Riverside Run Club', asked.href]);
+    assert.equal((await communityApps.shelf(pool, { app: news, user: lena })).naming, null, 'not somebody visiting');
+
+    assert.equal(nameRules.nameRefusal(issue.payload), null);
+    assert.equal(nameRules.nameRefusal({ name: ' ' }), 'missing_community_name');
+    await nameRules.setCommunityName(pool, home.id, issue.payload.name);
+    await pool.query("UPDATE issues SET status = 'closed' WHERE id = $1", [asked.issueId]);
+
+    // The community, from any of its apps; the apps are called what they were.
+    assert.deepEqual([await calls(home.id), await calls(news.id)], ['Riverside Run Club', 'Riverside Run Club']);
+    shelf = await communityApps.shelf(pool, { app: news, user: theo });
+    assert.deepEqual([shelf.name, shelf.ownName, shelf.naming], ['Riverside Run Club', 'Riverside Run Club', null]);
+    assert.deepEqual(shelf.apps.map((a) => a.name), ['Runs', 'Club News']);
+    const rows = await communityApps.attachShelves(pool, [{ id: home.id, name: 'Runs', home_app_id: null }, { id: news.id, name: 'Club News', home_app_id: home.id }]);
+    assert.deepEqual(rows.map((r) => [r.name, r.community_name, r.home_name]), [['Runs', 'Riverside Run Club', undefined], ['Club News', undefined, 'Riverside Run Club']]);
+    await pool.query("UPDATE apps SET view_visibility = 'public', collab_visibility = 'public' WHERE id = $1", [home.id]);
+    assert.deepEqual((await communities.appNeedsJoin(pool, news.slug, lena)).app, { slug: news.slug, name: 'Riverside Run Club' });
+    const listed = await require('../src/services/public-app-directory').listPublicApps(pool);
+    assert.deepEqual(listed.map((a) => [a.name, a.community_name]), [['Runs', 'Riverside Run Club']]);
+    await pool.query("UPDATE apps SET view_visibility = 'private', collab_visibility = 'private' WHERE id = $1", [home.id]);
+    const { link } = await invites.createInvite(pool, { app: await homeRow(), user: theo });
+    assert.equal((await invites.preview(pool, link.token)).project.name, 'Riverside Run Club');
+    await homePins.pin(pool, { id: theo.id }, home.slug);
+    await require('../src/services/community-pins').pin(pool, { id: theo.id }, home.slug);
+    assert.deepEqual((await homePins.list(pool, theo.id)).map((x) => x.name), ['Riverside Run Club']);
+    assert.deepEqual((await require('../src/services/community-pins').list(pool, theo.id)).map((x) => x.name), ['Riverside Run Club']);
+    const said = async (kind) => (await one(`SELECT ${NOTICE_PLACE_SQL} AS name FROM (SELECT $2::text AS kind) n, apps a WHERE a.id = $1`, [news.id, kind])).name;
+    assert.deepEqual([await said('member_joined'), await said('collab_invite'), await said('build_live')],
+      ['Riverside Run Club', 'Riverside Run Club', 'Club News']);
+
+    // Back to its first app's: a vote too.
+    assert.equal((await ask('Riverside Run Club')).code, 'same_name');
+    const back = await ask('');
+    const dropped = await one('SELECT title, payload FROM issues WHERE id = $1', [back.issueId]);
+    assert.deepEqual([dropped.title, dropped.payload], ['Call the community Runs, after its first app', { name: null, oldName: 'Riverside Run Club' }]);
+    assert.equal(nameRules.nameRefusal(dropped.payload), null);
+    await nameRules.setCommunityName(pool, home.id, dropped.payload.name);
+    await pool.query("UPDATE issues SET status = 'closed' WHERE id = $1", [back.issueId]);
+    assert.deepEqual([await calls(home.id), (await communityApps.shelf(pool, { app: news, user: theo })).ownName], ['Runs', null]);
+  });
+
   await t.test('somebody alone in it has nobody to wait for', async () => {
     const solo = await one(`INSERT INTO apps (name, slug, created_by, status, collab_visibility, view_visibility)
       VALUES ('Shelf', 'shelf-000001', $1, 'running', 'private', 'private') RETURNING *`, [lena.id]);
     await pool.query("INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member')", [solo.id, lena.id]);
     const app = await one('SELECT * FROM apps WHERE id = $1', [solo.id]);
+    assert.equal((await communityApps.shelf(pool, { app, user: lena })).canName, false);
+    assert.equal((await require('../src/services/community-name').ask(pool, { home: app, user: lena, name: 'My Things', deps })).code, 'one_app');
     const asked = await communityApps.ask(pool, {}, { app, user: lena, deps, body: { name: 'Site', purpose: 'A page about my shelf.', starter: 'website' } });
     assert.equal(asked.decided, true);
     assert.ok(filed.includes(`yes:${asked.issueId}`), 'asking is their yes');

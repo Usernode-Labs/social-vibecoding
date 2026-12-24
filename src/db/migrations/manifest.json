@@ -965,6 +965,11 @@
       "id": "app-mail",
       "sha256": "2036f056d8b3eacd03696f3b0c72b65bfec2f64c7afe8cfb06c9771a632f933f",
       "schemaSha256": "1b02f2692525145773800a5a4e0f2d67bfcf1d8a7f07ee6fd89d9fe64858d0ac"
+    },
+    {
+      "id": "community-names",
+      "sha256": "66631f358ce086d25fbee05fa2d7db340f38b6f4c2ebfa87f2eb6f5beb0f6ad9",
+      "schemaSha256": "adad5b8d06fff0599c06f9afbfb8987b688eae02384038a63483e37ef457c396"
     }
   ]
 }

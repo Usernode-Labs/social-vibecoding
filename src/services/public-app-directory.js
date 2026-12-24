@@ -106,6 +106,9 @@ function shapeApp(app, contributorRows, includeWallets, { templateBlock = false 
   return {
     id: app.id,
     name: app.name,
+    // The name its community set for itself, on the community's first app,
+    // whose page is the community's. Null while the two share one.
+    community_name: app.community_name || null,
     slug: app.slug,
     status: app.status,
     collab_visibility: app.collab_visibility,
@@ -192,7 +195,9 @@ async function listPublicApps(pool, { includeWallets = true, slug = null, templa
   // in a LATERAL whose first condition is that the app is a template, so
   // every other row costs nothing there.
   const { rows: apps } = await pool.query(
-    `SELECT a.id, a.name, a.slug, a.status, a.collab_visibility,
+    `SELECT a.id, a.name,
+              (SELECT c.name FROM communities c WHERE c.id = a.community_id AND a.home_app_id IS NULL) AS community_name,
+              a.slug, a.status, a.collab_visibility,
               a.view_visibility, a.created_at, a.last_deploy_at,
               a.approver_policy, a.approvals_required, a.governance_rules,
               (a.created_by IS NOT NULL) AS has_creator,

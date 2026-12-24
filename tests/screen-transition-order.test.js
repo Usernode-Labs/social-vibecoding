@@ -205,7 +205,7 @@ test('every screen entry is guarded against a duplicate dispatch', () => {
   // hazard below is unchanged by that: the appliers dedupe on the hash, so
   // the pair still paints once. See tests/hash-route-idempotence.test.js.
   assert.match(appJs, /window\.addEventListener\('popstate', \(\) => App\._routeFromHash\(\)\);/);
-  assert.match(appJs, /window\.addEventListener\('hashchange', \(\) => App\._routeFromHash\(\)\);/);
+  assert.match(appJs, /window\.addEventListener\('hashchange', \(\) => \{\s*App\._afterPopstate = true;\s*try \{ App\._routeFromHash\(\); \} finally/);
   assert.match(methodBody('_routeFromHash'), /App\.restoreFromHash\(\);/,
     'and _routeFromHash is still the router, not a replacement for it');
   const guards = {

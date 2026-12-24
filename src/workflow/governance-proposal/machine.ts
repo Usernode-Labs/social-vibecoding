@@ -10,6 +10,7 @@ import type {
 } from '../kernel/index.ts';
 import { allowConnection } from '../rules/app-connections.ts';
 import { turnLinkOn } from '../rules/app-links.ts';
+import { setCommunityName } from '../rules/community-name.ts';
 import { applyProposal } from '../rules/illustrations.ts';
 import { applyMove } from '../rules/thread-moves.ts';
 import { decrypt, encrypt } from '../rules/secrets.ts';
@@ -139,6 +140,7 @@ function voteSubject(issue: Issue): string {
     case 'community_app': return `adding ${p.name || 'an app'} to the community`;
     case 'app_link': return `a public link for ${issue.app.name}`;
     case 'app_connection': return `letting ${p.readerName || 'an app'} read ${p.offerName || 'this app'}`;
+    case 'community_name': return p.name ? `calling the community "${p.name}"` : `calling the community by its first app's name`;
     default: return `issue: "${issue.title}"`;
   }
 }
@@ -164,6 +166,7 @@ const REFUSALS = new Map([
   ['missing_connection', 'it does not say what would be read.'],
   ['connection_is_on', 'that was already allowed.'],
   ['reader_gone', 'the app that would read it is not in this community.'],
+  ['missing_community_name', 'it says no name for the community.'],
 ]);
 
 function appliedLine(issue: Issue, how: string, campaignTitle: string): string {
@@ -178,6 +181,7 @@ function appliedLine(issue: Issue, how: string, campaignTitle: string): string {
     case 'community_app': return `${p.name} added to the community ${how}. It is being set up.`;
     case 'app_link': return `Public link for ${issue.app.name} turned on ${how}`;
     case 'app_connection': return `${p.readerName} may now read ${p.offerName} from ${issue.app.name}, ${how}`;
+    case 'community_name': return `The community is now called "${p.name || issue.app.name}" ${how}`;
     case 'maintenance_campaign':
       return `Maintenance campaign "${campaignTitle}" approved ${how}. `
         + 'The platform is now opening one PR per app. Progress is on the campaign dashboard.';
@@ -304,6 +308,9 @@ function apply(
     work.push({ kind: 'communityApps.make', key: 'make', input: { issueId: issue.id } });
   } else if (issue.kind === 'app_link' || issue.kind === 'app_connection') {
     push.push(appUpdate({ action: 'community_apps_changed', appId: issue.appId, slug: issue.app.slug }));
+  } else if (issue.kind === 'community_name') {
+    push.push(appUpdate({ action: 'community_named', appId: issue.appId, slug: issue.app.slug,
+      communityName: p.name || null, appName: issue.app.name }));
   }
   // A maintenance campaign is started by the apply's own write: it inserts
   // the campaign's row and messages the campaign machine (src/workflow/campaign/).
@@ -501,8 +508,9 @@ export function governanceProposal(deps: MachineDeps): Machine<GovState, Facts> 
     // version wrote alone. 8: the proposer can replace a waiting
     // featured-illustration change in place (Revise). 9: a community's votes
     // about its apps (community_app, app_link, app_connection), and
-    // communityApps.make work.
-    version: 9,
+    // communityApps.make work. 10: a vote on the community's own name
+    // (community_name).
+    version: 10,
     events: EVENTS,
     create: ['Filed'],
     // What web appends: a proposal filed, a vote, a withdrawal, a replacement
@@ -744,6 +752,9 @@ async function applyKind(tx: Tx, w: any, dataKey: string, ctx?: WriteContext) {
       return;
     case 'app_connection':
       await allowConnection(tx, w.appId, p, w.issueId);
+      return;
+    case 'community_name':
+      await setCommunityName(tx, w.appId, p.name);
       return;
     case 'close_issue': {
       // The platform's open twin rows for the target, and its open bounties

@@ -1,7 +1,8 @@
 /**
  * #6440: a governance vote's page — a rename, a secret change, a
  * maintenance campaign, a new featured picture, another app for the
- * community, a public link, a connection, or a vote to close a request
+ * community, a public link, a connection, the community's name, or a vote
+ * to close a request
  * — drawn in the thread layout a request's and a change's page use
  * (../../group-chat/thread-shell.tsx `RequestShell`, its decision layout).
  *
@@ -168,6 +169,23 @@ function GovernanceWhat({ g }: { g: GovernanceView }): ReactNode {
         <GovFacts lines={[
           t('project:topic.decision.connection.what', { reader: c.reader, offer: c.offer, provider: c.provider }),
           t('project:topic.decision.connection.only', { provider: c.provider }),
+        ]} />
+      </div>
+    );
+  }
+  if (c.kind === 'name') {
+    return (
+      <div data-gov-content="name">
+        <p className="mt-1.5 text-[15px] text-zinc-700 dark:text-zinc-300">
+          <RichMessage
+            id="project:topic.decision.rename.fromTo"
+            values={{ from: c.from || '?', to: c.to }}
+            components={[<strong />, <strong />]}
+          />
+        </p>
+        <GovFacts lines={[
+          t(c.own ? 'project:topic.decision.name.own' : 'project:topic.decision.name.after'),
+          t('project:topic.decision.name.apps'),
         ]} />
       </div>
     );

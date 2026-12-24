@@ -13746,7 +13746,7 @@ async function seedStagingTemplate(pool) {
 // The before & after shots run this against the base build's database too,
 // whose apps table may have no `home_app_id`: there it stops at the club with
 // its one app, which is what that build can hold. Beside it, on a copy that
-// can: a website anybody with its address may look at, a newsletter with a
+// can: a name of the club's own, a website anybody with its address may look at, a newsletter with a
 // change waiting on the member's vote, and a third app being voted on. And
 // the template the club could have started from suggests both. Nobody here is
 // real, no signal the code reads is faked, and nothing runs behind the apps.
@@ -13832,6 +13832,16 @@ async function seedStagingClubApps(pool) {
         WHERE NOT EXISTS (SELECT 1 FROM issues WHERE app_id = $1 AND kind = 'community_app')`,
       [club, `Add an app: ${wall.name}`, wall.purpose,
         JSON.stringify({ ...wall, link: null, starter: null, icon: '📷', template: null }), people.theo]);
+    // The name the club set for itself, on a copy whose communities can have
+    // one: its first app stays [Mock] Run club. One somebody gave it stays.
+    const { rows: named } = await tx.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'communities' AND column_name = 'name'`);
+    if (named.length) {
+      await tx.query(
+        `UPDATE communities SET name = '[Mock] Riverside Runners'
+          WHERE id = (SELECT community_id FROM apps WHERE id = $1) AND name IS NULL`, [club]);
+    }
     // What the template goes well with: two more templates anybody may see.
     const beside = [
       { slug: 'staging-demo-goes-website', name: '[Mock] Group website', emoji: '🌐',

@@ -76,7 +76,7 @@ test('a pending app publishes only its name and icon, and only for the app being
   };
   status.setPendingApp(rec);
   assert.deepEqual(targets, [{
-    kind: 'app', slug: 'todo-b91765', name: 'Todo List', iconUrl: '/app-icons/abc', iconEmoji: null, iconColor: '#2a63c6',
+    kind: 'app', slug: 'todo-b91765', name: 'Todo List', communityName: null, iconUrl: '/app-icons/abc', iconEmoji: null, iconColor: '#2a63c6',
     // Marked as the launch's record: the top bar reads no colour off its icon.
     pending: true,
   }], 'nothing it offers (share, repo, report) until the read confirms it');

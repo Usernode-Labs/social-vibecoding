@@ -703,7 +703,7 @@ async function loadInvite(db, token, { lock = false } = {}) {
   const { rows } = await db.query(
     `SELECT i.id, i.token, i.community_id, i.app_id, i.created_by, i.max_uses, i.uses,
             i.expires_at, i.revoked_at, i.paused_at, i.note,
-            a.slug, a.name, a.icon_emoji, a.icon_image_id, a.icon_color, a.created_by AS app_created_by,
+            a.slug, community_name(a.id) AS name, a.icon_emoji, a.icon_image_id, a.icon_color, a.created_by AS app_created_by,
             a.self_hosted, a.collab_visibility, a.view_visibility, a.community_id AS app_community_id,
             a.manifest_snapshot->>'description' AS description,
             u.username AS inviter, u.display_name AS inviter_display_name,
@@ -1247,7 +1247,7 @@ async function joinAsPrivateMember(client, userId, redemptionId, { requirePhone 
 async function queuedFor(pool, userId) {
   if (!userId) return [];
   const { rows } = await pool.query(
-    `SELECT DISTINCT ON (a.id) a.name, a.slug, u.username AS inviter
+    `SELECT DISTINCT ON (a.id) community_name(a.id) AS name, a.slug, u.username AS inviter
        FROM community_invite_redemptions x
        JOIN community_invites i ON i.id = x.invite_id
        JOIN apps a ON a.id = i.app_id

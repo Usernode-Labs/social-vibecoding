@@ -61,6 +61,7 @@ import { type AnchorHTMLAttributes, type MouseEvent, type ReactNode, useEffect, 
 import { ArrowRightShortIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
+import { communityNameOf } from '../../lib/app-face';
 import { useMessages } from '../../lib/i18n/react';
 import { AppsLoadError, InlineError } from '../apps/load-error';
 import { useStoreState } from '../../lib/use-store-state';
@@ -248,7 +249,7 @@ export function Card({ app, eager, featured = false, lead = false, bandIcon = fa
             data-guest-card-link=""
             className="cm-card-name inline-flex min-h-11 items-center outline-none after:absolute after:inset-0 after:z-[1] after:content-['']"
           >
-            {app.name}
+            {communityNameOf(app)}
           </ProjectLink>
         )}
       />
@@ -358,7 +359,7 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
     <span key={app.slug} className="relative flex min-w-0 flex-col items-center gap-1.5 py-1 text-center" data-guest-pinned-app={app.slug}>
       <TryLink app={app} className="flex min-w-0 flex-col items-center gap-1.5 no-underline" onOpenInside={open} inside={signedIn}>
         <GuestIcon app={app} size="lg" className="gh-pin-icon" />
-        <span className="gh-pin-name">{app.name}</span>
+        <span className="gh-pin-name">{communityNameOf(app)}</span>
       </TryLink>
       {/* #6389: the control's box is 44px so a finger finds it; the drawn
           badge stays 24px, centred where it was, so nothing about the tile
@@ -366,7 +367,7 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
       <button
         type="button"
         className="absolute -top-4 -end-1.5 w-11 h-11 flex items-center justify-center"
-        aria-label={th('home:guest.unpinApp', { app: app.name })}
+        aria-label={th('home:guest.unpinApp', { app: communityNameOf(app) })}
         onClick={() => { toggleDevicePin('apps', app.slug); }}
       >
         <span className={`w-6 h-6 rounded-full flex items-center justify-center shadow-[0_0_0_2px_var(--dc-sheet-solid)] ${CORNER_UNPIN}`}>
@@ -402,8 +403,8 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
                     <div className="gh-pins-card">
                       {pinnedCommunities.map((app) => (
                         <ProjectLink key={app.slug} slug={app.slug} className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1 text-center no-underline" data-guest-pinned-community={app.slug}>
-                          <CommunityTileFace slug={app.slug} name={app.name || app.slug} iconUrl={app.icon_url || null} iconEmoji={app.icon_emoji || null} iconColor={app.icon_color || null} />
-                          <span className="gh-pin-name">{app.name}</span>
+                          <CommunityTileFace slug={app.slug} name={communityNameOf(app)} iconUrl={app.icon_url || null} iconEmoji={app.icon_emoji || null} iconColor={app.icon_color || null} />
+                          <span className="gh-pin-name">{communityNameOf(app)}</span>
                         </ProjectLink>
                       ))}
                     </div>

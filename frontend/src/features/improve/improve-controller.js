@@ -76,6 +76,7 @@ const Improve = {
         target: null,
         slug: null,
         name: '',
+        communityName: null,
         selfHosted: false,
         restricted: false,
         repoUrl: null,
@@ -106,6 +107,7 @@ const Improve = {
       target: target.kind === 'platform' ? 'platform' : 'app',
       slug: target.slug,
       name: target.name || '',
+      communityName: target.communityName || null,
       selfHosted: !!target.selfHosted,
       // Homeroom for a viewer not served its row (../app-context/
       // platform-target.js): the menu hides the rows that would 404.

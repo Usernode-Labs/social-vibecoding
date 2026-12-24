@@ -58,11 +58,12 @@ export const GOVERNANCE_KINDS: readonly string[] = Object.freeze([
   // the vote (services/thread-moves.js; applied by rules/thread-moves.ts).
   'thread_move',
   // docs/plans/community-apps.md: another app for the community, a public
-  // link for one of its apps, and one of its apps reading another
-  // (services/community-decisions.js files all three).
+  // link for one of its apps, one of its apps reading another, and a name of
+  // its own (services/community-decisions.js files all four).
   'community_app',
   'app_link',
   'app_connection',
+  'community_name',
 ]);
 
 // Same guard as services/pr-vote-revision.js: these fragments are pasted into

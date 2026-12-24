@@ -83,7 +83,7 @@ const SECTIONS = [
   },
   {
     name: 'pins.home',
-    rows: (db, userId, max) => db.query(`SELECT c.id, a.name, a.slug, p.position, p.pinned_at
+    rows: (db, userId, max) => db.query(`SELECT c.id, COALESCE(c.name, a.name) AS name, a.slug, p.position, p.pinned_at
             FROM home_community_pins p
             JOIN communities c ON c.id = p.community_id
             LEFT JOIN apps a ON a.community_id = c.id AND a.home_app_id IS NULL
@@ -93,7 +93,7 @@ const SECTIONS = [
   },
   {
     name: 'pins.sidebar',
-    rows: (db, userId, max) => db.query(`SELECT c.id, a.name, a.slug, p.position, p.pinned_at
+    rows: (db, userId, max) => db.query(`SELECT c.id, COALESCE(c.name, a.name) AS name, a.slug, p.position, p.pinned_at
             FROM community_pins p
             JOIN communities c ON c.id = p.community_id
             LEFT JOIN apps a ON a.community_id = c.id AND a.home_app_id IS NULL
@@ -112,7 +112,7 @@ const SECTIONS = [
   },
   {
     name: 'communities',
-    rows: (db, userId, max) => db.query(`SELECT c.id, a.name, m.joined_at, a.slug AS project_slug
+    rows: (db, userId, max) => db.query(`SELECT c.id, COALESCE(c.name, a.name) AS name, m.joined_at, a.slug AS project_slug
             FROM community_members m
             JOIN communities c ON c.id = m.community_id
             LEFT JOIN apps a ON a.community_id = c.id AND a.home_app_id IS NULL

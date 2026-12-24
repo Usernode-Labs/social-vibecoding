@@ -364,7 +364,7 @@ test('#4074: the plan, read only, for the people who joined: what it will do, wh
   assert.match(src, /const gone = !!data && !plan;\s*useEffect\(\(\) => \{\s*if \(gone\) onBack\(\);/);
   // 6 Dec 2026: the Discussion is the hub's card, so the plan's button
   // opens the Hub brought to it (App.openDiscussionInHub).
-  assert.match(LANDER, /\{tab === 'plan' \? \(\s*<PlanPage\s+name=\{community\?\.name \|\| app\.name \|\| slug\}\s+data=\{community\}\s+onBack=\{\(\) => upTab\('status'\)\}\s+onDiscussion=\{openDiscussion\}\s+\/>\s*\) : null\}/);
+  assert.match(LANDER, /\{tab === 'plan' \? \(\s*<PlanPage\s+name=\{calledBy \|\| community\?\.name \|\| app\.name \|\| slug\}\s+data=\{community\}\s+onBack=\{\(\) => upTab\('status'\)\}\s+onDiscussion=\{openDiscussion\}\s+\/>\s*\) : null\}/);
 });
 
 test('#4045: `?shot=hub-first-week` draws a made-up first week for the before/after shots', () => {

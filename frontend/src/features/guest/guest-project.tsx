@@ -94,6 +94,7 @@ import { SectionHeader } from '@/components/ui/grouped-list';
 import { AppWindowIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, LightBulbIcon, PlusIcon, ShareIcon, UserGroupIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
+import { communityNameOf } from '../../lib/app-face';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { listText } from '../../lib/i18n/runtime';
 import { useCommunityColor } from '../../lib/community-color';
@@ -258,12 +259,12 @@ export function GuestChange({ vote, app, signedIn = false, onBack, onIntent }: {
       <button
         type="button"
         data-guest-change-back=""
-        aria-label={t('auth:guest.project.change.back', { project: app.name })}
+        aria-label={t('auth:guest.project.change.back', { project: communityNameOf(app) })}
         className={BACK_CHIP}
         onClick={onBack}
       >
         <ChevronLeftIcon className="h-4 w-4" aria-hidden="true" />
-        {app.name}
+        {communityNameOf(app)}
       </button>
       <article className={cn(PEOPLE_CARD, 'flex flex-col gap-3 p-4 md:p-5')}>
         <SectionHeader className="p-0">{t('auth:guest.project.upForVote')}</SectionHeader>

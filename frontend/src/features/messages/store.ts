@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { t } from '../../lib/i18n/runtime';
 import { ACTION_OUTBOX_EVENT, actionOutbox, type ActionOutcome } from '../../lib/action-outbox';
-import { onAppFace, patchFace } from '../../lib/app-face';
+import { communityFace, communityNameOf, onAppFace, patchFace } from '../../lib/app-face';
 import { KEPT_DRAW_MS, keptLoaded } from '../../lib/kept-copies';
 import { isOffline, probe } from '../../lib/offline';
 import { startThreadAbout } from '../../lib/thread-about';
@@ -284,9 +284,11 @@ function publish(next: Partial<InternalState>): void {
 
 /**
  * A project's face changed (../../lib/app-face.ts): its channel's row and the
- * open channel's header tile take the new name and icon. Nothing is fetched.
+ * open channel's header tile take the new name and icon, the community's name
+ * where it has its own. Nothing is fetched.
  */
-onAppFace((patch) => {
+onAppFace((face) => {
+  const patch = communityFace(face);
   const fields = ['name', 'iconUrl', 'iconEmoji'] as const;
   const discussions = state.discussions.map((row) => patchFace(row, patch, fields));
   const context = state.discussionContext ? patchFace(state.discussionContext, patch, fields) : null;
@@ -1364,7 +1366,8 @@ export async function loadDiscussion(slug: string): Promise<void> {
     publish({
       discussionContext: {
         slug: app.slug,
-        name: app.name || app.slug,
+        // The channel is the community's.
+        name: communityNameOf(app),
         // Homeroom's own row: its old project discussion, read-only since
         // #general became the Homeroom community's channel.
         archived: app.self_hosted === true,

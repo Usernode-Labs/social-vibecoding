@@ -110,6 +110,12 @@ const CONVERSATION_KIND_SQL = [...CONVERSATION_NOTIFICATION_KINDS]
 const STAGE_BELL_SQL = `(n.conversation_message_id IS NULL
   AND n.kind IN ('build_ready', 'build_needs_you', 'build_stopped', 'build_live'))`;
 
+// What a notice, joined to its app `a`, calls the place it is about: the
+// community (its own name where it set one), when it is about who is in it or
+// on the way in; the app, for every other kind.
+const NOTICE_PLACE_SQL = `CASE WHEN n.kind IN ('collab_invite', 'collab_invite_accepted', 'invite_opened', 'member_joined', 'first_message')
+  THEN community_name(a.id) ELSE a.name END`;
+
 // A notification belongs to its recipient, but that does not grant enduring
 // access to the project it hydrates. Share this fresh predicate across exact
 // reads, feeds, saved rows, badge counts and live hydration. Invitations are
@@ -1320,7 +1326,7 @@ const HYDRATE_SELECT_SQL = `SELECT n.id, n.kind, n.user_id,
                  THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at)
                  ELSE n.read_at END AS read_at,
             n.created_at,
-            n.app_id, a.slug AS app_slug, a.name AS app_name,
+            n.app_id, a.slug AS app_slug, ${NOTICE_PLACE_SQL} AS app_name,
             a.icon_image_id AS app_icon_image_id, a.icon_emoji AS app_icon_emoji,
             a.repo_url,
             n.chat_message_id,
@@ -1639,7 +1645,7 @@ async function createApproverInviteAcceptedNotification(pool, { appId, recipient
 async function listPendingInvites(pool, userId) {
   if (!userId) return [];
   const { rows } = await pool.query(
-    `SELECT 'collab' AS kind, ac.app_id, a.slug AS app_slug, a.name AS app_name,
+    `SELECT 'collab' AS kind, ac.app_id, a.slug AS app_slug, community_name(a.id) AS app_name,
             ac.created_at, inv.username AS invited_by,
             (a.view_visibility IS DISTINCT FROM 'public') AS joins,
             ac.invite_note AS note,
@@ -1843,7 +1849,7 @@ async function listForUser(pool, userId, { limit = 100, before = null, kinds = n
                  THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at)
                  ELSE n.read_at END AS read_at,
             n.created_at,
-            n.app_id, a.slug AS app_slug, a.name AS app_name,
+            n.app_id, a.slug AS app_slug, ${NOTICE_PLACE_SQL} AS app_name,
             a.icon_image_id AS app_icon_image_id, a.icon_emoji AS app_icon_emoji,
             a.repo_url,
             n.chat_message_id,
@@ -1907,7 +1913,7 @@ async function getForUser(pool, userId, id) {
                  THEN COALESCE(cs.merged_at, cs.archived_at, n.created_at)
                  ELSE n.read_at END AS read_at,
             n.created_at,
-            n.app_id, a.slug AS app_slug, a.name AS app_name,
+            n.app_id, a.slug AS app_slug, ${NOTICE_PLACE_SQL} AS app_name,
             a.icon_image_id AS app_icon_image_id, a.icon_emoji AS app_icon_emoji,
             a.repo_url,
             n.chat_message_id,
@@ -2584,6 +2590,7 @@ function serialize(row) {
 }
 
 module.exports = {
+  NOTICE_PLACE_SQL,
   parseMentions,
   resolveUsers,
   createMentionNotifications,

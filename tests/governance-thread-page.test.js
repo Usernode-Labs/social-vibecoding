@@ -73,6 +73,10 @@ test('each kind says what it does in its own words, with its number in the bar',
     ['featured_illustration', row({ kind: 'featured_illustration', id: 4814, title: 'Change the featured illustration',
       payload: { current: { url: '/current.png' }, proposed: { url: '/proposed.png' }, remove: false } }),
     'project:topic.decision.bar.illustration', 'illustration', /data-illustration-side="current"[\s\S]*data-illustration-side="proposed"/],
+    ['community_name', row({ kind: 'community_name', id: 4815, title: 'Call the community Green Thumbs', payload: { name: 'Green Thumbs', oldName: 'Plant Tracker' } }),
+      'project:topic.decision.bar.name', 'name', /From <strong>Plant Tracker<\/strong> to <strong>Green Thumbs<\/strong>\.[\s\S]*its invites and its emails/],
+    ['community_name', row({ kind: 'community_name', id: 4816, title: 'Call the community Plant Tracker, after its first app', payload: { name: null, oldName: 'Green Thumbs' } }),
+      'project:topic.decision.bar.name', 'name', /From <strong>Green Thumbs<\/strong> to <strong>Plant Tracker<\/strong>\.[\s\S]*after its first app again/],
   ];
   for (const [kind, r, kickerId, content, contentMatch] of cases) {
     const v = view(r, { atText: 'Nov 6' });

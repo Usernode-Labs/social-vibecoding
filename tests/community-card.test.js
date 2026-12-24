@@ -144,7 +144,7 @@ test('the channel is a hub card at its old address; Join asks under its button a
   assert.match(hub, /data-ws-channel="preview"\s+data-ws-channel-open=""\s+data-ws-channel-handle=\{channel\.handle \|\| undefined\}\s+onClick=\{onOpen\}/,
     'the hub\'s Discussion row is a door to the Discussion place');
   assert.doesNotMatch(hub, /#messages\/app\//, 'and links to no second copy of the room');
-  assert.match(src, /await offerJoin\(\{ code: 'join_required', app: \{ slug, name: name \|\| data\.name \|\| slug \} \}\)/,
+  assert.match(src, /await offerJoin\(\{ code: 'join_required', app: \{ slug, name: communityName \|\| name \|\| data\.name \|\| slug \} \}\)/,
     'the button asks the question every refusal asks, through the same function');
   assert.match(src, /registerJoinAnchor\(slug, \{/,
     'and while it shows, the hero is where that question is asked');
@@ -195,7 +195,7 @@ test('the hero leads the hub, above what is for you and what went live; who is a
     'no separate Members & activity, Needs you, channel or metrics card');
   // The hub's head: its tile and name are the page's own record of the app,
   // the header chip's (improveStore), once it is about this project.
-  assert.match(lander, /<CommunityCard\s+slug=\{slug\}\s+name=\{app\.name \|\| undefined\}\s+iconUrl=\{own \? app\.iconUrl : null\}\s+iconEmoji=\{own \? app\.iconEmoji : null\}\s+canOpenApp=\{!actions\.selfHosted\}/,
+  assert.match(lander, /<CommunityCard\s+slug=\{slug\}\s+name=\{app\.name \|\| undefined\}\s+communityName=\{calledBy\}\s+iconUrl=\{own \? app\.iconUrl : null\}\s+iconEmoji=\{own \? app\.iconEmoji : null\}\s+canOpenApp=\{!actions\.selfHosted\}/,
     'its tile and name are the header chip\'s');
 });
 

@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
+const { COMMUNITY_NAME_SQL } = require('./lib/community-name');
 
 const DSN = process.env.TEST_DATABASE_URL
   || process.env.DATABASE_URL
@@ -38,6 +39,8 @@ test('app discussion history and inbox preview skip blocked authors', async (t) 
         view_visibility text NOT NULL DEFAULT 'public', moderation_suspended_at timestamptz,
         community_id int, home_app_id int
       );
+      CREATE TABLE communities (id int PRIMARY KEY, name text);
+      ${COMMUNITY_NAME_SQL}
       CREATE TABLE app_collaborators (app_id int, user_id int, status text);
       CREATE TABLE user_app_blocks (user_id int, app_id int, PRIMARY KEY (user_id, app_id));
       CREATE TABLE user_blocks (blocker_id int, blocked_user_id int,

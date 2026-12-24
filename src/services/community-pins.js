@@ -21,12 +21,13 @@ const PINS_MAX = 10;
 const fail = (status, body) => { throw Object.assign(new Error(body.error), { status, body }); };
 
 // Each pin as the sidebar draws it before anything else has loaded: the
-// slug, name and face of the community's first project, in pin order. A project the person has blocked for themselves is left out.
+// community's name, and the slug and face of its first project, in pin order.
+// A project the person has blocked for themselves is left out.
 async function list(db, userId) {
   const { rows } = await db.query(
     `SELECT slug, name, icon_image_id, icon_emoji FROM (
        SELECT DISTINCT ON (p.community_id) p.position, p.pinned_at,
-              a.slug, a.name, a.icon_image_id, a.icon_emoji
+              a.slug, community_name(a.id) AS name, a.icon_image_id, a.icon_emoji
          FROM community_pins p
          JOIN apps a ON a.community_id = p.community_id AND a.home_app_id IS NULL
         WHERE p.user_id = $1
@@ -47,7 +48,7 @@ async function list(db, userId) {
 // The project `slug` names, if the person may see it, with its community.
 async function findApp(db, user, slug) {
   const { rows } = await db.query(
-    `SELECT ${appAccess.ACCESS_COLUMNS}, name, community_id FROM apps WHERE slug = $1`,
+    `SELECT ${appAccess.ACCESS_COLUMNS}, community_name(id) AS name, community_id FROM apps WHERE slug = $1`,
     [slug]
   );
   const app = rows[0];

@@ -68,7 +68,7 @@ const leaveUrl = (token) => `${PRODUCTION_ORIGIN}/mail/list/leave/${token}`;
 /** The app and its community's first app, which is who sends. */
 async function senderOf(db, appId) {
   const { rows: [row] } = await db.query(
-    `SELECT a.id, a.slug, a.name, home.id AS home_id, home.name AS home_name, home.self_hosted,
+    `SELECT a.id, a.slug, a.name, home.id AS home_id, community_name(a.id) AS home_name, home.self_hosted,
             s.paused_at, s.paused_reason, s.tenant_name
        FROM apps a JOIN apps home ON home.id = COALESCE(a.home_app_id, a.id)
        LEFT JOIN app_mail_senders s ON s.app_id = home.id

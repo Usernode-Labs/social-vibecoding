@@ -172,7 +172,8 @@ async function claim(pool, { userId, appId, now = new Date(), deps = {} }) {
       isAdmin: !!person?.is_admin, privateMember: person?.private_member_since != null,
     });
     if (!works) { await client.query('ROLLBACK'); return { skipped: 'no_bot' }; }
-    const { rows: [app] } = await client.query('SELECT slug, name FROM apps WHERE id = $1', [Number(appId)]);
+    const { rows: [app] } = await client.query(
+      `SELECT slug, community_name(id) AS name FROM apps WHERE id = $1`, [Number(appId)]);
     const name = String(app?.name || app?.slug || '');
     const { rows: [row] } = await client.query(
       `INSERT INTO invite_nudges (user_id, app_id, act) VALUES ($1, $2, $3)

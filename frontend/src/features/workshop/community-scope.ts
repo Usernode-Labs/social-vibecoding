@@ -73,7 +73,7 @@
  * named); the rest arrives from effects and from app.js.
  */
 
-import { onAppFace, patchFace } from '../../lib/app-face';
+import { onAppFace, patchFace, readCommunityNames } from '../../lib/app-face';
 import { createStore } from '../../lib/plain-store.js';
 import { BOT_TAB, goBotAddress } from '../ai/door';
 import { sharedJson } from '../../lib/shared-read';
@@ -86,7 +86,10 @@ import { orderRows } from './sections';
 
 export interface CommunityInfo {
   slug: string;
+  /** The app's own name. What the community is called is `communityNameOf` (../../lib/app-face.ts). */
   name: string;
+  /** On a community's first app: the name the community set for itself, if it has one. */
+  communityName?: string | null;
   iconUrl: string | null;
   iconEmoji: string | null;
   /** What dapp.json set (`icon.color`), if anything. */
@@ -218,6 +221,8 @@ export function homeOf(slug: string, info: Record<string, CommunityInfo> = commu
   return info[slug]?.home || slug;
 }
 
+readCommunityNames((slug) => communityScopeStore.get().info[slug]?.communityName);
+
 /**
  * GET /api/workshop/counts, read by All communities (./index.tsx), handed in
  * here too (#5296): the page and the tab then count from the same answer, so
@@ -275,6 +280,7 @@ function keptInfo(info: CommunityInfo): CommunityInfo {
   return {
     slug: info.slug,
     name: info.name,
+    ...(info.communityName ? { communityName: info.communityName } : null),
     iconUrl: info.iconUrl ?? null,
     iconEmoji: info.iconEmoji ?? null,
     iconColor: info.iconColor ?? null,
@@ -493,9 +499,11 @@ onAppFace((patch) => {
   const prev = cur.info[patch.slug];
   if (!prev) return;
   const next = patchFace(prev, patch);
-  if (next === prev) return;
+  const renamed = patch.communityName !== undefined && patch.communityName !== (prev.communityName ?? null);
+  if (next === prev && !renamed) return;
   describe(patch.slug, {
     name: next.name, iconUrl: next.iconUrl, iconEmoji: next.iconEmoji, iconColor: next.iconColor,
+    ...(renamed ? { communityName: patch.communityName } : null),
   });
   const now = communityScopeStore.get();
   if (now.list && now.list.includes(patch.slug)) saveList(navStore.get().viewer, now.list, now.info);
@@ -531,6 +539,7 @@ function demoQuery(): string {
 type AppRow = {
   slug: string;
   name?: string;
+  community_name?: string | null;
   icon_url?: string | null;
   icon_emoji?: string | null;
   icon_color?: string | null;
@@ -602,6 +611,7 @@ export function loadCommunities(force = false): Promise<void> {
           ...(info[r.slug] || {}),
           slug: r.slug,
           name: r.name || r.slug,
+          communityName: r.community_name || null,
           iconUrl: r.icon_url || null,
           iconEmoji: r.icon_emoji || null,
           iconColor: r.icon_color || null,

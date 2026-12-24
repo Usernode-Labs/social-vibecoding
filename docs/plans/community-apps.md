@@ -29,8 +29,9 @@ see are at the top; the owner of each part is named beside it.
 
 ## Data model (migration `community-apps`)
 
-- **The first app is the community's face.** Its name, icon, hub, discussion
-  and invite links are the community's. `apps.home_app_id` is NULL on it, as
+- **The first app is the community's face.** Its icon, hub, discussion
+  and invite links are the community's, and so is its name until the
+  community sets one of its own ("Its name", below). `apps.home_app_id` is NULL on it, as
   it is on every app made before this.
 - **`apps.home_app_id`** on every other app of the community points at the
   first one. It is set by the INSERT and never changes (a trigger refuses).
@@ -110,6 +111,27 @@ The payload is `{ name, purpose, link, starter, icon, template }`. `link` is
 `website` or `newsletter`: words filled in for the asker, and notes on that
 kind of app for whoever builds its first version (`STARTERS`).
 
+## Its name (owner: services/community-name.js)
+
+`communities.name` is the name a community set for itself; NULL, as every
+community starts, is one called by its first app's name. From its second app
+a member may ask for another name in Settings (`POST
+/api/apps/:slug/community-name`, `{ name }`, blank to go back to the first
+app's), and the yes to that `community_name` question writes it. Nothing
+else changes: each app keeps its name, and every address stays.
+
+- A query that names the community calls `community_name(app id)`, a
+  database function, on any of its apps' rows.
+- A list row of a first app carries `community_name` (its own name or null),
+  an added app's `home_name`; a screen reads either, or the shared store's
+  entry for a community, with `communityNameOf`
+  (`frontend/src/lib/app-face.ts`).
+- The community is named on its page and in the sidebar, the switcher, the
+  lists of communities, its discussion's row in Messages, invites, Join
+  prompts, notices about its people and the sender of its apps' emails. An
+  app is named where the app is meant: its tile, its chip, its page and
+  Workshop, the bar over it while it runs, and every notice about it.
+
 ## Public links (owner: services/app-links.js)
 
 `app_public_links` holds at most one live link of each kind for an app:
@@ -188,7 +210,7 @@ template's own Settings, by the pull request that changes its template block.
 | Needs you | Every app's votes, each naming its app | `workshop/review-flow.tsx` |
 | Sidebar | The places, then its Apps | `features/nav/rail-communities.tsx` |
 | The app's own menu | "Also in this community", Go to community, Share | `features/shelf/menu-apps.tsx` |
-| Settings | Apps and slots, Connected apps, Public link, what a template goes well with | `features/shelf/settings-cards.tsx` |
+| Settings | The community's name under General, Apps and slots, Connected apps, Public link, what a template goes well with | `features/shelf/settings-cards.tsx` |
 | Share | The public link, and the vote it waits on | `features/shelf/public-link.tsx` |
 
 `GET /api/apps/:slug/apps/open` answers the other apps' open work for the
@@ -197,4 +219,4 @@ two lists: at most eight rows from each app.
 ## Not in this version
 
 Documents and videos as things a community owns; moving an existing project
-into another community; a name for the community apart from its first app.
+into another community.

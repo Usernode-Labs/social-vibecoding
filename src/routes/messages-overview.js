@@ -132,7 +132,7 @@ const DISCUSSIONS_SQL = `
      WHERE filed.created_by = $1
   ),
   mine AS (
-    SELECT a.id, a.slug, a.name, a.icon_image_id, a.icon_emoji,
+    SELECT a.id, a.slug, community_name(a.id) AS name, a.icon_image_id, a.icon_emoji,
            CASE
              WHEN (member.app_id IS NOT NULL AND NOT COALESCE(fav.hidden, FALSE))
                OR (fav.app_id IS NOT NULL AND NOT fav.hidden)
@@ -145,7 +145,7 @@ const DISCUSSIONS_SQL = `
       LEFT JOIN app_favorites fav ON fav.app_id = a.id AND fav.user_id = $1
       LEFT JOIN home_community_pins home_pin ON home_pin.community_id = a.community_id AND home_pin.user_id = $1
      WHERE a.moderation_suspended_at IS NULL
-       -- One discussion for a community: its first app's.
+       -- One discussion for a community, under its name: its first app's.
        AND a.home_app_id IS NULL
        AND (NOT a.self_hosted OR $2::boolean)
        AND NOT EXISTS (SELECT 1 FROM user_app_blocks b WHERE b.user_id = $1 AND b.app_id = a.id)

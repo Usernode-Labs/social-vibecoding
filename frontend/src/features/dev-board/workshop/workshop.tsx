@@ -2257,13 +2257,13 @@ export function DevWorkshop(): ReactNode {
     describeCommunity(v.slug, {
       owedCount: owedRows.length,
       owed: owedKeys,
-      ...(own && app.name ? { name: app.name, iconUrl: app.iconUrl, iconEmoji: app.iconEmoji, iconColor: app.iconColor } : {}),
+      ...(own && app.name ? { name: app.name, communityName: app.communityName || null, iconUrl: app.iconUrl, iconEmoji: app.iconEmoji, iconColor: app.iconColor } : {}),
       ...(community ? { audience: community.audience, memberCount: Number(community.member_count) || 0 } : {}),
       // An app added to a community: the tab and the sidebar are on that.
       home: homeOfAdded(community?.shelf, v.slug)?.slug,
     });
     if (hasShelf(community?.shelf)) describeApps(community.shelf.home, community.shelf.apps);
-  }, [v.slug, v.loading, owedRows.length, owedSig, own, app.name, app.iconUrl, app.iconEmoji, app.iconColor, community]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [v.slug, v.loading, owedRows.length, owedSig, own, app.name, app.communityName, app.iconUrl, app.iconEmoji, app.iconColor, community]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Workshop overview's Homeroom bot line (./bot-slots.tsx), asked for
   // as the page opens so it is in hand when the overview first draws,
   // rather than inserted under its figures after (polish board #13).
@@ -2424,7 +2424,10 @@ export function DevWorkshop(): ReactNode {
      THE BAR IS THE BAND'S BOX, ON EVERY PAGE (#3651). It is what pins, and
      what the pinned pane head and its band are measured against (`setBar`).
      The back bar scrolls away under it. */
-  const projectName = app.name || community?.name || slug;
+  // The page of a community's first app is the community's, named as it is:
+  // the name it set for itself, else that app's.
+  const calledBy = (own && app.communityName) || null;
+  const projectName = calledBy || app.name || community?.name || slug;
   // 9 Dec 2026: the Workshop's List, for someone signed in: its head card
   // leads with the project (./workshop-head.tsx), Back to Hub starts its
   // controls, and the project's switch is its name rather than a pill.
@@ -2602,6 +2605,7 @@ export function DevWorkshop(): ReactNode {
         <CommunityCard
           slug={slug}
           name={app.name || undefined}
+          communityName={calledBy}
           iconUrl={own ? app.iconUrl : null}
           iconEmoji={own ? app.iconEmoji : null}
           canOpenApp={!actions.selfHosted}
@@ -2624,7 +2628,7 @@ export function DevWorkshop(): ReactNode {
               // project; the platform's own has no page for visitors.
               visitorView={!actions.selfHosted && community?.is_member && community.audience === 'open' ? { slug } : null}
               onLeave={canLeave(community) ? () => { void leaveCommunity(slug); } : null}
-              appName={community?.name || app.name || slug}
+              appName={calledBy || community?.name || app.name || slug}
               // ONE HOME (#6361): the two Home pins, separate acts, for
               // anyone signed in. No app row on Homeroom's own community,
               // which has no app.
@@ -2635,7 +2639,7 @@ export function DevWorkshop(): ReactNode {
               homeCommunity={{
                 pinned: homePins.pins.some((p) => p.slug === slug),
                 onToggle: () => {
-                  const name = community?.name || app.name || slug;
+                  const name = calledBy || community?.name || app.name || slug;
                   const on = !homePins.pins.some((p) => p.slug === slug);
                   void setHomePin({
                     slug, name, iconUrl: own ? app.iconUrl || null : null, iconEmoji: own ? app.iconEmoji || null : null,
@@ -2652,7 +2656,7 @@ export function DevWorkshop(): ReactNode {
                 pinned: pins.some((p: { slug: string }) => p.slug === slug),
                 onToggle: () => togglePin({
                   slug,
-                  name: community?.name || app.name || slug,
+                  name: calledBy || community?.name || app.name || slug,
                   iconUrl: own ? app.iconUrl : null,
                   iconEmoji: own ? app.iconEmoji : null,
                 }),
@@ -2816,7 +2820,7 @@ export function DevWorkshop(): ReactNode {
           plan"; Hub stays lit. See ./plan-page.tsx. */}
       {tab === 'plan' ? (
         <PlanPage
-          name={community?.name || app.name || slug}
+          name={calledBy || community?.name || app.name || slug}
           data={community}
           onBack={() => upTab('status')}
           onDiscussion={openDiscussion}
@@ -2830,7 +2834,7 @@ export function DevWorkshop(): ReactNode {
       {tab === 'charter' && slug ? (
         <CharterPage
           slug={slug}
-          name={community?.name || app.name || slug}
+          name={calledBy || community?.name || app.name || slug}
           data={community}
           onBack={() => upTab('status')}
         />
@@ -2840,7 +2844,7 @@ export function DevWorkshop(): ReactNode {
       {isChannelPlace(tab) && tab !== 'discussion' ? (
         <ProjectDiscussion
           slug={slug}
-          name={app.name || community?.name || slug}
+          name={projectName}
           data={community}
           channel={placeHandle(tab)}
           onPlace={openTab}

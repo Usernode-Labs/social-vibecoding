@@ -22,6 +22,7 @@ const communities = require('./communities');
 const { changeHref } = require('./change-destination');
 const createOptions = require('./create-options');
 const decisions = require('./community-decisions');
+const communityName = require('./community-name');
 const templateBlock = require('./app-template');
 const links = require('./app-links');
 const { governanceKindsSql } = require('./governance-kinds');
@@ -105,20 +106,27 @@ function shelfRow(a) {
  */
 async function shelf(pool, { app, user }) {
   const home = await homeOf(pool, app);
-  const [apps, open, member] = await Promise.all([
+  const [apps, open, member, ownName, naming] = await Promise.all([
     appsOf(pool, home.id),
     decisions.openOf(pool, home.id, 'community_app'),
     user ? communities.isMember(pool, home.id, user.id) : false,
+    communityName.ownName(pool, home.community_id),
+    communityName.openAsk(pool, home),
   ]);
   const max = rules().appsMax();
   const used = apps.filter((a) => a.status !== 'error').length;
   const takesPart = !!user && (member || !!user.isAdmin) && !home.self_hosted;
+  const sees = member || !!user?.isAdmin;
   return {
     home: home.slug,
-    name: apps[0]?.name || home.name,
+    // What the community is called, and the name it set for itself, if any.
+    name: ownName || apps[0]?.name || home.name,
+    ownName,
+    naming: sees ? naming : null,
+    canName: member && !home.self_hosted && (apps.length > 1 || !!ownName),
     apps: apps.map(shelfRow),
     slots: { used, max },
-    asked: member || user?.isAdmin ? open.map((i) => ({
+    asked: sees ? open.map((i) => ({
       issueId: i.id, name: i.payload?.name || i.title, icon: i.payload?.icon || null,
       href: decisions.pagePath(home.slug, i.id), askedBy: i.asked_by || null,
     })) : [],
@@ -188,22 +196,27 @@ async function openWork(pool, { home }) {
 
 /**
  * What a list of app rows says about their communities, set on the rows: an
- * added app's names its first app (`home_slug`, `home_name`), and a first
- * app's lists the ones added beside it (`added_apps`). Rows need `id` and
- * `home_app_id`.
+ * added app's names its community (`home_slug`, its first app's, and
+ * `home_name`), and a first app's lists the ones added beside it
+ * (`added_apps`) and carries the name the community set for itself
+ * (`community_name`, null for none). Rows need `id` and `home_app_id`.
  */
 async function attachShelves(db, rows) {
   if (!rows.length) return rows;
   const homes = [...new Set(rows.map((r) => Number(r.home_app_id || r.id)))];
   const { rows: added } = await db.query(
     `SELECT a.id, a.slug, a.name, a.status, a.icon_image_id, a.icon_emoji, a.icon_color,
-            a.home_app_id, home.slug AS home_slug, home.name AS home_name
+            a.home_app_id, home.slug AS home_slug, community_name(a.id) AS home_name
        FROM apps a JOIN apps home ON home.id = a.home_app_id
       WHERE a.home_app_id = ANY($1::int[]) AND a.moderation_suspended_at IS NULL
       ORDER BY a.id`, [homes]);
+  const { rows: named } = await db.query(
+    `SELECT a.id, c.name FROM apps a JOIN communities c ON c.id = a.community_id
+      WHERE a.id = ANY($1::int[]) AND c.name IS NOT NULL`, [homes]);
   for (const row of rows) {
     const own = row.home_app_id ? added.find((a) => Number(a.id) === Number(row.id)) : null;
     if (own) Object.assign(row, { home_slug: own.home_slug, home_name: own.home_name });
+    else row.community_name = named.find((n) => Number(n.id) === Number(row.id))?.name || null;
     const beside = row.home_app_id ? [] : added.filter((a) => Number(a.home_app_id) === Number(row.id));
     if (beside.length) {
       row.added_apps = beside.map((a) => ({
@@ -292,7 +305,7 @@ async function ask(pool, config, { app, user, body = {}, deps = {} }) {
   const max = rules().appsMax();
   return decisions.ask(pool, {
     app: home, user, deps, kind: 'community_app',
-    title: `Add ${name} to ${home.name}`,
+    title: `Add ${name} to ${await communityName.ownName(pool, home.community_id) || home.name}`,
     description: purpose,
     payload: {
       name, purpose, link, starter,
@@ -354,7 +367,7 @@ async function make(pool, config, issueId) {
   try {
     await db.query('BEGIN');
     const { rows: [home] } = await db.query(
-      `SELECT id, name, governance_rules, approver_policy, approvals_required,
+      `SELECT id, community_name(id) AS name, governance_rules, approver_policy, approvals_required,
               COALESCE(approvers_from_app_id, id) AS approvers_from
          FROM apps WHERE id = $1 FOR UPDATE`, [issue.app_id]);
     const slug = require('./app-manifest').buildAppSlug(payload.name, crypto.randomBytes(3).toString('hex'));

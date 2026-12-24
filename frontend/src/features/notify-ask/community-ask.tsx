@@ -21,6 +21,8 @@ export const SMALL_GROUP_PEOPLE = 8;
 
 export interface CommunityAskData {
   name?: string;
+  /** The community's own name, where its first app's record carries its shelf. */
+  shelf?: { name?: string } | null;
   is_member: boolean;
   is_creator: boolean;
   audience: 'open' | 'invited' | 'solo';
@@ -35,5 +37,5 @@ export function ringsEveryone(data: Pick<CommunityAskData, 'audience' | 'member_
 export function CommunityAsk({ data, name }: { data: CommunityAskData | null | undefined; name: string }) {
   const touring = useTourRunning();
   if (!data || !data.is_member || data.is_creator || touring) return null;
-  return <NotifyAsk moment="community" project={data.name || name} small={ringsEveryone(data)} />;
+  return <NotifyAsk moment="community" project={data.shelf?.name || data.name || name} small={ringsEveryone(data)} />;
 }

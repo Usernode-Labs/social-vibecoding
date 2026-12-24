@@ -73,7 +73,7 @@ export function NavDrawer(): ReactNode {
   const phone = usePhone();
   const { screen } = useStoreState(navStore) as { screen: string | null };
   const improve = useStoreState(improveStore) as {
-    slug: string | null; tab: string | null; subTab: string | null; name: string | null; selfHosted: boolean;
+    slug: string | null; tab: string | null; subTab: string | null; name: string | null; communityName: string | null; selfHosted: boolean;
   };
   const viewMode = useDevViewMode();
   const placed = useStoreState(placeStore);
@@ -100,7 +100,7 @@ export function NavDrawer(): ReactNode {
   const place = pageUp && slug
     ? livePlace(slug, placed.place)
     : keepPlace(rememberedPlace(), slug ? cachedTopics(slug) : null);
-  const name = improve.name || slug || '';
+  const name = improve.communityName || improve.name || slug || '';
   const selfHosted = !!improve.selfHosted;
   useIsomorphicLayoutEffect(() => {
     setShown({ slug: slug || null, name, selfHosted, place });

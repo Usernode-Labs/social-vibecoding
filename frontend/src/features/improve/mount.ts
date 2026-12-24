@@ -35,11 +35,12 @@ improveStore.setFlush(flushSync);
  * imports stubbed.
  */
 onAppFace((patch) => {
-  const cur = improveStore.get() as { slug: string | null; name: string; iconUrl: string | null; iconEmoji: string | null; iconColor: string | null };
+  const cur = improveStore.get() as { slug: string | null; name: string; communityName: string | null; iconUrl: string | null; iconEmoji: string | null; iconColor: string | null };
   if (!cur.slug || cur.slug !== patch.slug) return;
   const next = patchFace(cur, patch);
-  if (next === cur) return;
-  improveStore.set({ name: next.name, iconUrl: next.iconUrl, iconEmoji: next.iconEmoji, iconColor: next.iconColor });
+  const communityName = patch.communityName === undefined ? cur.communityName : patch.communityName;
+  if (next === cur && communityName === cur.communityName) return;
+  improveStore.set({ name: next.name, communityName, iconUrl: next.iconUrl, iconEmoji: next.iconEmoji, iconColor: next.iconColor });
 });
 
 export { improveStore, Improve };

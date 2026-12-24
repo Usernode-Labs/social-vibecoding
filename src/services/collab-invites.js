@@ -39,7 +39,7 @@ async function hydrateAndPush(pool, notifRows) {
   if (!notifRows.length) return;
   const { rows: hydrated } = await pool.query(
     `SELECT n.id, n.kind, n.read_at, n.created_at,
-            n.app_id, a.slug AS app_slug, a.name AS app_name,
+            n.app_id, a.slug AS app_slug, community_name(a.id) AS app_name,
             n.chat_message_id, NULL AS message_content,
             n.session_id, NULL AS pr_title, NULL AS pr_number,
             su.username AS source_username, n.user_id, n.detail

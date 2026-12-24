@@ -228,6 +228,40 @@ test('a rename reaches the same places, and the header says it', () => {
   }
 });
 
+test('a community given a name of its own: what stands for it says so, and its app keeps the app\'s', () => {
+  const { api, react, stored, restore } = world();
+  const NAMED = { type: 'app_update', action: 'community_named', appId: 7, slug: SLUG, communityName: 'Riverside Runners', appName: NAME };
+  try {
+    react.nav.setViewer('ana');
+    react.nav.park(LETTER);
+    openProject(api);
+    const record = { slug: SLUG, name: NAME, icon_url: null, icon_emoji: null };
+    const { App } = router(react, record);
+    api.communityScopeStore.set({ info: { [SLUG]: { ...LETTER, iconColor: null } }, list: [SLUG] });
+    api.homePinsStore.set({ ready: true, owed: {}, pins: [{ ...LETTER, iconColor: null, member: true }], joined: [{ slug: SLUG, name: NAME }] });
+    api.pinnedAppsStore.set({ apps: [LETTER] });
+    const seen = () => {
+      const row = api.communityScopeStore.get().info[SLUG];
+      return { app: row.name, community: row.communityName ?? null, pin: api.homePinsStore.get().pins[0].name,
+        joined: api.homePinsStore.get().joined[0].community_name ?? null, parked: api.parkedStore.get().app.name,
+        page: api.improveStore.get().communityName, record: record.community_name };
+    };
+    App.handleAppUpdate(NAMED);
+    assert.deepEqual(seen(), { app: NAME, community: 'Riverside Runners', pin: 'Riverside Runners', joined: 'Riverside Runners',
+      parked: NAME, page: 'Riverside Runners', record: 'Riverside Runners' });
+    assert.equal(stored('communityScopeList:v1').info[SLUG].communityName, 'Riverside Runners', 'and at the next cold paint');
+    // Its first app renamed: the pin stands for the community, and keeps its name.
+    react.appFace.applyUpdate({ action: 'renamed', slug: SLUG, newName: 'Tides' });
+    assert.deepEqual([seen().app, seen().pin, seen().parked], ['Tides', 'Riverside Runners', 'Tides']);
+    assert.equal(api.pinnedAppsStore.get().apps[0].name, 'Riverside Runners', 'the sidebar\'s pin too');
+    // Back to its first app's name.
+    react.appFace.applyUpdate({ ...NAMED, communityName: null, appName: 'Tides' });
+    assert.deepEqual([seen().community, seen().pin, seen().joined, seen().page], [null, 'Tides', null, null]);
+  } finally {
+    restore();
+  }
+});
+
 test("another app's face, and what a push does not carry, are left alone", () => {
   const { api, react, stored, restore } = world();
   try {
