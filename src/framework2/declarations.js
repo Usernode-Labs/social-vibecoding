@@ -64,6 +64,9 @@
 // @property {string[]} [viaFunctions]  what people do only through a server
 //           function, whatever `write` says: some of 'add', 'edit' and
 //           'remove', in that order; present only when it takes something away
+// @property {true} [anonymous]    nobody is recorded as who added a row: its
+//           `owner_id` is null. Only on a table members write whose `add` is
+//           left to functions; present only when declared
 //
 // @typedef {Object} NormalizedColumn
 // @property {'text'|'int'|'number'|'bool'|'timestamp'|'date'|'json'|'ref'|'user'|'zone'} type
@@ -113,7 +116,7 @@
 //   "tables": { "<name>": {
 //       "read": "...", "write": "...",          or "preset": "<shorthand>"
 //       "private": true, "onOwnerDeleted": "keep", "was": "<old name>",
-//       "viaFunctions": ["add"],
+//       "viaFunctions": ["add"], "anonymous": true,
 //       "columns": { "<name>": { "type": "...", ...rules } },
 //       "unique": [["a", "b"]], "index": [["a", "created_at"]] } },
 //   "functions": { "<name>": { "call": "members", "input": {
@@ -195,7 +198,7 @@ const LIMITS = Object.freeze({
 });
 
 // Which keys each place may hold; anything else is refused by name.
-const TABLE_KEYS = new Set(['read', 'write', 'preset', 'private', 'onOwnerDeleted', 'was', 'viaFunctions', 'columns', 'unique', 'index']);
+const TABLE_KEYS = new Set(['read', 'write', 'preset', 'private', 'onOwnerDeleted', 'was', 'viaFunctions', 'anonymous', 'columns', 'unique', 'index']);
 const SHARED_TABLE_KEYS = new Set([...TABLE_KEYS, ...sharing.SHARED_KEYS]);
 const COLUMN_KEYS_ALL = new Set(['type', 'required', 'was']);
 const COLUMN_KEYS_BY_TYPE = new Map([
@@ -609,9 +612,18 @@ function readTable(r, path, name, src) {
     // Nobody changes the rows of a `none` table directly as it is.
     if (closed?.length && write !== 'none') out.viaFunctions = closed;
   }
+  if (has(src, 'anonymous') && r.bool(`${path}.anonymous`, src.anonymous)) {
+    // Under any other rule whose row it is decides what somebody may do.
+    if (write && write !== 'members') r.fail(`${path}.anonymous`, 'is only for a table with the members preset: under the others a row belongs to somebody');
+    else if (write && !out.viaFunctions?.includes('add')) r.fail(`${path}.anonymous`, 'is only for a table whose rows a server function adds: put "add" in its "viaFunctions"');
+    else out.anonymous = true;
+  }
   for (const col of sortedKeys(columns)) out.columns[col] = sortObject(columns[col]);
   out.unique = readKeyLists(r, `${path}.unique`, src.unique, columns, 'unique');
   out.index = readKeyLists(r, `${path}.index`, src.index, columns, 'index');
+  if (out.anonymous && [...out.unique, ...out.index].some((key) => key.includes('owner_id'))) {
+    r.fail(`${path}.anonymous`, 'its rows have no "owner_id", so "unique" and "index" cannot use it');
+  }
   if (read === 'owner') {
     for (const key of out.unique) {
       if (!key.includes('owner_id')) {

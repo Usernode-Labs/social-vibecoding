@@ -476,7 +476,7 @@ async function ensureShotsWorker(session, { onProgress = null, workerService = w
 // used (SHOTS_AGENT_MODEL overrides it). It is deliberately not
 // passed through models.resolve(): that is the author-facing allowlist, and
 // it would turn an id it does not list back into the author default.
-const DEFAULT_AGENT_MODEL = 'claude-sonnet-5-5';
+const DEFAULT_AGENT_MODEL = 'claude-sonnet-5-6';
 
 // Why the worker gave up on a turn that left no exit marker.
 const EXIT_CAUSES = new Set(['oom_killed', 'container_gone', 'turn_process_gone', 'probe_unobservable']);

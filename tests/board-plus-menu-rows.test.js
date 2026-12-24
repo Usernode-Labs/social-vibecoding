@@ -47,7 +47,7 @@ test('the row shell borrows the chip menu’s geometry', () => {
 test('every action row has a glyph, and every glyph is decoration', () => {
   const menu = FRAME.slice(FRAME.indexOf('id="dev-plus-menu"'));
   const rows = [...menu.matchAll(/<PlusRow\s+data-plus="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(rows, ['invite', 'share', 'issue', 'visitor-view', 'pin-to', 'home-app', 'home-community', 'pin', 'fork', 'settings', 'leave']);
+  assert.deepEqual(rows, ['invite', 'share', 'join', 'add-app', 'issue', 'visitor-view', 'pin-to', 'home-app', 'home-community', 'pin', 'fork', 'settings', 'leave']);
   assert.equal((menu.match(/<PlusRow\b/g) || []).length, rows.length);
   const icons = menu.match(/icon=\{<([A-Za-z]+Icon) className=\{PLUS_ICON_CLS\} aria-hidden="true" \/>\}/g) || [];
   assert.equal(icons.length, rows.length, 'one glyph per row, all aria-hidden');
@@ -122,11 +122,11 @@ test('See what visitors see is a row on a member\'s public project, plain, and o
 
 // ── The banner's own acts (Round 2 of the app pages, 15 Dec 2026) ─────────
 
-test('Invite people and Share lead the hub\'s menu, each only when the banner hands it one', () => {
+test('Invite people, Share and a template\'s Join lead the hub\'s menu, each only when the banner hands it one', () => {
   const menu = FRAME.slice(FRAME.indexOf('id="dev-plus-menu"'));
   const at = (name) => menu.indexOf(`data-plus="${name}"`);
-  assert.ok(at('invite') > 0 && at('invite') < at('share') && at('share') < at('issue') && at('issue') < at('visitor-view'));
-  for (const [name, icon] of [['invite', 'UserPlusIcon'], ['share', 'ShareIcon']]) {
+  assert.ok(at('invite') > 0 && at('invite') < at('share') && at('share') < at('join') && at('join') < at('issue') && at('issue') < at('visitor-view'));
+  for (const [name, icon] of [['invite', 'UserPlusIcon'], ['share', 'ShareIcon'], ['join', 'UserGroupIcon']]) {
     assert.match(menu, new RegExp(`\\{hubActs\\?\\.${name} \\? \\(\\s*<PlusRow\\s+data-plus="${name}"\\s+icon=\\{<${icon} className=\\{PLUS_ICON_CLS\\} aria-hidden="true" \\/>\\}[\\s\\S]{0,120}?onClick=\\{act\\(hubActs\\.${name}\\)\\}`),
       `${name} is drawn only with its act, closes the menu and runs it`);
   }
@@ -135,4 +135,5 @@ test('Invite people and Share lead the hub\'s menu, each only when the banner ha
   assert.match(workshop, /menu=\{\(hubActs\) => \(\s*<DevPlusMenu/);
   assert.equal(message('project:menu.invite.title'), 'Invite people');
   assert.equal(message('project:menu.share.title'), 'Share');
+  assert.equal(message('project:menu.join.title'), 'Join');
 });

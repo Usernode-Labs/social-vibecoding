@@ -17,7 +17,8 @@
  *     loop it is the featured illustration, and without that the icon on
  *     the project's colour, the same picture Discover's card shows
  *     (./guest-discover.tsx GuestCover). Where pressing it opens the app it
- *     says so, "Open full screen", at its foot.
+ *     says so, "Open full screen", at its foot. A template's page says
+ *     "Open the demo" there and wears "Template" over the picture's corner.
  *   - Beside it, or under it on a narrow column: a line about the viewer
  *     ("You're a member"), the tile and the name, what the project says it
  *     is (two lines at most), who is around, then the buttons.
@@ -99,13 +100,17 @@ export const PEOPLE_CARD = 'rounded-[20px] bg-white shadow-[inset_0_0_0_1px_var(
  * hidden from a screen reader, which would otherwise hear Open twice. The
  * pause button and its label are drawn after it and stay on top.
  */
-export function ProjectPreview({ app, cover, hero = false, onOpen }: {
+export function ProjectPreview({ app, cover, hero = false, onOpen, openLabel, tag = null }: {
   app: GuestApp;
   cover: ProjectCover | null | undefined;
   /** The picture a Discover card grows into as the page opens (./card-morph.ts). */
   hero?: boolean;
   /** Press the picture to open the app; handed the picture's box to grow from. */
   onOpen?: (from: HTMLElement) => void;
+  /** What the press does, where it is not "Open full screen": a template's "Open the demo". */
+  openLabel?: string;
+  /** A tag over the picture's top corner: a template's "Template" (../templates/template-ui.tsx). */
+  tag?: ReactNode;
 }) {
   const t = useMessages('auth');
   const src = cover?.preview_url || null;
@@ -176,10 +181,12 @@ export function ProjectPreview({ app, cover, hero = false, onOpen }: {
         >
           <span data-project-preview-open-label="" className="apb-open-pill inline-flex h-[34px] items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold">
             <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {t('auth:guest.project.card.openFullScreen')}
+            {openLabel || t('auth:guest.project.card.openFullScreen')}
           </span>
         </Button>
       ) : null}
+      {/* After the layer that takes the press, so it stays on top of it; it takes no press itself. */}
+      {tag ? <span className="pointer-events-none absolute start-3 top-3 z-[1] flex" data-project-preview-tag="">{tag}</span> : null}
       {canPlay && src ? (
         <div className="absolute bottom-2.5 start-2.5 flex items-center gap-1.5">
           <button
@@ -204,9 +211,11 @@ export function ProjectPreview({ app, cover, hero = false, onOpen }: {
  * `picture` the words have the banner to themselves. `color` is the
  * project's, kept behind the picture (`--apb-color`).
  */
-export function BannerFrame({ place, picture = null, color, children, cardRef, className, ...data }: {
+export function BannerFrame({ place, picture = null, color, children, shelf = null, cardRef, className, ...data }: {
   place: ProjectCardPlace;
   picture?: ReactNode;
+  /** A community's apps, a row of their own under both columns (../shelf/hub-shelf.tsx). */
+  shelf?: ReactNode;
   /** The project's colour, or a CSS value that resolves to it. */
   color?: string;
   children: ReactNode;
@@ -224,6 +233,7 @@ export function BannerFrame({ place, picture = null, color, children, cardRef, c
     >
       {picture ? <div className="apb-pic" data-app-banner-pic="">{picture}</div> : null}
       <div className="apb-words" data-app-banner-words="">{children}</div>
+      {shelf}
     </section>
   );
 }
@@ -235,7 +245,7 @@ export function BannerFrame({ place, picture = null, color, children, cardRef, c
  * about the viewer; `people` stands over the buttons; `note` hangs under
  * them. `cover: false` draws no picture at all.
  */
-export function ProjectCard({ place, app, cover, color, description, actions, chip = null, people = null, note = null, headingLevel = 1, cardRef, onOpenPicture, ...data }: {
+export function ProjectCard({ place, app, cover, color, description, actions, chip = null, people = null, note = null, headingLevel = 1, cardRef, onOpenPicture, openPictureLabel, pictureTag = null, ...data }: {
   place: ProjectCardPlace;
   /** The project's identity: its slug, name and icon. */
   app: GuestApp;
@@ -253,6 +263,10 @@ export function ProjectCard({ place, app, cover, color, description, actions, ch
   cardRef?: Ref<HTMLElement>;
   /** Pressing the picture opens the app (ProjectPreview `onOpen`). */
   onOpenPicture?: (from: HTMLElement) => void;
+  /** The pill's words where they are not "Open full screen" (ProjectPreview `openLabel`). */
+  openPictureLabel?: string;
+  /** A tag over the picture (ProjectPreview `tag`). */
+  pictureTag?: ReactNode;
 } & { [key: `data-${string}`]: string | undefined }) {
   const Heading = headingLevel === 1 ? 'h1' : 'h2';
   return (
@@ -262,7 +276,7 @@ export function ProjectCard({ place, app, cover, color, description, actions, ch
       cardRef={cardRef}
       data-project-card={place}
       {...data}
-      picture={cover === false ? null : <ProjectPreview app={app} cover={cover} hero={place === 'guest'} onOpen={onOpenPicture} />}
+      picture={cover === false ? null : <ProjectPreview app={app} cover={cover} hero={place === 'guest'} onOpen={onOpenPicture} openLabel={openPictureLabel} tag={pictureTag} />}
     >
       {chip}
       <div className="flex min-w-0 items-center gap-3.5">

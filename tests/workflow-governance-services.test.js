@@ -106,8 +106,9 @@ test('governance.checkTarget reports whether the target is still open', async ()
 });
 
 test('its handlers are the kinds a retry may queue; none is left for an older release\'s rebuild or campaign', () => {
-  // machine.ts RETRYABLE_WORK lists the same five: a handler added here is
+  // machine.ts RETRYABLE_WORK lists the same six: a handler added here is
   // retryable only once it is added there too. #6000 added
-  // github.reopenIssue, the mirror of github.closeIssue.
-  assert.deepEqual(Object.keys(services).sort(), ['bot.requestsClosed', 'github.closeIssue', 'github.reopenIssue', 'governance.checkTarget', 'threads.closeChanges']);
+  // github.reopenIssue, the mirror of github.closeIssue;
+  // communityApps.make makes the app a community said yes to.
+  assert.deepEqual(Object.keys(services).sort(), ['bot.requestsClosed', 'communityApps.make', 'github.closeIssue', 'github.reopenIssue', 'governance.checkTarget', 'threads.closeChanges']);
 });

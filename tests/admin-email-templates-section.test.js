@@ -112,14 +112,14 @@ test('the section and its parts never reach for the shell primitives, open a tab
   }
 });
 
-test('lists every action (18 sent, 11 drip drafts), one row each, with its live version, languages and when it was edited', () => {
+test('lists every action (20 sent, 11 drip drafts), one row each, with its live version, languages and when it was edited', () => {
   const data = payload();
-  assert.equal(data.actions.length, 29);
+  assert.equal(data.actions.length, 31);
   const html = render('TemplateList', {
     payload: data, canWrite: true, showArchived: false, now: Date.parse('2026-11-03T12:00:00Z'),
     onToggleArchived() {}, onNew() {}, onEdit() {}, onDelete() {}, onRestore() {}, onDeleteArchived() {},
   });
-  assert.equal(count(html, /data-email-action="/g), 29);
+  assert.equal(count(html, /data-email-action="/g), 31);
   for (const a of data.actions) assert.ok(html.includes(a.label.replace(/&/g, '&amp;').replace(/'/g, '&#x27;')), `${a.action} is listed`);
   assert.match(html, /data-email-action="otp"[\s\S]*?Sign-in code \(OTP\)[\s\S]*?v3[\s\S]*?Live[\s\S]*?12 of 12[\s\S]*?2 days ago/);
   assert.match(html, /data-email-action="password_reset"[\s\S]*?0 of 12, 12 need translating[\s\S]*?Original/);
@@ -314,7 +314,7 @@ test('layouts list each live layout, the emails using it, and the deleted case',
     onToggleArchived() {}, onNew() {}, onEdit() {}, onDelete() {}, onRestore() {},
   });
   assert.equal(count(html, /data-email-layout="/g), 2, 'live layouts only');
-  assert.match(html, /data-email-layout="1"[\s\S]*?Homeroom standard[\s\S]*?Used by 29 emails/);
+  assert.match(html, /data-email-layout="1"[\s\S]*?Homeroom standard[\s\S]*?Used by 31 emails/);
   assert.match(html, /data-email-layout="3"[\s\S]*?Not used/);
   assert.match(html, /data-email-layout-version="4"[\s\S]*?Restore/);
   assert.ok(!/Old frame/.test(html), 'a deleted layout is gone');
@@ -565,7 +565,7 @@ test('a layout counts the drafts that wear it, and a refusal that is not a confl
     onToggleArchived() {}, onNew() {}, onEdit() {}, onDelete() {}, onRestore() {},
   });
   assert.match(layouts, /data-email-layout="3"[\s\S]*?Typed note[\s\S]*?Used by 1 email/, 'a draft wears its layout');
-  assert.match(layouts, /data-email-layout="1"[\s\S]*?Used by 29 emails/, 'an email is counted once, by its live version or its draft');
+  assert.match(layouts, /data-email-layout="1"[\s\S]*?Used by 31 emails/, 'an email is counted once, by its live version or its draft');
   const section = read(SECTION);
   assert.match(section, /const using = layoutWearers\(payload, dialog\.live\.family_id\)\.length;/);
 
@@ -658,7 +658,7 @@ test('list counts out-of-date languages: usable translations of the live version
     payload: data, canWrite: true, showArchived: false, now: Date.parse('2026-11-03T12:00:00Z'),
     onToggleArchived: noop, onNew: noop, onEdit: noop, onDelete: noop, onRestore: noop,
   });
-  assert.match(layouts, /Used by 29 emails · 0 of 12, 12 need translating/);
+  assert.match(layouts, /Used by 31 emails · 0 of 12, 12 need translating/);
 });
 
 test('shows per-language progress and failures, in words', () => {

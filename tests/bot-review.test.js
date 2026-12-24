@@ -1049,6 +1049,7 @@ test('a first version\'s reviewer is given the code of its server functions, and
   assert.equal(reads.review.stop, 'ship');
   const edits = await build("allow: { votes: ['edit'] },");
   assert.match(JSON.stringify(edits.review.rounds[0]), /Take \\"edit\\" on votes out of what the server function close is allowed/);
+  assert.deepEqual(edits.review.rounds.map((r) => [r.round, !!r.extra, r.issues[0].id]), [[1, false, 'not-as-agreed'], [2, true, 'not-as-agreed']], 'still so after the last round: once more');
   const none = await build('');
   assert.doesNotMatch(none.said[0], /TABLE RULES/, 'tables alone are compared with what was agreed');
   const unread = await build("allow: { votes: ['read'] },", { down: true });
@@ -1231,4 +1232,45 @@ test('the reviewer of the rules is told what Homeroom does by itself, so it does
   assert.match(said, /a check followed by a change holds, also when two people call at the same moment/);
   assert.match(said, /Never ask for a lock/);
   assert.match(said, /a row it adds points at a row there that its caller may not see/);
+});
+
+/** A loop on a first version whose tables at each commit are right or wrong. */
+function agreedHarness({ wrong = [], unread = [], ...given } = {}) {
+  const h = loopHarness({ maxRounds: 2, ...given });
+  h.opts.agreedProblems = async (sha) => (unread.includes(sha) ? null : wrong.includes(sha) ? ['Use the owner preset for votes.'] : []);
+  return h;
+}
+
+test('a last round that leaves the agreement gets one more fix, for the tables alone', async () => {
+  // Round 1 puts the tables right, round 2 takes it back (23 Dec 2026).
+  const h = agreedHarness({ verdicts: ['fix', 'fix'], wrong: ['sha0', 'sha2'] });
+  const out = await review.runReviewLoop(h.opts);
+  assert.deepEqual(h.calls.fix.map((f) => [f.round, f.ids]), [[1, ['r1']], [2, ['r2']], [3, ['not-as-agreed']]]);
+  assert.deepEqual([out.finalSha, out.stop, out.roundsUsed, h.calls.rollback], ['sha3', 'round_limit', 2, []]);
+  assert.deepEqual([out.rounds[2].extra, out.rounds[2].reviewedBy, out.finalCapture.booted], [true, 'platform', true]);
+  assert.equal(Number(out.costUsd.toFixed(2)), 2 * 0.2 + 3 * 0.13, 'and its cost is counted');
+  assert.match(out.rounds[2].issues[0].problem, /before the spec/);
+  assert.deepEqual(review.finalLookDue(out).issues.map((i) => i.id), ['r2'], 'the last look is still at what round 2 asked');
+  for (const verdicts of [['ship'], ['fix', 'error']]) {
+    const kept = agreedHarness({ verdicts });
+    const got = await review.runReviewLoop(kept.opts);
+    assert.equal(got.rounds.some((r) => r.extra), false, 'none when the tables are right');
+  }
+  // Whatever ended the loop: a refused app is no use to anybody.
+  const down = agreedHarness({ verdicts: ['error'], wrong: ['sha0'] });
+  assert.equal((await review.runReviewLoop(down.opts)).finalSha, 'sha3');
+});
+
+test('tables that stay other than agreed go back to the last commit that booted and agreed', async () => {
+  const h = agreedHarness({ verdicts: ['fix', 'fix'], wrong: ['sha0', 'sha2', 'sha3'] });
+  const out = await review.runReviewLoop(h.opts);
+  assert.deepEqual(h.calls.rollback, [{ sha: 'sha1', from: 'sha3' }]);
+  assert.deepEqual([out.finalSha, out.stop, out.rolledBack.why, out.finalCapture.shots[0].artifactId], ['sha1', 'regressed', 'left what the creator agreed to', 'a11']);
+  const spent = agreedHarness({ verdicts: ['fix', 'fix'], wrong: ['sha0', 'sha2'], budget: ({ spentUsd }) => (spentUsd > 0.6 ? 'the budget is spent' : null) });
+  const s = await review.runReviewLoop(spent.opts);
+  assert.deepEqual([spent.calls.fix.length, s.finalSha], [2, 'sha1'], 'no money for the fix: straight back');
+  const never = agreedHarness({ verdicts: ['fix', 'fix'], wrong: ['sha0', 'sha1', 'sha2', 'sha3'] });
+  assert.deepEqual([(await review.runReviewLoop(never.opts)).finalSha, never.calls.rollback], ['sha3', []], 'none to go back to: the preview says why');
+  const unread = agreedHarness({ verdicts: ['fix', 'fix'], unread: ['sha0', 'sha1', 'sha2'], captures: { 2: 'down' } });
+  assert.deepEqual([(await review.runReviewLoop(unread.opts)).finalSha, unread.calls.fix.length], ['sha1', 2], 'unread tables stop nothing, nor a rollback of what does not boot');
 });

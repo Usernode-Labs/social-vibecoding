@@ -892,6 +892,9 @@ const Leaderboard = {
     maintenance_campaign: 'leaderboard:kudos.history.kind.maintenance',
     featured_illustration: 'leaderboard:kudos.history.kind.featuredIllustration',
     thread_move: 'leaderboard:kudos.history.kind.threadMove',
+    community_app: 'leaderboard:kudos.history.kind.communityApp',
+    app_link: 'leaderboard:kudos.history.kind.appLink',
+    app_connection: 'leaderboard:kudos.history.kind.appConnection',
   }),
 
   // 15 Dec 2026: a vote to close or reopen a request, by the request's number

@@ -15,8 +15,9 @@
 // What makes a version a different project rather than a change to its
 // original never travels in either direction: its words (words.json), its
 // own repository pointer, the files that carry its name, and the dapp.json
-// keys that name it, say who it is for, who approves it and whether it
-// follows.
+// keys that name it, say who it is for, who approves it, whether it
+// follows, and whether it offers itself as a template (`template`: an
+// original's own, never its versions'; services/app-template.js).
 
 const SHA_RE = /^[0-9a-f]{40}$/i;
 
@@ -30,7 +31,7 @@ const EXCLUDED_PATHS = Object.freeze([
   'LICENSE',
 ]);
 const EXCLUDED_MANIFEST_KEYS = Object.freeze([
-  'name', 'visibility', 'admins', 'governance', 'description', 'followOriginal',
+  'name', 'visibility', 'admins', 'governance', 'description', 'followOriginal', 'template', 'suggests',
 ]);
 
 // The ref in a version's repository that keeps `baseSha` reachable once it

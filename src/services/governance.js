@@ -57,6 +57,7 @@ const { countedVotePredicateSql } = require('./pr-vote-revision');
 // machine, which decides with them inside its transaction.
 const gateRules = require('../workflow/rules/governance-gate.ts');
 const electorateRules = require('../workflow/rules/electorate.ts');
+const communityRules = require('../workflow/rules/community-apps.ts');
 const governanceRules = require('./governance-rules');
 // 13 Oct 2026, D1: whether a change is its project's first version, which
 // goes live without a vote (the gate's own rule is governance-gate.ts
@@ -428,17 +429,10 @@ async function rulesFacts(pool, appId, gov, { fresh = false } = {}) {
   if (keptKeys.length) {
     value.keptIds = new Map();
     value.keptReported = new Map();
-    const { rows } = await pool.query(
-      `SELECT g.key, g.reported_at, COALESCE(array_agg(m.user_id) FILTER (WHERE m.user_id IS NOT NULL), '{}') AS ids
-         FROM app_groups g
-         LEFT JOIN app_group_members m ON m.group_id = g.id
-        WHERE g.app_id = $1 AND g.key = ANY($2::text[])
-        GROUP BY g.id`,
-      [appId, keptKeys]
-    );
-    for (const r of rows) {
-      value.keptIds.set(r.key, (r.ids || []).map((id) => parseInt(id, 10)).filter(Number.isFinite));
-      value.keptReported.set(r.key, r.reported_at || null);
+    // An app added to a community reads the first app's when it keeps none.
+    for (const [key, group] of await communityRules.readKeptGroups(pool, appId, keptKeys)) {
+      value.keptIds.set(key, group.ids);
+      value.keptReported.set(key, group.reportedAt);
     }
   }
   factsCache.set(appId, { at: Date.now(), value });
@@ -672,14 +666,18 @@ function explicitApprovalRowFields(row, gate) {
 // when it last sent its list. The same read GET /api/app-groups makes: the
 // Who can see & change it sheet lists the ones no rule names yet and matches
 // a hand-typed name against them. Counts only, never who is in the group.
-// Not cached: the sheet is opened rarely and the count must be live.
+// Not cached: the sheet is opened rarely and the count must be live. An app
+// added to a community also lists the first app's, as its gate reads them
+// (src/workflow/rules/community-apps.ts readKeptGroups).
 async function listAppGroups(pool, appId) {
   const { rows } = await pool.query(
     `SELECT g.key, g.name, g.reported_at,
             COUNT(m.user_id)::int AS size
-       FROM app_groups g
+       FROM apps a
+       JOIN app_groups g ON g.app_id IN (a.id, a.home_app_id)
        LEFT JOIN app_group_members m ON m.group_id = g.id
-      WHERE g.app_id = $1
+      WHERE a.id = $1
+        AND (g.app_id = a.id OR NOT EXISTS (SELECT 1 FROM app_groups own WHERE own.app_id = a.id AND own.key = g.key))
       GROUP BY g.id
       ORDER BY g.name`,
     [appId]

@@ -163,7 +163,7 @@ test('#3268: the hub\'s head is what it is and who is around this week', async (
   // while that is being built, and is the banner's again once it is live
   // (phone review #53).
   assert.match(CARD_SRC, /const appLive = hubAppLive\(data\);\s*const offersApp = !!canOpenApp && appLive;/);
-  assert.match(CARD_SRC, /const appButton = offersApp \? \(/);
+  assert.match(CARD_SRC, /const appButton = offersApp && !onShelf \? \(/);
   const { hubAppLive } = loadTsx(CARD);
   assert.equal(hubAppLive({ first_version: null }), true);
   assert.equal(hubAppLive({ first_version: { line: 'building' } }), false);
@@ -651,6 +651,30 @@ test('signed in but not in it: the hub leads with the banner, Join, Open app and
     assert.match(member, /<div class="dev-ws-hero-actions"><button type="button" data-ws-community-open-app="" class="apb-btn apb-btn-sun apb-btn-grow dev-ws-open-app"><span class="truncate">Open Garden<\/span><\/button><span class="dev-ws-plus" data-acts="invite,share"><\/span><\/div>/);
     assert.equal(message('project:communityCard.openNamed', { project: 'Garden' }), 'Open Garden');
     assert.doesNotMatch(member, /data-ws-community-join|data-ws-community-invite=/, 'no Join, and Invite is the ⋯\'s');
+    // A TEMPLATE, to somebody signed in who is not in it: Use as template is
+    // the main button, Try it the second, Join a row of the ⋯, and the
+    // picture carries the tag and opens the demo, as its signed-out page does.
+    // A member's banner, and an account's still waiting to be let in, are any project's.
+    const template = { enabled: true, options: [], asks: {}, organizers: 'Organizers' };
+    globalThis.window = { App: { user: { id: 8, username: 'sam' } } };
+    try {
+      await reloadCommunityAs('garden-template', { template });
+      const offered = renderToHtml(createElement(CommunityCard, { slug: 'garden-template', name: 'Garden', canOpenApp: true, menu }));
+      assert.match(offered, /<div class="dev-ws-hero-actions"><button type="button" data-ws-template-use="" class="apb-btn apb-btn-sun apb-btn-grow"><span class="truncate">Use as template<\/span><\/button><button type="button" data-ws-community-open-app="" class="apb-btn apb-btn-white apb-btn-grow dev-ws-open-app"><span class="truncate">Try it<\/span><\/button><span class="dev-ws-plus" data-acts="share,join"><\/span><\/div>/);
+      assert.doesNotMatch(offered, /data-ws-community-join=/);
+      assert.match(offered, /data-template-tag=""/);
+      assert.match(offered, /Open the demo<\/span><\/button>/);
+      globalThis.window = { App: { user: { id: 8, username: 'sam', hasPlatformAccess: false } } };
+      const demo = renderToHtml(createElement(CommunityCard, { slug: 'garden-template', name: 'Garden', canOpenApp: true, menu }));
+      assert.match(demo, /data-ws-community-join=/, 'an account still waiting cannot make a project, so it is offered Join');
+      globalThis.window = { App: { user: { id: 8, username: 'sam' } } };
+      await reloadCommunityAs('garden-template', { template, is_member: true });
+      const inIt = renderToHtml(createElement(CommunityCard, { slug: 'garden-template', name: 'Garden', canOpenApp: true, menu }));
+      assert.doesNotMatch(inIt, /data-ws-template-use|data-template-tag/);
+      assert.match(inIt, /Open Garden<\/span><\/button><span class="dev-ws-plus" data-acts="invite,share">/);
+    } finally {
+      delete globalThis.window;
+    }
   } finally {
     globalThis.fetch = realFetch;
   }

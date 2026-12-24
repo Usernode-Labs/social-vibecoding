@@ -4,8 +4,9 @@
  *
  * A decision is one `issues` row of a governance kind (src/workflow/rules/
  * governance-kinds.ts). The ones about the PROJECT (a rename, a secret
- * change, a maintenance campaign, a new featured picture) have a page of
- * their own, drawn in the request page's thread layout. The ones about one
+ * change, a maintenance campaign, a new featured picture, another app for
+ * the community, a public link, a connection between two of its apps) have a
+ * page of their own, drawn in the request page's thread layout. The ones about one
  * request or thread (`reopen_issue`, `thread_move`) are not drawn here at
  * all: the server names the page they belong to (`row.home`) and the router
  * forwards there.
@@ -19,7 +20,8 @@ export type GovernanceOutcome = 'open' | 'applying' | 'applied' | 'refused' | 'w
 
 export type GovernanceKind =
   | 'rename' | 'secret_change' | 'maintenance_campaign' | 'featured_illustration'
-  | 'close_issue' | 'reopen_issue' | 'thread_move';
+  | 'close_issue' | 'reopen_issue' | 'thread_move'
+  | 'community_app' | 'app_link' | 'app_connection';
 
 /** A picture the featured-illustration preview draws (card/model.ts's spec). */
 export interface GovernancePicture {
@@ -38,6 +40,9 @@ export type GovernanceContent =
   | { kind: 'secret'; key: string; action: 'set' | 'remove' }
   | { kind: 'campaign'; title: string; description: string }
   | { kind: 'illustration'; current: GovernancePicture | null; proposed: GovernancePicture | null; remove: boolean }
+  | { kind: 'app'; purpose: string; template: string | null; link: 'code' | 'address' | null }
+  | { kind: 'link'; link: 'code' | 'address' }
+  | { kind: 'connection'; reader: string; provider: string; offer: string; why: string }
   | { kind: 'close'; number: number | null; title: string; reason: string };
 
 export interface GovernanceVotes {
@@ -82,6 +87,9 @@ const KICKERS: Record<string, string> = {
   close_issue: 'project:topic.decision.bar.close',
   reopen_issue: 'project:topic.decision.bar.reopen',
   thread_move: 'project:topic.decision.bar.move',
+  community_app: 'project:topic.decision.bar.app',
+  app_link: 'project:topic.decision.bar.link',
+  app_connection: 'project:topic.decision.bar.connection',
 };
 
 /**
@@ -144,6 +152,15 @@ export function governanceContent(row: any, appName = ''): GovernanceContent {
         proposed: p.proposed && p.proposed.url ? withPreviewUrl(p.proposed) : null,
         remove: p.remove === true,
       };
+    case 'community_app':
+      return {
+        kind: 'app', purpose: text(p.purpose), template: (p.template && text(p.template.name)) || null,
+        link: p.link === 'code' || p.link === 'address' ? p.link : null,
+      };
+    case 'app_link':
+      return { kind: 'link', link: p.linkKind === 'address' ? 'address' : 'code' };
+    case 'app_connection':
+      return { kind: 'connection', reader: text(p.readerName), provider: appName, offer: text(p.offerName), why: text(row.description) };
     default:
       return {
         kind: 'close',

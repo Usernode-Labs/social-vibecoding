@@ -76,9 +76,11 @@ import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import { CommunityCardContent, communityFromDirectory } from '../communities/card';
 import { cardCover, morph, projectHero } from './card-morph';
 import { CardPreview } from './card-preview';
+import { TemplateTag } from '../templates/template-ui';
 import {
   type GuestApp,
   isNew,
+  isTemplate,
   projectHash,
   projectPath,
 } from './guest-data';
@@ -173,7 +175,8 @@ export const CARD_MOTION = 'cm-card group transition-[transform,box-shadow] dura
  * A card: the community card (../communities/card.tsx). Its name is its one
  * link, stretched over the whole card, so the picture, the words and the
  * gaps between them all open the project's page, and nothing is a link
- * inside a link. Over the picture: "New" for a community made lately, the
+ * inside a link. Over the picture: "Template" for a template, else "New" for
+ * a community made lately (a card wears one tag), the
  * arrow a pointer or the keyboard brings in, and a preview loop where its
  * group made one (./card-preview.tsx), only over a picture that is shown:
  * the loop starts from the picture, so a band with no picture, or one whose
@@ -235,7 +238,7 @@ export function Card({ app, eager, featured = false, lead = false, bandIcon = fa
         picture={(shown) => (
           <>
             {shown && app.preview_url ? <CardPreview src={app.preview_url} /> : null}
-            {isNew(app) ? <NewTag /> : null}
+            {isTemplate(app) ? <TemplateTag /> : isNew(app) ? <NewTag /> : null}
             <CardArrow />
           </>
         )}

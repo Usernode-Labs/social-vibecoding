@@ -1,0 +1,466 @@
+{
+  "opens.members": {
+    "text": "Members",
+    "description": "Who can open an app: only the people in its community. A choice, and a short line under an app's name."
+  },
+  "opens.link": {
+    "text": "Members, and anyone with the public link",
+    "description": "Who can open an app: its community's members, and people without an account who have its public link."
+  },
+  "opens.anyone": {
+    "text": "Anyone can open it",
+    "description": "Who can open an app: anybody, because its community is public."
+  },
+  "tile.members": {
+    "text": "Members",
+    "description": "Small line on an app's card on a community's page: only members can open it."
+  },
+  "tile.link": {
+    "text": "Public link",
+    "description": "Small line on an app's card on a community's page: it has a public link anybody can look through."
+  },
+  "tile.anyone": {
+    "text": "Anyone",
+    "description": "Small line on an app's card on a community's page: anybody can open it."
+  },
+  "tile.making": {
+    "text": "Being built",
+    "description": "Small line on an app's card on a community's page while Homeroom builds it."
+  },
+  "tile.asked": {
+    "text": "Up for a vote",
+    "description": "Small line on the card of an app somebody asked to add: the community is voting on it."
+  },
+  "tile.label": {
+    "text": "{{app}}. {{opens}}",
+    "description": "Accessible name of an app's card on a community's page. {{app}} is the app's name; {{opens}} says who can open it, for example \"Members\" or \"Being built\"."
+  },
+  "row.label": {
+    "text": "Apps in this community",
+    "description": "Accessible name of the row of apps on a community's page."
+  },
+  "partOf": {
+    "text": "Part of {{community}}",
+    "description": "Small link at the top of the page of an app that was added to a community: goes to that community's page. {{community}} is its name."
+  },
+  "goesWell.title": {
+    "text": "Goes well with {{app}}",
+    "description": "Heading over apps suggested beside another one. {{app}} is that app's name."
+  },
+  "goesWell.fromTemplate": {
+    "text": "Suggested by the template you started from.",
+    "description": "Line under the heading of the apps suggested on the page of a community that was made from a template."
+  },
+  "goesWell.add": {
+    "text": "Add",
+    "description": "Button beside a suggested app: starts adding it to the community."
+  },
+  "goesWell.notNow": {
+    "text": "Not now",
+    "description": "Button that closes the card of suggested apps on a community's page."
+  },
+  "goesWell.pick": {
+    "text": "Tick what you want in your community. You can add the rest later.",
+    "description": "Line on a template's page over the other apps it suggests, each with a tick box."
+  },
+  "goesWell.alsoAdds": {
+    "text": "Also adds: <0>{{apps}}</0>",
+    "description": "Line on the form that makes a project from a template: the other apps that will be made with it. {{apps}} is a list of names."
+  },
+  "goesWell.alsoAddsNone": {
+    "text": "Also adds: <0>nothing else</0>",
+    "description": "Line on the form that makes a project from a template that suggests other apps, when none is picked."
+  },
+  "goesWell.change": {
+    "text": "Change",
+    "description": "Link at the end of the \"Also adds\" line: opens the list of suggested apps to tick."
+  },
+  "goesWell.changeLabel": {
+    "text": "Change which other apps are added",
+    "description": "Accessible name of the \"Change\" link at the end of the \"Also adds\" line."
+  },
+  "add.title": {
+    "text": "Add an app",
+    "description": "Title of the sheet that adds another app to a community, and the button that opens it."
+  },
+  "add.short": {
+    "text": "Add",
+    "description": "Short form of \"Add an app\", under a plus sign on a small tile."
+  },
+  "add.sub": {
+    "text": "For the same people as {{community}}.",
+    "description": "Line under the title of the \"Add an app\" sheet: the new app is for the members of this community. {{community}} is its name."
+  },
+  "add.close": {
+    "text": "Close",
+    "description": "Accessible name of the X button of the \"Add an app\" sheet."
+  },
+  "add.back": {
+    "text": "Back to the list",
+    "description": "Accessible name of the back button in the \"Add an app\" sheet."
+  },
+  "add.loading": {
+    "text": "Loading",
+    "description": "Accessible label while the \"Add an app\" sheet loads."
+  },
+  "add.loadFailed": {
+    "text": "This could not be loaded. Close it and try again.",
+    "description": "Shown in the \"Add an app\" sheet when its content could not be read."
+  },
+  "add.failed": {
+    "text": "That did not go through. Try again.",
+    "description": "Shown in the \"Add an app\" sheet when asking for the app failed for no known reason."
+  },
+  "add.full_one": {
+    "text": "This community has room for {{count}} app, counting the ones being voted on. Remove one to add another.",
+    "description": "Shown in the \"Add an app\" sheet when the community has as many apps as it may have. {{count}} is that number."
+  },
+  "add.full_other": {
+    "text": "This community has room for {{count}} apps, counting the ones being voted on. Remove one to add another.",
+    "description": "Shown in the \"Add an app\" sheet when the community has as many apps as it may have. {{count}} is that number."
+  },
+  "add.idea.title": {
+    "text": "Your own idea",
+    "description": "Choice in the \"Add an app\" sheet: describe an app in your own words."
+  },
+  "add.idea.sub": {
+    "text": "Say what you want. Homeroom bot builds it.",
+    "description": "Line under \"Your own idea\" in the \"Add an app\" sheet. Homeroom bot is the product's assistant."
+  },
+  "add.website.title": {
+    "text": "Website",
+    "description": "Choice in the \"Add an app\" sheet, and the new app's suggested name: a website for the community."
+  },
+  "add.website.sub": {
+    "text": "A front page for people outside the community.",
+    "description": "Line under \"Website\" in the \"Add an app\" sheet."
+  },
+  "add.website.purpose": {
+    "text": "A front page for our community that anyone can read: who we are, what we do and how to join us. Members can change its words and pictures.",
+    "description": "Text the \"What is it for?\" field starts with when somebody adds a website. They can change it."
+  },
+  "add.newsletter.title": {
+    "text": "Newsletter",
+    "description": "Choice in the \"Add an app\" sheet, and the new app's suggested name: a newsletter for the community."
+  },
+  "add.newsletter.sub": {
+    "text": "Issues by email to the people who subscribe.",
+    "description": "Line under \"Newsletter\" in the \"Add an app\" sheet."
+  },
+  "add.newsletter.purpose": {
+    "text": "Write an issue, look at it before it goes, and send it by email to everybody who subscribed. Past issues stay in the app to read.",
+    "description": "Text the \"What is it for?\" field starts with when somebody adds a newsletter. They can change it."
+  },
+  "add.newsletter.emailOff": {
+    "text": "Homeroom does not send email for apps yet. The newsletter can be made now, and can send once that is turned on.",
+    "description": "Note on the newsletter's form when this Homeroom has no email service for apps set up."
+  },
+  "add.templates": {
+    "text": "Templates",
+    "description": "Heading in the \"Add an app\" sheet over ready-made apps to start from."
+  },
+  "add.slots_one": {
+    "text": "{{used}} of {{count}} app slot used",
+    "description": "How many apps a community has out of how many it may have. {{used}} and {{count}} are numbers."
+  },
+  "add.slots_other": {
+    "text": "{{used}} of {{count}} app slots used",
+    "description": "How many apps a community has out of how many it may have. {{used}} and {{count}} are numbers."
+  },
+  "add.takesOne_one": {
+    "text": "{{used}} of {{count}} app slot used. This app takes one.",
+    "description": "How many apps a community has out of how many it may have, on the form for the next one. {{used}} and {{count}} are numbers."
+  },
+  "add.takesOne_other": {
+    "text": "{{used}} of {{count}} app slots used. This app takes one.",
+    "description": "How many apps a community has out of how many it may have, on the form for the next one. {{used}} and {{count}} are numbers."
+  },
+  "add.setUp": {
+    "text": "Set up {{app}}",
+    "description": "Title of the second step of the \"Add an app\" sheet. \"Set up\" is a verb. {{app}} is the kind of app, for example Newsletter."
+  },
+  "add.name": {
+    "text": "Name",
+    "description": "Label of the field for a new app's name."
+  },
+  "add.purpose": {
+    "text": "What is it for?",
+    "description": "Label of the field that says what a new app is for."
+  },
+  "add.purposePlaceholder": {
+    "text": "A sentence or two is enough.",
+    "description": "Placeholder of the field that says what a new app is for."
+  },
+  "add.needName": {
+    "text": "Give the app a name.",
+    "description": "Shown when somebody tries to add an app without a name."
+  },
+  "add.needPurpose": {
+    "text": "Say in a sentence or two what it is for.",
+    "description": "Shown when somebody tries to add an app without saying what it is for."
+  },
+  "add.opens.title": {
+    "text": "Who can open it",
+    "description": "Heading over the choices of who can open a new app."
+  },
+  "add.opens.membersSub": {
+    "text": "The people in this community.",
+    "description": "Line under the choice \"Members\" of who can open a new app."
+  },
+  "add.opens.code": {
+    "text": "Members, and a public link",
+    "description": "Choice of who can open a new app: members, and anybody who has a link with a code in it."
+  },
+  "add.opens.codeSub": {
+    "text": "Anyone who has the link can look, with no account. You can replace it.",
+    "description": "Line under \"Members, and a public link\"."
+  },
+  "add.opens.address": {
+    "text": "Members, and anyone at its address",
+    "description": "Choice of who can open a new app: members, and anybody who goes to its own web address."
+  },
+  "add.opens.addressSub": {
+    "text": "Best for a website. Anyone can look, with no account.",
+    "description": "Line under \"Members, and anyone at its address\"."
+  },
+  "add.opens.anyone": {
+    "text": "Anyone can open it, like the rest of this community.",
+    "description": "Shown in place of the choices of who can open a new app when the community is public."
+  },
+  "add.ask": {
+    "text": "Put it to a vote",
+    "description": "Button that asks the community to add the app."
+  },
+  "add.now": {
+    "text": "Add it",
+    "description": "Button that adds the app at once, for somebody who is alone in their community."
+  },
+  "add.making": {
+    "text": "Making {{app}}. It’s on your community’s page.",
+    "description": "Short notice after somebody alone in their community added an app. {{app}} is its name."
+  },
+  "ask.alone": {
+    "text": "It’s just you here, so this happens at once.",
+    "description": "Small line under a button that would otherwise put something to a vote."
+  },
+  "ask.vote": {
+    "text": "The community votes on it first, by the same rule as any change. {{rule}}",
+    "description": "Small line under a button that puts something to a vote. {{rule}} is a whole sentence such as \"A change goes live when 3 of the 9 active members approve it.\""
+  },
+  "link.title": {
+    "text": "Public link",
+    "description": "Name of the setting that lets people without an account look at a private app."
+  },
+  "link.addressTitle": {
+    "text": "Open at its own address",
+    "description": "Name of the setting when anybody can look at a private app at its own web address."
+  },
+  "link.off": {
+    "text": "Off. Turn it on to let people without an account look at {{app}}.",
+    "description": "Line under \"Public link\" while a private app has none. {{app}} is its name."
+  },
+  "link.offForMembers": {
+    "text": "Off. A member can ask for one.",
+    "description": "Line under \"Public link\" while a private app has none, for somebody who is not a member."
+  },
+  "link.asked": {
+    "text": "The community is voting on it.",
+    "description": "Line under \"Public link\" while the community votes on turning it on."
+  },
+  "link.onSince": {
+    "text": "On since {{day}}.",
+    "description": "Line under \"Public link\" when it is on. {{day}} is a short date such as 22 Dec."
+  },
+  "link.onSinceYes_one": {
+    "text": "On since {{day}}. {{count}} member said yes.",
+    "description": "Line under \"Public link\" when it is on. {{day}} is a short date such as 22 Dec; {{count}} is how many members voted for it."
+  },
+  "link.onSinceYes_other": {
+    "text": "On since {{day}}. {{count}} members said yes.",
+    "description": "Line under \"Public link\" when it is on. {{day}} is a short date such as 22 Dec; {{count}} is how many members voted for it."
+  },
+  "link.replace": {
+    "text": "Make a new link",
+    "description": "Row that replaces a public link with one that has a new code."
+  },
+  "link.replaceSub": {
+    "text": "The one you shared stops working.",
+    "description": "Line under \"Make a new link\"."
+  },
+  "link.replaced": {
+    "text": "This is the new link. The old one is off.",
+    "description": "Notice after a public link was replaced."
+  },
+  "link.offAsk": {
+    "text": "Turn it off?",
+    "description": "Question asked before a public link is turned off."
+  },
+  "link.offAskCode": {
+    "text": "The link you shared stops working. Turning it on again is another vote.",
+    "description": "Under the question \"Turn it off?\" about a public link with a code."
+  },
+  "link.offAskAddress": {
+    "text": "Only members can open the app then. Turning it on again is another vote.",
+    "description": "Under the question \"Turn it off?\" about an app anybody can open at its own address."
+  },
+  "link.turnOff": {
+    "text": "Turn it off",
+    "description": "Button that turns a public link off."
+  },
+  "link.turnedOff": {
+    "text": "It’s off. Only members can open the app now.",
+    "description": "Notice after a public link was turned off."
+  },
+  "link.keep": {
+    "text": "Keep it",
+    "description": "Button that leaves a public link on."
+  },
+  "link.look": {
+    "text": "See it as a visitor",
+    "description": "Link that opens an app the way somebody without an account sees it."
+  },
+  "link.lookFailed": {
+    "text": "That could not be opened. Try again.",
+    "description": "Shown when opening an app as a visitor failed."
+  },
+  "link.failed": {
+    "text": "That did not go through. Try again.",
+    "description": "Shown when changing a public link failed for no known reason."
+  },
+  "link.look.title": {
+    "text": "They can look around",
+    "description": "First of two facts about what a public link lets people do."
+  },
+  "link.look.sub": {
+    "text": "To answer or post, they need to be a member.",
+    "description": "Line under \"They can look around\"."
+  },
+  "link.closed.title": {
+    "text": "Everything else stays closed",
+    "description": "Second of two facts about what a public link lets people do."
+  },
+  "link.closed.sub": {
+    "text": "The discussion, the votes, the code and the community’s other apps.",
+    "description": "Line under \"Everything else stays closed\"."
+  },
+  "link.which": {
+    "text": "Which kind of link",
+    "description": "Accessible name of the two choices of public link."
+  },
+  "link.code.title": {
+    "text": "A link with a code",
+    "description": "Choice of public link: an address with a secret code in it."
+  },
+  "link.code.sub": {
+    "text": "You can replace it if it spreads too far.",
+    "description": "Line under \"A link with a code\"."
+  },
+  "link.address.title": {
+    "text": "The app’s own address",
+    "description": "Choice of public link: the app's own web address opens for anybody."
+  },
+  "link.address.sub": {
+    "text": "{{address}}. Easier to find. You can only turn it off.",
+    "description": "Line under \"The app's own address\". {{address}} is that web address."
+  },
+  "link.ask": {
+    "text": "Ask the community",
+    "description": "Button that puts turning on a public link to a vote."
+  },
+  "link.now": {
+    "text": "Turn it on",
+    "description": "Button that turns a public link on at once, for somebody who is alone in their community."
+  },
+  "link.anyoneTurnsOff": {
+    "text": "Any member can turn it off.",
+    "description": "Small line under the button that asks for a public link."
+  },
+  "settings.home": {
+    "text": "{{opens}} · These are its settings",
+    "description": "Line under the first app in a community's list of apps, whose settings page this is. {{opens}} says who can open it, for example \"Members\"."
+  },
+  "settings.addSub": {
+    "text": "A newsletter, a website or your own idea, for the same people.",
+    "description": "Line under \"Add an app\" in a community's settings."
+  },
+  "connections.reads": {
+    "text": "{{reader}} reads {{offer}} from {{provider}}",
+    "description": "Row in a community's settings about one app reading something from another. {{reader}} and {{provider}} are app names; {{offer}} is what is read, for example Upcoming runs."
+  },
+  "connections.on": {
+    "text": "On",
+    "description": "State of a connection between two apps: it works."
+  },
+  "connections.off": {
+    "text": "Off",
+    "description": "State of a connection between two apps: it does not work."
+  },
+  "connections.voting": {
+    "text": "Voting",
+    "description": "State of a connection between two apps: the community is voting on it. A link to the vote."
+  },
+  "connections.turnOff": {
+    "text": "Turn off",
+    "description": "Button that stops one app reading from another, at once."
+  },
+  "connections.ask": {
+    "text": "Ask",
+    "description": "Button that asks the community to let one app read from another."
+  },
+  "connections.failed": {
+    "text": "That did not go through. Try again.",
+    "description": "Shown when changing a connection between two apps failed for no known reason."
+  },
+  "suggests.explain": {
+    "text": "Goes well with: other templates people can add with yours. They see them on this page and in the community they make.",
+    "description": "Text in a template's settings over the other templates it suggests."
+  },
+  "suggests.add": {
+    "text": "Suggest another app",
+    "description": "Row in a template's settings that adds another template to its suggestions."
+  },
+  "suggests.addSub_one": {
+    "text": "Any app people can start their own from. Up to {{count}}.",
+    "description": "Line under \"Suggest another app\". {{count}} is the most a template may suggest."
+  },
+  "suggests.addSub_other": {
+    "text": "Any app people can start their own from. Up to {{count}}.",
+    "description": "Line under \"Suggest another app\". {{count}} is the most a template may suggest."
+  },
+  "suggests.none": {
+    "text": "There are no other templates to suggest yet.",
+    "description": "Shown when there is no other template to pick from."
+  },
+  "suggests.remove": {
+    "text": "Stop suggesting {{app}}",
+    "description": "Accessible name of the X beside a suggested app in a template's settings. {{app}} is its name."
+  },
+  "suggests.failed": {
+    "text": "That did not go through. Try again.",
+    "description": "Shown when changing a template's suggestions failed for no known reason."
+  },
+  "chips.label": {
+    "text": "Which app",
+    "description": "Accessible name of the row of chips over a community's Workshop list, one for each of its apps."
+  },
+  "chips.all": {
+    "text": "All",
+    "description": "First chip over a community's Workshop list: work on every one of its apps."
+  },
+  "chips.votes_one": {
+    "text": "{{count}} to vote",
+    "description": "Said by a screen reader after an app's name on its chip: how many votes wait on the reader there."
+  },
+  "chips.votes_other": {
+    "text": "{{count}} to vote",
+    "description": "Said by a screen reader after an app's name on its chip: how many votes wait on the reader there."
+  },
+  "menu.also": {
+    "text": "Also in this community",
+    "description": "Heading in an app's menu over the other apps its community has, one row each."
+  },
+  "menu.share": {
+    "text": "Share {{app}}",
+    "description": "Row in an app's menu, in a community with several apps: opens the Share dialog. {{app}} is the app's name."
+  }
+}

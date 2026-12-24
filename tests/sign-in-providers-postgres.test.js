@@ -231,6 +231,127 @@ test('Apple and Google sign-in against the full PostgreSQL schema', { timeout: 1
     assert.equal(body.user.isAdmin, false);
     assert.ok(cookiesFrom(finish).session, 'the ordinary web session');
 
+    // ── The Join sheet's last step: a name in place of a username ──
+    // What the sheet reads back from the trip. No invite brought the account
+    // above, so it was the username step's; and the read is only for the
+    // browser holding an unspent continuation.
+    const pendingOf = (cookie) => get('/api/auth/oauth/pending', cookie);
+    assert.equal((await pendingOf('')).status, 401);
+    const spentRead = await pendingOf(`hr_oauth_signup=${backCookies.hr_oauth_signup}`);
+    assert.equal(spentRead.status, 401, 'spent by /finish');
+    assert.equal((await spentRead.json()).code, 'invalid_signup_session');
+    assert.equal(backCookies.hr_oauth_name, '', 'Google gave no name on that trip: none is kept, and an older one is cleared');
+
+    // Jordan's private group and a public one, each with a link.
+    const invites = require('../src/services/community-invites');
+    const jordan = await account({ email: 'jordan@example.com' });
+    const linkTo = async (slug, visibility) => {
+      await pool.query(
+        `INSERT INTO apps (name, slug, created_by, view_visibility, collab_visibility) VALUES ($1, $2, $3, $4, $4)`,
+        [slug, slug, jordan.id, visibility]
+      );
+      const { rows: [group] } = await pool.query(
+        `SELECT id, slug, name, created_by, self_hosted, collab_visibility, view_visibility, community_id
+           FROM apps WHERE slug = $1`, [slug]);
+      await pool.query(
+        "INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING",
+        [group.id, jordan.id]);
+      await pool.query(
+        'INSERT INTO community_members (community_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [group.community_id, jordan.id]);
+      const made = await invites.createInvite(pool, { app: group, user: { ...jordan, isAdmin: false, hasPlatformAccess: true } });
+      assert.ok(made.ok, slug);
+      return made.link.token;
+    };
+    const runClub = await linkTo('riverside-run-club', 'private');
+    const openClub = await linkTo('open-run-club', 'public');
+    // One trip from an invite's Join: the link's cookie rides the callback.
+    const trip = async (subject, email, name, inviteToken) => {
+      const started = await get('/api/auth/oauth/google/start?from=invite&follow=1&return=%2F');
+      const state = new URL(started.headers.get('location')).searchParams.get('state');
+      nextClaims = { ...claims(subject, email), name };
+      const cookie = [`hr_oauth_binder=${cookiesFrom(started).hr_oauth_binder}`,
+        ...(inviteToken ? [`${invites.INVITE_COOKIE}=${inviteToken}`] : [])].join('; ');
+      const returned = await get(`/api/auth/oauth/google/callback?code=${subject}&state=${state}`, cookie);
+      assert.equal(returned.status, 303);
+      const set = cookiesFrom(returned);
+      assert.equal(set.hr_oauth_result, 'username', subject);
+      assert.equal(set.session, undefined, 'no session before the last step');
+      return set;
+    };
+    const finishWith = (body, set) => fetch(`${base}/api/auth/oauth/finish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: `hr_oauth_signup=${set.hr_oauth_signup}` },
+      body: JSON.stringify(body),
+    });
+    const continuation = (set) => [`hr_oauth_signup=${set.hr_oauth_signup}`,
+      ...(set.hr_oauth_name ? [`hr_oauth_name=${encodeURIComponent(set.hr_oauth_name)}`] : [])].join('; ');
+    const row = async (email) => (await pool.query(
+      `SELECT username, display_name, needs_username_choice,
+              username_provisional_since IS NOT NULL AS provisional
+         FROM users WHERE email = $1`, [email])).rows[0];
+
+    // A private community's invite: the name step, starting from Google's name.
+    const sam = await trip('g-sam', 'sam.rivera@example.com', '  Sam   Rivera ', runClub);
+    assert.equal(sam.hr_oauth_name, 'Sam Rivera', 'kept beside the continuation, tidied');
+    const samStep = await pendingOf(continuation(sam));
+    assert.equal(samStep.status, 200);
+    assert.equal(samStep.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await samStep.json(), { ok: true, provider: 'google', askName: true, suggestedName: 'Sam Rivera' });
+    assert.deepEqual(await (await pendingOf(`hr_oauth_signup=${sam.hr_oauth_signup}`)).json(),
+      { ok: true, provider: 'google', askName: true, suggestedName: null }, 'without the name cookie, no suggestion');
+    // A name the profile would not keep is no name: the username step's refusal, and nothing is spent.
+    for (const bad of [{}, { name: '' }, { name: 'x'.repeat(41) }, { name: 7 }]) {
+      const refused = await finishWith(bad, sam);
+      assert.equal(refused.status, 422, JSON.stringify(bad));
+      const refusedBody = await refused.json();
+      assert.deepEqual([refusedBody.code, refusedBody.field], ['invalid_username', 'username']);
+    }
+    const samDone = await finishWith({ name: 'Sam Rivera', marketingEmail: true }, sam);
+    assert.equal(samDone.status, 200);
+    assert.equal((await samDone.json()).user.username, 'sam_rivera');
+    const samCookies = cookiesFrom(samDone);
+    assert.ok(samCookies.session, 'signed in by the name step');
+    assert.equal(samCookies.hr_oauth_name, '', 'the name cookie goes with the continuation');
+    assert.deepEqual(await row('sam.rivera@example.com'),
+      { username: 'sam_rivera', display_name: 'Sam Rivera', needs_username_choice: false, provisional: true });
+    assert.equal(await count(
+      `SELECT COUNT(*)::int AS n FROM community_members m JOIN apps a ON a.community_id = m.community_id
+         JOIN users u ON u.id = m.user_id
+        WHERE a.slug = 'riverside-run-club' AND u.email = 'sam.rivera@example.com'`), 1, 'in the group the link is to');
+    assert.equal((await finishWith({ name: 'Sam Rivera' }, sam)).status, 422, 'spent: nothing finishes twice');
+    // The step's switch, on: Homeroom news by email, for the confirmed address.
+    const prefs = require('../src/services/contact-preferences');
+    const idOf = async (email) => (await pool.query('SELECT id FROM users WHERE email = $1', [email])).rows[0].id;
+    assert.equal((await prefs.read(pool, await idOf('sam.rivera@example.com'))).marketingEmail, true);
+    // Left off, nothing is sent and nothing is recorded.
+    const ana = await trip('g-ana', 'ana@example.com', null, runClub);
+    assert.deepEqual(await (await pendingOf(continuation(ana))).json(),
+      { ok: true, provider: 'google', askName: true, suggestedName: null }, 'no name from the provider: an empty field');
+    assert.equal((await finishWith({ name: 'Ana' }, ana)).status, 200);
+    assert.equal((await prefs.read(pool, await idOf('ana@example.com'))).marketingEmail, false);
+
+    // A public community's invite asks for a username, as before: a name is
+    // not read, the continuation survives, and the username finishes it.
+    const pat = await trip('g-pat', 'pat@example.com', 'Pat Lee', openClub);
+    assert.deepEqual(await (await pendingOf(continuation(pat))).json(),
+      { ok: true, provider: 'google', askName: false, suggestedName: null });
+    // And so does a sign-up no invite brought.
+    const lee = await trip('g-lee', 'lee@example.com', 'Lee Park', null);
+    assert.deepEqual(await (await pendingOf(continuation(lee))).json(),
+      { ok: true, provider: 'google', askName: false, suggestedName: null });
+    for (const [set, email, handle] of [[pat, 'pat@example.com', 'pat_chosen'], [lee, 'lee@example.com', 'lee_chosen']]) {
+      const refused = await finishWith({ name: 'Somebody Else' }, set);
+      assert.equal(refused.status, 422, email);
+      const refusedBody = await refused.json();
+      assert.deepEqual([refusedBody.code, refusedBody.field], ['invalid_username', 'username'], email);
+      assert.deepEqual(await row(email).then((r) => [r.display_name, r.needs_username_choice, r.provisional]),
+        [null, true, false], `${email}: nothing was written by a refused name`);
+      const chosen = await finishWith({ username: handle }, set);
+      assert.equal(chosen.status, 200, email);
+      assert.deepEqual(await row(email).then((r) => [r.username, r.needs_username_choice, r.provisional]), [handle, false, false]);
+    }
+
     // Apple's form POST becomes the GET, fields and all.
     const posted = await fetch(`${base}/api/auth/oauth/apple/callback`, {
       method: 'POST', redirect: 'manual',
@@ -306,7 +427,9 @@ test('Apple and Google sign-in against the full PostgreSQL schema', { timeout: 1
     const token = await appleToken({ sub: '001.native', email: 'native@example.com', email_verified: 'true', nonce: sha(first.nonce) });
     const made = await post('/api/auth/oauth/apple/native', { state: first.state, idToken: token }, `hr_oauth_binder=${first.binder}`);
     assert.equal(made.status, 200);
-    assert.deepEqual(await made.json(), { next: 'username', created: true });
+    // No invite brought the account: its last step is the username, so the
+    // answer asks for no name and suggests none.
+    assert.deepEqual(await made.json(), { next: 'username', created: true, askName: false, suggestedName: null });
     const madeCookies = cookiesFrom(made);
     assert.ok(madeCookies.hr_oauth_signup);
     assert.equal(madeCookies.session, undefined, 'no session before the username');

@@ -7,6 +7,9 @@
 // seconds. The small model that writes the plan, Haiku and Sonnet each gave
 // somebody's data away in the same tests, so nothing stands in for it: when
 // it does not answer twice, there is no agreement and no plan.
+//
+// It stays on Opus 5.5, the model that was tested, while the platform's other
+// calls are on Opus 5.6 and Sonnet 5.6: a new model needs the test run first.
 const log = require('../services/logger');
 const agreedRules = require('../framework2/agreed-rules');
 

@@ -9,15 +9,15 @@ const { hasDocumentBlocks, withoutDocuments } = require('./attachments');
 // across hardcoded slugs (which is how the conflict-resolver previously
 // pinned a stale model). Kept aligned with services/models.js
 // DEFAULT_MODEL (the user-facing allowlist default).
-const DEFAULT_MODEL = 'claude-opus-5-5';
+const DEFAULT_MODEL = 'claude-opus-5-6';
 
 // The per-change metadata call (title, description, plain-English summary)
 // and the hub's since-your-last-visit summary both run on this model.
-const PR_METADATA_MODEL = 'claude-sonnet-5-5';
+const PR_METADATA_MODEL = 'claude-sonnet-5-6';
 
 // Every Messages call here goes to OpenRouter's Anthropic-compatible
 // endpoint on the platform's OpenRouter key (services/openrouter-messages.js,
-// task 2275). A Claude id as written here ('claude-sonnet-5-5') is mapped to
+// task 2275). A Claude id as written here ('claude-sonnet-5-6') is mapped to
 // OpenRouter's spelling, with a dot for the minor version and an
 // 'anthropic/' prefix, on the way out. Anthropic's
 // server-side refusal fallback was a beta of Anthropic's own API and does
@@ -334,8 +334,14 @@ function telemetryCostUsd(usage, model) {
   return estimateCostCents({ input_tokens: input, output_tokens: output }, model) / 100;
 }
 
+// The 5.6 models' answer to a schema they could not hold to
+// (output_config.format): a billed 200 whose text may be half a JSON object.
+// createMessageWithTelemetry throws on it, so no caller parses one.
+const SCHEMA_ENFORCEMENT_FAILED = 'schema_enforcement_failed';
+
 function anthropicOutcome(stopReason) {
-  return stopReason === 'refusal' ? 'refusal' : 'success';
+  if (stopReason === 'refusal') return 'refusal';
+  return stopReason === SCHEMA_ENFORCEMENT_FAILED ? 'error' : 'success';
 }
 
 function telemetryBase(context, defaults) {
@@ -487,10 +493,11 @@ async function createMessageWithTelemetry({
     : {};
   const target = activeClient.messages;
   const sent = params;
+  let response;
   try {
     // Preserve the provider call's arity as well as its params object. Some
     // SDK stubs distinguish create(params) from create(params, undefined).
-    const response = passRequestOptions
+    response = passRequestOptions
       ? await target.create(sent, requestOptions)
       : await target.create(sent);
     recordAnthropicResponse({
@@ -502,7 +509,6 @@ async function createMessageWithTelemetry({
       attemptNumber: context.attemptNumber,
       requestMetrics,
     });
-    return response;
   } catch (error) {
     recordAnthropicError({
       context,
@@ -515,6 +521,14 @@ async function createMessageWithTelemetry({
     });
     throw error;
   }
+  if (response && response.stop_reason === SCHEMA_ENFORCEMENT_FAILED) {
+    // Failed as any other call is: the caller asks again on its own terms, or
+    // keeps what it had. The call was billed, so its usage goes along.
+    throw Object.assign(new Error('The model\'s answer did not match its schema'), {
+      code: SCHEMA_ENFORCEMENT_FAILED, usage: response.usage || null,
+    });
+  }
+  return response;
 }
 
 // ── Helper calls: GLM 5.3 Flash first, Haiku behind it ─────────────────
@@ -1103,9 +1117,9 @@ async function streamChat({ messages, systemPrompt, model, tools, toolChoice, on
 }
 
 // Dollars per 1k tokens, aligned with services/models.js (the allowlist's
-// $/MTok figures: haiku 1/5, sonnet 2/10, opus 5.5 4/20, fable 10/50; any
-// other opus, Opus 5 included, 5/25). The
-// sonnet row is Sonnet 5.5's rate, and Sonnet 5's before it (#3579: the same
+// $/MTok figures: haiku 1/5, sonnet 2/10, opus 5.5 and 5.6 4/20, fable 10/50;
+// any other opus, Opus 5 included, 5/25). The
+// sonnet row is Sonnet 5.6's rate, and 5.5's and 5's before it (#3579: the same
 // 2/10); the 4.6 generation cost 3/15, and billing it at that over-debited
 // every Sonnet 5 turn by a third.
 // Fable previously matched no branch and silently fell through to sonnet
@@ -1144,14 +1158,15 @@ function estimateCostCents(usage, model) {
     return (usage.input_tokens / 1000) * (long ? 0.0005 : 0.0001) * 100
       + (usage.output_tokens / 1000) * (long ? 0.0025 : 0.0005) * 100;
   }
+  const opus55On = /opus-5-[56]/.test(model || '');
   const inputPer1k = model?.includes('fable') ? 0.010
-    : model?.includes('opus-5-5') ? 0.004
+    : opus55On ? 0.004
     : model?.includes('opus') ? 0.005
       : model?.includes('sonnet') ? 0.002
         : model?.includes('haiku') ? 0.001
           : 0.003;
   const outputPer1k = model?.includes('fable') ? 0.050
-    : model?.includes('opus-5-5') ? 0.020
+    : opus55On ? 0.020
     : model?.includes('opus') ? 0.025
       : model?.includes('sonnet') ? 0.010
         : model?.includes('haiku') ? 0.005
@@ -1289,9 +1304,9 @@ ${sumBlock}
 ${specBlock ? `\nSPEC${specList.length > 1 ? 'S' : ''} (intended scope / theme):\n${specBlock}\n` : ''}
 Author: ${stripLoneSurrogates(username) || 'unknown'}`;
 
-  // Sonnet 5.5, not Haiku: the summary written here is the first thing
+  // Sonnet 5.6, not Haiku: the summary written here is the first thing
   // every voter reads about a change, and the hub's since-your-last-visit
-  // line is built from it. Sonnet 5.5 thinks by default and its thinking
+  // line is built from it. Sonnet 5.6 always thinks and its thinking
   // counts against max_tokens, so the old 512 would end the call before
   // the JSON: low effort keeps the thinking short and 4000 leaves room.
   // A refusal returns no text to parse, so it throws like any other
@@ -1421,7 +1436,11 @@ async function translateCatalogDirect(requests, { concurrency = 4, telemetryCont
         });
         answers.set(request.customId, catalogAnswer(response));
       } catch (err) {
-        answers.set(request.customId, { error: err?.message || 'request failed' });
+        // A billed answer that did not hold its schema keeps its usage, so the
+        // caller's budget counts it, under the code a refusal's is.
+        answers.set(request.customId, err?.code === SCHEMA_ENFORCEMENT_FAILED
+          ? { error: err.code, usage: err.usage }
+          : { error: err?.message || 'request failed' });
       }
     }
   };
@@ -2461,7 +2480,7 @@ ${inputJson}`;
 
 // ── Workshop themes (services/workshop-themes.js) ─────────────────────
 //
-// Two calls, on Sonnet 5.5, for the two stages of the Workshop's grouping.
+// Two calls, on Sonnet 5.6, for the two stages of the Workshop's grouping.
 // DISCOVERY reads the whole board and answers with theme DEFINITIONS only
 // — a name, a description, the "what people are asking for" line and a
 // few anchor cards — never the placement of every card. A single answer
@@ -2478,10 +2497,10 @@ ${inputJson}`;
 // a tenth of the board has changed), so the per-call price is no longer
 // the constraint — and a full-board discovery is a judgment call Haiku
 // made badly. Placement runs at low effort: it is a classification.
-// #3579: Sonnet 5.5 replaced Sonnet 5. Both calls already use what 5.5
-// accepts (structured output, effort, no forced tool choice, no disabled
-// thinking), the shape PR_METADATA_MODEL runs on it.
-const WORKSHOP_THEME_MODEL = 'claude-sonnet-5-5';
+// Sonnet 5.6 since December 2026, after 5.5 (#3579) and 5. Both calls use
+// what it accepts (structured output, effort, no forced tool choice, no
+// disabled thinking), the shape PR_METADATA_MODEL runs on it.
+const WORKSHOP_THEME_MODEL = 'claude-sonnet-5-6';
 const WORKSHOP_THEME_MAX = 12;
 const WORKSHOP_ANCHOR_MAX = 6;
 

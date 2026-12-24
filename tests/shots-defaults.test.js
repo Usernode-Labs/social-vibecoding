@@ -74,11 +74,11 @@ test('the shots agent gets eight minutes and the run/recovery budget stays align
   assert.equal(override.maxAgentMs, 300_000);
 });
 
-test('the shots agent runs on Sonnet 5.5 unless an operator names another Claude model', () => {
-  assert.equal(loadVisualConfig().agentModel, 'claude-sonnet-5-5');
-  assert.equal(loadVisualConfig({ SHOTS_AGENT_MODEL: 'claude-opus-5-5' }).agentModel, 'claude-opus-5-5');
-  for (const malformed of ['', 'gpt-5', 'claude-', 'claude-Opus', 'claude-opus-5-5 --bare']) {
-    assert.equal(loadVisualConfig({ SHOTS_AGENT_MODEL: malformed }).agentModel, 'claude-sonnet-5-5', malformed);
+test('the shots agent runs on Sonnet 5.6 unless an operator names another Claude model', () => {
+  assert.equal(loadVisualConfig().agentModel, 'claude-sonnet-5-6');
+  assert.equal(loadVisualConfig({ SHOTS_AGENT_MODEL: 'claude-opus-5-6' }).agentModel, 'claude-opus-5-6');
+  for (const malformed of ['', 'gpt-5', 'claude-', 'claude-Opus', 'claude-opus-5-6 --bare']) {
+    assert.equal(loadVisualConfig({ SHOTS_AGENT_MODEL: malformed }).agentModel, 'claude-sonnet-5-6', malformed);
   }
 });
 
@@ -113,7 +113,7 @@ test('each setting still reads its name from before the rename, and the new name
   assert.equal(loadVisualConfig({ SHOTS_ENABLED: 'true', VISUAL_EVIDENCE_V2_ENABLED: 'false' }).enabled, true);
   assert.equal(loadVisualConfig({ VISUAL_EVIDENCE_MAX_AGENT_MS: '300000' }).maxAgentMs, 300_000);
   assert.equal(loadVisualConfig({ SHOTS_MAX_AGENT_MS: '360000', VISUAL_EVIDENCE_MAX_AGENT_MS: '300000' }).maxAgentMs, 360_000);
-  assert.equal(loadVisualConfig({ VISUAL_EVIDENCE_AGENT_MODEL: 'claude-opus-5-5' }).agentModel, 'claude-opus-5-5');
+  assert.equal(loadVisualConfig({ VISUAL_EVIDENCE_AGENT_MODEL: 'claude-opus-5-6' }).agentModel, 'claude-opus-5-6');
 });
 
 test('deployment documentation exposes only the default-on emergency switch', () => {

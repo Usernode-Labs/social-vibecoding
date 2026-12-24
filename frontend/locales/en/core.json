@@ -115,6 +115,14 @@
     "text": "App",
     "description": "First row under a community in the desktop sidebar: opens the community's app, the thing its members build and use. Shown under the community's name, so it says only App."
   },
+  "rail.apps": {
+    "text": "Apps",
+    "description": "Small heading in the sidebar over the apps of a community that has several."
+  },
+  "rail.addApp": {
+    "text": "Add an app",
+    "description": "Row in the sidebar, under a community's apps: opens the sheet that adds another app to it."
+  },
   "rail.appOf": {
     "text": "{{name}} app",
     "description": "Accessible name and tooltip of the App row under a community in the desktop sidebar, which opens that community's app. {{name}} is the community's name."

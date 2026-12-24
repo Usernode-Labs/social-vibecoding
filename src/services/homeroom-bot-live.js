@@ -3608,6 +3608,9 @@ const PLAN_FUNCTION_LINES = Object.freeze([
   '  Moving or changing a row can break a limit as well as adding one. So can changing what the function reads, such as',
   '  the limit itself, a counter or "closed": say who may change each. For an existing table give only `viaFunctions`;',
   '  its other rules stay. If no table rule or function can hold what the request asks, that is the BLOCKED case below.',
+  '- Silent about who did what, where the request is. A row a function adds names its caller to everybody who sees the',
+  '  row. For a table that only shows results, such as totals of rows people may not see, use `"preset": "members"` with',
+  '  `"viaFunctions": ["add", "edit", "remove"]` and `"anonymous": true`: then nobody is recorded.',
   '- Possible. A server function cannot reach the internet or another service (email, text messages, payments, AI),',
   '  and nothing runs by itself at a set time.',
 ]);
@@ -3666,11 +3669,11 @@ async function branchDeclares({ github, repo, ref }) {
  * read; the build goes on without them. With `strict`, not being able to read
  * them throws.
  */
-async function branchTableRules({ github, repo, branchName, plan = null, strict = false }) {
+async function branchTableRules({ github, repo, branchName, plan = null, agreed = null, strict = false }) {
   try {
     const [branch, main] = await Promise.all([branchName, 'main'].map((ref) => branchDeclares({ github, repo, ref })));
     return branch.manifest ? require('../framework2/table-rules').report({
-      manifest: branch.manifest, sources: branch.sources, base: main.manifest, baseSources: main.sources, plan,
+      manifest: branch.manifest, sources: branch.sources, base: main.manifest, baseSources: main.sources, plan, agreed,
     }) : null;
   } catch (err) {
     log.warn('homeroom-bot', 'Could not read the rules of the tables a build adds', { branchName, err: err.message });
@@ -3682,17 +3685,17 @@ async function branchTableRules({ github, repo, branchName, plan = null, strict 
 /**
  * Where the tables on a first version's branch leave what its creator agreed
  * to (framework2/agreed-rules.js), its server functions included, a sentence
- * each. None when they cannot be read: its preview checks the same again. Never throws.
+ * each. Null when they cannot be read: its preview checks the same again. Never throws.
  */
-async function branchAgreedProblems({ github, repo, branchName, agreed }) {
+async function branchAgreedProblems({ github, repo, ref, agreed }) {
   try {
-    const { manifest, sources } = await branchDeclares({ github, repo, ref: branchName });
+    const { manifest, sources } = await branchDeclares({ github, repo, ref });
     const { ok, declarations } = require('../framework2/server-functions').readDeclarations(manifest, [...sources.keys()], (p) => sources.get(p));
     const rules = require('../framework2/agreed-rules');
-    return ok ? [...rules.problems(agreed, declarations), ...rules.unreachable(declarations)] : [];
+    return ok ? [...rules.problems(agreed, declarations), ...rules.unreachable(declarations)] : null;
   } catch (err) {
-    log.warn('homeroom-bot', 'Could not compare a first version\'s tables with what was agreed', { branchName, err: err.message });
-    return [];
+    log.warn('homeroom-bot', 'Could not compare a first version\'s tables with what was agreed', { ref, err: err.message });
+    return null;
   }
 }
 
@@ -6189,7 +6192,7 @@ async function buildAndPropose({
   // first version goes live without a vote (reviewLanded).
   const readTableRules = isReactTables(app.framework, app.tables_starter)
     ? async () => {
-      const found = await branchTableRules({ github: deps.github, repo, branchName: session.branch_name || branchName, plan: spec.ok ? spec.specMd : null, strict: firstVersion });
+      const found = await branchTableRules({ github: deps.github, repo, branchName: session.branch_name || branchName, plan: spec.ok ? spec.specMd : null, agreed, strict: firstVersion });
       return firstVersion && !found?.functions.length ? null : found;
     }
     : null;
@@ -6214,7 +6217,7 @@ async function buildAndPropose({
   // the platform: each difference is a fix the review asks for before anybody
   // sees the app, and the preview refuses what is left (tables-only.js).
   if (review && agreed) {
-    review = { ...review, agreedProblems: () => branchAgreedProblems({ github: deps.github, repo, branchName: session.branch_name || branchName, agreed }) };
+    review = { ...review, agreedProblems: (sha = null) => branchAgreedProblems({ github: deps.github, repo, ref: sha || session.branch_name || branchName, agreed }) };
   }
   if (review?.reviewer) {
     if (onStage) { try { await onStage('review'); } catch { /* a watcher never stops a build */ } }
@@ -6458,7 +6461,7 @@ function finalLookBeside({ pool, config, bot, app, session, seed, spec, locale, 
       review: async ({ round, capture: shot, previousIssues, timeoutMs }) => require('./bot-review').reviewCapture({
         tableRules: review.readTableRules ? await review.readTableRules() : null,
         pool, config, userId: bot.id, model, seed, spec, capture: shot, previousIssues, memberAccess: review.memberAccess, reactGuide: review.reactGuide,
-        agreed: review.agreed, agreedProblems: review.agreedProblems ? await review.agreedProblems() : [],
+        agreed: review.agreed, agreedProblems: (await review.agreedProblems?.()) || [],
         round, maxRounds: round, appId: app.id, sessionId: session.id, timeoutMs, locale,
         deps: deps.reviewDeps || {},
       }),
@@ -6534,7 +6537,7 @@ async function reviewLanded({
     const turn = await runBuildTurn({
       key: `fix:${round}`,
       prompt: botReview.fixPrompt({
-        reactGuide: review.reactGuide, seed, spec, issues, round, maxRounds: reviewer.maxRounds, readsImages, platformRepo, framework: app.framework, tablesStarter: app.tables_starter, locale,
+        reactGuide: review.reactGuide, seed, spec, issues, round, maxRounds: Math.max(round, reviewer.maxRounds), readsImages, platformRepo, framework: app.framework, tablesStarter: app.tables_starter, locale,
         clock: { startedAt: Date.now(), budgetMs: fixBudgetMs }, appChecks: appChecksOn(platformRepo), tweaks, rulesOnly: review.rulesOnly === true,
       }),
       budgetMs: fixBudgetMs,
@@ -6592,9 +6595,10 @@ async function reviewLanded({
         };
         return review.rulesOnly ? botReview.reviewRules(asked)
           : botReview.reviewCapture({ ...asked, capture: shot, memberAccess: review.memberAccess, reactGuide: review.reactGuide,
-            agreed: review.agreed, agreedProblems: review.agreedProblems ? await review.agreedProblems() : [] });
+            agreed: review.agreed, agreedProblems: (await review.agreedProblems?.()) || [] });
       },
       fix,
+      agreedProblems: review.agreedProblems || null,
       rollback: ({ sha }) => rollbackReviewBranch({ github: deps.github, repo, branchName, sha }),
       // The bot's allowance is debited once the build is over, so a round
       // is weighed against what this build has spent so far as well.

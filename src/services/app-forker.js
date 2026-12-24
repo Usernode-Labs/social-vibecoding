@@ -9,6 +9,8 @@ const docker = require('./docker');
 const { getConnectorScaffoldFiles, getCanonicalRepoFile } = require('./template');
 const repoRef = require('./repo-ref');
 const commitIdentity = require('./commit-identity');
+const appTemplate = require('./app-template');
+const { WORDS_PATH } = require('../shared/starter-page');
 
 // Rewrite (or create) the top-level `name` in the forked working tree's
 // dapp.json to the forker's chosen name. dapp.json's `name` is the
@@ -32,6 +34,18 @@ const commitIdentity = require('./commit-identity');
 // The original's `charter` is its own statement of intent, not the copy's,
 // so a version starts without one and its group writes its own.
 //
+// The original's `template` block (services/app-template.js) says the
+// ORIGINAL offers itself as something to start from. A version is never
+// itself a template, so the block is stripped too, and with it `suggests`,
+// the other templates it goes well with (services/suggested-apps.js).
+//
+// A version made from a template (the route's `template` object, kept on
+// its row as `template_setup`) gets two of the stripped blocks back as its
+// maker chose them: `governance`, who says yes to its changes, and, only
+// for one listed for anyone, `visibility`. Both are written after the strip
+// and before `followOriginal`. What was picked goes into the version's own
+// words.json (writeTemplateWords below), which the app reads at run time.
+//
 // A fourth is the original's own and is replaced rather than dropped:
 // `followOriginal`, whether the version gets its original's updates
 // (docs/plans/versions.md). The original's says whether IT follows the
@@ -39,10 +53,10 @@ const commitIdentity = require('./commit-identity');
 // route's `follow`, on unless they turned it off), written last, so it is a
 // line of the version's dapp.json its group can vote to change later
 // (POST /api/apps/:slug/follow-pr; app-manifest.reconcileAppFollow).
-const FORK_STRIPPED_MANIFEST_KEYS = Object.freeze(['admins', 'visibility', 'governance', 'charter']);
+const FORK_STRIPPED_MANIFEST_KEYS = Object.freeze(['admins', 'visibility', 'governance', 'charter', 'template', 'suggests']);
 const FOLLOW_KEY = 'followOriginal';
 
-function rewriteDappName(dir, name, { follow = true } = {}) {
+function rewriteDappName(dir, name, { follow = true, templateSetup = null, governance = null } = {}) {
   const p = path.join(dir, 'dapp.json');
   let obj = null;
   try {
@@ -53,9 +67,38 @@ function rewriteDappName(dir, name, { follow = true } = {}) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) obj = {};
   obj.name = name;
   for (const key of FORK_STRIPPED_MANIFEST_KEYS) delete obj[key];
+  if (governance) {
+    const block = require('./create-options').governanceBlock(governance);
+    if (block) obj.governance = block;
+  } else if (templateSetup) {
+    obj.governance = appTemplate.governanceBlockFor(templateSetup, templateSetup.approval);
+    if (templateSetup.getIn === 'listed') obj.visibility = { build: 'public', view: 'public' };
+  }
   delete obj[FOLLOW_KEY];
   obj[FOLLOW_KEY] = follow !== false;
   fs.writeFileSync(p, `${JSON.stringify(obj, null, 2)}\n`);
+}
+
+// A version made from a template: what its maker picked, how people get in,
+// the name they typed and, when its organizers approve changes, the name of
+// the group the app keeps, as the `template` key of the version's own
+// words.json at the root of its repository (docs/plans/versions.md,
+// "Templates"). The app reads the file at run time (its image has no
+// dapp.json); without the key it runs as the template's demo. Merged
+// into the file when the source tree has one (a readable JSON object keeps
+// its other keys; anything else is replaced), and words.json never travels
+// between a version and its original, so the picks stay the version's own.
+function writeTemplateWords(dir, templateSetup, name) {
+  const p = path.join(dir, WORDS_PATH);
+  let words = null;
+  try {
+    words = JSON.parse(fs.readFileSync(p, 'utf-8'));
+  } catch (_) {
+    words = null;
+  }
+  if (!words || typeof words !== 'object' || Array.isArray(words)) words = {};
+  words.template = appTemplate.wordsEntry(templateSetup, name);
+  fs.writeFileSync(p, `${JSON.stringify(words, null, 2)}\n`);
 }
 
 // Place the `.claude/` connector scaffold in the fork's working tree, so a
@@ -163,7 +206,7 @@ async function stripGitEntries(dir) {
   }
 }
 
-async function copyRepoTree({ sourceApp, botUsername, forkSlug, forkName, tempDir, follow = true, privateRepo = false }) {
+async function copyRepoTree({ sourceApp, botUsername, forkSlug, forkName, tempDir, follow = true, privateRepo = false, templateSetup = null, governance = null }) {
   // The copy is made where new repositories are: Homeroom's git host
   // (botUsername is its organisation, services/github.js getBotUsername),
   // pushed as its service account. Without a git host, botUsername is a
@@ -210,9 +253,12 @@ async function copyRepoTree({ sourceApp, botUsername, forkSlug, forkName, tempDi
   // any submodule .git files) plus .gitmodules, so `git add -A` commits
   // the materialised working tree (submodule contents become plain
   // files) rather than gitlinks. Then rewrite the display name, and say
-  // whether the version gets the original's updates.
+  // whether the version gets the original's updates. A version made from a
+  // template also gets its maker's choices: its rule (and, when listed, its
+  // audience) in dapp.json, and what was picked in words.json.
   await flattenTree(tempDir);
-  rewriteDappName(tempDir, forkName, { follow });
+  rewriteDappName(tempDir, forkName, { follow, templateSetup, governance });
+  if (templateSetup) writeTemplateWords(tempDir, templateSetup, forkName);
   writeConnectorScaffold(tempDir);
 
   // Create the fork's repository, then force-push our single squashed
@@ -291,6 +337,7 @@ module.exports = {
   findForkSource,
   flattenTree,
   rewriteDappName,
+  writeTemplateWords,
   forkLineageShas,
   FORK_STRIPPED_MANIFEST_KEYS,
 };

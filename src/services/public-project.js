@@ -125,7 +125,10 @@ function approvedBy(yesPeople, creatorYes) {
 }
 
 async function loadProjectOverview(pool, slug, { gh = github } = {}) {
-  const [app] = await listPublicApps(pool, { includeWallets: false, slug: String(slug) });
+  // `templateBlock`: the one app the page reads also says what its make
+  // screen asks, when it offers itself as a template (docs/plans/versions.md,
+  // "Templates"); the directory's list never carries it.
+  const [app] = await listPublicApps(pool, { includeWallets: false, slug: String(slug), templateBlock: true });
   if (!app) return null;
 
   const [votes, merged, repo] = await Promise.all([
@@ -159,7 +162,7 @@ async function loadProjectOverview(pool, slug, { gh = github } = {}) {
         LIMIT $2`,
       [app.id, MERGED_MAX]
     ),
-    pool.query('SELECT repo_url FROM apps WHERE id = $1', [app.id]),
+    pool.query('SELECT repo_url, manifest_snapshot FROM apps WHERE id = $1', [app.id]),
   ]);
   const [requests, stills, liveStills, counts] = await Promise.all([
     openRequests(repo.rows[0] && repo.rows[0].repo_url, gh,
@@ -187,8 +190,22 @@ async function loadProjectOverview(pool, slug, { gh = github } = {}) {
   };
 
   const { contributors, ...card } = app;
+  // What the template goes well with, for a visitor to pick from before they
+  // make their own (docs/plans/community-apps.md, "Suggested apps").
+  const goesWell = card.template_block
+    ? await require('./suggested-apps').forTemplate(pool, { slug: app.slug, manifest_snapshot: repo.rows[0]?.manifest_snapshot }, null).catch((err) => {
+      log.warn('public-project', 'What goes well with a template could not be read', { slug: app.slug, err: err.message });
+      return [];
+    }) : [];
+
   return {
     app: { ...card, builders: (contributors || []).length },
+    // The template's block, normalized, or null for an app that is not one;
+    // the same value as `app.template_block`, for a reader of either.
+    // `app.template`, `app.communities` and `app.template_plays` say the
+    // rest, as they do on the directory's rows.
+    template_block: card.template_block || null,
+    ...(goesWell.length ? { goes_well_with: goesWell } : {}),
     // How many took part this week, how many changes went live this month.
     activity: counts ? { active_week: counts.active_week, merged_month: counts.shipped_month } : null,
     votes: votes.rows.map((r) => ({

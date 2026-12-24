@@ -99,7 +99,7 @@ const DUE_SQL = `WITH fresh AS (
   SELECT DISTINCT ON (u.id) u.id AS user_id, a.id AS app_id, fa.kind AS act, fa.at AS acted_at
     FROM fresh f
     JOIN community_members cm ON cm.community_id = f.community_id AND cm.user_id = f.user_id
-    JOIN apps a ON a.community_id = cm.community_id
+    JOIN apps a ON a.community_id = cm.community_id AND a.home_app_id IS NULL
     JOIN users u ON u.id = cm.user_id
     CROSS JOIN LATERAL (${FIRST_ACT}) fa
    WHERE ($6::int IS NULL OR u.id = $6::int) AND ($7::int IS NULL OR a.id = $7::int)

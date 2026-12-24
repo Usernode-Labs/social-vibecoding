@@ -534,13 +534,18 @@ const NO_FALLBACK_PAGES = [
 //
 // /mail/c/ (a click that 302s to its destination) and /mail/unsubscribe/
 // (its own confirmation page) are links in an email, opened as top-level
-// navigations. Neither is ever the shell.
+// navigations. Neither is ever the shell. /mail/list/ is an app's subscribe
+// page and its confirm and unsubscribe links (routes/app-mail.js).
+//
+// /s/<code> (routes/community-apps.js) is an app's public link: a server page
+// that goes on to the app at once, for somebody with no session.
 const NO_FALLBACK_PREFIXES = [
   '/reports/',
   '/embed/',
   '/__access/',
   '/invite/',
   '/mail/',
+  '/s/',
 ];
 
 // An app's install page: a server page under /app/<slug>/ that is never the

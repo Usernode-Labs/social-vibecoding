@@ -704,6 +704,49 @@ const ACTIONS = {
     headers: activityHeaders,
   },
 
+  // ── What an app sends to the people who asked for it ──────────────────
+  //
+  // services/app-mail/ sends these two through a provider of its own, never
+  // through send(). Neither is measured: a reader of an app's newsletter need
+  // not know Homeroom, and nobody is told whether they opened it.
+
+  app_mail_confirm: {
+    label: 'From an app: confirm the address',
+    tracked: false,
+    placeholders: {
+      app: text('The app they asked to hear from, at most 80 characters'),
+      url: link('Confirms the address. Nothing else is sent until it is opened and pressed'),
+    },
+    required: BOTH('url'),
+    englishOnly: false,
+    sample: { appName: 'Run Club News', url: 'https://app.onhomeroom.com/mail/list/confirm/sample' },
+    values: (payload) => ({ app: clip(payload.appName, 80), url: url(payload.url) }),
+  },
+  app_mail_issue: {
+    label: 'From an app: what it sent its readers',
+    tracked: false,
+    placeholders: {
+      app: text('The app it is from, at most 80 characters'),
+      subject: text('The subject the app\'s members wrote', { fromCode: true }),
+      body: text('What the app\'s members wrote, with its headings, lists and links', { fromCode: true }),
+      unsubscribeUrl: link('One-click link that takes the reader off the list'),
+      hasUnsubscribeUrl: flag('True when the unsubscribe link is present', 'unsubscribeUrl'),
+    },
+    required: BOTH('body', 'unsubscribeUrl'),
+    englishOnly: false,
+    sample: { appName: 'Run Club News', subject: 'Saturday\'s run starts at 9', bodyText: 'We meet at the bridge. Bring a friend.', bodyHtml: 'We meet at the bridge. Bring a friend.', unsubscribeUrl: 'https://app.onhomeroom.com/mail/list/leave/sample' },
+    values: (payload) => {
+      const unsubscribeUrl = url(payload.unsubscribeUrl);
+      return {
+        app: clip(payload.appName, 80), subject: clip(payload.subject, 150), body: str(payload.bodyText),
+        unsubscribeUrl, hasUnsubscribeUrl: !!unsubscribeUrl,
+      };
+    },
+    // Escaped and marked up by services/app-mail/body.js, the one that makes it.
+    htmlValues: (payload) => ({ body: str(payload.bodyHtml) }),
+    headers: activityHeaders,
+  },
+
   // ── The drip: drafts only until the sending is built ──────────────────
 
   drip_welcome: {

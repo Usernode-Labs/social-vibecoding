@@ -8,18 +8,27 @@
 import type { Queryable } from './db.ts';
 import type { AppMeta, Governance } from './governance-gate.ts';
 
+// An app and the others in its community, by id. $1 is the app id.
+const COMMUNITY_APPS_SQL = `SELECT s.id FROM apps me
+                  JOIN apps s ON s.id = COALESCE(me.home_app_id, me.id)
+                              OR s.home_app_id = COALESCE(me.home_app_id, me.id)
+                 WHERE me.id = $1`;
+
 // Everyone who could be in a non-self-hosted app's electorate, before the
 // eligibility, membership and test-account filters: concept #1 (used the
 // app for a minute on some day, and visited in the last 10 days) or
 // concept #4 (accepted an invite in the last 10 days). $1 is the app id.
 // A derived table, so the vote-facing queries keep their alias `a`.
+// A community's apps are one activity (docs/plans/community-apps.md): using
+// any of them is being active in the community, so a new app's first votes
+// wait for the same people its older ones do. With one app it is that app.
 export const RECENT_PEOPLE_SQL = `(
              SELECT x.user_id FROM app_activity x
-              WHERE x.app_id = $1
+              WHERE x.app_id IN (${COMMUNITY_APPS_SQL})
                 AND x.date >= CURRENT_DATE - 10
                 AND EXISTS (
                   SELECT 1 FROM app_activity b
-                  WHERE b.app_id = $1
+                  WHERE b.app_id IN (${COMMUNITY_APPS_SQL})
                     AND b.user_id = x.user_id
                     AND b.seconds_spent >= 60
                 )

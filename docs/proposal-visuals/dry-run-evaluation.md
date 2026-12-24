@@ -93,13 +93,13 @@ npm run shots:dry-run -- \
   --state-dir .shots-dry-run/state \
   --base-sha <baseSha> --head-sha <headSha> \
   --head-checkout <head worktree> --title "<PR title>" \
-  --claude-bin <claude 2.1.284+> \
+  --claude-bin <claude 2.1.354+> \
   --out .shots-dry-run/<id>/run-1
 ```
 
-The shots agent's model is `claude-sonnet-5-5` in production
+The shots agent's model is `claude-sonnet-5-6` in production
 (`SHOTS_AGENT_MODEL`), and the dry run uses the same unless
-`--model` says otherwise; it needs `claude` 2.1.284 or later
+`--model` says otherwise; it needs `claude` 2.1.354 or later
 (`--claude-bin`). Add `--executable-path` if Playwright's Chromium is not
 installed, `--fixtures` with the descriptors the per-side fixtures returned,
 or `--claude-args --bare` to skip your own hooks and CLAUDE.md (needs

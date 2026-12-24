@@ -586,6 +586,29 @@ test('the app can ask for it, and the strip shows for a marked guest', async () 
   assert.equal(env.parts().title.textContent, 'Make an account to join the game');
 });
 
+test('a visitor with a private app’s link is told who can let them in, and is offered sign-in alone', async () => {
+  const env = await runBridge(BRIDGE[0], { cookie: '__Host-usernode_guest=link' });
+  const p = env.parts();
+  assert.equal(p.strip.hidden, false);
+  assert.match(p.all.map((e) => e.textContent).join('|'), /You're looking around\. A member can invite you to take part\.\|Sign in/);
+  env.window.usernode.askForAccount({ action: 'say you are coming' });
+  const s = env.parts();
+  assert.equal(s.title.textContent, 'Only members can say you are coming');
+  assert.match(s.text.textContent, /Someone in the community can invite you/);
+  const shown = s.all.filter((e) => e.className.startsWith('btn') && !e.hidden).map((e) => e.textContent);
+  assert.deepEqual(shown, ['I have an account', 'Keep looking around']);
+});
+
+test('a member looking as a visitor sees that they are, with a way back', async () => {
+  const env = await runBridge(BRIDGE[0], { cookie: '__usernode_guest=look' });
+  const p = env.parts();
+  assert.match(p.all.map((e) => e.textContent).join('|'), /This is what a visitor sees\.\|Done/);
+  assert.equal(p.all.find((e) => e.textContent === 'Done').href, '/__usernode_access?look=off&next=%2Ffeed%3Fx%3D1');
+  env.window.usernode.askForAccount();
+  const shown = env.parts().all.filter((e) => e.className.startsWith('btn') && !e.hidden).map((e) => e.textContent);
+  assert.deepEqual(shown, ['Keep looking around']);
+});
+
 test('never inside the platform’s frame', async () => {
   const env = await runBridge(BRIDGE[0], {
     inIframe: true, cookie: '__Host-usernode_guest=1',

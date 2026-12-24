@@ -559,6 +559,12 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingInferredCategories', async (pool, config) => { await seedStagingInferredCategories(pool); }),
   stagingSeed('seedStagingFailedApp', async (pool, config) => { await seedStagingFailedApp(pool, config); }),
   stagingSeed('seedStagingForkLineage', async (pool, config) => { await seedStagingForkLineage(pool, config); }),
+  // A template and three versions of it, for Discover's Template tag and
+  // chip, the template's page and the make screen it opens.
+  stagingSeed('seedStagingTemplate', async (pool, config) => seedStagingTemplate(pool)),
+  // A private community with several apps, for its shelf, its sidebar, its
+  // Workshop and its settings; and what the template above goes well with.
+  stagingSeed('seedStagingClubApps', async (pool, config) => seedStagingClubApps(pool)),
   // After the fork fixtures: it switches one of them into demo mode.
   stagingSeed('seedStagingDemoMode', async (pool, config) => { await seedStagingDemoMode(pool); }),
   stagingSeed('seedStagingMembersPanel', async (pool, config) => { await seedStagingMembersPanel(pool); }),
@@ -13657,6 +13663,201 @@ async function seedStagingForkLineage(pool, config) {
   }
 }
 
+// A TEMPLATE (docs/plans/versions.md, "Templates") on a preview:
+// `staging-demo-template` offers itself as something to start from, with two
+// groups of choices and both questions, and three made-up communities run a
+// version of it. So Discover has a Template card and its Templates chip, the
+// template's page its figures, and the make screen something to ask. Nobody
+// is a member of it, so every viewer gets the page a newcomer gets.
+//
+// The before & after shots run this against the base build's database too,
+// whose apps table may have no `template_block`: there it leaves the project
+// and its versions, which is what that build can show of it.
+const STAGING_TEMPLATE_BLOCK = {
+  enabled: true,
+  options: [
+    {
+      id: 'tools', label: 'Tools', pick: 'many',
+      choices: [
+        { id: 'signups', label: 'Sign-ups', note: 'Who brings what', default: true },
+        { id: 'polls', label: 'Polls', note: 'Quick votes', default: true },
+        { id: 'rides', label: 'Rides', note: 'Carpool together', default: true },
+      ],
+    },
+    {
+      id: 'look', label: 'Look', pick: 'one',
+      choices: [
+        { id: 'porch', label: 'Porch', note: 'Warm and calm', swatch: ['#F7C89C', '#9FB88E'], default: true },
+        { id: 'noticeboard', label: 'Noticeboard', note: 'Pinned and handmade', swatch: ['#DDBF96', '#FFE873'] },
+      ],
+    },
+  ],
+  asks: { getIn: true, approval: true },
+  organizers: 'Organizers',
+};
+
+async function seedStagingTemplate(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return undefined;
+
+  try {
+    await pool.query(
+      `INSERT INTO users (username, password)
+       VALUES ('staging-demo-user', 'staging-demo-not-a-login')
+       ON CONFLICT (username) DO NOTHING`
+    );
+    await pool.query(
+      `INSERT INTO apps (name, slug, status, view_visibility, collab_visibility, created_by, icon_emoji, last_deploy_at,
+                         anon_shell, guest_shell, anon_shell_checked_at, manifest_snapshot)
+       SELECT '[Mock] Club organizer', 'staging-demo-template', 'running', 'public', 'public', id, '📋',
+              NOW() - INTERVAL '1 day', 'public', 'unknown', NOW() + INTERVAL '1 year',
+              jsonb_build_object('description', 'Example data: a club''s plans, sign-ups and polls in one place.')
+         FROM users WHERE username = 'staging-demo-user'
+       ON CONFLICT (slug) DO NOTHING`
+    );
+    await pool.query(
+      `INSERT INTO apps (name, slug, status, view_visibility, collab_visibility, created_by, upstream)
+       SELECT v.name, v.slug, 'running', 'private', 'private', owner.id,
+              jsonb_build_object('appId', original.id, 'slug', original.slug, 'following', FALSE)
+         FROM (VALUES ('[Mock] Garden club', 'staging-demo-template-v1'),
+                      ('[Mock] Book club', 'staging-demo-template-v2'),
+                      ('[Mock] Choir', 'staging-demo-template-v3')) AS v(name, slug)
+         JOIN users owner ON owner.username = 'staging-demo-user'
+         JOIN apps original ON original.slug = 'staging-demo-template'
+       ON CONFLICT (slug) DO NOTHING`
+    );
+    const { rows: columns } = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'apps' AND column_name = 'template_block'`
+    );
+    if (!columns.length) return seedSkipped('this copy has no apps.template_block');
+    await pool.query(
+      `UPDATE apps SET template_block = $1::jsonb WHERE slug = 'staging-demo-template'`,
+      [JSON.stringify(STAGING_TEMPLATE_BLOCK)]
+    );
+    log.info('db', 'Staging template fixtures seeded', {});
+  } catch (err) {
+    log.warn('db', 'Staging template seeding failed', { message: err.message });
+  }
+  return undefined;
+}
+
+// A COMMUNITY WITH SEVERAL APPS (docs/plans/community-apps.md) on a preview:
+// the made-up [Mock] Run club, a private community the shots' member is in.
+// The before & after shots run this against the base build's database too,
+// whose apps table may have no `home_app_id`: there it stops at the club with
+// its one app, which is what that build can hold. Beside it, on a copy that
+// can: a website anybody with its address may look at, a newsletter with a
+// change waiting on the member's vote, and a third app being voted on. And
+// the template the club could have started from suggests both. Nobody here is
+// real, no signal the code reads is faked, and nothing runs behind the apps.
+// Idempotent by slug; strictly a no-op outside staging.
+const STAGING_CLUB = 'staging-demo-club';
+
+async function seedClubApp(db, owner, { slug, name, emoji, description, ...more }) {
+  const row = {
+    slug, name, icon_emoji: emoji, status: 'running', created_by: owner,
+    view_visibility: 'private', collab_visibility: 'private',
+    manifest_snapshot: JSON.stringify({ secrets: [], description }), ...more,
+  };
+  const keys = Object.keys(row);
+  await db.query(
+    `INSERT INTO apps (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')})
+     ON CONFLICT (slug) DO NOTHING`, Object.values(row));
+  return (await db.query('SELECT id FROM apps WHERE slug = $1', [slug])).rows[0].id;
+}
+
+async function seedClubChange(db, { app, by, branch, number, title, status, hoursAgo }) {
+  await db.query(
+    `INSERT INTO chat_sessions (app_id, user_id, branch_name, pr_number, session_title, pr_title, linked_issues, status,
+                                shared_at, promoted_at, merged_at, check_state, integration_merges_clean, pr_summary_md)
+     SELECT $1, $2, $3::varchar(255), $7, $4::text, $4::text, '{}'::int[], $5::text, at, at,
+            CASE WHEN $5::text = 'merged' THEN at END, 'passing', TRUE,
+            'Obviously fake: a change to an app of a made-up club.'
+       FROM (SELECT NOW() - make_interval(hours => $6::int) AS at) made
+      WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE app_id = $1 AND branch_name = $3::varchar(255))`,
+    [app, by, `staging-fixture/${branch}`, title, status, hoursAgo, number]);
+}
+
+async function seedStagingClubApps(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return undefined;
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) { await tx.query('ROLLBACK'); return seedSkipped('no user usernode-capture'); }
+    const people = {};
+    for (const name of ['maya', 'theo', 'priya', 'jo']) {
+      people[name] = (await tx.query(
+        `INSERT INTO users (username, password, has_platform_access)
+         VALUES ($1, 'staging-demo-not-a-login', TRUE)
+         ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username RETURNING id`,
+        [`staging-demo-club-${name}`])).rows[0].id;
+    }
+    const club = await seedClubApp(tx, people.maya, {
+      slug: STAGING_CLUB, name: '[Mock] Run club', emoji: '🏃', description: 'Example data: who is running, when and where.' });
+    for (const id of [people.maya, people.theo, people.priya, people.jo, member.id]) {
+      await tx.query(
+        `INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member')
+         ON CONFLICT DO NOTHING`, [club, id]);
+    }
+    await seedClubChange(tx, { app: club, by: people.theo, branch: 'club-pace', number: 3, status: 'merged', hoursAgo: 30,
+      title: '[Mock] Say the pace of each run on the calendar' });
+    await seedClubChange(tx, { app: club, by: people.priya, branch: 'club-rain', number: 2, status: 'merged', hoursAgo: 52,
+      title: '[Mock] A note when a run is called off' });
+    const { rows: columns } = await tx.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'apps' AND column_name = 'home_app_id'`);
+    if (!columns.length) {
+      await tx.query('COMMIT');
+      return seedSkipped('this copy has no apps.home_app_id, so the club has its one app');
+    }
+    const site = await seedClubApp(tx, people.maya, {
+      slug: `${STAGING_CLUB}-website`, name: '[Mock] Club website', emoji: '🌐',
+      description: 'Example data: a front page anybody can look at.', home_app_id: club });
+    const news = await seedClubApp(tx, people.maya, {
+      slug: `${STAGING_CLUB}-news`, name: '[Mock] Club news', emoji: '📰',
+      description: 'Example data: an issue by email every month.', home_app_id: club });
+    await tx.query(
+      `INSERT INTO app_public_links (app_id, kind, created_by)
+       SELECT $1, 'address', $2 WHERE NOT EXISTS (SELECT 1 FROM app_public_links WHERE app_id = $1)`,
+      [site, people.maya]);
+    await seedClubChange(tx, { app: site, by: people.jo, branch: 'club-dates', number: 1, status: 'merged', hoursAgo: 8,
+      title: '[Mock] The next three runs on the front page' });
+    await seedClubChange(tx, { app: news, by: people.jo, branch: 'club-photo', number: 1, status: 'promoted', hoursAgo: 3,
+      title: '[Mock] A photo at the top of each issue' });
+    const wall = { name: '[Mock] Photo wall', purpose: 'Example data: pictures from each run, in one place.' };
+    await tx.query(
+      `INSERT INTO issues (app_id, title, description, kind, payload, created_by)
+       SELECT $1, $2, $3, 'community_app', $4::jsonb, $5
+        WHERE NOT EXISTS (SELECT 1 FROM issues WHERE app_id = $1 AND kind = 'community_app')`,
+      [club, `Add an app: ${wall.name}`, wall.purpose,
+        JSON.stringify({ ...wall, link: null, starter: null, icon: '📷', template: null }), people.theo]);
+    // What the template goes well with: two more templates anybody may see.
+    const beside = [
+      { slug: 'staging-demo-goes-website', name: '[Mock] Group website', emoji: '🌐',
+        description: 'Example data: a front page for a group.', why: 'A front page for your group, with your next dates on it.' },
+      { slug: 'staging-demo-goes-news', name: '[Mock] Group newsletter', emoji: '📰',
+        description: 'Example data: a regular issue by email.', why: 'A regular issue by email, with your next dates in it.' },
+    ];
+    for (const { why, ...template } of beside) {
+      await seedClubApp(tx, people.maya, {
+        ...template, view_visibility: 'public', collab_visibility: 'public',
+        repo_url: `https://github.com/staging-demo/${template.slug}`,
+        template_block: JSON.stringify({ enabled: true, options: [], asks: { getIn: true, approval: true } }) });
+    }
+    await tx.query(
+      `UPDATE apps SET manifest_snapshot = COALESCE(manifest_snapshot, '{}'::jsonb) || $1::jsonb
+        WHERE slug = 'staging-demo-template'`,
+      [JSON.stringify({ suggests: beside.map(({ slug, why }) => ({ slug, why })) })]);
+    await tx.query('COMMIT');
+    log.info('db', 'Staging club with several apps seeded', {});
+  } catch (err) {
+    await tx.query('ROLLBACK').catch(() => {});
+    log.warn('db', 'Staging club seed failed', { message: err.message });
+  } finally { tx.release(); }
+  return undefined;
+}
+
 // Demo mode on the fork fixture, so the App settings dialog's demo-mode
 // notice (frontend/src/features/dialogs/app-settings.tsx) has something to
 // render in a preview: `staging-demo-forkable` gets a synthetic partner and
@@ -13729,6 +13930,18 @@ async function seedStagingMembersPanel(pool) {
          (900010, 900020, 'member',  900001, NOW()),
          (900010, 900021, 'invited', 900001, NULL)
        ON CONFLICT (app_id, user_id) DO NOTHING`
+    );
+    // A link into that private app that works, unlike the preview-only one in
+    // services/staging-demo-invite.js: a new account that follows it ends its
+    // sign-up on "What should people call you?", which only a real invite to
+    // a private community asks. The token has the real shape (22 characters)
+    // and is obviously fake.
+    await pool.query(
+      `INSERT INTO community_invites (token, community_id, app_id, created_by, created_at)
+       SELECT 'stagingdemoprivate0001', a.community_id, a.id, 900001, NOW()
+         FROM apps a
+        WHERE a.id = 900010 AND a.community_id IS NOT NULL
+       ON CONFLICT (token) DO NOTHING`
     );
     log.info('db', 'Staging members-panel fixtures seeded');
   } catch (err) {

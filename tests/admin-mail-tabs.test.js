@@ -1,7 +1,7 @@
 // Admin → Email delivery, drawn as tabs (Dec 2026).
 //
 // The section was one long column of five differently drawn cards. It is now
-// the SMS section's shape: a health line, figures, then four tabs by job,
+// the SMS section's shape: a health line, figures, then five tabs by job,
 // built from the console kit (topochain/ui.tsx). This file pins that shape,
 // and the two things the declared checks in dapp.json depend on:
 //
@@ -43,7 +43,7 @@ function load() {
 // The visible text of one element: what a check's expectText could read.
 const textOf = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/\s+/g, ' ');
 
-test('the section is four tabs by job, Recent email activity first', () => {
+test('the section is five tabs by job, Recent email activity first', () => {
   const { mod, renderToHtml, createElement } = load();
   const html = renderToHtml(createElement(mod.MailSection));
   const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*id="admin-mail-tabs-tab-(\w+)"[^>]*aria-selected="(\w+)"[^>]*>([^<]*)</g)]
@@ -51,12 +51,13 @@ test('the section is four tabs by job, Recent email activity first', () => {
   assert.deepEqual(tabs, [
     ['activity', 'true', 'Recent email activity'],
     ['engagement', 'false', 'Engagement'],
+    ['apps', 'false', 'From apps'],
     ['test', 'false', 'Send a test email'],
     ['settings', 'false', 'Settings'],
   ]);
   // Every panel is mounted, the first one shown and the rest hidden by the
   // attribute, so no panel's ids depend on which tab is up.
-  for (const key of ['activity', 'engagement', 'test', 'settings']) {
+  for (const key of ['activity', 'engagement', 'apps', 'test', 'settings']) {
     assert.match(html, new RegExp(`id="admin-mail-tabs-panel-${key}" role="tabpanel"${key === 'activity' ? '>' : ' hidden=""'}`),
       `the ${key} panel is mounted`);
   }

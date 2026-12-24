@@ -21,6 +21,9 @@
 //          user falls out of the active count and would have to come back
 //          to be re-counted.
 //
+//      The voters' version of it (electorate.ts RECENT_PEOPLE_SQL) reads
+//      every app of the community: using any of them is being active there.
+//
 //      This concept carries NO collaborator gate: someone who spent
 //      >=60s/day on a view-public app has "tested" it whether or not
 //      they're a member. It's the right signal for "apps the user is

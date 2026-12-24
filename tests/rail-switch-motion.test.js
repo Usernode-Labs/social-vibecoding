@@ -295,7 +295,7 @@ test('Home pressed on the Duo\'s strip out of a running app keeps its zoom into 
 // new sidebar (recorded on iPhone Duo held sideways; a desktop window too).
 test('a community pressed in the sidebar is a place switch: it cuts, like the tabs', () => {
   const rail = read('frontend/src/features/nav/rail-communities.tsx');
-  assert.match(rail, /if \(onPage === slug\) pressLitTab\(screen, \{ stopAtCommunity: true \}\);\s+else pressPlace\(\(\) => goToCommunity\(slug\)\);/);
+  assert.match(rail, /if \(onPage === slug && !\(many && at !== slug\)\) pressLitTab\(screen, \{ stopAtCommunity: true \}\);\s+else pressPlace\(\(\) => goToCommunity\(slug\)\);/);
   const press = rail.slice(rail.indexOf('export function pressPlace('), rail.indexOf('\n}\n', rail.indexOf('export function pressPlace(')));
   assert.match(press, /if \(app\) app\._tabPress = true;\s+try \{\s+navigate\(\);\s+\} finally \{\s+if \(app\) app\._tabPress = false;\s+\}/,
     'the router\'s own mark, for exactly the press');

@@ -654,6 +654,8 @@ app.use(appGroupRoutes(config));
 // mounted before authMiddleware because callers are app containers, not
 // browser sessions.
 app.use(appPlatformApiRoutes(config));
+// Email an app sends to its subscribers, as its own server asks for it.
+app.use(require('./src/routes/app-mail').appMailApiRoutes(config));
 
 // Before/after visuals artifacts (#195). Public by design: GitHub's camo
 // proxy fetches the PR-body embeds anonymously, so this must not redirect
@@ -705,6 +707,9 @@ app.use(require('./src/routes/public-report').publicReportRoutes(config));
 // Before authMiddleware: a mail client's one-click POST carries no session,
 // and the HMAC token in the link is the whole of the access check.
 app.use(require('./src/routes/activity-mail').activityMailRoutes(config));
+// An app's subscribe page and its confirm and unsubscribe links
+// (src/routes/app-mail.js): readers with no account, by an unguessable link.
+app.use(require('./src/routes/app-mail').appMailPublicRoutes(config));
 // The waitlist reminders' stop link (src/routes/waitlist-reminders.js), before
 // authMiddleware for the same reason: most of these people have no account.
 app.use(require('./src/routes/waitlist-reminders').waitlistReminderRoutes(config));
@@ -760,6 +765,7 @@ app.use(topochainMobileRoutes(config));
 app.use(cliApiBearerAuth(config));
 app.use(authMiddleware(config));
 app.use(require('./src/middleware/private-streams').privateStreamDelivery(config));
+app.use(require('./src/routes/community-apps').peopleOfFirstApp(config));
 // Every admin write, on whichever router declares it, answers only the
 // Homeroom page itself (middleware/same-site-browser.js). Mounted ahead of
 // all of them; the CLI's bearer calls carry no Sec-Fetch-Site and pass.
@@ -974,6 +980,9 @@ app.use(appInstallRoutes(config));
 // `app.get('*')` catch-all, which would otherwise answer the page with a
 // plain index.html and no link preview.
 app.use(communityInviteRoutes(config));
+// A community's apps: the shelf, public links and connections, and the
+// public link's own page (/s/<code>), which must come before the catch-all.
+app.use(require('./src/routes/community-apps')(config));
 // Admin invite links to Homeroom itself (routes/access-links.js): the
 // `/welcome/<code>` page, its signed-out preview under /api/public/, and the
 // signed-in account's use of one. Placed like the invite links above, for

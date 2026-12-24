@@ -111,10 +111,12 @@ function instructions(data) {
     JSON.stringify({ tables: Object.fromEntries(data.map((d) => [d.table, { preset: PRESETS[d.who] }])) }),
     ...data.map((d) => `- \`${d.table}\` holds "${d.what}": ${SENTENCES[d.who]}`),
     'Keep each kind in its own table. Never put it in a column of a table that more people can see or change.',
-    'A table you add beside these is at least as closed as the table it points at through a ref. If it points at none, it is as closed as the tables that point at it. If it is linked to none and some data here is not for every member, make it private.',
+    'A table you add beside these is at least as closed as the table it points at through a ref. If it points at none, it is as closed as the tables that point at it. If it is linked to none and some data here is not for every member, make it private.'
+      + ' A `members` table that leaves "edit" and "remove" to functions counts as closed as an `owner` one.',
     'Leave the starter\'s `entries` table as it is, and unused.',
     ...(data.some((d) => d.who === 'app_rules') ? [
       'Only server functions reach a `hidden` table. The request says who sees and changes what in it: each function checks that for whoever calls, and returns nothing more.',
+      'What every member may see of it live, such as a total, goes in a table of its own that only functions write: `members` with "viaFunctions": ["add", "edit", "remove"] and "anonymous": true. Without "anonymous", each row tells every member whose call added it.',
     ] : []),
     'A server function never gives anybody more than is agreed here. Put "edit" or "remove" in its `allow` only where the table\'s "viaFunctions" closes that right, and check in the code that this person may do it.'
       + ' Where it reads rows its caller may not see, it returns only a result such as a count, never the rows or whose they are.',
@@ -138,6 +140,12 @@ function levelOf(table) {
   const { read, edit, remove } = table.access;
   if (![read, edit, remove].some((right) => right.any.includes('members'))) return GROUP;
   return [edit, remove].every((right) => right.any.every((who) => who === 'owner')) ? AUTHOR : OPEN;
+}
+
+/** The same for a table Homeroom did not name: one whose rows people leave to functions is no list everybody keeps. */
+function closedness(table) {
+  const level = levelOf(table);
+  return level === OPEN && ['edit', 'remove'].every((right) => table.viaFunctions?.includes(right)) ? AUTHOR : level;
 }
 
 // Who besides a row's owner (and a project admin) may delete it.
@@ -176,6 +184,25 @@ function lentPast(listed, { tables, functions = {} }) {
     const more = rights.filter((right) => ['edit', 'remove'].includes(right) && !tables[name].viaFunctions?.includes(right));
     return more.length ? [{ fn, name, more, said }] : [];
   }));
+}
+
+/**
+ * The tables that would tell who did something nobody may see: a function
+ * that uses data kept from other people adds their rows, each row names who
+ * called it, and more people see the row. Each with the function and the data.
+ */
+function tellingWho(listed, { tables, functions = {} }) {
+  const out = new Map();
+  for (const [fn, { allow = {} }] of Object.entries(functions)) {
+    const secret = Object.keys(allow).map((name) => listed.get(name)).find((d) => d && NEEDED[d.who] >= PRIVATE);
+    if (!secret) continue;
+    for (const [name, rights] of Object.entries(allow)) {
+      const table = tables[name];
+      if (out.has(name) || !rights.includes('add') || listed.has(name) || isPeople(table) || isShared(table)) continue;
+      if (table.read === 'members' && !table.anonymous) out.set(name, { name, fn, secret });
+    }
+  }
+  return [...out.values()];
 }
 
 /** The tables of a first version that nobody could put anything in: only a function may, and none does. */
@@ -252,7 +279,7 @@ function problems(data, declarations, { base = null } = {}) {
     if (listed.has(name) || isPeople(table)) continue;
     if (isDeepStrictEqual((base || starterDeclarations()).tables[name], table)) continue;
     const need = neededBy(name, tables, listed);
-    const level = levelOf(table);
+    const level = closedness(table);
     // Beside a hidden table, a row only its author sees shows nobody else anything.
     const least = need && Math.min(NEEDED[need.who], PRIVATE);
     if (!need || level === null || level >= least) continue;
@@ -268,6 +295,11 @@ function problems(data, declarations, { base = null } = {}) {
   for (const { fn, name, more, said } of lentPast(listed, declarations)) {
     out.push(`Take ${more.map((right) => `"${right}"`).join(' and ')} on ${name} out of what the server function ${fn} is allowed: it could change rows other people added. `
       + `The creator agreed on "${said.what}": ${SENTENCES[said.who]} Keep what others may change in a table of its own.`);
+  }
+  for (const { name, fn, secret } of tellingWho(listed, declarations)) {
+    out.push(`${name} tells who uses "${secret.what}": the server function ${fn} adds its rows, each row names whoever called, and every member sees it. `
+      + `Give ${name} the members preset with "viaFunctions": ["add", "edit", "remove"] and "anonymous": true, so that nobody is recorded. `
+      + 'Only if the request wants people named there, keep them in a user column.');
   }
   // Another group's people would see what this group's row holds.
   const rootOf = (name) => (tables[name] && isShared(tables[name]) && levelOf(tables[name]) === GROUP ? tables[name].shared.table : null);

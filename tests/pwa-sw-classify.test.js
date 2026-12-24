@@ -445,7 +445,7 @@ test('standalone server pages never fall back to the SPA shell', () => {
 // into an auth wall. They must bypass the worker entirely.
 test('report share links never fall back to the SPA shell', () => {
   assert.deepEqual(NO_FALLBACK_PREFIXES, [
-    '/reports/', '/embed/', '/__access/', '/invite/', '/mail/',
+    '/reports/', '/embed/', '/__access/', '/invite/', '/mail/', '/s/',
   ]);
   assert.equal(
     classify('GET', `/reports/${'a'.repeat(32)}`, 'text/html', 'navigate'),

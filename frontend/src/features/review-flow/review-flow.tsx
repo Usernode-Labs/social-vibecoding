@@ -1307,8 +1307,12 @@ export interface ProjectFeedSink {
  * A later read is quiet: nothing is cleared before it lands, a failed one
  * leaves the page as it was, and an answer that a newer read overtook is
  * dropped.
+ *
+ * `beside` names the community's other apps (docs/plans/community-apps.md):
+ * its Needs you is what every one of them asks, as its count is.
  */
-export function watchProjectFeed(slug: string, sink: ProjectFeedSink): () => void {
+export function watchProjectFeed(slug: string, sink: ProjectFeedSink, beside: readonly string[] = []): () => void {
+  const slugs = [slug, ...beside];
   let live = true;
   let asked = 0;
   let landed = false;
@@ -1323,14 +1327,14 @@ export function watchProjectFeed(slug: string, sink: ProjectFeedSink): () => voi
         landed = true;
         // A vote to close or reopen a request is titled from its data (lib/vote-title.ts).
         const all: NeedsFeedItem[] = Array.isArray(data?.items) ? withVoteTitles(data.items as NeedsFeedItem[]) : [];
-        sink.items(all.filter((it) => it.app && it.app.slug === slug));
+        sink.items(all.filter((it) => it.app && slugs.includes(it.app.slug)));
       })
       .catch(() => { if (live && mine === asked && !landed) sink.failed(); });
   };
   read();
   const reads = pacedReads(read);
   const onPush = (event: Event) => {
-    if (pushIsFor((event as CustomEvent).detail, slug)) reads.ask();
+    if (slugs.some((s) => pushIsFor((event as CustomEvent).detail, s))) reads.ask();
   };
   window.addEventListener(WORK_CHANGED_EVENT, onPush);
   document.addEventListener('visibilitychange', reads.seen);
@@ -1350,9 +1354,16 @@ export function watchProjectFeed(slug: string, sink: ProjectFeedSink): () => voi
  * draw a change differently. Read in an effect, as every island does, and
  * read again while it is up (watchProjectFeed), so a vote that opens is
  * listed without leaving the page: the run takes it in at its end (`grows`).
- * `project` is the project's name, for the line that says nothing waits here.
+ * `project` is the project's name, for the line that says nothing waits here,
+ * and `beside` the community's other apps, whose votes are in the run too.
  */
-export function ProjectReviewFlow({ slug, onDone, project }: { slug: string; onDone: () => void; project?: string }) {
+export function ProjectReviewFlow({ slug, onDone, project, beside = [] }: {
+  slug: string;
+  onDone: () => void;
+  project?: string;
+  beside?: readonly string[];
+}) {
+  const others = beside.join();
   const t = useMessages('communities');
   // What was read, with whose it is: another project's answer is never drawn
   // as this one's while its own first read is on its way.
@@ -1361,7 +1372,7 @@ export function ProjectReviewFlow({ slug, onDone, project }: { slug: string; onD
   useEffect(() => watchProjectFeed(slug, {
     items: (list) => { setFeed({ slug, items: list }); setFailed(null); },
     failed: () => setFailed(slug),
-  }), [slug]);
+  }, others ? others.split(',') : []), [slug, others]);
   return (
     <div className="rf-project" data-rf-project={slug}>
       <ReviewFlow

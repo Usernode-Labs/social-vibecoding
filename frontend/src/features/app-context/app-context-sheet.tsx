@@ -142,6 +142,7 @@ import { homeroomHomeScreen, openHomeroomInBrowser, takeArrival } from '../mobil
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
 import { ImproveQuickActions, UpdateStatus } from '../improve/actions';
+import { MenuApps, MenuShare, useMenuShelf } from '../shelf/menu-apps';
 import { prepareComment } from '../improve/suggest-shortcut';
 import { openReport } from '../dialogs/report';
 import { waitlistOptions } from '../auth/waitlist-shared';
@@ -638,6 +639,8 @@ export function AppsSwitcherSheet({ sheet }: {
     : (appName ? t('agent:appContext.backToMenu', { app: appName }) : t('agent:appContext.backToThisAppMenu'));
 
   const close = useCallback(() => AppContext.close(), []);
+  const shelf = useMenuShelf(slug || null, open);
+  const leaveFor = useCallback((then: () => void) => { void AppContext.dismissForNav().then(then); }, []);
 
   // QUIT APP: the way out on a phone, where the bar's ✕ is gone (this
   // change). It reads the SAME slot the ✕ does — App._backSlotFor answers
@@ -1158,11 +1161,15 @@ export function AppsSwitcherSheet({ sheet }: {
               React already owns: `owed` is null in the prerender and arrives
               from the fetch above after the sheet opens.
           */}
+          {/* THE COMMUNITY'S OTHER APPS (docs/plans/community-apps.md), where it
+              has any: read as the sheet opens, so never in the prerender. The
+              row under them is then the community's page, its first app's. */}
+          {shelf && slug ? <MenuApps slug={slug} shelf={shelf} row={ROW} label={SECTION} leave={leaveFor} /> : null}
           <MenuRow
             id="app-menu-row-workshop"
             dataContextRow="workshop"
             elRef={workshopRowRef}
-            href={communityRowHref(slug, owed)}
+            href={communityRowHref(shelf?.home || slug, owed)}
             icon={<UserGroupIcon />}
             label={t('agent:appContext.row.community')}
             // Audit D07: on its own line under the label, which it cut to
@@ -1186,8 +1193,9 @@ export function AppsSwitcherSheet({ sheet }: {
             // wait on you. Those are still one card away there (the hub's
             // For you card); the row used to open Needs you itself (#5927
             // item 3).
-            onClick={(e) => openCommunityRow(e, slug, owed)}
+            onClick={(e) => openCommunityRow(e, shelf?.home || slug, owed)}
           />
+          {shelf && appName ? <MenuShare name={appName} row={ROW} leave={leaveFor} /> : null}
           {/*
               GO TO APP DISCUSSION and INVITE TO COMMUNITY LEFT THE MENU (UI
               overhaul). The project's channel is on its hub now, one row

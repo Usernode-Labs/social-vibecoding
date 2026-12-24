@@ -189,7 +189,7 @@ export function BorrowButton({ tool }: { tool: number }) {
 - **Clashes.** Calls that would trip over each other are run again until each saw the other's result. Check, then write. `FOR UPDATE` and other locks are refused.
 - **Repeats.** A call sent twice counts once.
 - **Input.** It is checked against `input` before your code runs.
-- **Live lists.** Rows it changes show up in everyone's live lists. What it returns is not live: to show a total that updates by itself, keep it in a table the function writes.
+- **Live lists.** Rows it changes show up in everyone's live lists. What it returns is not live: to show a total that updates by itself, keep it in a table the function writes. When it comes from rows people may not see, make that table `anonymous` (below).
 
 **`viaFunctions`**, on a table in `dapp.json`, closes the direct way in. It lists any of `add`, `edit` and `remove`: only functions that are allowed to may do those, whoever asks. Without it people can still write to the table directly, past whatever your function checks. It works with every preset, and may be added to an existing table.
 
@@ -197,6 +197,12 @@ export function BorrowButton({ tool }: { tool: number }) {
 
 - Closing `add` alone is seldom enough. While `edit` is open, people can move their own row onto a full event. Close it too, unless nothing a function checks is in those rows.
 - What the check reads counts as well: a limit, a counter, a "closed" mark. If somebody may edit that row, they can change the answer. Close `edit` there too and change it in a function, unless the request lets that person change it.
+
+**`"anonymous": true`**, on a table in `dapp.json`, records nobody as who added a row: `owner_id` is null. It is for rows the app keeps, such as totals of secret votes: otherwise the first voter's id is on the total. The table has the `members` preset and `"add"` in `viaFunctions`. To name somebody there on purpose, add a `user` column.
+
+```json
+"totals": { "preset": "members", "viaFunctions": ["add", "edit", "remove"], "anonymous": true, "columns": { "votes": { "type": "int", "required": true, "default": 0 } } }
+```
 
 **`allow`**, in the function, gives that one function more than the caller has: any of `read`, `add`, `edit` and `remove`, by table. It covers every row of the table, whoever calls, so check in your code what this person may do. Ask only for what the caller lacks. To add to, edit or remove from a `hidden` table it needs `read` too, and so does editing or removing rows the caller may not see in a `private` or `shared` one. A row may only point at rows the function can see: to put somebody on a `shared` row they cannot see yet, it needs `read` on that table. People read these rights when they vote on the change.
 
@@ -208,7 +214,7 @@ export function BorrowButton({ tool }: { tool: number }) {
 - `return fail(code, message)`: stop, undo everything and tell the person. The screen gets a `HomeroomError` with status 409, that code and that message. A second row where `unique` allows one is 409 `conflict`: check first, so that the message is yours.
 - What `run` returns goes to the screen as JSON.
 - Any project member can call it. Add `call: 'admin'` for project admins only.
-- A row it adds belongs to the caller: `owner_id` is set for you and cannot be written.
+- A row it adds belongs to the caller: `owner_id` is set for you and cannot be written. Everybody who sees the row can read it.
 
 `input`, `allow` and `call` are written out in plain values: Homeroom reads them without running the file. Nothing about a function goes in `dapp.json`. Other code the file needs stays unexported, or in a plain `.ts` file.
 

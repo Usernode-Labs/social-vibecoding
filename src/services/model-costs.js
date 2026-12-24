@@ -42,7 +42,7 @@ const OVERRIDES_KEY = 'model_cost_estimate_overrides';
 // HOW MUCH OF THAT INPUT IS CACHED: nearly all of it. What a round-trip
 // re-sends is the prefix the provider already holds, which it serves from
 // its prompt cache and bills as a cache READ, at a fraction of the prompt
-// rate (a fifth on GLM 5.3 Flash, a twentieth on Opus 5.5). Measured: App
+// rate (a fifth on GLM 5.3 Flash, a twentieth on Opus 5.6). Measured: App
 // bench run 7's GLM 5.3 Flash builds ran 97-98% cache reads (10.69M input
 // of which 10.41M cached, with 60.1K output; 8.37M / 8.13M / 57.5K). The
 // constant counts 95% of the input as cache reads, below what was measured
@@ -61,8 +61,8 @@ const OVERRIDES_KEY = 'model_cost_estimate_overrides';
 // point.
 //
 // At the prices in this file that profile puts a change at about $0.15 on
-// GLM 5.3 Flash, $0.21 on DeepSeek v4.1 Flash, $1.99 on Sonnet 5.5, $3.50 on
-// Opus 5.5 and $8.16 on Fable 5.1. Priced as if nothing were cached, the
+// GLM 5.3 Flash, $0.21 on DeepSeek v4.1 Flash, $1.75 on Sonnet 5.6, $3.50 on
+// Opus 5.6 and $8.16 on Fable 5.1. Priced as if nothing were cached, the
 // same profile read $0.44, $0.27, $6.20, $12.40 and $31.00: about three to
 // four times as much on GLM and on the Anthropic models, whose cache reads
 // are cheapest against their prompt rate.
@@ -98,21 +98,21 @@ const OPENROUTER_NOTES = Object.freeze({
 // live catalogue with.
 //
 // Every figure is OpenRouter's catalog (GET https://openrouter.ai/api/v1/models,
-// read 2026-10-07): `prompt`, `completion`, `input_cache_read` and
+// read 2026-10-07, and the Opus 5.6 and Sonnet 5.6 rows on 2026-12-24): `prompt`, `completion`, `input_cache_read` and
 // `input_cache_write`, per million tokens, under the same names the catalog
 // sanitizer gives them (agent-models.js sanitizeModel). A cache price is left
 // out where the catalog lists none (GLM 5.3 Flash and DeepSeek v4.1 Flash bill
 // no cache writes), and the estimate prices that share at the prompt rate.
 // The Anthropic rows are the catalog's `anthropic/` entries for the same
-// models (Opus 5.5 is anthropic/claude-opus-5.5 there); their prompt and
+// models (Opus 5.6 is anthropic/claude-opus-5.6 there); their prompt and
 // completion prices agree with services/models.js and services/llm.js:
-// Sonnet 5.5 $2/$10, Opus 5.5 $4/$20, Fable $10/$50 per MTok in/out.
+// Sonnet 5.6 $2/$10, Opus 5.6 $4/$20, Fable $10/$50 per MTok in/out.
 const ANTHROPIC_PRICING = Object.freeze({
-  'claude-sonnet-5-5': {
+  'claude-sonnet-5-6': {
     inputPricePerMillion: 2, outputPricePerMillion: 10,
-    cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 2.5,
+    cacheReadPricePerMillion: 0.1, cacheWritePricePerMillion: 2.5,
   },
-  'claude-opus-5-5': {
+  'claude-opus-5-6': {
     inputPricePerMillion: 4, outputPricePerMillion: 20,
     cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 5,
   },
@@ -127,12 +127,16 @@ const ANTHROPIC_PRICING = Object.freeze({
 // it was estimated at. Not curated: nothing here is offered or noted.
 // #3579: Sonnet 5 joined when Sonnet 5.5 replaced it, at its own (equal)
 // published $2/$10. The catalog still lists both, with the cache prices
-// below.
+// below. Opus 5.5 and Sonnet 5.5 joined when the 5.6 models replaced them;
+// Sonnet 5.5's cache read is the $0.10 the catalog listed on 2026-12-24
+// (it was $0.20 on 2026-10-07).
 const RETIRED_PRICING = Object.freeze({
   // One line each: tests/models-allowlist.test.js reads a line naming a
   // retired id as allowed only when it is one of these pricing rows.
   'claude-opus-5': { inputPricePerMillion: 5, outputPricePerMillion: 25, cacheReadPricePerMillion: 0.5, cacheWritePricePerMillion: 6.25 },
   'claude-sonnet-5': { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 2.5 },
+  'claude-opus-5-5': { inputPricePerMillion: 4, outputPricePerMillion: 20, cacheReadPricePerMillion: 0.2, cacheWritePricePerMillion: 5 },
+  'claude-sonnet-5-5': { inputPricePerMillion: 2, outputPricePerMillion: 10, cacheReadPricePerMillion: 0.1, cacheWritePricePerMillion: 2.5 },
 });
 
 // 2026-10-07: GLM 5.3 Flash was $0.10 / $0.40 here, and DeepSeek v4.1 Flash

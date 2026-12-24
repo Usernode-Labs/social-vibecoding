@@ -469,7 +469,7 @@ const waitingIn = (app) => `(SELECT COUNT(*)::int FROM chat_sessions cs
 // Not when nothing shipped there and nothing is waiting.
 const ELIGIBLE_MISSED_SQL = `SELECT p.user_id, p.app_id, p.rank, p.spell
     FROM (SELECT DISTINCT ON (u.id) u.id AS user_id, a.id AS app_id, ${SPELL_SQL} AS spell,
-                 CASE WHEN a.created_by = u.id
+                 CASE WHEN a.created_by = u.id AND a.home_app_id IS NULL
                         AND EXISTS (SELECT 1 FROM community_members o
                                      WHERE o.community_id = a.community_id AND o.user_id <> u.id AND o.source IN ${MEMBER_SOURCES_SQL})
                       THEN -1e12 - EXTRACT(EPOCH FROM a.created_at)

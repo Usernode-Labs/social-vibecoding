@@ -30,7 +30,8 @@ const DDL = `
     id SERIAL PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     slug VARCHAR(255) UNIQUE NOT NULL,
-    community_id INTEGER REFERENCES communities(id) ON DELETE SET NULL
+    community_id INTEGER REFERENCES communities(id) ON DELETE SET NULL,
+    home_app_id INTEGER REFERENCES apps(id)
   );
   CREATE TABLE community_members (
     community_id INTEGER NOT NULL,
@@ -88,6 +89,15 @@ const DDL = `
     msg_type VARCHAR(24) NOT NULL DEFAULT 'message',
     deleted_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE app_mail_subscribers (
+    id BIGSERIAL PRIMARY KEY,
+    app_id INTEGER,
+    email VARCHAR(255) NOT NULL,
+    user_id INTEGER,
+    token VARCHAR(64) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    confirmed_at TIMESTAMPTZ
   );
   CREATE TABLE notification_preferences (
     user_id INTEGER NOT NULL,

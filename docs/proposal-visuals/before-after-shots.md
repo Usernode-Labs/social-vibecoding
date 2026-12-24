@@ -28,7 +28,7 @@ program failed replay on a locator, an assertion, or a fingerprint.
 | skipped | A change the shots agent could not reach, with its reason | `hard_verdict.stories[].status` |
 | failed | A change the shots agent tried on the after build, where the app itself broke (a server error, an error on screen, the effect never appearing) | `hard_verdict.stories[].status` |
 | noticed problem | A clear problem the shots agent saw on the after build while taking the shots, apart from the declared changes (content cut off, controls overlapping, an error on screen); advisory only | `hard_verdict.notices[]` |
-| shots agent | The hosted model that takes the shots (Claude Sonnet 5.5 for every proposal) | shots worker turn |
+| shots agent | The hosted model that takes the shots (Claude Sonnet 5.6 for every proposal) | shots worker turn |
 | visible changes | The author's declaration of the changes (`impact`, `rationale`, `stories`) | `visibleChanges` on the way in, `intent` once stored |
 | preview | The running staging build of a proposal, and only that | |
 
@@ -843,7 +843,7 @@ not assume `req.user`), or a change declared for `member`.
 
 ## Phone sign-in on Homeroom's copies
 
-An invite's Join sheet starts with a phone step wherever phone sign-in is
+An invite's Join sheet offers "Continue with phone" wherever phone sign-in is
 offered, as it is in production. The copies have no Firebase, and the
 fictional test numbers that stand in for it (`PHONE_TEST_CODE`,
 `services/firebase-phone-auth.js`, "TEST NUMBERS") are refused wherever
@@ -876,6 +876,11 @@ it gets `MAX_APPS=0`:
   the same one on both sides. Following a change through a phone step
   (signing in, joining or adding a phone) to its end is the one exception to
   the agent's "do not sign in".
+
+To follow Join to its last step, open `/invite/stagingdemoprivate0001`
+signed out: a seeded link into a private project that a new account really
+joins (`seedStagingMembersPanel`). `/invite/stagingdemoinvite00001` draws the
+page only and is never redeemed.
 
 It is safe because the copies are internal-only and torn down when the run
 ends, the numbers are fictional (no person answers one, and nothing is ever
@@ -1399,7 +1404,7 @@ Such a skip goes back to whoever can fix it, on that exact head:
 | `SHOTS_ENABLED` | `true` | The one kill switch: stops collecting declarations, taking shots and showing them |
 | `SHOTS_MAX_AGENT_MS` | 480000 | The shots agent's turn budget |
 | `SHOTS_MAX_RUN_MS` | 1440000 | Whole-run budget, also used by recovery |
-| `SHOTS_AGENT_MODEL` | `claude-sonnet-5-5` | The shots agent's model, whatever model or backend the author's session used; any other `claude-…` id overrides it |
+| `SHOTS_AGENT_MODEL` | `claude-sonnet-5-6` | The shots agent's model, whatever model or backend the author's session used; any other `claude-…` id overrides it |
 
 The shots agent is always Claude Code on this model, in a fresh thread
 started from its brief, including for proposals built on Codex (OpenRouter).
@@ -1621,8 +1626,8 @@ the shots outside Homeroom, on the two running builds. Everything
 between the agent and the saved files is the production code: the shots
 agent's prompts, the shots bridge, the internal routes and the run control.
 The browsers are Playwright MCP with the worker's flags, and the agent is
-your local `claude` CLI (`--claude-bin` names another; Sonnet 5.5 needs
-2.1.284 or later) on the hosted shots agent's model unless `--model` says
+your local `claude` CLI (`--claude-bin` names another; Sonnet 5.6 needs
+2.1.354 or later) on the hosted shots agent's model unless `--model` says
 otherwise, with no built-in tools and only the shots and browser servers
 allowed. Run from inside a Claude Code session, it starts the agent without
 that session's environment. `--fixtures` passes the seeded fixtures into the

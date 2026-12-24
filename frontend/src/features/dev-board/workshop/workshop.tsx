@@ -79,7 +79,7 @@ import { callAppView } from '../card/fold';
 import type { DevCardModel, DevKanbanView, DevWorkshopView, ListRow, WorkshopTheme } from '../card/model';
 import { CardSkeleton } from '../card/skeleton';
 import { useWorkshopGroup } from './group-mode-store';
-import { communityScopeStore, describe as describeCommunity, openSwitcher } from '../../workshop/community-scope';
+import { communityScopeStore, describe as describeCommunity, describeApps, openSwitcher } from '../../workshop/community-scope';
 import { registerLevel } from '../../workshop/tab-ladder';
 import { firstUnseenIndex, markNeedsSeen, needsRowKey, unseenNeeds, useNeedsSeen } from '../../workshop/needs-seen';
 import {
@@ -91,6 +91,11 @@ import {
 } from './hub-cards';
 import { ContributorsCard } from './hub-cards';
 import { CommunityAsk } from '../../notify-ask/community-ask';
+import { GoesWellCard } from '../../shelf/hub-shelf';
+import { GoesWellPick } from '../../shelf/goes-well';
+import { canMakeHere } from '../../templates/start';
+import { hasShelf, homeOfAdded, readSuggested } from '../../shelf/model';
+import { AppChips, useOpenBeside } from '../../shelf/workshop-apps';
 import { useHubDismissed } from './hub-dismissed';
 import { ProjectDiscussion } from './project-discussion';
 import {
@@ -2211,6 +2216,7 @@ export function DevWorkshop(): ReactNode {
   // The project's community record — the hero, the hub's cards and the hub
   // tab's own label all read it. Before the loading return: it is a hook.
   const community = useCommunity(v.slug || '');
+  const besideRows = useOpenBeside(v.slug || '', community?.shelf, listOnScreen);
   // The ⋯'s Pin to sidebar, beside the sidebar that draws the pins.
   const sidebarRows = useSidebarRows();
   const { apps: pins } = useStoreState(pinnedAppsStore);
@@ -2238,7 +2244,13 @@ export function DevWorkshop(): ReactNode {
   useNeedsSeen();
   const owedRows = (v.queue || []).filter((row) => row.kind === 'vote');
   const owedKeys = owedRows.map(needsRowKey).filter((k): k is string => !!k);
-  const owed = unseenNeeds(v.slug || '', owedRows.length, owedKeys);
+  // A community with several apps asks for every one of theirs on its own
+  // page: the others' votes are counted by the same store the sidebar reads.
+  const besideApps = hasShelf(community?.shelf) && community.shelf.home === v.slug
+    ? community.shelf.apps.filter((a) => !a.home).map((a) => a.slug) : [];
+  const { info: known } = useStoreState(communityScopeStore);
+  const owed = unseenNeeds(v.slug || '', owedRows.length, owedKeys)
+    + besideApps.reduce((n, a) => n + (Number(known[a]?.needs) || 0), 0);
   const owedSig = owedKeys.join(' ');
   useEffect(() => {
     if (!v.slug || v.loading) return;
@@ -2247,7 +2259,10 @@ export function DevWorkshop(): ReactNode {
       owed: owedKeys,
       ...(own && app.name ? { name: app.name, iconUrl: app.iconUrl, iconEmoji: app.iconEmoji, iconColor: app.iconColor } : {}),
       ...(community ? { audience: community.audience, memberCount: Number(community.member_count) || 0 } : {}),
+      // An app added to a community: the tab and the sidebar are on that.
+      home: homeOfAdded(community?.shelf, v.slug)?.slug,
     });
+    if (hasShelf(community?.shelf)) describeApps(community.shelf.home, community.shelf.apps);
   }, [v.slug, v.loading, owedRows.length, owedSig, own, app.name, app.iconUrl, app.iconEmoji, app.iconColor, community]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Workshop overview's Homeroom bot line (./bot-slots.tsx), asked for
   // as the page opens so it is in hand when the overview first draws,
@@ -2459,6 +2474,7 @@ export function DevWorkshop(): ReactNode {
         filtered={!!v.meta.filtered && tab !== 'all'}
         // Its app first, as in the sidebar; Homeroom's own has none.
         app={!actions.selfHosted}
+        apps={hasShelf(community?.shelf) ? community.shelf.apps : null}
         onPlace={choosePlace}
         onSwitch={(el) => {
           trayNav.current = true;
@@ -2680,6 +2696,14 @@ export function DevWorkshop(): ReactNode {
           updates. An update already up for a vote is Needs you's, in For
           you. See ./hub-cards.tsx UpdateCard. */}
       {slug ? <UpdateCard slug={slug} data={community} /> : null}
+      {/* ── What its template suggests beside it (../../shelf/hub-shelf.tsx) ── */}
+      {slug ? <GoesWellCard slug={slug} shelf={community?.shelf} /> : null}
+      {/* ── On a template, what it goes well with, to make beside it ── */}
+      {slug && community?.goes_well_with && canMakeHere() ? (
+        <section className="dev-ws-hub-section">
+          <GoesWellPick template={slug} name={projectName || slug} suggested={readSuggested(community.goes_well_with)} className="dev-ws-strip shelf-suggest" />
+        </section>
+      ) : null}
       {/* ── Getting it going: what to change (15 Oct 2026) ──
           #2573's "What do you want to change?" for an app nobody has
           started on. It has a ✕ that closes it on this project for good
@@ -2882,7 +2906,7 @@ export function DevWorkshop(): ReactNode {
         // It reads the feed again when a change's state moves, so it lists a
         // vote when the count above (`owed`) starts to count it; `project`
         // is the name its empty line says nothing waits in.
-        <ProjectReviewFlow slug={slug} onDone={() => upTab('status')} project={projectName} />
+        <ProjectReviewFlow slug={slug} onDone={() => upTab('status')} project={projectName} beside={besideApps} />
       ) : null}
       {/* WHENEVER THE TAB IS UP, not only while there is a theme to draw. This
           was `tab === 'all' && themes.length`, and the second half was #2090:
@@ -2964,6 +2988,8 @@ export function DevWorkshop(): ReactNode {
                 {group === 'stage' && listView && slug && signedInViewer() ? (
                   <NewChatLine onOpen={openNewChatFromHead} />
                 ) : null}
+                {/* A community with several apps: a chip for each, and All. */}
+                {slug ? <AppChips slug={slug} shelf={community?.shelf} /> : null}
               </>
             )}
           >
@@ -2993,6 +3019,7 @@ export function DevWorkshop(): ReactNode {
                   onEarlier={() => openFrontPage(EARLIER_WEEKS)}
                   shown={listOnScreen}
                   closeOpen={closeSide}
+                  beside={besideRows}
                 />
               </div>
             </>

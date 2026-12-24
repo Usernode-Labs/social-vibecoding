@@ -980,6 +980,9 @@ const AppView = {
       AppView._restoreBoardMemory(appData.slug);
     }
     AppView.appData = appData;
+    // Whether this app offers itself as a template, for the "Use as
+    // template" bar under it (frontend/src/features/templates/open-record.js).
+    window.UsernodeReact?.templates?.noteOpenRecord?.(appData);
 
     // Mode visibility (App tab hidden for self-hosted apps, whose
     // appData.url maps to a slug-derived subdomain that doesn't resolve;
@@ -12719,7 +12722,8 @@ const AppView = {
         AppView._govProposals = (issuesData.issues || [])
           .filter((i) => i.kind === 'secret_change' || i.kind === 'rename' || i.kind === 'close_issue'
             || i.kind === 'reopen_issue'
-            || i.kind === 'maintenance_campaign' || i.kind === 'featured_illustration' || i.kind === 'thread_move');
+            || i.kind === 'maintenance_campaign' || i.kind === 'featured_illustration' || i.kind === 'thread_move'
+            || i.kind === 'community_app' || i.kind === 'app_link' || i.kind === 'app_connection');
       }
       if (!keep(promotedData)) AppView._proposalsCtx = {
         majority,
@@ -22379,6 +22383,9 @@ const AppView = {
     rename: { now: 'changes:governance.apply.rename', slow: 'changes:governance.apply.renameSlow' },
     maintenance_campaign: { now: 'changes:governance.apply.campaign', slow: 'changes:governance.apply.campaignSlow' },
     featured_illustration: { now: 'changes:governance.apply.illustration', slow: 'changes:governance.apply.illustrationSlow' },
+    community_app: { now: 'changes:governance.apply.app', slow: 'changes:governance.apply.appSlow' },
+    app_link: { now: 'changes:governance.apply.link', slow: 'changes:governance.apply.linkSlow' },
+    app_connection: { now: 'changes:governance.apply.connection', slow: 'changes:governance.apply.connectionSlow' },
   },
   _govApplyLabel(kind, targetIssueNumber, slow) {
     // 15 Dec 2026: a request's close or reopen names GitHub, slow, only
@@ -29521,7 +29528,8 @@ const AppView = {
       // four per-kind result objects this row produced (all share the
       // { applied, superseded, awaitingAdmin, error, … } shape).
       const outcome = data?.issueClosed || data?.secretChanged
-        || data?.renamed || data?.campaignStarted || data?.illustrationChanged || null;
+        || data?.renamed || data?.campaignStarted || data?.illustrationChanged
+        || data?.appAdded || data?.linkTurnedOn || data?.connectionAllowed || null;
       finish();
       if (outcome && outcome.applied) {
         if (kind === 'close_issue') {
@@ -29530,6 +29538,12 @@ const AppView = {
           PlatformUI.toast(outcome.illustration
             ? PlatformI18n.t('changes:vote.toast.illustrationChanged')
             : PlatformI18n.t('changes:vote.toast.illustrationRemoved'));
+        } else if (kind === 'community_app') {
+          PlatformUI.toast(PlatformI18n.t('changes:vote.toast.appAdded'));
+        } else if (kind === 'app_link') {
+          PlatformUI.toast(PlatformI18n.t('changes:vote.toast.linkOn'));
+        } else if (kind === 'app_connection') {
+          PlatformUI.toast(PlatformI18n.t('changes:vote.toast.connectionOn'));
         }
       } else if (outcome && outcome.superseded) {
         // Not an error: the guard found the target already closed and
@@ -29618,6 +29632,12 @@ const AppView = {
       ? { slug: AppView.appData.slug, name: AppView.appData.name }
       : null);
     if (!src || !src.slug) return;
+    // The open app offers itself as a template (its record's `template` is
+    // the block): making a version of it is the make screen's three
+    // questions, the same place its "Use as template" goes, not this dialog.
+    const block = !source && AppView.appData ? AppView.appData.template : null;
+    if (block && typeof block === 'object'
+        && window.App?.showCreateModal?.({ template: { slug: src.slug, name: src.name } })) return;
     dialogIsland('fork')?.open(src);
   },
 
@@ -32386,6 +32406,24 @@ const AppView = {
     hold.reveal();
   },
 
+  // `usernode.template.setPicks(picks)` (the bridge): what a visitor chose
+  // in a template's demo, so "Use as template" starts from it. Believed only
+  // from the app frame or the signed-out viewer, at the origin that frame was
+  // pointed at, and kept under the slug of the app THIS frame shows, never
+  // one the message names. The shape check and the write are the React
+  // side's (frontend/src/features/templates/picks.js); no reply is sent.
+  TEMPLATE_PICKS_FRAMES: ['app-iframe', 'app-viewer-frame'],
+
+  handleTemplateBridgeMessage(e) {
+    const data = e && e.data;
+    if (!data || typeof data !== 'object' || data.__usernode_template !== true || data.type !== 'picks') return;
+    const frameId = AppView.ownedFrameFor(e.source);
+    if (!AppView.TEMPLATE_PICKS_FRAMES.includes(frameId)) return;
+    const bridge = AppView._bridgeRequest(e, frameId);
+    if (!bridge || !bridge.slug) return;
+    window.UsernodeReact?.templates?.keepPicksMessage?.(data, bridge.slug);
+  },
+
   // ── App LLM access consent flow (issue #34) ────────────────────────
   //
   // The bridge's usernode.requestLlmAccess()/getLlmAccess()/
@@ -33374,6 +33412,8 @@ if (typeof window !== 'undefined') {
     try { AppView.handleBackgroundBridgeMessage(e); } catch {}
     // An app's first screen, drawn (`usernode.ready()`): lifts its cover.
     try { AppView.handleReadyBridgeMessage(e); } catch {}
+    // usernode.template.setPicks(): what was picked in a template's demo.
+    try { AppView.handleTemplateBridgeMessage(e); } catch {}
     // A private app on another site asking for its door (the app gate's
     // frame door page).
     try { AppView.handleFrameDoorMessage(e); } catch {}

@@ -66,7 +66,10 @@ test('what is left to server functions, and what they may do, reads the same way
   const found = rules.report({ manifest, sources });
   assert.deepEqual([found.shares, found.lends], [true, true]);
   const told = Object.fromEntries([...found.tables, ...found.functions].map((x) => [x.name, x.text]));
-  assert.equal(told.seats, 'See: every project member. Add and change: only through a server function. Delete: who added the row, or a project admin.');
+  assert.equal(told.seats, 'See: every project member. Add and change: only through a server function. Delete: who added the row, or a project admin. Whoever sees a row sees whose call added it.');
+  const sums = (more) => rules.report({ manifest: { tables: { sums: { preset: 'members', viaFunctions: ['add', 'edit', 'remove'], columns: { t: text }, ...more } } } }).tables[0].text;
+  assert.match(sums({ anonymous: true }), /function\. Nobody is recorded as who added a row\.$/);
+  assert.match(sums({}), /Whoever sees a row sees whose call added it\.$/);
   assert.equal(told.secrets, 'See, add, change and delete: only through a server function.');
   assert.match(told.clubs, /Add: only through a server function\. Who calls it is then its owner\. Change: owner, leader\. Delete: only through a server function\./);
   assert.equal(told.take, 'Called by: every project member. Beyond what they may do themselves, it can add rows to `seats`, see every row of `secrets` and change any row of `secrets`.');

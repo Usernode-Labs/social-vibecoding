@@ -78,7 +78,7 @@ test('full read() return carries the screenshot key alongside the others', () =>
   withManifest({ secrets: [], screenshot: { deviceScaleFactor: 1 } }, (m) => {
     assert.deepEqual(Object.keys(m).sort(),
       ['admins', 'category', 'charter', 'description', 'followOriginal', 'governance', 'icon', 'llm', 'name', 'offline', 'permissions', 'platform_env',
-        'screenshot', 'secrets', 'tests', 'topics', 'visibility'].sort());
+        'screenshot', 'secrets', 'template', 'tests', 'topics', 'visibility'].sort());
     assert.equal(m.screenshot.deviceScaleFactor, 1);
   });
 });

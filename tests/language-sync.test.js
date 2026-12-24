@@ -221,7 +221,7 @@ test('a request carries the language, its style, its terms and the names to keep
   assert.equal(requests.length, 2, 'four messages, two a request');
   const [first] = requests;
   assert.equal(first.params.model, sync.MODEL);
-  assert.equal(sync.MODEL, 'claude-sonnet-5-5');
+  assert.equal(sync.MODEL, 'claude-sonnet-5-6');
   assert.deepEqual(first.params.system[0].cache_control, { type: 'ephemeral' });
   assert.match(first.params.system[0].text, /into Brazilian Portuguese \(pt-BR/);
   assert.match(first.params.system[0].text, /Never translate these names; write them exactly as they are: Homeroom\./);

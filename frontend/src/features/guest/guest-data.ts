@@ -58,6 +58,59 @@ export interface GuestApp extends PublicApp {
    * server and from a directory read kept from before it carried one.
    */
   approval_rule?: ApprovalRule | null;
+  /**
+   * A TEMPLATE: an app that presents itself as something a group starts its
+   * own from (its dapp.json's `template` block). `communities` is how many
+   * versions were made of it, and `template_plays` its plays plus every
+   * version's. Absent from an older server, which reads as not a template.
+   */
+  template?: boolean;
+  communities?: number;
+  template_plays?: number;
+}
+
+/** One choice of a template's option group (dapp.json `template.options[].choices[]`), as the server normalizes it. */
+export interface TemplateChoice { id: string; label: string; note?: string; default?: boolean }
+/** One option group of a template: pick many of its choices, or one. */
+export interface TemplateOption { id: string; label: string; pick: 'many' | 'one'; choices: TemplateChoice[] }
+/** A template's block, normalized (the overview's `template_block`). */
+export interface TemplateBlock {
+  enabled?: boolean;
+  options?: TemplateOption[];
+  asks?: { getIn?: boolean; approval?: boolean };
+  organizers?: string;
+}
+
+/**
+ * The names a template's page lists under "Pick the tools your group needs":
+ * the labels of its first pick-many group's choices (its first group's where
+ * none is pick-many), as the template wrote them. Empty for no block, or one
+ * with no options.
+ */
+export function templatePickNames(block: TemplateBlock | null | undefined): string[] {
+  const groups = Array.isArray(block?.options) ? block!.options!.filter((g) => g && Array.isArray(g.choices) && g.choices.length) : [];
+  const group = groups.find((g) => g.pick === 'many') || groups[0];
+  if (!group) return [];
+  return group.choices
+    .map((c) => (c && typeof c.label === 'string' ? c.label.trim() : ''))
+    .filter(Boolean);
+}
+
+/** Whether a row of the directory is a template. Only the server's `true` says so. */
+export function isTemplate(app: Pick<GuestApp, 'template'> | null | undefined): boolean {
+  return !!app && app.template === true;
+}
+
+/** How many communities made their own from a template; 0 for anything else. */
+export function templateCommunities(app: Pick<GuestApp, 'template' | 'communities'> | null | undefined): number {
+  if (!isTemplate(app)) return 0;
+  return Math.max(0, Math.floor(Number(app!.communities) || 0));
+}
+
+/** A template's plays across itself and its versions; 0 for anything else. */
+export function templatePlays(app: Pick<GuestApp, 'template' | 'template_plays'> | null | undefined): number {
+  if (!isTemplate(app)) return 0;
+  return Math.max(0, Math.floor(Number(app!.template_plays) || 0));
 }
 
 /** A project's approval rule, by name (GuestApp.approval_rule). */
@@ -153,12 +206,15 @@ export interface GuestTopContributors {
 export const CONTRIBUTORS_MIN = 2;
 
 export interface GuestOverview {
-  app: GuestApp & { builders: number };
+  /** `template_block`: a template's own options, normalized; null for anything else. */
+  app: GuestApp & { builders: number; template_block?: TemplateBlock | null };
   /**
    * How many took part this week and how many changes went live in the last
    * thirty days: numbers, never who. Null when they could not be read.
    */
   activity?: { active_week: number; merged_month: number } | null;
+  /** On a template: the other templates it suggests (../shelf/goes-well.tsx). */
+  goes_well_with?: unknown;
   votes: GuestVote[];
   merged: GuestMerged[];
   requests: { total: number; more: boolean; items: { number: number; title: string }[] } | null;
@@ -198,6 +254,15 @@ export type GuestSort = (typeof SORTS)[number];
 export const CATEGORIES = [
   'games', 'social', 'tools', 'learning', 'creative', 'money', 'health', 'food', 'other',
 ] as const;
+
+/**
+ * TEMPLATES, among the kinds: a chip of its own right after All, which keeps
+ * the rows the directory marks `template: true`. It is not a category (the
+ * server has none by that name, and a template keeps its own category): it
+ * is a filter on the flag, offered only when some row is a template
+ * (presentKinds). The pages hold it where they hold a kind, under this name.
+ */
+export const TEMPLATES_KIND = 'templates';
 
 /** A to Z reads names as words, so case and accents do not move a name along. */
 const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -252,6 +317,21 @@ export function presentCategories(apps: readonly GuestApp[]): string[] {
 }
 
 /**
+ * The chips a list of apps offers after All: Templates where some row is a
+ * template, then the kinds the directory has (presentCategories).
+ */
+export function presentKinds(apps: readonly GuestApp[]): string[] {
+  const kinds = presentCategories(apps);
+  return apps.some((a) => isTemplate(a)) ? [TEMPLATES_KIND, ...kinds] : kinds;
+}
+
+/** Whether an app is of the kind picked: any app for none, the flag for Templates, else its category. */
+export function ofKind(app: GuestApp, kind: string | null | undefined): boolean {
+  if (!kind) return true;
+  return kind === TEMPLATES_KIND ? isTemplate(app) : app.category === kind;
+}
+
+/**
  * What a search and a kind leave of the directory, in its order, except that
  * a project whose name IS what was typed leads (#5891): the
  * search reads descriptions too, so without it a popular project that only
@@ -260,7 +340,7 @@ export function presentCategories(apps: readonly GuestApp[]): string[] {
  * the sort undoes the lead (guest-discover.tsx).
  */
 export function filterApps(apps: readonly GuestApp[], query: string, category: string | null): GuestApp[] {
-  const kind = category ? apps.filter((a) => a.category === category) : apps;
+  const kind = category ? apps.filter((a) => ofKind(a, category)) : apps;
   return rankSearch(
     kind,
     query,

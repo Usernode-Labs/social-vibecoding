@@ -8,6 +8,10 @@
 // change to who sees, builds or decides, whether or not they build here.
 // Anyone else keeps the route's own refusal, never a Join prompt.
 //
+// The versions' two proposals (src/routes/versions.js: whether a version
+// gets its original's updates, and whether an app offers itself as a
+// template) are the builders' kind, and are gated the same way.
+//
 // Run with: node --test tests/settings-proposal-membership.test.js
 
 const { test } = require('node:test');
@@ -25,7 +29,7 @@ github.isEnabled = () => true;
 github.hasWriteAccess = () => true;
 github.getFileContent = async () => JSON.stringify({ name: 'Demo', tests: [] }, null, 2);
 github.createBranch = async (owner, repo, branch) => { ghCalls.push({ op: 'branch', branch }); };
-github.pushFiles = async () => { ghCalls.push({ op: 'push' }); };
+github.pushFiles = async (owner, repo, files) => { ghCalls.push({ op: 'push', files }); };
 github.createPR = async (owner, repo, { branch }) => {
   ghCalls.push({ op: 'pr', branch });
   return { number: 778, html_url: 'https://github.com/o/r/pull/778' };
@@ -34,6 +38,7 @@ github.createPR = async (owner, repo, { branch }) => {
 const manifestProposal = require('../src/services/manifest-proposal-operation');
 const platformOperations = require('../src/services/platform-operations');
 const { appRoutes } = require('../src/routes/apps');
+const { versionsRoutes } = require('../src/routes/versions');
 const express = require('express');
 
 // A project anyone may see and only its collaborators build.
@@ -79,6 +84,7 @@ test.before(async () => {
   app.use(express.json());
   app.use((req, res, next) => { req.user = currentUser; next(); });
   app.use(appRoutes({ jwtSecret: 'test' }));
+  app.use(versionsRoutes({ jwtSecret: 'test' }));
   server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -98,6 +104,7 @@ const post = (path, body) => fetch(`${base}/api/apps/demo/${path}`, {
 const rename = () => post('rename', { newName: 'Demo Two' });
 const declare = () => post('secret-declaration-pr', { key: 'FEATURE_FLAG', value: '', description: 'A flag' });
 const visibility = () => post('visibility-pr', { collabVisibility: 'private', viewVisibility: 'private' });
+const offerAsTemplate = () => post('template-pr', { enabled: true });
 // The manage-level routes; each body is refused, if at all, after the gate.
 const MANAGE = [
   visibility,
@@ -122,10 +129,23 @@ test('a member who builds here opens a rename; a member who manages it opens a v
   assert.deepEqual(ghCalls.map((c) => c.op), ['branch', 'push', 'pr', 'branch', 'push', 'pr']);
 });
 
+test('a member who builds here puts offering the app as a template to the vote', async () => {
+  const res = await offerAsTemplate();
+  assert.equal(res.status, 201, JSON.stringify(await res.clone().json()));
+  const body = await res.json();
+  assert.deepEqual([body.ok, body.sessionId, body.prNumber], [true, 4344, 778]);
+  assert.deepEqual(ghCalls.map((c) => c.op), ['branch', 'push', 'pr']);
+  assert.match(ghCalls[0].branch, /^template\/demo-\d+$/);
+  const [file] = ghCalls[1].files;
+  assert.equal(file.path, 'dapp.json');
+  assert.deepEqual(JSON.parse(file.content), { name: 'Demo', tests: [], template: { enabled: true } },
+    'the one line, in the file the deploy reads it from');
+});
+
 test('someone who could propose but has not joined is asked to join, and the route asks no conductor', async (t) => {
   const asked = t.mock.method(platformOperations, 'request');
   memberReads = [false];
-  for (const ask of [rename, declare]) await askedToJoin(await ask());
+  for (const ask of [rename, declare, offerAsTemplate]) await askedToJoin(await ask());
   // An app admin is asked whether or not they build here.
   currentUser = MANAGER;
   for (const ask of MANAGE) await askedToJoin(await ask());
@@ -141,6 +161,10 @@ test('someone who could not propose anyway is never offered Join: they keep the 
     assert.equal(res.status, 404, 'the project stays hidden from a non-builder');
     assert.notEqual((await res.json()).code, 'join_required');
   }
+  // Offering it as a template is the builders' to propose, like a rename.
+  const offered = await offerAsTemplate();
+  assert.equal(offered.status, 403);
+  assert.notEqual((await offered.json()).code, 'join_required');
   // Building here does not let you propose who decides.
   for (const user of [VIEWER, BUILDER]) {
     currentUser = user;
@@ -154,7 +178,7 @@ test('someone who could not propose anyway is never offered Join: they keep the 
 });
 
 test('leaving between the route and the conductor opens nothing', async () => {
-  for (const [user, ask] of [[BUILDER, rename], [MANAGER, visibility]]) {
+  for (const [user, ask] of [[BUILDER, rename], [MANAGER, visibility], [BUILDER, offerAsTemplate]]) {
     currentUser = user;
     memberReads = [true, false];
     gateReads = 0;

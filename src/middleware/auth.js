@@ -216,6 +216,8 @@ const GATE_OPEN_PATHS = [
   // platform access can use login-required apps (the entry above, for the
   // same reason).
   '/__access/authorize',
+  // An app's public link (routes/community-apps.js) is for anybody at all.
+  '/s/',
   // Following an invite link from the waiting room queues its community
   // for the day the account is let in (services/community-invites.js).
   // Only the by-token reads and redeem, and the queued list the waiting
@@ -719,6 +721,9 @@ function redirectOrReject(req, res, next) {
   // The app-host authorize hop answers a signed-out visitor itself (back to
   // the app, or to the chromeless view), so it runs without a session.
   if (req.path === '/__access/authorize') return next();
+  // An app's public link is for people with no account; its route reads the
+  // session when there is one (routes/community-apps.js).
+  if (req.method === 'GET' && /^\/s\/[\w-]+(?:\/open)?$/.test(req.path)) return next();
   // Anonymous SPA boot (fold-auth-pages-into-SPA): the shell serves
   // without a session and boots into the in-SPA landing/login screens
   // (auth-screens.js); every data read stays behind the /api/* 401

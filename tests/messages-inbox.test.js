@@ -213,7 +213,7 @@ test('the endpoint lists yours then more, one row per app, never an app the view
     'an app gone view-private drops out for a non-member, favorite or no favorite');
   assert.match(ROUTE, /NOT a\.self_hosted OR \$2::boolean/,
     'and the platform’s own app keeps its admin gate');
-  assert.match(ROUTE, /WHERE a\.moderation_suspended_at IS NULL\s+AND \(NOT a\.self_hosted/,
+  assert.match(ROUTE, /WHERE a\.moderation_suspended_at IS NULL\s+-- One discussion for a community: its first app's\.\s+AND a\.home_app_id IS NULL\s+AND \(NOT a\.self_hosted/,
     'an app suspended by moderation refuses to open, so it is no discussion either');
   assert.match(ROUTE, /AND view_visibility = 'public' AND NOT self_hosted\s+AND moderation_suspended_at IS NULL/,
     'nor a staging demo row');

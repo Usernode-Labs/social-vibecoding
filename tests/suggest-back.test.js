@@ -70,14 +70,17 @@ test('lineage: a copy needs both recorded commits; older copies are told why', (
 });
 
 test('dapp.json: the version\'s name, visibility, admins, governance, description and following stay behind', () => {
+  // `template` (services/app-template.js) is an original's own: whether IT
+  // offers itself as something to start from. A version has none to send.
   assert.deepEqual([...suggestBack.EXCLUDED_MANIFEST_KEYS],
-    ['name', 'visibility', 'admins', 'governance', 'description', 'followOriginal']);
+    ['name', 'visibility', 'admins', 'governance', 'description', 'followOriginal', 'template', 'suggests']);
   assert.deepEqual([...suggestBack.EXCLUDED_PATHS],
     ['words.json', '.claude/homeroom-canonical-repo', 'README.md', 'CLAUDE.md', 'LICENSE']);
   const base = JSON.stringify({ name: 'Book Club (remix)', description: 'Read together' });
   const onlyExcluded = JSON.stringify({
     name: 'Renamed', description: 'Read with friends', followOriginal: false,
     visibility: { build: 'public', view: 'public' }, admins: ['me'], governance: { approvers: 'invited' },
+    template: { enabled: true },
   });
   assert.deepEqual(suggestBack.mergeManifest(base, onlyExcluded, '{}'), { changed: false },
     'a rename, a new description or an audience change is not a change to the original');

@@ -7,12 +7,12 @@
 //     within the last day, its UTC day within two weeks, two weeks ago
 //     before that;
 //   - nothing landed: no card; three changes or fewer: their own titles,
-//     no model call; more: one or two sentences from Claude Sonnet 5.5;
+//     no model call; more: one or two sentences from Claude Sonnet 5.6;
 //   - the line is cached per window; a newer merge leaves the old line on
 //     screen and rewrites it behind the request at most once an hour;
 //     concurrent first askers share one call; a failure falls back to the
 //     titles and is retried after an hour, not on every view;
-//   - the model call runs on Sonnet 5.5 at low effort with a JSON schema
+//   - the model call runs on Sonnet 5.6 at low effort with a JSON schema
 //     on the plain call (OpenRouter has no refusal fallback), and a refusal
 //     throws.
 //
@@ -94,7 +94,7 @@ async function withModel(fn, { enabled = true, reply } = {}) {
   llm.generateSinceSummary = async (args) => {
     calls.push(args);
     if (reply instanceof Error) throw reply;
-    return { summary: reply || 'Mostly polish on Messages and Discover.', usage: undefined, model: 'claude-sonnet-5-5' };
+    return { summary: reply || 'Mostly polish on Messages and Discover.', usage: undefined, model: 'claude-sonnet-5-6' };
   };
   try { return await fn(calls); } finally {
     llm.generateSinceSummary = orig.gen;
@@ -238,12 +238,12 @@ async function withClient(c, fn) {
 }
 
 const ok = (text) => ({
-  model: 'claude-sonnet-5-5', stop_reason: 'end_turn', stop_details: null,
+  model: 'claude-sonnet-5-6', stop_reason: 'end_turn', stop_details: null,
   content: [{ type: 'thinking', thinking: '' }, { type: 'text', text }],
   usage: { input_tokens: 2000, output_tokens: 60 },
 });
 
-test('the line is written by Sonnet 5.5 at low effort, to a schema, on the plain call', async () => {
+test('the line is written by Sonnet 5.6 at low effort, to a schema, on the plain call', async () => {
   const c = stubClient(ok('{"summary":"  Mostly polish on\\nMessages.  "}'));
   const out = await withClient(c, () => llm.generateSinceSummary({
     changes: [{ pr: 1, title: 'A', summary: 'B' }], total: 40, truncated: false, fromDate: '2026-09-28',
@@ -253,7 +253,7 @@ test('the line is written by Sonnet 5.5 at low effort, to a schema, on the plain
   // OpenRouter has no server-side refusal fallback (task 2275): the plain
   // call, whatever the client offers.
   assert.equal(kind, 'plain');
-  assert.equal(params.model, 'claude-sonnet-5-5');
+  assert.equal(params.model, 'claude-sonnet-5-6');
   assert.equal(params.fallbacks, undefined);
   assert.equal(params.output_config.effort, 'low');
   assert.equal(params.output_config.format.type, 'json_schema');

@@ -364,7 +364,7 @@ const COUNTS_SQL = `
      WHERE ${OWED_QUESTIONS_WHERE}
      GROUP BY q.app_id
   )
-  SELECT a.slug,
+  SELECT a.slug, home.slug AS home_slug,
          (COALESCE(ms.n, 0) + COALESCE(mp.n, 0) + COALESCE(mg.n, 0)) AS working,
          -- #6664: a change or settings vote the viewer could not cast is not
          -- owed. Questions are theirs wherever they are, so oq is not gated.
@@ -375,6 +375,7 @@ const COUNTS_SQL = `
           || (CASE WHEN ${CAN_TAKE_PART_SQL} THEN COALESCE(og.keys, '{}'::text[]) ELSE '{}'::text[] END)
           || COALESCE(oq.keys, '{}'::text[])) AS owed
     FROM apps a
+    LEFT JOIN apps home ON home.id = a.home_app_id
     LEFT JOIN app_collaborators me
       ON me.app_id = a.id AND me.user_id = $1 AND me.status = 'member'
     LEFT JOIN my_sessions     ms ON ms.app_id = a.id
@@ -1510,6 +1511,28 @@ function demoNeedsVoteRoutes() {
   return router;
 }
 
+/**
+ * COUNTS_SQL's rows by slug. An app added to a community
+ * (docs/plans/community-apps.md) counts twice over: under its own name, for
+ * its own page, and in its first app's, which is what the community's row,
+ * tile and badge read. `added` on that one says which app has how many.
+ */
+function countsBySlug(rows, unchosen = new Set()) {
+  const counts = {};
+  const at = (slug) => (counts[slug] ||= { working: 0, needs: 0, owed: [], ...(unchosen.has(slug) ? { unchosen: true } : {}) });
+  for (const row of rows) {
+    const n = { working: Number(row.working) || 0, needs: Number(row.needs) || 0, owed: Array.isArray(row.owed) ? row.owed.map(String) : [] };
+    for (const slug of [row.slug, row.home_slug].filter(Boolean)) {
+      const c = at(slug);
+      c.working += n.working;
+      c.needs += n.needs;
+      c.owed.push(...n.owed);
+    }
+    if (row.home_slug) (counts[row.home_slug].added ||= {})[row.slug] = { needs: n.needs, owed: n.owed };
+  }
+  return counts;
+}
+
 function workshopOverviewRoutes(config) {
   const router = Router();
   const pool = getPool(config);
@@ -1534,15 +1557,7 @@ function workshopOverviewRoutes(config) {
           return new Set();
         }),
       ]);
-      const counts = {};
-      for (const row of rows) {
-        counts[row.slug] = {
-          working: Number(row.working) || 0,
-          needs: Number(row.needs) || 0,
-          owed: Array.isArray(row.owed) ? row.owed.map(String) : [],
-          ...(unchosen.has(row.slug) ? { unchosen: true } : {}),
-        };
-      }
+      const counts = countsBySlug(rows, unchosen);
       if (IS_STAGING && req.query.demo === '1') {
         return res.json({ counts: withDemoCounts(counts) });
       }
@@ -1631,7 +1646,7 @@ function workshopOverviewRoutes(config) {
 
 module.exports = {
   LIVE_FEED_SQL, LIVE_FEED_MAX, shapeLiveFeed,
-  workshopOverviewRoutes, demoNeedsVoteRoutes, withDemoCounts, DEMO_COUNTS, COUNTS_SQL,
+  workshopOverviewRoutes, countsBySlug, demoNeedsVoteRoutes, withDemoCounts, DEMO_COUNTS, COUNTS_SQL,
   withDemoItems, DEMO_ITEMS, ITEMS_SQL, ITEMS_PER_APP, ITEMS_TOTAL, groupItems,
   NEEDS_FEED_SQL, NEEDS_FEED_IN_THREADS_SQL, NEEDS_FEED_MAX, needsFeedFor, BOT_QUESTIONS_SQL, BOT_QUESTIONS_MAX, shapeNeedsFeed, withVotesRequired, waitingOnFix, authorGateMet, withViewerDecides, decidingFirst,
   withPictures, withCodeMissing, pictureFields, decisionFacts, DEMO_NEEDS_FEED, withDemoNeedsFeed,

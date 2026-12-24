@@ -622,6 +622,28 @@ async function completePassword(pool, { signupToken, password, username = null, 
   return result;
 }
 
+/**
+ * The name step, in place of the username, for an account an invite to a
+ * private community brought (usernames.finishInvitedWithName): a provisional
+ * handle picked from the name, the signup session spent and the session
+ * minted by completePassword, and the name as the display name. Returns
+ * completePassword's { session, user }. Null when the name is not taken (no
+ * such invite, no live signup session, no name) or no handle made from it
+ * was free: nothing is spent, and the caller goes on to completePassword
+ * with what else it was sent, which answers `username_required` to none.
+ */
+async function completeName(pool, { signupToken, name, password = null, createSession }) {
+  const userId = name ? await pendingUsernameChoice(pool, signupToken) : null;
+  if (!userId) return null;
+  return usernames.finishInvitedWithName(pool, {
+    userId,
+    name,
+    complete: (handle) => completePassword(pool, { signupToken, password, username: handle, createSession }),
+    taken: (error) => error instanceof EmailSignupError
+      && (error.code === 'username_taken' || error.code === 'invalid_username'),
+  });
+}
+
 module.exports = {
   EmailSignupError,
   // The release link (services/release-links.js) proves the mailbox the way
@@ -642,5 +664,6 @@ module.exports = {
   requestCode,
   verifyCode,
   completePassword,
+  completeName,
   pendingUsernameChoice,
 };

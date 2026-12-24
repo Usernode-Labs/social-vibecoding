@@ -338,7 +338,7 @@ async function runSyncWork(config, pool, {
         const result = await deps.worker.execInWorker(id, {
           mode: 'sync',
           prompt: '(sync turn — see MODE=sync block in run-cc.sh)',
-          model: 'claude-sonnet-5-5',
+          model: 'claude-sonnet-5-6',
           commitMsg: '',
           resumeSessionId: null,
           branchName: session.branch_name,
