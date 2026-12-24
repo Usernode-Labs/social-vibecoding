@@ -1698,7 +1698,12 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // own page on the tab. The checks that read Get started beside the block,
   // the tab's summary and a challenge's address now read the paused state.
   // 614 leaves 266 slots.
-  checkCap.assertPinned(DAPP.tests.length, 614);
+  // 614 → 618: +4 (communities with several apps, #3292): the hub's shelf,
+  // the Workshop with a chip for each app, an added app's own page, and what
+  // a template's page says goes well with it. Four different pages, none of
+  // which another check opens, so none folds into another. 618 leaves 262
+  // slots.
+  checkCap.assertPinned(DAPP.tests.length, 618);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".
