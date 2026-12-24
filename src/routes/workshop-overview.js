@@ -577,13 +577,14 @@ function shapeLiveFeed(rows) {
 // are cut at NEEDS_FEED_SUMMARY_MAX rather than at a card's length. A
 // summary is a few paragraphs; the cap is for the one that is not.
 //
-// `?in=threads` is the Homeroom bot tab's Needs you (29 Oct 2026,
+// `?in=threads` was the Homeroom bot tab's narrowed Needs you (29 Oct 2026,
 // NEEDS_FEED_IN_THREADS_SQL): only the decisions in threads the viewer is in
 // (services/ai-work.js threadsInSql: they asked for it, built a change in
 // it, voted in it, wrote in it, chose Notify me, or, since 24 Nov 2026
 // (mobile 04), were named in it with @) and has not muted, and the bot's
-// questions to them, which are theirs wherever they are. Without it, every
-// decision owed, as Communities › Needs you lists them.
+// questions to them, which are theirs wherever they are. Every shell surface
+// now reads the unfiltered feed, so all "Needs you" numbers agree; the
+// narrowed query stays for any old client that still sends the parameter.
 const NEEDS_FEED_MAX = 60;
 const NEEDS_FEED_SUMMARY_MAX = 2000;
 
@@ -1194,10 +1195,9 @@ function shapeNeedsFeed(rows, { inThreads = false } = {}) {
     ...(row.kind === 'proposal' ? { staging_url: feedStagingUrl(row) } : {}),
     // #4490: the card's picture, the same as a project's Needs you draws.
     ...pictureFields(row),
-    // #6262: the thread its page is, for the Homeroom bot page's unread
-    // count (needsFeedFor adds how many are new). Absent from the full feed,
-    // which is not that page's.
-    ...(inThreads && row.thread_id != null ? { threadId: Number(row.thread_id) } : {}),
+    // #6262: the thread its page is, for the unread count every surface
+    // reads (needsFeedFor adds how many are new).
+    ...(row.thread_id != null ? { threadId: Number(row.thread_id) } : {}),
     app: {
       slug: row.slug,
       name: row.name || row.slug,
@@ -1211,8 +1211,9 @@ function shapeNeedsFeed(rows, { inThreads = false } = {}) {
 /**
  * The Needs you feed for `user`, as GET /api/workshop/needs-feed answers it:
  * every decision they owe, or (`inThreads`) only those in the threads they
- * are in, the Homeroom bot tab's. Homeroom bot's my_work reads the same
- * (services/ai-work.js pageLists), so its answer names what the tab does.
+ * are in. Every read gets each item's unread count and last activity, and
+ * its thread id; Homeroom bot's my_work reads the same unfiltered feed
+ * (services/ai-work.js pageLists), so its answer matches the pages.
  */
 async function needsFeedFor(pool, { user, showSelfHosted = false, inThreads = false, shotsPresent = false }) {
   const { rows } = await pool.query(inThreads ? NEEDS_FEED_IN_THREADS_SQL : NEEDS_FEED_SQL, [
@@ -1228,7 +1229,6 @@ async function needsFeedFor(pool, { user, showSelfHosted = false, inThreads = fa
   for (const row of voted) row.waiting_on = waitingOnFix(row, user.id);
   const kept = voted.filter((row) => !(authorGateMet(row, user.id) && !row.waiting_on));
   const items = decidingFirst(shapeNeedsFeed(kept, { inThreads }));
-  if (!inThreads) return items;
   // #6262: how many messages in each item's thread are new to the viewer.
   const reads = require('../services/thread-reads');
   const unread = await reads.unreadFor(pool, user.id, items.map((item) => item.threadId));

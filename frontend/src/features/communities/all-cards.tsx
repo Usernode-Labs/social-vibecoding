@@ -13,27 +13,25 @@
  *   │      ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬     │ │      ▬▬ ▬ ▬▬▬▬▬▬▬▬▬▬▬▬▬▬     │
  *   └──────────────────────────────┘ └──────────────────────────────┘
  *
- *   Needs you             opens `#needs` (../workshop/index.tsx), and says
- *                         what that page lists: its feed (readNeedsFeed),
- *                         counted as the task lists count a feed row
- *                         (../ai/tally.ts needsTally), by the kinds the feed
- *                         tells apart: N votes · N answers · N more to look
- *                         at. In the accent: it asks for you. That page lists
- *                         the decisions owed to you (votes, the bot's
- *                         questions); All workshop threads' own Needs you
- *                         also holds your own work nobody started, plans and
- *                         replies, which #needs does not, so the two numbers
- *                         can differ.
+ *   Needs you             opens `#needs` (../workshop/index.tsx), and counts
+ *                         the one shared Needs you list (../ai/tally.ts
+ *                         needsBand, needsTally): votes, answers and what is
+ *                         left to act on, N votes · N answers · N to act on.
+ *                         In the accent: it asks for you. Its number is the
+ *                         same as All workshop threads' Needs you band.
  *   All workshop threads  opens `#workshop` (../ai/), and says what its
- *                         cards hold, from its own two reads and rules
+ *                         cards hold, from the same two reads and rules
  *                         (../ai/tally.ts threadsTally): N need you · N
- *                         running · N waiting · N done this week, in ink,
- *                         each part its own grey on the bar. "N done" when
- *                         the whole line does not fit the card.
+ *                         waiting on someone · N in progress · N done this
+ *                         week, in ink, each part its own grey on the bar.
+ *                         Short forms when the whole line does not fit.
  *
  * A zero part is left out of the line and the bar. A card with nothing in it
  * says so plainly ("Nothing needs you"), as the List's own cards do, and a
  * read that failed says the card's page will read it again.
+ *
+ * The two numbers agree by construction: one read (readThreads) feeds both
+ * tallies, and needsTally counts the same Needs you band threadsTally does.
  *
  * THE ISLAND RULES. The first render is the shipped markup: the section is
  * hidden until the page has read who you are (`ready`, after mount), and
@@ -51,7 +49,6 @@ import { BOT_TAB } from '../ai/door';
 import type { AiWork, NeedItem } from '../ai/model';
 import { needsTally, threadListPaths, threadsTally, type NeedsTally, type ThreadsTally } from '../ai/tally';
 import { joinFacts } from '../dev-board/list/task-cards';
-import { readNeedsFeed } from '../workshop/index';
 import { SummaryCard, type SummaryPart } from './summary-card';
 
 /** The Needs you page (`#needs`): Home's Needs you, which this card opens. */
@@ -77,7 +74,7 @@ async function readJson<T>(path: string): Promise<T | null> {
 }
 
 /** All workshop threads' two lists, as its page reads them, else the copies it kept on this device. */
-async function readThreads(): Promise<ThreadsTally | null> {
+async function readThreads(): Promise<{ work: AiWork; needs: NeedItem[] } | null> {
   const paths = threadListPaths(demoOn());
   const [work, needs] = await Promise.all([
     readJson<AiWork>(paths.work),
@@ -88,7 +85,7 @@ async function readThreads(): Promise<ThreadsTally | null> {
   if (items) keepCopy('ai:needs', items);
   const w = work || keptCopy<AiWork>('ai:work');
   const n = items || keptCopy<NeedItem[]>('ai:needs');
-  return w && Array.isArray(n) ? threadsTally(w, n) : null;
+  return w && Array.isArray(n) ? { work: w, needs: n } : null;
 }
 
 export function AllCommunitiesCards({ shown, ready }: { shown: boolean; ready: boolean }): ReactNode {
@@ -107,11 +104,15 @@ export function AllCommunitiesCards({ shown, ready }: { shown: boolean; ready: b
   useEffect(() => {
     if (!shown || !ready || typeof window === 'undefined' || !(window as any).App?.user) return undefined;
     let live = true;
-    void readNeedsFeed().then((read) => {
-      if (live) setNeeds(read ? needsTally(read.feed as unknown as NeedItem[]) : 'failed');
-    });
-    void readThreads().then((tally) => {
-      if (live) setThreads(tally || 'failed');
+    void readThreads().then((read) => {
+      if (!live) return;
+      if (!read) {
+        setNeeds('failed');
+        setThreads('failed');
+        return;
+      }
+      setNeeds(needsTally(read.needs, read.work));
+      setThreads(threadsTally(read.work, read.needs));
     });
     return () => { live = false; };
   }, [shown, ready, session]);
@@ -120,14 +121,20 @@ export function AllCommunitiesCards({ shown, ready }: { shown: boolean; ready: b
     ? [
       { key: 'votes', n: needs.votes, text: t('communities:page.all.needs.votes', { count: needs.votes }) },
       { key: 'answers', n: needs.answers, text: t('communities:page.all.needs.answers', { count: needs.answers }) },
-      { key: 'other', n: needs.other, text: t('communities:page.all.needs.other', { count: needs.other }) },
+      { key: 'act', n: needs.act, text: t('communities:page.all.needs.act', { count: needs.act }) },
     ].filter((part) => part.n > 0)
     : [];
   const threadParts: Said[] = threads && threads !== 'failed'
     ? [
       { key: 'needs', shade: 0, n: threads.needs, text: t('communities:page.all.threads.needs', { count: threads.needs }) },
-      { key: 'running', shade: 1, n: threads.running, text: t('communities:page.all.threads.running', { count: threads.running }) },
-      { key: 'waiting', shade: 2, n: threads.waiting, text: t('communities:page.all.threads.waiting', { count: threads.waiting }) },
+      {
+        key: 'others',
+        shade: 1,
+        n: threads.others,
+        text: t('communities:page.all.threads.others', { count: threads.others }),
+        short: t('communities:page.all.threads.othersShort', { count: threads.others }),
+      },
+      { key: 'progress', shade: 2, n: threads.progress, text: t('communities:page.all.threads.progress', { count: threads.progress }) },
       {
         key: 'done',
         shade: 3,

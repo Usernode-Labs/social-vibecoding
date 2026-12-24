@@ -117,7 +117,7 @@ const BOOT_ORDER = [
   'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingAppPostReport', 'seedStagingHubContributors',
   'seedStagingGuestProjectPage', 'seedStagingGuestDiscussion', 'seedStagingHeartsAndPlays', 'seedStagingDirectVisits',
   'seedStagingFeaturedCommunity',
-  'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined',
+  'seedStagingClosedRequestWaiting', 'seedStagingSetupHandBack', 'seedStagingInviteLinkJoined',
   'seedStagingFeaturedLiveChange', 'seedStagingQuietList', 'seedStagingPlanCardInChatLanguage', 'seedStagingCopyingOffApp', 'seedStagingFeedback',
 ];
 

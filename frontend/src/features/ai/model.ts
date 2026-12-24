@@ -2,9 +2,9 @@
  * The AI tab's main view (#6019 follow-up), its pure part: what each list
  * holds and what each row says. ./index.tsx draws it.
  *
- *   Needs you   what waits on you: the Needs you feed for the threads you
- *               are in (GET /api/workshop/needs-feed?in=threads), each with
- *               one pill for what you owe; then Homeroom bot's plans waiting
+ *   Needs you   what waits on you: the Needs you feed (GET
+ *               /api/workshop/needs-feed), each with one pill for what you
+ *               owe; then Homeroom bot's plans waiting
  *               for your Build it; then (24 Nov 2026, mobile 04) the threads
  *               somebody named you in with @ that you have not answered or
  *               dismissed, with Reply and Dismiss; then your private
@@ -811,6 +811,8 @@ function needKind(work: WorkState): string {
   if (waitsForPlan(work)) return 'plan';
   if (work.why === 'already_works') return 'works';
   if (work.why === 'needs_detail') return 'detail';
+  // A request waiting for the requester's answer: an answer, not a decide.
+  if (work.why === 'question') return 'question';
   // T2.10 (19 Nov 2026): a person verdict says what it waits on, from the
   // cause the server stored (services/bot-stop-cause.js handBackOf): never
   // "Needs reply" to a requester whose decision it is not.

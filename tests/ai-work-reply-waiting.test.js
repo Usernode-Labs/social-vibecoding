@@ -202,3 +202,26 @@ test('#7396: closing and reopening a request refresh its stored work state', () 
   assert.match(body('close', 'closeWithItsParts'), /require\('\.\/work-state'\)\.touched\(db\(\)/);
   assert.match(body('reopen', 'comment'), /require\('\.\/work-state'\)\.touched\(db\(\)/);
 });
+
+
+// #7928 (22 Dec 2026): a request whose stored state is waiting_for_you /
+// question (a look's question since closed, with no open DM question row)
+// used to be dropped from every list. standing now places it in Needs you
+// for its requester; when the feed also lists the question, listsOf drops
+// the work row so the item is counted once.
+test('#7928: a request waiting for the requester\'s answer is in Needs you, once', () => {
+  const question = stored({ ...handedBack, verdict: 'question' });
+  assert.deepEqual([question.stage, question.why], ['waiting_for_you', 'question']);
+  const placed = standing(row, 7, NOW, 99, question);
+  assert.equal(placed.group, 'needs');
+  const work = {
+    private: [], next: [], waiting: [], live: [],
+    needs: [{ ...placed, app: { slug: 'homeroom', name: 'Homeroom' }, number: 6209, title: 'A request', threadId: 5 }],
+  };
+  const feed = [{ kind: 'question', id: 3, number: 6209, title: 'A question', app: { slug: 'homeroom', name: 'Homeroom' }, request: { number: 6209, title: 'A request' } }];
+  const alone = listsOf([], work, { botUsername: 'homeroom_bot' });
+  assert.equal(alone.needsYou.filter((r) => r.number === 6209).length, 1, 'without the feed row it shows in Needs you');
+  const both = listsOf(feed, work, { botUsername: 'homeroom_bot' });
+  assert.equal(both.needsYou.filter((r) => r.number === 6209).length, 1, 'with the feed question it is counted once');
+  assert.ok(both.needsYou.some((r) => r.title === 'A question'), 'the feed\'s Answer row stands');
+});

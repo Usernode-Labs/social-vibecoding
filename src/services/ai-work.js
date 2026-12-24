@@ -42,8 +42,9 @@
 //            or were named in with @, is listed at every stage, placed as
 //            their own would be and below their own (`tookPart`). A change
 //            up for a vote that still owes their vote is the Needs you feed's
-//            (GET /api/workshop/needs-feed?in=threads, the same threads),
-//            which the view puts first, so it is not listed here twice.
+//            (GET /api/workshop/needs-feed, the same unfiltered read every
+//            surface uses), which the view puts first, so it is not listed
+//            here twice.
 //   named    an @ of them in a thread's chat or a request's own text in
 //            the last week that they have not answered or dismissed, one row
 //            a thread (NAMED_SQL): Needs you's Reply and Dismiss.
@@ -93,8 +94,8 @@ const VISIBLE_APP_WHERE = `a.moderation_suspended_at IS NULL
 // them, e.g. '$1'), one row each: `own` when the thread is theirs (they
 // asked for it, built a change in it, or chose Notify me) rather than one
 // they only voted or wrote in. Muting is the reader's to apply. The Homeroom
-// bot tab's Needs you (routes/workshop-overview.js, ?in=threads) reads the
-// same threads, so its two lists agree on what is yours.
+// bot tab's Needs you (routes/workshop-overview.js) reads the same threads,
+// so its two lists agree on what is yours.
 //
 // 24 Nov 2026 (mobile 04, Evan: "the tab includes every thread you are in,
 // and writing in a thread counts as being in it; voting alone does not"):
@@ -563,8 +564,6 @@ function standing(row, viewerId, now = new Date(), botId = null, work = null, vi
   if ((row.state !== 'open' && state.stage !== 'going_live') || state.stage === 'closed') return null;
   const decides = viewer?.decides === true
     || (state.requesterId != null && Number(state.requesterId) === Number(viewerId));
-  // The bot's question is the Needs you feed's Answer.
-  if (decides && state.stage === 'waiting_for_you' && state.why === 'question') return null;
   // Owed by everyone, its author included: proposing is never their yes,
   // and their tap is (governance-rules.ts).
   const wouldVote = !row.voted;
@@ -1394,14 +1393,15 @@ function listsOf(needs, work, { botUsername = null } = {}) {
 /**
  * The Homeroom bot tab's lists for `user`, as listsOf words them: what
  * Homeroom bot's my_work answers "where do things stand?" from. Reads the
- * Needs you feed for the threads they are in and workFor, as the tab does.
+ * Needs you feed (the same unfiltered read every page uses, with inThreads:
+ * false so Homeroom bot's answer matches them) and workFor, as the tab does.
  */
 async function pageLists(pool, { user, showSelfHosted = false, deps = {} }) {
   const dm = deps.dm || require('./homeroom-bot-dm');
   const bot = deps.bot !== undefined ? deps.bot : await dm.botAccount(pool);
   const feed = deps.needsFeedFor || require('../routes/workshop-overview').needsFeedFor;
   const [needs, work] = await Promise.all([
-    feed(pool, { user, showSelfHosted, inThreads: true }),
+    feed(pool, { user, showSelfHosted, inThreads: false }),
     workFor(pool, { user, showSelfHosted, deps: { ...deps, bot } }),
   ]);
   return listsOf(needs, work, { botUsername: bot?.username || null });
