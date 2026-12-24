@@ -945,6 +945,21 @@
       "id": "app-template-block",
       "sha256": "eebafed8794822aacec3776542483e84a1f21f3f2dfc00079a9eb316ba11b21f",
       "schemaSha256": "308d3360b8a4c34090c9c3f8c81533aed8d24a921bf7a27061e6e64e8ea25300"
+    },
+    {
+      "id": "community-apps",
+      "sha256": "8c066e613d53b5689062ba005830e9707172cc4a2af5c8ca12227b5632721353",
+      "schemaSha256": "37bb2855adb93024850dd1bb1b83d8d2b618fe6ea1f02562628af85efcf23fb2"
+    },
+    {
+      "id": "app-public-links",
+      "sha256": "6c63b00cef6af6aa0583185f99c5f010a32c35a3ec85d2210c7f72f559a9539a",
+      "schemaSha256": "665b823aff7cd1d3ed70ae102f462c8b2f6759ae23ee2cba2ab776c82ea258ac"
+    },
+    {
+      "id": "app-connections",
+      "sha256": "14fe86ae332010b46a8dc1f676b7229307f7b869d8e234f7c5d8d08777782f6c",
+      "schemaSha256": "7630cec81358e4682734356f2b80eb17cdde554e104e3d8f5c5dd254c1b1936e"
     }
   ]
 }
