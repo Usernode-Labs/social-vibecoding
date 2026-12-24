@@ -73,7 +73,7 @@ test('dapp.json: the version\'s name, visibility, admins, governance, descriptio
   // `template` (services/app-template.js) is an original's own: whether IT
   // offers itself as something to start from. A version has none to send.
   assert.deepEqual([...suggestBack.EXCLUDED_MANIFEST_KEYS],
-    ['name', 'visibility', 'admins', 'governance', 'description', 'followOriginal', 'template']);
+    ['name', 'visibility', 'admins', 'governance', 'description', 'followOriginal', 'template', 'suggests']);
   assert.deepEqual([...suggestBack.EXCLUDED_PATHS],
     ['words.json', '.claude/homeroom-canonical-repo', 'README.md', 'CLAUDE.md', 'LICENSE']);
   const base = JSON.stringify({ name: 'Book Club (remix)', description: 'Read together' });

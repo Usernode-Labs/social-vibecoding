@@ -763,7 +763,7 @@ A new machine brings the same two layers:
 
 | Machine | Instance | States | Status |
 |---|---|---|---|
-| `governance-proposal` | `issue:<id>`, for the five governance kinds (rename, secret change, close issue, maintenance campaign, featured illustration) | `open` → `applied` / `refused` / `withdrawn` / `superseded` | On everywhere; its old paths are deleted |
+| `governance-proposal` | `issue:<id>`, for the eight governance kinds (rename, secret change, close issue, maintenance campaign, featured illustration, and a community's three: add an app, a public link, one app reading another) | `open` → `applied` / `refused` / `withdrawn` / `superseded` | On everywhere; its old paths are deleted |
 | `merge-followups` | `session:<id>`, for each merged proposal and each change that went live inside one | `delivering` → `live`, or `deploy_failed` → `live` | On everywhere; its old paths are deleted |
 | `app-delivery` | `app:<id>`, for each app a deploy was asked for, main moved for, or that was reported down | `idle` ⇄ `deploying`, `idle` ⇄ `healing` | On everywhere; its old paths are deleted |
 | `app-creation` | `app:<id>`, for each project made since (its row's insert enrols it) | `setting_up` → `deploying` → `running` / `awaiting_secrets`; `failed` (⇄ `setting_up` on a Retry); `waiting` for a row an older build makes | On everywhere; its old paths are deleted |

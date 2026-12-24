@@ -36,7 +36,8 @@ const { WORDS_PATH } = require('../shared/starter-page');
 //
 // The original's `template` block (services/app-template.js) says the
 // ORIGINAL offers itself as something to start from. A version is never
-// itself a template, so the block is stripped too.
+// itself a template, so the block is stripped too, and with it `suggests`,
+// the other templates it goes well with (services/suggested-apps.js).
 //
 // A version made from a template (the route's `template` object, kept on
 // its row as `template_setup`) gets two of the stripped blocks back as its
@@ -52,7 +53,7 @@ const { WORDS_PATH } = require('../shared/starter-page');
 // route's `follow`, on unless they turned it off), written last, so it is a
 // line of the version's dapp.json its group can vote to change later
 // (POST /api/apps/:slug/follow-pr; app-manifest.reconcileAppFollow).
-const FORK_STRIPPED_MANIFEST_KEYS = Object.freeze(['admins', 'visibility', 'governance', 'charter', 'template']);
+const FORK_STRIPPED_MANIFEST_KEYS = Object.freeze(['admins', 'visibility', 'governance', 'charter', 'template', 'suggests']);
 const FOLLOW_KEY = 'followOriginal';
 
 function rewriteDappName(dir, name, { follow = true, templateSetup = null, governance = null } = {}) {

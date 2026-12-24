@@ -23,6 +23,9 @@ see are at the top; the owner of each part is named beside it.
    happens at once.
 7. **A public link opens one app, for looking.** No account, no name, and
    nothing else of the community. Any member turns it off at once.
+8. **Being active is being active in the community.** Using any of its apps
+   counts toward the votes of all of them (`rules/electorate.ts`
+   `RECENT_PEOPLE_SQL`), so a new app's first votes wait for the same people.
 
 ## Data model (migration `community-apps`)
 
@@ -34,14 +37,14 @@ see are at the top; the owner of each part is named beside it.
 - Both share **`apps.community_id`**, so `community_members` is the one list
   of who is in the community.
 
-Three triggers hold rule 4, so that no path that writes people or audience
-can forget it:
+Triggers hold rule 4, so that no path that writes people or audience can
+forget it:
 
 | Trigger | What it keeps |
 |---|---|
-| `apps_follow_home` | An added app has its first app's community and audience, whatever is written |
+| `apps_follow_home` | An added app has its first app's community, audience and creator, whatever is written |
 | `apps_home_audience` | A change of the first app's audience reaches the added apps |
-| `app_collaborators_follow_home` | The first app's people are the added apps' people |
+| `apps_added_people`, `app_collaborators_follow_home` | The first app's people are the added apps' people, since the day they joined the community |
 
 What follows for a query:
 
@@ -64,8 +67,9 @@ A community-wide question (add an app) is asked on the first app and goes by
 its rule. A question about one app (its public link, what may be read from
 it) is asked on that app and goes by that app's rule.
 
-- `creator` in an added app's rule is the community's creator: the first
-  app's `created_by`, not whoever asked for the added one.
+- `creator` in an added app's rule is the community's creator, because an
+  added app's `created_by` is the first app's (the `apps_follow_home`
+  trigger). Whoever asked for it is on its question (`added_by_issue_id`).
 - A group an app keeps ("You and other organizers") belongs to the
   community. An added app's rule reads the group from the added app when it
   keeps one itself, else from the first app. Never from another added app:
@@ -86,6 +90,11 @@ pull request and no deploy:
 the only member, their yes is cast with the question, because the rule would
 otherwise ask them to approve their own request on a second screen.
 
+A platform admin cannot apply one of these over the group's head: the three
+kinds are left out of force-apply. Who can see the community's apps is the
+first app's setting, so a change of it asked on an added app answers 409
+`community_setting`.
+
 ## Adding an app (owner: services/community-apps.js)
 
 `POST /api/apps/:slug/apps` files the question. The yes queues
@@ -93,7 +102,13 @@ otherwise ask them to approve their own request on a second screen.
 unique) with `home_app_id` set, a copy of the first app's rule, and its
 description or template; the insert starts its making like any other app's
 (`src/workflow/app-creation/`). It counts against the community's eight, not
-against anybody's own app slots, and still against the server's cap.
+against anybody's own app slots, and still against the server's cap. The
+eight are counted when somebody asks, never again when the yes lands.
+
+The payload is `{ name, purpose, link, starter, icon, template }`. `link` is
+`null`, `code` or `address`: one yes answers both questions. `starter` is
+`website` or `newsletter`: words filled in for the asker, and notes on that
+kind of app for whoever builds its first version (`STARTERS`).
 
 ## Public links (owner: services/app-links.js)
 
@@ -112,6 +127,12 @@ visitor has, no name, and every write from a browser refused.
 
 Turning a link off is not a vote: any member, at once.
 
+The link visitor's cookie lasts 30 days and is bound to the link's row, so a
+link turned off or replaced stops every visit made through it. "See it as a
+visitor" gives a member the same view for ten minutes. An app tells its two
+readers apart by the guest it is handed; what a visitor may see of the
+members is the app's own business, and the conventions say how.
+
 ## Email an app sends (owner: services/app-mail/)
 
 An app asks Homeroom to send. It never sees an address, and its people
@@ -119,7 +140,19 @@ subscribe and unsubscribe on Homeroom's own pages. Each community is its own
 Amazon SES tenant, so one community's complaints pause that community alone.
 Off until an admin sets the keys. A complaint about a newsletter is kept in
 `app_mail_subscribers`, never in `mail_suppressions`, which also stops
-sign-in codes.
+sign-in codes. `docs/app-mail.md` is the runbook: the keys, the tenant, the
+webhook.
+
+- **A person presses Send, every time.** An app cannot send on its own: an
+  issue needs a member's own session. Its body is plain text with light
+  marks, never HTML, and nothing counts who opened it.
+- **Two steps in, one step out.** A subscriber confirms by email first; an
+  address not confirmed in 7 days is dropped, and leaving deletes the row.
+- **Limits**: 2 issues a day for an app, `APP_MAIL_DAILY_MAX` emails a day
+  for a community, 3 confirmation emails to one address, 10 tests an hour.
+- **A hold**: over 30 days, 3 complaints that are 0.3% of what was sent, or
+  10 bounces that are 5%, pause the community's email. An admin lifts it in
+  Admin › Mail.
 
 ## Connected apps (owner: services/app-connections.js)
 
@@ -127,12 +160,39 @@ An app's dapp.json says what it `offers` and what it `reads`. A read works
 once the group of the app being read has said yes, only inside one
 community, only as a GET, and only through Homeroom, which signs the call.
 
+```json
+"offers": [{ "key": "dates", "name": "Upcoming dates", "path": "/api/offers/dates" }],
+"reads":  [{ "offer": "dates", "why": "To list the next dates" }]
+```
+
+Ten of each at most. An answer is JSON, at most 256 KB, within 8 seconds.
+An app lists what it may read with `GET /api/app-platform/v1/offers` and
+reads one with `/offers/<app>/<key>`. A connection is asked for on its own,
+in Settings, after both apps exist.
+
 ## Suggested apps (owner: services/suggested-apps.js)
 
 A template's dapp.json may name up to four other templates it goes well with
-(`suggests`). They are offered on the template's page, carried through Make
-it, and offered again on the new community's hub. Nothing is ticked for
-anybody.
+(`suggests: [{ slug, why }]`). They are offered on the template's page,
+carried through Make it (`also` on the fork), and offered again on the new
+community's hub. Nothing is ticked for anybody. The list is changed on the
+template's own Settings, by the pull request that changes its template block.
+
+## The screens
+
+| Where | What a community with several apps shows | Drawn by |
+|---|---|---|
+| Hub | The shelf in the banner: its apps, what is up for a vote, Add an app | `features/shelf/hub-shelf.tsx` |
+| An added app's page | "Part of" its community in the banner; no discussion of its own | `workshop/community-card.tsx` |
+| Workshop | A chip for each app; All puts the other apps' open work among the first app's | `features/shelf/workshop-apps.tsx` |
+| Needs you | Every app's votes, each naming its app | `workshop/review-flow.tsx` |
+| Sidebar | The places, then its Apps | `features/nav/rail-communities.tsx` |
+| The app's own menu | "Also in this community", Go to community, Share | `features/shelf/menu-apps.tsx` |
+| Settings | Apps and slots, Connected apps, Public link, what a template goes well with | `features/shelf/settings-cards.tsx` |
+| Share | The public link, and the vote it waits on | `features/shelf/public-link.tsx` |
+
+`GET /api/apps/:slug/apps/open` answers the other apps' open work for the
+two lists: at most eight rows from each app.
 
 ## Not in this version
 
