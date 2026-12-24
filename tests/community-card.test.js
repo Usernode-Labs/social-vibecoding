@@ -176,9 +176,9 @@ test('the channel is a hub card at its old address; Join asks under its button a
   // it was left to the Share it card, and a newcomer met "Just you" alone.
   // Round 2 (15 Dec 2026): with an app to open, Open is the banner's main
   // button and Invite people leads the ⋯; with none, Invite is the main one.
-  assert.match(src, /const inviteButton = member && !offersApp \? \(\s*<Button[\s\S]{0,200}data-ws-community-invite=""/,
+  assert.match(src, /const inviteButton = member && \(!offersApp \|\| onShelf\) \? \(\s*<Button[\s\S]{0,200}data-ws-community-invite=""/,
     'Invite is the main button of a member\'s banner with no app to open, a project of one included');
-  assert.match(src, /invite: member && offersApp \? openInviteLinks : null,/,
+  assert.match(src, /invite: member && offersApp && !onShelf \? openInviteLinks : null,/,
     'and a row of the ⋯ where Open is');
   assert.doesNotMatch(src, /_plusMenuShowsMembers/, 'not by the members dialog\'s gate');
 });
@@ -217,7 +217,7 @@ test('the banner\'s row ends in the ⋯, which is handed Invite, Share and a tem
     slug: 'notes', name: 'Notes', canOpenApp: true, menu: (acts) => { handed = acts; return null; },
   }));
   assert.match(pending, /data-ws-community-open-app=""/);
-  assert.deepEqual({ ...handed }, { invite: null, share: null, join: null });
+  assert.deepEqual({ ...handed }, { invite: null, share: null, join: null, addApp: null });
 });
 
 

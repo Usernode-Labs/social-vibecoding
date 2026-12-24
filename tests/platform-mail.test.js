@@ -752,6 +752,11 @@ test('every kind renders subject, text and html with no leaked undefined', () =>
       reporter: 'sam', url: 'https://x.invalid/#admin/reports/312',
     },
     project_invite: { inviter: 'ada', project: 'Book club', url: 'https://x.invalid/waitlist' },
+    app_mail_confirm: { appName: 'Run Club News', url: 'https://x.invalid/mail/list/confirm/aa' },
+    app_mail_issue: {
+      appName: 'Run Club News', subject: 'Saturday\'s run', bodyText: 'We meet at the bridge.', bodyHtml: 'We meet at the bridge.',
+      unsubscribeUrl: 'https://x.invalid/mail/list/leave/aa',
+    },
   };
   for (const kind of templates.KINDS) {
     const m = templates.buildMessage(kind, payloads[kind]);

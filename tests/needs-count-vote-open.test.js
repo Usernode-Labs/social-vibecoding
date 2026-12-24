@@ -307,6 +307,6 @@ test('a project\'s own page says nothing waits in that project; Needs you speaks
   assert.match(all, /class="wip-caught-title">You&#x27;re all caught up</);
   assert.match(all, /class="wip-caught-text">Nothing is waiting on your vote in any of your projects\.<\/p>/);
   assert.doesNotMatch(all, /in Garden Club/);
-  assert.match(WORKSHOP_TSX, /<ProjectReviewFlow slug=\{slug\} onDone=\{\(\) => upTab\('status'\)\} project=\{projectName\} \/>/);
+  assert.match(WORKSHOP_TSX, /<ProjectReviewFlow slug=\{slug\} onDone=\{\(\) => upTab\('status'\)\} project=\{projectName\} beside=\{besideApps\} \/>/);
   assert.match(FLOW_SRC, /project=\{project\}\s+grows/);
 });

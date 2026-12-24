@@ -285,7 +285,7 @@ test('the Communities tab\'s count drops as votes are swiped past anywhere', () 
   assert.equal(st().info.swap.needs, 1);
   // The server's counts carry the list; the scope keeps it beside the number.
   const SRC = read('frontend/src/features/workshop/community-scope.ts');
-  assert.match(SRC, /owedCount: Number\(counts\[r\.slug\]\?\.needs\) \|\| 0,\s*owed: Array\.isArray\(owed\) \? owed\.map\(String\) : undefined,/);
+  assert.match(SRC, /owedCount: Math\.max\(0, theirs\.reduce\([^\n]*Number\(c\?\.needs\) \|\| 0\)\),[\s\S]{0,120}owed: Array\.isArray\(c\?\.owed\) \? c\.owed\.map\(String\)/);
 });
 
 test('the app menu\'s "to vote" is the same number', () => {
@@ -306,7 +306,7 @@ test('GET /api/workshop/counts says which votes `needs` counts, in the record\'s
     'the question keys are not gated: a question is the viewer\'s wherever it is');
   assert.equal((route.COUNTS_SQL.match(/CASE WHEN \(\$3::boolean OR a\.collab_visibility = 'public' OR me\.user_id IS NOT NULL\) THEN COALESCE\(o[pg]\.keys, '\{\}'::text\[\]\) ELSE '\{\}'::text\[\] END\)/g) || []).length, 2,
     'the two vote key arrays are gated (#6664); the questions are not');
-  assert.match(read('src/routes/workshop-overview.js'), /owed: Array\.isArray\(row\.owed\) \? row\.owed\.map\(String\) : \[\],/);
+  assert.match(read('src/routes/workshop-overview.js'), /owed: Array\.isArray\(row\.owed\) \? row\.owed\.map\(String\) : \[\] \};/);
 
   // The demo's counts name the demo feed's cards, by the keys the client
   // builds from those cards, so a swipe in the preview lowers the preview's
