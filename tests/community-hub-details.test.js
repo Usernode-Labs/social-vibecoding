@@ -163,7 +163,7 @@ test('#3268: the hub\'s head is what it is and who is around this week', async (
   // while that is being built, and is the banner's again once it is live
   // (phone review #53).
   assert.match(CARD_SRC, /const appLive = hubAppLive\(data\);\s*const offersApp = !!canOpenApp && appLive;/);
-  assert.match(CARD_SRC, /const appButton = offersApp \? \(/);
+  assert.match(CARD_SRC, /const appButton = offersApp && !onShelf \? \(/);
   const { hubAppLive } = loadTsx(CARD);
   assert.equal(hubAppLive({ first_version: null }), true);
   assert.equal(hubAppLive({ first_version: { line: 'building' } }), false);

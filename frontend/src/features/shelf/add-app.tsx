@@ -172,17 +172,17 @@ export function AddAppDialog(): ReactNode {
       <DialogCard size="md" relative>
         <div className="mb-1 flex items-center gap-3">
           {start && !direct ? (
-            <button type="button" className={ROUND_BTN} aria-label={t('shelf:add.back')} data-add-app-back="" onClick={() => { setStart(null); setError(''); }}>
+            <Button variant="unstyled" size="none" ink="none" type="button" className={ROUND_BTN} aria-label={t('shelf:add.back')} data-add-app-back="" onClick={() => { setStart(null); setError(''); }}>
               <ChevronLeftIcon className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </Button>
           ) : null}
           <div className="min-w-0 flex-1">
             <h2 id="add-app-title" className="text-lg font-bold leading-tight">{heading}</h2>
             {shelf && !start ? <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('shelf:add.sub', { community: shelf.name })}</p> : null}
           </div>
-          <button type="button" id="add-app-close" className={ROUND_BTN} aria-label={t('shelf:add.close')} onClick={() => dialog.close()}>
+          <Button variant="unstyled" size="none" ink="none" type="button" id="add-app-close" className={ROUND_BTN} aria-label={t('shelf:add.close')} onClick={() => dialog.close()}>
             <XIcon className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
 
         {!dialog.isOpen ? null : failed ? (

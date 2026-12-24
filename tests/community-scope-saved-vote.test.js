@@ -220,3 +220,16 @@ test('on an added app\'s page the community you are in is its community', () => 
   scope.describe('site', { name: 'Website', home: 'runs' });
   assert.equal(scope.communityScopeStore.get().slug, 'runs');
 });
+
+test('a visitor\'s sidebar has a community\'s apps from its page, which no list of theirs names', () => {
+  fakeWindow(7);
+  const { scope } = loadScope();
+  scope.communityScopeStore.set({ slug: 'runs', info: { runs: { slug: 'runs', name: 'Runs' } } });
+  scope.describeApps('runs', [{ slug: 'runs', name: 'Runs' }, { slug: 'news', name: 'Club News', status: 'running', icon_emoji: '📰' }]);
+  const { slug, info } = scope.communityScopeStore.get();
+  assert.equal(slug, 'runs');
+  assert.deepEqual(info.runs.apps, ['news']);
+  assert.deepEqual([info.news.home, info.news.name, info.news.iconEmoji], ['runs', 'Club News', '📰']);
+  scope.describeApps('runs', [{ slug: 'runs', name: 'Runs' }]);
+  assert.deepEqual(scope.communityScopeStore.get().info.runs.apps, [], 'and one that went is gone from it');
+});

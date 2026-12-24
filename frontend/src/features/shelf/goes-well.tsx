@@ -15,6 +15,7 @@
 
 import { type ReactNode, useId, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { PlusIcon } from '@/components/ui/icons';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
@@ -104,7 +105,10 @@ export function AlsoAdds({ template, suggested }: { template: string; suggested:
             ? <RichMessage id="shelf:goesWell.alsoAdds" values={{ apps: listText(names) }} components={[bold]} />
             : <RichMessage id="shelf:goesWell.alsoAddsNone" components={[bold]} />}
         </span>
-        <button
+        <Button
+          variant="unstyled"
+          size="none"
+          ink="none"
           type="button"
           className="un-touch-target shrink-0 font-semibold text-violet-700 dark:text-violet-300"
           aria-label={t('shelf:goesWell.changeLabel')}
@@ -113,7 +117,7 @@ export function AlsoAdds({ template, suggested }: { template: string; suggested:
           onClick={() => setOpen(!open)}
         >
           {t('shelf:goesWell.change')}
-        </button>
+        </Button>
       </div>
       <div id={id} hidden={!open} className="mt-2 rounded-2xl bg-white px-4 py-1 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:bg-zinc-900">
         <Ticks template={template} suggested={suggested} />

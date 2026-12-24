@@ -1331,7 +1331,7 @@ test('the still-open dot only on the apps kept alive, said aloud; the app on scr
   assert.equal(message('core:liveApp.stillOpen'), 'still open');
   assert.equal(message('core:rail.app'), 'App');
   assert.equal(message('core:rail.appOf', { name: 'Chess' }), 'Chess app');
-  assert.match(src, /aria-current=\{onApp === slug \? 'page' : undefined\}/);
+  assert.match(src, /aria-current=\{onApp === slug \|\| lit \? 'page' : undefined\}/);
   // Nothing before mount: the prerender ships the pinned section with its
   // heading, no rows, and hidden.
   const html = renderComponent(PINNED, 'RailPinned', {});

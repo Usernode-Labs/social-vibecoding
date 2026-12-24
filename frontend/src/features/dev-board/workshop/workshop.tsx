@@ -79,7 +79,7 @@ import { callAppView } from '../card/fold';
 import type { DevCardModel, DevKanbanView, DevWorkshopView, ListRow, WorkshopTheme } from '../card/model';
 import { CardSkeleton } from '../card/skeleton';
 import { useWorkshopGroup } from './group-mode-store';
-import { communityScopeStore, describe as describeCommunity, openSwitcher } from '../../workshop/community-scope';
+import { communityScopeStore, describe as describeCommunity, describeApps, openSwitcher } from '../../workshop/community-scope';
 import { registerLevel } from '../../workshop/tab-ladder';
 import { firstUnseenIndex, markNeedsSeen, needsRowKey, unseenNeeds, useNeedsSeen } from '../../workshop/needs-seen';
 import {
@@ -2262,6 +2262,7 @@ export function DevWorkshop(): ReactNode {
       // An app added to a community: the tab and the sidebar are on that.
       home: homeOfAdded(community?.shelf, v.slug)?.slug,
     });
+    if (hasShelf(community?.shelf)) describeApps(community.shelf.home, community.shelf.apps);
   }, [v.slug, v.loading, owedRows.length, owedSig, own, app.name, app.iconUrl, app.iconEmoji, app.iconColor, community]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Workshop overview's Homeroom bot line (./bot-slots.tsx), asked for
   // as the page opens so it is in hand when the overview first draws,

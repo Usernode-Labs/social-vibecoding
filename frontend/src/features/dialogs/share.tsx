@@ -226,15 +226,18 @@ export function ShareDialog() {
         </button>
         {making && links && linkApp ? (
           <>
-            <button
+            <Button
               type="button"
+              variant="unstyled"
+              size="none"
+              ink="none"
               className="-ms-1 mb-1 inline-flex items-center gap-1 text-sm text-violet-700 dark:text-violet-400"
               data-share-back=""
               onClick={() => setMaking(false)}
             >
               <ChevronLeftIcon className="h-4 w-4" aria-hidden="true" />
               {t('dialogs:share.title')}
-            </button>
+            </Button>
             <h2 className="mb-1 pe-8 text-lg font-bold text-zinc-900 dark:text-zinc-100">
               {t('dialogs:share.publicLink.title', { app: linkApp.name })}
             </h2>

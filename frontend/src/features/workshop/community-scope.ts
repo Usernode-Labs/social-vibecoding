@@ -465,6 +465,23 @@ export function describe(slug: string, patch: Partial<CommunityInfo>): void {
 }
 
 /**
+ * The apps of the community whose page is up, as its shelf tells them, first
+ * app first. Somebody visiting is in no list of theirs, so the sidebar has
+ * them from here; for a member it is what the list already said.
+ */
+export function describeApps(home: string, apps: ReadonlyArray<{
+  slug: string; name: string; status?: string; icon_url?: string | null; icon_emoji?: string | null; icon_color?: string | null;
+}>): void {
+  const added = apps.filter((a) => a.slug !== home);
+  for (const a of added) {
+    describe(a.slug, {
+      name: a.name, iconUrl: a.icon_url || null, iconEmoji: a.icon_emoji || null, iconColor: a.icon_color || null, status: a.status, home,
+    });
+  }
+  describe(home, { apps: added.map((a) => a.slug) });
+}
+
+/**
  * A community's face changed (../../lib/app-face.ts): its row in the sidebar,
  * the switcher, the phone's drawer and every other reader of `info` draws the
  * new one, and the copies kept for the next cold paint (the chosen one's

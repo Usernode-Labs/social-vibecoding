@@ -11,6 +11,7 @@
 
 import { type ReactNode, useEffect, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { ShareIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
@@ -48,7 +49,7 @@ export function MenuApps({ slug, shelf, row, label, leave }: {
       <ul aria-labelledby="app-menu-apps-label" data-menu-apps="">
         {shelf.apps.filter((app) => app.slug !== slug).map((app) => (
           <li key={app.slug}>
-            <button type="button" className={`${row} w-full py-1.5 text-start`} data-menu-app={app.slug} onClick={() => leave(() => openShelfApp(app))}>
+            <Button variant="unstyled" size="none" ink="none" type="button" className={`${row} w-full py-1.5 text-start`} data-menu-app={app.slug} onClick={() => leave(() => openShelfApp(app))}>
               <AppTile app={app} className="h-8 w-8 rounded-[9px]" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{app.name}</span>
@@ -56,7 +57,7 @@ export function MenuApps({ slug, shelf, row, label, leave }: {
                   {app.status === 'creating' ? t('shelf:tile.making') : opensLine(app.opens)}
                 </span>
               </span>
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
@@ -68,7 +69,10 @@ export function MenuApps({ slug, shelf, row, label, leave }: {
 export function MenuShare({ name, row, leave }: { name: string; row: string; leave: (then: () => void) => void }): ReactNode {
   const t = useMessages('shelf');
   return (
-    <button
+    <Button
+      variant="unstyled"
+      size="none"
+      ink="none"
       type="button"
       className={`${row} w-full text-start`}
       data-menu-share=""
@@ -78,6 +82,6 @@ export function MenuShare({ name, row, leave }: { name: string; row: string; lea
     >
       <ShareIcon className="h-5 w-5 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate">{t('shelf:menu.share', { app: name })}</span>
-    </button>
+    </Button>
   );
 }

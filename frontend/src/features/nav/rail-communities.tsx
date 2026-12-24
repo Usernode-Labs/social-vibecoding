@@ -129,6 +129,7 @@
 
 import { Fragment, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 
+import { Button } from '@/components/ui/button';
 import { AppWindowIcon, PlusIcon, PushPinIcon, SearchIcon, XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
@@ -608,10 +609,10 @@ function RailApps({ slug, apps, info, open, onApp, live }: {
         />
       ))}
       {open && community?.shelf?.canAdd ? (
-        <button type="button" className="platform-rail-sub platform-rail-add-app" data-rail-add-app={slug} onClick={() => openAddApp(slug)}>
+        <Button type="button" variant="unstyled" size="none" ink="none" className="platform-rail-sub platform-rail-add-app" data-rail-add-app={slug} onClick={() => openAddApp(slug)}>
           <PlusIcon className="platform-rail-sub-glyph" aria-hidden="true" />
           <span className="platform-rail-sub-name">{t('core:rail.addApp')}</span>
-        </button>
+        </Button>
       ) : null}
     </div>
   );

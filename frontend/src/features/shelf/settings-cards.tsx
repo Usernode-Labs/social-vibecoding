@@ -167,7 +167,10 @@ export function SuggestsRows({ slug, suggested }: {
           subtitleClassName={WRAP}
           chevron={false}
           trailing={(
-            <button
+            <Button
+              variant="unstyled"
+              size="none"
+              ink="none"
               type="button"
               className="un-touch-target flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400"
               aria-label={t('shelf:suggests.remove', { app: app.name })}
@@ -175,7 +178,7 @@ export function SuggestsRows({ slug, suggested }: {
               onClick={() => { void propose(suggested.filter((s) => s.slug !== app.slug)); }}
             >
               <XIcon className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </Button>
           )}
         />
       ))}

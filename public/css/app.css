@@ -29098,6 +29098,7 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     color: inherit;
   }
   .platform-rail-nest :is(.dev-ws-place-label, .platform-rail-sub-name) {
+    text-align: start;
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
@@ -42334,7 +42335,7 @@ html:root .apb .shelf-tile-text { display: flex; flex-direction: column; min-wid
 html:root .apb .shelf-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 650; line-height: 20px; }
 html:root .apb .shelf-tile-sub { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 12.5px; line-height: 17px; opacity: 0.74; white-space: nowrap; }
 html:root .apb .shelf-tile-sub > svg { flex: none; width: 12px; height: 12px; }
-html:root .apb [data-shelf-look="pictures"] .shelf-tile-asked { justify-content: flex-end; }
+html:root .apb .shelf-tile-pic-asked { align-items: center; justify-content: center; }
 html:root .apb .shelf-tile-asked { background: color-mix(in srgb, var(--apb-white) 62%, transparent); box-shadow: none; outline: 1.5px dashed color-mix(in srgb, var(--apb-white-line) 45%, transparent); outline-offset: -1.5px; }
 html:root .apb .shelf-tile-add { align-items: center; justify-content: center; gap: 8px; min-height: 96px; padding: 12px; background: color-mix(in srgb, var(--apb-white) 62%, transparent); box-shadow: none; text-align: center; }
 html:root .apb .shelf-add-disc { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--apb-white); box-shadow: inset 0 0 0 1px var(--apb-white-line), 0 2px 0 var(--apb-white-shade); }
@@ -42347,6 +42348,9 @@ html:root .apb [data-shelf-look="icons"] .shelf-tile-icon,
 html:root .apb [data-shelf-look="icons"] .shelf-add-disc { width: 44px; height: 44px; font-size: 24px; }
 html:root .apb [data-shelf-look="icons"] .shelf-tile-name { max-width: 100%; font-size: 12.5px; line-height: 16px; }
 html:root .apb [data-shelf-look="icons"] .shelf-tile-sub { display: none; }
+/* Two to a row on a phone: the name has the tile's whole width, and the icon
+   is the picture's while an app has no picture of its own. */
+@media (max-width: 767.98px) { html:root .apb [data-shelf-look="pictures"] .shelf-tile-words > .shelf-tile-icon { display: none; } }
 html:root .apb .shelf-part-of { max-width: 100%; color: var(--apb-ink); text-decoration: none; }
 @media (min-width: 768px) {
   html:root .apb > .shelf-row[data-shelf-look="pictures"] { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }

@@ -91,8 +91,14 @@ export function HubShelf({ slug, shelf }: { slug: string; shelf: Shelf | null | 
       {shelf.apps.map((app) => <AppCard key={app.slug} app={app} pictures={pictures} />)}
       {shelf.asked.map((ask) => (
         <a key={ask.issueId} className="shelf-tile shelf-tile-asked" data-shelf-asked={String(ask.issueId)} href={ask.href} title={ask.name}>
+          {/* It has no picture yet: its icon is what stands there. */}
+          {pictures ? (
+            <span className="shelf-tile-pic shelf-tile-pic-asked" aria-hidden="true">
+              <AppTile app={{ name: ask.name, icon_url: null, icon_emoji: ask.icon }} className="h-14 w-14 rounded-[16px] text-[28px]" />
+            </span>
+          ) : null}
           <span className="shelf-tile-words">
-            <AppTile app={{ name: ask.name, icon_url: null, icon_emoji: ask.icon }} className="shelf-tile-icon" />
+            {pictures ? null : <AppTile app={{ name: ask.name, icon_url: null, icon_emoji: ask.icon }} className="shelf-tile-icon" />}
             <span className="shelf-tile-text">
               <span className="shelf-tile-name">{ask.name}</span>
               <span className="shelf-tile-sub">{t('shelf:tile.asked')}</span>
@@ -101,10 +107,10 @@ export function HubShelf({ slug, shelf }: { slug: string; shelf: Shelf | null | 
         </a>
       ))}
       {shelf.canAdd ? (
-        <button type="button" className="shelf-tile shelf-tile-add" data-shelf-add="" onClick={() => openAddApp(slug)}>
+        <Button variant="unstyled" size="none" ink="none" type="button" className="shelf-tile shelf-tile-add" data-shelf-add="" onClick={() => openAddApp(slug)}>
           <span className="shelf-add-disc"><PlusIcon aria-hidden="true" /></span>
           <span className="shelf-tile-name">{pictures ? t('shelf:add.title') : t('shelf:add.short')}</span>
-        </button>
+        </Button>
       ) : null}
     </nav>
   );
@@ -161,7 +167,7 @@ export function GoesWellCard({ slug, shelf }: { slug: string; shelf: Shelf | nul
             </Button>
           </div>
         ))}
-        <button type="button" className="shelf-suggest-later un-touch-target" onClick={close}>{t('shelf:goesWell.notNow')}</button>
+        <Button variant="unstyled" size="none" ink="none" type="button" className="shelf-suggest-later un-touch-target" onClick={close}>{t('shelf:goesWell.notNow')}</Button>
       </div>
     </section>
   );

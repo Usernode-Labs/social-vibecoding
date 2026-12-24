@@ -127,8 +127,8 @@ test('a still-open app off screen offers its close X; the one on screen does not
   // Pressing the X closes the app, not the row's own open, and the focus it
   // would drop lands on the App row.
   const src = read(RAIL);
-  assert.match(src, /event\.preventDefault\(\);\n {18}event\.stopPropagation\(\);/);
-  assert.match(src, /appRef\.current\?\.focus\(\);\n {18}closeLiveApp\(slug\);/);
+  assert.match(src, /event\.preventDefault\(\);\n {12}event\.stopPropagation\(\);/);
+  assert.match(src, /appRef\.current\?\.focus\(\);\n {12}closeLiveApp\(slug\);/);
   // The reveal: hover and keyboard focus show the X, and the dot is hidden
   // while it is up.
   const css = read('public/css/app.css');
@@ -138,9 +138,9 @@ test('a still-open app off screen offers its close X; the one on screen does not
 
 test('the source: the part holds App, then the places; the five leave the pins out and keep a running app', () => {
   const src = read(RAIL);
-  assert.match(src, /const part = open \|\| \(sidebarRows && app && \(running \|\| onApp === slug\)\);/);
-  assert.match(src, /<NestSlot open=\{part\} className="platform-rail-nest" rows="\.platform-rail-app, \.dev-ws-place, \.dev-ws-places-head">\s*\{app \? \(/);
-  assert.match(src, /\(window as unknown as \{ App\?: \{ openAppTab\?: \(slug: string, tab: string\) => void \} \}\)\.App\?\.openAppTab\?\.\(slug, 'app'\);/,
+  assert.match(src, /const part = open \|\| \(sidebarRows && app && \(running \|\| inApp\)\);/);
+  assert.match(src, /<NestSlot open=\{part\} className="platform-rail-nest" rows="\.platform-rail-app, \.dev-ws-place, \.dev-ws-places-head">\s*\{app && !many \? \(/);
+  assert.match(src, /\(window as unknown as \{ App\?: \{ openAppTab\?: \(slug: string, tab: string\) => void \} \}\)\.App\?\.openAppTab\?\.\(slug, ready \? 'app' : 'dev'\);/,
     'App opens through the router, which switches to a kept app');
   // The five are the most recent of yours that are not pinned, and opening
   // one keeps a running app's community in.
@@ -157,8 +157,8 @@ test('the source: the part holds App, then the places; the five leave the pins o
   // then a visit and a running app not among them, less the pinned ones.
   // 11 Dec 2026: a viewer-created app leads the five for a day, or while it
   // is still being made (liftCreated).
-  assert.match(src, /const lifted = here\.sidebarRows\n {4}\? liftCreated\(shown, list, info, me, Date\.now\(\), here\.live, RAIL_COMMUNITIES\)\n {4}: shown;/);
-  assert.match(src, /railRows\(lifted, here\.onPage \|\| here\.onApp, here\.live\)/);
+  assert.match(src, /const lifted = here\.sidebarRows\n {4}\? liftCreated\(shown, list, info, me, Date\.now\(\), live, RAIL_COMMUNITIES\)\n {4}: shown;/);
+  assert.match(src, /railRows\(lifted, at, live\)/);
   assert.match(src, /\.filter\(\(slug\) => !pinned\.includes\(slug\)\);/);
   // #18 (19 Oct polish board): the Communities row states every vote
   // waiting on you, not the remainder after the rows under it.

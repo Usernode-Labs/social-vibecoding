@@ -77,10 +77,10 @@ function LookLink({ slug, onError }: { slug: string; onError: (words: string) =>
     }
   }
   return (
-    <button type="button" className={LINK} data-share-look="" disabled={busy} onClick={() => { void look(); }}>
+    <Button variant="unstyled" size="none" ink="none" type="button" className={LINK} data-share-look="" disabled={busy} onClick={() => { void look(); }}>
       {t('shelf:link.look')}
       <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
-    </button>
+    </Button>
   );
 }
 
