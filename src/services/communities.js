@@ -140,7 +140,8 @@ async function join(pool, app, userId) {
 
 // Leave. One transaction, three rows: the membership, the collaborator row
 // (on a private app that is your access — leaving it is the point, and the
-// confirm says so), and the community's pin on Home. The app's own pin
+// confirm says so; the first app's, which takes the community's other apps
+// with it, community-apps.sql), and the community's pin on Home. The app's own pin
 // (app_favorites) stays: One Home (#6361) keeps a pinned app where it is. The creator cannot leave: an app with
 // no creator in its community would have nobody who can invite anyone back,
 // which is a state no screen explains. Returns { ok } or { error, status }.
@@ -157,7 +158,8 @@ async function leave(pool, app, userId) {
       [app.id, userId]
     );
     await client.query(
-      'DELETE FROM app_collaborators WHERE app_id = $1 AND user_id = $2',
+      `DELETE FROM app_collaborators c USING apps a
+        WHERE a.id = $1 AND c.app_id = COALESCE(a.home_app_id, a.id) AND c.user_id = $2`,
       [app.id, userId]
     );
     await client.query(

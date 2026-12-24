@@ -519,6 +519,28 @@ const SEEDS = {
         + `To stop these emails: {{unsubscribeUrl}}{{/if}}`,
     },
 
+    app_mail_confirm: {
+      name: ACTIONS.app_mail_confirm.label,
+      layout: STANDARD_LAYOUT,
+      subject: `Confirm that you want {{app}}`,
+      preheader: `One press and you are on the list.`,
+      why: `You are receiving this because somebody asked for {{app}} with this address. If that was not you, do nothing and no more is sent.`,
+      html: `<p style="margin:0 0 12px;font-size:20px;line-height:26px;font-weight:700;color:#1c1c1e">Do you want {{app}} by email?</p>`
+        + `<p style="margin:0;font-size:16px;line-height:24px;color:#3a3a3c">Press the button to get it here. You can stop it from any email it sends.</p>`
+        + `<p style="margin:20px 0 0"><a href="{{url}}" style="display:inline-block;padding:12px 28px;border-radius:999px;background:#0a6ee0;color:#ffffff;font-size:16px;font-weight:650;text-decoration:none">Yes, send it to me</a></p>`,
+      text: `Do you want {{app}} by email?\n\nOpen this to get it here. You can stop it from any email it sends.\n\n{{url}}`,
+    },
+    app_mail_issue: {
+      name: ACTIONS.app_mail_issue.label,
+      layout: STANDARD_LAYOUT,
+      subject: `{{subject}}`,
+      preheader: ``,
+      why: `You are receiving this because you asked for {{app}}, an app made on Homeroom.`,
+      html: `<p style="margin:0 0 20px;font-size:13px;line-height:18px;font-weight:600;color:#68686c">{{app}}</p>{{body}}`
+        + `<p style="margin:24px 0 0;font-size:13px;line-height:18px"><a href="{{unsubscribeUrl}}" style="color:#68686c">Unsubscribe</a></p>`,
+      text: `{{body}}\n\n{{app}}\nUnsubscribe: {{unsubscribeUrl}}`,
+    },
+
     // ── The drip: seeded as drafts (see "The drip" above) ─────────────
 
     drip_welcome: {

@@ -580,6 +580,19 @@ export const JOBS: readonly Job[] = Object.freeze([
     },
   },
   {
+    // Email an app sends to its subscribers (services/app-mail/): each issue
+    // with copies still owed a target, a batch a run. A copy is claimed in
+    // its own row before it goes, so an item run again sends none twice.
+    // Off until the provider's keys are set.
+    name: 'app-mail', everyMs: MIN,
+    run: (_ctx: WorkContext, { pool }: JobDeps) => legacy('services/app-mail').owedTargets(pool),
+    item: {
+      concurrency: 2,
+      maxAttempts: 3,
+      run: (ctx: WorkContext, { pool }: JobDeps) => legacy('services/app-mail').sendOwed(pool, { issueId: Number(ctx.input.input?.issueId) }),
+    },
+  },
+  {
     // "Let them all in" (#6633): the people who were waiting when an admin
     // turned the waitlist off, admitted a few a beat under the release
     // email's switch and the mail budget (services/waitlist-open.js). A

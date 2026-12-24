@@ -55,7 +55,7 @@ const { WORDS_PATH } = require('../shared/starter-page');
 const FORK_STRIPPED_MANIFEST_KEYS = Object.freeze(['admins', 'visibility', 'governance', 'charter', 'template']);
 const FOLLOW_KEY = 'followOriginal';
 
-function rewriteDappName(dir, name, { follow = true, templateSetup = null } = {}) {
+function rewriteDappName(dir, name, { follow = true, templateSetup = null, governance = null } = {}) {
   const p = path.join(dir, 'dapp.json');
   let obj = null;
   try {
@@ -66,7 +66,10 @@ function rewriteDappName(dir, name, { follow = true, templateSetup = null } = {}
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) obj = {};
   obj.name = name;
   for (const key of FORK_STRIPPED_MANIFEST_KEYS) delete obj[key];
-  if (templateSetup) {
+  if (governance) {
+    const block = require('./create-options').governanceBlock(governance);
+    if (block) obj.governance = block;
+  } else if (templateSetup) {
     obj.governance = appTemplate.governanceBlockFor(templateSetup, templateSetup.approval);
     if (templateSetup.getIn === 'listed') obj.visibility = { build: 'public', view: 'public' };
   }
@@ -202,7 +205,7 @@ async function stripGitEntries(dir) {
   }
 }
 
-async function copyRepoTree({ sourceApp, botUsername, forkSlug, forkName, tempDir, follow = true, privateRepo = false, templateSetup = null }) {
+async function copyRepoTree({ sourceApp, botUsername, forkSlug, forkName, tempDir, follow = true, privateRepo = false, templateSetup = null, governance = null }) {
   // The copy is made where new repositories are: Homeroom's git host
   // (botUsername is its organisation, services/github.js getBotUsername),
   // pushed as its service account. Without a git host, botUsername is a
@@ -253,7 +256,7 @@ async function copyRepoTree({ sourceApp, botUsername, forkSlug, forkName, tempDi
   // template also gets its maker's choices: its rule (and, when listed, its
   // audience) in dapp.json, and what was picked in words.json.
   await flattenTree(tempDir);
-  rewriteDappName(tempDir, forkName, { follow, templateSetup });
+  rewriteDappName(tempDir, forkName, { follow, templateSetup, governance });
   if (templateSetup) writeTemplateWords(tempDir, templateSetup, forkName);
   writeConnectorScaffold(tempDir);
 

@@ -1,21 +1,8 @@
 // What a community with more than one app is to the rules
-// (docs/plans/community-apps.md): whose creator decides, whose groups are
-// read, and how many apps it may have. services/community-apps.js uses the
-// same reads.
+// (docs/plans/community-apps.md): whose groups are read, and how many apps
+// it may have. services/community-apps.js uses the same reads.
 
 import type { Queryable } from './db.ts';
-
-/** The app that is the community's face: itself, or the first app it was added beside. */
-export const homeIdSql = (a: string): string => `COALESCE(${a}.home_app_id, ${a}.id)`;
-
-/**
- * Who `creator` is in an app's rule: the community's own creator. On an
- * added app that is not whoever asked for it, so an ask cannot be answered
- * by the one who made it.
- */
-export const founderSql = (a: string): string =>
-  `CASE WHEN ${a}.home_app_id IS NULL THEN ${a}.created_by
-        ELSE (SELECT home.created_by FROM apps home WHERE home.id = ${a}.home_app_id) END`;
 
 // The groups an app keeps (#6669), read live: the app's own list, else the
 // first app's, whose organizers are the community's. Never another added

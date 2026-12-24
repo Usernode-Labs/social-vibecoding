@@ -1,0 +1,246 @@
+'use strict';
+
+// A community with more than one app, against the full PostgreSQL schema
+// (docs/plans/community-apps.md): what an added app shares and what stays its
+// own, asking for one and making it, its public links, and what one app may
+// read from another. Votes themselves are the governance machine's
+// (workflow-governance-postgres.test.js); here a question is asked and its
+// yes applied.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { Pool } = require('pg');
+const schemaDb = require('./lib/schema-db');
+
+process.env.EDGE_JWT_SECRET ||= 'only-for-tests-only-for-tests-only';
+process.env.IFRAME_JWT_PRIVATE_KEY ||= crypto.generateKeyPairSync('rsa', {
+  modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+}).privateKey;
+
+const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
+
+test('a community with more than one app', { timeout: 120000 }, async (t) => {
+  const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000 });
+  try { await admin.query('SELECT 1'); } catch (err) {
+    await admin.end();
+    if (process.env.TEST_DATABASE_URL) throw err;
+    t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
+  }
+  const dbName = `ut_community_apps_${crypto.randomBytes(6).toString('hex')}`;
+  await schemaDb.create(admin, dbName);
+  const url = new URL(DSN); url.pathname = `/${dbName}`;
+  const pool = new Pool({ connectionString: String(url), max: 8 });
+  t.after(async () => {
+    await pool.end();
+    await admin.query(`DROP DATABASE ${dbName} WITH (FORCE)`);
+    await admin.end();
+  });
+
+  const communityApps = require('../src/services/community-apps');
+  const communities = require('../src/services/communities');
+  const appLinks = require('../src/services/app-links');
+  const connections = require('../src/services/app-connections');
+  const linkRules = require('../src/workflow/rules/app-links.ts');
+  const connectionRules = require('../src/workflow/rules/app-connections.ts');
+
+  const one = async (sql, params) => (await pool.query(sql, params)).rows[0];
+  const many = async (sql, params) => (await pool.query(sql, params)).rows;
+  let seq = 0;
+  const user = (name) => one('INSERT INTO users (username, password) VALUES ($1, \'x\') RETURNING id, username', [`${name}_${++seq}`]);
+  // Nobody is told and no machine runs: a question is filed and stays open.
+  const filed = [];
+  const deps = {
+    ws: { sendSystemMessage: async () => {}, pushIssueUpdate() {} },
+    workflow: { fileProposal: async (id) => { filed.push(id); }, voteOnProposal: async (issue) => { filed.push(`yes:${issue.id}`); return { body: { vote: { applied: true } } }; } },
+    notifications: { notifyIssueFiled() {} },
+  };
+
+  const maya = await user('maya');
+  const theo = await user('theo');
+  const lena = await user('lena');
+  const home = await one(
+    `INSERT INTO apps (name, slug, created_by, status, collab_visibility, view_visibility, governance_rules, approver_policy, approvals_required)
+     VALUES ('Runs', 'runs-000001', $1, 'running', 'private', 'private', $2, 'anyone', 2) RETURNING *`,
+    [maya.id, JSON.stringify({ preset: 'organizers' })]);
+  const join = (id) => pool.query("INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member')", [home.id, id]);
+  await join(maya.id);
+  await join(theo.id);
+  const homeRow = () => one('SELECT * FROM apps WHERE id = $1', [home.id]);
+  const membersOf = async () => (await many(
+    'SELECT m.user_id FROM community_members m JOIN apps a ON a.community_id = m.community_id WHERE a.id = $1 ORDER BY 1', [home.id])).map((r) => r.user_id);
+
+  let news;
+  await t.test('a member asks, the yes makes one app, and only one', async () => {
+    const asked = await communityApps.ask(pool, {}, { app: await homeRow(), user: theo, deps,
+      body: { name: '  Club News ', purpose: 'A weekly letter with the runs in it.', starter: 'newsletter', link: 'code' } });
+    assert.equal(asked.ok, true);
+    assert.equal(asked.decided, false, 'there are two of them, so it waits for a vote');
+    assert.match(asked.href, /^#app\/runs-000001\/dev\/governance\/\d+$/);
+    const issue = await one('SELECT * FROM issues WHERE id = $1', [asked.issueId]);
+    assert.equal(issue.kind, 'community_app');
+    assert.equal(issue.title, 'Add Club News to Runs');
+    assert.deepEqual(issue.payload, { name: 'Club News', purpose: 'A weekly letter with the runs in it.', link: 'code', starter: 'newsletter', icon: null, template: null });
+
+    const [a, b] = await Promise.all([communityApps.make(pool, {}, asked.issueId), communityApps.make(pool, {}, asked.issueId)]);
+    assert.equal(a.id, b.id, 'two runs of the work make one app');
+    news = a;
+    assert.equal((await many('SELECT 1 FROM apps WHERE home_app_id = $1', [home.id])).length, 1);
+    assert.match(news.slug, /^club-news-[0-9a-f]{6}$/);
+    assert.equal(news.status, 'creating');
+    assert.equal(news.created_by, maya.id, 'the community\'s founder, not whoever asked');
+    assert.equal(news.community_id, (await homeRow()).community_id);
+    assert.equal(news.view_visibility, 'private');
+    assert.deepEqual(news.governance_rules, { preset: 'organizers' }, 'it starts with the community\'s rule');
+    assert.equal(news.approvals_required, 2);
+    const brief = await one('SELECT brief, user_id FROM homeroom_bot_first_versions WHERE app_id = $1', [news.id]);
+    assert.equal(brief.user_id, theo.id, 'the bot answers whoever asked');
+    assert.match(brief.brief, /^A weekly letter with the runs in it\./);
+    assert.match(brief.brief, /whose other apps on Homeroom are: Runs\b/);
+    assert.match(brief.brief, /never sees an email address/);
+    const link = await one('SELECT kind, code, issue_id FROM app_public_links WHERE app_id = $1', [news.id]);
+    assert.equal(link.kind, 'code');
+    assert.equal(link.issue_id, asked.issueId, 'one vote turned its link on too');
+    await pool.query("UPDATE issues SET status = 'closed' WHERE id = $1", [asked.issueId]);
+  });
+
+  await t.test('people come and go for the whole community', async () => {
+    assert.deepEqual((await many('SELECT user_id FROM app_collaborators WHERE app_id = $1 ORDER BY 1', [news.id])).map((r) => r.user_id),
+      (await many('SELECT user_id FROM app_collaborators WHERE app_id = $1 ORDER BY 1', [home.id])).map((r) => r.user_id));
+    await join(lena.id);
+    assert.ok(await one("SELECT 1 FROM app_collaborators WHERE app_id = $1 AND user_id = $2 AND status = 'member'", [news.id, lena.id]));
+    assert.deepEqual(await membersOf(), [maya.id, theo.id, lena.id]);
+    await pool.query('DELETE FROM app_collaborators WHERE app_id = $1 AND user_id = $2', [news.id, lena.id]);
+    assert.ok((await membersOf()).includes(lena.id), 'a row that goes from an added app is not somebody leaving');
+    await pool.query('INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, \'member\')', [news.id, lena.id]);
+    // Leaving from the added app's page leaves the community, with all of it.
+    const left = await communities.leave(pool, news, lena.id);
+    assert.equal(left.ok, true);
+    assert.deepEqual(await membersOf(), [maya.id, theo.id]);
+    assert.equal((await many('SELECT 1 FROM app_collaborators WHERE user_id = $1', [lena.id])).length, 0);
+  });
+
+  await t.test('who it is open to is the first app\'s to say', async () => {
+    await pool.query("UPDATE apps SET view_visibility = 'public' WHERE id = $1", [news.id]);
+    assert.equal((await one('SELECT view_visibility FROM apps WHERE id = $1', [news.id])).view_visibility, 'private');
+    await pool.query("UPDATE apps SET view_visibility = 'public', collab_visibility = 'public' WHERE id = $1", [home.id]);
+    assert.equal((await one('SELECT view_visibility FROM apps WHERE id = $1', [news.id])).view_visibility, 'public');
+    await pool.query("UPDATE apps SET view_visibility = 'private', collab_visibility = 'private' WHERE id = $1", [home.id]);
+    assert.equal((await one('SELECT collab_visibility FROM apps WHERE id = $1', [news.id])).collab_visibility, 'private');
+    await assert.rejects(pool.query('UPDATE apps SET home_app_id = NULL WHERE id = $1', [news.id]), /joins a community when it is made/);
+    await assert.rejects(pool.query("INSERT INTO apps (name, slug, created_by, home_app_id) VALUES ('x', 'x-1', $1, $2)", [maya.id, news.id]), /cannot be the first app/);
+    await assert.rejects(pool.query('DELETE FROM apps WHERE id = $1', [home.id]), /violates foreign key/);
+  });
+
+  await t.test('the shelf lists them and counts the places', async () => {
+    const shelf = await communityApps.shelf(pool, { app: news, user: theo });
+    assert.equal(shelf.home, home.slug);
+    assert.deepEqual(shelf.apps.map((a) => [a.name, a.home, a.opens]), [['Runs', true, 'members'], ['Club News', false, 'link']]);
+    assert.equal(shelf.apps[1].added_by, theo.username);
+    assert.deepEqual(shelf.slots, { used: 2, max: 8 });
+    assert.equal(shelf.canAdd, true);
+    assert.equal((await communityApps.shelf(pool, { app: news, user: lena })).canAdd, false, 'not a member');
+    // The one she did not make takes none of the founder's own places.
+    const { rows: [n] } = await pool.query(`SELECT COUNT(*)::int AS n FROM apps WHERE created_by = $1 AND home_app_id IS NULL`, [maya.id]);
+    assert.equal(n.n, 1);
+  });
+
+  await t.test('what it refuses', async () => {
+    const ask = (body, who = theo) => homeRow().then((app) => communityApps.ask(pool, {}, { app, user: who, deps, body }));
+    assert.equal((await ask({ name: 'X', purpose: 'Something to do together' }, lena)).code, 'join_required');
+    assert.equal((await ask({ name: '!!', purpose: 'Something to do together' })).code, 'missing_name');
+    assert.equal((await ask({ name: 'Bakes', purpose: 'short' })).code, 'missing_purpose');
+    assert.equal((await ask({ name: 'Bakes', purpose: 'Who bakes what, when', link: 'everybody' })).code, 'bad_link');
+    assert.equal((await ask({ template: { slug: 'nothing-here' } })).code, 'template_gone');
+    process.env.COMMUNITY_APPS_MAX = '3';
+    try {
+      assert.equal((await ask({ name: 'Bakes', purpose: 'Who bakes what, when' })).ok, true);
+      assert.equal((await ask({ name: 'Carpool', purpose: 'Who drives whom on Sunday' })).code, 'community_full', 'one being voted on holds a place');
+    } finally { delete process.env.COMMUNITY_APPS_MAX; }
+  });
+
+  await t.test('somebody alone in it has nobody to wait for', async () => {
+    const solo = await one(`INSERT INTO apps (name, slug, created_by, status, collab_visibility, view_visibility)
+      VALUES ('Shelf', 'shelf-000001', $1, 'running', 'private', 'private') RETURNING *`, [lena.id]);
+    await pool.query("INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member')", [solo.id, lena.id]);
+    const app = await one('SELECT * FROM apps WHERE id = $1', [solo.id]);
+    const asked = await communityApps.ask(pool, {}, { app, user: lena, deps, body: { name: 'Site', purpose: 'A page about my shelf.', starter: 'website' } });
+    assert.equal(asked.decided, true);
+    assert.ok(filed.includes(`yes:${asked.issueId}`), 'asking is their yes');
+  });
+
+  await t.test('a public link: asked once, one address, off at once, replaced with a new code', async () => {
+    const app = await homeRow();
+    const asked = await appLinks.ask(pool, { app, user: theo, kind: 'code', deps });
+    assert.equal(asked.ok, true);
+    assert.equal((await appLinks.ask(pool, { app, user: theo, kind: 'code', deps })).code, 'already_asked');
+    assert.equal(await linkRules.linkRefusal(pool, app.id, { linkKind: 'code' }), null);
+    await linkRules.turnLinkOn(pool, { appId: app.id, kind: 'code', issueId: asked.issueId, createdBy: theo.id });
+    await linkRules.turnLinkOn(pool, { appId: app.id, kind: 'code', issueId: asked.issueId, createdBy: theo.id });
+    await pool.query("UPDATE issues SET status = 'closed' WHERE id = $1", [asked.issueId]).catch(() => {});
+    const seen = await appLinks.linksFor(pool, { app, user: theo, origin: 'https://hr.test' });
+    assert.equal(seen.links.length, 1);
+    assert.equal(seen.links[0].askedBy, theo.username);
+    const code = seen.links[0].url.match(/^https:\/\/hr\.test\/s\/([\w-]{22})$/)[1];
+    const found = await appLinks.byCode(pool, code);
+    assert.equal(found.id, app.id);
+
+    // A member goes in as themselves, anybody else with the gate's pass.
+    assert.match(await appLinks.open(pool, { app: found, user: theo }), /^https:\/\/[^/]+\/$/);
+    const out = new URL(await appLinks.open(pool, { app: found, user: lena }));
+    assert.equal(out.pathname, '/__usernode_access');
+    const pass = require('../src/services/platform-jwt').verifyEdgeLink(out.searchParams.get('link'));
+    assert.deepEqual([pass.appId, pass.linkId, !!pass.look], [app.id, found.link_id, false]);
+
+    assert.equal((await appLinks.turnOff(pool, { app, user: lena, kind: 'code' })).status, 403);
+    assert.equal((await appLinks.replace(pool, { app, user: maya })).ok, true);
+    assert.equal(await appLinks.byCode(pool, code), null, 'the one shared before is dead');
+    const next = await appLinks.linksFor(pool, { app, user: theo, origin: 'https://hr.test' });
+    assert.notEqual(next.links[0].url, seen.links[0].url);
+    assert.equal((await appLinks.turnOff(pool, { app, user: maya, kind: 'code' })).turnedOff, 1);
+    assert.equal((await appLinks.linksFor(pool, { app, user: theo })).links.length, 0);
+    const vis = await require('../src/services/app-access').getHostVisibility(pool, app.slug);
+    assert.deepEqual(vis.links, {});
+  });
+
+  await t.test('a connection: only what is offered, only inside, only while it is on', async () => {
+    const manifest = (extra) => JSON.stringify({ description: null, secrets: [], ...extra });
+    await pool.query('UPDATE apps SET manifest_snapshot = $2 WHERE id = $1', [home.id, manifest({ offers: [{ key: 'upcoming', name: 'Upcoming runs', path: '/api/offers/upcoming' }] })]);
+    await pool.query("UPDATE apps SET manifest_snapshot = $2, status = 'running' WHERE id = $1", [news.id, manifest({ reads: [{ offer: 'upcoming', why: 'To list them in each issue' }] })]);
+    const homeApp = await homeRow();
+    const seen = await connections.forCommunity(pool, { home: homeApp, user: theo });
+    assert.equal(seen.connections.length, 1);
+    assert.deepEqual([seen.connections[0].status, seen.connections[0].why], ['off', 'To list them in each issue']);
+    const pick = { providerSlug: home.slug, readerSlug: news.slug, offer: 'upcoming' };
+    assert.equal((await connections.ask(pool, { home: homeApp, user: theo, deps, ...pick, offer: 'members' })).code, 'no_such_offer');
+    const calls = [];
+    const world = {
+      sleep: { access: async () => ({ ready: true }) },
+      runtime: { productionTarget: async () => ({ origin: 'http://runs.internal', headers: {} }) },
+      fetchImpl: async (to, init) => { calls.push([to, init]); return new Response(JSON.stringify([{ day: 'Saturday' }]), { status: 200 }); },
+    };
+    const read = () => connections.read(pool, {}, { readerId: news.id, providerSlug: home.slug, offer: 'upcoming', query: 'days=7' }, world);
+    assert.equal((await read()).body.code, 'not_connected');
+    const asked = await connections.ask(pool, { home: homeApp, user: theo, deps, ...pick });
+    assert.equal(asked.ok, true);
+    assert.equal((await one('SELECT app_id FROM issues WHERE id = $1', [asked.issueId])).app_id, home.id, 'asked of the app being read');
+    await connectionRules.allowConnection(pool, home.id, { readerAppId: news.id, offer: 'upcoming' }, asked.issueId);
+    const got = await read();
+    assert.deepEqual([got.status, got.body.data], [200, [{ day: 'Saturday' }]]);
+    assert.equal(calls[0][0], 'http://runs.internal/api/offers/upcoming?days=7');
+    const claims = require('jsonwebtoken').decode(calls[0][1].headers['x-usernode-platform-token']);
+    assert.deepEqual([claims.pur, claims.offer, claims.reader.slug, claims.id], ['app-read', 'upcoming', news.slug, undefined]);
+    assert.equal((await connections.offersFor(pool, news.id))[0].offers[0].allowed, true);
+
+    world.fetchImpl = async () => new Response('x'.repeat(connections.ANSWER_MAX_BYTES + 1), { status: 200 });
+    assert.equal((await read()).body.code, 'offer_too_large');
+    world.fetchImpl = async () => new Response('<html>', { status: 200 });
+    assert.equal((await read()).body.code, 'offer_not_json');
+    // The offer goes from the file, and with it the reading.
+    await pool.query('UPDATE apps SET manifest_snapshot = $2 WHERE id = $1', [home.id, manifest({})]);
+    assert.equal((await read()).body.code, 'offer_gone');
+    assert.equal((await connections.turnOff(pool, { home: homeApp, user: maya, ...pick })).turnedOff, 1);
+    assert.equal((await read()).body.code, 'not_connected');
+    assert.equal(await connectionRules.connectionRefusal(pool, home.id, { readerAppId: 999999, offer: 'upcoming' }), 'reader_gone');
+  });
+});

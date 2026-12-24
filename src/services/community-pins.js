@@ -21,15 +21,14 @@ const PINS_MAX = 10;
 const fail = (status, body) => { throw Object.assign(new Error(body.error), { status, body }); };
 
 // Each pin as the sidebar draws it before anything else has loaded: the
-// slug, name and face of the community's project (one to one today), in
-// pin order. A project the person has blocked for themselves is left out.
+// slug, name and face of the community's first project, in pin order. A project the person has blocked for themselves is left out.
 async function list(db, userId) {
   const { rows } = await db.query(
     `SELECT slug, name, icon_image_id, icon_emoji FROM (
        SELECT DISTINCT ON (p.community_id) p.position, p.pinned_at,
               a.slug, a.name, a.icon_image_id, a.icon_emoji
          FROM community_pins p
-         JOIN apps a ON a.community_id = p.community_id
+         JOIN apps a ON a.community_id = p.community_id AND a.home_app_id IS NULL
         WHERE p.user_id = $1
           AND NOT EXISTS (SELECT 1 FROM user_app_blocks b WHERE b.user_id = p.user_id AND b.app_id = a.id)
         ORDER BY p.community_id, a.id
@@ -127,7 +126,7 @@ function move(pool, user, slug, direction) {
       `SELECT p.community_id,
               EXISTS (SELECT 1 FROM apps a WHERE a.community_id = p.community_id AND a.slug = $2) AS target,
               EXISTS (SELECT 1 FROM apps a JOIN user_app_blocks b ON b.app_id = a.id AND b.user_id = p.user_id
-                       WHERE a.community_id = p.community_id) AS blocked
+                       WHERE a.community_id = p.community_id AND a.home_app_id IS NULL) AS blocked
          FROM community_pins p
         WHERE p.user_id = $1
         ORDER BY p.position, p.pinned_at, p.community_id`,

@@ -948,18 +948,23 @@
     },
     {
       "id": "community-apps",
-      "sha256": "8c066e613d53b5689062ba005830e9707172cc4a2af5c8ca12227b5632721353",
-      "schemaSha256": "37bb2855adb93024850dd1bb1b83d8d2b618fe6ea1f02562628af85efcf23fb2"
+      "sha256": "d11440cd9ab8bc8bf2890f08209d1eac1f847722caf25fdaaab9e50b8883f2df",
+      "schemaSha256": "2fc7920315a3859c25911210c32f9826efe8b50dc3e8a42c38d2d9d3fa2b35de"
     },
     {
       "id": "app-public-links",
       "sha256": "6c63b00cef6af6aa0583185f99c5f010a32c35a3ec85d2210c7f72f559a9539a",
-      "schemaSha256": "665b823aff7cd1d3ed70ae102f462c8b2f6759ae23ee2cba2ab776c82ea258ac"
+      "schemaSha256": "d44418a3e8315dfbbb40d5e2cc54ea6b4374bad6f494255fff12a179f516c0ea"
     },
     {
       "id": "app-connections",
       "sha256": "14fe86ae332010b46a8dc1f676b7229307f7b869d8e234f7c5d8d08777782f6c",
-      "schemaSha256": "7630cec81358e4682734356f2b80eb17cdde554e104e3d8f5c5dd254c1b1936e"
+      "schemaSha256": "0d2dd0f75bf849a59e8a4aff8be73aecdd0c164c3669fe38cc260a1a2e520ba9"
+    },
+    {
+      "id": "app-mail",
+      "sha256": "2036f056d8b3eacd03696f3b0c72b65bfec2f64c7afe8cfb06c9771a632f933f",
+      "schemaSha256": "6d55677bf6cb7565d770afb05fd04ddbae3c6767f1698f8c8b0d299c61930735"
     }
   ]
 }

@@ -114,7 +114,26 @@ const { readSessionCookie } = require('./browser-session-cookies');
 //   * a readable, host-only hint cookie tells the bridge to show its
 //     "You're looking around" strip. It grants nothing.
 //
-// Never on a preview and never on a private app.
+// Never on a preview, and on a private app only through a public link.
+//
+// ── A private app's public link (docs/plans/community-apps.md) ──────────
+//
+// A community may let people with no account look at one of its private
+// apps (services/app-links.js). Two kinds, both read again on every request
+// (`vis.links`), so turning one off closes it for everybody at once:
+//
+//   * 'address': the app's own address opens to anybody, as a public app's
+//     does. A visit still makes the sign-in hop first, so a member who is
+//     signed in to Homeroom is a member here;
+//   * 'code': /s/<code> on Homeroom sends the browser here with a one-minute
+//     pass (?link=), traded for a cookie that names the link's row and
+//     nobody (`link` in cookieNames). Without it the app is as closed as
+//     any private one.
+//
+// Either way the visitor is a guest: the guest token, no identity, and every
+// write refused, a server's as well as a browser's. A member's credential is
+// always read first. `look` is a member seeing what a visitor would: for ten
+// minutes a direct visit is treated as a visitor's, link or no link.
 // `/__usernode_access?account=signup|signin&next=` sends the visitor to the
 // platform's sign-up or sign-in, which brings them back through the
 // authorize hop, signed in.
@@ -263,8 +282,8 @@ function secureCookies() {
 // ("cookie tossing"). Plain HTTP dev boxes cannot use the prefix.
 function cookieNames() {
   return secureCookies()
-    ? { access: '__Host-usernode_access', anon: '__Host-usernode_anon', guest: '__Host-usernode_guest', state: '__Host-usernode_state' }
-    : { access: '__usernode_access', anon: '__usernode_anon', guest: '__usernode_guest', state: '__usernode_state' };
+    ? { access: '__Host-usernode_access', anon: '__Host-usernode_anon', guest: '__Host-usernode_guest', state: '__Host-usernode_state', link: '__Host-usernode_link' }
+    : { access: '__usernode_access', anon: '__usernode_anon', guest: '__usernode_guest', state: '__usernode_state', link: '__usernode_link' };
 }
 
 function signinEnabled() {
@@ -298,11 +317,14 @@ function safeNext(raw) {
 
 // The apex hop's address. `state` is the SHA-256 of this browser's state
 // cookie (hopStateDigest), never the cookie's value; without one the apex
-// mints no code.
-function authorizeUrl(host, next, state = null) {
+// mints no code. `visitor` says this browser may look around a private app
+// without an account, so the apex sends it back rather than away; it is a
+// hint, and the gate decides again.
+function authorizeUrl(host, next, state = null, visitor = false) {
   return `https://${USERNODE_DOMAIN}/__access/authorize`
     + `?host=${encodeURIComponent(host)}&next=${encodeURIComponent(next)}`
-    + (state ? `&state=${encodeURIComponent(state)}` : '');
+    + (state ? `&state=${encodeURIComponent(state)}` : '')
+    + (visitor ? '&visitor=1' : '');
 }
 
 // ── The sign-in hop's state (see the header) ─────────────────────────────
@@ -552,7 +574,7 @@ button{border:0;border-radius:999px;padding:10px 16px;background:#2563eb;color:#
 
 // Every gate cookie name, in either spelling, for stripping before the app.
 // (The guest hint is not one: the bridge reads it on the app's own page.)
-const GATE_COOKIE_RE = /^(?:__Host-usernode|__usernode)_(?:access|anon|state|embed)$/;
+const GATE_COOKIE_RE = /^(?:__Host-usernode|__usernode)_(?:access|anon|state|embed|link)$/;
 
 // The Cookie header minus the gate's own cookies (scripts/app-gate.js; the
 // Caddyfile does the same with a header_up replacement).
@@ -666,9 +688,10 @@ function browserRequest(headers) {
 
 // The platform's sign-up or sign-in, coming back through the authorize hop
 // to the same page of the app, signed in (auth-screens.js RETURN_TO_PATHS).
-function accountUrl(kind, host, next, state = null) {
+function accountUrl(kind, host, next, state = null, visitor = false) {
   const back = `/__access/authorize?host=${encodeURIComponent(host)}&next=${encodeURIComponent(next)}`
-    + (state ? `&state=${encodeURIComponent(state)}` : '');
+    + (state ? `&state=${encodeURIComponent(state)}` : '')
+    + (visitor ? '&visitor=1' : '');
   return `https://${USERNODE_DOMAIN}/?return_to=${encodeURIComponent(back)}#${kind === 'signup' ? 'signup' : 'login'}`;
 }
 
@@ -772,6 +795,19 @@ function readAccessCookie(req, { host, appId }, name = cookieNames().access) {
   return claims;
 }
 
+// Who may look around a private app without an account, and why: 'look' (a
+// member, for ten minutes), 'code' (a live code link this browser followed),
+// 'address' (the app's address is open), or null.
+function visitorOf(req, { host, appId }, vis) {
+  const raw = req.cookies?.[cookieNames().link];
+  const claims = raw ? platformJwt.orNull(() => platformJwt.verifyEdgeVisitor(raw)) : null;
+  if (claims && claims.host === host && claims.appId === appId) {
+    if (claims.look === true) return 'look';
+    if (claims.linkId != null && claims.linkId === vis.links?.code) return 'code';
+  }
+  return vis.links?.address ? 'address' : null;
+}
+
 function anonMarked(req) {
   return req.cookies?.[cookieNames().anon] === '1';
 }
@@ -817,7 +853,7 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
       slug, label: parsed.label, uri, ws: isWebSocketUpgrade(req.headers),
     });
   }
-  const vis = await appAccess.getHostVisibility(pool, slug);
+  let vis = await appAccess.getHostVisibility(pool, slug);
   if (!vis) return res.status(404).send('Not found');
   if (vis.suspended) return res.status(403).send('App suspended by moderation');
   // An app made on the new framework (see the header): read with the app's
@@ -832,6 +868,7 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
   const app = { host, appId: vis.appId };
   const cookie = readAccessCookie(req, app);
   const storageEnabled = secureCookies() && signin && vis.viewPrivate && framesCrossSite(host);
+  const visitor = signin && vis.viewPrivate ? visitorOf(req, app, vis) : null;
 
   // Somebody opening the app at its own address, counted as a total
   // (services/direct-visits.js). Never awaited: the page does not wait.
@@ -872,7 +909,7 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
       res.cookie(names.state, value, cookieOptions(account ? ACCOUNT_STATE_TTL_S : STATE_TTL_S));
       state = hopStateDigest(value);
     }
-    return redirect(account ? accountUrl(account, host, next, state) : authorizeUrl(host, next, state));
+    return redirect(account ? accountUrl(account, host, next, state, !!visitor) : authorizeUrl(host, next, state, !!visitor));
   };
 
   // A frame on another site that holds no door (see the header): the frame
@@ -898,7 +935,7 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
   // request is decided in one place.
   // `person` is read for a new-framework app only: the person a token it
   // carried names, where an old app is handed that token instead.
-  const allow = async ({ identityFor = null, guest = false, cacheApp = true, agent = false, person = null } = {}) => {
+  const allow = async ({ identityFor = null, guest = false, cacheApp = true, agent = false, person = null, visitor: looking = false } = {}) => {
     // A request that reaches a preview is a use of it: a preview in use
     // does not go to sleep (#6157). At most once a minute per preview, and
     // never awaited.
@@ -916,7 +953,7 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
     if (fw2) {
       if (!viaKubernetesGate) return res.status(404).send('Not found');
       return framework2.answer(pool, res, {
-        vis, slug, label: parsed.label, isProduction, uri, ws, cacheApp, person: person ?? identityFor,
+        vis, slug, label: parsed.label, isProduction, uri, ws, cacheApp, person: person ?? identityFor, visitor: looking,
         ...(!agent && !isProduction && WRITE_METHODS.has(method) && req.headers['x-homeroom-visit']
           ? { visit: req.headers['x-homeroom-visit'] } : {}),
       });
@@ -1075,13 +1112,41 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
         ? startHop(next, { account })
         : redirect(`https://${USERNODE_DOMAIN}/`);
     }
+    // A public link's pass (/s/<code>, or a member's "See it as a visitor").
+    const link = query.get('link');
+    if (link) {
+      const pass = platformJwt.orNull(() => platformJwt.verifyEdgeLink(link));
+      const holds = () => pass.look === true || (pass.linkId != null && pass.linkId === vis.links?.code);
+      const ours = !!pass && pass.host === host && pass.appId === vis.appId && signin;
+      // A link turned on a moment ago may not be in this process's copy yet.
+      if (ours && !holds()) {
+        appAccess.invalidateVisibilityHere(vis.appId, slug);
+        vis = await appAccess.getHostVisibility(pool, slug) || vis;
+      }
+      const good = ours && vis.viewPrivate && holds();
+      if (!good) return redirect(vis.viewPrivate ? chromelessUrl(slug, appReturnPath(next)) : next);
+      const look = pass.look === true;
+      const seconds = look ? platformJwt.EDGE_LOOK_TTL_S : platformJwt.EDGE_VISITOR_TTL_S;
+      res.cookie(names.link, platformJwt.signEdgeVisitor({ host, appId: vis.appId, linkId: pass.linkId, look }), cookieOptions(seconds));
+      // The link's page asked who this is a moment ago: no hop needed now.
+      res.cookie(names.anon, '1', cookieOptions(ANON_TTL_S));
+      res.cookie(names.guest, look ? 'look' : 'link', { ...cookieOptions(Math.min(seconds, GUEST_HINT_TTL_S)), httpOnly: false });
+      return redirect(checkUrl('anon'));
+    }
+    // A member is done looking at it as a visitor.
+    if (query.get('look') === 'off') {
+      for (const name of [names.link, names.anon, names.guest]) {
+        res.clearCookie(name, { path: '/', secure: secureCookies(), sameSite: 'lax' });
+      }
+      return redirect(next);
+    }
     const anon = query.get('anon');
     if (anon) {
       const ok = platformJwt.orNull(() => platformJwt.verifyEdgeAnon(anon));
-      if (ok && ok.host === host && !vis.viewPrivate && signin) {
+      if (ok && ok.host === host && (!vis.viewPrivate || visitor) && signin) {
         res.cookie(names.anon, '1', cookieOptions(ANON_TTL_S));
         // Readable on purpose: it only tells the bridge to show its strip.
-        res.cookie(names.guest, '1', { ...cookieOptions(GUEST_HINT_TTL_S), httpOnly: false });
+        res.cookie(names.guest, visitor ? 'link' : '1', { ...cookieOptions(GUEST_HINT_TTL_S), httpOnly: false });
         return redirect(checkUrl('anon'));
       }
       // Never bounce again from here: a loop-breaker, not a dead end.
@@ -1126,6 +1191,7 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
       res.cookie(names.access, cookie, cookieOptions(platformJwt.EDGE_COOKIE_TTL_S));
       res.clearCookie(names.anon, { path: '/', secure: secureCookies(), sameSite: 'lax' });
       res.clearCookie(names.guest, { path: '/', secure: secureCookies(), sameSite: 'lax' });
+      res.clearCookie(names.link, { path: '/', secure: secureCookies(), sameSite: 'lax' });
       return redirect(checkUrl('access'));
     }
     if (claims) {
@@ -1259,7 +1325,21 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
     return allow();
   }
 
-  // ── View-private apps: a member with view access, or nothing ──────────
+  // ── View-private apps: a member with view access, or a public link ────
+
+  // Somebody looking around (see the header). A page load asks the apex
+  // first whether this is a member who is signed in to Homeroom, except
+  // where that was just asked, or where a member asked to see it this way.
+  const lookAround = () => {
+    if (!SAFE_METHODS.has(method)) {
+      return res.status(401).type('application/json').send(JSON.stringify(ACCOUNT_REQUIRED));
+    }
+    if (topNav && visitor !== 'look' && !anonMarked(req) && query.get(RETRY_MARKER) !== '1') return startHop(safeNext(uri));
+    const same = identityAllowed({ method, headers: req.headers, host });
+    if (ws && !same) return res.status(403).send('Forbidden');
+    return allow({ guest: same, visitor: true, cacheApp: false });
+  };
+  if (visitor === 'look' && !queryToken && !ownToken) return lookAround();
 
   // This cookie is issued only by first-party setup and released to the frame
   // by the browser's storage grant. It never becomes the app's identity. A
@@ -1332,6 +1412,9 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
   // way a client can act on (it has no browser to send round the hop).
   if (agentPath && !topNav && !crossSiteFrame && !browserRequest(req.headers)) return refuseAgent();
 
+  // Nobody, on an app the community lets people look at.
+  if (visitor && !queryToken && !ownToken && !header(req.headers, 'authorization') && !crossSiteFrame) return lookAround();
+
   // A visit that already went round the hop (the loop
   // marker) goes where an unsigned visitor goes rather than round again.
   if (topNav && isProduction) {
@@ -1366,12 +1449,18 @@ async function handleAuthorize(pool, req, res) {
   if (!vis || vis.suspended) return res.status(404).send('Not found');
   const fallback = isProduction ? chromelessUrl(parsed.slug, appReturnPath(next)) : `https://${USERNODE_DOMAIN}/`;
 
+  // A private app with a public link: the same answer, for somebody with no
+  // account and for somebody signed in who is not a member. It grants
+  // nothing by itself: the gate opens only to the link (visitorOf).
+  const looking = isProduction && vis.viewPrivate && signinEnabled()
+    && (!!vis.links?.address || (!!vis.links?.code && req.query.visitor === '1'));
+  const asVisitor = () => {
+    const anon = platformJwt.signEdgeAnon({ host: parsed.host });
+    return res.redirect(302, `https://${parsed.host}${CALLBACK_PATH}`
+      + `?anon=${encodeURIComponent(anon)}&next=${encodeURIComponent(next)}`);
+  };
   if (!req.user) {
-    if (isProduction && !vis.viewPrivate && signinEnabled()) {
-      const anon = platformJwt.signEdgeAnon({ host: parsed.host });
-      return res.redirect(302, `https://${parsed.host}${CALLBACK_PATH}`
-        + `?anon=${encodeURIComponent(anon)}&next=${encodeURIComponent(next)}`);
-    }
+    if (looking || (isProduction && !vis.viewPrivate && signinEnabled())) return asVisitor();
     return res.redirect(302, fallback);
   }
 
@@ -1380,6 +1469,7 @@ async function handleAuthorize(pool, req, res) {
   );
   // The session the code is bound to. A request authenticated some other
   // way (a CLI bearer) has none, and gets no code.
+  if (!app && looking) return asVisitor();
   const sessionToken = readSessionCookie(req) || '';
   // And the browser: the SHA-256 of the state cookie the gate set when it
   // started this hop. A hop that names none (not started by the gate, or

@@ -401,9 +401,7 @@ async function rulesFacts(pool, appId, gov, { fresh = false } = {}) {
     return withGroups(hit.value, gov);
   }
   const { rows } = await pool.query(
-    `SELECT CASE WHEN a.home_app_id IS NULL THEN a.created_by
-                 ELSE (SELECT home.created_by FROM apps home WHERE home.id = a.home_app_id) END AS created_by,
-            a.self_hosted, a.collab_visibility,
+    `SELECT a.created_by, a.self_hosted, a.collab_visibility,
             (SELECT COUNT(*)::int FROM community_members m WHERE m.community_id = a.community_id) AS member_count,
             COALESCE((SELECT array_agg(ad.user_id) FROM app_admins ad WHERE ad.app_id = a.id), '{}') AS admin_ids
        FROM apps a WHERE a.id = $1`,

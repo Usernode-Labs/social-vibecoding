@@ -101,10 +101,7 @@ async function readOpen(tx: Tx, issue: Issue, voterId: number | null) {
     `SELECT a.approver_policy, a.approvals_required, a.governance_rules, a.self_hosted, a.collab_visibility, a.locked,
             -- #4666: what a project's own rules read (rules/governance-rules.ts): its
             -- creator, everyone in its community, and its admins.
-            -- An added app's creator is its community's (rules/community-apps.ts founderSql,
-            -- written out so scripts/check-sql.js can check it).
-            CASE WHEN a.home_app_id IS NULL THEN a.created_by
-                 ELSE (SELECT home.created_by FROM apps home WHERE home.id = a.home_app_id) END AS created_by,
+            a.created_by,
             (SELECT COUNT(*)::int FROM community_members cm WHERE cm.community_id = a.community_id) AS all_members,
             COALESCE((SELECT array_agg(ad.user_id) FROM app_admins ad WHERE ad.app_id = a.id), '{}') AS admin_ids,
             (SELECT COALESCE(json_agg(json_build_object(

@@ -47,6 +47,7 @@ const managedOpenRouter = require('../services/openrouter-managed-keys');
 const { featuredAppsAdminRoutes } = require('./admin-featured-apps');
 const { adminPlatformLimitsRoutes } = require('./admin-platform-limits');
 const { emailTemplateAdminRoutes } = require('./admin-email-templates');
+const { appMailAdminRoutes } = require('./app-mail');
 const { emailImageAdminRoutes } = require('./email-images');
 const appStorageCap = require('../services/app-storage-cap');
 const appFiles = require('../services/app-files');
@@ -2530,6 +2531,8 @@ function adminRoutes(config) {
   // The images those templates show (routes/email-images.js): the upload
   // needs a full admin; the bytes are served publicly from server.js.
   router.use(emailImageAdminRoutes(pool));
+  // Email apps send (routes/app-mail.js): which communities do, and a hold.
+  router.use(appMailAdminRoutes(config));
 
   // Per-user override. Body `{ cents }` sets a cap for this user only;
   // `{ cents: null }` clears the override and falls them back to the

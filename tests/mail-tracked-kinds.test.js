@@ -39,7 +39,9 @@ test('events.js reads the registry: no kind is tracked or untracked by a list of
 
 test('a mail with an unsubscribe link is tracked; one with a code is not', () => {
   for (const [kind, action] of Object.entries(ACTIONS)) {
-    if (requires(action, 'unsubscribeUrl')) assert.equal(action.tracked, true, `${kind} carries an unsubscribe link`);
+    // What an app sends its readers is the one exception: nobody is told
+    // whether they opened it.
+    if (requires(action, 'unsubscribeUrl')) assert.equal(action.tracked, kind !== 'app_mail_issue', `${kind} carries an unsubscribe link`);
     if (carriesSecret(action)) assert.equal(action.tracked, false, `${kind} carries a one-time code`);
   }
 });

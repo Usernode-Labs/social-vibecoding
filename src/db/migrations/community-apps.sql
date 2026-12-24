@@ -2,8 +2,9 @@
 --
 -- The first app is the community's face and is unchanged: home_app_id stays
 -- NULL on it, as on every app made before this. An app added later points at
--- it, shares its community_id, and has the same people and audience. The
--- three triggers below hold that last part, so that none of the many paths
+-- it, shares its community_id and its creator (the community's; who asked
+-- for the app is on the vote that added it), and has the same people and
+-- audience. The triggers below hold that, so that none of the many paths
 -- that write people or audience (invites, links, the dapp.json reconciles,
 -- demo mode, the staging seeds) can forget it.
 ALTER TABLE apps ADD COLUMN IF NOT EXISTS home_app_id INTEGER REFERENCES apps(id);
@@ -31,13 +32,16 @@ BEGIN
   IF NEW.home_app_id IS NULL THEN
     RETURN NEW;
   END IF;
-  SELECT a.id, a.community_id, a.home_app_id, a.self_hosted,
+  SELECT a.id, a.community_id, a.home_app_id, a.self_hosted, a.created_by,
          a.collab_visibility, a.view_visibility
     INTO home FROM apps a WHERE a.id = NEW.home_app_id;
   IF home.id IS NULL OR home.home_app_id IS NOT NULL OR home.self_hosted
      OR home.community_id IS NULL OR NEW.self_hosted OR home.id = NEW.id THEN
     RAISE EXCEPTION 'app % cannot be the first app of a community', NEW.home_app_id
       USING ERRCODE = 'check_violation';
+  END IF;
+  IF TG_OP = 'INSERT' THEN
+    NEW.created_by := home.created_by;
   END IF;
   NEW.community_id := home.community_id;
   NEW.collab_visibility := home.collab_visibility;

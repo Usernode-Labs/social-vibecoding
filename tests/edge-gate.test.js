@@ -1129,13 +1129,13 @@ test('cookie names carry the __Host- prefix in production', () => {
   try {
     assert.deepEqual(edgeGate.cookieNames(), {
       access: '__Host-usernode_access', anon: '__Host-usernode_anon', guest: '__Host-usernode_guest',
-      state: '__Host-usernode_state',
+      state: '__Host-usernode_state', link: '__Host-usernode_link',
     });
   } finally {
     if (saved === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = saved;
   }
   assert.deepEqual(edgeGate.cookieNames(),
-    { access: '__usernode_access', anon: '__usernode_anon', guest: '__usernode_guest', state: '__usernode_state' });
+    { access: '__usernode_access', anon: '__usernode_anon', guest: '__usernode_guest', state: '__usernode_state', link: '__usernode_link' });
 });
 
 test('stripGateCookies removes only the gate’s cookies, in either spelling', () => {

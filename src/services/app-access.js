@@ -501,7 +501,9 @@ async function getHostVisibility(pool, slug) {
     `SELECT id, view_visibility, moderation_suspended_at,
             (manifest_snapshot -> 'cookieFreeFrame') = 'true'::jsonb AS cookie_free_frame,
             manifest_snapshot -> 'agentPaths' AS agent_paths,
-            framework
+            framework,
+            (SELECT json_object_agg(l.kind, l.id) FROM app_public_links l
+              WHERE l.app_id = apps.id AND l.turned_off_at IS NULL) AS public_links
        FROM apps WHERE slug = $1`,
     [slug]
   );
@@ -521,6 +523,9 @@ async function getHostVisibility(pool, slug) {
     // Which framework the app is made on (apps.framework: 2 for the new
     // one, framework v2 step 2; framework2-platform/decision.js).
     framework: Number(rows[0].framework) === 2 ? 2 : 1,
+    // A private app's public links that are on: { code: id, address: id }
+    // (services/app-links.js). A public app needs none.
+    links: rows[0].view_visibility === 'private' ? rows[0].public_links || {} : {},
   };
   hostVisBySlug.set(slug, entry);
   return entry;

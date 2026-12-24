@@ -147,6 +147,14 @@ const EXEMPT = new Map([
   ['app-platform-api.js POST v1Paths(\'/notify\')', TOKEN],
   ['app-storage.js POST /api/app-storage/files', TOKEN],
   ['approvers.js POST /api/apps/:slug/approver-invites', JSON_FIELD],
+  // An app's readers (services/app-mail/): no session, the link is the whole
+  // check, and a mail client's one-click unsubscribe comes from anywhere.
+  ['app-mail.js POST /mail/list/confirm/:token', TOKEN],
+  ['app-mail.js POST /mail/list/leave/:token', TOKEN],
+  ['app-mail.js POST /mail/list/:code', TOKEN],
+  ['app-mail.js POST /api/mail/webhooks/ses', TOKEN],
+  ['app-mail.js POST /api/app-platform/v1/mail/subscription', TOKEN],
+  ['app-mail.js POST /api/app-platform/v1/mail/issues', TOKEN],
   ['apps.js POST /api/apps', JSON_FIELD],
   ['apps.js POST /api/apps/:slug/fork', JSON_FIELD],
   ['apps.js POST /api/apps/:slug/secret-declaration-pr', JSON_FIELD],

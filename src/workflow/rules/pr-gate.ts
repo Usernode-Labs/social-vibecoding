@@ -16,7 +16,7 @@ import type { Queryable } from './db.ts';
 import { electorate, activeUserIds } from './electorate.ts';
 import { appMetaFromRow, computeGate, governanceFromRow } from './governance-gate.ts';
 import type { GovernedGate } from './governance-gate.ts';
-import { founderSql, readKeptGroups } from './community-apps.ts';
+import { readKeptGroups } from './community-apps.ts';
 import type { RulesFacts } from './governance-rules.ts';
 import { firstVersionSql } from './first-version.ts';
 
@@ -79,7 +79,7 @@ export const approverNoAtSql = (cs: string): string => `(SELECT MAX(pv.created_a
 // the counted votes on the current epoch, whether the change is the
 // project's first version, and when an admin and an approver last voted No.
 const GATE_SQL = `
-  SELECT a.approver_policy, a.approvals_required, a.governance_rules, a.self_hosted, a.collab_visibility, ${founderSql('a')} AS created_by,
+  SELECT a.approver_policy, a.approvals_required, a.governance_rules, a.self_hosted, a.collab_visibility, a.created_by,
          (SELECT COUNT(*)::int FROM community_members m WHERE m.community_id = a.community_id) AS member_count,
          COALESCE((SELECT array_agg(ad.user_id) FROM app_admins ad WHERE ad.app_id = a.id), '{}') AS admin_ids,
          (SELECT COALESCE(json_agg(json_build_object(

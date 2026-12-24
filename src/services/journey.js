@@ -3148,16 +3148,16 @@ const PAIRS_SQL = `WITH real AS (
   ), joined AS (
     SELECT ap.id AS app_id, ap.created_by AS user_id, ap.created_at AS at
       FROM apps ap
-     WHERE ap.self_hosted IS NOT TRUE AND ap.created_by IS NOT NULL
+     WHERE ap.self_hosted IS NOT TRUE AND ap.created_by IS NOT NULL AND ap.home_app_id IS NULL
     UNION ALL
     SELECT ap.id, cmb.user_id, cmb.joined_at
       FROM community_members cmb
-      JOIN apps ap ON ap.community_id = cmb.community_id
+      JOIN apps ap ON ap.community_id = cmb.community_id AND ap.home_app_id IS NULL
      WHERE ap.self_hosted IS NOT TRUE AND cmb.source IN ('creator', 'collaborator', 'favorite', 'joined')
     UNION ALL
     SELECT ac.app_id, ac.user_id, COALESCE(ac.accepted_at, ac.created_at)
       FROM app_collaborators ac
-      JOIN apps ap ON ap.id = ac.app_id
+      JOIN apps ap ON ap.id = ac.app_id AND ap.home_app_id IS NULL
      WHERE ap.self_hosted IS NOT TRUE AND ac.status = 'member'
   ), members AS (
     SELECT j.app_id, j.user_id, MIN(j.at) AS joined_at,
@@ -3374,10 +3374,10 @@ const FLOWS_PEOPLE_SQL = `WITH real AS (
      GROUP BY cmx.user_id, cmx.app_id
     UNION ALL
     SELECT ap.created_by, ap.id, 0, NULL, NULL, 0, 0, 0, 0, 0, 0
-      FROM apps ap WHERE ap.created_at <= $2::timestamptz
+      FROM apps ap WHERE ap.created_at <= $2::timestamptz AND ap.home_app_id IS NULL
     UNION ALL
     SELECT m.user_id, ap.id, 0, NULL, NULL, 0, 0, 0, 0, 0, 0
-      FROM community_members m JOIN apps ap ON ap.community_id = m.community_id
+      FROM community_members m JOIN apps ap ON ap.community_id = m.community_id AND ap.home_app_id IS NULL
      WHERE m.source IN ('joined', 'collaborator') AND m.joined_at <= $2::timestamptz
     UNION ALL
     SELECT rd.user_id, ci.app_id, 0, NULL, NULL, 0, 0, 0, 0, 0, 0

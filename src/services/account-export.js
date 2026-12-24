@@ -86,7 +86,7 @@ const SECTIONS = [
     rows: (db, userId, max) => db.query(`SELECT c.id, a.name, a.slug, p.position, p.pinned_at
             FROM home_community_pins p
             JOIN communities c ON c.id = p.community_id
-            LEFT JOIN apps a ON a.community_id = c.id
+            LEFT JOIN apps a ON a.community_id = c.id AND a.home_app_id IS NULL
            WHERE p.user_id = $1
            ORDER BY p.position, a.name LIMIT $2`, [userId, max]),
     map: pinOf,
@@ -96,7 +96,7 @@ const SECTIONS = [
     rows: (db, userId, max) => db.query(`SELECT c.id, a.name, a.slug, p.position, p.pinned_at
             FROM community_pins p
             JOIN communities c ON c.id = p.community_id
-            LEFT JOIN apps a ON a.community_id = c.id
+            LEFT JOIN apps a ON a.community_id = c.id AND a.home_app_id IS NULL
            WHERE p.user_id = $1
            ORDER BY p.position, a.name LIMIT $2`, [userId, max]),
     map: pinOf,
@@ -115,7 +115,7 @@ const SECTIONS = [
     rows: (db, userId, max) => db.query(`SELECT c.id, a.name, m.joined_at, a.slug AS project_slug
             FROM community_members m
             JOIN communities c ON c.id = m.community_id
-            LEFT JOIN apps a ON a.community_id = c.id
+            LEFT JOIN apps a ON a.community_id = c.id AND a.home_app_id IS NULL
            WHERE m.user_id = $1
            ORDER BY m.joined_at LIMIT $2`, [userId, max]),
     map: (r) => ({ communityId: r.id, name: r.name, projectSlug: r.project_slug, joinedAt: iso(r.joined_at) }),

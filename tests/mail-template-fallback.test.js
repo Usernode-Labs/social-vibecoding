@@ -146,6 +146,8 @@ test('every kind through the door matches what the code renders today, from the 
     project_invite: { inviter: 'Sam', project: 'P', url: 'https://x.test/w' },
     release_hold: { appName: 'P', title: 'T', author: 'sam', reasons: ['It lets the app send tokens'], url: 'https://x.test/h' },
     release_notice_digest: { count: 1, items: [{ app: 'P', title: 'T', why: 'not read in full', url: 'https://x.test/h' }] },
+    app_mail_confirm: { appName: 'Club News', url: 'https://x.test/confirm' },
+    app_mail_issue: { appName: 'Club News', subject: 'On', bodyText: 'Nine', bodyHtml: '<p>Nine</p>', unsubscribeUrl: UNSUBSCRIBE },
     ...Object.fromEntries(['build_ready', 'invite_activity', 'project_opened', 'app_slots_granted', 'waitlist_reminder', 'waitlist_reminder_last'].map((kind) => [kind, SAMPLES[kind]])),
   };
   assert.deepEqual(Object.keys(payloads).sort(), [...KINDS].sort());

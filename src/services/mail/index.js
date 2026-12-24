@@ -828,6 +828,7 @@ module.exports = {
   sendWaitlistReminderMail,
   releaseUrl,
   templateUsed,
+  resolvedFor,
   pruneDeliveries,
   PRUNE_SQL,
   buildMessage,

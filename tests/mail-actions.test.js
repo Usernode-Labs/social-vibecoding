@@ -8,8 +8,9 @@ const { ACTIONS, actionFor } = require('../src/services/mail/actions');
 test('covers every kind', () => {
   assert.deepEqual(Object.keys(ACTIONS).sort(), [...templates.KINDS, ...templates.DRIP_KINDS].sort());
   // 13, then the two waitlist reminders (services/waitlist-reminders.js),
-  // then app slot grants (#7043).
-  assert.equal(templates.KINDS.length, 18);
+  // then app slot grants (#7043), then the two an app sends
+  // (services/app-mail/).
+  assert.equal(templates.KINDS.length, 20);
   // The drip emails: drafts on Admin > Email templates that nothing sends yet.
   assert.equal(templates.DRIP_KINDS.length, 11);
   assert.equal(actionFor('otp'), ACTIONS.otp);
@@ -88,7 +89,9 @@ test('activity mails and the waitlist reminders carry their unsubscribe headers;
   for (const kind of templates.DRIP_KINDS) {
     assert.deepEqual(Object.keys(ACTIONS[kind].headers({ unsubscribeUrl })), ['List-Unsubscribe', 'List-Unsubscribe-Post'], kind);
   }
-  assert.equal(Object.entries(ACTIONS).filter(([, a]) => a.headers).length, 6 + templates.DRIP_KINDS.length);
+  // An app's own issue carries them too.
+  assert.deepEqual(Object.keys(ACTIONS.app_mail_issue.headers({ unsubscribeUrl })), ['List-Unsubscribe', 'List-Unsubscribe-Post']);
+  assert.equal(Object.entries(ACTIONS).filter(([, a]) => a.headers).length, 7 + templates.DRIP_KINDS.length);
 });
 
 test('only what an admin or an operator receives is English only', () => {
