@@ -12722,7 +12722,8 @@ const AppView = {
         AppView._govProposals = (issuesData.issues || [])
           .filter((i) => i.kind === 'secret_change' || i.kind === 'rename' || i.kind === 'close_issue'
             || i.kind === 'reopen_issue'
-            || i.kind === 'maintenance_campaign' || i.kind === 'featured_illustration' || i.kind === 'thread_move');
+            || i.kind === 'maintenance_campaign' || i.kind === 'featured_illustration' || i.kind === 'thread_move'
+            || i.kind === 'community_app' || i.kind === 'app_link' || i.kind === 'app_connection');
       }
       if (!keep(promotedData)) AppView._proposalsCtx = {
         majority,
@@ -22382,6 +22383,9 @@ const AppView = {
     rename: { now: 'changes:governance.apply.rename', slow: 'changes:governance.apply.renameSlow' },
     maintenance_campaign: { now: 'changes:governance.apply.campaign', slow: 'changes:governance.apply.campaignSlow' },
     featured_illustration: { now: 'changes:governance.apply.illustration', slow: 'changes:governance.apply.illustrationSlow' },
+    community_app: { now: 'changes:governance.apply.app', slow: 'changes:governance.apply.appSlow' },
+    app_link: { now: 'changes:governance.apply.link', slow: 'changes:governance.apply.linkSlow' },
+    app_connection: { now: 'changes:governance.apply.connection', slow: 'changes:governance.apply.connectionSlow' },
   },
   _govApplyLabel(kind, targetIssueNumber, slow) {
     // 15 Dec 2026: a request's close or reopen names GitHub, slow, only
@@ -29524,7 +29528,8 @@ const AppView = {
       // four per-kind result objects this row produced (all share the
       // { applied, superseded, awaitingAdmin, error, … } shape).
       const outcome = data?.issueClosed || data?.secretChanged
-        || data?.renamed || data?.campaignStarted || data?.illustrationChanged || null;
+        || data?.renamed || data?.campaignStarted || data?.illustrationChanged
+        || data?.appAdded || data?.linkTurnedOn || data?.connectionAllowed || null;
       finish();
       if (outcome && outcome.applied) {
         if (kind === 'close_issue') {
@@ -29533,6 +29538,12 @@ const AppView = {
           PlatformUI.toast(outcome.illustration
             ? PlatformI18n.t('changes:vote.toast.illustrationChanged')
             : PlatformI18n.t('changes:vote.toast.illustrationRemoved'));
+        } else if (kind === 'community_app') {
+          PlatformUI.toast(PlatformI18n.t('changes:vote.toast.appAdded'));
+        } else if (kind === 'app_link') {
+          PlatformUI.toast(PlatformI18n.t('changes:vote.toast.linkOn'));
+        } else if (kind === 'app_connection') {
+          PlatformUI.toast(PlatformI18n.t('changes:vote.toast.connectionOn'));
         }
       } else if (outcome && outcome.superseded) {
         // Not an error: the guard found the target already closed and

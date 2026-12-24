@@ -105,7 +105,7 @@ const FLAVORS = new Map([
     existing: (pool, app) => templatePr.findTemplatePr(pool, app.id),
     existingError: () => 'A change to whether this app is offered as a template is already waiting for a vote',
     build: (d, app, a, actor, steps) => templatePr.createTemplatePR(d.config, d.pool, app,
-      { enabled: !!a.enabled }, actor, { steps }),
+      a.suggests ? { suggests: require('./suggested-apps').clean(a.suggests) } : { enabled: !!a.enabled }, actor, { steps }),
   }],
 ]);
 

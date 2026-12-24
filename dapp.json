@@ -623,6 +623,57 @@
       "description": "Legacy sender address, kept as a fallback for deploys configured before PLATFORM_MAIL_FROM existed. Prefer PLATFORM_MAIL_FROM; this is only consulted when that is unset. Not secret."
     },
     {
+      "key": "APP_MAIL_SES_ACCESS_KEY_ID",
+      "group": "Email apps send",
+      "required": false,
+      "description": "Amazon access key id for the email apps send to their subscribers (docs/app-mail.md), through Amazon SES. Nothing is sent, and the subscribe page says so, until all the APP_MAIL_* keys but APP_MAIL_DAILY_MAX are set. Never used on staging. Platform mail (sign-in codes and the like) does not use it."
+    },
+    {
+      "key": "APP_MAIL_SES_SECRET_ACCESS_KEY",
+      "group": "Email apps send",
+      "private": true,
+      "required": false,
+      "description": "The secret paired with APP_MAIL_SES_ACCESS_KEY_ID. Private: it can send mail as the APP_MAIL_FROM address, so it is encrypted at rest and never returned by any API."
+    },
+    {
+      "key": "APP_MAIL_FROM",
+      "group": "Email apps send",
+      "required": false,
+      "description": "The address every app's email comes from, such as news@mail.example.com. The name before it is the app's own. Use an address on a domain of its own, verified in SES, so an app's newsletter can never cost sign-in codes their reputation."
+    },
+    {
+      "key": "APP_MAIL_SES_IDENTITY_ARN",
+      "group": "Email apps send",
+      "required": false,
+      "description": "The ARN of the verified SES identity APP_MAIL_FROM belongs to. Its region is the one Homeroom sends from."
+    },
+    {
+      "key": "APP_MAIL_SES_CONFIGURATION_SET",
+      "group": "Email apps send",
+      "required": false,
+      "description": "Name of the SES configuration set each email is sent with. It must publish bounces, complaints and deliveries to APP_MAIL_SNS_TOPIC_ARN."
+    },
+    {
+      "key": "APP_MAIL_SNS_TOPIC_ARN",
+      "group": "Email apps send",
+      "required": false,
+      "description": "ARN of the SNS topic whose HTTPS subscription is POST /api/mail/webhooks/ses. A message from any other topic is refused, and so is one Amazon did not sign."
+    },
+    {
+      "key": "APP_MAIL_DAILY_MAX",
+      "group": "Email apps send",
+      "required": false,
+      "default": "2000",
+      "description": "How many emails the apps of one community may send in a day, together. An issue that would go past it is refused until there is room."
+    },
+    {
+      "key": "COMMUNITY_APPS_MAX",
+      "group": "Platform",
+      "required": false,
+      "default": "8",
+      "description": "How many apps one community may have, counting the ones being voted on. Each is a running app with a database of its own."
+    },
+    {
       "key": "MCP_CONNECTOR_REDIRECT_HOSTS",
       "group": "Chat connectors",
       "required": false,

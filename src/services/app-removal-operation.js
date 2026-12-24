@@ -23,6 +23,7 @@ async function authorize({ config, pool }, request, user) {
   const counts = await contributors.loadContributorCounts(pool, [app.id]);
   const blocked = deleteBlockReason(app, user, counts.get(app.id) || 0, config.selfAppSlug);
   if (blocked) return { status: 403, error: 'You can no longer delete this app.', reason: blocked };
+  if (await require('./community-apps').hasAdded(pool, app.id)) return { status: 409, error: 'Delete the other apps in its community first.', reason: 'has_other_apps' };
   return null;
 }
 

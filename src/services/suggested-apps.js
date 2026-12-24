@@ -10,6 +10,7 @@
 // its own choice; none is picked for anybody.
 
 const appAccess = require('./app-access');
+const log = require('./logger');
 const templateBlock = require('./app-template');
 
 const MAX = 4;
@@ -74,4 +75,28 @@ async function forCommunity(pool, { home, user }) {
   return resolve(pool, clean(from.suggests).filter((e) => !has.has(e.slug)), user);
 }
 
-module.exports = { MAX, clean, forTemplate, forCommunity };
+/**
+ * What somebody picked beside the template they made their community from,
+ * asked for as they would ask for it there. They are the only one in it, so
+ * each is made at once. `picked` are slugs; one the template does not suggest
+ * is dropped. Never throws: the community is made already, and what did not
+ * go through is offered again on its page.
+ */
+async function carry(pool, config, { app, source, user, picked }) {
+  const wanted = new Set((Array.isArray(picked) ? picked : []).filter((s) => typeof s === 'string').slice(0, MAX));
+  if (!wanted.size) return [];
+  const out = [];
+  try {
+    for (const s of (await forTemplate(pool, source, user)).filter((x) => wanted.has(x.slug))) {
+      const asked = await require('./community-apps').ask(pool, config, {
+        app, user, body: { template: { slug: s.slug } } });
+      out.push({ slug: s.slug, name: s.name, ok: asked.ok });
+      if (!asked.ok) log.warn('suggested-apps', 'A picked app was not added', { slug: app.slug, picked: s.slug, code: asked.code });
+    }
+  } catch (err) {
+    log.warn('suggested-apps', 'Adding the picked apps failed', { slug: app.slug, err: err.message });
+  }
+  return out;
+}
+
+module.exports = { MAX, clean, resolve, forTemplate, forCommunity, carry };

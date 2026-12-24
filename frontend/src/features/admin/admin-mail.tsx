@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // depended on <script> order (admin-console.js loaded first); inside the
 // React bundle the dependency is explicit (#1082 chunk E).
 import { AdminUI } from './admin-console.js';
+import { AppMail } from './admin-app-mail.tsx';
 import { mountLegacyPortal, unmountLegacyPortal } from '../../lib/legacy-portals';
 import {
   Badge, EmptyState, ErrorState, Field, Figures, Input, List, Panel, ScreenHeader, Segmented,
@@ -34,9 +35,11 @@ import type { Column, Figure } from './topochain/ui.tsx';
 //   - four figures from the reads the page already makes (sent and not sent
 //     in the last 24 hours, held back by the throttle, the approximate open
 //     rate over 30 days);
-//   - four tabs, by job, most read first:
+//   - five tabs, by job, most read first:
 //       Recent email activity — the ledger (#admin-mail-activity)
 //       Engagement            — the 30-day reports (#admin-mail-reports)
+//       From apps             — the email apps send their subscribers, which
+//                               has a provider of its own (./admin-app-mail.tsx)
 //       Send a test email     — the test send (#admin-mail-send)
 //       Settings              — the configuration (#admin-mail-status) and
 //                               who sends (#admin-mail-provider)
@@ -673,7 +676,7 @@ type Result =
   | { kind: 'outcome'; outcome: Outcome }
   | { kind: 'transport' };
 
-type MailTab = 'activity' | 'engagement' | 'test' | 'settings';
+type MailTab = 'activity' | 'engagement' | 'apps' | 'test' | 'settings';
 const MAIL_TABS_ID = 'admin-mail-tabs';
 
 function MailSection() {
@@ -792,6 +795,7 @@ function MailSection() {
         tabs={[
           { key: 'activity', label: 'Recent email activity' },
           { key: 'engagement', label: 'Engagement' },
+          { key: 'apps', label: 'From apps' },
           { key: 'test', label: 'Send a test email' },
           { key: 'settings', label: 'Settings' },
         ]}
@@ -805,6 +809,9 @@ function MailSection() {
       </TabPanel>
       <TabPanel tabsId={MAIL_TABS_ID} tab="engagement" active={tab === 'engagement'}>
         <TrackingReports reports={reports} failed={activityFailed} onRefresh={() => loadActivity(kindFilter)} />
+      </TabPanel>
+      <TabPanel tabsId={MAIL_TABS_ID} tab="apps" active={tab === 'apps'}>
+        <AppMail />
       </TabPanel>
       <TabPanel tabsId={MAIL_TABS_ID} tab="test" active={tab === 'test'}>
         <Panel title="Send a test email">

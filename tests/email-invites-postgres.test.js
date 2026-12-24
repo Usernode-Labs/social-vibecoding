@@ -116,7 +116,7 @@ test('a waiting email invite becomes a project invite when its address is confir
     assert.match(read('src/services/account-email.js'),
       /await require\('\.\/email-invites'\)\.claimEmailInvites\(pool, \{ userId, email: result\.email \}\);/);
     const deletion = read('src/services/account-deletion.js');
-    assert.match(deletion, /'app_email_invites'\]\)/, 'invites waiting on the deleted person’s confirmed address');
+    assert.match(deletion, /'app_email_invites', 'app_mail_subscribers'\]\)/, 'invites waiting on the deleted person’s confirmed address');
     assert.match(deletion, /DELETE FROM app_email_invites WHERE invited_by = \$1 AND claimed_at IS NULL/, 'and the ones they typed');
     assert.match(read('src/db/schema.sql'), /COMMENT ON TABLE app_email_invites IS 'staging:private';/, 'addresses are not copied to staging');
   });

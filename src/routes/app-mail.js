@@ -90,6 +90,7 @@ function appMailPublicRoutes(config) {
   router.get('/mail/list/:code', publicLinkLimiter, guarded(async (req, res) => {
     const app = await appMail.byCode(pool, req.params.code);
     if (!app) return publicPage.send(res, 404, { heading: 'This list is not here any more' });
+    if (!ses.settings()) return publicPage.send(res, 200, listPage(app, { small: 'Email is not on yet. Try again another day.' }));
     return publicPage.send(res, 200, listPage(app, {
       action: formAction(req.params.code),
       small: 'We send one email to check it is you. You can unsubscribe from any email.',

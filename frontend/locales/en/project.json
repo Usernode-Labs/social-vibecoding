@@ -6803,6 +6803,18 @@
     "text": "Move threads #{{number}}",
     "description": "Small line above the title in the header of a governance vote's page, for a vote to merge or split discussions. {{number}} is the vote's number."
   },
+  "topic.decision.bar.app": {
+    "text": "Add an app #{{number}}",
+    "description": "Small line above the title in the header of a governance vote's page, for a vote to add another app to the community. {{number}} is the vote's number."
+  },
+  "topic.decision.bar.link": {
+    "text": "Public link #{{number}}",
+    "description": "Small line above the title in the header of a governance vote's page, for a vote to turn on a link that opens one of the community's private apps without an account. {{number}} is the vote's number."
+  },
+  "topic.decision.bar.connection": {
+    "text": "Connect apps #{{number}}",
+    "description": "Small line above the title in the header of a governance vote's page, for a vote to let one of the community's apps read something from another. {{number}} is the vote's number."
+  },
   "topic.decision.bar.more": {
     "text": "More actions",
     "description": "Accessible name and tooltip of the ⋯ button in the header of a governance vote's page: opens the menu with Copy link and, for the person who proposed it, Withdraw."
@@ -6822,6 +6834,54 @@
   "topic.decision.campaign.empty": {
     "text": "This campaign has no description.",
     "description": "Line under a maintenance campaign vote's title when the campaign was filed without an explanation of what it does."
+  },
+  "topic.decision.app.fromWords": {
+    "text": "Homeroom bot builds it from these words.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to add an app to the community: it is built from the description above the list."
+  },
+  "topic.decision.app.fromTemplate": {
+    "text": "It starts as a copy of {{template}}.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to add an app to the community: it is made from a template. {{template}} is the template's name."
+  },
+  "topic.decision.app.people": {
+    "text": "Everybody in the community can open it. It has its own page and its own approval rule.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to add an app to the community: who can use it."
+  },
+  "topic.decision.app.linkCode": {
+    "text": "It also gets a public link: anyone who has it can look around with no account.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to add an app to the community, when a public link with a code was asked for with it."
+  },
+  "topic.decision.app.linkAddress": {
+    "text": "Its address is a public link: anyone who has it can look around with no account.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to add an app to the community, when its own address was asked for as a public link."
+  },
+  "topic.decision.link.what": {
+    "text": "Anyone who has the link can open {{app}} with no account.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to turn on an app's public link. {{app}} is the app's name."
+  },
+  "topic.decision.link.look": {
+    "text": "They can look around. To answer or post, they need to be a member.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to turn on an app's public link: what a visitor can do."
+  },
+  "topic.decision.link.closed": {
+    "text": "Everything else stays closed: the other apps, the discussion, the votes and the code.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to turn on an app's public link: what a visitor cannot see."
+  },
+  "topic.decision.link.code": {
+    "text": "The link has a code, so any member can replace it or turn it off.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to turn on an app's public link: this one carries a secret code in its address."
+  },
+  "topic.decision.link.address": {
+    "text": "The link is the app’s own address, so it can be turned off but not replaced. Any member can turn it off.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to turn on an app's public link: this one is the app's ordinary web address."
+  },
+  "topic.decision.connection.what": {
+    "text": "{{reader}} can read {{offer}} from {{provider}}.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to connect two of the community's apps. {{reader}} and {{provider}} are the apps' names; {{offer}} is what the second one offers, such as \"Upcoming runs\"."
+  },
+  "topic.decision.connection.only": {
+    "text": "It reads nothing else in {{provider}} and changes nothing there. Any member can stop it.",
+    "description": "One line in the list of what a yes would mean, on the page of a vote to connect two of the community's apps. {{provider}} is the name of the app being read."
   },
   "topic.decision.close.request": {
     "text": "It would close the request <0>#{{number}}</0> {{title}}.",

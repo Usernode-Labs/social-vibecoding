@@ -46,7 +46,8 @@ const STARTERS = Object.freeze({
 
 /** The first app of an app's community. `app` carries id and home_app_id. */
 async function homeOf(pool, app) {
-  if (app.home_app_id == null) return app;
+  if (app.home_app_id === undefined) throw new Error('homeOf needs home_app_id');
+  if (app.home_app_id === null) return app;
   const { rows } = await pool.query(
     `SELECT id, slug, created_by, self_hosted, collab_visibility, view_visibility, moderation_suspended_at,
             community_id, home_app_id, name, locked, status
@@ -113,6 +114,42 @@ async function shelf(pool, { app, user }) {
     canAdd: takesPart && used + open.length < max,
     full: used + open.length >= max,
   };
+}
+
+/**
+ * What a list of app rows says about their communities, set on the rows: an
+ * added app's names its first app (`home_slug`, `home_name`), and a first
+ * app's lists the ones added beside it (`added_apps`). Rows need `id` and
+ * `home_app_id`.
+ */
+async function attachShelves(db, rows) {
+  if (!rows.length) return rows;
+  const homes = [...new Set(rows.map((r) => Number(r.home_app_id || r.id)))];
+  const { rows: added } = await db.query(
+    `SELECT a.id, a.slug, a.name, a.status, a.icon_image_id, a.icon_emoji, a.icon_color,
+            a.home_app_id, home.slug AS home_slug, home.name AS home_name
+       FROM apps a JOIN apps home ON home.id = a.home_app_id
+      WHERE a.home_app_id = ANY($1::int[]) AND a.moderation_suspended_at IS NULL
+      ORDER BY a.id`, [homes]);
+  for (const row of rows) {
+    const own = row.home_app_id ? added.find((a) => Number(a.id) === Number(row.id)) : null;
+    if (own) Object.assign(row, { home_slug: own.home_slug, home_name: own.home_name });
+    const beside = row.home_app_id ? [] : added.filter((a) => Number(a.home_app_id) === Number(row.id));
+    if (beside.length) {
+      row.added_apps = beside.map((a) => ({
+        slug: a.slug, name: a.name, status: a.status,
+        icon_url: a.icon_image_id ? `/app-icons/${a.icon_image_id}` : null,
+        icon_emoji: a.icon_emoji || null, icon_color: a.icon_color || null,
+      }));
+    }
+  }
+  return rows;
+}
+
+/** Whether other apps stand on this one: it stays while they do. */
+async function hasAdded(db, appId) {
+  const { rows } = await db.query('SELECT 1 FROM apps WHERE home_app_id = $1 LIMIT 1', [appId]);
+  return rows.length > 0;
 }
 
 function text(value, max) {
@@ -320,4 +357,5 @@ async function make(pool, config, issueId) {
   return app;
 }
 
-module.exports = { STARTERS, homeOf, appsOf, shelf, ask, make, briefFor };
+module.exports = {
+  attachShelves, hasAdded, STARTERS, homeOf, appsOf, shelf, ask, make, briefFor };

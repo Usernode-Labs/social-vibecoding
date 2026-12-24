@@ -237,8 +237,8 @@ test('the visibility filter is GET /api/apps\'s, so the two lists cannot disagre
 test('#5023: the Workshop asks GET /api/apps for joined rows only, not the whole catalog', () => {
   const apps = read('src/routes/apps.js');
   assert.match(apps, /const joinedOnly = req\.query\.scope === 'joined' && userId != null;/);
-  assert.match(apps, /AND \(NOT \$4::boolean OR cm\.user_id IS NOT NULL\)/,
-    'the filter is the is_member column\'s own join, so a kept row is one the client kept before');
+  assert.match(apps, /AND \(NOT \$4::boolean OR \(cm\.user_id IS NOT NULL AND a\.home_app_id IS NULL\)\)/,
+    'the filter is the is_member column\'s own join, and a community with several apps is one row');
   assert.match(apps, /\[showSelfHosted, userId, isAdmin, joinedOnly\]/);
   // One Home (#6361): the switcher's list reads it; the Needs you page left
   // of the Communities screen reads no list of communities at all.

@@ -666,14 +666,18 @@ function explicitApprovalRowFields(row, gate) {
 // when it last sent its list. The same read GET /api/app-groups makes: the
 // Who can see & change it sheet lists the ones no rule names yet and matches
 // a hand-typed name against them. Counts only, never who is in the group.
-// Not cached: the sheet is opened rarely and the count must be live.
+// Not cached: the sheet is opened rarely and the count must be live. An app
+// added to a community also lists the first app's, as its gate reads them
+// (src/workflow/rules/community-apps.ts readKeptGroups).
 async function listAppGroups(pool, appId) {
   const { rows } = await pool.query(
     `SELECT g.key, g.name, g.reported_at,
             COUNT(m.user_id)::int AS size
-       FROM app_groups g
+       FROM apps a
+       JOIN app_groups g ON g.app_id IN (a.id, a.home_app_id)
        LEFT JOIN app_group_members m ON m.group_id = g.id
-      WHERE g.app_id = $1
+      WHERE a.id = $1
+        AND (g.app_id = a.id OR NOT EXISTS (SELECT 1 FROM app_groups own WHERE own.app_id = a.id AND own.key = g.key))
       GROUP BY g.id
       ORDER BY g.name`,
     [appId]

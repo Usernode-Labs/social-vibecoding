@@ -727,7 +727,7 @@ export function SummaryMore({ m }: { m: NonNullable<TopicBody['summaryMore']> })
 }
 
 // The governance rows a decision's page shows (routes/issues.js governance/:id).
-const GOVERNANCE_KINDS = new Set(['secret_change', 'rename', 'close_issue', 'maintenance_campaign', 'featured_illustration', 'thread_move']);
+const GOVERNANCE_KINDS = new Set(['secret_change', 'rename', 'close_issue', 'maintenance_campaign', 'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection']);
 
 /**
  * #6608: the head's place while the route names a different topic whose page

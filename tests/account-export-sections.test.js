@@ -21,6 +21,7 @@ test('the section list is pinned', () => {
     'pins.sidebar',
     'favorites',
     'communities',
+    'emailSubscriptions',
     'requests',
     'votes.requests',
     'votes.changes',

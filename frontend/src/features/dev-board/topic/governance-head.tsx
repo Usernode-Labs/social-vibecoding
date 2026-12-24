@@ -1,6 +1,7 @@
 /**
  * #6440: a governance vote's page — a rename, a secret change, a
- * maintenance campaign, a new featured picture, or a vote to close a request
+ * maintenance campaign, a new featured picture, another app for the
+ * community, a public link, a connection, or a vote to close a request
  * — drawn in the thread layout a request's and a change's page use
  * (../../group-chat/thread-shell.tsx `RequestShell`, its decision layout).
  *
@@ -86,6 +87,15 @@ export function GovernanceBar({ g }: { g: GovernanceView }): ReactNode {
   );
 }
 
+/** What a yes would mean, a sentence to a line. */
+function GovFacts({ lines }: { lines: ReadonlyArray<string | null> }): ReactNode {
+  return (
+    <ul className="mt-2 list-disc space-y-1 ps-5 text-[15px] text-zinc-700 dark:text-zinc-300" data-gov-facts="">
+      {lines.filter((line): line is string => !!line).map((line) => <li key={line}>{line}</li>)}
+    </ul>
+  );
+}
+
 /** What the vote does, in its kind's own words. */
 function GovernanceWhat({ g }: { g: GovernanceView }): ReactNode {
   const t = useMessages('project');
@@ -123,6 +133,42 @@ function GovernanceWhat({ g }: { g: GovernanceView }): ReactNode {
     return (
       <div data-gov-content="illustration">
         <IllustrationPreviewRow x={{ t: 'illustration', key: `gov:${g.id}`, proposed: c.proposed, current: c.current, remove: c.remove }} />
+      </div>
+    );
+  }
+  if (c.kind === 'app') {
+    const link = c.link ? t(c.link === 'code' ? 'project:topic.decision.app.linkCode' : 'project:topic.decision.app.linkAddress') : null;
+    return (
+      <div data-gov-content="app">
+        <p className="mt-1.5 whitespace-pre-line text-[15px] text-zinc-700 dark:text-zinc-300">{c.purpose}</p>
+        <GovFacts lines={[
+          c.template ? t('project:topic.decision.app.fromTemplate', { template: c.template }) : t('project:topic.decision.app.fromWords'),
+          t('project:topic.decision.app.people'),
+          link,
+        ]} />
+      </div>
+    );
+  }
+  if (c.kind === 'link') {
+    return (
+      <div data-gov-content="link">
+        <GovFacts lines={[
+          t('project:topic.decision.link.what', { app: threadApp().name || '' }),
+          t('project:topic.decision.link.look'),
+          t('project:topic.decision.link.closed'),
+          t(c.link === 'code' ? 'project:topic.decision.link.code' : 'project:topic.decision.link.address'),
+        ]} />
+      </div>
+    );
+  }
+  if (c.kind === 'connection') {
+    return (
+      <div data-gov-content="connection">
+        {c.why ? <p className="mt-1.5 whitespace-pre-line text-[15px] text-zinc-700 dark:text-zinc-300">{c.why}</p> : null}
+        <GovFacts lines={[
+          t('project:topic.decision.connection.what', { reader: c.reader, offer: c.offer, provider: c.provider }),
+          t('project:topic.decision.connection.only', { provider: c.provider }),
+        ]} />
       </div>
     );
   }

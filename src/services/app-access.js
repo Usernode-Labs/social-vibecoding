@@ -113,6 +113,9 @@ const NON_SECRET_APP_COLUMNS = [
   // Whether anyone who can see the app may copy it (#7801). The maker's own
   // switch; the fork route and accessFlags read it.
   'copying_allowed',
+  // The first app of the community this one was added to, and the vote that
+  // added it (docs/plans/community-apps.md). NULL on a community's first app.
+  'home_app_id', 'added_by_issue_id',
 ];
 
 // ── #6794: what the apps LIST reads ────────────────────────────────────
@@ -124,7 +127,7 @@ const NON_SECRET_APP_COLUMNS = [
 //
 // 1. Four columns are not selected at all: nothing in the list reads them,
 //    on the server or in a client.
-const APP_LIST_UNSELECTED_COLUMNS = ['main_check_detail', 'release_run', 'release_stall', 'demo_prev_approvals'];
+const APP_LIST_UNSELECTED_COLUMNS = ['added_by_issue_id', 'main_check_detail', 'release_run', 'release_stall', 'demo_prev_approvals'];
 // 2. Two JSON columns are trimmed by Postgres before they are sent: the
 //    manifest without its declared tests and platform env (the two blocks
 //    summarizeManifestSnapshot drops, 240 KB on the platform's own row),
@@ -147,7 +150,7 @@ const APP_LIST_UNSENT_KEYS = [
   'directory_review_status', 'directory_reviewed_at', 'directory_reviewed_sha',
   'offline_cache_off_sha', 'screenshot_device_scale',
   'deploy_state', 'deploy_started_at', 'deploy_from_sha',
-  'demo_partner_id', 'demo_base_sha', 'container_id', 'retry_count', 'community_id',
+  'demo_partner_id', 'demo_base_sha', 'container_id', 'retry_count', 'community_id', 'home_app_id',
 ];
 
 // The list's SELECT columns, for `apps` under `alias`.
@@ -383,8 +386,14 @@ function invalidateAllVisibility() {
   visCacheById.clear(); slugToId.clear(); hostVisBySlug.clear();
 }
 
+// Its people and audience are also those of the apps added beside it
+// (db/migrations/community-apps.sql), so what is kept for them goes too:
+// every membership answer, each a query again at the next event.
 function invalidateVisibilityHere(appId, slug) {
-  if (appId != null) visCacheById.delete(Number(appId));
+  if (appId != null) {
+    visCacheById.clear();
+    for (const [key, entry] of hostVisBySlug) if (entry.homeId === Number(appId)) hostVisBySlug.delete(key);
+  }
   if (slug) {
     slugToId.delete(slug);
     hostVisBySlug.delete(slug);
@@ -501,7 +510,7 @@ async function getHostVisibility(pool, slug) {
     `SELECT id, view_visibility, moderation_suspended_at,
             (manifest_snapshot -> 'cookieFreeFrame') = 'true'::jsonb AS cookie_free_frame,
             manifest_snapshot -> 'agentPaths' AS agent_paths,
-            framework,
+            framework, home_app_id,
             (SELECT json_object_agg(l.kind, l.id) FROM app_public_links l
               WHERE l.app_id = apps.id AND l.turned_off_at IS NULL) AS public_links
        FROM apps WHERE slug = $1`,
@@ -526,6 +535,7 @@ async function getHostVisibility(pool, slug) {
     // A private app's public links that are on: { code: id, address: id }
     // (services/app-links.js). A public app needs none.
     links: rows[0].view_visibility === 'private' ? rows[0].public_links || {} : {},
+    homeId: rows[0].home_app_id || null,
   };
   hostVisBySlug.set(slug, entry);
   return entry;
