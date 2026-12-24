@@ -213,6 +213,8 @@ export interface GuestOverview {
    * thirty days: numbers, never who. Null when they could not be read.
    */
   activity?: { active_week: number; merged_month: number } | null;
+  /** On a template: the other templates it suggests (../shelf/goes-well.tsx). */
+  goes_well_with?: unknown;
   votes: GuestVote[];
   merged: GuestMerged[];
   requests: { total: number; more: boolean; items: { number: number; title: string }[] } | null;

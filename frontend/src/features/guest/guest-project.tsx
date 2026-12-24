@@ -104,6 +104,8 @@ import { GuestDiscussion } from './guest-discussion';
 import { HeartsPlays, useHeart } from '../popularity/hearts-plays';
 import { readHeart, type HeartState } from '../popularity/popularity';
 import { crewFaces } from '../communities/card';
+import { GoesWellPick } from '../shelf/goes-well';
+import { readSuggested } from '../shelf/model';
 import { TemplateTag } from '../templates/template-ui';
 import { BACK_CHIP, BannerMore, BannerPeople, CARD_MAIN_BTN, CARD_ROUND_BTN, CARD_SECOND_BTN, PEOPLE_CARD, ProjectCard } from './project-card';
 import {
@@ -464,6 +466,7 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
   // A TEMPLATE (the header): the overview's own word once it has come, the
   // directory's until then. An app that is not one reads false and zero.
   const template = isTemplate(overview?.app ?? app);
+  const suggested = readSuggested(overview?.goes_well_with);
   const communities = templateCommunities(overview?.app ?? app);
   const acrossPlays = templatePlays(overview?.app ?? app);
 
@@ -751,6 +754,12 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
             busy={heart.busy}
             onHeart={heart.toggle}
           />
+        </div>
+      ) : null}
+      {/* WHAT GOES WELL WITH A TEMPLATE: ticked here, made with it. */}
+      {template && !signedIn && suggested.length ? (
+        <div className={cn(SECTION, 'order-1 md:order-none')}>
+          <GoesWellPick template={app.slug} name={app.name} suggested={suggested} className={cn(PEOPLE_CARD, 'px-5 pb-2 pt-4')} />
         </div>
       ) : null}
       {/* HELP BUILD IT (Round 2): the page's second ask, in the side

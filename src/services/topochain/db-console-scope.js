@@ -206,6 +206,13 @@ const CONSOLE_CREDENTIAL_COLUMNS = {
   // its use count stay readable, which is what a "my link did not work"
   // question needs.
   community_invites: ['token'],
+  // An app's public link (services/app-links.js): the code opens a private
+  // app to whoever has it, so it is masked. Which kind of link, whose vote
+  // made it and when it was turned off stay readable.
+  app_public_links: ['code'],
+  // A reader of an app's email (services/app-mail): the token confirms or
+  // takes off an address from a link, with no sign-in.
+  app_mail_subscribers: ['token'],
   // Encrypted app secrets + the last-4 hint that narrows a guess.
   app_secrets: ['value_enc', 'value_last4'],
   platform_env_values: ['value_enc', 'value_last4'],

@@ -68,6 +68,9 @@ const PUR_VISIBLE_CHANGES = 'worker:visible-changes';
 // only `pur: 'iframe'` never takes one for a signed-in person.
 const PUR_USER_DELETION = 'user-deletion';
 const PUR_USER_EXPORT = 'user-export';
+// One app of a community reading another through Homeroom
+// (services/app-connections.js): sent to the app being read.
+const PUR_APP_READ = 'app-read';
 const USER_DATA_TTL = '10m';
 // Narrow, purpose-bound worker capabilities (review #2 / #6): the
 // general worker:session token is reserved for build/sync mutations. Agent
@@ -86,6 +89,11 @@ const PUR_EDGE_COOKIE = 'edge:cookie';
 // for a visitor it could not sign in, so the app host stops asking for a
 // while (services/edge-gate.js). Host-bound, one minute, grants nothing.
 const PUR_EDGE_ANON = 'edge:anon';
+// A private app's public link (docs/plans/community-apps.md): the one-minute
+// pass the link's page sends a browser to the app's address with, and the
+// cookie the gate trades it for. Neither names a person.
+const PUR_EDGE_LINK = 'edge:link';
+const PUR_EDGE_VISITOR = 'edge:visitor';
 
 // Shell iframe tokens live an hour and are refreshed by the shell at 45
 // min (public/js/app-view.js). Capture tokens only need to outlive one
@@ -105,6 +113,10 @@ const WORKER_TTL_S = 24 * 60 * 60;
 const EDGE_GRANT_TTL_S = 60;
 const EDGE_ANON_TTL_S = 60;
 const EDGE_COOKIE_TTL_S = 12 * 60 * 60;
+const EDGE_LINK_TTL_S = 60;
+const EDGE_VISITOR_TTL_S = 30 * 24 * 60 * 60;
+// A member looking at the app as a visitor sees it.
+const EDGE_LOOK_TTL_S = 10 * 60;
 
 // Audience for an app-scoped identity token. Keyed on `apps.id` — the
 // immutable integer PK — never the slug: slugs are mutable through the
@@ -427,6 +439,14 @@ function signAppUserDataToken({ appId, userId, usernodePubkey = null, purpose })
       jwtid: crypto.randomBytes(16).toString('hex'),
     }
   );
+}
+
+// Names the app that asks and what it may have, and no person.
+function signAppReadToken({ appId, offer, reader }) {
+  return jwt.sign({ offer, reader, pur: PUR_APP_READ }, iframePrivateKey(), {
+    algorithm: 'RS256', issuer: ISSUER, audience: appAudience(appId), expiresIn: '1m',
+    jwtid: crypto.randomBytes(16).toString('hex'),
+  });
 }
 
 // ── App guest ─────────────────────────────────────────────────────────
@@ -774,6 +794,29 @@ function verifyEdgeAnon(token) {
   });
 }
 
+// `linkId` is the app_public_links row it came through, read again on every
+// request, so turning a link off closes it for whoever already followed it.
+// `look`: a member seeing what a visitor sees, with no link at all.
+function signEdgeLink({ host, appId, linkId = null, look = false }) {
+  return jwt.sign({ host, appId, linkId, ...(look ? { look: true } : {}), pur: PUR_EDGE_LINK }, edgeSecret(), {
+    algorithm: 'HS256', issuer: ISSUER, audience: AUD_EDGE, expiresIn: EDGE_LINK_TTL_S,
+  });
+}
+
+function verifyEdgeLink(token) {
+  return verifyWith(token, edgeSecret(), { algorithm: 'HS256', audience: AUD_EDGE, purpose: PUR_EDGE_LINK });
+}
+
+function signEdgeVisitor({ host, appId, linkId = null, look = false }) {
+  return jwt.sign({ host, appId, linkId, ...(look ? { look: true } : {}), pur: PUR_EDGE_VISITOR }, edgeSecret(), {
+    algorithm: 'HS256', issuer: ISSUER, audience: AUD_EDGE, expiresIn: look ? EDGE_LOOK_TTL_S : EDGE_VISITOR_TTL_S,
+  });
+}
+
+function verifyEdgeVisitor(token) {
+  return verifyWith(token, edgeSecret(), { algorithm: 'HS256', audience: AUD_EDGE, purpose: PUR_EDGE_VISITOR });
+}
+
 // Non-throwing wrapper for call sites that branch on validity rather
 // than reporting an error (the edge gate falls through to the next
 // credential instead of 401-ing).
@@ -959,10 +1002,18 @@ module.exports = {
   EDGE_GRANT_TTL_S,
   EDGE_COOKIE_TTL_S,
   EDGE_ANON_TTL_S,
+  EDGE_VISITOR_TTL_S,
+  EDGE_LOOK_TTL_S,
+  signEdgeLink,
+  verifyEdgeLink,
+  signEdgeVisitor,
+  verifyEdgeVisitor,
   appAudience,
   appGuestAudience,
   signAppIdentityToken,
   signAppUserDataToken,
+  signAppReadToken,
+  PUR_APP_READ,
   verifyAppIdentityToken,
   signGuestToken,
   verifyGuestToken,

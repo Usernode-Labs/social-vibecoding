@@ -45,6 +45,7 @@ import { WalletRecoveryDialog } from './wallet-recovery';
 import { AppDomainDialog } from './app-domain';
 import { TopicsDialog } from './topics';
 import { WhoDecidesDialog } from './who-decides';
+import { AddAppDialog } from '../shelf/add-app';
 
 export function Dialogs() {
   return (
@@ -80,6 +81,8 @@ export function Dialogs() {
       <WhoDecidesDialog />
       {/* #6000: propose reopening a closed request. New markup, appended last. */}
       <ReopenIssueDialog />
+      {/* A community's next app (docs/plans/community-apps.md). New markup, appended last. */}
+      <AddAppDialog />
     </>
   );
 }

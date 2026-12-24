@@ -1583,6 +1583,7 @@ const RESULT_KEYS = new Map([
   ['rename', 'renamed'], ['secret_change', 'secretChanged'], ['close_issue', 'issueClosed'],
   ['reopen_issue', 'issueReopened'],
   ['maintenance_campaign', 'campaignStarted'], ['featured_illustration', 'illustrationChanged'],
+  ['thread_move', 'threadMoved'], ['community_app', 'appAdded'], ['app_link', 'linkTurnedOn'], ['app_connection', 'connectionAllowed'],
 ]);
 
 // What the machine recorded as its answer (VoteCast, AdminApply): either

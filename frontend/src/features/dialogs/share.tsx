@@ -39,18 +39,26 @@
  * way to add people: "Invite people" hands over to the Homeroom menu's
  * invite pane (the same door the project hub's Invite uses). A public one
  * opens for anyone with an account. `shareAudience` is pure and unit-tested.
+ *
+ * ── A public link (docs/plans/community-apps.md) ──────────────────────
+ *
+ * A private app may have a link anybody can look through with no account.
+ * Its part is ../shelf/public-link.tsx: a row that says whether it is on, and
+ * a second screen that asks the community for one. While one is on it is the
+ * link the field offers, and the line under the title says so.
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
-import { ArrowRightIcon, UserGroupIcon, XIcon } from '@/components/ui/icons';
+import { ArrowRightIcon, ChevronLeftIcon, UserGroupIcon, XIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 
 import { useMessages } from '../../lib/i18n/react';
 import { useDialog } from './use-dialog';
 import { legacyCopy } from '../message-actions/clipboard';
+import { MakeLink, PublicLinkRows, usePublicLinks } from '../shelf/public-link';
 
 export type ShareAudience = 'members' | 'public';
 
@@ -111,11 +119,19 @@ export function ShareDialog() {
   // kit cannot present the menu's sheet while it is still taking this
   // dialog down, so the hand-off waits for onClose (which rides the exit).
   const inviteNext = useRef(false);
+  // The private app whose public link this dialog also shows.
+  const [linkApp, setLinkApp] = useState<{ slug: string; name: string } | null>(null);
+  const [making, setMaking] = useState(false);
 
   const dialog = useDialog('share', {
     onOpen: () => {
       inviteNext.current = false;
-      setAudience(shareAudience(window.AppView?.appData as { view_visibility?: unknown; audience?: unknown } | undefined));
+      setMaking(false);
+      const data = window.AppView?.appData as { slug?: unknown; name?: unknown; self_hosted?: unknown; view_visibility?: unknown; audience?: unknown } | undefined;
+      const opensFor = shareAudience(data);
+      setAudience(opensFor);
+      setLinkApp(opensFor === 'members' && data && !data.self_hosted && typeof data.slug === 'string'
+        ? { slug: data.slug, name: String(data.name || data.slug) } : null);
       const raw = (window.AppView?.appData?.url as string) || '';
       // A public project's link is its page on Homeroom (21 Oct 2026): a
       // stranger lands on the project's page, where Try it is one tap, and
@@ -147,6 +163,21 @@ export function ShareDialog() {
       }
     },
   });
+
+  const { links, reload } = usePublicLinks(linkApp?.slug || '', dialog.isOpen && !!linkApp);
+  // A public link that is on is the one worth sending: it opens for the
+  // members too, as themselves.
+  const publicUrl = links?.links[0]?.url || '';
+  useEffect(() => {
+    if (!publicUrl) return;
+    if (inputRef.current) inputRef.current.value = publicUrl;
+    setHref(publicUrl);
+    setAlsoAt('');
+  }, [publicUrl]);
+  const leaveTo = (to: string) => {
+    dialog.closeForNavigation();
+    window.location.hash = to;
+  };
 
   function invite() {
     inviteNext.current = true;
@@ -193,13 +224,43 @@ export function ShareDialog() {
         >
           <XIcon className="w-5 h-5" />
         </button>
-        <h2 className="text-lg font-bold mb-1 text-zinc-900 dark:text-zinc-100">
+        {making && links && linkApp ? (
+          <>
+            <Button
+              type="button"
+              variant="unstyled"
+              size="none"
+              ink="none"
+              className="-ms-1 mb-1 inline-flex items-center gap-1 text-sm text-violet-700 dark:text-violet-400"
+              data-share-back=""
+              onClick={() => setMaking(false)}
+            >
+              <ChevronLeftIcon className="h-4 w-4" aria-hidden="true" />
+              {t('dialogs:share.title')}
+            </Button>
+            <h2 className="mb-1 pe-8 text-lg font-bold text-zinc-900 dark:text-zinc-100">
+              {t('dialogs:share.publicLink.title', { app: linkApp.name })}
+            </h2>
+            <p className="mb-4 text-xs text-zinc-500 dark:text-zinc-400">{t('dialogs:share.publicLink.sub', { app: linkApp.name })}</p>
+            <MakeLink
+              slug={linkApp.slug}
+              name={linkApp.name}
+              address={links.address}
+              onAsked={(asked) => {
+                if (!asked.decided) { leaveTo(asked.href); return; }
+                setMaking(false);
+                void reload();
+              }}
+            />
+          </>
+        ) : null}
+        <h2 className={making ? 'hidden' : 'text-lg font-bold mb-1 text-zinc-900 dark:text-zinc-100'}>
           {t('dialogs:share.title')}
         </h2>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
-          {t(SHARE_COPY[audience])}
+        <p className={making ? 'hidden' : 'text-xs text-zinc-500 dark:text-zinc-400 mb-4'}>
+          {publicUrl ? t('dialogs:share.audience.publicLink') : t(SHARE_COPY[audience])}
         </p>
-        <div className="flex gap-2">
+        <div className={making ? 'hidden' : 'flex gap-2'}>
           <Input
             id="share-url-input"
             ref={inputRef}
@@ -215,11 +276,11 @@ export function ShareDialog() {
         </div>
         <p
           id="share-homeroom-address"
-          className={alsoAt ? 'mt-2 text-xs text-zinc-500 dark:text-zinc-400' : 'hidden'}
+          className={alsoAt && !making ? 'mt-2 text-xs text-zinc-500 dark:text-zinc-400' : 'hidden'}
         >
           {alsoAt ? t('dialogs:share.alsoAt', { address: alsoAt }) : ''}
         </p>
-        <div className={audience === 'members' ? 'mt-4 flex items-center justify-between gap-3' : 'mt-4 flex justify-end'}>
+        <div className={making ? 'hidden' : audience === 'members' ? 'mt-4 flex items-center justify-between gap-3' : 'mt-4 flex justify-end'}>
           {audience === 'members' ? (
             <Button
               type="button"
@@ -244,6 +305,16 @@ export function ShareDialog() {
             <ArrowRightIcon className="w-4 h-4" />
           </a>
         </div>
+        {links && links.needed && linkApp && !making ? (
+          <PublicLinkRows
+            slug={linkApp.slug}
+            name={linkApp.name}
+            links={links}
+            reload={reload}
+            onMake={() => setMaking(true)}
+            onLeave={leaveTo}
+          />
+        ) : null}
       </DialogCard>
     </DialogRoot>
   );

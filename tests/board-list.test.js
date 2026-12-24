@@ -660,7 +660,7 @@ test('the new Workshop\'s sections: each rests as its name and its number, and o
   assert.equal((cardsSrc.match(/held=\{inTray \? inTray\.open : narrowed\}/g) || []).length, 1, 'the list\'s cards, held open by a match; the tray\'s by the tray');
   assert.equal((cardsSrc.match(/held=\{drawn\.open && doneHeld\}/g) || []).length, 1, 'and Done, in the tray, while a match holds it unfolded');
   // Picture rows.
-  assert.match(list, /pic: b\.pic \|\| null,/);
+  assert.match(list, /pic: b\.pic \|\| \(beside \? undefined : null\),/);
   assert.match(list, /project: '',/);
   assert.match(read('frontend/src/features/ai/lists.tsx'), /if \(pic !== undefined\) \{/);
   const AppView = loadAppView();

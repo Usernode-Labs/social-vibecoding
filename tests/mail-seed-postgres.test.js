@@ -401,6 +401,8 @@ test('seeding email templates against PostgreSQL', { timeout: 180000 }, async (t
         { url: 'https://x.test/l', hasAccount: true, releasedAt: '2026-10-01T09:00:00Z', unsubscribeUrl: UNSUB },
       ],
       waitlist_reminder_last: [{ url: 'https://x.test/s', releasedAt: '2026-10-01T09:00:00Z', unsubscribeUrl: UNSUB, replyTo: 'support@usernodelabs.org' }],
+      app_mail_confirm: [{ appName: 'Club News', url: 'https://x.test/confirm' }],
+      app_mail_issue: [{ appName: 'Club News', subject: "It's on", bodyText: 'Nine sharp', bodyHtml: '<p>Nine sharp</p>', unsubscribeUrl: UNSUB }],
     };
     assert.deepEqual(Object.keys(payloads).sort(), [...KINDS].sort());
     let compared = 0;

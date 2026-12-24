@@ -174,7 +174,7 @@ function makeMockPool() {
     if (/AS active_week/.test(s) && /AS shipped_month/.test(s)) {
       return { rows: [{ active_week: params[0] === 1 ? 14 : 0, shipped_month: params[0] === 1 ? 9 : 0 }] };
     }
-    if (/SELECT repo_url FROM apps WHERE id = \$1/i.test(s)) {
+    if (/SELECT repo_url, manifest_snapshot FROM apps WHERE id = \$1/i.test(s)) {
       return { rows: [{ repo_url: 'https://github.com/usernode-bot/app-one' }] };
     }
     // Per-slug resolve.

@@ -2281,7 +2281,7 @@ test('workshop replaced feed as a mode, and the retired names resolve onto it', 
 
 test('the Workshop is a menu row, and an anchor at its route (#2761)', () => {
   assert.match(SHEET_TSX, /id="app-menu-row-workshop"\s+dataContextRow="workshop"/);
-  assert.match(SHEET_TSX, /communityRowHref\(slug: string \| null \| undefined, owed: number \| null\): string \{[\s\S]*?return `#app\/\$\{encodeURIComponent\(slug\)\}\/dev\/hub`;[\s\S]*?href=\{communityRowHref\(slug, owed\)\}/);
+  assert.match(SHEET_TSX, /communityRowHref\(slug: string \| null \| undefined, owed: number \| null\): string \{[\s\S]*?return `#app\/\$\{encodeURIComponent\(slug\)\}\/dev\/hub`;[\s\S]*?href=\{communityRowHref\(shelf\?\.home \|\| slug, owed\)\}/);
   assert.ok(!SHEET_TSX.includes('data-context-row="activity"'), 'the Activity segment retired');
   assert.ok(!/data-context-row="board"|dataContextRow="board"/.test(SHEET_TSX),
     'and the Board segment after it — the Workshop and the kanban are one '
@@ -3114,8 +3114,9 @@ test('the ⋯ is drawn as Invite’s pill, a circle, and its menu hangs over the
   // A ⋯, not a "+": on the hub it holds the project's settings as much as
   // anything to add, and a "+" beside Invite read as "add a member".
   assert.match(ACTIONS_ROW, /<EllipsisHorizontalIcon className="dev-ws-plus-glyph" aria-hidden="true" \/>/);
-  // (UserPlusIcon is the Invite people row's glyph, Round 2: not the button's.)
-  assert.ok(!/\bPlusIcon\b/.test(ACTIONS_ROW), 'no plus glyph');
+  // (UserPlusIcon is the Invite people row's glyph, Round 2, and PlusIcon
+  // the Add an app row's: neither is the button's.)
+  assert.ok(!/<PlusIcon className="dev-ws-plus-glyph"/.test(ACTIONS_ROW), 'no plus glyph');
   // Open, it wears the lit tint and ring, as before.
   assert.match(decls,
     /\.dev-ws-plus-btn\[aria-expanded="true"\] \{\s*background: var\(--lit-tint\);\s*box-shadow: inset 0 0 0 1px var\(--lit-line\);\s*\}/);
@@ -4073,7 +4074,7 @@ test('10 Nov 2026: somebody who has made nothing here is asked who should build,
   assert.match(solo, new RegExp(`<span class="dev-ws-head-title">${message('project:workshop.first.titleLive')}</span>`), 'and not "first" once changes are live');
   assert.equal(message('project:workshop.first.titleLive'), 'Make a change here');
   assert.equal(message('project:workshop.first.textSolo'), 'Pick who does the building. You approve what it makes.');
-  assert.match(read('frontend/src/features/dev-board/workshop/hub-dismissed.ts'), /export type HubCard = 'start' \| 'first' \| `update:\$\{string\}`;/);
+  assert.match(read('frontend/src/features/dev-board/workshop/hub-dismissed.ts'), /export type HubCard = 'start' \| 'first' \| 'suggested_apps' \| `update:\$\{string\}`;/);
   assert.match(read('src/routes/ai-work.js'), /router\.get\('\/api\/ai\/history', async \(req, res\) => \{/);
 });
 

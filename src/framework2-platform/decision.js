@@ -222,7 +222,7 @@ function apiPass({ kind, appId, sessionId, release, who }) {
  * Answers an allowed request of a new-framework app (edge-gate.js `allow`).
  * `person` is the user id the decision verified for this request, or null.
  */
-async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = false, person = null, cacheApp = true, visit = null }) {
+async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = false, person = null, cacheApp = true, visit = null, visitor = false }) {
   const routes = require('../framework2/routes');
   // A new app has no WebSocket: it has /live (B7).
   if (ws) return res.status(404).send('Not found');
@@ -239,9 +239,10 @@ async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = fal
   const who = await roleFor(pool, { appId: vis.appId, viewPrivate: vis.viewPrivate, isProduction, uid: person });
   if (who.refused) return sendJson(res, 403, PRIVATE_API_REFUSAL);
   // A private app's files open to whoever the door let in; its data and its
-  // functions only to a person the decision knows (a guest is a public
-  // app's visitor, never a private one's).
-  if (vis.viewPrivate && who.role === 'guest' && kind !== 'file') return sendJson(res, 403, PRIVATE_API_REFUSAL);
+  // functions only to a person the decision knows, or to somebody the
+  // community lets look at it (`visitor`: a public link, edge-gate.js). They
+  // are the guest a public app's visitor is.
+  if (vis.viewPrivate && who.role === 'guest' && kind !== 'file' && !visitor) return sendJson(res, 403, PRIVATE_API_REFUSAL);
 
   const release = await releaseOf(pool, { appId: vis.appId, sessionId, kept: kind !== 'file' });
   if (!release || !HASH_RE.test(release.frontendHash)) {

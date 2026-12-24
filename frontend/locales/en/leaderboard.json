@@ -1371,6 +1371,18 @@
     "text": "Thread move",
     "description": "Label in the person's history for a vote on moving work between threads: merging two threads about the same thing into one, or splitting an item out of one."
   },
+  "kudos.history.kind.communityApp": {
+    "text": "New app",
+    "description": "Label in the person's history for a vote on adding another app to a community."
+  },
+  "kudos.history.kind.appLink": {
+    "text": "Public link",
+    "description": "Label in the person's history for a vote on turning on a link that opens a private app without an account."
+  },
+  "kudos.history.kind.appConnection": {
+    "text": "Connected apps",
+    "description": "Label in the person's history for a vote on letting one app of a community read something from another."
+  },
   "kudos.button.collaboratorsOnly": {
     "text": "Only collaborators can give kudos",
     "description": "Tooltip of a disabled kudos button on a change, for a viewer who is not a collaborator on the project."

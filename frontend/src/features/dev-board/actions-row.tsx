@@ -63,7 +63,7 @@ import type { ReactNode } from 'react';
 
 import {
   AppWindowIcon, ArrowRightIcon, BookmarkIcon, BookmarkSolidIcon, ChevronDownIcon, ChevronRightIcon, CogIcon, EllipsisHorizontalIcon, EyeIcon, HomeIcon, LightBulbIcon,
-  PushPinIcon, ShareIcon, UserGroupIcon, UserPlusIcon,
+  PlusIcon, PushPinIcon, ShareIcon, UserGroupIcon, UserPlusIcon,
 } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
@@ -128,7 +128,7 @@ export interface DevActionsRowProps {
    * place there is Use as template's. The banner keeps one main button and
    * this ⋯; each act is null where it is not offered.
    */
-  hubActs?: { invite: (() => void) | null; share: (() => void) | null; join?: (() => void) | null } | null;
+  hubActs?: { invite: (() => void) | null; share: (() => void) | null; join?: (() => void) | null; addApp?: (() => void) | null } | null;
 }
 
 /**
@@ -374,6 +374,16 @@ export function DevPlusMenu({
                 icon={<UserGroupIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
                 title={t('project:menu.join.title')}
                 onClick={act(hubActs.join)}
+              />
+            ) : null}
+            {/* ADD AN APP (docs/plans/community-apps.md): a second app for
+                the same people. From then on the banner's shelf has it. */}
+            {hubActs?.addApp ? (
+              <PlusRow
+                data-plus="add-app"
+                icon={<PlusIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+                title={t('project:menu.addApp.title')}
+                onClick={act(hubActs.addApp)}
               />
             ) : null}
             {/* Asking for a change (#1900): the same dialog as the Homeroom

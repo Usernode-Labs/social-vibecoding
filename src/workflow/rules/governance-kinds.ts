@@ -3,9 +3,9 @@
 // The `issues` table holds two populations that have nothing to do with one
 // another, and the only column separating them is `kind`:
 //
-//   GOVERNANCE — the five kinds below. A decision the group votes on: a
-//     secret change, a rename, a propose-to-close, a maintenance campaign, a
-//     featured illustration. These are the rows the board draws its `gov`
+//   GOVERNANCE — the kinds below. A decision the group votes on: a secret
+//     change, a rename, a propose-to-close, a maintenance campaign, a
+//     featured illustration, an app to add. These are the rows the board draws its `gov`
 //     cards from, and the only rows in the table that anybody is waiting to
 //     vote on.
 //
@@ -57,6 +57,12 @@ export const GOVERNANCE_KINDS: readonly string[] = Object.freeze([
   // #6019: a merge or split of threads somebody objected to, so it went to
   // the vote (services/thread-moves.js; applied by rules/thread-moves.ts).
   'thread_move',
+  // docs/plans/community-apps.md: another app for the community, a public
+  // link for one of its apps, and one of its apps reading another
+  // (services/community-decisions.js files all three).
+  'community_app',
+  'app_link',
+  'app_connection',
 ]);
 
 // Same guard as services/pr-vote-revision.js: these fragments are pasted into

@@ -201,7 +201,7 @@ test('the tab reads its number from badgeNeeds, and the counts route carries the
   assert.doesNotMatch(bar, /scope\.totalNeeds/, 'the badge is not every vote owed, an unchosen community\'s among them');
   const route = read('src/routes/workshop-overview.js');
   assert.match(route, /communities\.unchosenCommunities\(pool, req\.user\.id\)/);
-  assert.match(route, /\.\.\.\(unchosen\.has\(row\.slug\) \? \{ unchosen: true \} : \{\}\),/);
+  assert.match(route, /\.\.\.\(unchosen\.has\(slug\) \? \{ unchosen: true \} : \{\}\) \}\);/);
   // The switcher and the app menu still count every vote owed. The tab's
   // number, `badgeNeeds`, is the sum of the tab's own `votesWaiting` (#5296).
   // The Communities page's Needs you tile that said it too was drawn only

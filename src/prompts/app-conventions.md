@@ -393,8 +393,10 @@ Three consequences:
 ### Guests: people without an account (read-only)
 
 Every public app lets people with no Homeroom account look around at its own
-address. Private apps, previews and the app inside Homeroom never have
-guests. Nothing turns it on: write the app so a guest can look around.
+address. So does a private app whose community turned on a public link for it
+(a vote; any member can turn it off again). Previews and the app inside
+Homeroom never have guests. Nothing in the app turns it on: write every app so
+a guest can look around, a private one too.
 
 - **A guest carries a guest token**, in the same `x-usernode-token` header:
   `ES256`, signed by a key of its own whose public half is
@@ -413,6 +415,11 @@ guests. Nothing turns it on: write the app so a guest can look around.
   refuses a guest's POST, PUT, PATCH and DELETE; a write done on a GET or
   over a WebSocket slips past it. Refuse guest writes on a socket in your
   own handler.
+- **In a private project, a guest sees no member.** They came by a link, not
+  by invitation. For a guest leave out people's names, pictures, contact
+  details and notes, and say how many instead ("7 people are going"). Decide
+  it on the server: what the page hides, the answer still carries. A member
+  can check it with "See it as a visitor" on the app's page.
 - **Asking them to join.** The bridge turns any `account_required` answer
   to the app's own requests into a "Make an account to continue" sheet
   that brings them back to the same page signed in. To ask before they
@@ -1558,6 +1565,19 @@ change. Pick that setting with the admins list in mind.
 
 Reformatting the file, reordering the same names, or changing their
 capitalisation is not a change and does not trigger the rule.
+
+### Top-level `suggests` — other templates that go well with this one
+
+Only on an app with a `template` block. Up to four other templates a community
+may want beside it, each with a line of up to 120 characters:
+
+```json
+{ "suggests": [{ "slug": "newsletter-1a2b3c", "why": "A weekly issue, with your dates in it" }] }
+```
+
+They are shown on the template's page and in the communities made from it.
+Each is a separate choice; none is added for anybody. A slug that is not a
+template people can see is left out.
 
 ### Top-level `template` — an app other groups start their own from
 
@@ -2995,6 +3015,102 @@ caller Homeroom has not vouched for. Do not build your own tokens for this.
   plain "works on the live app" note there, and seed nothing for it.
 - A declared path still needs the app's own `req.user` check: add it to no
   public list. The scaffold's deny-by-default middleware already covers it.
+
+## Email to subscribers
+
+An app can send email people asked for: a newsletter, a weekly digest, "we
+play on Friday". Homeroom keeps the list and sends it. The app never sees an
+address, never asks for one, and never uses a mail provider of its own.
+
+```js
+const mail = (path, req, body) => fetch(`${PLATFORM_API_BASE}/mail${path}`, {
+  method: body ? 'POST' : 'GET',
+  headers: {
+    ...(process.env.USERNODE_LLM_PROXY_TOKEN ? { 'x-usernode-app-token': process.env.USERNODE_LLM_PROXY_TOKEN } : {}),
+    // A guest's token is nobody's: send only a signed-in person's.
+    ...(req.user ? { 'x-usernode-user-token': req.headers['x-usernode-token'] } : {}),
+    'content-type': 'application/json',
+  },
+  ...(body ? { body: JSON.stringify(body) } : {}),
+}).then((r) => r.json());
+
+await mail('', req);
+// { ok, on, paused, subscribers: 41, subscribed: true, subscribeUrl, limits, issues: [{ key, subject, to, sent, sentBy, at, done }] }
+await mail('/subscription', req, { subscribed: true });   // the person asking, at their account's own address
+await mail('/issues', req, { key: 'issue-12', subject: 'This week', text, test: true });   // to the person asking alone
+await mail('/issues', req, { key: 'issue-12', subject: 'This week', text });   // to everybody: { ok, to: 41 }
+```
+
+- **A member presses Send.** Sending takes the user token of the request, and
+  only a member's is accepted. Say how many people it goes to and ask once
+  before sending. Never send from a timer, a loop or a page load.
+- **`key` is your own name for the issue** (at most 64 letters, digits,
+  `.`, `_`, `:`, `-`). The same key again sends nothing and answers
+  `{ ok: true, already: true }`, so a second press or a retry is safe. Keep
+  the issue in your database first, and use its id.
+- **`text` is plain text, never HTML**, up to 30,000 characters. It may have
+  `# Heading`, `- list` lines, `**bold**`, `[words](https://…)` and bare
+  links; a blank line starts a paragraph. Show the same text as the preview.
+  `subject` is up to 150 characters.
+- **People outside the project** subscribe on Homeroom's page: link to
+  `subscribeUrl`. It asks for an address and sends one email to confirm it.
+  A signed-in person can press a button instead (`/subscription`); an account
+  with no confirmed address is answered `no_confirmed_email`.
+- **Homeroom adds the unsubscribe link and the sender.** Don't write one, and
+  don't promise who is on the list: you get counts, never people.
+- **Limits**: 2 issues a day for the app, `limits.emailsLeft` for the
+  community today. Past one: `429 { code: 'mail_limit' }`, nothing sent. Other
+  refusals: `email_off` (Homeroom has not turned email on), `email_paused`
+  (too many readers called it spam), `no_subscribers`, `not_a_member`. Show
+  `message`.
+- **A preview reaches nobody.** It holds no app token: it sees the real
+  counts, and sending answers `{ ok: true, staging: true, to: 0 }`.
+
+## Reading another app of the same community
+
+One community can have several apps, and one may read from another: the
+newsletter lists the runs from the sign-up sheet. The app being read says what
+it offers, the app reading says what it wants, and the community allows each
+pair by a vote. Nothing crosses from one community to another.
+
+**To be read**, add `offers` to `dapp.json` and answer the route:
+
+```json
+{ "offers": [{ "key": "upcoming", "name": "Upcoming runs", "path": "/api/offers/upcoming",
+    "description": "The date, place and number of people of the next runs" }] }
+```
+
+- A `key` is `^[a-z][a-z0-9-]{0,39}$`; `name` is what people read in the vote;
+  `path` is a plain path on your own server. At most 10.
+- The route is a `GET` that answers JSON, at most 256 KB, within 8 seconds.
+- Homeroom calls it with `x-usernode-platform-token` (never
+  `x-usernode-token`): RS256, verified as in "Your people's data", with `pur`
+  equal to `'app-read'`. Its claims are `offer` and `reader: { id, slug, name }`.
+  Refuse anything else with 403. Mount the route before the sign-in check.
+- Offer the least that is useful. What you answer is on the other app's pages
+  too, and its guests may see it: counts, not names.
+
+**To read**, add `reads` and ask from your server:
+
+```json
+{ "reads": [{ "offer": "upcoming", "why": "To list the next runs in each issue" }] }
+```
+
+```js
+const { apps } = await (await fetch(`${PLATFORM_API_BASE}/offers`, { headers })).json();
+// [{ app: 'runs-1a2b3c', name: 'Runs', offers: [{ key: 'upcoming', name, description, allowed: true }] }]
+const r = await fetch(`${PLATFORM_API_BASE}/offers/runs-1a2b3c/upcoming`, { headers });
+const { data } = await r.json();   // the other app's JSON
+```
+
+- `headers` are those of "Members": the app token, and the user token of the
+  request. A preview sends only the user token, and only a member is answered.
+- **Find the app by its offer, never write its slug down**: read `/offers` and
+  take the one whose `key` you want with `allowed: true`.
+- **It is off until the community says yes, and any member can turn it off.**
+  `not_connected` is an ordinary answer: leave that part of the screen out, or
+  say "Connect it to Runs in the community's settings", and never fail the page.
+- Read when you need it and cache for a minute. 120 requests a minute.
 
 ## Your people's data: account deletion and export
 

@@ -31,7 +31,7 @@ const EXCLUDED_PATHS = Object.freeze([
   'LICENSE',
 ]);
 const EXCLUDED_MANIFEST_KEYS = Object.freeze([
-  'name', 'visibility', 'admins', 'governance', 'description', 'followOriginal', 'template',
+  'name', 'visibility', 'admins', 'governance', 'description', 'followOriginal', 'template', 'suggests',
 ]);
 
 // The ref in a version's repository that keeps `baseSha` reachable once it

@@ -311,11 +311,12 @@ is no replay plan to write and nothing to verify locally.
 - **Audience is derived, never stored.** `communities.audienceSql` reads it
   off the app's `view_visibility` and its member/invite count. A second
   stored copy is one the visibility reconcile would have to remember.
-- **Communities and apps are one-to-one today.** A community with a single
-  project is drawn as that project — its name, icon and page — and nothing
-  should render a separate "community" layer for it. The table is bare on
-  purpose; a name and an audience move onto it when a community can own
-  more than one project.
+- **A community can own up to eight apps** (`docs/plans/community-apps.md`).
+  The first is the community's face: its name, icon, hub, people and audience
+  are the community's, and `apps.home_app_id` on every other app points at
+  it. A query from a community to its app adds `a.home_app_id IS NULL`, and a
+  route that manages people acts on `communityApps.homeOf(pool, app)`. A
+  community with one app is drawn as that project, with no separate layer.
 - **Membership gates taking part, not reading.** Starting a change,
   proposing, filing a request, voting (on proposals and requests) and posting
   in an app's chat answer 403 `join_required` to a non-member

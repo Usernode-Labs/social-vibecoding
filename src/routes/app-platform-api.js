@@ -14,6 +14,7 @@ const { listPublicApps } = require('../services/public-app-directory');
 const log = require('../services/logger');
 const { countedVotePredicateSql } = require('../services/pr-vote-revision');
 const appAlerts = require('../services/app-alerts');
+const appConnections = require('../services/app-connections');
 const notifications = require('../services/notifications');
 
 // App-facing platform API. `/v1` is the stable contract; every
@@ -28,6 +29,7 @@ const notifications = require('../services/notifications');
 //   GET /api/app-platform/v1/members
 //   GET|POST /api/app-platform/v1/access-tokens, DELETE …/access-tokens/:id
 //   POST /api/app-platform/v1/notify
+//   GET /api/app-platform/v1/offers, GET …/offers/:app/:offer
 //
 // Returns the CALLING app's own recent proposal/vote/merge activity so
 // apps can render live "what's changing" strips and changelogs instead
@@ -398,6 +400,63 @@ function appPlatformApiRoutes(config) {
         return res.json({ ok: true });
       } catch (err) { return tokenFail(res, appId, 'Access token revoke failed', err); }
     });
+
+  // ── The community's other apps ────────────────────────────────────
+  //
+  //   GET /api/app-platform/v1/offers               what they offer, and
+  //                                                 which this app may read
+  //   GET /api/app-platform/v1/offers/:app/:offer   one of them, now
+  //
+  // An app says in dapp.json what others in its community may read from it
+  // (`offers`); the community allows a reader by a vote; the read goes
+  // through here (services/app-connections.js has the whole rule). Never
+  // from one community to another. As with /members, a preview asks with its
+  // reviewer's token, and only a member's: what a member may see in the
+  // other app, they may see in the preview of this one.
+  const offersLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 120,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    keyGenerator: (req) => `app:${req.appPlatform?.appId || 'anon'}`,
+    handler: (req, res) => {
+      log.warn('app-platform-api', 'Reads of other apps rate-limited', { appId: req.appPlatform?.appId });
+      res.status(429).json({ ok: false, code: 'rate_limited' });
+    },
+  });
+  const offersReader = async (req, res, next) => {
+    const { appId, userId, viaUserToken } = req.appPlatform;
+    try {
+      if (viaUserToken && !(await communities.isMember(pool, appId, userId))) {
+        return res.status(403).json({ ok: false, code: 'not_a_member', message: 'Only members of this project can read from its other apps in a preview.' });
+      }
+      return next();
+    } catch (err) {
+      log.error('app-platform-api', 'Offers member check failed', { appId, message: err.message });
+      return res.status(500).json({ ok: false, error: 'Internal server error' });
+    }
+  };
+  const offersAuth = (req, res, next) => (req.headers['x-usernode-app-token'] ? auth(req, res, next) : directoryAuth(req, res, next));
+  router.get(v1Paths('/offers'), offersAuth, offersLimiter, offersReader, async (req, res) => {
+    try {
+      res.json({ apps: await appConnections.offersFor(pool, req.appPlatform.appId) });
+    } catch (err) {
+      log.error('app-platform-api', 'Offers list failed', { appId: req.appPlatform.appId, message: err.message });
+      res.status(500).json({ ok: false, error: 'Internal server error' });
+    }
+  });
+  router.get(v1Paths('/offers/:app/:offer'), offersAuth, offersLimiter, offersReader, async (req, res) => {
+    try {
+      const { status, body } = await appConnections.read(pool, config, {
+        readerId: req.appPlatform.appId, providerSlug: req.params.app, offer: req.params.offer,
+        query: req.originalUrl.split('?').slice(1).join('?'),
+      });
+      res.set('Cache-Control', 'no-store').status(status).json(body);
+    } catch (err) {
+      log.error('app-platform-api', 'Read of another app failed', { appId: req.appPlatform.appId, message: err.message });
+      res.status(500).json({ ok: false, error: 'Internal server error' });
+    }
+  });
 
   // ── Alerts: tell members about something now (#7758) ─────────────
   //

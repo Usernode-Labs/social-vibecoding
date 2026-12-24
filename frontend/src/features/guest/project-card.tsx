@@ -211,9 +211,11 @@ export function ProjectPreview({ app, cover, hero = false, onOpen, openLabel, ta
  * `picture` the words have the banner to themselves. `color` is the
  * project's, kept behind the picture (`--apb-color`).
  */
-export function BannerFrame({ place, picture = null, color, children, cardRef, className, ...data }: {
+export function BannerFrame({ place, picture = null, color, children, shelf = null, cardRef, className, ...data }: {
   place: ProjectCardPlace;
   picture?: ReactNode;
+  /** A community's apps, a row of their own under both columns (../shelf/hub-shelf.tsx). */
+  shelf?: ReactNode;
   /** The project's colour, or a CSS value that resolves to it. */
   color?: string;
   children: ReactNode;
@@ -231,6 +233,7 @@ export function BannerFrame({ place, picture = null, color, children, cardRef, c
     >
       {picture ? <div className="apb-pic" data-app-banner-pic="">{picture}</div> : null}
       <div className="apb-words" data-app-banner-words="">{children}</div>
+      {shelf}
     </section>
   );
 }

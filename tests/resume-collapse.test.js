@@ -215,7 +215,7 @@ test('pressing Resume notes the control before the router opens the app', () => 
   const strip = read('frontend/src/features/nav/parked-strip.tsx');
   assert.match(strip, /noteResumeOrigin\(app\.slug, ref\.current\);\s*window\.App\?\.openAppTab\?\.\(app\.slug, 'app'\);/);
   const rail = read('frontend/src/features/nav/rail-communities.tsx');
-  assert.match(rail, /noteResumeOrigin\([^;]*\);\s*\}\s*(?:\/\/[^\n]*\n\s*)*\(window as unknown as \{ App\?: \{ openAppTab\?: \(slug: string, tab: string\) => void \} \}\)\.App\?\.openAppTab\?\.\(slug, 'app'\);/);
+  assert.match(rail, /noteResumeOrigin\([^;]*\);\s*\}\s*(?:\/\/[^\n]*\n\s*)*\(window as unknown as \{ App\?: \{ openAppTab\?: \(slug: string, tab: string\) => void \} \}\)\.App\?\.openAppTab\?\.\(slug, ready \? 'app' : 'dev'\);/);
 });
 
 test('the router measures the app before hiding it and parks it into the button', () => {

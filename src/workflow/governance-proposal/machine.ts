@@ -1,6 +1,5 @@
 // governance-proposal: one instance per governance row in `issues`
-// (secret_change, close_issue, maintenance_campaign, featured_illustration,
-// and legacy rename). Votes, the gate, the apply and its follow-ups are
+// (rules/governance-kinds.ts lists the kinds; a rename is only an old one). Votes, the gate, the apply and its follow-ups are
 // transitions of this machine; see workflow-foundation's
 // machine-governance-proposal.md for the design.
 
@@ -9,6 +8,8 @@ import type {
   Check, DomainWrite, Event, Json, Machine, Outcome, Push, TransitionContext, Tx, WorkRequest,
   WorkResultPayload, WriteContext,
 } from '../kernel/index.ts';
+import { allowConnection } from '../rules/app-connections.ts';
+import { turnLinkOn } from '../rules/app-links.ts';
 import { applyProposal } from '../rules/illustrations.ts';
 import { applyMove } from '../rules/thread-moves.ts';
 import { decrypt, encrypt } from '../rules/secrets.ts';
@@ -103,7 +104,8 @@ const DELIVERY_FOLLOWUP = 'app-delivery';
 // old record is asked again of app-delivery.
 const OWN_REBUILD = 'app.rebuildProduction';
 // The follow-up kinds a retry can queue: those with a handler (services.ts).
-const RETRYABLE_WORK: ReadonlySet<string> = new Set(['github.closeIssue', 'github.reopenIssue', 'governance.checkTarget', 'bot.requestsClosed', 'threads.closeChanges']);
+const RETRYABLE_WORK: ReadonlySet<string> = new Set(['github.closeIssue', 'github.reopenIssue', 'governance.checkTarget', 'bot.requestsClosed', 'threads.closeChanges',
+  'communityApps.make']);
 const deliveryRequest = (appId: number) => ({
   to: { machine: DELIVERY, key: `app:${appId}` }, event: { type: 'DeployRequested', payload: { appId, reason: 'secret_change' } },
 });
@@ -134,6 +136,9 @@ function voteSubject(issue: Issue): string {
     case 'featured_illustration':
       return p.remove ? 'the proposal to remove the featured illustration' : 'the proposed featured illustration';
     case 'thread_move': return `the move "${issue.title}"`;
+    case 'community_app': return `adding ${p.name || 'an app'} to the community`;
+    case 'app_link': return `a public link for ${issue.app.name}`;
+    case 'app_connection': return `letting ${p.readerName || 'an app'} read ${p.offerName || 'this app'}`;
     default: return `issue: "${issue.title}"`;
   }
 }
@@ -150,6 +155,15 @@ const REFUSALS = new Map([
   ['invalid_value', 'its value is not a valid value for that variable.'],
   ['missing_move', 'it names no move.'],
   ['move_decided', 'that move was decided some other way.'],
+  ['missing_name', 'it names no app.'],
+  ['community_full', 'this community has as many apps as it can have.'],
+  ['template_gone', 'the template it would start from is no longer offered.'],
+  ['missing_link', 'it names no link.'],
+  ['link_is_on', 'that link is already on.'],
+  ['app_is_public', 'anybody can already open this app.'],
+  ['missing_connection', 'it does not say what would be read.'],
+  ['connection_is_on', 'that was already allowed.'],
+  ['reader_gone', 'the app that would read it is not in this community.'],
 ]);
 
 function appliedLine(issue: Issue, how: string, campaignTitle: string): string {
@@ -161,6 +175,9 @@ function appliedLine(issue: Issue, how: string, campaignTitle: string): string {
     case 'close_issue': return `Request #${p.issueNumber} closed ${how}`;
     case 'reopen_issue': return `Request #${p.issueNumber} reopened ${how}`;
     case 'thread_move': return `${issue.title}: done ${how}`;
+    case 'community_app': return `${p.name} added to the community ${how}. It is being set up.`;
+    case 'app_link': return `Public link for ${issue.app.name} turned on ${how}`;
+    case 'app_connection': return `${p.readerName} may now read ${p.offerName} from ${issue.app.name}, ${how}`;
     case 'maintenance_campaign':
       return `Maintenance campaign "${campaignTitle}" approved ${how}. `
         + 'The platform is now opening one PR per app. Progress is on the campaign dashboard.';
@@ -282,6 +299,11 @@ function apply(
   } else if (issue.kind === 'featured_illustration') {
     push.push(appUpdate({ action: 'illustration_changed', appId: issue.appId, slug: issue.app.slug,
       illustration: p.proposed || null }));
+  } else if (issue.kind === 'community_app') {
+    // Making an app reads files and asks the bot: work, not this transaction's.
+    work.push({ kind: 'communityApps.make', key: 'make', input: { issueId: issue.id } });
+  } else if (issue.kind === 'app_link' || issue.kind === 'app_connection') {
+    push.push(appUpdate({ action: 'community_apps_changed', appId: issue.appId, slug: issue.app.slug }));
   }
   // A maintenance campaign is started by the apply's own write: it inserts
   // the campaign's row and messages the campaign machine (src/workflow/campaign/).
@@ -477,8 +499,10 @@ export function governanceProposal(deps: MachineDeps): Machine<GovState, Facts> 
     // 7: a merge's follow-ups file and supersede a close proposal by
     // message. During a rollout an older Pod leaves the instances a newer
     // version wrote alone. 8: the proposer can replace a waiting
-    // featured-illustration change in place (Revise).
-    version: 8,
+    // featured-illustration change in place (Revise). 9: a community's votes
+    // about its apps (community_app, app_link, app_connection), and
+    // communityApps.make work.
+    version: 9,
     events: EVENTS,
     create: ['Filed'],
     // What web appends: a proposal filed, a vote, a withdrawal, a replacement
@@ -712,6 +736,14 @@ async function applyKind(tx: Tx, w: any, dataKey: string, ctx?: WriteContext) {
     }
     case 'featured_illustration':
       await applyProposal(tx, w.appId, p, w.issueId);
+      return;
+    case 'community_app':
+      return;   // the follow-up makes it
+    case 'app_link':
+      await turnLinkOn(tx, { appId: w.appId, kind: p.linkKind, issueId: w.issueId, createdBy: w.authorId });
+      return;
+    case 'app_connection':
+      await allowConnection(tx, w.appId, p, w.issueId);
       return;
     case 'close_issue': {
       // The platform's open twin rows for the target, and its open bounties

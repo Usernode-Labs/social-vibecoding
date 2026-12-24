@@ -21,7 +21,10 @@
 //                                   manifest PR that sets dapp.json's
 //                                   `template.enabled` (services/
 //                                   template-pr.js). Same gate, same reply,
-//                                   same 409 as follow-pr.
+//                                   same 409 as follow-pr. `{ suggests: [{
+//                                   slug, why }] }` in its place puts what a
+//                                   template suggests beside itself to the
+//                                   vote (services/suggested-apps.js).
 //
 // The hub is view-gated like the page it is on. Proposing is taking part,
 // so the POST has the membership gate (communities.requireAppMembership)
@@ -39,6 +42,7 @@ const versionLinks = require('../services/version-links');
 const followPr = require('../services/follow-pr');
 const templatePr = require('../services/template-pr');
 const appTemplate = require('../services/app-template');
+const suggestedApps = require('../services/suggested-apps');
 const platformOperations = require('../services/platform-operations');
 const { changeHref } = require('../services/change-destination');
 const { drainGuard } = require('../services/lifecycle');
@@ -55,6 +59,9 @@ const MESSAGES = Object.freeze({
   templateAlready: (enabled) => (enabled ? 'This app is already offered as a template.'
     : 'This app is not offered as a template.'),
   templateAlreadyOpen: 'A change to whether this app is offered as a template is already waiting for a vote.',
+  suggestsNotATemplate: 'Only a template can suggest other apps.',
+  suggestsUnknown: 'One of those is not a template people can start from.',
+  suggestsSame: 'That is what it suggests already.',
   templateSelfHosted: 'Homeroom itself cannot be offered as a template.',
   templateIsAVersion: 'This app was made from another one, so it cannot be offered as a template.',
 });
@@ -168,7 +175,8 @@ function versionsRoutes(config, { pool = getPool(config) } = {}) {
   // block the last deploy reconciled (apps.template_block), not the file.
   router.post('/api/apps/:slug/template-pr', drainGuard, issueCreateLimiter, requireAppMembership, async (req, res) => {
     const enabled = req.body?.enabled;
-    if (typeof enabled !== 'boolean') {
+    const wanted = Array.isArray(req.body?.suggests) ? suggestedApps.clean(req.body.suggests) : null;
+    if (typeof enabled !== 'boolean' && !wanted) {
       return res.status(400).json({ error: 'enabled must be true or false' });
     }
     try {
@@ -180,12 +188,22 @@ function versionsRoutes(config, { pool = getPool(config) } = {}) {
       if (app.self_hosted) {
         return res.status(403).json({ error: MESSAGES.templateSelfHosted, code: 'self_hosted' });
       }
+      if (wanted) {
+        if (!appTemplate.blockOf(app)) return res.status(409).json({ error: MESSAGES.suggestsNotATemplate, code: 'not_a_template' });
+        const offered = await suggestedApps.resolve(pool, wanted, req.user);
+        if (offered.length !== wanted.length || wanted.some((s) => s.slug === app.slug)) {
+          return res.status(400).json({ error: MESSAGES.suggestsUnknown, code: 'not_a_template' });
+        }
+        if (JSON.stringify(suggestedApps.clean(app.manifest_snapshot?.suggests)) === JSON.stringify(wanted)) {
+          return res.status(400).json({ error: MESSAGES.suggestsSame, code: 'unchanged' });
+        }
+      }
       // A version is never itself a template (app-manifest.reconcileAppTemplate
       // keeps its column empty), so offering one is refused here, in words.
-      if (enabled && lineage.readUpstream(app)) {
+      if (!wanted && enabled && lineage.readUpstream(app)) {
         return res.status(409).json({ error: MESSAGES.templateIsAVersion, code: 'is_a_version' });
       }
-      if (!!appTemplate.blockOf(app) === enabled) {
+      if (!wanted && !!appTemplate.blockOf(app) === enabled) {
         return res.status(400).json({ error: MESSAGES.templateAlready(enabled), code: 'unchanged' });
       }
       // One in flight per project: the caller is pointed at the open one.
@@ -197,7 +215,7 @@ function versionsRoutes(config, { pool = getPool(config) } = {}) {
         return res.status(400).json({ error: 'App has no repository to open a PR against' });
       }
 
-      const result = await proposeManifest(res, app, req.user, 'template', { enabled }, MESSAGES.templateAlreadyOpen);
+      const result = await proposeManifest(res, app, req.user, 'template', wanted ? { suggests: wanted } : { enabled }, MESSAGES.templateAlreadyOpen);
       if (!result) return;
       res.status(201).json({
         ok: true,

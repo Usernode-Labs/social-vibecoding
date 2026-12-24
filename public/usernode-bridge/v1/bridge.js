@@ -7419,6 +7419,11 @@
   // and every other response passes through untouched. An app can also ask
   // for the sheet itself with `usernode.askForAccount({ action })`.
   //
+  // A private app opened with its public link has visitors too (the hint's
+  // value is "link"): signing up would not let them in, so there the sheet
+  // says who can, and offers sign-in alone. A member looking at their app as
+  // a visitor ("look") is told so, with Done.
+  //
   // One frame is a guest's too: Homeroom's embed page, where a public app
   // shows inside a post on X (src/services/project-embed.js), marks its frame
   // with `un-embed=1`. Nobody can sign in inside a post, so there the page
@@ -7502,10 +7507,13 @@
       return ACCOUNT_PATH + "?account=" + kind + "&next=" + encodeURIComponent(next);
     }
 
-    function guestHinted() {
+    // Whose visit this is: "1" a guest of a public app, "link" a visitor of a
+    // private one, "look" a member seeing it as a visitor, or null.
+    function guestKind() {
       try {
-        return /(?:^|;\s*)(?:__Host-usernode_guest|__usernode_guest)=1(?:;|$)/.test(document.cookie || "");
-      } catch (_) { return false; }
+        var hint = /(?:^|;\s*)(?:__Host-usernode_guest|__usernode_guest)=(1|link|look)(?:;|$)/.exec(document.cookie || "");
+        return hint ? hint[1] : null;
+      } catch (_) { return null; }
     }
 
     var CSS = [
@@ -7598,7 +7606,7 @@
 
       document.body.appendChild(host);
       ui = { host: host, sheet: sheet, scrim: scrim, title: title, text: text,
-        email: email, signin: signin, dismiss: dismiss, strip: strip, stripLink: stripLink, stripClose: stripClose };
+        email: email, signin: signin, dismiss: dismiss, strip: strip, stripText: stripText, stripLink: stripLink, stripClose: stripClose };
       return ui;
     }
 
@@ -7607,14 +7615,25 @@
       var u = build();
       if (!u) return false;
       var named = cleanAction(action);
-      u.title.textContent = named ? "Make an account to " + named : "Make an account to continue";
-      u.text.textContent = "It takes a minute, and you'll come straight back to " + appName() + ".";
+      var kind = guestKind();
+      if (kind === "look") {
+        u.title.textContent = "Visitors can't do this";
+        u.text.textContent = "Someone with the public link is told that members can.";
+      } else if (kind === "link") {
+        u.title.textContent = named ? "Only members can " + named : "Only members can do this";
+        u.text.textContent = "Someone in the community can invite you. If you're a member already, sign in.";
+      } else {
+        u.title.textContent = named ? "Make an account to " + named : "Make an account to continue";
+        u.text.textContent = "It takes a minute, and you'll come straight back to " + appName() + ".";
+      }
+      u.email.hidden = kind === "link" || kind === "look";
+      u.signin.hidden = kind === "look";
       // Links carry the page the person is on NOW, so they come back to it.
       u.email.href = accountHref("signup");
       u.signin.href = accountHref("signin");
       u.scrim.hidden = false;
       u.sheet.hidden = false;
-      try { u.email.focus(); } catch (_) {}
+      try { (u.email.hidden ? u.dismiss : u.email).focus(); } catch (_) {}
       return true;
     }
 
@@ -7676,9 +7695,19 @@
     }
 
     function showStrip() {
-      if (embedded || !guestHinted()) return;
-      var u = build();
-      if (u) u.strip.hidden = false;
+      var kind = embedded ? null : guestKind();
+      var u = kind ? build() : null;
+      if (!u) return;
+      if (kind === "link") {
+        u.stripText.textContent = "You're looking around. A member can invite you to take part.";
+        u.stripLink.textContent = "Sign in";
+        u.stripLink.href = accountHref("signin");
+      } else if (kind === "look") {
+        u.stripText.textContent = "This is what a visitor sees.";
+        u.stripLink.textContent = "Done";
+        u.stripLink.href = ACCOUNT_PATH + "?look=off&next=" + encodeURIComponent(location.pathname + location.search);
+      }
+      u.strip.hidden = false;
     }
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", showStrip);

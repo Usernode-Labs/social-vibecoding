@@ -64,6 +64,18 @@ export function governanceServices({ config, pool }: Deps): Record<string, WorkH
       },
     },
 
+    // A yes to another app for the community: make it
+    // (services/community-apps.js; one vote makes one app, however often
+    // this runs).
+    'communityApps.make': {
+      maxAttempts: 5,
+      backoffMs: backoff,
+      async run({ input }): Promise<Json> {
+        const app = await legacy('services/community-apps').make(pool, config, input.issueId);
+        return { appId: app?.id ?? null, slug: app?.slug ?? null };
+      },
+    },
+
     // Whether a close proposal's target is still open on GitHub. A target
     // closed by hand there is announced by nothing else.
     'governance.checkTarget': {

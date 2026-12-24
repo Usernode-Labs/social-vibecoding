@@ -41,7 +41,7 @@ async function list(db, userId) {
               EXISTS (SELECT 1 FROM community_members m
                        WHERE m.community_id = p.community_id AND m.user_id = p.user_id) AS is_member
          FROM home_community_pins p
-         JOIN apps a ON a.community_id = p.community_id
+         JOIN apps a ON a.community_id = p.community_id AND a.home_app_id IS NULL
          LEFT JOIN app_illustrations ill ON ill.app_id = a.id
         WHERE p.user_id = $1
           AND NOT EXISTS (SELECT 1 FROM user_app_blocks b WHERE b.user_id = p.user_id AND b.app_id = a.id)
@@ -204,7 +204,7 @@ async function activity(db, userId) {
            UNION
            SELECT m.community_id FROM community_members m WHERE m.user_id = $1
          ) c
-         JOIN apps a ON a.community_id = c.community_id
+         JOIN apps a ON a.community_id = c.community_id AND a.home_app_id IS NULL
         WHERE NOT EXISTS (SELECT 1 FROM user_app_blocks b WHERE b.user_id = $1 AND b.app_id = a.id)
           AND a.moderation_suspended_at IS NULL
           AND (a.view_visibility = 'public'

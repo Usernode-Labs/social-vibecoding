@@ -262,7 +262,8 @@ async function standingsFor(pool, { app, numbers, viewer, askers = null }) {
 // the PLATFORM repo would be noise.
 function shouldCreateGithubTwin(kind) {
   return kind !== 'secret_change' && kind !== 'close_issue' && kind !== 'reopen_issue'
-    && kind !== 'maintenance_campaign' && kind !== 'featured_illustration';
+    && kind !== 'maintenance_campaign' && kind !== 'featured_illustration'
+    && kind !== 'community_app' && kind !== 'app_link' && kind !== 'app_connection';
 }
 
 // Staging-only mock issues for GET /api/apps/:slug/github-issues. A
@@ -1538,7 +1539,7 @@ function issueRoutes(config) {
          LEFT JOIN users u ON i.created_by = u.id
          WHERE i.app_id = $1 AND i.id = $2
            AND i.kind IN ('secret_change', 'rename', 'close_issue', 'reopen_issue', 'maintenance_campaign',
-                          'featured_illustration', 'thread_move')
+                          'featured_illustration', 'thread_move', 'community_app', 'app_link', 'app_connection')
          LIMIT 1`,
         [appId, id, userId]
       );

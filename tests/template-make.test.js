@@ -593,7 +593,7 @@ test('Make it posts the three answers to the route "Make your own" uses, and say
   assert.equal(message('onboarding:firstSession.template.error.network'), message('dialogs:fork.error.network'));
 
   const src = read(FORM);
-  assert.match(src, /await postTemplateVersion\(source\.slug, \{\s+name: name\.trim\(\),\s+follow: true,\s+template: templateSetup\(loaded\.block, \{ picks, getIn, approval \}\),\s+\}\);/);
+  assert.match(src, /await postTemplateVersion\(source\.slug, \{\s+name: name\.trim\(\),\s+follow: true,\s+template: templateSetup\(loaded\.block, \{ picks, getIn, approval \}\),\s+(?:\/\/[^\n]*\n\s*)*\.\.\.\(also\.length \? \{ also \} : \{\}\),\s+\}\);/);
   assert.match(src, /void invalidateAppAllowance\(\);\s+if \(!reply\.ok\) \{\s+setError\(reply\.error\);/, 'made or refused, the allowance is read again');
 });
 

@@ -962,6 +962,20 @@ function readAgentPaths(parsed) {
   return paths.length ? paths : null;
 }
 
+// dapp.json's `offers` and `reads`: what another app of the community may
+// read from this one, and what this one has a use for
+// (services/app-connections.js); `suggests`: the templates that go well with
+// this one (services/suggested-apps.js). Null when nothing usable is there.
+function readCommunityKeys(parsed) {
+  const connections = require('./app-connections');
+  const found = {
+    offers: connections.cleanOffers(parsed?.offers),
+    reads: connections.cleanReads(parsed?.reads),
+    suggests: require('./suggested-apps').clean(parsed?.suggests),
+  };
+  return Object.fromEntries(Object.entries(found).filter(([, list]) => list.length));
+}
+
 function readOffline(parsed) {
   return parsed?.offline === false ? false : null;
 }
@@ -1585,6 +1599,7 @@ function read(cloneDir) {
     // resources and its later requests authenticate with an app token.
     ...(parsed?.cookieFreeFrame === true ? { cookieFreeFrame: true } : {}),
     ...(readAgentPaths(parsed) ? { agentPaths: readAgentPaths(parsed) } : {}),
+    ...readCommunityKeys(parsed),
   };
 }
 
@@ -1959,12 +1974,15 @@ async function reconcileAppVisibility(pool, app, manifest) {
   if (!vis || (vis.build == null && vis.view == null)) return false;
 
   const { rows } = await pool.query(
-    `SELECT id, slug, self_hosted, collab_visibility, view_visibility, repo_url FROM apps WHERE id = $1`,
+    `SELECT id, slug, self_hosted, home_app_id, collab_visibility, view_visibility, repo_url FROM apps WHERE id = $1`,
     [app.id]
   );
   if (!rows.length) return false;
   const cur = rows[0];
 
+  // An app added to a community is open to whom the community is
+  // (docs/plans/community-apps.md): its first app's file says who.
+  if (cur.home_app_id != null) return false;
   if (cur.self_hosted) {
     log.warn('app-manifest', 'Skipping visibility reconcile for self-hosted app', { appId: cur.id });
     return false;

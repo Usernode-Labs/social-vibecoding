@@ -18,6 +18,10 @@
 // `template.enabled = false` and keeps the rest of the block, so what the
 // make screen asks is still there if the group offers it again.
 //
+// What goes well with it (`suggests`, services/suggested-apps.js: up to four
+// other templates, each with a line saying why) is changed the same way, by
+// the same operation: `{ suggests }` in place of `{ enabled }`.
+//
 // It touches no protected block (services/explicit-approval.js): the
 // ordinary merge rule decides it, as it does a rename.
 
@@ -47,7 +51,8 @@ function setEnabled(manifest, enabled) {
  * may ask and the one-in-flight check (findTemplatePr). Resolves
  * { sessionId, prNumber, prUrl, branch }.
  */
-async function createTemplatePR(config, pool, app, { enabled }, actor, { steps } = {}) {
+async function createTemplatePR(config, pool, app, { enabled, suggests }, actor, { steps } = {}) {
+  if (suggests) return createSuggestsPR(config, pool, app, suggests, actor, { steps });
   const title = templatePrTitle(enabled, app.name);
   const who = actor.username || 'Someone';
   return renamePr.createManifestPR(config, pool, app, actor, {
@@ -69,6 +74,32 @@ async function createTemplatePR(config, pool, app, { enabled }, actor, { steps }
   });
 }
 
+/** Set `suggests` in a parsed dapp.json, or take it out when nothing is left in it. */
+function setSuggests(manifest, suggests) {
+  if (suggests.length) manifest.suggests = suggests.map(({ slug, why }) => ({ slug, ...(why ? { why } : {}) }));
+  else delete manifest.suggests;
+}
+
+function createSuggestsPR(config, pool, app, suggests, actor, { steps } = {}) {
+  const name = String(app.name || '').trim() || 'this app';
+  const title = suggests.length ? `Change what goes well with ${name}` : `Suggest nothing beside ${name}`;
+  const who = actor.username || 'Someone';
+  return renamePr.createManifestPR(config, pool, app, actor, {
+    steps,
+    mutate: (m) => setSuggests(m, suggests),
+    branchPrefix: BRANCH_PREFIX,
+    commitMessage: title,
+    prTitle: title,
+    prBody: `${who} (via Homeroom) proposed what the template "${name}" suggests beside itself:\n\n`
+      + `${suggests.map((s) => `- \`${s.slug}\`${s.why ? `: ${s.why}` : ''}`).join('\n') || '- Nothing.'}\n\n`
+      + 'This sets `suggests` in `dapp.json`. Once it merges, these are offered on the template\'s page and in the '
+      + 'communities people make from it. Each is a separate choice, and none is picked for anybody.',
+    chatText: (prData, majority, activeUsers) =>
+      `${who} proposed: ${title}. Opened PR #${prData.number}, which needs ${majority}/${activeUsers} votes to land.`,
+    eventMetadata: { templateSuggests: suggests.length },
+  });
+}
+
 /** The open proposal to change whether this app is offered as a template, or null. */
 async function findTemplatePr(pool, appId) {
   const { rows } = await pool.query(
@@ -82,4 +113,4 @@ async function findTemplatePr(pool, appId) {
   return rows[0] || null;
 }
 
-module.exports = { BRANCH_PREFIX, createTemplatePR, findTemplatePr, templatePrTitle, setEnabled };
+module.exports = { BRANCH_PREFIX, createTemplatePR, findTemplatePr, templatePrTitle, setEnabled, setSuggests };

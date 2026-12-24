@@ -237,8 +237,8 @@ test('the visibility filter is GET /api/apps\'s, so the two lists cannot disagre
 test('#5023: the Workshop asks GET /api/apps for joined rows only, not the whole catalog', () => {
   const apps = read('src/routes/apps.js');
   assert.match(apps, /const joinedOnly = req\.query\.scope === 'joined' && userId != null;/);
-  assert.match(apps, /AND \(NOT \$4::boolean OR cm\.user_id IS NOT NULL\)/,
-    'the filter is the is_member column\'s own join, so a kept row is one the client kept before');
+  assert.match(apps, /AND \(NOT \$4::boolean OR \(cm\.user_id IS NOT NULL AND a\.home_app_id IS NULL\)\)/,
+    'the filter is the is_member column\'s own join, and a community with several apps is one row');
   assert.match(apps, /\[showSelfHosted, userId, isAdmin, joinedOnly\]/);
   // One Home (#6361): the switcher's list reads it; the Needs you page left
   // of the Communities screen reads no list of communities at all.
@@ -677,7 +677,7 @@ test('#needs is the Needs you page; #communities is the Communities tab\'s page,
   assert.match(read('frontend/src/features/notifications/notifications.js'),
     /item\.kind === 'vote_digest' && !item\.appSlug\) \{[\s\S]{0,200}window\.location\.hash = '#needs';/);
   // The app menu keeps the SCOPED entrance, the project's own hub (#2761).
-  assert.match(sheetTsx, /communityRowHref\(slug: string \| null \| undefined, owed: number \| null\): string \{[\s\S]*?return `#app\/\$\{encodeURIComponent\(slug\)\}\/dev\/hub`;[\s\S]*?href=\{communityRowHref\(slug, owed\)\}/,
+  assert.match(sheetTsx, /communityRowHref\(slug: string \| null \| undefined, owed: number \| null\): string \{[\s\S]*?return `#app\/\$\{encodeURIComponent\(slug\)\}\/dev\/hub`;[\s\S]*?href=\{communityRowHref\(shelf\?\.home \|\| slug, owed\)\}/,
     "and the app's menu links out to it, scoped");
   assert.match(sheetTsx, /id="app-menu-row-workshop"/, 'as a row');
   assert.ok(!/AppViewTabs/.test(sheetTsx), 'and not as a toggle segment');

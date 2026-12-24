@@ -414,7 +414,7 @@ test('the card\'s top row: back out of Needs you, the project and where it stand
   assert.ok(top.indexOf('data-rf-back') < top.indexOf('rf-top-name') && top.indexOf('rf-top-name') < top.indexOf('rf-bar-toggle'), 'in that order');
   assert.equal(message('communities:review.top.position', { n: 3, total: 22 }), '3 of 22');
   assert.match(read('frontend/src/features/workshop/index.tsx'), /onDone=\{leaveNeeds\}/, 'from Needs you, back to Home (One Home, #6361)');
-  assert.match(read('frontend/src/features/dev-board/workshop/workshop.tsx'), /<ProjectReviewFlow slug=\{slug\} onDone=\{\(\) => upTab\('status'\)\} project=\{projectName\} \/>/, 'from a project, back to its hub');
+  assert.match(read('frontend/src/features/dev-board/workshop/workshop.tsx'), /<ProjectReviewFlow slug=\{slug\} onDone=\{\(\) => upTab\('status'\)\} project=\{projectName\} beside=\{besideApps\} \/>/, 'from a project, back to its hub');
   // Three ways in, one state, and the summary grows in place: no card over the page.
   assert.match(src, /<button type="button" className="rf-title-btn" onClick=\{onToggle\} aria-expanded=\{open\} aria-controls="rf-about">\{item\.title\}<\/button>/);
   assert.match(src, /<button type="button" className="rf-summary" onClick=\{onToggle\} aria-expanded=\{false\} aria-controls="rf-about" data-rf-more="">/);
@@ -802,7 +802,7 @@ test('a project\'s Needs you always draws the same flow', () => {
   assert.match(src, /tab === 'needs' && slug \? \([\s\S]*?<ProjectReviewFlow slug=\{slug\}/);
   const flow = read('frontend/src/features/review-flow/review-flow.tsx');
   assert.match(flow, /export function ProjectReviewFlow\(/);
-  assert.match(flow, /all\.filter\(\(it\) => it\.app && it\.app\.slug === slug\)/);
+  assert.match(flow, /all\.filter\(\(it\) => it\.app && slugs\.includes\(it\.app\.slug\)\)/);
 });
 
 

@@ -163,5 +163,5 @@ test('forkLineageShas stores what git did not give as null, never leaves it out'
   assert.deepEqual(fx.subject.forkLineageShas({ mainSha: null }), { sourceSha: null, forkBaseSha: null });
   // `template`: the original offers ITSELF as something to start from; a
   // version is never itself a template (services/app-template.js).
-  assert.deepEqual([...fx.subject.FORK_STRIPPED_MANIFEST_KEYS], ['admins', 'visibility', 'governance', 'charter', 'template']);
+  assert.deepEqual([...fx.subject.FORK_STRIPPED_MANIFEST_KEYS], ['admins', 'visibility', 'governance', 'charter', 'template', 'suggests']);
 });

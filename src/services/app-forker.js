@@ -36,7 +36,8 @@ const { WORDS_PATH } = require('../shared/starter-page');
 //
 // The original's `template` block (services/app-template.js) says the
 // ORIGINAL offers itself as something to start from. A version is never
-// itself a template, so the block is stripped too.
+// itself a template, so the block is stripped too, and with it `suggests`,
+// the other templates it goes well with (services/suggested-apps.js).
 //
 // A version made from a template (the route's `template` object, kept on
 // its row as `template_setup`) gets two of the stripped blocks back as its
@@ -52,10 +53,10 @@ const { WORDS_PATH } = require('../shared/starter-page');
 // route's `follow`, on unless they turned it off), written last, so it is a
 // line of the version's dapp.json its group can vote to change later
 // (POST /api/apps/:slug/follow-pr; app-manifest.reconcileAppFollow).
-const FORK_STRIPPED_MANIFEST_KEYS = Object.freeze(['admins', 'visibility', 'governance', 'charter', 'template']);
+const FORK_STRIPPED_MANIFEST_KEYS = Object.freeze(['admins', 'visibility', 'governance', 'charter', 'template', 'suggests']);
 const FOLLOW_KEY = 'followOriginal';
 
-function rewriteDappName(dir, name, { follow = true, templateSetup = null } = {}) {
+function rewriteDappName(dir, name, { follow = true, templateSetup = null, governance = null } = {}) {
   const p = path.join(dir, 'dapp.json');
   let obj = null;
   try {
@@ -66,7 +67,10 @@ function rewriteDappName(dir, name, { follow = true, templateSetup = null } = {}
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) obj = {};
   obj.name = name;
   for (const key of FORK_STRIPPED_MANIFEST_KEYS) delete obj[key];
-  if (templateSetup) {
+  if (governance) {
+    const block = require('./create-options').governanceBlock(governance);
+    if (block) obj.governance = block;
+  } else if (templateSetup) {
     obj.governance = appTemplate.governanceBlockFor(templateSetup, templateSetup.approval);
     if (templateSetup.getIn === 'listed') obj.visibility = { build: 'public', view: 'public' };
   }
@@ -202,7 +206,7 @@ async function stripGitEntries(dir) {
   }
 }
 
-async function copyRepoTree({ sourceApp, botUsername, forkSlug, forkName, tempDir, follow = true, privateRepo = false, templateSetup = null }) {
+async function copyRepoTree({ sourceApp, botUsername, forkSlug, forkName, tempDir, follow = true, privateRepo = false, templateSetup = null, governance = null }) {
   // The copy is made where new repositories are: Homeroom's git host
   // (botUsername is its organisation, services/github.js getBotUsername),
   // pushed as its service account. Without a git host, botUsername is a
@@ -253,7 +257,7 @@ async function copyRepoTree({ sourceApp, botUsername, forkSlug, forkName, tempDi
   // template also gets its maker's choices: its rule (and, when listed, its
   // audience) in dapp.json, and what was picked in words.json.
   await flattenTree(tempDir);
-  rewriteDappName(tempDir, forkName, { follow, templateSetup });
+  rewriteDappName(tempDir, forkName, { follow, templateSetup, governance });
   if (templateSetup) writeTemplateWords(tempDir, templateSetup, forkName);
   writeConnectorScaffold(tempDir);
 

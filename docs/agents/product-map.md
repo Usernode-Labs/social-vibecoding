@@ -276,7 +276,10 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   main button and the ⋯; then hearts and plays
   (`features/popularity/`: how many times the app was played, one per
   person per day, and how many accounts gave it a heart, with the heart to
-  give one), For you: votes owed, your work and the chat's last line, then
+  give one; in a community with several apps the banner holds its **shelf**
+  instead of one picture: a tile per app, what is up for a vote, and Add an
+  app, `features/shelf/`, `docs/plans/community-apps.md` "The screens"),
+  For you: votes owed, your work and the chat's last line, then
   Recently live; no charts; the ⋯'s **Settings** opens on this same page,
   `workshop/hub-settings.tsx`, `?ws=settings`: the banner stays and the
   cards under it become General, People, Activity, Access and approvals,
@@ -287,7 +290,9 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   `status`, `needs`, `workshop`, `discussion` (#general) and `c:<handle>`
   (`places.ts`); a channel has its own address, `#app/<slug>/dev/c/<handle>`.
   Above Hub, the list's first row is **App**, the project's own app
-  (Homeroom's community has none: the platform is its app). On a phone the
+  (Homeroom's community has none: the platform is its app); a community with
+  several apps lists them under an **Apps** heading after the places
+  instead, with Add an app. On a phone the
   Hub's rows are the way to the places (For you's Needs you, Workshop and
   #general, then a Topics card, `hub-cards.tsx`): no drawer lists them beside
   the page since 3 Nov 2026. The header's left button goes back to Home from

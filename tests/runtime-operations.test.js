@@ -104,10 +104,15 @@ test('the conductor rechecks who may delete the app; one already gone is done', 
   const prior = contributors.loadContributorCounts;
   let app = { id: 12, slug: 's', created_by: 1, self_hosted: false };
   contributors.loadContributorCounts = async () => new Map([[12, 1]]);
-  const pool = { query: async () => ({ rows: app ? [app] : [] }) };
+  // The apps added beside it (docs/plans/community-apps.md): none, until there are.
+  let added = [];
+  const pool = { query: async (sql) => ({ rows: /home_app_id/.test(sql) ? added : app ? [app] : [] }) };
   try {
     const ask = (user) => op.authorize({ pool, config: {} }, { appId: 12, input: {} }, user);
     assert.equal(await ask({ id: 1 }), null);
+    added = [{ id: 13 }];
+    assert.equal((await ask({ id: 1 })).reason, 'has_other_apps', 'a community\'s first app goes last');
+    added = [];
     assert.equal((await ask({ id: 2 })).status, 403);
     assert.equal(await ask({ id: 2, canAdminWrite: true }), null);
     app = { ...app, self_hosted: true };

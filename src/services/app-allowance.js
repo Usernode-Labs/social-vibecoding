@@ -32,6 +32,9 @@ async function read(pool, user, opts = {}) {
               AND u.private_member_since IS NOT NULL) AS private_member,
             (SELECT COUNT(*)::int FROM apps owned_app
               WHERE owned_app.created_by = u.id
+                -- An app added to a community takes one of the community's
+                -- places (community-apps.js), not one of its creator's.
+                AND owned_app.home_app_id IS NULL
                 AND owned_app.status <> 'error') AS app_quota_used
        FROM users u WHERE u.id = $1`,
     [user.id],

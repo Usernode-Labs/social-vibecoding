@@ -41,6 +41,7 @@ const approverInvites = require('../services/approver-invites');
 const contributors = require('../services/contributors');
 const discoveryCuration = require('../services/discovery-curation');
 const communities = require('../services/communities');
+const communityApps = require('../services/community-apps');
 const usernames = require('../services/usernames');
 const challengeScorer = require('../services/topochain/challenge-scorer');
 const governance = require('../services/governance');
@@ -51,6 +52,7 @@ const appTemplates = require('../services/app-templates');
 // its own dapp.json (services/app-template.js), and a version made from one
 // carries what its maker chose.
 const templateBlock = require('../services/app-template');
+const suggestedApps = require('../services/suggested-apps');
 const collabInvites = require('../services/collab-invites');
 const communityInvites = require('../services/community-invites');
 const emailInvites = require('../services/email-invites');
@@ -989,7 +991,8 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         WHERE a.moderation_suspended_at IS NULL AND (NOT a.self_hosted OR $1::boolean)
           AND NOT EXISTS (SELECT 1 FROM user_app_blocks b WHERE b.user_id = $2 AND b.app_id = a.id)
           AND ($3::boolean OR a.view_visibility = 'public' OR me.user_id IS NOT NULL)
-          AND (NOT $4::boolean OR cm.user_id IS NOT NULL)
+          -- A community is listed once, as its first app.
+          AND (NOT $4::boolean OR (cm.user_id IS NOT NULL AND a.home_app_id IS NULL))
         ORDER BY (COALESCE(msg_counts.cnt, 0) + COALESCE(activity.total_seconds, 0)) DESC, a.created_at DESC
       `, [showSelfHosted, userId, isAdmin, joinedOnly]);
 
@@ -1048,6 +1051,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         readFirstVersionLines(), readLinksOut(), readStoredSecrets(),
       ]);
 
+      await communityApps.attachShelves(pool, rows);
       let apps = await Promise.all(rows.map(async (a) => {
         // Per-app missing-required-secrets list. One query for every tile
         // (storedSecretKeysFor) and lets the home tile show a "fix secrets"
@@ -1878,6 +1882,8 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
   // approval: organizers | group } (docs/plans/versions.md, "Templates").
   // It answers 400 `not_a_template` for a source that is not one and 400
   // `invalid_template_setup` (with `field`) for a choice it cannot read.
+  // `also: [slug]` beside it names suggested apps to add to the new
+  // community (services/suggested-apps.js carry), answered as `also`.
   router.post('/api/apps/:slug/fork', drainGuard, appCreateLimiter, async (req, res) => {
     const { name } = req.body;
     if (!name?.trim()) {
@@ -2062,7 +2068,10 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // Its insert started its making, as a create's does
       // (src/workflow/app-creation/): its source copied, then deployed.
 
-      res.status(201).json({ app: appAccess.stripAppSecrets(appRow) });
+      const also = templateSetup
+        ? await suggestedApps.carry(pool, config, { app: appRow, source: sourceApp, user: req.user, picked: req.body?.also })
+        : [];
+      res.status(201).json({ app: appAccess.stripAppSecrets(appRow), ...(also.length ? { also } : {}) });
       platformLimits.nudge(pool, config, 'apps');
     } catch (err) {
       if (err.code === '23505') {
@@ -2332,6 +2341,15 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         // `exampleChange` above reads), so it is answered here too.
         return { upstream_link: null, versions: null, template: null, template_communities: 0 };
       }));
+      await communityApps.attachShelves(pool, [appPayload]);
+      if (appPayload.added_apps) Object.assign(appPayload, { can_delete: false, delete_block: 'has_other_apps' });
+      // What a template suggests beside itself, for its page and Make it.
+      if (appPayload.template) {
+        appPayload.goes_well_with = await suggestedApps.forTemplate(pool, appRow, req.user).catch((err) => {
+          log.warn('apps', 'Could not read what a template suggests', { slug: appRow.slug, message: err.message });
+          return [];
+        });
+      }
       res.json({ app: appPayload });
     } catch (err) {
       log.error('apps', 'Failed to get app', { message: err.message });
@@ -3596,6 +3614,11 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         return res.status(403).json({ error: 'Only the project’s creator or an admin can propose who can see and change it' });
       }
       if (change.visibility && refuseIfSelfHosted(app, res)) return;
+      // An app added to a community is seen by the community's people: that
+      // is its first app's to change (docs/plans/community-apps.md).
+      if (change.visibility && app.home_app_id) {
+        return res.status(409).json({ error: 'Who can see this app is its community’s setting. Change it in the community’s settings.', code: 'community_setting' });
+      }
 
       const gov = await governance.getGovernance(pool, app.id);
       const diff = whoDecides.diffChange(change, {
@@ -4274,6 +4297,14 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
           reason: 'not_owner',
         });
       }
+      // The community's other apps have this one's people and audience, so it
+      // is the last of them to go.
+      if (await communityApps.hasAdded(pool, app.id)) {
+        return res.status(409).json({
+          error: `Delete the other apps in ${app.name} first. This one is where its people are.`,
+          reason: 'has_other_apps',
+        });
+      }
       const counts = await contributors.loadContributorCounts(pool, [app.id]);
       const contributorCount = counts.get(app.id) || 0;
       const others = Math.max(0, contributorCount - 1);
@@ -4634,7 +4665,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     try {
       const showSelfHosted = !!req.user?.isAdmin || !!config.selfAppPublicVoting;
       const { rows: appRows } = await pool.query(
-        `SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter,
+        `SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, framework, tables_starter, community_id, home_app_id, manifest_snapshot,
                 LEFT(manifest_snapshot->>'description', 280) AS description,
                 LEFT(manifest_snapshot->>'charter', 600) AS charter,
                 (NOT self_hosted AND created_at > NOW() - INTERVAL '7 days') AS first_week,
@@ -4665,7 +4696,9 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // THE HOMEROOM COMMUNITY'S CHANNEL IS #general. The platform's own
       // project talks in the platform's one channel, which every signed-in
       // person can read. Any other project's channel is its own
-      // discussion, at its own address.
+      // discussion, at its own address. An app added to a community has none:
+      // its people talk in the community's, which is the first app's
+      // (docs/plans/community-apps.md).
       let channel = null;
       if (app.slug === config.selfAppSlug) {
         const general = await communities.generalChannelSummary(pool, req.user?.id);
@@ -4684,7 +4717,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             discussion: await discussion.discussionSummary(pool, { conversationId, viewerId: req.user?.id, anchorAppId: app.id }),
           };
         }
-      } else if (canChat) {
+      } else if (canChat && !app.home_app_id) {
         channel = {
           ...(await communities.channelSummary(pool, app.id, req.user?.id)),
           href: `#messages/app/${encodeURIComponent(app.slug)}`,
@@ -4905,12 +4938,26 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       } catch (err) {
         log.warn('apps', 'Could not read the picture for the hub', { slug: app.slug, message: err.message });
       }
+      // The community's apps (services/community-apps.js), for the hub's shelf
+      // and for an added app's way back to the first one. Best-effort, like
+      // the reads above. The platform's own project holds no other apps.
+      const shelf = app.self_hosted ? null : await communityApps.shelf(pool, { app, user: req.user }).catch((err) => {
+        log.warn('apps', 'Could not read the community\'s apps for the hub', { slug: app.slug, message: err.message });
+        return null;
+      });
       // Versions (services/version-links.js). Best-effort, like the reads
       // above: one that fails is no line, never a failed hub.
       const versionFields = await versionLinks.communityFields(pool, app).catch((err) => {
         log.warn('apps', 'Could not read the versions for the hub', { slug: app.slug, message: err.message });
         return { made_from: null, versions: null, template: null, template_communities: 0 };
       });
+      // What a template goes well with, for somebody looking at it to pick
+      // from before they make their own; a member is offered it in Settings.
+      const goesWell = versionFields.template && !membership?.is_member
+        ? await suggestedApps.forTemplate(pool, app, req.user).catch((err) => {
+          log.warn('apps', 'Could not read what a template suggests', { slug: app.slug, message: err.message });
+          return [];
+        }) : [];
       // HEARTS AND PLAYS (services/app-popularity.js), for the hub's card:
       // how many times the app was played or opened, how many accounts
       // hearted it and whether this reader has. The platform's own project
@@ -5014,6 +5061,8 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         // otherwise), and how many were made from it.
         template: versionFields.template,
         template_communities: versionFields.template_communities,
+        ...(goesWell.length ? { goes_well_with: goesWell } : {}),
+        shelf,
       });
     } catch (err) {
       log.error('apps', 'Failed to load community', { message: err.message });

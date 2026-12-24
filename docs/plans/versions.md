@@ -294,6 +294,13 @@ object beside `name` and `follow`:
 - `GET /api/apps/:slug` and `GET /api/apps/:slug/community`: `template`
   (the normalized block or null) and `template_communities` (integer).
 
+**What it goes well with.** dapp.json's `suggests` names up to four other
+templates, `[{ "slug": "...", "why": "..." }]`, beside the `template` block
+and changed by the same pull request. Each one ticked on the template's page
+is added to the new community as an app of its own
+(`services/suggested-apps.js`, `docs/plans/community-apps.md`). `suggests`
+never travels to a version.
+
 ## Updates down (owner: services/upstream-offers.js)
 
 **Planning** an update for a version (scratch repository):

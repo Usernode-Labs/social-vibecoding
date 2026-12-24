@@ -4191,6 +4191,30 @@
     "text": "Updating illustration, still working, GitHub may be slow…",
     "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the app's featured illustration is being replaced. Shown once it has taken more than a few seconds. \"GitHub\" is the service's name. Keep the ellipsis."
   },
+  "governance.apply.app": {
+    "text": "Adding the app…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: another app is being added to the community. Keep the ellipsis."
+  },
+  "governance.apply.appSlow": {
+    "text": "Adding the app, still working…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: another app is being added to the community. Shown once it has taken more than a few seconds. Keep the ellipsis."
+  },
+  "governance.apply.link": {
+    "text": "Turning the link on…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: an app's public link is being turned on. Keep the ellipsis."
+  },
+  "governance.apply.linkSlow": {
+    "text": "Turning the link on, still working…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: an app's public link is being turned on. Shown once it has taken more than a few seconds. Keep the ellipsis."
+  },
+  "governance.apply.connection": {
+    "text": "Connecting the apps…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: one of the community's apps is being allowed to read from another. Keep the ellipsis."
+  },
+  "governance.apply.connectionSlow": {
+    "text": "Connecting the apps, still working…",
+    "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: one of the community's apps is being allowed to read from another. Shown once it has taken more than a few seconds. Keep the ellipsis."
+  },
   "governance.apply.other": {
     "text": "Applying…",
     "description": "Status chip, beside a spinner, on a governance proposal's card (a vote on a setting or on closing a request, not on code) once the vote has passed and the decision is being carried out: the decision is being applied; used when the kind of proposal is not known. Keep the ellipsis."
@@ -7690,6 +7714,18 @@
   "vote.toast.illustrationRemoved": {
     "text": "Featured illustration removed by group vote.",
     "description": "Brief notice after the viewer's vote decided a proposal to remove the project's featured illustration."
+  },
+  "vote.toast.appAdded": {
+    "text": "The app is being added to the community.",
+    "description": "Brief notice after the viewer's vote decided a proposal to add another app to the community."
+  },
+  "vote.toast.linkOn": {
+    "text": "The public link is on.",
+    "description": "Brief notice after the viewer's vote decided a proposal to turn on an app's public link."
+  },
+  "vote.toast.connectionOn": {
+    "text": "The two apps are connected.",
+    "description": "Brief notice after the viewer's vote decided a proposal to let one of the community's apps read from another."
   },
   "vote.toast.issueAlreadyClosed": {
     "text": "Request #{{number}} was already closed. The proposal was resolved automatically.",

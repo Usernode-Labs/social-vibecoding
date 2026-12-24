@@ -47,7 +47,7 @@ test('the row shell borrows the chip menu’s geometry', () => {
 test('every action row has a glyph, and every glyph is decoration', () => {
   const menu = FRAME.slice(FRAME.indexOf('id="dev-plus-menu"'));
   const rows = [...menu.matchAll(/<PlusRow\s+data-plus="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(rows, ['invite', 'share', 'join', 'issue', 'visitor-view', 'pin-to', 'home-app', 'home-community', 'pin', 'fork', 'settings', 'leave']);
+  assert.deepEqual(rows, ['invite', 'share', 'join', 'add-app', 'issue', 'visitor-view', 'pin-to', 'home-app', 'home-community', 'pin', 'fork', 'settings', 'leave']);
   assert.equal((menu.match(/<PlusRow\b/g) || []).length, rows.length);
   const icons = menu.match(/icon=\{<([A-Za-z]+Icon) className=\{PLUS_ICON_CLS\} aria-hidden="true" \/>\}/g) || [];
   assert.equal(icons.length, rows.length, 'one glyph per row, all aria-hidden');
