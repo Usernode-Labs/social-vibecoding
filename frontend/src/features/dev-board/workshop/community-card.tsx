@@ -94,6 +94,9 @@ import { askToVerifyForPublic, identityNeededHere } from '../../auth/verify-iden
 import { invitedByLine, joinByInvite, useInviteOffer, type InviteJoin, type InviteOffer } from './invite-offer';
 import { hubShot, hubShotPayload } from './hub-shot';
 import { changeHref } from '../../../lib/change-href';
+import { HubShelf, PartOf } from '../../shelf/hub-shelf';
+import { hasShelf, homeOfAdded } from '../../shelf/model';
+import { openAddApp } from '../../shelf/open';
 import type { ApprovalPayload } from '../../who-decides/model';
 import { BannerFrame, CARD_MAIN_BTN, CARD_SECOND_BTN, ProjectPreview, type ProjectCover } from '../../guest/project-card';
 import type { GuestApp } from '../../guest/guest-data';
@@ -318,6 +321,8 @@ export type CommunityPayload = {
    * everything else. Absent from a server that predates versions.
    */
   made_from?: { slug: string; name: string | null; following: boolean } | null;
+  /** The community's apps (../../shelf/model.ts): one for a project on its own. Null on Homeroom's own hub, and when it could not be read. */
+  shelf?: import('../../shelf/model').Shelf | null;
   /** On an original, how many versions were made of it and how many get its updates; null otherwise. */
   versions?: { count: number; following: number } | null;
 };
@@ -1086,8 +1091,10 @@ export interface HubMenuActs {
   share: (() => void) | null;
   /** Join: a template's, for somebody not in it, where Use as template is the main button. */
   join: (() => void) | null;
+  /** Add an app to the community: a member's, while it has one app (its shelf has the tile from then on). */
+  addApp: (() => void) | null;
 }
-const NO_ACTS: HubMenuActs = { invite: null, share: null, join: null };
+const NO_ACTS: HubMenuActs = { invite: null, share: null, join: null, addApp: null };
 
 export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, menu, canOpenApp = false, onJoinedByInvite, platform = false }: {
   slug: string;
@@ -1323,6 +1330,10 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   const offersApp = !!canOpenApp && appLive;
   // A TEMPLATE, to somebody who is not in it and may make a project: its
   // page is for making your own. An invite link still leads with its Join.
+  // FROM ITS SECOND APP the banner carries the shelf (../../shelf/hub-shelf.tsx):
+  // every app is a card there, so no one app is the banner's picture or its
+  // main button. An added app's own page says whose it is instead.
+  const partOf = homeOfAdded(data.shelf, slug);
   const useAsTemplate = !invited && !data.is_member && offersApp && isTemplateBlock(data.template) && canMakeHere();
   // JOIN, the row's main button for somebody not in it. Through the invite
   // link this page was opened from, or the question every refusal asks; its
@@ -1382,7 +1393,8 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   ) : null;
   // OPEN: the main button for a member ("Open <name>"), the white second
   // beside Join for anybody else ("Open app").
-  const appButton = offersApp ? (
+  const onShelf = hasShelf(data.shelf) && !partOf && !useAsTemplate;
+  const appButton = offersApp && !onShelf ? (
     <Button
       type="button"
       variant="unstyled"
@@ -1401,7 +1413,7 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   // INVITE is a MEMBER's (#3362): an invite link can be made by anyone in
   // the community (services/community-invites.js). With an app to open it
   // is a row of the ⋯; with none, it is the banner's main button.
-  const inviteButton = member && !offersApp ? (
+  const inviteButton = member && (!offersApp || onShelf) ? (
     <Button
       type="button"
       variant="unstyled"
@@ -1418,15 +1430,16 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   ) : null;
   // WHAT THE ⋯ LEADS WITH.
   const acts: HubMenuActs = {
-    invite: member && offersApp ? openInviteLinks : null,
+    invite: member && offersApp && !onShelf ? openInviteLinks : null,
     share: !platform && data.audience === 'open' ? () => { void shareProject(slug, displayName); } : null,
     join: useAsTemplate ? () => { void join(); } : null,
+    addApp: data.shelf?.canAdd && !partOf && !hasShelf(data.shelf) ? () => openAddApp(slug) : null,
   };
   // THE PICTURE: the project's preview loop, its featured illustration or
   // its icon on its colour, pressed to open the app. None where there is no
   // app to show.
   const cardApp: GuestApp = { slug, name: displayName, icon_url: iconUrl, icon_emoji: iconEmoji };
-  const picture = offersApp
+  const picture = offersApp && !onShelf
     ? (
       <ProjectPreview
         app={cardApp}
@@ -1443,6 +1456,7 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
       place="hub"
       cardRef={cardRef}
       picture={picture}
+      shelf={<HubShelf slug={slug} shelf={data.shelf} />}
       color="var(--community-tint, #2a2e34)"
       // THE HUB'S HEAD keeps the hero's names: the page's grid, the ⋯'s
       // wiring and the declared checks look them up.
@@ -1453,7 +1467,7 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
       {/* A LINE ABOUT THE VIEWER, for a member of a community with other
           people in it or open to them. A project that is just yours says
           "Just you so far" under its name instead. */}
-      {member && !solo ? (
+      {partOf ? <PartOf home={partOf} /> : member && !solo ? (
         <span className="apb-chip" data-ws-member-chip="">
           <CheckIcon strokeWidth="2.4" aria-hidden="true" />
           {t('project:communityCard.member')}

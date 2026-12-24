@@ -34,6 +34,7 @@ const communityApps = require('../services/community-apps');
 const appLinks = require('../services/app-links');
 const appConnections = require('../services/app-connections');
 const suggestedApps = require('../services/suggested-apps');
+const appMailSes = require('../services/app-mail/ses');
 const publicPage = require('../services/public-page');
 const { drainGuard } = require('../services/lifecycle');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
@@ -69,7 +70,12 @@ function communityAppsRoutes(config) {
   router.get('/api/apps/:slug/apps', on('Reading the shelf', async ({ app, user }) => {
     const home = await communityApps.homeOf(pool, app);
     const shelf = await communityApps.shelf(pool, { app: home, user });
-    return { ...shelf, suggested: shelf.canAdd ? await suggestedApps.forCommunity(pool, { home, user }) : [] };
+    return {
+      ...shelf,
+      suggested: shelf.canAdd ? await suggestedApps.forCommunity(pool, { home, user }) : [],
+      // Whether a newsletter could send today.
+      email: !!appMailSes.settings(process.env),
+    };
   }));
   router.post('/api/apps/:slug/apps', drainGuard, issueCreateLimiter, sameOriginBrowserOnly, member, on('Asking for an app', ({ app, user, req }) => (
     communityApps.ask(pool, config, { app, user, body: req.body || {} }))));

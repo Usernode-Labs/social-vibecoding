@@ -37,7 +37,7 @@ import { PersonAvatar } from '@/components/ui/feed';
 import { ListRow, SectionHeader } from '@/components/ui/grouped-list';
 import { IconTile } from '@/components/ui/icon-tile';
 import {
-  AdjustmentsIcon, ArrowPathIcon, ArrowUpTrayIcon, ChartBarIcon, GlobeIcon, HashIcon, KeyIcon, LockIcon,
+  AdjustmentsIcon, ArrowPathIcon, ArrowUpTrayIcon, ChartBarIcon, GlobeIcon, HashIcon, KeyIcon, LinkIcon, LockIcon,
   PencilSparklesIcon, PencilSquareIcon, ShieldCheckIcon, DraftTrashIcon, UserGroupIcon, UserPlusIcon, XIcon,
 } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
@@ -57,6 +57,8 @@ import { UpdatesSheet } from '../../versions/updates-sheet';
 import { currentValue, presetName, presetOf, presetValue, type PresetKey } from '../../who-decides/model';
 import { Picked, PresetTiles, type Viewer } from '../../who-decides/parts';
 import { proposeWhoDecides } from '../../who-decides/propose';
+import { homeOfAdded } from '../../shelf/model';
+import { AppsRows, ConnectionRows, SuggestsRows } from '../../shelf/settings-cards';
 import { callAppView } from '../card/fold';
 import { SuggestBackDialog, suggestBackTarget, versionOfApp } from '../suggest-back-dialog';
 import { approvalLine, openInviteLinks, reloadCommunity, type CommunityPayload } from './community-card';
@@ -208,6 +210,16 @@ type Visibility = 'private' | 'public';
 const VISIBILITIES: readonly Visibility[] = ['private', 'public'];
 
 /** Who can see it and how its changes are approved: one proposal for both. */
+/** The app's public link (../../shelf/public-link.tsx), on a private project: its Share dialog has it. */
+function PublicLinkRow(): ReactNode {
+  const t = useMessages('project');
+  return (
+    <DoorRow row="public-link" icon={<LinkIcon aria-hidden="true" />}
+      title={t('project:settings.publicLink.title')} sub={t('project:settings.publicLink.sub')}
+      onClick={() => window.UsernodeReact?.dialogs?.share?.open()} />
+  );
+}
+
 function AccessCard({ slug, data }: { slug: string; data: CommunityPayload }): ReactNode {
   const t = useMessages('project');
   const tDialogs = useMessages('dialogs');
@@ -257,8 +269,17 @@ function AccessCard({ slug, data }: { slug: string; data: CommunityPayload }): R
   }
 
   const voteId = opened?.sessionId || waiting?.session_id || null;
+  // An app added to a community is seen by the community's people, so that
+  // is the community's setting and only its own rule is here.
+  const partOf = homeOfAdded(data.shelf, slug);
   return (
     <Card name="access" title={t('project:settings.access.title')} when="vote">
+      {partOf ? (
+        <p className="dev-ws-settings-note py-3" data-ws-setting="visibility-of-community">
+          <RichMessage id="project:settings.access.ofCommunity" values={{ community: partOf.name }}
+            components={[<a className="dev-ws-settings-link" href={`#app/${encodeURIComponent(partOf.slug)}/workshop`} />]} />
+        </p>
+      ) : (
       <div className="dev-ws-settings-block">
         <h3 id={seeId} className="dev-ws-settings-label">{tDialogs('dialogs:whoDecides.see.title')}</h3>
         <div role="radiogroup" aria-labelledby={seeId} data-ws-setting="visibility" onKeyDown={keys.onKeyDown}>
@@ -286,6 +307,8 @@ function AccessCard({ slug, data }: { slug: string; data: CommunityPayload }): R
         {visChanged && vis === 'public' && data.repo_visibility_follows_project
           ? <p className="dev-ws-settings-note">{tDialogs('dialogs:whoDecides.see.publicSource')}</p> : null}
       </div>
+      )}
+      {view === 'private' ? <PublicLinkRow /> : null}
       <div className="dev-ws-settings-block" data-ws-setting="who-decides">
         <h3 id={ruleId} className="dev-ws-settings-label">{tDialogs('dialogs:whoDecides.rule.title')}</h3>
         {goingPublic && (rulePicked === 'open_floor' || rulePicked === 'two_yeses') ? (
@@ -371,6 +394,7 @@ function AccessFacts({ data }: { data: CommunityPayload }): ReactNode {
           chevron={false}
         />
       ) : null}
+      {data.visibility?.view === 'private' && data.is_member ? <PublicLinkRow /> : null}
     </Card>
   );
 }
@@ -474,6 +498,8 @@ function TemplateCard({ slug, app }: { slug: string; app: any }): ReactNode {
         </p>
       ) : null}
       {error ? <InlineError className="pb-3" message={error} /> : null}
+      {/* What it goes well with: a template's alone. */}
+      {offersAsTemplate(app) ? <SuggestsRows slug={slug} suggested={Array.isArray(app.goes_well_with) ? app.goes_well_with : []} /> : null}
     </Card>
   );
 }
@@ -585,6 +611,9 @@ export function HubSettings({ slug, name, app, data, selfHosted, showsMembers, c
   const versionOf = app && !selfHosted ? versionOfApp(app) : null;
   const suggestTarget = app && !selfHosted ? suggestBackTarget(app, viewerId) : null;
   const canManage = !!app?.can_manage && !selfHosted;
+  const shelf = data?.shelf || null;
+  // An added app's own settings: its community's people and audience are not among them.
+  const partOf = homeOfAdded(shelf, slug);
 
   // OPENED FROM THE ⋯, which is in the banner above: the heading takes the
   // focus the menu let go of, and comes into view where the banner fills the
@@ -676,6 +705,18 @@ export function HubSettings({ slug, name, app, data, selfHosted, showsMembers, c
               title={t('project:menu.topics.title')} sub={t('project:settings.topics.sub')}
               onClick={() => window.UsernodeReact?.dialogs?.topics?.open({ slug })} />
           </Card>
+          {/* THE COMMUNITY'S APPS (docs/plans/community-apps.md): on its first
+              app's settings, which are the community's. */}
+          {shelf && !partOf && (shelf.canAdd || shelf.apps.length > 1) ? (
+            <Card
+              name="apps"
+              title={shelf.apps.length > 1 ? t('project:settings.apps.titleSlots', { used: shelf.slots.used, count: shelf.slots.max }) : t('project:settings.apps.title')}
+              when="vote"
+            >
+              <AppsRows slug={slug} shelf={shelf} />
+              <ConnectionRows slug={slug} shelf={shelf} />
+            </Card>
+          ) : null}
           {selfHosted ? null : (
             <Card name="activity" title={t('project:settings.activity.title')}>
               <DoorRow row="usage" icon={<ChartBarIcon aria-hidden="true" />}

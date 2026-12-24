@@ -91,6 +91,7 @@ import {
 } from './hub-cards';
 import { ContributorsCard } from './hub-cards';
 import { CommunityAsk } from '../../notify-ask/community-ask';
+import { GoesWellCard } from '../../shelf/hub-shelf';
 import { useHubDismissed } from './hub-dismissed';
 import { ProjectDiscussion } from './project-discussion';
 import {
@@ -2680,6 +2681,8 @@ export function DevWorkshop(): ReactNode {
           updates. An update already up for a vote is Needs you's, in For
           you. See ./hub-cards.tsx UpdateCard. */}
       {slug ? <UpdateCard slug={slug} data={community} /> : null}
+      {/* ── What its template suggests beside it (../../shelf/hub-shelf.tsx) ── */}
+      {slug ? <GoesWellCard slug={slug} shelf={community?.shelf} /> : null}
       {/* ── Getting it going: what to change (15 Oct 2026) ──
           #2573's "What do you want to change?" for an app nobody has
           started on. It has a ✕ that closes it on this project for good

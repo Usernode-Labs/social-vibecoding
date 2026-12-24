@@ -3614,6 +3614,11 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         return res.status(403).json({ error: 'Only the project’s creator or an admin can propose who can see and change it' });
       }
       if (change.visibility && refuseIfSelfHosted(app, res)) return;
+      // An app added to a community is seen by the community's people: that
+      // is its first app's to change (docs/plans/community-apps.md).
+      if (change.visibility && app.home_app_id) {
+        return res.status(409).json({ error: 'Who can see this app is its community’s setting. Change it in the community’s settings.', code: 'community_setting' });
+      }
 
       const gov = await governance.getGovernance(pool, app.id);
       const diff = whoDecides.diffChange(change, {
@@ -4691,7 +4696,9 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       // THE HOMEROOM COMMUNITY'S CHANNEL IS #general. The platform's own
       // project talks in the platform's one channel, which every signed-in
       // person can read. Any other project's channel is its own
-      // discussion, at its own address.
+      // discussion, at its own address. An app added to a community has none:
+      // its people talk in the community's, which is the first app's
+      // (docs/plans/community-apps.md).
       let channel = null;
       if (app.slug === config.selfAppSlug) {
         const general = await communities.generalChannelSummary(pool, req.user?.id);
@@ -4710,7 +4717,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             discussion: await discussion.discussionSummary(pool, { conversationId, viewerId: req.user?.id, anchorAppId: app.id }),
           };
         }
-      } else if (canChat) {
+      } else if (canChat && !app.home_app_id) {
         channel = {
           ...(await communities.channelSummary(pool, app.id, req.user?.id)),
           href: `#messages/app/${encodeURIComponent(app.slug)}`,

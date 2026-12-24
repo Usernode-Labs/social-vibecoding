@@ -143,6 +143,18 @@
     "text": "Anyone with a Homeroom account can open it.",
     "description": "Line under the share dialog's heading when the app is public. \"it\" is the app. Homeroom is the product's name."
   },
+  "share.audience.publicLink": {
+    "text": "Members can open it. So can anyone who has this link, to look around.",
+    "description": "Line under the share dialog's heading when a private app has a public link, which is the link shown. \"it\" is the app."
+  },
+  "share.publicLink.title": {
+    "text": "Make a public link for {{app}}",
+    "description": "Heading of the share dialog's second screen, which asks for a link that works without an account. {{app}} is the app's name."
+  },
+  "share.publicLink.sub": {
+    "text": "Anyone who has it can look at {{app}} with no account. It does not let them into the community.",
+    "description": "Line under \"Make a public link for\" in the share dialog. {{app}} is the app's name."
+  },
   "share.urlLabel": {
     "text": "Share URL",
     "description": "Accessible name of the read-only field in the share dialog that holds the app's link."

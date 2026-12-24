@@ -10,11 +10,24 @@
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-export async function proposeTemplate(slug: string, enabled: boolean, fallback: string): Promise<string | null> {
+export function proposeTemplate(slug: string, enabled: boolean, fallback: string): Promise<string | null> {
+  return propose(slug, { enabled }, fallback);
+}
+
+/**
+ * The same route with {suggests}: which other templates it goes well with
+ * (dapp.json `suggests`, docs/plans/community-apps.md), the whole list at
+ * once.
+ */
+export function proposeSuggests(slug: string, suggests: Array<{ slug: string; why: string | null }>, fallback: string): Promise<string | null> {
+  return propose(slug, { suggests }, fallback);
+}
+
+async function propose(slug: string, body: unknown, fallback: string): Promise<string | null> {
   const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/template-pr`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok && !(res.status === 409 && data && (data.code === 'already_open' || data.href || data.open))) {

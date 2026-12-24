@@ -60,12 +60,14 @@ async function appsOf(db, homeId) {
   const { rows } = await db.query(
     `SELECT a.id, a.slug, a.name, a.status, a.home_app_id, a.icon_image_id, a.icon_emoji, a.icon_color,
             a.view_visibility, a.manifest_snapshot ->> 'description' AS description, a.created_at,
+            art.id AS art_id, art.dark_id AS art_dark_id,
             asker.username AS added_by,
             ARRAY(SELECT l.kind FROM app_public_links l
                    WHERE l.app_id = a.id AND l.turned_off_at IS NULL ORDER BY l.kind) AS links
        FROM apps a
        LEFT JOIN issues i ON i.id = a.added_by_issue_id
        LEFT JOIN users asker ON asker.id = i.created_by
+       LEFT JOIN app_illustrations art ON art.app_id = a.id AND a.featured_illustration IS NOT NULL
       WHERE a.id = $1 OR a.home_app_id = $1
       ORDER BY (a.home_app_id IS NOT NULL), a.id`, [homeId]);
   return rows;
@@ -82,6 +84,11 @@ function shelfRow(a) {
     icon_url: a.icon_image_id ? `/app-icons/${a.icon_image_id}` : null,
     icon_emoji: a.icon_emoji || null,
     icon_color: a.icon_color || null,
+    // The picture its group voted in, for its card on the shelf.
+    cover: a.art_id ? {
+      illustration_url: `/app-illustrations/${a.art_id}`,
+      illustration_dark_url: a.art_dark_id ? `/app-illustrations/${a.art_dark_id}` : null,
+    } : null,
     // Who can open it: anybody, members and whoever has a link, or members.
     opens: a.view_visibility !== 'private' ? 'anyone' : a.links.length ? 'link' : 'members',
     added_by: a.added_by || null,

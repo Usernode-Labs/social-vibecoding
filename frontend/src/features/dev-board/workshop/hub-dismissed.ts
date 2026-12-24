@@ -41,7 +41,7 @@ export const HUB_DISMISSED_MAX = 200;
  * first change here" (./first-change.tsx), which is not on the hub but
  * closes the same way.
  */
-export type HubCard = 'start' | 'first' | `update:${string}`;
+export type HubCard = 'start' | 'first' | 'suggested_apps' | `update:${string}`;
 
 /** By project, then by card: when it was closed. */
 type ClosedMap = Record<string, Partial<Record<HubCard, number>>>;

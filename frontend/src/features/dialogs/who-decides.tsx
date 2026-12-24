@@ -58,6 +58,7 @@ import {
 } from '../who-decides/model';
 import { PlaysOut, PresetTiles, Picked, type Viewer } from '../who-decides/parts';
 import { PersonAvatar } from '@/components/ui/feed';
+import { homeOfAdded } from '../shelf/model';
 import { proposeWhoDecides } from '../who-decides/propose';
 import { useDialog } from './use-dialog';
 
@@ -393,7 +394,7 @@ export function WhoDecidesDialog() {
       <>
         <Header title={t('dialogs:whoDecides.title')} sub={sub} onClose={close} />
 
-        {community?.can_manage !== false ? (
+        {community?.can_manage !== false && !homeOfAdded(community?.shelf, slug) ? (
           <>
             <SectionHeader className="px-1 pb-2 pt-4" id="who-see-label">{t('dialogs:whoDecides.see.title')}</SectionHeader>
             <GroupedList className="mx-0" role="radiogroup" aria-labelledby="who-see-label" data-who-see="" onKeyDown={seeKeys.onKeyDown}>
