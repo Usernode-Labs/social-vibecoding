@@ -177,7 +177,11 @@ test('email an app sends', { timeout: 120000 }, async (t) => {
   });
 
   await t.test('a complaint takes the address off for good, and enough of them hold the community', async () => {
-    const receipts = (await pool.query("SELECT provider_message_id AS id FROM app_mail_deliveries WHERE status = 'sent' ORDER BY id DESC LIMIT 3")).rows;
+    // One issue's three readers: a reader's copies of two issues would be one address.
+    const receipts = (await pool.query(
+      `SELECT d.provider_message_id AS id FROM app_mail_deliveries d JOIN app_mail_issues i ON i.id = d.issue_id
+        WHERE i.key = 'july' AND d.status = 'sent' ORDER BY d.id`)).rows;
+    assert.equal(receipts.length, 3);
     const complain = (id) => appMail.recordReport(pool, { eventType: 'Complaint', mail: { messageId: id }, complaint: { complainedRecipients: [] } });
     assert.equal(await appMail.recordReport(pool, { eventType: 'Bounce', bounce: { bounceType: 'Transient' }, mail: { messageId: receipts[0].id } }), false);
     await complain(receipts[0].id);
