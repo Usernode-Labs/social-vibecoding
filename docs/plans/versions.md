@@ -23,6 +23,12 @@ which module owns what.
 Ids, routes and code keep `fork`, `forked_from` and `suggest-back`: tests and
 dapp.json checks select on them.
 
+**One exception: "Template" is a word people see** for an app whose own
+dapp.json says it is one (the "Templates" section below), and only there:
+as a tag on that app, and on the screen where somebody makes their own from
+it. Every other app, and every version (one made from a template included),
+keeps the words in the table above.
+
 ## Data model (src/db/schema.sql, block "Versions")
 
 - **`apps.upstream JSONB`**: a version's link to its original, NULL on
@@ -80,8 +86,9 @@ Lineage is still recorded either way.
 - **Paths:** `words.json`, `.claude/homeroom-canonical-repo`, `README.md`,
   `CLAUDE.md`, `LICENSE`.
 - **dapp.json keys:** `name`, `visibility`, `admins`, `governance`,
-  `description`, `followOriginal`. Any other changed key is carried over onto
-  the target's dapp.json, the way suggest-back's `mergeManifest` does it.
+  `description`, `followOriginal`, `template`. Any other changed key is
+  carried over onto the target's dapp.json, the way suggest-back's
+  `mergeManifest` does it.
 
 ## Words in config (owner: originals and creation)
 
@@ -154,6 +161,138 @@ app-templates as above. Where nothing is prebuilt, main is copied.
   visibility does.
 - **`share`** is a privacy preference that managers set directly:
   `POST /api/apps/:slug/upstream/share {share}`.
+
+## Templates (owner: services/app-template.js)
+
+A template is an original that presents itself as something a group starts
+its own from. The first is Community Organizer. It is an ordinary project
+whose dapp.json says so, and making one from it is making a version of it:
+everything above still holds (the link, updates down, suggestions up).
+
+**The dapp.json block.** `app-manifest.readTemplate` reads it leniently, as
+`app-template.normalize` keeps it: defaults filled, unknown keys dropped, a
+part that cannot be read left out and never the whole block.
+
+```json
+"template": {
+  "enabled": true,
+  "options": [
+    { "id": "tools", "label": "Tools", "pick": "many",
+      "choices": [ { "id": "polls", "label": "Polls", "note": "Quick votes", "default": true } ] },
+    { "id": "look", "label": "Look", "pick": "one",
+      "choices": [ { "id": "porch", "label": "Porch", "swatch": ["#F7C89C", "#9FB88E"], "default": true } ] }
+  ],
+  "asks": { "getIn": true, "approval": true },
+  "organizers": "Organizers"
+}
+```
+
+- An app is a template when the block is an object and `enabled` is not
+  `false`. `{ "enabled": true }` alone is a template with nothing to pick.
+- `options`: at most 4 groups. Each has an `id` (`^[a-z0-9-]{1,32}$`), a
+  `label` (1 to 40 characters), `pick` (`many` or `one`) and 1 to 12
+  `choices`, each an `id`, a `label`, an optional `note` (up to 80), an
+  optional `swatch` and an optional `default: true`. A `swatch` is one or two
+  `#RRGGBB` colours, drawn as a small two-tone square beside the choice and
+  kept in capitals; anything else drops the swatch, not the choice. A `one`
+  group with no default uses its first choice.
+- `asks.getIn` and `asks.approval` say whether the make screen asks how
+  people get in and who approves. Both default to false.
+- `organizers` names the group the app keeps (1 to 40 characters, default
+  `Organizers`). A name the approval rules cannot hold as a group (a
+  built-in group's, or one longer than a group's name may be) falls back to
+  the default when the rule is written.
+
+The block is the original's own. It is one of the dapp.json keys left out
+in both directions, and one of the keys a new version's dapp.json is
+stripped of (`app-forker` `FORK_STRIPPED_MANIFEST_KEYS`). **A version is
+never itself a template:** the reconcile keeps its column empty whatever its
+dapp.json says, and `template-pr` refuses to offer one.
+
+**Two columns** (migration `app-template-block`):
+
+- **`apps.template_block JSONB`**: the normalized block while the app is a
+  template, NULL otherwise. `app-manifest.reconcileAppTemplate` writes it on
+  every production rebuild, beside the following reconcile. An absent block
+  clears it, because absent is how a template stops being one.
+  (`apps.template` is something else and older: the starter a project was
+  scaffolded from, a string.)
+- **`apps.template_setup JSONB`**: on a version made from a template, what
+  its maker chose: `{ picks, getIn, approval, organizers }`. The fork route
+  writes it and the copy reads it, so a Retry writes the same first commit.
+
+**Offering it is a vote.** `POST /api/apps/:slug/template-pr {enabled}`
+opens the proposal that sets `template.enabled` in dapp.json
+(`services/template-pr.js`, the `template` flavor of `manifest.propose`),
+the way `follow-pr` does: anyone who builds there and has joined may ask,
+one at a time (409 `already_open`). Turning it on makes the block
+`{ "enabled": true }` when there is none; turning it off writes
+`enabled: false` and keeps the rest. It answers
+`{ ok, sessionId, prNumber, href }`. Its other refusals: 400 `unchanged`,
+403 `self_hosted`, 409 `is_a_version`.
+
+**Picks.** `picks` is an object keyed by option-group id: an array of choice
+ids for a `many` group, one choice id for a `one` group.
+`app-template.validPicks(block, picks)` holds them to the block: unknown
+groups and choices are dropped, a missing group gets its defaults, and a
+`many` group may be empty.
+
+**Making one.** `POST /api/apps/:slug/fork` accepts an optional `template`
+object beside `name` and `follow`:
+
+```json
+{ "name": "Maple Street Neighbors", "follow": true,
+  "template": { "picks": { "tools": ["polls"], "look": "porch" },
+                "getIn": "link", "approval": "organizers" } }
+```
+
+- `getIn` is `link`, `ask` or `listed` (default `link`); `approval` is
+  `organizers` or `group` (default `organizers`). Either is stored as its
+  default when the template's `asks` does not ask it.
+- 400 `not_a_template` when the source is not a template; 400
+  `invalid_template_setup`, with `field`, for a `template` that is not an
+  object or a `getIn` or `approval` outside those values.
+- The new version is a private community with nobody invited, as every
+  version starts, except `getIn: "listed"`, which makes it a public
+  community.
+- The approval rule is stored on the row (`governance_rules`) as a create
+  stores a chosen rule, so it holds from the first proposal.
+- A body without `template`, sent for a template, gets the template's own
+  defaults as its setup (the older "Make your own version" dialog, a
+  connector): a version of a template never goes without one, since the
+  app reads the setup to tell a community's version from its demo. For an
+  app that is not a template it makes an ordinary version, exactly as before.
+
+**What the copy writes** before the version's first commit
+(`app-forker.copyRepoTree`):
+
+- `words.json` at the repository root gets a `template` key,
+  `{ picks, getIn, name, organizers }`, merged into the file when the source
+  tree has one. `name` is the name its maker typed. `organizers` is the name
+  of the group the app keeps, written only when the organizers approve
+  changes and left out under the group's vote. The app's image has no
+  dapp.json, so this is where it reads both. The app reads the file at run
+  time: with picks it is a community's own, without them it runs as the
+  template's demo. `words.json` never travels.
+- dapp.json loses `template` and gains `governance`:
+  `{ "preset": "group_vote" }` for `group`, or, for `organizers`, the
+  maker's yes or one organizer's:
+  `{ "groups": [{ "name": "Organizers", "keptByApp": true }],
+     "rules": [{ "group": "creator", "atLeast": 1 }, { "group": "Organizers", "atLeast": 1 }] }`.
+- dapp.json gains `visibility` `{ "build": "public", "view": "public" }`
+  only for `listed`.
+- `followOriginal` is still written last.
+
+**What the payloads say.**
+
+- `GET /api/public/apps` rows and the `app` of
+  `GET /api/public/apps/:slug/overview`: `template` (boolean),
+  `communities` (how many versions were made from it) and `template_plays`
+  (its plays plus every version's; its own plays on an app that is not a
+  template). The overview also carries `template_block`, the normalized
+  block or null.
+- `GET /api/apps/:slug` and `GET /api/apps/:slug/community`: `template`
+  (the normalized block or null) and `template_communities` (integer).
 
 ## Updates down (owner: services/upstream-offers.js)
 
@@ -302,7 +441,7 @@ Every field below is present, or null where it says so.
     lastUpdate: {offered, took, skipped, deciding} | null }
   ```
 - `GET /api/apps/:slug/suggest-back` adds `changes: [{sha, title}]`, the version's own changes, newest last. `POST` accepts `picks: [sha]`; leaving it out sends all of them.
-- `POST /api/apps/:slug/fork` accepts `follow` (boolean, default true).
+- `POST /api/apps/:slug/fork` accepts `follow` (boolean, default true), and, on a template, `template` (the "Templates" section).
 - `GET /api/admin/versions` and `PUT /api/admin/versions {enabled: true|false|null}` return `{enabled, source, setting}`, as `/api/admin/preview-projects` does.
 - **The change page:** the proposal read (`GET /api/apps/:slug/proposals/:id`, and the session details) adds
   `upstream: { from: {slug, name, emoji}, brings: [{title}], facts, keeps, state, conflicts } | null`.

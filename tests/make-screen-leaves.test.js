@@ -33,7 +33,12 @@ const ENGLISH_HOOK = { useMessages: () => message, RichMessage: () => null, Mess
 // ── 1. #8: out the way they came in ────────────────────────────────────
 
 test('"Who can change it?" slides down before it goes, by every way out', () => {
-  const sheet = RULE.slice(RULE.indexOf('function PresetsSheet('), RULE.indexOf('export function MakeRuleLine('));
+  // The frame (`MakeSheet`: the scrim, the slide, ✕, Escape) and the presets
+  // inside it. The template make screen's three sheets wear the same frame
+  // (tests/template-make.test.js), so they leave by this code too.
+  const sheet = RULE.slice(RULE.indexOf('export function MakeSheet('), RULE.indexOf('export function MakeRuleLine('));
+  assert.match(sheet, /function PresetsSheet\(/, 'the presets sheet is in the slice');
+  assert.match(sheet, /<MakeSheet\s+attrs=\{\{ 'data-make-rule-sheet': '' \}\}\s+titleId="make-rule-sheet-title"/, 'and it is drawn in the frame');
   // Every way out is `close`, which slides it down; `onGone` unmounts it after.
   assert.match(sheet, /<div aria-hidden="true" onClick=\{close\}/, 'the scrim');
   assert.match(sheet, /<button type="button" onClick=\{close\} aria-label=\{t\('onboarding:firstSession\.make\.rule\.close'\)\}/, 'the ✕');
@@ -109,6 +114,8 @@ test('a form left from Create is kept and opens filled; a made project clears it
   }
   // Kept whichever way the screen goes (✕, Escape, the header, a route), and
   // cleared when the project was made, by either door.
-  assert.match(MAKE, /useEffect\(\(\) => \(\) => \{\s*if \(!fromCreate\) return;\s*const kept = madeRef\.current \? null : draftWorthKeeping\(formRef\.current\);\s*keptDraft = kept \? \{ \.\.\.kept, who: whoRef\.current \} : null;\s*\}, \[fromCreate\]\);/);
+  // A template's form (./make-template.tsx) is not the one that is kept, so
+  // leaving it leaves the kept draft as it was.
+  assert.match(MAKE, /useEffect\(\(\) => \(\) => \{\s*(?:\/\/[^\n]*\n\s*)*if \(!fromCreate \|\| templatingRef\.current\) return;\s*const kept = madeRef\.current \? null : draftWorthKeeping\(formRef\.current\);\s*keptDraft = kept \? \{ \.\.\.kept, who: whoRef\.current \} : null;\s*\}, \[fromCreate\]\);/);
   assert.equal((MAKE.match(/madeRef\.current = true;\s*onMade\(/g) || []).length, 2, 'Make it and Import it');
 });

@@ -223,6 +223,8 @@ import './features/auth/username-first-run.js';
 // Communities, stage 5: "What communities do you want to join?", the step
 // after the username and the terms, imported here for the same two reasons.
 import './features/auth/communities-first-run.js';
+// Templates: what a demo said was picked, and Use as template after a sign-in.
+import './features/templates/mount';
 
 // ── Every step below is wrapped, and hydration is the one that matters ──
 //

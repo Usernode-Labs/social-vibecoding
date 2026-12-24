@@ -1114,6 +1114,12 @@ async function rebuildProductionInner(config, app, options = {}) {
     // No-op when the line is absent or the project is not a version.
     await appManifest.reconcileAppFollow(prodPool, app, manifest)
       .catch((err) => log.warn('staging', 'Following reconcile failed', { app: app.slug, err: err.message }));
+    // And the `template` block (docs/plans/versions.md, "Templates"): a
+    // merged change to whether the app offers itself as a template, or to
+    // what its make screen asks, applies here. An absent block clears it;
+    // a version is never a template.
+    await appManifest.reconcileAppTemplate(prodPool, app, manifest)
+      .catch((err) => log.warn('staging', 'Template reconcile failed', { app: app.slug, err: err.message }));
     // And the manifest's `admins` block (issue #788): a merged PR that
     // edits the per-app admin roster applies here, on the rebuild its
     // merge triggered — which is why such a PR needs explicit approval

@@ -199,7 +199,7 @@ test('the hero leads the hub, above what is for you and what went live; who is a
     'its tile and name are the header chip\'s');
 });
 
-test('the banner\'s row ends in the ⋯, which is handed Invite and Share alone', () => {
+test('the banner\'s row ends in the ⋯, which is handed Invite, Share and a template\'s Join', () => {
   const src = read(CARD);
   const row = src.slice(src.indexOf('<div className="dev-ws-hero-actions">'), src.indexOf('</BannerFrame>'));
   const at = (s) => row.indexOf(s);
@@ -217,7 +217,7 @@ test('the banner\'s row ends in the ⋯, which is handed Invite and Share alone'
     slug: 'notes', name: 'Notes', canOpenApp: true, menu: (acts) => { handed = acts; return null; },
   }));
   assert.match(pending, /data-ws-community-open-app=""/);
-  assert.deepEqual({ ...handed }, { invite: null, share: null });
+  assert.deepEqual({ ...handed }, { invite: null, share: null, join: null });
 });
 
 

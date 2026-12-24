@@ -149,6 +149,19 @@ import { reducedMotion } from '../../lib/reduced-motion';
  *     picked. Only a pick in the sheet does that now (`ideaChosen`). The
  *     Instant or Custom line keeps its room before there is one to show, so
  *     Make it does not move when it arrives.
+ *
+ * FROM A TEMPLATE (19 Dec 2026): an app that says it is a template (dapp.json
+ * `template`) has "Use as template", which opens this screen with
+ * `template: { slug, name }` (App.showCreateModal). Then the two questions
+ * give way to ./make-template.tsx's form: "Make your <template>", the name,
+ * and up to three lines with Change (what it starts with, who can get in,
+ * who approves), and Make it makes a version of the template through POST
+ * /api/apps/:slug/fork. The template is read here, once the screen is up
+ * (GET /api/apps/:slug, its `template` block): until it answers, the form
+ * holds the lines' place; if the app is not a template after all, or cannot
+ * be read, this is the ordinary make screen with one line saying so. The
+ * form kept from Create (N9) is neither read into that form nor written
+ * over by it.
  */
 
 import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
@@ -172,7 +185,9 @@ import { AppAllowance, useAppAllowance } from '../dialogs/app-allowance';
 import { deviceTimeZone, postCreateApp } from '../dialogs/post-create-app';
 import { descriptionOf, firstChoice, FRONT, MORE, OWN, readyMadeOf, sentence, starterOf, suggestedName, type Template } from './examples';
 import { ImportForm, type RepoManifest } from './import-repo';
+import { TemplateForm } from './make-template';
 import { MoreSheet } from './more-sheet';
+import { templateOf, type TemplateFrom, type TemplateSource } from './template-picks';
 import { ExampleMark } from './example-mark';
 
 export { deviceTimeZone };
@@ -213,7 +228,38 @@ export type Made = {
    * screen's card shows it as the App side, tagged as an example.
    */
   exampleScreen?: string | null;
+  /**
+   * The template it was made from ("Use as template", ./make-template.tsx):
+   * a version of that app. Nothing is built for it either: it is set up, and
+   * then it is ready to use (made.tsx `setUpThenReady`).
+   */
+  madeFrom?: { slug: string; name: string };
+  /** Its icon until its own is read: the template's image, a path on this origin. */
+  iconUrl?: string | null;
 };
+
+/**
+ * The template a make screen was opened from, as it stands: being read, read
+ * (`from`), or `gone` when the app is not a template or could not be read,
+ * and the ordinary make screen takes its place.
+ */
+export type TemplateRead = { state: 'loading' } | { state: 'ready'; from: TemplateFrom } | { state: 'gone' };
+
+/**
+ * The read of the template: the app's record, asked of the server itself
+ * (`no-store`), since the service worker's saved copy of GET /api/apps/:slug
+ * may be from before the app said it was a template.
+ */
+export function templateUrl(slug: string): string {
+  return `/api/apps/${encodeURIComponent(slug)}?manifest=summary`;
+}
+
+/** The one line the ordinary make screen says when the template it was opened from is gone. */
+export function templateGoneLine(name: string): string {
+  return name
+    ? translate('onboarding:firstSession.template.gone', { name })
+    : translate('onboarding:firstSession.template.goneUnnamed');
+}
 
 const FIELD = 'px-4 pt-3 pb-2 [&:not(:last-child)]:border-b [&:not(:last-child)]:border-zinc-200 dark:[&:not(:last-child)]:border-zinc-800';
 const LABEL = 'block text-[13px] text-zinc-500 dark:text-zinc-400';
@@ -490,6 +536,7 @@ export const MAKE_ROOT_UNDER_HEADER = 'platform-kb-surface platform-under-header
 
 export function MakeScreen({
   who, onMade, onLookAround, entry = 'first-session', onClose, startImport = false, underHeader = false, idea = null, name: startName = null, ideaSource = 'waitlist',
+  template: source = null,
   audience = 'invited', threadRootId = null,
 }: {
   who: string;
@@ -529,6 +576,12 @@ export function MakeScreen({
    * from the plan agreed there, not from a line of it.
    */
   threadRootId?: number | null;
+  /**
+   * From Create, opened from a template's "Use as template": the app to make
+   * a version of (FROM A TEMPLATE, above). The screen draws
+   * ./make-template.tsx's form in place of its two questions.
+   */
+  template?: TemplateSource | null;
 }) {
   const t = useMessages('onboarding');
   const waitlistIdea = typeof idea === 'string' && idea.trim() ? idea : null;
@@ -583,6 +636,26 @@ export function MakeScreen({
   // Who can change it (#4666): You or the group, unless Change picked another.
   // Sent only when it is another, as the project's own governance block.
   const [rule, setRule] = useState<PresetKey>(draft ? draft.rule : DEFAULT_PRESET);
+  // FROM A TEMPLATE: the template, read once the screen is up (an effect,
+  // never the first render). `templating` while its form is what shows.
+  const [read, setRead] = useState<TemplateRead | null>(source ? { state: 'loading' } : null);
+  const sourceSlug = source ? source.slug : null;
+  useEffect(() => {
+    if (!sourceSlug) return undefined;
+    let live = true;
+    fetch(templateUrl(sourceSlug), { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => {
+        if (!live) return;
+        const from = templateOf(body);
+        setRead(from ? { state: 'ready', from } : { state: 'gone' });
+      })
+      .catch(() => { if (live) setRead({ state: 'gone' }); });
+    return () => { live = false; };
+  }, [sourceSlug]);
+  const templating = !!source && !!read && read.state !== 'gone';
+  const templatingRef = useRef(templating);
+  templatingRef.current = templating;
   // Kept when the screen goes, unless it went because the project was made.
   const formRef = useRef<MakeDraft | null>(null);
   formRef.current = fromCreate ? { brief, name, nameTyped, picked, choice, words, written, rule, ideaChosen } : null;
@@ -590,7 +663,8 @@ export function MakeScreen({
   const whoRef = useRef(who);
   whoRef.current = who;
   useEffect(() => () => {
-    if (!fromCreate) return;
+    // A template's form is not the one that is kept: it leaves that as it is.
+    if (!fromCreate || templatingRef.current) return;
     const kept = madeRef.current ? null : draftWorthKeeping(formRef.current);
     keptDraft = kept ? { ...kept, who: whoRef.current } : null;
   }, [fromCreate]);
@@ -1023,7 +1097,17 @@ export function MakeScreen({
           stays constant: nothing here varies it. Under the platform header
           its head is the ✕'s (app.css, the root's `platform-under-header`). */}
       <div ref={scrollerRef} data-first-session-make-scroll="" className="flex min-h-0 grow flex-col overflow-y-auto">
-        {mode === 'import' ? (
+        {templating && source ? (
+          <TemplateForm
+            className={formClass}
+            source={source}
+            loaded={read && read.state === 'ready' ? read.from : null}
+            who={who}
+            blocked={quotaBlocks}
+            allowance={allowance}
+            onMade={onMade}
+          />
+        ) : mode === 'import' ? (
           <ImportForm
             className={formClass}
             header={(
@@ -1050,6 +1134,10 @@ export function MakeScreen({
             {fromCreate ? null : (
               <p data-make-welcome="" className="mt-2.5 text-pretty text-[16px] leading-[22px] text-zinc-500 dark:text-zinc-400">{t('onboarding:firstSession.make.welcome')}</p>
             )}
+            {/* FROM A TEMPLATE, when it is gone: the ordinary screen, and why. */}
+            {source && read && read.state === 'gone' ? (
+              <p data-make-template-gone="" role="status" className="mt-2.5 text-pretty text-[14px] leading-5 text-zinc-500 dark:text-zinc-400">{templateGoneLine(source.name)}</p>
+            ) : null}
           </div>
           <p className="mt-6 pb-2 text-[13px] text-zinc-500 dark:text-zinc-400">{t('onboarding:firstSession.make.startFromIdea')}</p>
           <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('onboarding:firstSession.make.ideasLabel')}>

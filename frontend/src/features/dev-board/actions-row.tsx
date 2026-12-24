@@ -124,10 +124,11 @@ export interface DevActionsRowProps {
   /**
    * WHAT THE HUB'S BANNER HANDS THE MENU TO LEAD WITH (Round 2, 15 Dec 2026;
    * workshop/community-card.tsx HubMenuActs): Invite people and Share, which
-   * were buttons in the old hero's row. The banner keeps one main button and
+   * were buttons in the old hero's row, and on a template's page Join, whose
+   * place there is Use as template's. The banner keeps one main button and
    * this ⋯; each act is null where it is not offered.
    */
-  hubActs?: { invite: (() => void) | null; share: (() => void) | null } | null;
+  hubActs?: { invite: (() => void) | null; share: (() => void) | null; join?: (() => void) | null } | null;
 }
 
 /**
@@ -365,6 +366,14 @@ export function DevPlusMenu({
                 icon={<ShareIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
                 title={t('project:menu.share.title')}
                 onClick={act(hubActs.share)}
+              />
+            ) : null}
+            {hubActs?.join ? (
+              <PlusRow
+                data-plus="join"
+                icon={<UserGroupIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
+                title={t('project:menu.join.title')}
+                onClick={act(hubActs.join)}
               />
             ) : null}
             {/* Asking for a change (#1900): the same dialog as the Homeroom

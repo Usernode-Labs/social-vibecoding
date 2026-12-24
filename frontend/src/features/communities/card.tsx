@@ -18,6 +18,11 @@
  *             nothing when both are zero. A line too long for its card wraps
  *             between the two parts. It stands at the card's foot, so every
  *             card of a row has it on the same line.
+ *   Template  a template's card (an app a group starts its own from; the
+ *             directory's `template: true`) wears "Template" over its
+ *             picture, in New's place, and says "38 communities" where
+ *             another card says its members; its use is counted across
+ *             those communities (CardCommunity `template`).
  *   Discover  the directory's cards (../guest/guest-discover.tsx `Card`:
  *             Featured and More apps on both Homes, and the Communities
  *             page's lists) say who built it in place of what went live
@@ -135,6 +140,17 @@ export interface CardCommunity {
    * authors of merged changes). The directory's cards say it.
    */
   collaborators?: number | null;
+  /**
+   * A TEMPLATE: an app that presents itself as something a group starts its
+   * own from (the directory's `template: true`). Its card says how many
+   * communities made their own from it (`communities`) where another card
+   * says how many members it has, and its use is counted across all of them
+   * (communityFromDirectory). The "Template" tag over its picture is the
+   * caller's (../templates/template-ui.tsx). Zero communities says nothing:
+   * the card reads as any other, under its tag.
+   */
+  template?: boolean;
+  communities?: number | null;
 }
 
 const count = (n: number | null | undefined) => Math.max(0, Math.floor(Number(n) || 0));
@@ -368,10 +384,16 @@ function CardId({ community, name, active: sayActive = false, live: sayLive = fa
   const active = sayActive ? count(community.activeWeek) : 0;
   const live = sayLive ? count(community.liveWeek) : 0;
   const membersText = t('home:communities.members', { count: members, formatted: members.toLocaleString() });
+  // A template says how many communities use it, where a card says its members.
+  const communities = community.template ? count(community.communities) : 0;
   return (
     <span className="cm-card-id">
       {name ?? <span className="cm-card-name">{community.name}</span>}
-      {members ? (
+      {communities ? (
+        <span className="cm-card-members" data-cm-members="" data-cm-communities={String(communities)}>
+          {t('home:communities.templateCommunities', { count: communities, formatted: communities.toLocaleString() })}
+        </span>
+      ) : members ? (
         <span className="cm-card-members" data-cm-members="">
           {active ? (
             <RichMessage
@@ -704,7 +726,10 @@ export function communityFromDirectory(app: {
   illustration_url?: string | null; illustration_dark_url?: string | null; member_count?: number;
   description?: string | null; active_users?: number; merged_week?: number;
   plays?: number; hearts?: number; category?: string | null; contributors?: unknown[] | null;
+  template?: boolean; communities?: number; template_plays?: number;
 }): CardCommunity {
+  // Only the server's `true` makes a template; a row without the fields is as it always was.
+  const template = app.template === true;
   return {
     slug: app.slug,
     name: app.name,
@@ -717,9 +742,12 @@ export function communityFromDirectory(app: {
     description: app.description,
     activeWeek: app.active_users,
     liveWeek: app.merged_week,
-    plays: app.plays,
+    // A template's use is its own and every community's that started from it.
+    plays: template && Number(app.template_plays) > 0 ? app.template_plays : app.plays,
     hearts: app.hearts,
     played: app.category === 'games',
     collaborators: Array.isArray(app.contributors) ? app.contributors.length : null,
+    template,
+    communities: template ? app.communities ?? 0 : null,
   };
 }

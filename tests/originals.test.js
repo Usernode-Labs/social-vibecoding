@@ -277,13 +277,17 @@ test('a version\'s files: the original\'s tree, with its own words, name, notes 
 });
 
 test('a ready-made with checks of its own keeps them in a version of an original made from another', () => {
-  const theirs = JSON.stringify({ category: 'other', secrets: [], tests: appTemplates.get('signup-shifts').tests, visibility: { view: 'public' }, admins: ['x'], extra: 1 });
+  const theirs = JSON.stringify({
+    category: 'other', secrets: [], tests: appTemplates.get('signup-shifts').tests, visibility: { view: 'public' }, admins: ['x'], extra: 1,
+    template: { enabled: true },
+  });
   const mine = JSON.stringify({ icon: { emoji: '🙋' }, tests: appTemplates.get('signup-rsvp').tests });
   const dapp = JSON.parse(originals.versionManifest(theirs, mine, { name: 'Who is coming', templateId: 'signup-rsvp', originalTemplate: 'signup-shifts' }));
   assert.deepEqual(dapp.tests, JSON.parse(JSON.stringify(appTemplates.get('signup-rsvp').tests)));
   assert.equal(dapp.extra, 1, 'any other key of the original\'s is carried');
   assert.equal(dapp.visibility, undefined, 'never who sees the original');
   assert.equal(dapp.admins, undefined, 'nor who manages it');
+  assert.equal(dapp.template, undefined, 'nor that the original offers itself as a template');
   assert.deepEqual(dapp.icon, { emoji: '🙋' });
 });
 

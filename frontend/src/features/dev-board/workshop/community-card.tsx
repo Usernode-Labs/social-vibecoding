@@ -97,6 +97,9 @@ import { changeHref } from '../../../lib/change-href';
 import type { ApprovalPayload } from '../../who-decides/model';
 import { BannerFrame, CARD_MAIN_BTN, CARD_SECOND_BTN, ProjectPreview, type ProjectCover } from '../../guest/project-card';
 import type { GuestApp } from '../../guest/guest-data';
+import { isTemplateBlock } from '../../templates/open-record.js';
+import { canMakeHere, startFromTemplate } from '../../templates/start';
+import { TemplateTag } from '../../templates/template-ui';
 
 type Audience = 'open' | 'invited' | 'solo';
 
@@ -240,6 +243,13 @@ export type CommunityPayload = {
   live_since?: string | null;
   creator_draft?: import('./creator-draft').DraftRef;
   first_version?: HubFirstVersion | null;
+  /** The app's template block (dapp.json `template`, normalized) when it
+      offers itself as something to start from; null or absent when it is
+      not a template. The App tab's Use as template bar reads it
+      (../../templates/app-frame-bar.tsx). */
+  template?: import('../../guest/guest-data').TemplateBlock | null;
+  /** How many communities run a version made from this template. */
+  template_communities?: number;
   member_count: number;
   is_member: boolean;
   is_creator: boolean;
@@ -1074,8 +1084,10 @@ export interface HubMenuActs {
   invite: (() => void) | null;
   /** Share the project's page: a public project's, never Homeroom's own. */
   share: (() => void) | null;
+  /** Join: a template's, for somebody not in it, where Use as template is the main button. */
+  join: (() => void) | null;
 }
-const NO_ACTS: HubMenuActs = { invite: null, share: null };
+const NO_ACTS: HubMenuActs = { invite: null, share: null, join: null };
 
 export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, menu, canOpenApp = false, onJoinedByInvite, platform = false }: {
   slug: string;
@@ -1291,6 +1303,9 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   // signed-out page's too, and what differs is the row:
   //
   //   not in it      Join (the main button), Open app, the ⋯
+  //   a template,    Use as template, Try it, the ⋯ with Join in it: the
+  //   not in it      same buttons its signed-out page has
+  //                  (../../guest/guest-project.tsx), and the same tag
   //   invited        Join <name>, Open app, the ⋯
   //   a member       Open <name>, the ⋯; "You're a member" leads the words
   //   with no app    Invite is the member's main button (Homeroom's own
@@ -1306,6 +1321,9 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   // First version card says where its build stands (phone review #53).
   const appLive = hubAppLive(data);
   const offersApp = !!canOpenApp && appLive;
+  // A TEMPLATE, to somebody who is not in it and may make a project: its
+  // page is for making your own. An invite link still leads with its Join.
+  const useAsTemplate = !invited && !data.is_member && offersApp && isTemplateBlock(data.template) && canMakeHere();
   // JOIN, the row's main button for somebody not in it. Through the invite
   // link this page was opened from, or the question every refusal asks; its
   // popup hangs under it either way.
@@ -1329,6 +1347,18 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
       </Button>
       {popup}
     </span>
+  ) : useAsTemplate ? (
+    <Button
+      type="button"
+      variant="unstyled"
+      size="none"
+      ink="none"
+      className={CARD_MAIN_BTN}
+      data-ws-template-use=""
+      onClick={() => { startFromTemplate({ slug, name: displayName }); }}
+    >
+      <span className="truncate">{t('project:communityCard.useAsTemplate')}</span>
+    </Button>
   ) : !data.is_member ? (
     <span className="dev-ws-join-anchor">
       <Button
@@ -1363,7 +1393,8 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
       onClick={openTheApp}
     >
       <span className="truncate">
-        {joinButton ? t('project:communityCard.openApp') : t('project:communityCard.openNamed', { project: displayName })}
+        {useAsTemplate ? t('project:communityCard.tryIt')
+          : joinButton ? t('project:communityCard.openApp') : t('project:communityCard.openNamed', { project: displayName })}
       </span>
     </Button>
   ) : null;
@@ -1389,13 +1420,22 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   const acts: HubMenuActs = {
     invite: member && offersApp ? openInviteLinks : null,
     share: !platform && data.audience === 'open' ? () => { void shareProject(slug, displayName); } : null,
+    join: useAsTemplate ? () => { void join(); } : null,
   };
   // THE PICTURE: the project's preview loop, its featured illustration or
   // its icon on its colour, pressed to open the app. None where there is no
   // app to show.
   const cardApp: GuestApp = { slug, name: displayName, icon_url: iconUrl, icon_emoji: iconEmoji };
   const picture = offersApp
-    ? <ProjectPreview app={cardApp} cover={data.cover} onOpen={openTheApp} />
+    ? (
+      <ProjectPreview
+        app={cardApp}
+        cover={data.cover}
+        onOpen={openTheApp}
+        openLabel={useAsTemplate ? t('project:communityCard.openDemo') : undefined}
+        tag={useAsTemplate ? <TemplateTag className="" /> : null}
+      />
+    )
     : null;
 
   return (

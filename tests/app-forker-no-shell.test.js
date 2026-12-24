@@ -226,6 +226,142 @@ test('rewriteDappName writes the maker\'s followOriginal over the original\'s', 
   }
 });
 
+// A version made from a template (docs/plans/versions.md, "Templates"): what
+// its maker chose is written into the tree before its first commit.
+const TEMPLATE_BLOCK = {
+  enabled: true,
+  options: [{ id: 'look', label: 'Look', pick: 'one', choices: [{ id: 'porch', label: 'Porch', default: true }] }],
+  asks: { getIn: true, approval: true },
+};
+const setupOf = (overrides = {}) => ({
+  picks: { tools: ['polls', 'people'], look: 'porch' }, getIn: 'link', approval: 'organizers', organizers: 'Organizers',
+  ...overrides,
+});
+
+test('rewriteDappName gives a version made from a template its rule, its audience only when listed, and no template block', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-template-'));
+  const source = {
+    name: 'Community Organizer', template: TEMPLATE_BLOCK, admins: ['someone'],
+    visibility: { build: 'private', view: 'public' }, governance: { preset: 'open_floor' },
+    charter: 'Ours.', followOriginal: false, icon: { emoji: '🏘️' },
+  };
+  const rewritten = (setup, opts = {}) => {
+    fs.writeFileSync(path.join(dir, 'dapp.json'), JSON.stringify(source));
+    forker.rewriteDappName(dir, 'Maple Street Neighbors', { ...opts, templateSetup: setup });
+    return JSON.parse(fs.readFileSync(path.join(dir, 'dapp.json'), 'utf8'));
+  };
+  try {
+    const organizers = rewritten(setupOf());
+    assert.deepEqual(organizers, {
+      name: 'Maple Street Neighbors',
+      icon: { emoji: '🏘️' },
+      governance: {
+        groups: [{ name: 'Organizers', keptByApp: true }],
+        rules: [{ group: 'creator', atLeast: 1 }, { group: 'Organizers', atLeast: 1 }],
+      },
+      followOriginal: true,
+    }, 'the original\'s own rule, audience, admins, charter and template block are gone');
+    assert.equal(Object.keys(organizers).pop(), 'followOriginal', 'still written last');
+
+    assert.deepEqual(rewritten(setupOf({ approval: 'group', getIn: 'ask' })).governance, { preset: 'group_vote' });
+    assert.equal(rewritten(setupOf({ getIn: 'ask' })).visibility, undefined, 'a private community, as the row is');
+    assert.deepEqual(rewritten(setupOf({ organizers: 'Block captains' })).governance.groups, [{ name: 'Block captains', keptByApp: true }]);
+
+    const listed = rewritten(setupOf({ getIn: 'listed' }), { follow: false });
+    assert.deepEqual(listed.visibility, { build: 'public', view: 'public' });
+    assert.deepEqual(Object.keys(listed), ['name', 'icon', 'governance', 'visibility', 'followOriginal']);
+    assert.equal(listed.followOriginal, false);
+
+    // No setup: an ordinary version, exactly as before.
+    assert.deepEqual(rewritten(null), { name: 'Maple Street Neighbors', icon: { emoji: '🏘️' }, followOriginal: true });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('writeTemplateWords puts the picks, how people get in, the name and the organizers under words.json\'s template key', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-words-'));
+  const file = path.join(dir, 'words.json');
+  const words = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const NAME = 'Maple Street Neighbors';
+  try {
+    // The source tree normally has no words.json. Organizers approve: the
+    // app is told the name of the group it keeps.
+    forker.writeTemplateWords(dir, setupOf(), NAME);
+    assert.equal(fs.readFileSync(file, 'utf8'),
+      `${JSON.stringify({ template: { picks: { tools: ['polls', 'people'], look: 'porch' }, getIn: 'link', name: NAME, organizers: 'Organizers' } }, null, 2)}\n`);
+    forker.writeTemplateWords(dir, setupOf({ organizers: 'Block captains' }), NAME);
+    assert.equal(words().template.organizers, 'Block captains');
+    // The group votes: there is no such group, so the key is left out.
+    fs.rmSync(file);
+    forker.writeTemplateWords(dir, setupOf({ approval: 'group' }), NAME);
+    assert.deepEqual(words(), { template: { picks: { tools: ['polls', 'people'], look: 'porch' }, getIn: 'link', name: NAME } },
+      'no organizers key under the group\'s vote');
+    // One it has keeps its other keys; a template key of its own is replaced.
+    fs.writeFileSync(file, JSON.stringify({ ITEM_PLURAL: 'neighbors', template: { picks: { look: 'old' }, stale: true } }));
+    forker.writeTemplateWords(dir, setupOf({ getIn: 'listed', picks: { look: 'fieldday' } }), NAME);
+    assert.deepEqual(words(), {
+      ITEM_PLURAL: 'neighbors',
+      template: { picks: { look: 'fieldday' }, getIn: 'listed', name: NAME, organizers: 'Organizers' },
+    });
+    // One that cannot be read as an object is replaced.
+    for (const broken of ['{ not json', '[1, 2]', '"words"']) {
+      fs.writeFileSync(file, broken);
+      forker.writeTemplateWords(dir, setupOf({ picks: {}, approval: 'group' }), NAME);
+      assert.deepEqual(words(), { template: { picks: {}, getIn: 'link', name: NAME } }, broken);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('copyRepoTree writes a template\'s setup into the tree its one commit is made from, and nothing for an ordinary copy', async () => {
+  const copy = async (templateSetup) => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-copy-template-'));
+    calls.length = 0;
+    clonedTree(tempDir);
+    const manifest = JSON.parse(fs.readFileSync(path.join(tempDir, 'dapp.json'), 'utf8'));
+    fs.writeFileSync(path.join(tempDir, 'dapp.json'), JSON.stringify({ ...manifest, template: TEMPLATE_BLOCK }));
+    try {
+      await forker.copyRepoTree({
+        sourceApp: { slug: 'source-app', repo_url: 'https://git.homeroom.test/apps/source-app' },
+        botUsername: 'apps', forkSlug: 'forked-app', forkName: 'Maple Street', tempDir, templateSetup,
+      });
+      // The tree the commit was made from is left on disk for the caller.
+      const step = (name) => calls.findIndex((c) => c.command === 'git' && c.args.includes(name));
+      assert.ok(step('add') > 0 && step('add') < step('commit'), 'everything is written before the one commit');
+      return {
+        manifest: JSON.parse(fs.readFileSync(path.join(tempDir, 'dapp.json'), 'utf8')),
+        words: fs.existsSync(path.join(tempDir, 'words.json'))
+          ? JSON.parse(fs.readFileSync(path.join(tempDir, 'words.json'), 'utf8')) : null,
+      };
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  };
+
+  const made = await copy(setupOf({ getIn: 'listed' }));
+  assert.deepEqual(made.words, {
+    template: { picks: { tools: ['polls', 'people'], look: 'porch' }, getIn: 'listed', name: 'Maple Street', organizers: 'Organizers' },
+  });
+  assert.equal(made.words.template.name, made.manifest.name, 'the name the app greets people with is the one dapp.json carries');
+  assert.equal(made.words.template.organizers, made.manifest.governance.groups[0].name, 'and the group is the one the rule names');
+  const voted = await copy(setupOf({ approval: 'group' }));
+  assert.deepEqual(voted.words, { template: { picks: { tools: ['polls', 'people'], look: 'porch' }, getIn: 'link', name: 'Maple Street' } });
+  assert.deepEqual(voted.manifest.governance, { preset: 'group_vote' });
+  assert.equal(made.manifest.template, undefined);
+  assert.equal(made.manifest.admins, undefined);
+  assert.deepEqual(made.manifest.governance.groups, [{ name: 'Organizers', keptByApp: true }]);
+  assert.deepEqual(made.manifest.visibility, { build: 'public', view: 'public' });
+  assert.equal(Object.keys(made.manifest).pop(), 'followOriginal');
+
+  const ordinary = await copy(null);
+  assert.equal(ordinary.words, null, 'no words.json is made for a version of an ordinary app');
+  assert.equal(ordinary.manifest.template, undefined, 'the block is stripped all the same');
+  assert.equal(ordinary.manifest.governance, undefined);
+  assert.equal(ordinary.manifest.visibility, undefined);
+});
+
 test('a failing push is reported as the repo push failing, with git-host\'s redacted message', async () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-fail-'));
   const stubbedHostGit = gitHost.git;

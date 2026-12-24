@@ -7,8 +7,11 @@
 //
 //   GET /api/apps/:slug            upstream_link {slug, name, following, linkable} | null
 //                                  versions      {count, following} | null
+//                                  template      the app's template block | null
+//                                  template_communities   how many were made from it
 //   GET /api/apps/:slug/community  made_from     {slug, name, following} | null
 //                                  versions      {count, following} | null
+//                                  template, template_communities   as above
 //   GET /api/apps/:slug/versions   hub(): suggestions, lately, lastUpdate
 //
 // The link is `apps.upstream` (services/upstream-lineage.js), read by the
@@ -16,9 +19,16 @@
 // ((upstream->>'appId')::int) (schema.sql, "Versions"). Each read is its own
 // static query, beside the payload's own: those are built from column lists
 // at run time, and a version's columns are not among them.
+//
+// Templates (docs/plans/versions.md, "Templates") ride on the same read:
+// `template` is the block an app that offers itself as a template declares
+// (apps.template_block, services/app-template.js), null on every other app,
+// and `template_communities` is how many versions were made from it, the
+// same count `versions.count` gives, as a plain number (0 when none).
 
 const appAccess = require('./app-access');
 const lineage = require('./upstream-lineage');
+const appTemplate = require('./app-template');
 const { changeHref } = require('./change-destination');
 
 // How far back "Lately in its versions" looks, and how many changes it lists.
@@ -34,7 +44,7 @@ const MAX_SUGGESTIONS = 20;
  */
 async function readLinks(pool, appId) {
   const { rows: [row] = [] } = await pool.query(
-    `SELECT a.upstream,
+    `SELECT a.upstream, a.template_block,
             o.id AS original_id, o.slug AS original_slug, o.name AS original_name,
             o.created_by AS original_created_by, o.self_hosted AS original_self_hosted,
             o.collab_visibility AS original_collab_visibility,
@@ -52,7 +62,7 @@ async function readLinks(pool, appId) {
       WHERE a.id = $1`,
     [appId]
   );
-  if (!row) return { link: null, original: null, versions: null };
+  if (!row) return { link: null, original: null, versions: null, template: null, communities: 0 };
   const link = lineage.readUpstream({ upstream: row.upstream });
   const original = link && row.original_id != null ? {
     id: row.original_id,
@@ -66,17 +76,17 @@ async function readLinks(pool, appId) {
   } : null;
   const count = Number(row.versions) || 0;
   const versions = count > 0 ? { count, following: Number(row.following) || 0 } : null;
-  return { link, original, versions };
+  return { link, original, versions, template: appTemplate.blockOf(row), communities: count };
 }
 
 /**
- * The app payload's two fields. `upstream_link.linkable` is whether this
+ * The app payload's fields. `upstream_link.linkable` is whether this
  * viewer may open the original; its name is shown either way, as
  * `forked_from` shows it, and is null once the original is gone. An app in
  * demo mode keeps its lineage quiet, as attachForkLineage does.
  */
 async function appFields(pool, app, user) {
-  const { link, original, versions } = await readLinks(pool, app.id);
+  const { link, original, versions, template, communities } = await readLinks(pool, app.id);
   let upstreamLink = null;
   if (link && !app.demo_mode) {
     const linkable = !!original && await appAccess.checkAppAccess(pool, original, user, 'view');
@@ -87,15 +97,21 @@ async function appFields(pool, app, user) {
       linkable,
     };
   }
-  return { upstream_link: upstreamLink, versions };
+  return { upstream_link: upstreamLink, versions, template, template_communities: communities };
 }
 
-/** The community payload's two fields: what it was made from (while that exists), and its versions. */
+/**
+ * The community payload's fields: what it was made from (while that exists),
+ * its versions, and, when it offers itself as a template, its block and how
+ * many were made from it.
+ */
 async function communityFields(pool, app) {
-  const { link, original, versions } = await readLinks(pool, app.id);
+  const { link, original, versions, template, communities } = await readLinks(pool, app.id);
   return {
     made_from: link && original ? { slug: original.slug, name: original.name, following: link.following } : null,
     versions,
+    template,
+    template_communities: communities,
   };
 }
 

@@ -12,6 +12,7 @@ const { signinEnabled } = require('./edge-gate');
 const { FLAGGED_STATES } = require('./discovery-curation');
 const { governanceFromRow } = require('../workflow/rules/governance-gate.ts');
 const { matchPreset } = require('./governance-rules');
+const appTemplate = require('./app-template');
 
 // Apps that do not currently have a usable deployment never appear in the
 // public directory. View-private and self-hosted rows are filtered in SQL too.
@@ -101,7 +102,7 @@ function approvalRuleOf(app) {
   return preset || 'custom';
 }
 
-function shapeApp(app, contributorRows, includeWallets) {
+function shapeApp(app, contributorRows, includeWallets, { templateBlock = false } = {}) {
   return {
     id: app.id,
     name: app.name,
@@ -159,10 +160,20 @@ function shapeApp(app, contributorRows, includeWallets) {
     // how many accounts hearted it (services/app-popularity.js).
     plays: parseInt(app.plays, 10) || 0,
     hearts: parseInt(app.hearts, 10) || 0,
+    // Templates (docs/plans/versions.md, "Templates"): whether the app
+    // offers itself as something to start from (its dapp.json says so;
+    // apps.template_block), how many versions were made from it, and its
+    // plays with every one of those versions' plays added. On an app that
+    // is not a template the last is its own plays.
+    template: Boolean(app.template),
+    communities: parseInt(app.communities, 10) || 0,
+    template_plays: parseInt(app.template_plays, 10) || 0,
+    // What its make screen asks, for the one app the project page reads.
+    ...(templateBlock ? { template_block: appTemplate.blockOf(app) } : {}),
   };
 }
 
-async function listPublicApps(pool, { includeWallets = true, slug = null } = {}) {
+async function listPublicApps(pool, { includeWallets = true, slug = null, templateBlock = false } = {}) {
   // HEARTS AND PLAYS (services/app-popularity.js says what each is): a play
   // is one person on one day, from app_activity for somebody signed in and
   // from app_visitor_plays for a visitor; an account that is not a person
@@ -175,6 +186,11 @@ async function listPublicApps(pool, { includeWallets = true, slug = null } = {})
   // same WHERE clause as the list, less the flag: the list (the guest
   // Discover, the app-facing directory, the sitemap) leaves flagged apps
   // out, and the one app asked for by slug answers flagged or not.
+  // TEMPLATES: `communities` counts an app's versions by the expression
+  // index on apps.upstream's appId, grouped once for the whole list. The
+  // versions' plays (`version_plays`, counted as a play is above) are summed
+  // in a LATERAL whose first condition is that the app is a template, so
+  // every other row costs nothing there.
   const { rows: apps } = await pool.query(
     `SELECT a.id, a.name, a.slug, a.status, a.collab_visibility,
               a.view_visibility, a.created_at, a.last_deploy_at,
@@ -195,7 +211,11 @@ async function listPublicApps(pool, { includeWallets = true, slug = null } = {})
               dev.last_merged_at, lc.title AS latest_change_title,
               COALESCE(au.cnt, 0) AS active_users,
               (COALESCE(member_plays.cnt, 0) + COALESCE(visitor_plays.cnt, 0)) AS plays,
-              COALESCE(hearts.cnt, 0) AS hearts
+              COALESCE(hearts.cnt, 0) AS hearts,
+              (a.template_block IS NOT NULL) AS template, a.template_block,
+              COALESCE(vc.cnt, 0) AS communities,
+              (COALESCE(member_plays.cnt, 0) + COALESCE(visitor_plays.cnt, 0)
+                + COALESCE(version_plays.cnt, 0)) AS template_plays
          FROM apps a
          LEFT JOIN (
            SELECT aa.app_id, COUNT(*) AS cnt
@@ -252,6 +272,24 @@ async function listPublicApps(pool, { includeWallets = true, slug = null } = {})
             ORDER BY COALESCE(cs.merged_at, cs.created_at) DESC, cs.id DESC
             LIMIT 1
          ) lc ON TRUE
+         LEFT JOIN (
+           SELECT (v.upstream->>'appId')::int AS app_id, COUNT(*) AS cnt
+             FROM apps v
+            WHERE v.upstream IS NOT NULL
+            GROUP BY (v.upstream->>'appId')::int
+         ) vc ON vc.app_id = a.id
+         LEFT JOIN LATERAL (
+           SELECT SUM(
+                    (SELECT COUNT(*)
+                       FROM app_activity va
+                       JOIN users vu ON vu.id = va.user_id
+                      WHERE va.app_id = v.id AND vu.is_synthetic IS NOT TRUE)
+                    + (SELECT COALESCE(SUM(vp.plays), 0) FROM app_visitor_plays vp WHERE vp.app_id = v.id)
+                  ) AS cnt
+             FROM apps v
+            WHERE a.template_block IS NOT NULL
+              AND v.upstream IS NOT NULL AND (v.upstream->>'appId')::int = a.id
+         ) version_plays ON TRUE
         WHERE NOT a.self_hosted
           AND a.moderation_suspended_at IS NULL
           AND a.view_visibility = 'public'
@@ -265,7 +303,7 @@ async function listPublicApps(pool, { includeWallets = true, slug = null } = {})
 
   const byApp = await loadContributors(pool, apps.map((app) => app.id));
 
-  return apps.map((app) => shapeApp(app, byApp.get(app.id), includeWallets));
+  return apps.map((app) => shapeApp(app, byApp.get(app.id), includeWallets, { templateBlock }));
 }
 
 // The signed-out landing's two figures (frontend/src/features/auth/story.tsx,
