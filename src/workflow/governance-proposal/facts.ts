@@ -8,6 +8,9 @@ import { appMetaFromRow, governanceFromRow } from '../rules/governance-gate.ts';
 import { GOVERNANCE_KINDS as KINDS } from '../rules/governance-kinds.ts';
 import type { RulesFacts } from '../rules/governance-rules.ts';
 import { parseRepoAddress } from '../rules/github-url.ts';
+import { connectionRefusal } from '../rules/app-connections.ts';
+import { linkRefusal } from '../rules/app-links.ts';
+import { addRefusal, readKeptGroups } from '../rules/community-apps.ts';
 import { missingProposalImage } from '../rules/illustrations.ts';
 import { isWritableKey, normalizeValue, validateValue } from '../rules/platform-vars.ts';
 import { decrypt } from '../rules/secrets.ts';
@@ -98,7 +101,10 @@ async function readOpen(tx: Tx, issue: Issue, voterId: number | null) {
     `SELECT a.approver_policy, a.approvals_required, a.governance_rules, a.self_hosted, a.collab_visibility, a.locked,
             -- #4666: what a project's own rules read (rules/governance-rules.ts): its
             -- creator, everyone in its community, and its admins.
-            a.created_by,
+            -- An added app's creator is its community's (rules/community-apps.ts founderSql,
+            -- written out so scripts/check-sql.js can check it).
+            CASE WHEN a.home_app_id IS NULL THEN a.created_by
+                 ELSE (SELECT home.created_by FROM apps home WHERE home.id = a.home_app_id) END AS created_by,
             (SELECT COUNT(*)::int FROM community_members cm WHERE cm.community_id = a.community_id) AS all_members,
             COALESCE((SELECT array_agg(ad.user_id) FROM app_admins ad WHERE ad.app_id = a.id), '{}') AS admin_ids,
             (SELECT COALESCE(json_agg(json_build_object(
@@ -149,12 +155,14 @@ async function readGate(tx: Tx, issue: Issue, v: any): Promise<{ gate: GateInput
   let voters: { yes: number[]; no: number[] } | null = null;
   if (gov.rules) {
     const rules = gov.rules;
+    // #6669: a group an app keeps is read live, as every other path reads it.
+    const kept = await readKeptGroups(tx, issue.appId, rules.groups.filter((g) => g.keptByApp).map((g) => g.key));
     rulesFacts = {
       creatorId: !v.self_hosted && v.created_by ? Number(v.created_by) : null,
       memberCount: Number(v.all_members) || 0,
       membersActive: active,
       adminIds: ((v.admin_ids || []) as unknown[]).map(Number).filter(Number.isFinite),
-      groups: new Map(rules.groups.map((g) => [g.key, g.ids])),
+      groups: new Map(rules.groups.map((g) => [g.key, g.keptByApp ? kept.get(g.key)?.ids ?? [] : g.ids])),
       activeIds: null,
     };
     const counted = votes.filter((x) => x.counts);
@@ -199,6 +207,12 @@ async function readRefusal(tx: Tx, issue: Issue, dataKey: string): Promise<strin
       return typeof p.instructions === 'string' && p.instructions.trim() ? null : 'missing_instructions';
     case 'featured_illustration':
       return missingProposalImage(tx, issue.appId, p, issue.id);
+    case 'community_app':
+      return addRefusal(tx, issue.appId, p);
+    case 'app_link':
+      return linkRefusal(tx, issue.appId, p);
+    case 'app_connection':
+      return connectionRefusal(tx, issue.appId, p);
     case 'thread_move': {
       // #6019: the move it votes on, still waiting for this vote.
       if (!(Number(p.moveId) > 0)) return 'missing_move';

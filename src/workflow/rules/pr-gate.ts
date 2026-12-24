@@ -16,6 +16,7 @@ import type { Queryable } from './db.ts';
 import { electorate, activeUserIds } from './electorate.ts';
 import { appMetaFromRow, computeGate, governanceFromRow } from './governance-gate.ts';
 import type { GovernedGate } from './governance-gate.ts';
+import { founderSql, readKeptGroups } from './community-apps.ts';
 import type { RulesFacts } from './governance-rules.ts';
 import { firstVersionSql } from './first-version.ts';
 
@@ -78,7 +79,7 @@ export const approverNoAtSql = (cs: string): string => `(SELECT MAX(pv.created_a
 // the counted votes on the current epoch, whether the change is the
 // project's first version, and when an admin and an approver last voted No.
 const GATE_SQL = `
-  SELECT a.approver_policy, a.approvals_required, a.governance_rules, a.self_hosted, a.collab_visibility, a.created_by,
+  SELECT a.approver_policy, a.approvals_required, a.governance_rules, a.self_hosted, a.collab_visibility, ${founderSql('a')} AS created_by,
          (SELECT COUNT(*)::int FROM community_members m WHERE m.community_id = a.community_id) AS member_count,
          COALESCE((SELECT array_agg(ad.user_id) FROM app_admins ad WHERE ad.app_id = a.id), '{}') AS admin_ids,
          (SELECT COALESCE(json_agg(json_build_object(
@@ -115,26 +116,13 @@ export async function readPrGate(db: Queryable, g: PrGateInputs): Promise<Govern
     // snapshot. A kept group never reported is empty, so its rule does not
     // pass yet, exactly like an empty group today.
     const keptKeys = gov.rules.groups.filter((x: any) => x.keptByApp).map((x: any) => x.key);
-    const keptIds = new Map<string, number[]>();
-    if (keptKeys.length) {
-      const { rows } = await db.query(
-        `SELECT g.key, COALESCE(array_agg(m.user_id) FILTER (WHERE m.user_id IS NOT NULL), '{}') AS ids
-           FROM app_groups g
-           LEFT JOIN app_group_members m ON m.group_id = g.id
-          WHERE g.app_id = $1 AND g.key = ANY($2::text[])
-          GROUP BY g.id`,
-        [g.appId, keptKeys]
-      );
-      for (const row of rows as Array<{ key: string; ids: unknown[] }>) {
-        keptIds.set(row.key, (row.ids || []).map(Number).filter(Number.isFinite));
-      }
-    }
+    const kept = await readKeptGroups(db, g.appId, keptKeys);
     const facts: RulesFacts = {
       creatorId: !r.self_hosted && r.created_by ? Number(r.created_by) : null,
       memberCount: Number(r.member_count) || 0,
       membersActive: Math.max(Number(active) || 0, 1),
       adminIds: ((r.admin_ids || []) as unknown[]).map(Number).filter(Number.isFinite),
-      groups: new Map(gov.rules.groups.map((x: any) => [x.key, x.keptByApp ? (keptIds.get(x.key) || []) : (x.ids || [])])),
+      groups: new Map(gov.rules.groups.map((x: any) => [x.key, x.keptByApp ? (kept.get(x.key)?.ids || []) : (x.ids || [])])),
       activeIds: wantsActive ? new Set(await activeUserIds(db, g.appId, meta)) : null,
     };
     const voters = {

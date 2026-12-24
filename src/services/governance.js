@@ -57,6 +57,7 @@ const { countedVotePredicateSql } = require('./pr-vote-revision');
 // machine, which decides with them inside its transaction.
 const gateRules = require('../workflow/rules/governance-gate.ts');
 const electorateRules = require('../workflow/rules/electorate.ts');
+const communityRules = require('../workflow/rules/community-apps.ts');
 const governanceRules = require('./governance-rules');
 // 13 Oct 2026, D1: whether a change is its project's first version, which
 // goes live without a vote (the gate's own rule is governance-gate.ts
@@ -400,7 +401,9 @@ async function rulesFacts(pool, appId, gov, { fresh = false } = {}) {
     return withGroups(hit.value, gov);
   }
   const { rows } = await pool.query(
-    `SELECT a.created_by, a.self_hosted, a.collab_visibility,
+    `SELECT CASE WHEN a.home_app_id IS NULL THEN a.created_by
+                 ELSE (SELECT home.created_by FROM apps home WHERE home.id = a.home_app_id) END AS created_by,
+            a.self_hosted, a.collab_visibility,
             (SELECT COUNT(*)::int FROM community_members m WHERE m.community_id = a.community_id) AS member_count,
             COALESCE((SELECT array_agg(ad.user_id) FROM app_admins ad WHERE ad.app_id = a.id), '{}') AS admin_ids
        FROM apps a WHERE a.id = $1`,
@@ -428,17 +431,10 @@ async function rulesFacts(pool, appId, gov, { fresh = false } = {}) {
   if (keptKeys.length) {
     value.keptIds = new Map();
     value.keptReported = new Map();
-    const { rows } = await pool.query(
-      `SELECT g.key, g.reported_at, COALESCE(array_agg(m.user_id) FILTER (WHERE m.user_id IS NOT NULL), '{}') AS ids
-         FROM app_groups g
-         LEFT JOIN app_group_members m ON m.group_id = g.id
-        WHERE g.app_id = $1 AND g.key = ANY($2::text[])
-        GROUP BY g.id`,
-      [appId, keptKeys]
-    );
-    for (const r of rows) {
-      value.keptIds.set(r.key, (r.ids || []).map((id) => parseInt(id, 10)).filter(Number.isFinite));
-      value.keptReported.set(r.key, r.reported_at || null);
+    // An app added to a community reads the first app's when it keeps none.
+    for (const [key, group] of await communityRules.readKeptGroups(pool, appId, keptKeys)) {
+      value.keptIds.set(key, group.ids);
+      value.keptReported.set(key, group.reportedAt);
     }
   }
   factsCache.set(appId, { at: Date.now(), value });
