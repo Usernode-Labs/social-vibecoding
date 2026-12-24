@@ -254,7 +254,7 @@ export function MakeRuleLine({ preset, onPick, who }: { preset: PresetKey; onPic
             </button>
           </span>
           <button type="button" onClick={() => { hoverOpened.current = false; setTipOpen(false); setOpen(true); }} data-make-rule-change=""
-            className="ms-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 font-semibold text-violet-700 dark:text-violet-400">
+            className="ms-auto shrink-0 font-semibold text-violet-700 dark:text-violet-400">
             {t('onboarding:firstSession.make.rule.change')}
           </button>
         </p>
