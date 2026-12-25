@@ -624,15 +624,15 @@
     "description": "Small line under why a request should be closed, in Needs you, on the card of a vote to close a request. {{name}} is the person who proposed closing it; \"it\" is the request."
   },
   "review.desc.showClosing": {
-    "text": "Why close it",
+    "text": "Reason for closing it",
     "description": "Accessible name of the round ⌄ button at the end of the top row of the card of a vote to close a request in Needs you (also said on the two-line reason): grows the reason, in place, into its full words, with who proposed closing it and ways to look closer. \"It\" is the request."
   },
   "review.desc.hideClosing": {
-    "text": "Hide why",
+    "text": "Hide the reason for closing it",
     "description": "Accessible name of the same button while the reason for closing the request is open in full (Needs you): folds it back to two lines."
   },
   "review.help.label": {
-    "text": "Look closer",
+    "text": "More about this",
     "description": "Screen-reader name of the ways to look closer at a change (Try it, Discussion, Ask privately, its page) under its full description in Needs you."
   },
   "review.help.ask": {
