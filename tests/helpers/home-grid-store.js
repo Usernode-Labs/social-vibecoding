@@ -47,6 +47,7 @@ const INITIAL_GRID = {
   view: 'grid',
   rowTemplate: '',
   items: [],
+  pinned: null,
   resultsHeading: null,
   emptyQuery: null,
   query: '',

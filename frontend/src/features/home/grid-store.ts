@@ -148,6 +148,14 @@ export interface HomeGridState {
   /** `grid-template-rows`, or '' for "let app.css size the rows". */
   rowTemplate: string;
   items: GridItem[];
+  /**
+   * The slug of every app in Pinned apps (`Home.isYours`), or null until the
+   * apps have loaded. NOT `items`, which is what this paint draws: a folded
+   * grid holds tiles back behind "Show all" and a search shows only its
+   * matches, and an app is pinned either way. Discover more apps leaves these
+   * out, and only these (./home-join.tsx).
+   */
+  pinned: string[] | null;
   /** Search view only: the "N results" line, or null. */
   resultsHeading: string | null;
   /** Search view only: the query that matched nothing, or null. */
@@ -190,6 +198,7 @@ export const INITIAL_GRID: HomeGridState = {
   view: 'grid',
   rowTemplate: '',
   items: [],
+  pinned: null,
   resultsHeading: null,
   emptyQuery: null,
   query: '',

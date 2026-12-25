@@ -39493,11 +39493,17 @@ html:root #home-screen #home-search-bar .wip-search > svg { inset-inline-start: 
 /* ── THE SIGNED-IN HOME'S HERO (18 Dec 2026) ────────────────────────────
    The top of the signed-in Home (features/home/hero.tsx, index.tsx): the
    signed-out Home's hero (THE SIGNED-OUT HOME, VERSION H, above) drawn for
-   a member, with its `gh-*` classes: the week's pill, a serif greeting,
-   Home's search, New project and the votes waiting, and from 768px a right
-   column of Get started (else the newest change that went live in the
-   viewer's apps, else nothing, and one column). The hero keeps the id of
-   the search row it replaced, #home-search-bar.
+   a member, with its `gh-*` classes: a serif greeting, Home's search, the
+   votes waiting and New project, and beside them Get started (else the
+   newest change that went live in the viewer's apps, else nothing, and one
+   column). The hero keeps the id of the search row it replaced,
+   #home-search-bar.
+   THE COLUMNS FOLLOW THE SKY'S WIDTH, NOT THE WINDOW'S (25 Dec 2026), as the
+   side menu takes 180px more open than folded: `.home-sky` is the container
+   `home-sky`. Under 760px everything is under the words; from 760px the two
+   columns end level, the right one just under half of it; from 940px the
+   right one is 440px and both are a size larger; from 1000px the votes
+   button has room for its whole sentence.
    THE SKY RUNS ON: `.home-sky` wraps the hero and Pinned apps, and its
    ::before carries the sky, fading into the page under the tiles; the hero
    has no sky, edge or radius of its own.
@@ -39513,19 +39519,11 @@ html:root #home-screen {
     linear-gradient(100deg, rgb(255 255 255 / 0) 40%, rgb(236 246 255 / 0.22) 100%),
     #7db8e4 url('/brand/sky.webp') center 30% / cover no-repeat;
   --gh-hero-edge: inset 0 0 0 1px rgb(21 20 15 / 0.08);
-  --gh-stat-bg: rgb(255 255 255 / 0.82);
-  --gh-stat-ink: #15140f;
-  --gh-stat-edge: inset 0 0 0 1px rgb(255 255 255 / 0.6);
   --gh-sun: #ffee6f;
   --gh-sun-ink: #15140f;
   --gh-white: #ffffff;
   --gh-white-ink: #121a0e;
   --gh-pill-line: #121a0e;
-  --gh-spark: #ffee6f;
-  --gh-bubble: #ffffff;
-  --gh-bubble-ink: #121a0e;
-  --gh-bubble-edge: 0 0 0 1px rgb(18 26 14 / 0.06), 0 1px 2px rgb(18 26 14 / 0.06), 0 12px 24px -14px rgb(18 40 70 / 0.45);
-  --gh-check: #2c9a4b;
   --gh-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
   --home-hero-field: #ffffff;
   --home-hero-field-ink: #121a0e;
@@ -39560,16 +39558,9 @@ html:root.dark #home-screen {
     linear-gradient(rgb(10 16 48 / 0.62), rgb(10 16 48 / 0.72)),
     #1d2e6a url('/brand/sky.webp') center 30% / cover no-repeat;
   --gh-hero-edge: inset 0 0 0 1px rgb(255 254 234 / 0.1);
-  --gh-stat-bg: rgb(19 19 24 / 0.78);
-  --gh-stat-ink: var(--dark-cream-ink);
-  --gh-stat-edge: inset 0 0 0 1px rgb(255 254 234 / 0.15);
   --gh-sun: var(--dark-sun);
   --gh-white: var(--dark-cream-fill);
   --gh-pill-line: #121a0e;
-  --gh-spark: var(--dark-sun);
-  --gh-bubble: #1f2130;
-  --gh-bubble-ink: var(--dark-cream-ink);
-  --gh-bubble-edge: 0 0 0 1px rgb(255 254 234 / 0.1), 0 12px 24px -14px rgb(0 0 0 / 0.8);
   --home-hero-field: rgb(19 19 24 / 0.86);
   --home-hero-field-ink: var(--dark-cream-ink);
   --home-hero-field-mut: var(--home-h-mut);
@@ -39600,6 +39591,7 @@ html:root.dark #home-screen {
 html:root #home-screen .home-sky {
   position: relative; isolation: isolate; padding-bottom: 40px;
   margin: 1.25rem var(--wip-gutter) 0;
+  container: home-sky / inline-size;
 }
 html:root #home-screen .home-sky::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -39610,25 +39602,26 @@ html:root #home-screen .home-sky::before {
 /* The sky wraps Pinned apps, so it is placed where Pinned apps was: first. */
 html:root #home-screen .home-main > :is(.home-sky, .home-sky + :not(.home-row)) { order: 0; }
 html:root #home-screen .home-hero {
-  display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch;
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; row-gap: 14px;
+  box-sizing: border-box; padding: 30px 40px;
   min-height: 0; border-radius: 0; overflow: visible; background: none; box-shadow: none;
 }
-/* The right column, from 768px, while it holds something: Get started, or
-   the newest change (which a phone does not draw). Empty, it is not there. */
+/* What stands with the words, while it holds something: Get started, or the
+   newest change. Empty, it is not there. */
+html:root #home-screen .home-hero-aside { min-width: 0; }
 html:root #home-screen .home-hero-aside:not(:has(> #home-started-section:not(.hidden), > [data-home-hero-latest])) { display: none; }
-html:root #home-screen .home-hero-sparkle { inset-inline-start: auto; top: 26px; inset-inline-end: 18%; }
 html:root #home-screen .home-hero-words {
-  position: relative; z-index: 1; min-width: 0; box-sizing: border-box;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 14px;
-  padding: 30px 28px 30px 40px;
+  position: relative; z-index: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 14px;
 }
-html:root #home-screen .home-hero-words > .gh-stat { min-height: 36px; }
 /* The greeting is one line on a computer: the heading spans the column and
    does not wrap, and hero.tsx greets without the name when it would not fit.
-   A phone's wraps (below). */
+   A phone's wraps (below). The line is tighter than the serif is deep, so the
+   box reaches below it, or it would cut the tail of a "g". */
 html:root #home-screen .home-hero-title {
   max-width: none; align-self: stretch; color: var(--gh-hero-ink);
   line-height: 1.09; white-space: nowrap; overflow: hidden; text-overflow: clip;
+  padding-bottom: 0.16em; margin-bottom: -0.16em;
 }
 /* Home's search, the words' whole width, 46px, white and round. */
 html:root #home-screen .home-hero-search { width: 100%; }
@@ -39651,18 +39644,30 @@ html:root #home-screen .home-hero-search-key {
 }
 html:root #home-screen #home-search-bar .home-hero-search:has(> .home-hero-search-key) #home-search-input { padding-inline-end: 84px; }
 html:root #home-screen #home-search-input:not(:placeholder-shown) ~ .home-hero-search-key { display: none; }
-/* New project is the hero's sun pill: the page's own rules for it (THE
-   PAGE'S TOP ACTION) give way here. */
+/* The votes waiting and New project: a pill each, the first of them the sun
+   one (hero.tsx HeroActionsView). `--home-hero-pill-*` is what a narrower
+   row changes for both. The page's own rules for New project (THE PAGE'S TOP
+   ACTION) give way here. */
+html:root #home-screen .home-hero-actions {
+  --home-hero-pill-x: 22px; --home-hero-pill-type: 1rem; --home-hero-pill-grow: 0;
+  display: flex; flex-wrap: wrap; gap: 10px; width: 100%; margin-top: 0;
+}
+html:root #home-screen .home-hero-actions .gh-pill,
 html:root #home-screen #home-search-bar #home-new-project-top {
-  display: inline-flex; height: 46px; margin: 0; padding: 0 22px; border-radius: 23px;
-  font-family: inherit; font-size: 1rem; font-weight: 600;
+  flex: var(--home-hero-pill-grow) 1 auto; min-width: 0; justify-content: center;
+  height: 46px; padding: 0 var(--home-hero-pill-x); font-size: var(--home-hero-pill-type);
+}
+html:root #home-screen #home-search-bar #home-new-project-top {
+  display: inline-flex; margin: 0; border-radius: 23px;
+  font-family: inherit; font-weight: 600;
   background: var(--gh-sun); color: var(--gh-sun-ink);
   box-shadow: inset 0 0 0 1px var(--gh-pill-line), 0 2px 0 var(--gh-pill-line);
 }
 html:root #home-screen #home-search-bar #home-new-project-top:hover { background: var(--gh-sun); transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--gh-pill-line), 0 3px 0 var(--gh-pill-line); }
 html:root #home-screen #home-search-bar #home-new-project-top:active { transform: translateY(1px); box-shadow: inset 0 0 0 1px var(--gh-pill-line); }
-html:root #home-screen .home-hero-actions { margin-top: 0; }
-html:root #home-screen .home-hero-votes-short { display: none; }
+html:root #home-screen #home-search-bar #home-new-project-top.gh-pill-white { background: var(--gh-white); color: var(--gh-white-ink); }
+.home-hero-votes-mark { flex: none; font-size: 18px; line-height: 1; }
+html:root #home-screen .home-hero-votes-long { display: none; }
 /* GET STARTED, in the right column (features/home/panels/get-started.tsx):
    a heading in the page's serif with Hide at its end, then two white cards
    of one size, stretched so they end with the buttons beside them. */
@@ -39696,79 +39701,94 @@ html:root .home-started-progress > .home-started-count { font-size: 13px; font-w
 .home-started-done { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--home-hero-ok-ink); }
 .home-started-done-mark { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--home-hero-ok); color: #ffffff; }
 .home-started-done-mark > svg { width: 10px; height: 10px; }
-/* THE NEWEST CHANGE (hero.tsx HeroLatest), a computer's right column once
-   Get started is closed or finished: the app's picture, then the app, the
-   change's title in the serif and its week, with "Went live" over its corner. */
-.home-latest {
-  position: relative; display: flex; width: min(430px, 100%); min-height: 168px;
-  border-radius: 16px; background: var(--home-hero-card); box-shadow: var(--home-hero-card-edge);
-  color: var(--home-hero-name); text-decoration: none;
-}
+/* THE NEWEST CHANGE (hero.tsx HeroLatest), once Get started is closed or
+   finished. Under the words it is one line, a finger's height: the app's
+   icon and how many changes went live this week. Beside them it is a card. */
+.home-latest { display: block; border-radius: 16px; color: var(--home-hero-head); text-decoration: none; }
 .home-latest:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.home-latest-note { position: absolute; top: -24px; inset-inline-start: -10px; z-index: 2; }
-.home-latest-picture { flex: none; width: 176px; border-radius: 16px 0 0 16px; overflow: hidden; display: grid; place-items: center; background: var(--home-hero-explore-bg); }
-.home-latest-picture > img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.home-latest-picture > .home-latest-icon { width: 64px; height: 64px; border-radius: 17px; font-size: 32px; }
-.home-latest-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 22px 18px 16px; }
-.home-latest-app { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--home-hero-app); }
-.home-latest-app > b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-latest-icon { flex: none; width: 20px; height: 20px; border-radius: 6px; overflow: hidden; display: grid; place-items: center; font-size: 12px; background: var(--home-hero-explore-bg); }
+.home-latest-line { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; line-height: 20px; }
+.home-latest-line-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-latest-line b { font-weight: 600; }
+.home-latest-line > .home-latest-icon { width: 24px; height: 24px; border-radius: 7px; font-size: 14px; }
+html:root #home-screen .home-hero-aside > [data-home-hero-latest] { margin: -4px 0 -14px; }
+.home-latest-icon { flex: none; width: 64px; height: 64px; border-radius: 17px; overflow: hidden; display: grid; place-items: center; font-size: 32px; background: var(--home-hero-explore-bg); }
 .home-latest-icon > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.home-latest-picture { flex: none; width: 116px; display: grid; place-items: center; background: var(--home-hero-explore-bg); }
+.home-latest-picture > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.home-latest-words { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 18px 18px 16px; }
+.home-latest-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; line-height: 18px; font-weight: 600; }
+.home-latest-app { min-width: 0; font-weight: 600; color: var(--home-hero-app); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-latest-when { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--home-hero-ok-ink); }
+.home-latest-check { width: 13px; height: 13px; }
 .home-latest-title {
   font-family: var(--gh-serif); font-size: 19px; line-height: 23px; font-weight: 500; letter-spacing: -0.01em;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
-.home-latest-foot { margin-top: auto; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.home-latest-foot { margin-top: auto; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; line-height: 18px; }
 .home-latest-count { color: var(--home-hero-foot); }
 .home-latest-open { font-weight: 650; color: var(--home-hero-link); white-space: nowrap; }
 .home-latest:hover .home-latest-open { text-decoration: underline; text-underline-offset: 3px; }
+@container home-sky (max-width: 759.98px) {
+  .home-latest > :is(.home-latest-picture, .home-latest-words) { display: none; }
+  html:root #home-screen .home-hero-aside > #home-started-section { margin-top: 8px; }
+}
+@container home-sky (min-width: 760px) {
+  /* Two columns that start and end level: the words spread to the card's
+     height, or the card to theirs. */
+  html:root #home-screen .home-hero:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest])) { grid-template-columns: minmax(0, 1fr) min(48.5%, 440px); column-gap: 24px; }
+  html:root #home-screen .home-hero-aside { display: flex; flex-direction: column; }
+  html:root #home-screen .home-hero-title { font-size: 2.5rem; }
+  html:root #home-screen .home-hero:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest])) .home-hero-actions:not(:has(> :only-child)) { --home-hero-pill-x: 8px; --home-hero-pill-grow: 1; }
+  html:root #home-screen .home-hero-aside > [data-home-hero-latest] { margin: 0; }
+  .home-latest {
+    flex: 1 1 auto; display: flex; min-height: 168px; overflow: hidden;
+    background: var(--home-hero-card); box-shadow: var(--home-hero-card-edge); color: var(--home-hero-name);
+  }
+  .home-latest > .home-latest-line { display: none; }
+  /* One column (nothing beside the words): the search and the buttons share a line. */
+  html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest]))) .home-hero-words { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; row-gap: 14px; }
+  html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest]))) .home-hero-words > :not(.home-hero-search, .home-hero-actions) { grid-column: 1 / -1; }
+  html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest]))) .home-hero-actions { flex-wrap: nowrap; }
+}
+/* Beside the words, at the smaller size, a group's line of what is next needs
+   the meter's room: "1 of 3" says it. */
+@container home-sky (min-width: 760px) and (max-width: 939.98px) {
+  html:root #home-screen .home-hero-aside .home-started-meter { display: none; }
+}
+@container home-sky (min-width: 940px) {
+  html:root #home-screen .home-hero:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest])) { column-gap: 40px; }
+  html:root #home-screen .home-hero-title { font-size: 2.875rem; }
+  html:root #home-screen .home-hero:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest])) .home-hero-actions:not(:has(> :only-child)) { --home-hero-pill-x: 22px; --home-hero-pill-grow: 0; }
+  .home-latest-picture { width: 176px; }
+  .home-latest-title { font-size: 21px; line-height: 25px; }
+}
+@container home-sky (min-width: 1000px) {
+  html:root #home-screen .home-hero-votes-long { display: inline; }
+  html:root #home-screen .home-hero-votes-short { display: none; }
+}
 /* Pinned apps, in the sky under the hero. */
 html:root #home-screen .home-sky > #home-apps-section { padding-inline: 40px; margin-top: -15px; }
-@media (min-width: 768px) {
-  html:root #home-screen .home-hero:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest])) {
-    grid-template-columns: minmax(0, 1fr) 460px;
-  }
-  html:root #home-screen .home-hero-aside { display: flex; flex-direction: column; min-width: 0; padding: 30px 40px 30px 0; }
-  /* The cards keep the design's size, 80px, whatever the words beside them
-     do: the column sits at the top, its heading level with the pill, and
-     with a one-line greeting the second card ends level with the buttons. */
-  html:root #home-screen .home-hero-aside .home-started-card { height: 80px; }
-  /* The newest change at the top too, its bubble level with the pill. */
-  html:root #home-screen .home-hero-aside > [data-home-hero-latest] { margin-top: 26px; }
-  /* One column (nothing beside the words): the search and the buttons share a line. */
-  html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest]))) .home-hero-words {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; row-gap: 14px;
-    padding-inline-end: 40px;
-  }
-  html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest]))) .home-hero-words > :not(.home-hero-search, .home-hero-actions) { grid-column: 1 / -1; justify-self: start; }
-  html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest]))) .home-hero-actions { flex-wrap: nowrap; }
-  html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest]))) .home-hero-words > .home-hero-title { justify-self: stretch; }
-}
 /* A phone: the words a little tighter, the two actions sharing one row, and
-   Get started under the words, still in the sky. No newest change. */
+   what stands with the words under them, still in the sky. */
 @media (max-width: 767.98px) {
   html:root #home-screen .home-sky { margin-top: var(--wip-topbar-pad-phone); padding-bottom: 28px; }
   html:root #home-screen .home-sky::before { border-radius: 18px 18px 0 0; }
-  html:root #home-screen .home-hero-sparkle { top: 22px; inset-inline-end: 24px; }
-  html:root #home-screen .home-hero-words { padding: 20px 16px 16px; gap: 12px; }
+  html:root #home-screen .home-hero { padding: 20px 16px 16px; row-gap: 12px; }
+  html:root #home-screen .home-hero:has(#home-started-section:not(.hidden)) { padding-bottom: 0; }
+  html:root #home-screen .home-hero-words { gap: 12px; }
   /* A phone's greeting may wrap onto a second line and keeps the name
      (19 Dec 2026): there is no right column to line up with. */
   html:root #home-screen .home-hero-title { font-size: 2rem; line-height: 1.04; white-space: normal; overflow: visible; overflow-wrap: anywhere; text-wrap: balance; }
-  html:root #home-screen .home-hero-words > .gh-stat { min-height: 34px; font-size: 0.8125rem; }
-  html:root #home-screen .home-hero-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-flow: row; gap: 8px; width: 100%; }
-  html:root #home-screen .home-hero-actions > :only-child { grid-column: 1 / -1; }
-  html:root #home-screen .home-hero-actions .gh-pill,
-  html:root #home-screen #home-search-bar #home-new-project-top { height: 46px; padding-inline: 12px; justify-content: center; min-width: 0; }
-  html:root #home-screen .home-hero-votes-long { display: none; }
-  html:root #home-screen .home-hero-votes-short { display: inline; }
-  html:root #home-screen .home-hero-aside { padding: 0 16px; }
-  html:root #home-screen .home-hero-aside > [data-home-hero-latest] { display: none; }
-  html:root #home-screen .home-hero-aside > #home-started-section { margin-top: 6px; }
+  html:root #home-screen .home-hero-actions { --home-hero-pill-x: 8px; --home-hero-pill-grow: 1; gap: 8px; }
   html:root #home-screen .home-started-card { min-height: 58px; padding: 0 14px 0 8px; gap: 12px; }
   html:root #home-screen .home-started-tile { width: 40px; height: 40px; }
   html:root #home-screen .home-started-meter { width: 44px; }
   html:root #home-screen .home-sky > #home-apps-section { padding-inline: 16px; margin-top: 3px; }
   html:root #home-screen .home-sky:not(:has(#home-started-section:not(.hidden))) > #home-apps-section { margin-top: -5px; }
+}
+/* A small phone (360px and under): the two still share the row. */
+@container home-sky (max-width: 345px) {
+  html:root #home-screen .home-hero-actions { --home-hero-pill-type: 0.9375rem; gap: 6px; }
 }
 /* ── THE ICON GRID (18 Dec 2026) ─────────────────────────────────────────
    Pinned apps in the sky are app icons with their names under them, no card

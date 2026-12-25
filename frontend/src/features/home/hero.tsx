@@ -4,27 +4,30 @@
  * ── What it is ─────────────────────────────────────────────────────────
  *
  * The signed-out Home's hero (../guest/guest-home.tsx GuestHero), drawn for
- * a member: the same sky, serif, white stat pill and sun pill (its `gh-*`
- * classes and tokens, app.css "THE SIGNED-IN HOME'S HERO"), without the
- * wheel of apps. Its words column holds, top to bottom:
+ * a member: the same sky, serif and pills (its `gh-*` classes and tokens,
+ * app.css "THE SIGNED-IN HOME'S HERO"), without the wheel of apps. Its words
+ * column holds, top to bottom:
  *
- *   * the week's pill, "3 changes went live in your apps this week", only
- *     when something did (`HeroStat`; GET /api/home-panels' `week`,
- *     src/services/home-week.js);
  *   * the greeting, "Good afternoon, Jo", by the reader's own clock
  *     (`HeroGreeting`);
  *   * Home's search, moved here from the row that topped the page. It is
  *     emitted by ../home/index.tsx, not here, and keeps its id and wiring;
- *   * the actions: New project (the sun pill, `#home-new-project-top`) and,
- *     when votes wait on the viewer, "N votes waiting on you →", to Needs
- *     you (`HeroActions`).
+ *   * the actions (`HeroActions`): when votes wait on the viewer, "🗳️ N votes
+ *     waiting on you", to Needs you, then New project
+ *     (`#home-new-project-top`). ONE of them is the sun pill: the votes while
+ *     any wait, else New project (25 Dec 2026).
  *
- * From 768px the hero has a right column: Get started while it is drawn
+ * Beside them stands Get started while it is drawn
  * (./panels/get-started.tsx), else the newest change that went live in the
- * viewer's apps (`HeroLatest`), else nothing, and the hero is one column.
- * On a phone Get started follows the words inside the sky, and the newest
- * change is not drawn. Which of these shows is CSS (`:has()` on the
+ * viewer's apps with how many did this week (`HeroLatest`; GET
+ * /api/home-panels' `week`, src/services/home-week.js), else nothing, and
+ * the hero is one column. Which of these shows is CSS (`:has()` on the
  * column's children), so nothing here has to tell the hero what it holds.
+ *
+ * BESIDE THE WORDS OR UNDER THEM IS THE SKY'S OWN WIDTH, not the window's:
+ * the side menu open or folded moves it by 180px (app.css, `@container
+ * home-sky`). On a phone, or in a sky too narrow for the two buttons beside a
+ * card, it all goes under the words, and the newest change is one line.
  *
  * ── Islands ────────────────────────────────────────────────────────────
  *
@@ -55,23 +58,6 @@ const NEEDS_PAGE = '#needs';
 
 /** A count as the reader writes numbers (1,099). */
 const fmt = (n: number) => new Intl.NumberFormat(typeof document === 'undefined' ? undefined : document.documentElement.lang || undefined).format(n);
-
-/** The pill: what went live in your apps this week. Nothing at zero, or before the read. */
-export function HeroStatView({ week }: { week: WeekView | null }) {
-  if (!week || !(week.changes > 0)) return null;
-  return (
-    <span className="gh-stat" data-home-hero-stat="">
-      <i aria-hidden="true" />
-      <span>
-        <RichMessage id="home:hero.stat" values={{ count: week.changes, changes: fmt(week.changes) }} components={[<strong />]} />
-      </span>
-    </span>
-  );
-}
-
-export function HeroStat() {
-  return <HeroStatView week={useStoreState(panelsStore).week} />;
-}
 
 export type DayPart = 'morning' | 'afternoon' | 'evening';
 
@@ -208,9 +194,15 @@ export function HeroSearchKey() {
 }
 
 /**
- * New project and, when votes wait on the viewer, the way to them. New
- * project is shown when Home's grid says the viewer may make one (a private
- * member may not), as the row it came from did. The votes are the
+ * The votes waiting on the viewer, when any are, and New project.
+ *
+ * ONE SUN PILL (25 Dec 2026): what waits on you leads and is the filled one,
+ * with a ballot box before its words as New project has its plus, and New
+ * project is white beside it. With no votes there is no such button, and New
+ * project is the sun pill again.
+ *
+ * New project is shown when Home's grid says the viewer may make one (a
+ * private member may not), as the row it came from did. The votes are the
  * Communities tab's own count (../workshop/community-scope.ts `badgeNeeds`),
  * so the two always agree.
  */
@@ -218,23 +210,23 @@ export function HeroActionsView({ canCreate, votes }: { canCreate: boolean; vote
   const t = useMessages('home');
   return (
     <div className="gh-hero-actions home-hero-actions" data-home-hero-actions="">
+      {votes > 0 ? (
+        <a href={NEEDS_PAGE} className="gh-pill gh-pill-sun" data-home-hero-votes="" aria-label={t('home:hero.votes', { count: votes })}>
+          <span className="home-hero-votes-mark" aria-hidden="true">🗳️</span>
+          <span className="home-hero-votes-long" aria-hidden="true">{t('home:hero.votes', { count: votes })}</span>
+          <span className="home-hero-votes-short" aria-hidden="true">{t('home:hero.votesShort', { count: votes })}</span>
+        </a>
+      ) : null}
       {canCreate ? (
         <button
           type="button"
           id="home-new-project-top"
-          className="gh-pill gh-pill-sun"
+          className={votes > 0 ? 'gh-pill gh-pill-white' : 'gh-pill gh-pill-sun'}
           onClick={() => { (window as any).App?.showCreateModal?.(); }}
         >
           <PlusIcon className="gh-pill-plus" strokeWidth="2.4" aria-hidden="true" />
           {t('home:create.label')}
         </button>
-      ) : null}
-      {votes > 0 ? (
-        <a href={NEEDS_PAGE} className="gh-pill gh-pill-white" data-home-hero-votes="" aria-label={t('home:hero.votes', { count: votes })}>
-          <span className="home-hero-votes-long" aria-hidden="true">{t('home:hero.votes', { count: votes })}</span>
-          <span className="home-hero-votes-short" aria-hidden="true">{t('home:hero.votesShort', { count: votes })}</span>
-          <span aria-hidden="true">→</span>
-        </a>
       ) : null}
     </div>
   );
@@ -256,34 +248,44 @@ function LatestIcon({ latest }: { latest: WeekLatestView }) {
 }
 
 /**
- * The newest change that went live in the viewer's apps, as a card that
- * opens it: the app's picture, the app, the change's title, and how many
- * went live this week. Drawn only where nothing else holds the right
- * column: once Get started is closed or finished (the section is hidden).
+ * The newest change that went live in the viewer's apps, as one link that
+ * opens it. It is drawn two ways, and app.css shows one of them:
+ *
+ *   * beside the words, a card: the app's picture (its icon when it has
+ *     none), the app and when the change went live, its title, and how many
+ *     went live this week;
+ *   * under them, one line: the app's icon and "3 changes went live this week".
+ *
+ * Nothing in it is a second link, so its name says what both forms show.
+ * Drawn only where nothing else holds its place: once Get started is closed
+ * or finished (the section is hidden).
  */
 export function HeroLatestView({ painted, startedShown, week }: { painted: boolean; startedShown: boolean; week: WeekView | null }) {
   const t = useMessages('home');
   const latest = week && week.latest;
   if (!painted || startedShown || !latest) return null;
   const when = agoStamp(latest.liveAt).text;
+  const count = { count: week!.changes, changes: fmt(week!.changes) };
   return (
-    <a href={latest.href} className="home-latest" data-home-hero-latest="" aria-label={t('home:hero.latest.label', { app: latest.name, title: latest.title })}>
-      {when ? (
-        <span className="gh-wheel-bubble home-latest-note" aria-hidden="true">
-          <span className="gh-wheel-check"><CheckIcon className="h-3 w-3" strokeWidth="3.2" /></span>
-          <span>{t('home:hero.latest.wentLive', { when })}</span>
-        </span>
-      ) : null}
+    <a href={latest.href} className="home-latest" data-home-hero-latest="" aria-label={t('home:hero.latest.label', { ...count, app: latest.name, title: latest.title })}>
       <span className="home-latest-picture" aria-hidden="true">
         {latest.picture ? <img src={latest.picture} alt="" loading="lazy" draggable={false} /> : <LatestIcon latest={latest} />}
       </span>
       <span className="home-latest-words" aria-hidden="true">
-        <span className="home-latest-app"><LatestIcon latest={latest} /><b>{latest.name}</b></span>
+        <span className="home-latest-top">
+          <b className="home-latest-app">{latest.name}</b>
+          {when ? <span className="home-latest-when"><CheckIcon className="home-latest-check" strokeWidth="3" />{when}</span> : null}
+        </span>
         <span className="home-latest-title">{latest.title}</span>
         <span className="home-latest-foot">
-          <span className="home-latest-count">{t('home:hero.latest.newest', { count: week!.changes })}</span>
+          <span className="home-latest-count">{t('home:hero.latest.week', count)}</span>
           <span className="home-latest-open">{t('home:hero.latest.open')} →</span>
         </span>
+      </span>
+      <span className="home-latest-line" aria-hidden="true">
+        <LatestIcon latest={latest} />
+        <span className="home-latest-line-words"><RichMessage id="home:hero.latest.line" values={count} components={[<b />]} /></span>
+        <span>→</span>
       </span>
     </a>
   );

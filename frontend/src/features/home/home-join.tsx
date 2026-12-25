@@ -1,16 +1,23 @@
 /**
  * Open apps on the signed-in Home (version H, 7 Dec 2026; Communities to
- * join before, One Home, #6361) over the public directory, less the
- * communities already on this Home, joined or pinned. A card opens the
- * project's page, where Join lives; joining there fires
- * sv:membership-changed, the store reads the pins back, and the card leaves
- * the list.
+ * join before, One Home, #6361) over the public directory, less the apps in
+ * Pinned apps above it (25 Dec 2026). An app you have joined but not pinned
+ * is listed like any other, Featured included, and its card says "Joined":
+ * joining does not put an app on Home, so leaving it out left it nowhere on
+ * this page. A card opens the project's page, where Join lives; joining there
+ * fires sv:membership-changed, the store reads the list back, and the card
+ * says so.
+ *
+ * WHAT COUNTS AS PINNED is the grid's own answer (./grid-store.ts `pinned`,
+ * Home.isYours), not the pins in ./home-pins-store.ts: those are the
+ * Communities page's, and joining a community writes one, so leaving them out
+ * would leave out everything you have joined.
  *
  * The section draws from the first paint, with the placeholders it already
  * has (the filter line, the Featured covers and four cards), so the bottom of
- * Home is never blank while it loads. The pins only gate the real list: until
- * they are known it is held back, so a joined or pinned community never
- * flashes into it.
+ * Home is never blank while it loads. The two reads about the viewer only
+ * gate the real list: until they are in it is held back, so a pinned app
+ * never flashes into it and a joined one is marked from the start.
  */
 import { useEffect, useMemo, useState } from 'react';
 
@@ -19,11 +26,13 @@ import { useVisibility } from '../../lib/visibility-store';
 import type { GuestApp } from '../guest/guest-data';
 import { directoryMonth, readDirectory } from './communities-to-join';
 import { OpenApps, PeopleBox } from './open-apps';
+import { gridStore } from './grid-store';
 import { homePinsStore } from './home-pins-store';
 import { useSettledHomeQuery } from './use-home-query';
 
 export function HomeJoin() {
   const pins = useStoreState(homePinsStore);
+  const grid = useStoreState(gridStore);
   const query = useSettledHomeQuery();
   const [apps, setApps] = useState<GuestApp[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -33,9 +42,9 @@ export function HomeJoin() {
   // (#6604 review). The two reads are independent, and waiting for the pins
   // meant that when the directory had already failed, the section still drew
   // its four loading placeholders until the pins settled, so a failed read
-  // looked like one still in flight. The pins decide which communities are
-  // left out, so they gate the real list, not the section: it draws its
-  // placeholders from the first paint (7 Dec 2026).
+  // looked like one still in flight. What the viewer has decides which apps
+  // are left out and which are marked, so it gates the real list, not the
+  // section: it draws its placeholders from the first paint (7 Dec 2026).
   //
   // Only while Home is the screen on show (#6591). Home stays mounted behind
   // every other screen, so reading at mount meant every page load, wherever
@@ -58,21 +67,30 @@ export function HomeJoin() {
     return () => { live = false; };
   }, [attempt, shown]);
 
-  const exclude = useMemo(() => new Set([
+  // Every grid push carries a new array, a search keystroke's too, so the set
+  // is keyed by what is in it.
+  const pinnedKey = (grid.pinned || []).join('\n');
+  const exclude = useMemo(() => new Set(pinnedKey ? pinnedKey.split('\n') : []), [pinnedKey]);
+  // A community pin says whether you are in it too, which answers for a
+  // joined list that could not be read.
+  const joined = useMemo(() => new Set([
     ...pins.joined.map((c) => c.slug),
-    ...pins.pins.map((p) => p.slug),
+    ...pins.pins.filter((p) => p.member).map((p) => p.slug),
   ]), [pins.joined, pins.pins]);
 
   // Version H (7 Dec 2026): Home draws the directory as Open apps
   // (./open-apps.tsx), "Discover more apps" since round 1 (#7528); the
   // Communities page keeps Communities to join.
-  // The directory is held back until the pins know what to leave out, so a
-  // joined or pinned community never flashes in.
-  const ready = pins.ready ? apps : null;
+  // The directory is held back until the grid knows what is pinned and the
+  // pins what is joined, so nothing flashes in or gains its mark late. A grid
+  // whose apps could not be read (its notice) has nothing to leave out, and
+  // does not hold the directory for good.
+  const ready = pins.ready && (grid.pinned || grid.notice) ? apps : null;
   const pool = useMemo(() => (ready ? ready.filter((a) => !exclude.has(a.slug)) : null), [ready, exclude]);
   return (
     <OpenApps
       apps={pool}
+      joined={joined}
       all={apps}
       failed={failed}
       query={query}

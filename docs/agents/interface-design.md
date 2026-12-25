@@ -309,14 +309,18 @@ carry most of them.
   search stays on Home and on the Communities page. Home opens on its
   **welcome hero** (18 Dec 2026, `features/home/hero.tsx`; app.css "THE
   SIGNED-IN HOME'S HERO"): the signed-out hero's sky, serif and pills
-  (`gh-*`), with the week's pill ("3 changes went live in your apps this
-  week", only when some did), "Good afternoon, Jo", Home's search and New
-  project with "N votes waiting on you"; from 768px its right column is Get
-  started (a serif heading with Hide, two white cards), else the newest
-  change that went live in the viewer's apps, else nothing and one column.
-  The greeting is one line (without the name when it would not fit), the
-  Get started cards are 80px and never stretch, and the search shows a
-  "Ctrl K" chip on a computer. The sky runs on behind Pinned apps, which
+  (`gh-*`), with "Good afternoon, Jo", Home's search, and "🗳️ N votes waiting
+  on you" before New project. One of the two is the sun pill (25 Dec 2026):
+  the votes while any wait, else New project, which is white beside them.
+  Beside the words is Get started (a serif heading with Hide, two white
+  cards), else the newest change that went live in the viewer's apps, with
+  how many did this week at its foot, else nothing and one column. The two
+  columns start and end level, and the sky's own width sets them, not the
+  window's (`@container home-sky`: the side menu takes 180px more open than
+  folded): under 760px of it all this goes under the words and the newest
+  change is one line. The greeting is one line on a computer (without the
+  name when it would not fit), the Get started cards are 60px and never
+  stretch, and the search shows a "Ctrl K" chip on a computer. The sky runs on behind Pinned apps, which
   are app icons with their names under them and no card: 104px columns,
   as many as fit, two rows folded, from 768px (the stored layout keeps its
   four columns and is drawn in reading order, `HomeLayout.repack`), four
