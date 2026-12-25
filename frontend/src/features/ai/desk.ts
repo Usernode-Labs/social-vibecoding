@@ -177,8 +177,9 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 
 /**
  * #7510: a vote the server saved (cards-store.ts voteSavedStore) is newer than
- * any list this module keeps. Drop the kept copy and make the next read past the service worker's saved one, as the
- * Workshop's own stripSavedQueue does for its queue.
+ * any list this module keeps. Drop the kept copy and make the next read past
+ * the service worker's saved one, as the Workshop's own stripSavedQueue does
+ * for its queue.
  */
 function forgetForSavedVote(): void {
   forgetDesk();

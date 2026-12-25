@@ -1618,7 +1618,7 @@ function CloseVote({ slug, close }: { slug: string | null; close: ThreadItem }):
       <p className="mt-0.5 block min-w-0 text-start text-[15px] font-[650] leading-snug text-zinc-900 dark:text-zinc-100">
         {close.reason || close.title || t('project:topic.thread.item.close')}
       </p>
-      {voters && voters.phase === 'ready' ? <div className="dev-topic-roster" data-close-voters=""><Roster r={voters} /></div> : null}
+      {voters && voters.phase === 'ready' ? <div className="dev-topic-roster" data-close-roster=""><Roster r={voters} /></div> : null}
       {done ? (
         <div data-change-gate="close" data-done="true" data-tone="muted" role="group" aria-label={t('project:topic.thread.close.votes')}>
           <ThreadFoot
