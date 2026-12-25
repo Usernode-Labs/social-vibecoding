@@ -9,7 +9,8 @@
 //      the app names, and that roster's full-admin fallback when it is
 //      empty; an app that names none keeps its own.
 //   2. The approver's No that arms the takedown clock
-//      (rules/pr-gate.ts approverNoAtSql) reads the same roster.
+//      (rules/lone-no.ts), on a change and on a group decision, reads the
+//      same roster.
 //   3. The hub's rule line names that roster's approvers (routes/apps.js).
 //   4. A linked app's governance reconcile seeds no approver of its own
 //      (tests/app-manifest-governance.test.js runs it); the approvers panel
@@ -23,7 +24,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { getApproverSet, rosterAppId } = require('../src/workflow/rules/electorate.ts');
-const { approverNoAtSql } = require('../src/workflow/rules/pr-gate.ts');
+const { approverNoAtSql, decisionApproverNoAtSql } = require('../src/workflow/rules/lone-no.ts');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
@@ -73,10 +74,11 @@ test('an app that names no roster keeps its own', async () => {
 });
 
 test('an approver\'s No reads the roster the app uses', () => {
-  const sql = approverNoAtSql('cs');
-  const rosterReads = sql.match(/ar\.app_id = [^ ]+/g);
-  assert.deepEqual(rosterReads, ['ar.app_id = COALESCE(ap.approvers_from_app_id,', 'ar.app_id = COALESCE(ap.approvers_from_app_id,']);
-  assert.doesNotMatch(sql, /ar\.app_id = cs\.app_id/);
+  for (const [sql, on] of [[approverNoAtSql('cs'), 'cs'], [decisionApproverNoAtSql('i'), 'i']]) {
+    const rosterReads = sql.match(/ar\.app_id = [^ ]+/g);
+    assert.deepEqual(rosterReads, ['ar.app_id = COALESCE(ap.approvers_from_app_id,', 'ar.app_id = COALESCE(ap.approvers_from_app_id,']);
+    assert.ok(!sql.includes(`ar.app_id = ${on}.app_id`));
+  }
 });
 
 test('the hub\'s rule line names the approvers of the roster the app uses', () => {

@@ -36,7 +36,7 @@ const challengeScorer = require('../services/topochain/challenge-scorer');
 // apply, withdraw, a target closed elsewhere). Resolved per call: the module
 // is ESM loaded through type stripping, and server.js starts it.
 const workflow = () => require('../workflow/platform.ts');
-const { isGovernanceKind } = require('../services/governance-kinds');
+const { endedByNo, isGovernanceKind } = require('../services/governance-kinds');
 const voteRequest = require('../services/vote-request');
 
 // #2089: the board search's server half. Shorter queries are not asked
@@ -79,7 +79,9 @@ async function governanceHome(pool, proposal) {
 
 // #6440: how a governance vote stands or ended, in one word the decision
 // page reads: `open`, `applying` (passed, being carried out), `applied`,
-// `refused`, `withdrawn` or `superseded`. The same facts `_govApplyState`
+// `refused` (it ended without taking effect: No votes ended it, and
+// payload.closeReason says how, or it could not be carried out), `withdrawn`
+// or `superseded`. The same facts `_govApplyState`
 // reads on the client, so the page never says "waiting for votes" once the
 // vote has ended.
 function governanceOutcome(proposal) {
@@ -88,6 +90,7 @@ function governanceOutcome(proposal) {
   if (p.appliedAt) {
     return String(p.appliedBy || '').startsWith('refused:') ? 'refused' : 'applied';
   }
+  if (p.rejectedAt) return 'refused';
   if (p.withdrawnAt || proposal.status === 'withdrawn') return 'withdrawn';
   if (p.supersededAt) return 'superseded';
   if (proposal.status && proposal.status !== 'open') return 'applied';
@@ -98,6 +101,14 @@ function governanceOutcome(proposal) {
     return 'applying';
   }
   return 'open';
+}
+
+// When No votes will end a decision's vote, on the kinds they can end, under
+// the names a change's row has (routes/votes.js), so the page counts down the
+// same way. A kind they cannot end carries neither.
+function rejectionFields(kind, gate) {
+  return endedByNo(kind)
+    ? { reject_window_ends_at: gate.rejectionEndsAt, rejection_armed: gate.rejectionArmed } : {};
 }
 
 // What a decision's row says of its reader's vote and of who may give one,
@@ -1428,6 +1439,9 @@ function issueRoutes(config) {
       // #4666: who voted, on a project with rules of its own.
       const rulesCtx = gov.rules
         ? await governanceSvc.rulesContext(pool, appId, gov, 'issue', rows.map((r) => r.id)) : null;
+      // #5803 / #5947: an admin's or an approver's lone No, where one can end
+      // the vote: the countdown must be the one the governance machine acts on.
+      const loneNoById = await governanceSvc.loneNoTimes(pool, rows.filter((r) => endedByNo(r.kind)).map((r) => r.id), 'issue');
 
       // Strip ciphertext from secret_change rows before serializing —
       // the value should never be readable from this endpoint, even
@@ -1447,6 +1461,7 @@ function issueRoutes(config) {
           gov, electorate.active, q.yes, q.no, r.created_at, null,
           {
             ...(flagged ? { explicitApproval: true, otherYes: q.otherYes, memberCount } : {}),
+            ...loneNoById.get(Number(r.id)),
             ...(rulesCtx ? governanceSvc.rulesGateOpts(rulesCtx, r.id, r.created_by ?? null, flagged ? 'secrets' : null) : {}),
           }
         );
@@ -1454,6 +1469,7 @@ function issueRoutes(config) {
           ...r,
           votes_required: gate.required,
           merge_window_ends_at: gate.windowEndsAt,
+          ...rejectionFields(r.kind, gate),
           contested: gate.contested,
           approval_policy: gate.policy,
           approvals_required: gate.approvalsRequired,
@@ -1586,6 +1602,8 @@ function issueRoutes(config) {
         // #4666: who voted, on a project with rules of its own.
         const rulesCtx = gov.rules
           ? await governanceSvc.rulesContext(pool, appId, gov, 'issue', [row.id]) : null;
+        const loneNo = endedByNo(row.kind) && row.status === 'open'
+          ? (await governanceSvc.loneNoTimes(pool, [row.id], 'issue')).get(Number(row.id)) : null;
         const gate = governanceSvc.computeGate(
           gov, electorate.active, q.yes, q.no, row.created_at, null,
           {
@@ -1596,6 +1614,7 @@ function issueRoutes(config) {
                 memberCount: await governanceSvc.communityMemberCount(pool, appId),
               }
               : {}),
+            ...loneNo,
             ...(rulesCtx ? governanceSvc.rulesGateOpts(rulesCtx, row.id, row.created_by ?? null, flagged ? 'secrets' : null) : {}),
           }
         );
@@ -1603,6 +1622,7 @@ function issueRoutes(config) {
           ...row,
           votes_required: gate.required,
           merge_window_ends_at: gate.windowEndsAt,
+          ...rejectionFields(row.kind, gate),
           contested: gate.contested,
           approval_policy: gate.policy,
           approvals_required: gate.approvalsRequired,

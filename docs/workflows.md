@@ -321,7 +321,7 @@ A service is a `WorkHandler` registered for a kind:
   (`timer: { at, event }`), clears it (`null`) or leaves it alone (`undefined`). A timer
   loop appends the stored event when the deadline passes, with request key
   `timer:<version>`, so a deadline fires at most once per instance version. The
-  governance machine uses it for the vote window and for a 10-minute backstop that
+  governance machine uses it for the end of a vote's clock and for a 10-minute backstop that
   catches changes no event announces, such as the electorate shrinking.
 - **Messages.** `messages: [{ to: { machine, key }, event }]` appends events for other
   instances in the same transaction, with `caused_by` pointing at the cause. They cannot
@@ -405,7 +405,8 @@ they cannot drift from the instance.
   CREATE TRIGGER issues_wf_governance_owned BEFORE UPDATE ON issues FOR EACH ROW
     WHEN (OLD.kind IN ('secret_change', 'rename', ...))
     EXECUTE FUNCTION wf_guard_owned_columns('@enrolled=governance-proposal/issue:', 'status',
-      'payload.appliedAt', 'payload.appliedBy', 'payload.withdrawnAt', 'payload.supersededAt');
+      'payload.appliedAt', 'payload.appliedBy', 'payload.withdrawnAt', 'payload.supersededAt',
+      'payload.rejectedAt', 'payload.closeReason');
   ```
 
   - A write from anywhere else is refused (`WF_OWNERSHIP_VIOLATION`), so a forgotten
@@ -763,7 +764,7 @@ A new machine brings the same two layers:
 
 | Machine | Instance | States | Status |
 |---|---|---|---|
-| `governance-proposal` | `issue:<id>`, for the eight governance kinds (rename, secret change, close issue, maintenance campaign, featured illustration, and a community's three: add an app, a public link, one app reading another) | `open` → `applied` / `refused` / `withdrawn` / `superseded` | On everywhere; its old paths are deleted |
+| `governance-proposal` | `issue:<id>`, for the eight governance kinds (rename, secret change, close issue, maintenance campaign, featured illustration, and a community's three: add an app, a public link, one app reading another) | `open` → `applied` / `refused` / `rejected` / `withdrawn` / `superseded` | On everywhere; its old paths are deleted |
 | `merge-followups` | `session:<id>`, for each merged proposal and each change that went live inside one | `delivering` → `live`, or `deploy_failed` → `live` | On everywhere; its old paths are deleted |
 | `app-delivery` | `app:<id>`, for each app a deploy was asked for, main moved for, or that was reported down | `idle` ⇄ `deploying`, `idle` ⇄ `healing` | On everywhere; its old paths are deleted |
 | `app-creation` | `app:<id>`, for each project made since (its row's insert enrols it) | `setting_up` → `deploying` → `running` / `awaiting_secrets`; `failed` (⇄ `setting_up` on a Retry); `waiting` for a row an older build makes | On everywhere; its old paths are deleted |
@@ -1038,6 +1039,15 @@ A vote is `VoteCast`, and what it does to the voter's earlier one is decided und
 nothing, or only its line, and `vote: null` takes it back. Without it (the `up` and `down` a
 tab opened before 25 Dec 2026 sends, `services/vote-request.js`) the same side again takes it
 back. A vote taken back leaves the line that said it was cast, and a second one.
+
+No votes end a vote to close a request (`rejected`) by the rule and the waits that set a
+change aside: `computeGate`'s `rejectable`, with an admin's and an approver's lone No read
+through `rules/lone-no.ts`, as a change's are. The timer is armed for the moment the clock
+ends. The request stays open; `payload.closeReason` has the code a change keeps in
+`close_reason`, the vote's thread and the request's get the line, and whoever started the vote
+gets a `close_vote_ended` notification. Which kinds No votes can end is `endedByNo`
+(`rules/governance-kinds.ts`): only `close_issue`. A vote of any other kind stays open however
+many people vote No.
 
 ### merge-queue
 

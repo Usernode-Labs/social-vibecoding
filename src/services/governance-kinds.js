@@ -6,10 +6,11 @@
 // which the governance machine decides with; this module re-exports it for
 // every other reader, and a NEW server-side reader should import from here.
 
-const { GOVERNANCE_KINDS, governanceKindsSql, isGovernanceKind } = require('../workflow/rules/governance-kinds.ts');
+const { GOVERNANCE_KINDS, endedByNo, governanceKindsSql, isGovernanceKind } = require('../workflow/rules/governance-kinds.ts');
 
 module.exports = {
   GOVERNANCE_KINDS,
+  endedByNo,
   governanceKindsSql,
   isGovernanceKind,
 };

@@ -33,7 +33,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStoreState } from '../../../lib/use-store-state';
 import { voteSendingStore } from '../card/cards-store';
 import { panelDetail } from './change-head';
-import { governanceOutcome } from './governance-model';
+import { closeVoteWhy, governanceOutcome } from './governance-model';
 import type { DecisionStanding, StatusInput } from './status-card-model';
 import { voteCan, type VoteParts } from './status-parts';
 import type { ThreadItem } from './thread-model';
@@ -59,6 +59,7 @@ export interface DecisionVote extends VoteParts {
   /** The row all of this was read from, the viewer's vote on its way included: what else a page draws from it agrees with the vote. */
   row: any;
   outcome: DecisionStanding['outcome'];
+  why: DecisionStanding['why'];
   applying: DecisionStanding['applying'];
   tally: { yes: number; needed: number };
   waiting: number | null;
@@ -92,6 +93,7 @@ export function decisionVoteOf(row: any, av: any = appView()): DecisionVote | nu
     no,
     mine: v.mine,
     outcome,
+    why: open ? null : closeVoteWhy(held.payload?.closeReason),
     applying: outcome === 'applying' && v.apply ? { title: v.apply.label, sentence: v.apply.title, busy: v.apply.busy } : null,
     tally: { yes: v.yes, needed: v.needed },
     waiting: v.facts.find((f) => f.key === 'tally')?.waiting || null,
@@ -150,7 +152,7 @@ export function useDecisionVote(slug: string | null, id: number | null, { seed =
 export function decisionStatus(vote: DecisionVote | null, about: DecisionStanding['about'], mine: 'yes' | 'no' | null = null): DecisionStatus {
   if (!vote) return { decision: { about, outcome: 'open' }, tally: null, waiting: null, myVote: mine, detail: null, can: {} };
   return {
-    decision: { about, outcome: vote.outcome, applying: vote.applying },
+    decision: { about, outcome: vote.outcome, why: vote.why, applying: vote.applying },
     tally: vote.tally,
     waiting: vote.waiting,
     myVote: vote.mine,

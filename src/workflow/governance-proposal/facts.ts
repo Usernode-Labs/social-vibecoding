@@ -5,7 +5,7 @@
 import type { Event, Tx } from '../kernel/index.ts';
 import { electorate } from '../rules/electorate.ts';
 import { appMetaFromRow, governanceFromRow } from '../rules/governance-gate.ts';
-import { GOVERNANCE_KINDS as KINDS } from '../rules/governance-kinds.ts';
+import { GOVERNANCE_KINDS as KINDS, endedByNo } from '../rules/governance-kinds.ts';
 import type { RulesFacts } from '../rules/governance-rules.ts';
 import { parseRepoAddress } from '../rules/github-url.ts';
 import { connectionRefusal } from '../rules/app-connections.ts';
@@ -13,6 +13,7 @@ import { linkRefusal } from '../rules/app-links.ts';
 import { addRefusal, readKeptGroups } from '../rules/community-apps.ts';
 import { nameRefusal } from '../rules/community-name.ts';
 import { missingProposalImage } from '../rules/illustrations.ts';
+import { invitedApproverSql, projectAdminSql } from '../rules/lone-no.ts';
 import { isWritableKey, normalizeValue, validateValue } from '../rules/platform-vars.ts';
 import { decrypt } from '../rules/secrets.ts';
 import type { GateInputs, Vote, Voter } from './gate.ts';
@@ -49,7 +50,10 @@ function parseRepo(url: string | null): Issue['app']['repo'] {
 }
 
 // One vote on the proposal, as the facts read it.
-interface VoteRow { userId: number; vote: string; reason: string | null; counts: boolean; admin: boolean }
+interface VoteRow {
+  userId: number; vote: string; at: string; reason: string | null; counts: boolean; admin: boolean;
+  projectAdmin: boolean; approver: boolean;
+}
 
 // The issue, and its app as far as naming it goes. The row is locked:
 // anything else that writes it (a row closed before the machine enrolled
@@ -95,8 +99,9 @@ async function readIssue(tx: Tx, issueId: number) {
 // settings, its lock and self-hosting, its community's size, and the votes.
 //
 // Each vote carries counts_toward_issue_outcome (the shared rule: identity,
-// test accounts) and whether its voter is a full admin; the counts are taken
-// from them once the electorate is known (countVotes).
+// test accounts), whether its voter is a full admin, and whether their No
+// alone starts a clock (rules/lone-no.ts); the counts are taken from them once
+// the electorate is known (countVotes).
 async function readOpen(tx: Tx, issue: Issue, voterId: number | null) {
   const { rows: [r] } = await tx.query(
     `SELECT a.approver_policy, a.approvals_required, a.governance_rules, a.self_hosted, a.collab_visibility, a.locked,
@@ -106,14 +111,18 @@ async function readOpen(tx: Tx, issue: Issue, voterId: number | null) {
             (SELECT COUNT(*)::int FROM community_members cm WHERE cm.community_id = a.community_id) AS all_members,
             COALESCE((SELECT array_agg(ad.user_id) FROM app_admins ad WHERE ad.app_id = a.id), '{}') AS admin_ids,
             (SELECT COALESCE(json_agg(json_build_object(
-                      'userId', v.user_id, 'vote', v.vote, 'reason', v.reason,
+                      'userId', v.user_id, 'vote', v.vote, 'at', v.created_at, 'reason', v.reason,
                       'counts', counts_toward_issue_outcome(v.user_id, v.issue_id),
-                      'admin', COALESCE(vu.is_admin AND NOT vu.admin_readonly, FALSE))), '[]'::json)
+                      'admin', COALESCE(vu.is_admin AND NOT vu.admin_readonly, FALSE),
+                      'projectAdmin', ${projectAdminSql('a.id', 'v.user_id')},
+                      'approver', ${invitedApproverSql('a.id', 'v.user_id')})), '[]'::json)
                FROM issue_votes v JOIN users vu ON vu.id = v.user_id
               WHERE v.issue_id = $1) AS votes,
             CASE WHEN $2::int IS NOT NULL THEN counts_toward_issue_outcome($2::int, $1) END AS voter_counts,
             CASE WHEN $2::int IS NOT NULL
               THEN COALESCE((SELECT is_admin AND NOT admin_readonly FROM users WHERE id = $2::int), FALSE) END AS voter_admin,
+            CASE WHEN $2::int IS NOT NULL THEN ${projectAdminSql('a.id', '$2::int')} END AS voter_project_admin,
+            CASE WHEN $2::int IS NOT NULL THEN ${invitedApproverSql('a.id', '$2::int')} END AS voter_approver,
             -- governance.communityMemberCount, for the member floor of a secret change
             CASE WHEN $3::boolean THEN (SELECT COUNT(*)::int FROM community_members m
                                          WHERE m.community_id = a.community_id) END AS member_count
@@ -176,6 +185,9 @@ async function readGate(tx: Tx, issue: Issue, v: any): Promise<{ gate: GateInput
       explicitApproval, memberCount: explicitApproval ? Number(v.member_count) || 0 : null,
       authorId: issue.createdBy, openedAt: issue.createdAt, locked: issue.app.locked,
       adminUpVoters: votes.filter((x) => x.vote === 'up' && x.admin).map((x) => x.userId),
+      endedByNo: endedByNo(issue.kind),
+      loneNos: votes.filter((x) => x.vote === 'down' && x.counts && (x.projectAdmin || x.approver))
+        .map((x) => ({ userId: x.userId, at: new Date(x.at).toISOString(), admin: x.projectAdmin, approver: x.approver })),
       voters, rulesFacts,
     },
   };
@@ -190,6 +202,9 @@ function voterOf(r: any, userId: number, approverIds: number[] | null): Voter {
     reason: own?.reason || null,
     qualifies: !!r.voter_counts && (approverIds === null || approverIds.includes(userId)),
     isAdmin: !!r.voter_admin,
+    counts: !!r.voter_counts,
+    projectAdmin: !!r.voter_project_admin,
+    approver: !!r.voter_approver,
   };
 }
 

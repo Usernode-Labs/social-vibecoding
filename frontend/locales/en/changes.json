@@ -7739,6 +7739,10 @@
     "text": "Request #{{number}} was already closed. The proposal was resolved automatically.",
     "description": "Brief notice after voting on a proposal to close a request that turned out to be closed already. {{number}} is the request's number, or \"?\" when unknown."
   },
+  "vote.toast.closeVoteEnded": {
+    "text": "The vote is over. Request #{{number}} stays open.",
+    "description": "Brief notice to somebody whose vote on closing a request was the one that ended it: enough people voted No, so the request is not closed. {{number}} is the request's number, or \"?\" when unknown."
+  },
   "vote.toast.awaitingAdmin": {
     "text": "Vote passed. An admin still needs to approve before it applies.",
     "description": "Brief notice after the viewer's vote decided a proposal that also needs an administrator's approval. \"It\" is the proposed change."
@@ -8658,6 +8662,10 @@
   "page.votes.note.decisionCountdown": {
     "text": "It takes effect when the countdown ends, unless someone objects.",
     "description": "One sentence of the line about an open vote that is not about a change (closing a request, a rename, a new key), in the status card of its page, while a timer is running after which what it decides is carried out."
+  },
+  "page.votes.note.closeVoteRejectCountdown": {
+    "text": "When the countdown ends the vote is over and the request stays open, unless more people vote Yes.",
+    "description": "One sentence of the line about an open vote on closing a request, in the status card of the request's page, while a timer is running after which No votes end the vote. \"Yes\" is the name of the button that votes for closing it."
   },
   "page.votes.note.rejectCountdown": {
     "text": "It will be set aside when the countdown ends, unless someone speaks up.",

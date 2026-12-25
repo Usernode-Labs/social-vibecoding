@@ -125,7 +125,9 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   `topic/decision-vote.ts`), and cast and taken back by one path
   (`AppView._castOn`, `_takeBackOn`). What differs is a row of `_VOTE_ON` and
   of `card/model.ts` `VOTE_CALLS`; `tests/one-vote-path.test.js` fails when
-  either grows a path of its own. Needs you asks for a vote to close in its
+  either grows a path of its own. No votes end a vote to close by the rule
+  that sets a change aside, with the same countdown; the request stays open
+  and its page says why (Kept open). Needs you asks for a vote to close in its
   run, after the changes; every other decision opens its page. In either view a thread
   in a panel is one column, the panel's width up to 880px, centred
   (`app.css`, ONE COLUMN, CENTRED). A thread that cannot be opened says so

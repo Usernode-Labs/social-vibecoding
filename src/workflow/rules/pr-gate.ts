@@ -19,6 +19,7 @@ import type { GovernedGate } from './governance-gate.ts';
 import { readKeptGroups } from './community-apps.ts';
 import type { RulesFacts } from './governance-rules.ts';
 import { firstVersionSql } from './first-version.ts';
+import { adminNoAtSql, approverNoAtSql } from './lone-no.ts';
 
 export interface PrGateInputs {
   sessionId: number;
@@ -35,43 +36,6 @@ export interface PrGateInputs {
 }
 
 interface VoteRow { userId: number; vote: string; counts: boolean }
-
-/**
- * When one of the project's admins last cast a counted No on the change's
- * current approval epoch, or NULL (#5803). One definition, so the read that
- * decides (GATE_SQL, governedGate) and the reads that only show it (the
- * cards in routes/votes.js) arm the same week. `cs` is the chat_sessions
- * alias in scope.
- *
- * Not filtered by the approver roster: an admin's No starts the clock on an
- * invited project even where the admin is not an approver.
- */
-export const adminNoAtSql = (cs: string): string => `(SELECT MAX(pv.created_at) FROM pr_votes pv
-           JOIN app_admins ad ON ad.app_id = ${cs}.app_id AND ad.user_id = pv.user_id
-          WHERE pv.session_id = ${cs}.id AND pv.vote = 'no'
-            AND pv.approval_epoch = ${cs}.approval_epoch
-            AND counts_toward_session_outcome(pv.user_id, pv.session_id))`;
-
-/**
- * When one of an invited project's approvers last cast a counted No on the
- * change's current approval epoch, or NULL (#5947). An approver is a member
- * of the project's `app_approvers` roster (the roster of the app its
- * `approvers_from_app_id` names, when set) or, while that roster is empty,
- * a full admin: the same set electorate.ts getApproverSet counts. NULL on a
- * project whose votes all count (`approver_policy` 'anyone'); computeGate
- * also ignores it on a rules project. `cs` is the chat_sessions alias.
- */
-export const approverNoAtSql = (cs: string): string => `(SELECT MAX(pv.created_at) FROM pr_votes pv
-           JOIN apps ap ON ap.id = ${cs}.app_id AND ap.approver_policy = 'invited'
-          WHERE pv.session_id = ${cs}.id AND pv.vote = 'no'
-            AND pv.approval_epoch = ${cs}.approval_epoch
-            AND counts_toward_session_outcome(pv.user_id, pv.session_id)
-            AND (EXISTS (SELECT 1 FROM app_approvers ar
-                          WHERE ar.app_id = COALESCE(ap.approvers_from_app_id, ap.id) AND ar.user_id = pv.user_id AND ar.status = 'member')
-                 OR (NOT EXISTS (SELECT 1 FROM app_approvers ar
-                                  WHERE ar.app_id = COALESCE(ap.approvers_from_app_id, ap.id) AND ar.status = 'member')
-                     AND EXISTS (SELECT 1 FROM users u
-                                  WHERE u.id = pv.user_id AND u.is_admin = TRUE AND u.admin_readonly = FALSE))))`;
 
 // One statement for everything the gate reads about the app and the
 // proposal: the governance columns and rules, the app meta the electorate

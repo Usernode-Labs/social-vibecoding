@@ -87,30 +87,54 @@ export async function createPrMergedNotification(
 // row reads the reason the close recorded (chat_sessions.close_reason) and
 // the bell words it from its catalog. System-generated like pr_merged, so
 // source_user_id stays null. Nobody is told about a close they made
-// themselves (`byOwner`), and a synthetic account (Homeroom bot's own
-// changes) gets nothing.
-// A retried event is stopped by the NOT EXISTS on (user, session, kind,
-// detail), its detail naming the event; a change reopened and closed again
-// is a new event, and a new row.
+// themselves (`byOwner`).
+// Its detail names the event, so a retried one is told once; a change
+// reopened and closed again is a new event, and a new row.
 export async function createChangeClosedNotification(
   pool: Queryable,
   { userId, appId, sessionId, eventId, byOwner = false }:
     { userId: number | null; appId: number; sessionId: number; eventId: number | string; byOwner?: boolean },
-  allows: (db: Queryable, q: { userId: number | null; appId?: number | null; kind: string }) => Promise<boolean> = kindAllowed,
+  allows: Allows = kindAllowed,
 ): Promise<any[]> {
-  if (!userId || byOwner || !sessionId) return [];
-  if (!await allows(pool, { userId, appId, kind: 'change_closed' })) return [];
-  const detail = `event:${eventId}`;
+  if (byOwner || !sessionId) return [];
+  return tellItEnded(pool, { userId, appId, sessionId, kind: 'change_closed', detail: `event:${eventId}` }, allows);
+}
+
+// 25 Dec 2026: the same for whoever started a vote to close a request, when
+// No votes ended it. Its detail is the vote's own id (an ended vote never
+// opens again, so it is told once), and the bell reads the request and the
+// reason off that vote (services/notifications.js LIVE_ROW_COLUMNS_SQL).
+export async function createCloseVoteEndedNotification(
+  pool: Queryable,
+  { userId, appId, issueId }: { userId: number | null; appId: number; issueId: number },
+  allows: Allows = kindAllowed,
+): Promise<any[]> {
+  return tellItEnded(pool, { userId, appId, sessionId: null, kind: 'close_vote_ended', detail: String(issueId) }, allows);
+}
+
+type Allows = (db: Queryable, q: { userId: number | null; appId?: number | null; kind: string }) => Promise<boolean>;
+
+// What somebody put up for a vote ended without going through: one row for
+// them, unless they muted it or are a synthetic account (Homeroom bot's own),
+// and never a second for the same kind, change and detail.
+async function tellItEnded(
+  pool: Queryable,
+  { userId, appId, sessionId, kind, detail }:
+    { userId: number | null; appId: number; sessionId: number | null; kind: string; detail: string },
+  allows: Allows,
+): Promise<any[]> {
+  if (!userId || !await allows(pool, { userId, appId, kind })) return [];
   const { rows } = await pool.query(
     `INSERT INTO notifications (user_id, app_id, session_id, source_user_id, kind, detail)
-     SELECT $1::int, $2::int, $3::int, NULL, 'change_closed', $4::varchar
+     SELECT $1::int, $2::int, $3::int, NULL, $4::varchar, $5::varchar
       WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = $1::int AND u.is_synthetic = TRUE)
         AND NOT EXISTS (
           SELECT 1 FROM notifications n
-          WHERE n.user_id = $1::int AND n.session_id = $3::int AND n.kind = 'change_closed' AND n.detail = $4::varchar
+          WHERE n.user_id = $1::int AND n.session_id IS NOT DISTINCT FROM $3::int
+            AND n.kind = $4::varchar AND n.detail = $5::varchar
         )
      RETURNING id, user_id, app_id, session_id, source_user_id, kind, detail, created_at`,
-    [userId, appId, sessionId, detail]
+    [userId, appId, sessionId, kind, detail]
   );
   return rows;
 }

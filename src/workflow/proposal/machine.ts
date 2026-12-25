@@ -53,12 +53,12 @@ import type {
   Check, DomainWrite, Event, Json, Machine, MessageRequest, Outcome, Push, TimerRequest, TransitionContext, Tx,
   WorkRequest, WorkResultPayload, WriteContext,
 } from '../kernel/index.ts';
-import { boardMoved, chatLine, issueUpdate, sessionUpdate, threadChanged, toUser, voteUpdate } from '../pushes.ts';
+import { boardMoved, chatLine, issueUpdate, notified, sessionUpdate, threadChanged, toUser, voteUpdate } from '../pushes.ts';
 import { createChangeClosedNotification, settleDecidedChange } from '../rules/change-notifications.ts';
 import { createConnectorSubmittedNotification, createStalePrNotification } from '../rules/proposal-notifications.ts';
 import { invalidateHeadMoveSql } from '../rules/summary-freshness.ts';
 import { claimRefusal } from '../rules/merge-claim.ts';
-import { APPROVER_NO_WINDOW_WORDS } from '../rules/governance-gate.ts';
+import { REJECTION_WORDS, rejectionReason } from '../rules/governance-gate.ts';
 import { toBotChange, withdrawnNote, writeBotChange } from '../rules/bot-notes.ts';
 import { turnStop } from '../rules/turn-stop.ts';
 import { OPEN_STATUSES, onMain } from '../rules/pr-base.ts';
@@ -659,10 +659,10 @@ const destroyWorker = (d: Data, n: number): WorkRequest => ({ kind: WORK.destroy
 function closedLine(r: Row, reason: string, byOwner: boolean, base: string | null = null): string {
   const l = label(r);
   switch (reason) {
-    case 'auto-rejected': return `${l} was set aside for now (more No than Yes, and not enough support to carry it).`;
-    case 'admin-no': return `${l} was set aside: an admin voted No and nobody voted Yes within a week. It can always come back as a new change.`;
+    case 'auto-rejected': return `${l} was set aside for now (${REJECTION_WORDS[reason]}).`;
+    case 'admin-no': return `${l} was set aside: ${REJECTION_WORDS[reason]}. It can always come back as a new change.`;
     case 'admin-declined': return `${l} was closed: it was held for an admin's approval, and an admin voted No.`;
-    case 'approver-no': return `${l} was set aside: an approver voted No and nobody voted Yes within ${APPROVER_NO_WINDOW_WORDS}. It can always come back as a new change.`;
+    case 'approver-no': return `${l} was set aside: ${REJECTION_WORDS[reason]}. It can always come back as a new change.`;
     case 'proposal-replaced':
       return byOwner && r.ownerName ? `${r.ownerName} replaced ${r.prTitle ? l : 'this change'} with a new one.` : `${l} was replaced by a new one.`;
     case 'superseded': return `${l} was withdrawn: another change for the same request covers it.`;
@@ -1668,7 +1668,8 @@ const lookAtReview: Handler = (s, e, f, ctx, deps) => {
   const at = windowEnds && windowEnds > ctx.now.getTime() && (hourly == null || windowEnds < hourly) ? windowEnds : hourly;
   const again: TimerRequest | null = at != null ? { at: new Date(at), event: { type: 'ReviewCheck' } } : null;
   if (busy(row)) return step(s, { timer: again });
-  if (f.gate?.rejectable) return close(s, e, f, f.gate.adminNo ? 'admin-no' : f.gate.approverNo ? 'approver-no' : 'auto-rejected');
+  const turnedDown = rejectionReason(f.gate);
+  if (turnedDown) return close(s, e, f, turnedDown);
   // Waiting for the change under it while that change is up for its own
   // vote (rules/pr-base.ts): nothing it could do would merge it sooner, so
   // it does not go quiet then. One waiting for a change nobody put up for a
@@ -2119,10 +2120,9 @@ async function writeLine(tx: Tx, w: any, ctx: WriteContext) {
   ctx.push(chatLine(row));
 }
 
-// Notification rows, named for the relaying process (it reads each one for
-// the recipient's open tabs; the row's own trigger rings the phone).
+// Notification rows a write created, pushed to their recipients.
 function named(ctx: WriteContext, rows: { id: number; user_id: number }[]) {
-  for (const r of rows || []) ctx.push(toUser(Number(r.user_id), { type: 'notification_new', notificationId: Number(r.id) }));
+  for (const p of notified(rows)) ctx.push(p);
 }
 
 const WRITES = {

@@ -105,6 +105,7 @@ export function governanceOutcome(row: any): GovernanceOutcome {
   if (said && said !== 'open') return said as GovernanceOutcome;
   const p = (row && row.payload) || {};
   if (p.appliedAt) return String(p.appliedBy || '').startsWith('refused:') ? 'refused' : 'applied';
+  if (p.rejectedAt) return 'refused';
   if (p.withdrawnAt || (row && row.status === 'withdrawn')) return 'withdrawn';
   if (p.supersededAt) return 'superseded';
   if (row && row.status && row.status !== 'open') return 'applied';
@@ -117,6 +118,23 @@ export function governanceOutcome(row: any): GovernanceOutcome {
     return 'applying';
   }
   return 'open';
+}
+
+/**
+ * Why No votes ended a vote to close a request, in the codes a closed change
+ * records too (src/workflow/rules/governance-gate.ts `RejectionReason`,
+ * `payload.closeReason`). The bell words them with the same sentences
+ * (features/notifications/notifications.js).
+ */
+const CLOSE_VOTE_REASON_IDS: Readonly<Record<string, string>> = Object.freeze({
+  'auto-rejected': 'core:closeVote.endedWhy.autoRejected',
+  'admin-no': 'core:closeVote.endedWhy.adminNo',
+  'approver-no': 'core:closeVote.endedWhy.approverNo',
+});
+
+/** That reason as a message id; null for any other ending, or a code this build does not know. Pure. */
+export function closeVoteWhy(code: unknown): string | null {
+  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(CLOSE_VOTE_REASON_IDS, code) ? CLOSE_VOTE_REASON_IDS[code] : null;
 }
 
 /** The line an ended vote's card carries, as a message id; null while it counts. Pure. */

@@ -22818,6 +22818,8 @@ const AppView = {
       const who = yes < needed ? AppView._whoVotesLine(row, null) : null;
       if (who) note.push(who);
       if (pill.key === 'merge_countdown') note.push(PlatformI18n.t('changes:page.votes.note.decisionCountdown'));
+      // Only a vote to close a request has this one (governance-kinds.ts endedByNo).
+      else if (pill.key === 'reject_countdown') note.push(PlatformI18n.t('changes:page.votes.note.closeVoteRejectCountdown'));
       else if (pill.key === 'contested') note.push(PlatformI18n.t('changes:page.votes.note.contested'));
       if (pill.awaitsOtherYes) note.push(PlatformI18n.t('changes:page.votes.note.needsOtherYes'));
     }
@@ -29662,6 +29664,9 @@ const AppView = {
       // Not an error: the guard found the target already closed and
       // retired the proposal instead of applying it.
       PlatformUI.toast(PlatformI18n.t('changes:vote.toast.issueAlreadyClosed', { number: target }));
+    } else if (outcome.rejected) {
+      // This vote left enough No votes to end it there and then.
+      PlatformUI.toast(PlatformI18n.t('changes:vote.toast.closeVoteEnded', { number: target }));
     } else if (outcome.awaitingAdmin) {
       PlatformUI.toast(PlatformI18n.t('changes:vote.toast.awaitingAdmin'));
     } else if (outcome.error) {

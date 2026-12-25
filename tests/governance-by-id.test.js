@@ -168,7 +168,12 @@ function loadIssues({ row = null, gatedApp = { id: 1, slug: 'demo' }, staging = 
     explicitApprovalRowFields: realGovernance.explicitApprovalRowFields,
     // Whether the reader's own vote decides it, as a change's row says.
     viewerDecides: realGovernance.viewerDecides,
+    // An admin's No on the row, as the real read finds it for a decision.
+    loneNoTimes: async (pool, idList, kind) => new Map(kind === 'issue' && idList.length
+      ? [[idList[0], { adminNoAt: '2026-01-11T00:00:00.000Z', approverNoAt: null }]] : []),
     computeGate: (gov, active, yes, no, openedAt, now, opts = {}) => ({
+      rejectionArmed: !!opts.adminNoAt,
+      rejectionEndsAt: opts.adminNoAt ? '2026-01-18T00:00:00.000Z' : null,
       memberFloor: opts.explicitApproval ? { applies: true, otherYes: opts.otherYes || 0, met: false } : null,
       required: 2,
       windowEndsAt: '2026-01-12T00:00:00.000Z',
@@ -298,6 +303,20 @@ test('the computed gate fields ride along', async () => {
   assert.equal(p.approval_policy, 'default');
   assert.equal(p.qualified_yes_count, 2);
   assert.equal(p.qualified_no_count, 0);
+});
+
+// 25 Dec 2026: No votes end a vote to close a request, so its row carries the
+// countdown a change's does, read from a lone No too. No other kind can be
+// ended so, and none says it can.
+test('a vote to close says when No votes end it, under a change\'s names; no other decision does', async () => {
+  const read = async (over) => (await callGov(loadIssues({ row: makeRow({ status: 'open', payload: { issueNumber: 12 }, ...over }) }).routes, { id: 4242 })).payload.proposal;
+  const close = await read({});
+  assert.deepEqual([close.rejection_armed, close.reject_window_ends_at], [true, '2026-01-18T00:00:00.000Z']);
+  const rename = await read({ kind: 'rename', payload: { newName: 'x' } });
+  assert.deepEqual(['rejection_armed', 'reject_window_ends_at'].filter((k) => k in rename), []);
+  // Ended: it did not take effect, and the row keeps why.
+  const ended = await read({ status: 'closed', payload: { issueNumber: 12, rejectedAt: '2026-01-18T00:00:00.000Z', closeReason: 'admin-no' } });
+  assert.deepEqual([ended.outcome, ended.payload.closeReason, ended.row_type], ['refused', 'admin-no', undefined]);
 });
 
 test('a secret_change row never leaks its ciphertext', async () => {

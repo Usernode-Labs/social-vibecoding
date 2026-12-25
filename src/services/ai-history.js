@@ -93,20 +93,21 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
      ORDER BY (cs.status = 'merged') DESC, cs.id DESC
      LIMIT 1
   ) ch ON TRUE
-  -- A group decision, once it is decided: passed, or withdrawn, refused or
-  -- overtaken (the governance machine's audit on its payload).
+  -- A group decision, once it is decided: passed, or withdrawn, refused,
+  -- turned down or overtaken (the governance machine's audit on its payload).
   LEFT JOIN LATERAL (
     SELECT i.id, i.status, (i.created_by = $1) AS mine,
            (SELECT v.vote FROM issue_votes v WHERE v.issue_id = i.id AND v.user_id = $1 LIMIT 1) AS my_vote,
            CASE
              WHEN i.payload ? 'withdrawnAt' THEN 'withdrawn'
              WHEN i.payload ? 'supersededAt' THEN 'closed'
+             WHEN i.payload ? 'rejectedAt' THEN 'closed'
              WHEN i.payload->>'appliedBy' LIKE 'refused:%' THEN 'closed'
              WHEN i.payload ? 'appliedAt' THEN 'passed'
              ELSE 'closed'
            END AS outcome,
            COALESCE(NULLIF(i.payload->>'appliedAt', ''), NULLIF(i.payload->>'withdrawnAt', ''),
-                    NULLIF(i.payload->>'supersededAt', ''))::timestamptz AS at
+                    NULLIF(i.payload->>'supersededAt', ''), NULLIF(i.payload->>'rejectedAt', ''))::timestamptz AS at
       FROM issues i
      WHERE t.kind = 'decision' AND i.thread_id = t.id AND i.status = 'closed'
      ORDER BY i.id DESC

@@ -2095,6 +2095,18 @@
     "text": "your change",
     "description": "Second line of a notification that the viewer's change was closed, when the change has no title. Lower case: it stands where the title would."
   },
+  "row.closeVoteEnded.label": {
+    "text": "Kept open",
+    "description": "First line of a notification to somebody who started a group vote on closing a request: No votes ended the vote, so the request stays open. It describes the request, whose title is on the line below, followed by one sentence saying why."
+  },
+  "row.closeVoteEnded.number": {
+    "text": "#{{number}}",
+    "description": "Second line of the \"Kept open\" notification when the request's title is not known: the request's number, with the # that marks it as a reference."
+  },
+  "row.closeVoteEnded.aRequest": {
+    "text": "a request",
+    "description": "Second line of the \"Kept open\" notification when neither the request's title nor its number is known. Lower case: it stands where the title would."
+  },
   "limits.heading": {
     "text": "Platform limits",
     "description": "Small-caps label over the platform limits area (top of the notifications sheet, full admins only): limits that, when reached, make Homeroom refuse people until an admin raises them. Also the area's accessible name."

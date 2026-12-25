@@ -23,6 +23,8 @@
 //      yellow, before a vote, after a Yes and after a No.
 //   4. Both routes read a vote with the one reader, which still takes what a
 //      tab opened before this sent.
+//   5. No votes end a change and a vote to close a request by one rule, with
+//      one countdown and the same reasons.
 //
 // A new kind of thing to vote on is a row in the two tables. If a kind really
 // needs its own behaviour, make it a field of its row.
@@ -390,5 +392,139 @@ test('both routes read, refuse and take back through the shared module', () => {
     }
     assert.match(src, /router\.post\('\/api\/(sessions|issues)\/:id\/vote'/, file);
     assert.match(src, /router\.delete\('\/api\/(sessions|issues)\/:id\/vote'/, file);
+  }
+});
+
+// ── 5. No votes end both ──────────────────────────────────────────────
+//
+// Until 25 Dec 2026 No votes set a change aside and never ended a vote to
+// close. tests/close-vote-ended-by-no-postgres.test.js casts the same ballots
+// on both and compares the two machines' reads; this is the rest.
+
+const gate = require('../src/workflow/rules/governance-gate.ts');
+const decided = require('../src/workflow/governance-proposal/gate.ts');
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+test('the wait and the reason are the same numbers on both, a minute either side of each limit', () => {
+  const NOW = Date.UTC(2026, 11, 25, 12);
+  const GOVS = {
+    group: { approverPolicy: 'anyone', approvalsRequired: null },
+    twoYes: { approverPolicy: 'anyone', approvalsRequired: 2 },
+    approvers: { approverPolicy: 'invited', approvalsRequired: 1 },
+  };
+  // yes, no, and how long ago an admin's and an approver's newest No was cast.
+  const VOTES = [
+    [0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [1, 3], [2, 2], [3, 2], [6, 2],
+    [0, 1, gate.ADMIN_NO_WINDOW_MS], [0, 1, null, gate.APPROVER_NO_WINDOW_MS], [1, 1, gate.ADMIN_NO_WINDOW_MS, gate.APPROVER_NO_WINDOW_MS],
+  ];
+  const reasons = new Set();
+  for (const [name, gov] of Object.entries(GOVS)) {
+    for (const [yes, no, admin = null, approver = null] of VOTES) {
+      const wait = gate.oppositionWindowMs(yes, no);
+      for (const open of [HOUR, 40 * DAY, ...(wait ? [wait] : [])]) {
+        for (const nudge of [-60_000, 60_000]) {
+          const openedAt = new Date(NOW - open - nudge).toISOString();
+          const at = (ago) => (ago == null ? null : new Date(NOW - ago - nudge).toISOString());
+          const change = gate.computeGate(gov, 10, yes, no, openedAt, NOW, { adminNoAt: at(admin), approverNoAt: at(approver) });
+          const inputs = {
+            gov, active: 10, yes, no, otherYes: yes, explicitApproval: false, memberCount: null, authorId: 1, openedAt,
+            locked: false, adminUpVoters: [], endedByNo: true,
+            loneNos: [[admin, true, false], [approver, false, true]].filter(([ago]) => ago != null)
+              .map(([ago, isAdmin, isApprover], i) => ({ userId: 50 + i, at: at(ago), admin: isAdmin, approver: isApprover })),
+          };
+          const vote = decided.evaluate(inputs, new Date(NOW));
+          const told = `${name}: ${yes} yes, ${no} no, open ${open / HOUR} h`;
+          assert.deepEqual([vote.rejected, vote.rejectionEndsAt], [gate.rejectionReason(change), change.rejectionEndsAt], told);
+          assert.ok(!(vote.rejected && change.mergeable), told);
+          if (vote.rejected) reasons.add(vote.rejected);
+          // It is looked at again when the wait ends, not at the backstop after it.
+          const next = decided.nextCheck(vote, new Date(NOW), 60 * DAY).getTime();
+          if (vote.rejectionEndsAt && !vote.rejected) assert.ok(next <= Date.parse(vote.rejectionEndsAt), told);
+          // Any other decision is as it was: its No votes end nothing.
+          const other = decided.evaluate({ ...inputs, endedByNo: false }, new Date(NOW));
+          assert.deepEqual([other.rejected, other.rejectionEndsAt, other.mergeable, other.waiting], [null, null, vote.mergeable, vote.waiting], told);
+        }
+      }
+    }
+  }
+  assert.deepEqual([...reasons].sort(), Object.keys(gate.REJECTION_WORDS).sort(), 'every reason was reached');
+});
+
+test('a vote being cast is in the count and starts or stops a lone No\'s clock, as it will once it is stored', () => {
+  const now = new Date(Date.UTC(2026, 11, 25, 12));
+  const nobody = { userId: 9, existing: null, reason: null, qualifies: true, isAdmin: false, counts: true, projectAdmin: false, approver: false };
+  const g = {
+    gov: { approverPolicy: 'anyone', approvalsRequired: null }, active: 10, yes: 0, no: 0, otherYes: 0, explicitApproval: false,
+    memberCount: null, authorId: 1, openedAt: now.toISOString(), locked: false, adminUpVoters: [], endedByNo: true, loneNos: [],
+  };
+  const ends = (inputs) => decided.evaluate(inputs, now).rejectionEndsAt;
+  const week = new Date(now.getTime() + gate.ADMIN_NO_WINDOW_MS).toISOString();
+  const admin = { ...nobody, projectAdmin: true };
+  const cast = decided.withVote(g, admin, 'down', now);
+  assert.equal(ends(cast), week);
+  assert.equal(ends(decided.withVote(g, nobody, 'down', now)), null, 'somebody else\'s one No starts nothing');
+  assert.equal(ends(decided.withVote(g, { ...admin, counts: false, qualifies: false }, 'down', now)), null, 'nor a vote that does not count');
+  // An admin who is not an approver, on an invited project: not in the tally, and still the admin's No.
+  const outside = decided.withVote({ ...g, gov: { approverPolicy: 'invited', approvalsRequired: 1 } }, { ...admin, qualifies: false }, 'down', now);
+  assert.deepEqual([outside.no, ends(outside)], [0, week]);
+  for (const next of [null, 'up']) {
+    const moved = decided.withVote(cast, { ...admin, existing: 'down' }, next, now);
+    assert.deepEqual([moved.loneNos, ends(moved)], [[], null], `the No ${next ? 'changed to a Yes' : 'taken back'}`);
+  }
+  assert.equal(ends(decided.withVote(cast, nobody, 'up', now)), null, 'and anybody\'s Yes stops it');
+});
+
+test('the page counts down to it on both, in the same words, and says when', () => {
+  const soon = new Date(Date.now() + 6 * DAY + 2 * HOUR).toISOString();
+  const seen = KINDS.map((on) => {
+    const { av } = page(on, { fetch: answer({}) });
+    av._voteRoster = {};
+    const tally = { votes_required: 4, electorate: 6, reject_window_ends_at: soon, rejection_armed: true };
+    const row = on === 'change'
+      ? { ...ROWS.change, yes_count: 1, no_count: 2, ...tally }
+      : { ...ROWS.decision, up_count: 1, down_count: 2, ...tally };
+    const view = on === 'change' ? av._changeVotesView(row, {}) : av._decisionVoteView(row);
+    const pill = av.statusPillState(on === 'change' ? row : av._decisionVoteRow(row), on === 'change' ? {} : { kind: 'gov' });
+    assert.ok([...view.note].includes(message(on === 'change'
+      ? 'changes:page.votes.note.rejectCountdown' : 'changes:page.votes.note.closeVoteRejectCountdown')), `${on}: what happens then`);
+    return { key: pill.key, label: pill.label, tone: pill.tone, facts: JSON.parse(JSON.stringify(view.facts)) };
+  });
+  assert.deepEqual(seen[1], seen[0]);
+  assert.equal(seen[0].key, 'reject_countdown');
+  assert.ok(seen[0].facts.some((f) => f.key === 'ends'), 'and the time it ends');
+});
+
+test('an ended vote to close says it was kept open and why, in the page and in the bell, for every reason there is', () => {
+  const { closeVoteWhy, governanceOutcome } = loadTsx(`${FEATURES}/dev-board/topic/governance-model.ts`);
+  const { decisionVoteOf, decisionStatus } = loadTsx(`${FEATURES}/dev-board/topic/decision-vote.ts`);
+  const { av } = page('decision', { fetch: answer({}) });
+  const bell = read(`${FEATURES}/notifications/notifications.js`);
+  for (const code of Object.keys(gate.REJECTION_WORDS)) {
+    const id = closeVoteWhy(code);
+    assert.match(message(id), /^The vote to close it ended: /, code);
+    const row = { ...ROWS.decision, status: 'closed', payload: { issueNumber: 12, rejectedAt: '2026-12-25T12:00:00Z', closeReason: code } };
+    assert.equal(governanceOutcome(row), 'refused', 'never "Closed by vote"');
+    const vote = decisionVoteOf(row, av);
+    const view = status.statusView({ kind: 'request', row: null, viewer: { signedIn: true, member: true }, ...decisionStatus(vote, 'close') });
+    assert.deepEqual([view.title.id, view.sentence.id, view.actions], ['project:topic.thread.close.keptOpen', id, []]);
+    assert.ok(bell.includes(`'${code}': '${id}'`), `the bell words ${code} the same`);
+    // A change's page words every one of the same codes.
+    assert.ok(av.CLOSE_REASON_IDS[code], code);
+  }
+  assert.equal(closeVoteWhy('a-code-from-a-newer-build'), null);
+  assert.equal(closeVoteWhy(null), null, 'a vote that was withdrawn gives no reason');
+});
+
+test('one rule, one reason and one set of words: neither machine has its own', () => {
+  for (const file of ['src/workflow/proposal/machine.ts', 'src/workflow/governance-proposal/machine.ts', 'src/workflow/governance-proposal/gate.ts']) {
+    const src = code(read(file));
+    assert.doesNotMatch(src, /'(auto-rejected|admin-no|approver-no)'(?!:)\s*[?:]|_MIN_NO|WINDOW_(MAX|MS|DAYS)|more No than Yes/, file);
+  }
+  assert.match(code(read('src/workflow/proposal/machine.ts')), /rejectionReason\(f\.gate\)/);
+  assert.match(code(read('src/workflow/governance-proposal/gate.ts')), /rejectionReason\(gate\)/);
+  // The lists and the page read the lone No with the one read, for both.
+  for (const [file, call] of [['src/routes/votes.js', /loneNoTimes\(pool, [^)]*\)/], ['src/routes/issues.js', /loneNoTimes\(pool, .*'issue'\)/]]) {
+    assert.match(code(read(file)), call, file);
   }
 });

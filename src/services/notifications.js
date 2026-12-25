@@ -281,10 +281,20 @@ const INVITE_LINK_STATE_SQL = `CASE WHEN n.kind IN ('invite_link_busy', 'invite_
                      END
                 FROM community_invites guarded
                WHERE guarded.id = split_part(n.detail, ':', 1)::int AND guarded.created_by = n.user_id) END`;
+// The vote to close a request that No votes ended (`detail` is its issues.id,
+// workflow/rules/change-notifications.ts): the request it was about and the
+// reason code the close recorded, read off the vote as a closed change's are
+// read off the change. NULL for a vote that is gone or another project's.
+const CLOSE_VOTE_SQL = `CASE WHEN n.kind = 'close_vote_ended' AND n.detail ~ '^[0-9]{1,9}$' THEN (
+              SELECT jsonb_build_object('number', ended.payload->'issueNumber', 'title', ended.payload->>'issueTitle',
+                                        'reason', ended.payload->>'closeReason')
+                FROM issues ended
+               WHERE ended.id = n.detail::int AND ended.app_id = n.app_id AND ended.kind = 'close_issue') END`;
 const LIVE_ROW_COLUMNS_SQL = `CASE WHEN cs.status = 'merged' AND (cs.live_at IS NULL OR ${RELEASE_PENDING_SQL}) THEN 'merging' ELSE cs.status END AS session_status,
             cs.close_reason AS close_reason,
             CASE WHEN n.kind = 'vote_digest' THEN ${DIGEST_WAITING_SQL} END AS digest_waiting,
             bot_request.issue_number AS bot_request_number,
+            ${CLOSE_VOTE_SQL} AS close_vote,
             ${INVITE_LINK_STATE_SQL} AS invite_link_state`;
 const INVITE_GUARD_KINDS = new Set(['invite_link_busy', 'invite_link_paused']);
 // The kinds whose row carries `sessionStatus`: a "ready to try" (Live, Going
@@ -2572,6 +2582,13 @@ function serialize(row) {
     // #6100: why a closed change was closed, as the code the close recorded;
     // the bell words it from its catalog. Null for a change that is not closed.
     ...(SESSION_STATUS_KINDS.has(row.kind) ? { closeReason: row.close_reason || null } : {}),
+    // The author of a vote to close, told it ended: the request it was about,
+    // and the same `closeReason` a change's row carries.
+    ...(row.kind === 'close_vote_ended' ? {
+      requestNumber: Number(row.close_vote?.number) || null,
+      requestTitle: row.close_vote?.title || null,
+      closeReason: row.close_vote?.reason || null,
+    } : {}),
     ...(row.kind === 'vote_digest' && row.digest_waiting != null
       ? { digestWaiting: Number(row.digest_waiting) } : {}),
     ...(row.kind === 'first_message' || row.kind === 'channel_message'

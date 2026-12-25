@@ -1928,18 +1928,21 @@ const WATCHED = new Set([
   'bot-request', 'bot-build', 'bot-change', 'proposal', 'preview', 'merge-followups', 'app-delivery', 'governance-proposal',
 ]);
 
-// A vote decides a request only when it closes or reopens one, as it applies.
+// A vote moves a request only when it closes or reopens one, as it applies, or
+// as No votes end one: its request's own open vote to close is then over, and
+// nothing anybody does follows to say so.
 const DECIDING_KINDS = new Set(['close_issue', 'reopen_issue']);
+const DECIDING_STATES = new Set(['applied', 'rejected']);
 
 /**
  * Pure: whether an accepted event may move a request or change (the
  * kernel's afterAccepted `wants`, asked before any query): a watched
  * machine's, and of a governance vote only the one that applies a close or
- * a reopen.
+ * a reopen, or that No votes end.
  */
 function wants({ machine, state, data } = {}) {
   if (!WATCHED.has(machine)) return false;
-  if (machine === 'governance-proposal') return state === 'applied' && DECIDING_KINDS.has(data?.kind);
+  if (machine === 'governance-proposal') return DECIDING_STATES.has(state) && DECIDING_KINDS.has(data?.kind);
   return true;
 }
 

@@ -564,7 +564,7 @@ export function applyAdminNo<G extends Gate>(
 }
 
 // An approver's lone No (#5947): the same rule over APPROVER_NO_WINDOW_MS,
-// for a No from one of an invited project's approvers (pr-gate.ts
+// for a No from one of an invited project's approvers (lone-no.ts
 // approverNoAtSql). `yesCount` is the counted Yes, so an advisory Yes from
 // someone who is not an approver does not stop the clock. When an admin's
 // week is also armed, the sooner end wins, and the flag names the clock that
@@ -601,6 +601,27 @@ function applyLoneNo<G extends Gate>(
     [flag]: true,
   };
 }
+
+// Why No votes ended a vote, as a code: the ordinary curve (more No than Yes),
+// an admin's lone No, or an approver's. A change records it as its
+// close_reason and a group decision as its payload's closeReason, and the
+// page and the bell word it from the code.
+export type RejectionReason = 'auto-rejected' | 'admin-no' | 'approver-no';
+
+/** The reason, once the gate's rejection clock has run out; null until then. */
+export function rejectionReason(
+  gate: { rejectable: boolean; adminNo?: boolean; approverNo?: boolean } | null | undefined,
+): RejectionReason | null {
+  if (!gate?.rejectable) return null;
+  return gate.adminNo ? 'admin-no' : gate.approverNo ? 'approver-no' : 'auto-rejected';
+}
+
+// The same reason as the thread's line says it, on a change and on a decision.
+export const REJECTION_WORDS: Readonly<Record<RejectionReason, string>> = Object.freeze({
+  'auto-rejected': 'more No than Yes, and not enough support to carry it',
+  'admin-no': 'an admin voted No and nobody voted Yes within a week',
+  'approver-no': `an approver voted No and nobody voted Yes within ${APPROVER_NO_WINDOW_WORDS}`,
+});
 
 export interface GovernedGate extends Gate {
   policy: Governance['approverPolicy'];
@@ -656,11 +677,11 @@ export interface GateOpts {
   // rule.js): applyFirstVersion below.
   firstVersion?: boolean;
   // When one of the project's admins last cast a counted No on the current
-  // version of the change (pr-gate.ts adminNoAtSql), or null. applyAdminNo
+  // version of the change (lone-no.ts adminNoAtSql), or null. applyAdminNo
   // arms the week from it.
   adminNoAt?: Instant;
   // When one of an invited project's approvers last cast a counted No on it
-  // (pr-gate.ts approverNoAtSql), or null. applyApproverNo arms its days.
+  // (lone-no.ts approverNoAtSql), or null. applyApproverNo arms its days.
   approverNoAt?: Instant;
 }
 
