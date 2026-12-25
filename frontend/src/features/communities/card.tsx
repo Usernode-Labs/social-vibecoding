@@ -647,33 +647,23 @@ export function CommunityCardSkeleton({ lead = false, compact = false }: { lead?
   );
 }
 
-/** The most featured communities the larger first row holds. */
+/** The most featured communities a larger row holds. */
 export const LEAD_MAX = 3;
 
 /**
- * HOW MANY FEATURED COMMUNITIES ARE DRAWN LARGER, in a first row of their
- * own (asked 20 Nov 2026: "first row of featured larger everywhere"): one
- * fewer than a row of the cards under it holds, so each is wider than they
- * are, three at most and two at least; on a phone (under 640px), one, the
- * whole width. How many a row holds is read off the grid itself: `probe` is
- * an empty grid of the same kind (`data-cm-grid="join"`), whose columns the
- * CSS decides (the caller hands it over from a ref callback, so a probe
- * drawn anew is measured anew), read again whenever its width changes.
- * Before it is measured (and in a prerender) the answer is the most.
+ * HOW MANY FEATURED COMMUNITIES A LARGER ROW HOLDS (asked 20 Nov 2026: "first
+ * row of featured larger everywhere"), over a grid of `cols` of the rest: one
+ * fewer, so each is wider than the cards under it, three at most and two at
+ * least; one under 640px.
  */
-export function useLeadCount(probe: HTMLElement | null): number {
-  const wide = useMinWidth(640);
-  return leadCountFor(useGridColumns(probe), wide);
-}
-
-/** How many a larger first row holds, for a grid of `cols` of the rest: one fewer, three at most and two at least; one under 640px. */
 export function leadCountFor(cols: number, wide: boolean): number {
   return wide ? Math.max(2, Math.min(LEAD_MAX, cols - 1)) : 1;
 }
 
 /**
  * How many cards a row of the card grid holds, read off `probe`, an empty
- * grid of that kind (useLeadCount's): the columns the CSS decides, read
+ * grid of that kind (`data-cm-grid="join"`, handed over from a ref callback,
+ * so a probe drawn anew is measured anew): the columns the CSS decides, read
  * again whenever its width changes. Before it is measured (and in a
  * prerender) the answer is four.
  */
@@ -695,30 +685,38 @@ export function useGridColumns(probe: HTMLElement | null): number {
   return cols;
 }
 
+/** Rows of Featured drawn alike: `cards` of them, `per` to a row, `large` at the first row's larger size. */
+export interface FeaturedGrid { cards: number; per: number; large: boolean }
+
 /**
- * FEATURED FILLS ITS ROWS (the signed-out Home, H12 of the Round 2 home
- * designs, 17 Dec 2026): how many rows of `lead` larger cards come first,
- * with the rest of the `n` in rows of `cols` under them. The ways, in this
- * order: one, two or three rows large; every card large; none large. It
- * takes the first that leaves no gap in any row, else the one that leaves
- * the least room empty (a row's empty places counted as a share of that
- * row), a tie going to the earlier. With three large and four in a row:
- * 6, 9 and 12 are all large; 7, 11 and 15 one large row; 10 and 14 two;
- * 13 three; 8 and 16 none, four and four. 0 means no larger row at all.
+ * FEATURED FILLS ITS ROWS (H12 of the Round 2 home designs, 17 Dec 2026, on
+ * the signed-out Home; wherever Featured is drawn since 25 Dec 2026): the
+ * grids its `n` cards are drawn in, in order, so that no row is left part
+ * empty. Rows of `lead` larger cards come first and rows of `cols` under
+ * them; how many larger rows is the first of these that comes out even: one,
+ * two, three, every card large, none large. With three large and four in a
+ * row: 3, 6, 9 and 12 are all large; 7, 11 and 15 one large row; 10 and 14
+ * two; 13 three; 4, 8 and 16 none.
+ *
+ * Where none of them does (2 and 5 there, every odd count two across), the
+ * first row holds one fewer and so wider cards, and the rest are laid out by
+ * the same rule: 5 is two, then three; 3 on two columns is one across the
+ * whole row, then two. Every count fills, and the cards keep their order.
  */
-export function featuredBigRows(n: number, lead: number, cols: number): number {
+export function featuredGrids(n: number, lead: number, cols: number): FeaturedGrid[] {
   const total = Math.max(0, Math.floor(n));
-  if (!total || lead < 1 || cols < 1) return total ? 1 : 0;
-  const all = Math.ceil(total / lead);
-  const ways = [...new Set([1, 2, 3, all].map((k) => Math.min(k, all))), 0];
-  let best = { rows: 1, empty: Infinity };
-  for (const rows of ways) {
-    const big = Math.min(total, rows * lead);
-    const rest = total - big;
-    const empty = (rows * lead - big) / lead + (rest ? (Math.ceil(rest / cols) * cols - rest) / cols : 0);
-    if (empty < best.empty - 1e-9) best = { rows, empty };
+  if (!total || lead < 1 || cols < 1) return [];
+  for (const rows of [1, 2, 3, Math.ceil(total / lead), 0]) {
+    const large = rows * lead;
+    const rest = total - large;
+    if (rest < 0 || rest % cols) continue;
+    return [
+      { cards: large, per: lead, large: true },
+      { cards: rest, per: cols, large: false },
+    ].filter((grid) => grid.cards > 0);
   }
-  return best.rows;
+  const wide = Math.min(total, Math.max(1, lead - 1));
+  return [{ cards: wide, per: wide, large: true }, ...featuredGrids(total - wide, lead, cols)];
 }
 
 /** A row of the public directory (GET /api/public/apps) as the card draws it. */

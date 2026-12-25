@@ -20,7 +20,7 @@ const FIRST_COLUMNS = 2;
  * How many cards a row of the grid holds. The CSS decides it (as many 11rem
  * columns as fit, two on a phone), so it is read off the grid itself, its
  * computed track list, and read again whenever the grid's width changes;
- * communities/card.tsx's useLeadCount reads its grid the same way. The tracks
+ * communities/card.tsx's useGridColumns reads its grid the same way. The tracks
  * an `auto-fill` grid leaves empty still count, so a folded grid measures the
  * same as an open one.
  */

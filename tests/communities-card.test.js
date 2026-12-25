@@ -337,9 +337,10 @@ test('the cover\'s measures: 16:9, a 44px icon 12px in from the band\'s corner o
     assert.ok(i >= 0, `${selector} is drawn`);
     return from.slice(i, from.indexOf('}', i));
   };
-  // No fixed band height: the picture keeps the base card's 16:9 (Featured keeps its own band).
+  // No fixed band height: the picture keeps the base card's 16:9.
   assert.doesNotMatch(look, /\.cm-grid\[data-cm-grid="pinned"\]\)? \.cm-card \.cm-card-pic \{[^}]*height/);
-  assert.match(look, /html:root :is\(#home-screen, #communities-screen\) \[data-home-join-featured\] \.cm-grid \.cm-card \.cm-card-pic \{\s*height: 76px;/);
+  // Featured is no cover any more: it is Home's rows, in Home's card (25 Dec 2026, home/featured-rows.tsx).
+  assert.doesNotMatch(look, /data-home-join-featured\][^{]*\.cm-/);
   // The icon on the band's lower-left corner, inside it, a size down on a phone.
   assert.match(at(`${pin} .cm-card-pic > .cm-card-face`), /position: absolute;\s*inset-inline-start: var\(--cm-cover-inset\);\s*bottom: var\(--cm-cover-inset\);/);
   assert.match(at(`${pin} .cm-card-pic .cm-card-icon`), /box-shadow: 0 0 0 2px var\(--cm-cover-ring\), 0 4px 10px -2px var\(--cm-cover-drop\);/);

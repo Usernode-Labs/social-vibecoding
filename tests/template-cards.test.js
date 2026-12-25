@@ -80,11 +80,11 @@ test('the big card: Template over the picture, "38 communities" where members go
   assert.equal(plain.plays, 7);
   assert.doesNotMatch(renderToHtml(createElement(card.CommunityCardContent, { community: plain })), /data-cm-communities/);
 
-  // The signed-in Home's lists draw Discover's card, so they say the same
-  // (home/more-list.tsx, home/open-apps.tsx).
+  // Home's and the Communities page's lists draw Discover's card, so they say
+  // the same (home/more-list.tsx, home/featured-rows.tsx).
   assert.match(read('frontend/src/features/home/more-list.tsx'), /import \{ Card \} from '\.\.\/guest\/guest-discover';/);
   assert.match(read('frontend/src/features/home/more-list.tsx'), /<Card app=\{app\} eager=\{i < 4\} joined=\{joined\?\.has\(app\.slug\)\} \/>/);
-  assert.match(read(OPEN), /<Card app=\{app\} eager=\{i < 2\} featured lead joined=\{joined\?\.has\(app\.slug\)\} \/>/);
+  assert.match(read('frontend/src/features/home/featured-rows.tsx'), /<Card app=\{app\} eager=\{eager\} featured lead=\{lead\} joined=\{joined\?\.has\(app\.slug\)\} \/>/);
   // Discover's card draws that card under its picture, and the tag over it.
   const discover = renderComponent(DISCOVER, 'Card', { app: ORGANIZER, onOpen() {} });
   assert.match(discover, TAG);
