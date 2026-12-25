@@ -366,7 +366,7 @@ test('Featured apps is rows on the page under one heading and its sign-in pill, 
   assert.doesNotMatch(html, /scrollBy|home-h-arrow|home-h-rail|data-home-h-prev|data-home-h-next/, 'no arrows on the row');
   const open = read('frontend/src/features/home/open-apps.tsx');
   assert.match(open, /const roomy = useMinWidth\(640\);/, 'the phone row under 640px');
-  assert.match(open, /const bigRows = visitor \? featuredBigRows\(featured\.length, leadCount, cols\) : 1;\s+const lead = featured\.slice\(0, bigRows \* leadCount\);/, 'from 640px the signed-out Home fills its rows; the signed-in Home keeps one larger row');
+  assert.match(open, /return featuredGrids\(featured\.length, leadCount, cols\)\.map/, 'from 640px Featured fills its rows, signed in and signed out (tests/guest-shared-apps.test.js)');
   const css = read('public/css/app.css');
   assert.match(css, /\.home-h-grid\.home-h-strip \{[^}]*grid-auto-flow: column;[^}]*grid-auto-columns: 64%;[^}]*overflow-x: auto;/);
   assert.doesNotMatch(featured, /data-fade-/, 'no blurred edge fade on the row');

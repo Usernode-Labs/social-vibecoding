@@ -159,8 +159,9 @@ test('a card of Discover more apps keeps Home\'s soft edge, on Featured and on M
   assert.match(CSS, /\n\.home-h-gitem > \.cm-card \{ flex: 1 1 auto; \}/, 'no outline of its own');
   assert.doesNotMatch(CSS, /home-h-card-edge/, 'the ink edge is gone, token and all');
   // Both of Featured's grids and More apps' are the one class, so they cannot differ:
-  // Featured's three (open-apps.tsx) and the list's two (more-list.tsx).
-  assert.equal((OPEN.match(/className="cm-grid home-h-grid"/g) || []).length, 3);
+  // Featured's two (open-apps.tsx: the empty one its columns are read off, and
+  // the one drawing of all its rows) and the list's two (more-list.tsx).
+  assert.equal((OPEN.match(/className="cm-grid home-h-grid"/g) || []).length, 2);
   assert.equal((SOURCE.match(/className="cm-grid home-h-grid"/g) || []).length, 2);
 });
 

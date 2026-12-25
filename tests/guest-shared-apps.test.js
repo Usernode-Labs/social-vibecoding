@@ -1,7 +1,8 @@
 'use strict';
 
 // H12 of the Round 2 home designs (approved 17 Dec 2026): the signed-out
-// Home's Featured apps fills its rows, and Discover more shared apps
+// Home's Featured apps fills its rows, as the signed-in Home's Featured does
+// since 25 Dec 2026, and Discover more shared apps
 // (frontend/src/features/guest/shared-apps.tsx) lists every other public app
 // under it, with the search, the kinds and the sort, small cards, a Build a
 // new app tile and See more shared apps.
@@ -11,7 +12,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { loadTsx, renderComponent } = require('./lib/render-tsx');
+const { createElement, loadTsx, renderComponent, renderToHtml } = require('./lib/render-tsx');
 const { message } = require('./lib/platform-i18n');
 
 const CARD = 'frontend/src/features/communities/card.tsx';
@@ -26,46 +27,91 @@ const app = (slug, over = {}) => ({
   url: `https://${slug}.example`, requires_login: true, ...over,
 });
 
-test('Featured fills its rows: one, two or three large rows, all large or none, whichever leaves no gap', () => {
-  const { featuredBigRows } = loadTsx(CARD);
+/** featuredGrids as one string: "L3 4 4" is a row of three larger cards, then two rows of four. */
+const rowsOf = (grids) => grids
+  .flatMap((g) => Array.from({ length: g.cards / g.per }, () => `${g.large ? 'L' : ''}${g.per}`))
+  .join(' ');
+
+test('Featured fills its rows: the first of one, two, three, all or no larger rows that comes out even', () => {
+  const { featuredGrids } = loadTsx(CARD);
   // A laptop: three large to a row, four of the rest.
-  const laptop = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((n) => [n, featuredBigRows(n, 3, 4)]));
+  const laptop = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((n) => [n, rowsOf(featuredGrids(n, 3, 4))]));
   assert.deepEqual(laptop, {
-    1: 1, 2: 1, 3: 1, 4: 0, 5: 2, 6: 2,
-    7: 1, // 3 large, then a row of 4
-    8: 0, // 4 and 4
-    9: 3, // all large
-    10: 2, // 6 large, then 4
-    11: 1, // today's: 3 large, then 4 and 4
-    12: 4, // all large, 4 rows of 3
-    13: 3, // 9 large, then 4
-    14: 2, // 6 large, then 4 and 4
-    15: 1, // 3 large, then 4, 4 and 4
-    16: 0, // 4, 4, 4 and 4
+    1: 'L1', // the whole row
+    2: 'L2', // two wide ones
+    3: 'L3',
+    4: '4',
+    5: 'L2 L3', // no row of three or four fits it: two wider ones first
+    6: 'L3 L3',
+    7: 'L3 4',
+    8: '4 4',
+    9: 'L3 L3 L3',
+    10: 'L3 L3 4',
+    11: 'L3 4 4',
+    12: 'L3 L3 L3 L3',
+    13: 'L3 L3 L3 4',
+    14: 'L3 L3 4 4',
+    15: 'L3 4 4 4',
+    16: '4 4 4 4',
   });
-  // Whatever the count, no other way leaves less room empty.
-  const empty = (n, k) => {
-    const big = Math.min(n, k * 3);
-    const rest = n - big;
-    return (k * 3 - big) / 3 + (rest ? (Math.ceil(rest / 4) * 4 - rest) / 4 : 0);
-  };
-  for (let n = 1; n <= 40; n++) {
-    const k = featuredBigRows(n, 3, 4);
-    const all = Math.ceil(n / 3);
-    for (const other of [0, 1, 2, 3, all]) assert.ok(empty(n, k) <= empty(n, Math.min(other, all)) + 1e-9, `${n}: ${k} rows, not ${other}`);
-  }
   // Nothing featured has no rows; any other row sizes are read the same way.
-  assert.equal(featuredBigRows(0, 3, 4), 0);
-  assert.equal(featuredBigRows(4, 2, 3), 2, 'two rows of two fill; one of two and two of three would not');
-  assert.equal(featuredBigRows(6, 2, 3), 3, 'every card large, three rows of two, comes before none');
+  assert.deepEqual(featuredGrids(0, 3, 4), []);
+  assert.equal(rowsOf(featuredGrids(4, 2, 3)), 'L2 L2', 'two rows of two fill; one of two and two of three would not');
+  assert.equal(rowsOf(featuredGrids(6, 2, 3)), 'L2 L2 L2', 'every card large, three rows of two, comes before none');
+  assert.equal(rowsOf(featuredGrids(5, 2, 2)), 'L1 L2 2', 'an odd count on two columns: one across the whole row, then twos');
+  assert.equal(rowsOf(featuredGrids(7, 3, 5)), 'L2 5');
 });
 
-test('the signed-out Home uses the rule; the signed-in Home keeps one larger row', () => {
+test('every count of featured apps fills its rows, at every number of columns', () => {
+  const { featuredGrids, leadCountFor } = loadTsx(CARD);
+  for (let cols = 2; cols <= 6; cols++) {
+    const lead = leadCountFor(cols, true);
+    for (let n = 1; n <= 60; n++) {
+      const grids = featuredGrids(n, lead, cols);
+      const at = `${n} apps, ${cols} columns: ${rowsOf(grids)}`;
+      assert.equal(grids.reduce((sum, g) => sum + g.cards, 0), n, `${at}: none dropped or repeated`);
+      for (const g of grids) {
+        assert.ok(g.cards > 0 && g.cards % g.per === 0, `${at}: every row is full`);
+        assert.ok(g.large ? g.per <= lead : g.per === cols, `${at}: a larger row is never narrower than the rows under it`);
+      }
+    }
+  }
+});
+
+test('signed in and signed out, 1 to 14 featured apps are drawn in full rows, in the admin\'s order', () => {
+  const wide = { '../../lib/use-min-width': { useMinWidth: () => true } };
+  const card = loadTsx(CARD, { stubs: wide });
+  for (const cols of [2, 3, 4]) {
+    const { OpenApps } = loadTsx(OPEN, { stubs: { ...wide, '../communities/card': { ...card, useGridColumns: () => cols } } });
+    for (const visitor of [false, true]) {
+      for (let n = 1; n <= 14; n++) {
+        const slugs = Array.from({ length: n }, (_, i) => `pick-${i}`);
+        const apps = [app('other'), ...slugs.map((slug, i) => app(slug, { featured: true, featured_order: i })).reverse()];
+        const html = renderToHtml(createElement(OpenApps, { apps, all: apps, query: '', visitor, aside: false }));
+        const at = `${visitor ? 'signed out' : 'signed in'}, ${n} apps, ${cols} columns`;
+        const featured = html.slice(html.indexOf('data-home-h-featured=""'), html.indexOf('class="home-h-split'));
+        const lists = [...featured.matchAll(/<ul (?![^>]*data-cm-probe)([^>]*)>(.*?)<\/ul>/g)];
+        const drawn = [];
+        for (const [, attrs, inside] of lists) {
+          const lead = attrs.match(/--cm-lead-cols:(\d+)/);
+          assert.equal(!!lead, /data-cm-grid="lead"/.test(attrs), at);
+          const per = lead ? Number(lead[1]) : cols;
+          const cards = [...inside.matchAll(/<article data-guest-featured="([^"]+)"/g)].map((m) => m[1]);
+          assert.ok(cards.length > 0 && cards.length % per === 0, `${at}: ${cards.length} cards, ${per} to a row`);
+          assert.equal(/data-cm-lone=""/.test(attrs), per === 1, `${at}: one across the whole row has a band for its picture`);
+          drawn.push(...cards);
+        }
+        assert.deepEqual(drawn, slugs, at);
+      }
+    }
+  }
+});
+
+test('both Homes lay Featured out by the one rule', () => {
   const src = read(OPEN);
   assert.match(src, /const cols = useGridColumns\(probe\);\s+const leadCount = leadCountFor\(cols, roomy\);/);
-  assert.match(src, /const bigRows = visitor \? featuredBigRows\(featured\.length, leadCount, cols\) : 1;/);
-  // No larger row at all: the lead grid is not drawn, every featured card is in the grid of the rest.
-  assert.match(src, /\{lead\.length \? \(\s+<ul\s+className="cm-grid home-h-grid"\s+aria-labelledby=\{featuredId\}\s+data-cm-grid="lead"/);
+  assert.match(src, /return featuredGrids\(featured\.length, leadCount, cols\)\.map/);
+  assert.equal(src.match(/featuredGrids\(/g).length, 1, 'called once, whoever is looking');
   // A kind or a search narrows Discover more shared apps, never Featured apps.
   assert.match(src, /visitor \? featuredApps\(pool\) : query \? \[\] : featuredApps\(pool\)\.filter/);
   const { useLeadCount, leadCountFor } = loadTsx(CARD);

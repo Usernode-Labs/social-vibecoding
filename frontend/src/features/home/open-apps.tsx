@@ -18,18 +18,19 @@
  *     flag and not a category; then every kind the directory has);
  *   * FEATURED, what an admin featured in their order, of the chosen kind,
  *     left out while a search is typed. From 640px it is ROWS ON THE PAGE,
- *     every one of them in view at once (9 Dec 2026): its first row LARGER
- *     (../communities/card.tsx useLeadCount: three on a laptop) and the
- *     rest in the card grid under it. On a phone it is one sideways row of
- *     cards all at that first row's larger size, scrolled by finger, its
- *     edge fading where more are hidden (#7646).
+ *     every one of them in view at once (9 Dec 2026): rows of LARGER cards
+ *     (three on a laptop) over the card grid, as many of them as leave no
+ *     row part empty, whatever is left once Pinned apps and the kind chips
+ *     have taken theirs out (../communities/card.tsx featuredGrids). On a
+ *     phone it is one sideways row of cards all at that larger size,
+ *     scrolled by finger (#7646).
  *     A featured app is drawn with the card More apps uses, so its picture
  *     runs to the card's edge with its icon standing on it, its foot says
  *     how much it is used and, on a line under that, how many people built
  *     it (../communities/card.tsx CommunityWeek, 14 Dec 2026: in place of
  *     what went live), and its preview loop plays over the picture. One
- *     featured app where the row has room for more is the whole row, its
- *     picture a band (`lone`);
+ *     featured app across a row that has room for more has a band for its
+ *     picture (`data-cm-lone`);
  *   * MORE APPS, every other community of the kind: the list every page
  *     with one draws (./more-list.tsx MoreList, the Communities page's More
  *     communities too, 15 Dec 2026), so its head ("1–8 of 40" and the sort
@@ -44,10 +45,8 @@
  *     Round 2 home designs, approved 17 Dec 2026): one heading, "Featured
  *     apps", with a pill beside it, "Sign in to collaborate: anyone can
  *     suggest changes", that opens sign in; no kind chips over Featured, and
- *     Featured whole whatever kind is picked or words typed, its rows FILLED
- *     (../communities/card.tsx featuredBigRows: one, two or three rows of
- *     larger cards, all larger or none, whichever leaves no gap). Under it,
- *     in More apps' place, Discover more shared apps
+ *     Featured whole whatever kind is picked or words typed. Under it, in
+ *     More apps' place, Discover more shared apps
  *     (../guest/shared-apps.tsx), with the search, the kinds and the sort;
  *   * where the page asks for it (`aside`, the signed-out Home), beside it
  *     from 1024px, under it before: Most active this week (the five
@@ -65,7 +64,7 @@ import { Chip, FadeRail } from '@/components/ui/chip';
 
 import { useMessages } from '../../lib/i18n/react';
 import { useMinWidth } from '../../lib/use-min-width';
-import { featuredBigRows, leadCountFor, useGridColumns } from '../communities/card';
+import { featuredGrids, leadCountFor, useGridColumns } from '../communities/card';
 import { Card, GuestIcon, ProjectLink } from '../guest/guest-discover';
 import { featuredApps, ofKind, presentKinds, type GuestApp } from '../guest/guest-data';
 import { SharedApps } from '../guest/shared-apps';
@@ -218,12 +217,12 @@ export function OpenApps({ apps, joined, all, failed = false, query, onRetry, ki
   // so the prerender carries its id: a stable one there, never useId's.
   const ownFeaturedId = useId();
   const featuredId = visitor ? `${sectionId}-featured` : ownFeaturedId;
-  // Featured's first row is larger: as many as useLeadCount reads off an
-  // empty grid of the rest's kind (`probe`).
+  // Featured's larger rows hold one fewer than the grid under them, whose
+  // columns are read off an empty grid of its kind (`probe`).
   const [probe, setProbe] = useState<HTMLUListElement | null>(null);
   // Under 640px every featured app is one of a sideways row, each at the
-  // first row's larger size and a little under two thirds of the row's width
-  // so the next one shows; from 640px the first row is larger (`leadCount`).
+  // larger size and a little under two thirds of the row's width so the next
+  // one shows; from 640px it is rows, a larger one `leadCount` cards.
   // Unknown width (a prerender) is the phone.
   const roomy = useMinWidth(640);
   const cols = useGridColumns(probe);
@@ -246,13 +245,16 @@ export function OpenApps({ apps, joined, all, failed = false, query, onRetry, ki
     const shown = new Set(visitor && narrowed ? [] : featured.map((a) => a.slug));
     return pool.filter((a) => !shown.has(a.slug) && ofKind(a, kind));
   }, [apps, pool, kind, featured, visitor, narrowed]);
-  // Featured's larger rows: the first alone, or on the signed-out Home as
-  // many as fill the rows with no gap (featuredBigRows), none at all among them.
-  const bigRows = visitor ? featuredBigRows(featured.length, leadCount, cols) : 1;
-  const lead = featured.slice(0, bigRows * leadCount);
-  // One featured app where the row has room for more is the whole row.
-  const lone = lead.length === 1 && leadCount > 1;
-  const leadStyle = { '--cm-lead-cols': String(lone ? 1 : leadCount) } as CSSProperties;
+  // Featured from 640px, as grids whose rows all fill (featuredGrids), each
+  // with its own run of the apps in the admin's order.
+  const grids = useMemo(() => {
+    let from = 0;
+    return featuredGrids(featured.length, leadCount, cols).map((grid) => {
+      const start = from;
+      from += grid.cards;
+      return { ...grid, start, apps: featured.slice(start, from) };
+    });
+  }, [featured, leadCount, cols]);
 
   const active = useMemo(() => mostActive(all || []), [all]);
   const month = monthProp !== undefined ? monthProp : apps ? directoryMonth() : null;
@@ -294,7 +296,7 @@ export function OpenApps({ apps, joined, all, failed = false, query, onRetry, ki
               {kind ? t('home:join.featuredKind', { kind: ta(`auth:guest.category.${kind}`) }) : t('home:join.featured')}
             </h3>
           )}
-          {/* An empty grid of the rest's kind, which useLeadCount reads. */}
+          {/* An empty grid of the rest's kind, which useGridColumns reads. */}
           <ul ref={setProbe} className="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true" />
           {!roomy ? (
             <ul
@@ -310,33 +312,25 @@ export function OpenApps({ apps, joined, all, failed = false, query, onRetry, ki
               ))}
             </ul>
           ) : (
-            <>
-              {lead.length ? (
-                <ul
-                  className="cm-grid home-h-grid"
-                  aria-labelledby={featuredId}
-                  data-cm-grid="lead"
-                  data-cm-lone={lone ? '' : undefined}
-                  data-home-join-lead={lead.length}
-                  style={leadStyle}
-                >
-                  {lead.map((app, i) => (
-                    <li key={app.slug} className="home-h-gitem">
-                      <Card app={app} eager={i < leadCount} featured lead joined={joined?.has(app.slug)} />
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {featured.length > lead.length ? (
-                <ul className="cm-grid home-h-grid" aria-labelledby={featuredId} data-cm-grid="join" data-home-join-featured-rest="">
-                  {featured.slice(lead.length).map((app) => (
-                    <li key={app.slug} className="home-h-gitem">
-                      <Card app={app} eager={false} featured joined={joined?.has(app.slug)} />
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </>
+            grids.map((grid) => (
+              <ul
+                key={grid.start}
+                className="cm-grid home-h-grid"
+                aria-labelledby={featuredId}
+                data-cm-grid={grid.large ? 'lead' : 'join'}
+                // One app across a row meant for more: its picture is a band.
+                data-cm-lone={grid.large && grid.per === 1 ? '' : undefined}
+                data-home-join-lead={grid.large ? grid.cards : undefined}
+                data-home-join-featured-rest={grid.large ? undefined : ''}
+                style={grid.large ? { '--cm-lead-cols': String(grid.per) } as CSSProperties : undefined}
+              >
+                {grid.apps.map((app, i) => (
+                  <li key={app.slug} className="home-h-gitem">
+                    <Card app={app} eager={!grid.start && i < grid.per} featured lead={grid.large} joined={joined?.has(app.slug)} />
+                  </li>
+                ))}
+              </ul>
+            ))
           )}
         </div>
       ) : null}

@@ -276,9 +276,9 @@ carry most of them.
   white cards on the cream, the sun pill for New project, and at its foot
   **Open apps** (`features/home/open-apps.tsx`): the kind chips, Featured as
   rows of picture cards on the page (9 Dec 2026: every featured app in view,
-  its first row larger, three on a laptop and one on a phone, and the rest
-  in the card grid under it; a sideways row with arrows before, which
-  showed four of ten), More apps as a grid of the same card (four across
+  rows of larger cards, three on a laptop, over the card grid; no row is ever
+  part empty, signed in or out, whatever the count: `featuredGrids` in
+  `features/communities/card.tsx`; a sideways row on a phone alone), More apps as a grid of the same card (four across
   where four fit, two on a phone) eight to a page, with "1–8 of N" and the
   sort on its own head and page numbers under it, and on the signed-out Home
   from 1024px Most active this week and the month's figures beside it (the

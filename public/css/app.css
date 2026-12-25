@@ -36892,10 +36892,10 @@ html:root #home-screen #home-new-project-top {
 @media (max-width: 767.98px) {
   html:root #home-screen #home-join-section > .home-area-label > span:first-child { font-size: 1.6875rem; }
 }
-/* FEATURED FROM 640px IS ROWS ON THE PAGE (9 Dec 2026): its first row larger
-   (features/communities/card.tsx useLeadCount sets --cm-lead-cols; the card
-   grid's own "lead" rules size it), the rest in the card grid under it, in
-   More apps' own card (.home-h-grid, below). UNDER 640px IT IS ONE SIDEWAYS
+/* FEATURED FROM 640px IS ROWS ON THE PAGE (9 Dec 2026): rows of larger cards
+   (features/communities/card.tsx featuredGrids sets --cm-lead-cols so that no
+   row is part empty; the card grid's own "lead" rules size them), the rest in
+   the card grid under them, in More apps' own card (.home-h-grid, below). UNDER 640px IT IS ONE SIDEWAYS
    ROW (#7646): every featured app at that first row's larger size, each a
    little under two thirds of the row's width so the next card is clearly
    visible at the edge, scrolled by finger. */
