@@ -1256,6 +1256,8 @@ const Home = {
     // first layout of the new children already has its tracks.
     gridStore.set({
       ready: true, view, rowTemplate, items, resultsHeading, emptyQuery, query, notice: null, create, editing,
+      // What Discover more apps leaves out: everything pinned, drawn or not.
+      pinned: Home._appsLoaded ? yours.map((a) => a.slug) : null,
     });
     // ...and, in the same push, the two hosts outside it: "Show all N apps"
     // and the iOS widget-editing strip. The strip renders ABOVE the grid, in

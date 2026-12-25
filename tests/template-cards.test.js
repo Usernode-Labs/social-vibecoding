@@ -83,8 +83,8 @@ test('the big card: Template over the picture, "38 communities" where members go
   // The signed-in Home's lists draw Discover's card, so they say the same
   // (home/more-list.tsx, home/open-apps.tsx).
   assert.match(read('frontend/src/features/home/more-list.tsx'), /import \{ Card \} from '\.\.\/guest\/guest-discover';/);
-  assert.match(read('frontend/src/features/home/more-list.tsx'), /<Card app=\{app\} eager=\{i < 4\} \/>/);
-  assert.match(read(OPEN), /<Card app=\{app\} eager=\{i < 2\} featured lead \/>/);
+  assert.match(read('frontend/src/features/home/more-list.tsx'), /<Card app=\{app\} eager=\{i < 4\} joined=\{joined\?\.has\(app\.slug\)\} \/>/);
+  assert.match(read(OPEN), /<Card app=\{app\} eager=\{i < 2\} featured lead joined=\{joined\?\.has\(app\.slug\)\} \/>/);
   // Discover's card draws that card under its picture, and the tag over it.
   const discover = renderComponent(DISCOVER, 'Card', { app: ORGANIZER, onOpen() {} });
   assert.match(discover, TAG);
@@ -94,7 +94,8 @@ test('the big card: Template over the picture, "38 communities" where members go
 test('a card wears one tag: Template takes New\'s place', () => {
   const fresh = { created_at: new Date(Date.now() - 2 * DAY).toISOString() };
   const src = read(DISCOVER);
-  assert.match(src, /\{isTemplate\(app\) \? <TemplateTag \/> : isNew\(app\) \? <NewTag \/> : null\}/);
+  // On the signed-in Home, Joined takes the place of both (home-discover-joined.test.js).
+  assert.match(src, /\{joined \? <JoinedTag \/> : isTemplate\(app\) \? <TemplateTag \/> : isNew\(app\) \? <NewTag \/> : null\}/);
   const shared = read(SHARED);
   assert.match(shared, /\{isTemplate\(app\) \? <TemplateTag \/> : isNew\(app\) \? <NewTag \/> : null\}/);
   for (const [file, name, props] of [[DISCOVER, 'Card', { onOpen() {} }], [SHARED, 'SharedCard', { phone: false }]]) {

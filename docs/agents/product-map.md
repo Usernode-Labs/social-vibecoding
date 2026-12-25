@@ -208,10 +208,13 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   Communities page draws its own section, Communities to join,
   `features/home/communities-to-join.tsx`, whose list, More communities, is
   More apps' list itself: `features/home/more-list.tsx` `MoreList`, its
-  head, sort, cards, pages and states made once for both). Home lists none of the
-  communities you are in; its search still finds them
-  (`#home-communities-section`, `HomeCommunityMatches` in
-  `features/home/pinned-communities.tsx`, hidden until something is typed).
+  head, sort, cards, pages and states made once for both). Home's leaves out
+  only what is in Pinned apps above it: an app you joined and did not pin is
+  listed, Featured included, and found by its search, its card marked
+  "Joined" (`features/home/home-join.tsx`). The Communities page's leaves out
+  every community you are in. `#home-communities-section`
+  (`HomeCommunityMatches` in `features/home/pinned-communities.tsx`) stays
+  mounted to read your pins and is not displayed.
   **Your communities are the Communities tab's page** (`#communities`,
   `#communities-screen`, `features/communities/index.tsx`,
   `App.navigateToCommunities`; the tab's key is still `workshop`): **Pinned**

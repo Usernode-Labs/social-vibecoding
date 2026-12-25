@@ -58,7 +58,7 @@
 
 import { type AnchorHTMLAttributes, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 
-import { ArrowRightShortIcon } from '@/components/ui/icons';
+import { ArrowRightShortIcon, CheckIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 import { communityNameOf } from '../../lib/app-face';
@@ -176,8 +176,9 @@ export const CARD_MOTION = 'cm-card group transition-[transform,box-shadow] dura
  * A card: the community card (../communities/card.tsx). Its name is its one
  * link, stretched over the whole card, so the picture, the words and the
  * gaps between them all open the project's page, and nothing is a link
- * inside a link. Over the picture: "Template" for a template, else "New" for
- * a community made lately (a card wears one tag), the
+ * inside a link. Over the picture: "Joined" for one the viewer is in, else
+ * "Template" for a template, else "New" for a community made lately (a card
+ * wears one tag), the
  * arrow a pointer or the keyboard brings in, and a preview loop where its
  * group made one (./card-preview.tsx), only over a picture that is shown:
  * the loop starts from the picture, so a band with no picture, or one whose
@@ -199,6 +200,21 @@ export function NewTag() {
   );
 }
 
+/**
+ * "Joined", over the picture of a community the viewer is already in, on the
+ * signed-in Home (../home/home-join.tsx). It is settled, so it is said
+ * quietly: grey ink and a check on the tag's own white, never a fill.
+ */
+export function JoinedTag() {
+  const t = useMessages('home');
+  return (
+    <span data-guest-card-joined="" className="absolute start-2 top-2 inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
+      <CheckIcon className="h-3 w-3 shrink-0" strokeWidth="3" aria-hidden="true" />
+      {t('home:open.joined')}
+    </span>
+  );
+}
+
 /** The arrow a pointer or the keyboard brings in over a card's picture. */
 export function CardArrow() {
   return (
@@ -211,10 +227,12 @@ export function CardArrow() {
   );
 }
 
-export function Card({ app, eager, featured = false, lead = false, bandIcon = false }: {
+export function Card({ app, eager, featured = false, lead = false, bandIcon = false, joined = false }: {
   app: GuestApp;
   eager: boolean;
   featured?: boolean;
+  /** The viewer is in this community: the card says so. */
+  joined?: boolean;
   /** One of Featured's larger first row. */
   lead?: boolean;
   /** With no picture, the icon in the band's middle and nothing beside the name (the Communities page's Featured covers). */
@@ -239,7 +257,7 @@ export function Card({ app, eager, featured = false, lead = false, bandIcon = fa
         picture={(shown) => (
           <>
             {shown && app.preview_url ? <CardPreview src={app.preview_url} /> : null}
-            {isTemplate(app) ? <TemplateTag /> : isNew(app) ? <NewTag /> : null}
+            {joined ? <JoinedTag /> : isTemplate(app) ? <TemplateTag /> : isNew(app) ? <NewTag /> : null}
             <CardArrow />
           </>
         )}

@@ -1,8 +1,9 @@
 /**
  * OPEN APPS: the bottom of the signed-in Home in version H (the Round 2
  * home designs, 7 Dec 2026). It takes the place Communities to join had on
- * Home, over the same public directory less what is already on this Home
- * (./home-join.tsx), and keeps that section's id, its kind chips' and its
+ * Home, over the same public directory less what is in Pinned apps above it
+ * (./home-join.tsx; an app you joined but did not pin is here, its card
+ * marked "Joined"), and keeps that section's id, its kind chips' and its
  * sort's `data-*`, so the tours and the declared checks still find it. The
  * signed-out Home draws this section too (../guest/guest-discover.tsx); the
  * Communities page keeps Communities to join (./communities-to-join.tsx),
@@ -162,9 +163,11 @@ export function MostActive({ apps, className, plainHeading = false }: {
   );
 }
 
-export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kindProp, onKind, aside = true, sectionId = 'home-join-section', visitor = false, month: monthProp, search, onSearch, onSignIn, onBuild }: {
-  /** The directory less what is on this Home, or null while it loads. */
+export function OpenApps({ apps, joined, all, failed = false, query, onRetry, kind: kindProp, onKind, aside = true, sectionId = 'home-join-section', visitor = false, month: monthProp, search, onSearch, onSignIn, onBuild }: {
+  /** The directory less what is in Pinned apps, or null while it loads. */
   apps: GuestApp[] | null;
+  /** The slugs of the communities the viewer is in: their cards say "Joined". None signed out. */
+  joined?: ReadonlySet<string>;
   /** The whole directory, for Most active this week. */
   all: GuestApp[] | null;
   failed?: boolean;
@@ -302,7 +305,7 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
             >
               {featured.map((app, i) => (
                 <li key={app.slug} className="home-h-gitem">
-                  <Card app={app} eager={i < 2} featured lead />
+                  <Card app={app} eager={i < 2} featured lead joined={joined?.has(app.slug)} />
                 </li>
               ))}
             </ul>
@@ -319,7 +322,7 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
                 >
                   {lead.map((app, i) => (
                     <li key={app.slug} className="home-h-gitem">
-                      <Card app={app} eager={i < leadCount} featured lead />
+                      <Card app={app} eager={i < leadCount} featured lead joined={joined?.has(app.slug)} />
                     </li>
                   ))}
                 </ul>
@@ -328,7 +331,7 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
                 <ul className="cm-grid home-h-grid" aria-labelledby={featuredId} data-cm-grid="join" data-home-join-featured-rest="">
                   {featured.slice(lead.length).map((app) => (
                     <li key={app.slug} className="home-h-gitem">
-                      <Card app={app} eager={false} featured />
+                      <Card app={app} eager={false} featured joined={joined?.has(app.slug)} />
                     </li>
                   ))}
                 </ul>
@@ -357,6 +360,7 @@ export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kind
         ) : (
           <MoreList
             apps={rest}
+            joined={joined}
             failed={failed}
             query={query}
             label={kind ? ta(`auth:guest.category.${kind}`) : t('home:open.more')}

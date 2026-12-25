@@ -1335,6 +1335,10 @@
     "text": "More apps",
     "description": "Small heading over the list in Home's Open apps section (version H, the signed-in Home's directory of public communities), under Featured, when no kind is chosen and nothing is searched."
   },
+  "open.joined": {
+    "text": "Joined",
+    "description": "Small tag, after a check mark, over the picture on an app's card in Discover more apps on the signed-in Home: the viewer is already in this app's community, but the app is not in their Pinned apps. A state, not a button."
+  },
   "open.results": {
     "text": "Results for “{{query}}”",
     "description": "Small heading over the list of communities while a search is typed, in Home's Open apps section (version H, the signed-in Home's directory of public communities) and on the Communities page; query is what the person typed."

@@ -28,8 +28,10 @@
  *     all-joined line when nothing is left.
  *
  * The page hands it what to list, already narrowed to the chosen kind and
- * less what the page shows above it (Featured) or what is already yours
- * (joined or pinned); this sorts, searches and pages it. Its root carries
+ * less what the page shows above it: Featured, and on Home Pinned apps (the
+ * Communities page leaves out every community you are in). It also says
+ * which of them you have joined (`joined`), whose cards are marked. This
+ * sorts, searches and pages it. Its root carries
  * `data-more-list`, the scope app.css draws it by (the --home-h-* tokens it
  * reads and its sort pill), so it looks the same wherever it is mounted.
  */
@@ -87,13 +89,15 @@ export function pageWindow(pages: number, at: number, near: number): Array<numbe
 // The page's language, read only where there is a page (a server render has none).
 export const fmt = (n: number) => new Intl.NumberFormat((typeof document !== 'undefined' && document.documentElement.lang) || undefined).format(n);
 
-export function MoreList({ apps, failed = false, query, label, kind = null, onShowAll, grow = false, onRetry }: {
+export function MoreList({ apps, joined, failed = false, query, label, kind = null, onShowAll, grow = false, onRetry }: {
   /**
    * What to list, or null while it loads: the directory already narrowed by
-   * the page (its chosen kind, less what Featured shows above it and what is
-   * already yours). The list sorts, searches and pages it.
+   * the page (its chosen kind, less what the page shows above it, and see
+   * the header). The list sorts, searches and pages it.
    */
   apps: GuestApp[] | null;
+  /** The slugs of the communities the viewer is in, where the list has any: their cards say "Joined". */
+  joined?: ReadonlySet<string>;
   /** The directory could not be read: say so, with a way to try again. */
   failed?: boolean;
   query: string;
@@ -195,7 +199,7 @@ export function MoreList({ apps, failed = false, query, label, kind = null, onSh
               // The landing's community card (../guest/guest-discover.tsx):
               // its name is its one link, stretched over the whole card.
               <li key={app.slug} className="home-h-gitem" data-home-h-row={app.slug}>
-                <Card app={app} eager={i < 4} />
+                <Card app={app} eager={i < 4} joined={joined?.has(app.slug)} />
               </li>
             ))}
           </ul>
