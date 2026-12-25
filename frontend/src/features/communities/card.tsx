@@ -647,33 +647,23 @@ export function CommunityCardSkeleton({ lead = false, compact = false }: { lead?
   );
 }
 
-/** The most featured communities the larger first row holds. */
+/** The most featured communities a larger row holds. */
 export const LEAD_MAX = 3;
 
 /**
- * HOW MANY FEATURED COMMUNITIES ARE DRAWN LARGER, in a first row of their
- * own (asked 20 Nov 2026: "first row of featured larger everywhere"): one
- * fewer than a row of the cards under it holds, so each is wider than they
- * are, three at most and two at least; on a phone (under 640px), one, the
- * whole width. How many a row holds is read off the grid itself: `probe` is
- * an empty grid of the same kind (`data-cm-grid="join"`), whose columns the
- * CSS decides (the caller hands it over from a ref callback, so a probe
- * drawn anew is measured anew), read again whenever its width changes.
- * Before it is measured (and in a prerender) the answer is the most.
+ * HOW MANY FEATURED COMMUNITIES A LARGER ROW HOLDS (asked 20 Nov 2026: "first
+ * row of featured larger everywhere"), over a grid of `cols` of the rest: one
+ * fewer, so each is wider than the cards under it, three at most and two at
+ * least; one under 640px.
  */
-export function useLeadCount(probe: HTMLElement | null): number {
-  const wide = useMinWidth(640);
-  return leadCountFor(useGridColumns(probe), wide);
-}
-
-/** How many a larger first row holds, for a grid of `cols` of the rest: one fewer, three at most and two at least; one under 640px. */
 export function leadCountFor(cols: number, wide: boolean): number {
   return wide ? Math.max(2, Math.min(LEAD_MAX, cols - 1)) : 1;
 }
 
 /**
  * How many cards a row of the card grid holds, read off `probe`, an empty
- * grid of that kind (useLeadCount's): the columns the CSS decides, read
+ * grid of that kind (`data-cm-grid="join"`, handed over from a ref callback,
+ * so a probe drawn anew is measured anew): the columns the CSS decides, read
  * again whenever its width changes. Before it is measured (and in a
  * prerender) the answer is four.
  */
@@ -699,8 +689,8 @@ export function useGridColumns(probe: HTMLElement | null): number {
 export interface FeaturedGrid { cards: number; per: number; large: boolean }
 
 /**
- * FEATURED FILLS ITS ROWS, signed in or out (H12 of the Round 2 home designs,
- * 17 Dec 2026, on the signed-out Home; both Homes since 25 Dec 2026): the
+ * FEATURED FILLS ITS ROWS (H12 of the Round 2 home designs, 17 Dec 2026, on
+ * the signed-out Home; wherever Featured is drawn since 25 Dec 2026): the
  * grids its `n` cards are drawn in, in order, so that no row is left part
  * empty. Rows of `lead` larger cards come first and rows of `cols` under
  * them; how many larger rows is the first of these that comes out even: one,

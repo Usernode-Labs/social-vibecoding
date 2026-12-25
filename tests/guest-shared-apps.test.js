@@ -1,8 +1,9 @@
 'use strict';
 
 // H12 of the Round 2 home designs (approved 17 Dec 2026): the signed-out
-// Home's Featured apps fills its rows, as the signed-in Home's Featured does
-// since 25 Dec 2026, and Discover more shared apps
+// Home's Featured apps fills its rows, as the signed-in Home's Featured and
+// the Communities page's do since 25 Dec 2026 (one component,
+// frontend/src/features/home/featured-rows.tsx), and Discover more shared apps
 // (frontend/src/features/guest/shared-apps.tsx) lists every other public app
 // under it, with the search, the kinds and the sort, small cards, a Build a
 // new app tile and See more shared apps.
@@ -18,6 +19,8 @@ const { message } = require('./lib/platform-i18n');
 const CARD = 'frontend/src/features/communities/card.tsx';
 const SHARED = 'frontend/src/features/guest/shared-apps.tsx';
 const OPEN = 'frontend/src/features/home/open-apps.tsx';
+const JOIN = 'frontend/src/features/home/communities-to-join.tsx';
+const ROWS = 'frontend/src/features/home/featured-rows.tsx';
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -78,18 +81,25 @@ test('every count of featured apps fills its rows, at every number of columns', 
   }
 });
 
-test('signed in and signed out, 1 to 14 featured apps are drawn in full rows, in the admin\'s order', () => {
+test('on both Homes and the Communities page, 1 to 14 featured apps are drawn in full rows, in the admin\'s order', () => {
   const wide = { '../../lib/use-min-width': { useMinWidth: () => true } };
   const card = loadTsx(CARD, { stubs: wide });
   for (const cols of [2, 3, 4]) {
-    const { OpenApps } = loadTsx(OPEN, { stubs: { ...wide, '../communities/card': { ...card, useGridColumns: () => cols } } });
-    for (const visitor of [false, true]) {
+    const stubs = { ...wide, '../communities/card': { ...card, useGridColumns: () => cols } };
+    const { OpenApps } = loadTsx(OPEN, { stubs });
+    const { CommunitiesToJoin } = loadTsx(JOIN, { stubs });
+    const pages = {
+      'Home, signed in': (apps) => createElement(OpenApps, { apps, all: apps, query: '', aside: false }),
+      'Home, signed out': (apps) => createElement(OpenApps, { apps, all: apps, query: '', aside: false, visitor: true }),
+      'the Communities page': (apps) => createElement(CommunitiesToJoin, { apps, exclude: new Set(), signedIn: true, query: '' }),
+    };
+    for (const [page, draw] of Object.entries(pages)) {
       for (let n = 1; n <= 14; n++) {
         const slugs = Array.from({ length: n }, (_, i) => `pick-${i}`);
         const apps = [app('other'), ...slugs.map((slug, i) => app(slug, { featured: true, featured_order: i })).reverse()];
-        const html = renderToHtml(createElement(OpenApps, { apps, all: apps, query: '', visitor, aside: false }));
-        const at = `${visitor ? 'signed out' : 'signed in'}, ${n} apps, ${cols} columns`;
-        const featured = html.slice(html.indexOf('data-home-h-featured=""'), html.indexOf('class="home-h-split'));
+        const html = renderToHtml(draw(apps));
+        const at = `${page}, ${n} apps, ${cols} columns`;
+        const featured = html.slice(html.search(/data-home-h-featured=""|data-home-join-featured=""/), html.indexOf('data-home-join-rest=""'));
         const lists = [...featured.matchAll(/<ul (?![^>]*data-cm-probe)([^>]*)>(.*?)<\/ul>/g)];
         const drawn = [];
         for (const [, attrs, inside] of lists) {
@@ -107,15 +117,18 @@ test('signed in and signed out, 1 to 14 featured apps are drawn in full rows, in
   }
 });
 
-test('both Homes lay Featured out by the one rule', () => {
-  const src = read(OPEN);
-  assert.match(src, /const cols = useGridColumns\(probe\);\s+const leadCount = leadCountFor\(cols, roomy\);/);
-  assert.match(src, /return featuredGrids\(featured\.length, leadCount, cols\)\.map/);
-  assert.equal(src.match(/featuredGrids\(/g).length, 1, 'called once, whoever is looking');
+test('Featured is laid out in one place, by the one rule', () => {
+  const rows = read(ROWS);
+  assert.match(rows, /return featuredGrids\(cards\.length, leadCount, cols\)\.map/);
+  for (const page of [OPEN, JOIN]) {
+    const src = read(page);
+    assert.match(src, /const cols = useGridColumns\(probe\);/, page);
+    assert.match(src, /<FeaturedRows apps=\{featured\} labelledBy=\{featuredId\}[^>]* cols=\{cols\} probeRef=\{setProbe\} \/>/, page);
+    assert.doesNotMatch(src, /featuredGrids|leadCountFor|<Card\b/, `${page}: no layout of its own`);
+  }
   // A kind or a search narrows Discover more shared apps, never Featured apps.
-  assert.match(src, /visitor \? featuredApps\(pool\) : query \? \[\] : featuredApps\(pool\)\.filter/);
-  const { useLeadCount, leadCountFor } = loadTsx(CARD);
-  assert.equal(typeof useLeadCount, 'function', 'the other pages keep useLeadCount');
+  assert.match(read(OPEN), /visitor \? featuredApps\(pool\) : query \? \[\] : featuredApps\(pool\)\.filter/);
+  const { leadCountFor } = loadTsx(CARD);
   assert.equal(leadCountFor(4, true), 3);
   assert.equal(leadCountFor(3, true), 2);
   assert.equal(leadCountFor(2, true), 2);

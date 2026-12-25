@@ -106,7 +106,7 @@ test('Pinned projects\' placeholder lies on the grid\'s rows, at today\'s tile s
 });
 
 // Three more placeholders are the size of what lands (27 Nov 2026): Challenges' held label row is the linked label's
-// 54px, the inbox placeholder leads with the heading's own box, and a Featured cover's words are a real cover's height.
+// 54px, the inbox placeholder leads with the heading's own box, and a Featured card's words are a real card's height.
 // Each was shorter, so what was under it dropped when the real part arrived (16px, 40px, and 4px a row of covers).
 test('Challenges\', the inbox\'s and Featured\'s placeholders hold what lands under them', () => {
   assert.match(CSS, /html:root #home-screen #home-challenges-section\.home-section-pending > \.home-area-label \{ min-height: 3\.375rem; \}/);
@@ -117,9 +117,10 @@ test('Challenges\', the inbox\'s and Featured\'s placeholders hold what lands un
   assert.ok(CSS.includes(`${lead} { content: "\\00A0"; display: block; }`), 'an empty line, a block');
   assert.ok(CSS.includes(`${head},\n${lead} {\n  padding: 15px 6px 8px;`), 'the heading\'s box on a phone');
   assert.ok(CSS.includes(`  ${head},\n  ${lead} { padding: 16px 6px 8px; }`), 'and from 768px');
-  const cover = 'html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-card-skel .cm-card-skel-body';
-  assert.ok(CSS.includes(`${cover} { height: 63px; }`));
-  assert.ok(CSS.includes(`@media (min-width: 768px) {\n  ${cover} { height: 62px; }\n}`));
+  // Featured on the Communities page is Home's rows since 25 Dec 2026 (home/featured-rows.tsx): a larger card's words
+  // are 200px and the others' 181px, More apps' own.
+  assert.ok(CSS.includes('.home-h-grid .cm-card-skel[data-cm-size="lead"] .cm-card-skel-body { height: 200px; }'));
+  assert.ok(CSS.includes('.home-h-grid .cm-card-skel-body { height: 181px; }'));
 });
 
 test('the head and the module keep the same record: key, size and property names', () => {
@@ -364,17 +365,17 @@ test('Communities to join draws its placeholders while the directory loads', () 
   assert.match(html, /<section id="home-join-section"[^>]*aria-busy="true"/);
   assert.match(html, /class="wip-filterbar animate-pulse" data-loading=""/, 'the filter line holds the chips\' place');
   assert.match(html, /<div data-home-join-featured="" data-loading="" class="[^"]*animate-pulse"/,
-    'Featured holds its covers\' place');
+    'Featured holds its cards\' place');
   // The four plain card placeholders, in the grid that will hold the list:
   // the list's own (Home's More apps list, more-list.tsx, 15 Dec 2026), under
-  // its head. (The Featured covers are `cm-card-skel` too, marked
+  // its head. (Featured's are `cm-card-skel` too, marked
   // `data-cm-size="lead"`; the empty probe grid comes before them and has no cards.)
   const list = html.slice(html.indexOf('data-more-list=""'));
   assert.match(list, /data-home-join-rest="">More communities<\/h3>/, 'the list\'s head is drawn while it loads');
   const grid = /<div class="animate-pulse" aria-label="[^"]*"><ul class="cm-grid home-h-grid" data-cm-grid="join">([\s\S]*?)<\/ul>/.exec(list);
   assert.ok(grid, 'the loading grid is drawn');
   assert.equal((grid[1].match(/class="cm-card cm-card-skel"/g) || []).length, 4, 'four card placeholders');
-  assert.doesNotMatch(grid[1], /data-cm-size/, 'the plain ones, not the larger Featured covers');
+  assert.doesNotMatch(grid[1], /data-cm-size/, 'the plain ones, not Featured\'s larger ones');
   assert.doesNotMatch(html, /data-home-join-failed=""/, 'a read still in flight is not a failure');
 });
 

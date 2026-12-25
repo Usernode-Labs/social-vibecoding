@@ -159,9 +159,10 @@ test('a card of Discover more apps keeps Home\'s soft edge, on Featured and on M
   assert.match(CSS, /\n\.home-h-gitem > \.cm-card \{ flex: 1 1 auto; \}/, 'no outline of its own');
   assert.doesNotMatch(CSS, /home-h-card-edge/, 'the ink edge is gone, token and all');
   // Both of Featured's grids and More apps' are the one class, so they cannot differ:
-  // Featured's two (open-apps.tsx: the empty one its columns are read off, and
-  // the one drawing of all its rows) and the list's two (more-list.tsx).
-  assert.equal((OPEN.match(/className="cm-grid home-h-grid"/g) || []).length, 2);
+  // Featured's two (featured-rows.tsx: the empty one its columns are read off,
+  // and the one drawing of all its rows) and the list's two (more-list.tsx).
+  assert.equal((read('frontend/src/features/home/featured-rows.tsx').match(/className="cm-grid home-h-grid"/g) || []).length, 2);
+  assert.doesNotMatch(OPEN, /cm-grid/, 'the page draws no grid of its own');
   assert.equal((SOURCE.match(/className="cm-grid home-h-grid"/g) || []).length, 2);
 });
 
@@ -180,8 +181,8 @@ test('Home\'s More apps and the Communities page\'s More communities are one lis
   }
   // The list carries its look by its own scope, wherever it is mounted: the
   // --home-h-* tokens it reads (the cream ground stays the two Homes')...
-  assert.match(CSS, /html:root :is\(#home-screen, #auth-landing-screen\[data-guest-h\] \[data-guest-h\], \[data-more-list\]\) \{\s*--home-h-paper:/);
-  assert.match(CSS, /html:root\.dark :is\(#home-screen, #auth-landing-screen\[data-guest-h\] \[data-guest-h\], \[data-more-list\]\) \{\s*--home-h-paper:/);
+  assert.match(CSS, /html:root :is\(#home-screen, #auth-landing-screen\[data-guest-h\] \[data-guest-h\], \[data-more-list\], \[data-home-join-featured\]\) \{\s*--home-h-paper:/);
+  assert.match(CSS, /html:root\.dark :is\(#home-screen, #auth-landing-screen\[data-guest-h\] \[data-guest-h\], \[data-more-list\], \[data-home-join-featured\]\) \{\s*--home-h-paper:/);
   const ground = CSS.match(/html:root :is\(#home-screen, #auth-landing-screen\[data-guest-h\] \[data-guest-h\]\) \{([^}]*)\}/);
   assert.ok(ground && /background-color: var\(--home-h-paper\)/.test(ground[1]), 'the cream ground is the pages\' alone');
   // ...its sort pill and its failed block's card...

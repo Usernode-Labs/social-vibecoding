@@ -278,7 +278,10 @@ carry most of them.
   rows of picture cards on the page (9 Dec 2026: every featured app in view,
   rows of larger cards, three on a laptop, over the card grid; no row is ever
   part empty, signed in or out, whatever the count: `featuredGrids` in
-  `features/communities/card.tsx`; a sideways row on a phone alone), More apps as a grid of the same card (four across
+  `features/communities/card.tsx`; a sideways row on a phone alone. One
+  component draws it, `features/home/featured-rows.tsx` `FeaturedRows`, on
+  the Communities page too, 25 Dec 2026, with every featured community on
+  both and no limit of a page's own), More apps as a grid of the same card (four across
   where four fit, two on a phone) eight to a page, with "1–8 of N" and the
   sort on its own head and page numbers under it, and on the signed-out Home
   from 1024px Most active this week and the month's figures beside it (the
@@ -303,7 +306,7 @@ carry most of them.
   tokens it reads and its sort pill on its own scope (`[data-more-list]`),
   never a page's id, so change its head, sorts, paging, states or cards'
   look there, once. The Communities page keeps the rest of Communities to
-  join (its heading, kinds and Featured) until their own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width
+  join (its heading and kinds) until their own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width
   sky band (`--wip-nav-bg: #3090e1`) on every signed-in screen: the logotype,
   then the bell and the menu, and no search or New project (8 Dec 2026):
   search stays on Home and on the Communities page. Home opens on its

@@ -12145,14 +12145,15 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 }
 .cm-crew-face + .cm-crew-face { margin-inline-start: -6px; }
 .cm-crew-count { min-width: 0; }
-/* FEATURED'S FIRST ROW, LARGER (asked 20 Nov 2026), signed in or out:
-   features/communities/card.tsx `useLeadCount` decides how many (one fewer
-   than a row of the rest, three at most; the whole width on a phone) and
-   sets --cm-lead-cols; the rest of Featured is the grid under it. */
+/* FEATURED'S LARGER ROWS (asked 20 Nov 2026), signed in or out:
+   features/communities/card.tsx `featuredGrids` decides how many to a row
+   (one fewer than a row of the rest, three at most, or fewer still where
+   that is what fills the page) and features/home/featured-rows.tsx sets
+   --cm-lead-cols; the rest of Featured is the grid under them. */
 .cm-grid[data-cm-grid="lead"] { grid-template-columns: repeat(var(--cm-lead-cols, 3), minmax(0, 1fr)); }
 .cm-grid[data-cm-grid="lead"] + .cm-grid { margin-top: var(--cm-gap); }
 /* A lone featured card across a row meant for two or three
-   (features/home/communities-to-join.tsx `lone`): its picture is a band, not
+   (features/home/featured-rows.tsx): its picture is a band, not
    16:9 across the whole page. */
 .cm-grid[data-cm-grid="lead"][data-cm-lone] .cm-card-pic { aspect-ratio: 3 / 1; max-height: 15rem; }
 .cm-card[data-cm-size="lead"] .cm-card-body { padding: 0 16px 18px; }
@@ -12268,6 +12269,8 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
    and, under it, the collaborators line: 181px of words under the band,
    177px on a phone's two across. */
 .home-h-grid .cm-card-skel-body { height: 181px; }
+/* Featured's larger card has 200px of words (the Communities page holds its rows, features/home/featured-rows.tsx). */
+.home-h-grid .cm-card-skel[data-cm-size="lead"] .cm-card-skel-body { height: 200px; }
 @media (max-width: 639.98px) {
   .home-h-grid[data-cm-grid="join"] .cm-card-skel-body { height: 177px; }
 }
@@ -12381,56 +12384,32 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 
 /* ── ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW (design review, 25 Nov
    2026; the area "HOME, COMMUNITIES, YOU, SETTINGS AND CHALLENGES" at the foot
-   of this file). In the standard look, on Home and the Communities page:
-   Featured is covers (the colour band with the icon in its middle, then the
-   name and one line); the Communities page's pinned communities are covers
-   of their own (option A, 15 Dec 2026: a 16:9 band with the icon on its
-   lower-left corner, then every line on one left edge; PINNED, below), and
-   its joined communities are rows (on a phone of one list card). Here, in
-   the card's own block, because only this block names the card's parts. ── */
-/* A cover: Featured's is the community's colour band with its icon in the
-   middle, then its name and one line. Featured is one grid of them, two
-   across on a phone and three on a desktop
-   (features/home/communities-to-join.tsx draws every featured community in
-   it). Pinned covers are two across on a phone and, from 768px, take the
-   shared card grid (up to four to a row, like Communities to join). */
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"],
+   of this file). In the standard look the Communities page's pinned
+   communities are covers (option A, 15 Dec 2026: a 16:9 band with the icon
+   on its lower-left corner, then every line on one left edge; PINNED,
+   below), and its joined communities are rows (on a phone of one list card).
+   Here, in the card's own block, because only this block names the card's
+   parts. Its Featured was covers too, small ones of one size, until it took
+   Home's rows (25 Dec 2026, features/home/featured-rows.tsx). ── */
+/* Pinned covers are two across on a phone and, from 768px, take the shared
+   card grid (up to four to a row, like Communities to join). */
 html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 @media (min-width: 768px) {
-  html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
     grid-template-columns: repeat(auto-fill, minmax(max(var(--cm-card-min), (100% - (var(--cm-cols) - 1) * var(--cm-gap)) / var(--cm-cols)), 1fr));
     gap: var(--cm-gap);
   }
 }
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"] {
-  --cm-band-icon: 44px;
-  --cm-band-icon-radius: 12px;
-  --cm-band-icon-shadow: 0 8px 16px -10px rgb(18 26 14 / 0.45);
-}
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-pic {
-  height: 76px;
-  max-height: none;
-  aspect-ratio: auto;
-}
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-band-icon {
-  --cm-band-icon: 44px;
-  --cm-band-icon-radius: 12px;
-  font-size: 22px;
-}
 /* A community's icon is drawn in the opaque ink: an emoji takes the alpha of
    its words' colour, and the muted ink (60%) left every emoji on a card pale. */
 html:root :is(#home-screen, #communities-screen) .cm-card :is(.cm-band-icon, .cm-card-icon) { color: var(--one-ink-2); }
 html:root :is(#home-screen, #communities-screen) .cm-card :is(.cm-band-icon, .cm-card-icon) > span { color: var(--one-ink); }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-body { gap: 3px; padding: 10px 12px 12px; }
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-head { gap: 10px; }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-id { flex: 1 1 auto; gap: 3px; padding-top: 0; }
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-face { margin-top: -20px; }
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-icon { width: 40px; height: 40px; border-radius: 11px; font-size: 20px; }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-name {
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-body { gap: 3px; padding: 10px 12px 12px; }
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-id { flex: 1 1 auto; gap: 3px; padding-top: 0; }
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-name {
   display: block;
   min-height: 0;
   overflow: hidden;
@@ -12441,8 +12420,7 @@ html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-members { color: var(--one-ink-2); font: var(--one-row-sub); }
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-card :is(.cm-card-desc, .cm-card-week) { display: none; }
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-members { color: var(--one-ink-2); font: var(--one-row-sub); }
 /* A pin's name with the votes waiting on you beside it, a tag. */
 html:root #communities-screen .cm-card-name-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 html:root #communities-screen .cm-card-name-row > .cm-card-name { flex: 0 1 auto; min-width: 0; }
@@ -12520,7 +12498,6 @@ html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-body > .c
   }
 }
 @media (min-width: 768px) {
-  html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid .cm-card .cm-card-pic { height: 96px; }
   /* A cover's icon 44px, 12px in from the band's edges, and its mark 150px, bleeding 20px off the right. */
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
     --cm-cover-icon: 44px;
@@ -12534,19 +12511,8 @@ html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-body > .c
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-body { gap: 2px; padding: 12px 14px 14px; }
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card .cm-card-desc { display: block; margin-top: 0; overflow: hidden; color: var(--one-ink); font-size: 13px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
 }
-/* Featured's label and covers start at the page's gutter, as Joined's do. */
-html:root #communities-screen #communities-all-section > [data-home-join-featured] > :is(h3, [data-cm-grid]) { padding-inline: 0; }
-/* While Featured is read its place is held by covers of the same size. */
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-card-skel .cm-card-pic { height: 76px; aspect-ratio: auto; }
-html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-card-skel .cm-card-skel-body { height: 63px; }
-/* A cover's words (its name over one line) stand 62.75px under its band on a
-   phone and 61.75px from 768px, where the name's row is a pixel shorter; the
-   placeholder's were 58px, and it holds as many covers as Featured shows
-   (features/home/communities-to-join.tsx), so each row came up 4px short
-   (27 Nov 2026). */
-@media (min-width: 768px) {
-  html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-card-skel .cm-card-skel-body { height: 62px; }
-}
+/* Featured's label starts at the page's gutter, as its cards do. */
+html:root #communities-screen #communities-all-section > [data-home-join-featured] > h3 { padding-inline: 0; }
 
 
 /* Joined: on a phone one list card, a row each (the row's title over its
@@ -36771,8 +36737,10 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
    are declared on More apps' own list too (`[data-more-list]`,
    features/home/more-list.tsx), so the list carries what it reads wherever
    it is drawn: the Communities page's More communities is the same list
-   (15 Dec 2026). The page's cream ground is the two Homes' alone (next). */
-html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h], [data-more-list]) {
+   (15 Dec 2026). So are they on that page's Featured
+   (`[data-home-join-featured]`), whose cards are Home's (25 Dec 2026,
+   features/home/featured-rows.tsx). The page's cream ground is the two Homes' alone (next). */
+html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h], [data-more-list], [data-home-join-featured]) {
   --home-h-paper: #fffeea;
   --home-h-ink: #15140f;
   --home-h-soft: #45443a;
@@ -36824,7 +36792,7 @@ html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
   background-attachment: fixed;
 }
-html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h], [data-more-list]) {
+html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h], [data-more-list], [data-home-join-featured]) {
   --home-h-paper: #131318;
   --home-h-ink: var(--dark-cream-ink);
   --home-h-soft: #d9d8c6;
@@ -36892,7 +36860,8 @@ html:root #home-screen #home-new-project-top {
 @media (max-width: 767.98px) {
   html:root #home-screen #home-join-section > .home-area-label > span:first-child { font-size: 1.6875rem; }
 }
-/* FEATURED FROM 640px IS ROWS ON THE PAGE (9 Dec 2026): rows of larger cards
+/* FEATURED FROM 640px IS ROWS ON THE PAGE (9 Dec 2026), on both Homes and the
+   Communities page (features/home/featured-rows.tsx): rows of larger cards
    (features/communities/card.tsx featuredGrids sets --cm-lead-cols so that no
    row is part empty; the card grid's own "lead" rules size them), the rest in
    the card grid under them, in More apps' own card (.home-h-grid, below). UNDER 640px IT IS ONE SIDEWAYS

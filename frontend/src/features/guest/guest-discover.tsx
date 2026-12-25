@@ -186,9 +186,7 @@ export const CARD_MOTION = 'cm-card group transition-[transform,box-shadow] dura
  * says who built it (CommunityWeek `collaborators`), and a card with no
  * picture is the same shape as one with a picture (option G, 15 Dec 2026),
  * on Featured and More apps, wherever the list is drawn.
- * `lead` is one of Featured's first row, drawn larger. `bandIcon` is one of
- * the Communities page's Featured covers (app.css ONE LOOK), which keep the
- * card with no picture as it was: the icon in the band's middle.
+ * `lead` is one in Featured's larger rows (../home/featured-rows.tsx).
  */
 /** "New", over the picture of a community made lately (guest-data isNew). */
 export function NewTag() {
@@ -227,16 +225,14 @@ export function CardArrow() {
   );
 }
 
-export function Card({ app, eager, featured = false, lead = false, bandIcon = false, joined = false }: {
+export function Card({ app, eager, featured = false, lead = false, joined = false }: {
   app: GuestApp;
   eager: boolean;
   featured?: boolean;
   /** The viewer is in this community: the card says so. */
   joined?: boolean;
-  /** One of Featured's larger first row. */
+  /** In one of Featured's larger rows. */
   lead?: boolean;
-  /** With no picture, the icon in the band's middle and nothing beside the name (the Communities page's Featured covers). */
-  bandIcon?: boolean;
 }) {
   return (
     <article
@@ -251,7 +247,7 @@ export function Card({ app, eager, featured = false, lead = false, bandIcon = fa
         community={communityFromDirectory(app)}
         eager={eager}
         collaborators
-        mark={!bandIcon}
+        mark
         pictureAttrs={{ 'data-guest-card-cover': '' }}
         aboutAttrs={{ 'data-guest-card-about': '' }}
         picture={(shown) => (

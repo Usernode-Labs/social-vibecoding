@@ -347,7 +347,7 @@ test('Featured apps is rows on the page under one heading and its sign-in pill, 
   // A render with no window draws the phone (#7646): every featured app is
   // one sideways row of equal cards, each at the first row's larger size and
   // a little under two thirds of the row's width, scrolled by finger, with
-  // no edge fade. The probe stays, for useLeadCount. From 640px the first
+  // no edge fade. The probe stays, for useGridColumns. From 640px the first
   // row is larger, the rest in the card grid under it (9 Dec 2026).
   // H12: one heading, "Featured apps", and beside it the pill that opens
   // sign in; the small Featured label under it is gone, as are the kind chips
@@ -364,13 +364,14 @@ test('Featured apps is rows on the page under one heading and its sign-in pill, 
     [['todo-list', true, true], ['game-corner', true, true]], 'one row, every card the larger size');
   assert.doesNotMatch(featured, /data-home-join-featured-rest/, 'nothing in a grid under it');
   assert.doesNotMatch(html, /scrollBy|home-h-arrow|home-h-rail|data-home-h-prev|data-home-h-next/, 'no arrows on the row');
-  const open = read('frontend/src/features/home/open-apps.tsx');
-  assert.match(open, /const roomy = useMinWidth\(640\);/, 'the phone row under 640px');
-  assert.match(open, /return featuredGrids\(featured\.length, leadCount, cols\)\.map/, 'from 640px Featured fills its rows, signed in and signed out (tests/guest-shared-apps.test.js)');
+  assert.match(read('frontend/src/features/home/open-apps.tsx'), /<FeaturedRows apps=\{featured\} labelledBy=\{featuredId\}/, 'drawn by the one component');
+  const rows = read('frontend/src/features/home/featured-rows.tsx');
+  assert.match(rows, /const roomy = useMinWidth\(640\);/, 'the phone row under 640px');
+  assert.match(rows, /return featuredGrids\(cards\.length, leadCount, cols\)\.map/, 'from 640px Featured fills its rows, signed in and signed out (tests/guest-shared-apps.test.js)');
   const css = read('public/css/app.css');
   assert.match(css, /\.home-h-grid\.home-h-strip \{[^}]*grid-auto-flow: column;[^}]*grid-auto-columns: 64%;[^}]*overflow-x: auto;/);
   assert.doesNotMatch(featured, /data-fade-/, 'no blurred edge fade on the row');
-  assert.doesNotMatch(read('frontend/src/features/home/open-apps.tsx'), /stripFade|useRailFade\(stripRef\)/, 'the strip does not fade');
+  assert.doesNotMatch(rows, /stripFade|useRailFade/, 'the strip does not fade');
   assert.doesNotMatch(css, /\.cm-week-dot\b/, 'the green dot Featured\'s cards had before what went live is gone with it');
   assert.doesNotMatch(css, /\.home-h-(?:rail|arrows?|fcard|fname)\b/);
   // Under it, in More apps' place, Discover more shared apps: its heading and
@@ -446,17 +447,14 @@ test('a card with no picture is the same shape as one with a picture, on Feature
   assert.match(pictured, /<img src="\/brand\/communities\/club\.webp"/);
   assert.doesNotMatch(pictured, /cm-band-mark|data-cm-band|data-cm-bare/);
   assert.match(pictured, /<span class="cm-card-face"><span class="cm-card-icon" data-icon="emoji"/);
-  // The Communities page's Featured covers keep the card with no picture (`bandIcon`); its list below is the directory's.
+  // The Communities page's Featured is Home's card too (25 Dec 2026; small covers with the icon in the band's middle before).
   const { CommunitiesToJoin } = loadTsx(JOIN);
   const { renderToHtml, createElement } = require('./lib/render-tsx');
   const page = renderToHtml(createElement(CommunitiesToJoin, { apps, failed: false, exclude: new Set(), signedIn: true, query: '', onRetry() {} }));
-  const cover = cardOf(page, 'bare-lead');
-  assert.match(cover, /<span class="cm-band-face"><span class="cm-band-icon" data-icon="emoji" aria-hidden="true">/);
-  assert.match(cover, /<span class="cm-card-body" data-cm-bare="">/);
-  assert.doesNotMatch(cover, /cm-band-mark|data-cm-mark/);
+  assert.equal(cardOf(page, 'bare-lead'), cardOf(renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps })), 'bare-lead'), 'one card on both pages');
+  assert.match(cardOf(page, 'bare-lead'), /cm-band-mark/);
   assert.match(cardOf(page, 'bare-more'), /<span class="cm-band-mark" data-icon="letter" aria-hidden="true">B<\/span>/);
-  assert.match(read(JOIN), /<Card app=\{app\} eager=\{i < LEAD_MAX\} featured lead=\{i < lead\.length\} bandIcon \/>/);
-  assert.match(read(JOIN), /<Card app=\{app\} eager=\{false\} featured bandIcon \/>/);
+  assert.doesNotMatch(read(DISCOVER) + read(JOIN), /bandIcon/);
 });
 
 test('a visitor\'s card has no buttons at all: Try it, Join and Pin are the project page\'s (#6433), and a waitlisted account still sees every project', () => {
@@ -553,43 +551,51 @@ test('an app open for a visitor is no longer pinned from the landing\'s bar; Dis
   assert.match(renderToHtml(createElement(wired.GuestDiscover, discoverProps())), /data-guest-pinned-app="todo-list"/);
 });
 
-test('Featured on the signed-in pages stops at six, a full row, and the seventh joins Communities to join (#7229)', () => {
-  const { CommunitiesToJoin, FEATURED_MAX } = loadTsx(JOIN);
+test('Featured on the Communities page is every featured community, in the admin\'s order, and none of them is in the list under it too', () => {
+  // It stopped at six (#7229) so that its last row was full, and a seventh
+  // was only in the list below. Every row is full now whatever the count
+  // (tests/guest-shared-apps.test.js), so nobody signed in sees fewer than a
+  // visitor does (asked 25 Dec 2026).
+  const { CommunitiesToJoin } = loadTsx(JOIN);
   const { renderToHtml, createElement } = require('./lib/render-tsx');
-  // Three across on a desktop, two on a phone (app.css `.cm-grid`): six ends
-  // on a full row either way (Drea's request, the seventh card alone).
-  assert.equal(FEATURED_MAX, 6);
-  const many = Array.from({ length: 8 }, (_, i) => ({
-    slug: `f${i + 1}`, name: `Featured ${i + 1}`, description: null, category: null,
-    featured: true, featured_order: i + 1, active_users: 10, open_votes: 0, created_at: ago(200),
+  const { FEATURED_HELD } = loadTsx('frontend/src/features/home/featured-rows.tsx');
+  assert.doesNotMatch(read(JOIN), /FEATURED_MAX|allFeatured/, 'no limit of its own');
+  const community = (slug, over = {}) => ({
+    slug, name: slug, description: null, category: null,
+    featured: false, featured_order: null, active_users: 10, open_votes: 0, created_at: ago(200),
     member_count: 1, merged_count: 0, latest_change: null, contributors: [],
-    guest_ready: false, requires_login: true, url: `https://f${i + 1}.example`,
-  }));
-  const draw = (signedIn) => renderToHtml(createElement(CommunitiesToJoin, {
-    apps: many, exclude: new Set(), signedIn, query: '',
+    guest_ready: false, requires_login: true, url: `https://${slug}.example`, ...over,
+  });
+  const slugs = Array.from({ length: 14 }, (_, i) => `f${i + 1}`);
+  const many = [community('plain'), ...slugs.map((slug, i) => community(slug, { featured: true, featured_order: i + 1 }))];
+  const draw = (over = {}) => renderToHtml(createElement(CommunitiesToJoin, {
+    apps: many, exclude: new Set(), signedIn: true, query: '', ...over,
   }));
   const featuredOf = (html) => [...html.matchAll(/data-guest-featured="([^"]+)"/g)].map((m) => m[1]);
   const cardsOf = (html) => [...html.matchAll(/<article data-guest-card="([^"]+)"/g)].map((m) => m[1]);
-  const signedInHtml = draw(true);
-  assert.deepEqual(featuredOf(signedInHtml), ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'], 'the first six, in the order an admin set');
-  assert.doesNotMatch(signedInHtml, /data-home-join-featured-rest/, 'one grid of covers signed in, nothing left over in it');
-  // Nothing is hidden: the seventh and anything after it is in the list
-  // below, as a plain card, in that list's sort (a tie keeps the order).
-  assert.deepEqual(cardsOf(signedInHtml), ['f7', 'f8']);
-  // While the directory is read, the signed-in pages hold what lands (27 Nov
-  // 2026): as many covers as Featured shows, and the filter line's own box.
-  // It held one row of covers and no line, so the list dropped when they came.
-  const loading = renderToHtml(createElement(CommunitiesToJoin, { apps: null, exclude: new Set(), signedIn: true, query: '' }));
+  assert.deepEqual(featuredOf(draw()), slugs, 'all fourteen, the most an admin can feature');
+  assert.deepEqual(cardsOf(draw()), ['plain'], 'the list is what Featured does not show');
+  // Less the ones you are in, which are in neither.
+  const mine = draw({ exclude: new Set(['f2', 'f9']) });
+  assert.deepEqual(featuredOf(mine), slugs.filter((slug) => slug !== 'f2' && slug !== 'f9'));
+  assert.deepEqual(cardsOf(mine), ['plain']);
+  // While a search is typed Featured is left out, so a match among them is in the list.
+  const found = draw({ query: 'f12' });
+  assert.deepEqual(featuredOf(found), []);
+  assert.deepEqual(cardsOf(found), ['f12']);
+  // While the directory is read, Featured's place is held by placeholders in
+  // its own rows, as many as an admin can feature, and by the filter line's
+  // own box, so the list under them moves little when they land.
+  assert.equal(FEATURED_HELD, 14);
+  assert.match(read('frontend/src/features/admin/admin-featured-apps.tsx'), new RegExp(`const FEATURED_MAX = ${FEATURED_HELD};`));
+  const loading = draw({ apps: null });
   const held = loading.slice(loading.indexOf('data-home-join-featured="" data-loading=""'), loading.indexOf('aria-label="Loading apps"'));
-  assert.equal((held.match(/class="cm-card cm-card-skel" data-cm-size="lead"/g) || []).length, FEATURED_MAX);
+  assert.equal((held.match(/class="cm-card cm-card-skel" data-cm-size="lead"/g) || []).length, FEATURED_HELD);
   assert.match(loading, /<div class="wip-filterbar animate-pulse" data-loading="" aria-hidden="true">/);
   assert.ok(loading.indexOf('class="wip-filterbar animate-pulse"') < loading.indexOf('data-home-join-featured=""'), 'where the real line is drawn, before Featured');
-  const guestLoading = renderToHtml(createElement(CommunitiesToJoin, { apps: null, exclude: new Set(), signedIn: false, query: '' }));
+  const guestLoading = draw({ apps: null, signedIn: false });
   assert.doesNotMatch(guestLoading, /wip-filterbar|data-home-join-featured/, 'the visitor\'s landing holds neither: it draws neither this way');
-  // The visitor's landing is unchanged: it draws every featured community.
-  assert.deepEqual(featuredOf(draw(false)), ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8']);
-  // The Communities page draws this same section signed in (the spec's
-  // second surface), so it takes the same cap.
+  assert.deepEqual(featuredOf(draw({ signedIn: false })), slugs, 'the same list signed out');
   assert.match(
     read('frontend/src/features/communities/index.tsx'),
     /<CommunitiesToJoin\s+apps=\{directory\}[\s\S]*?\bsignedIn\b/,
@@ -620,22 +626,19 @@ test('Featured is the first strip of Communities to join, signed in or out: the 
   // #6584, #6597: the rest is every community of the kind, most used first,
   // the featured ones left out: a Featured row, then what it does not show.
   assert.deepEqual(cardsOf(html), ['fresh-one']);
-  // FEATURED'S FIRST ROW IS LARGER, SIGNED IN OR OUT (20 Nov 2026), as a
-  // grid and not a sideways row: as many as useLeadCount reads off an empty
-  // grid of the rest's kind (one on a phone, and in a prerender, which knows
-  // no width; ../communities/card.tsx), then the rest of Featured in the
-  // grid under it, then the rest under their own heading.
-  for (const [who, page, label] of [['a visitor', html, 'guest-join-featured-label']]) {
+  // FEATURED IS HOME'S OWN ROWS (25 Dec 2026; home/featured-rows.tsx), which a
+  // render that knows no width draws as the phone's one sideways row of larger
+  // cards, then the rest under their own heading.
+  for (const [who, page, label] of [['a visitor', html, 'guest-join-featured-label'], ['signed in', draw({ signedIn: true }), 'home-join-featured-label']]) {
     const at = page.indexOf('<div data-home-join-featured=""');
     const featuredBlock = page.slice(at, page.indexOf('data-home-join-rest=', at));
-    assert.match(featuredBlock, new RegExp(`^<div data-home-join-featured="" class="pb-4"><h3 id="${label}" class="text-xs font-bold uppercase tracking-\\[0\\.06em\\][^"]*">Featured</h3><div class="cm-grid px-1" data-cm-grid="join" data-cm-probe="" aria-hidden="true"></div><div role="list" aria-labelledby="${label}" data-home-join-lead="1" data-cm-grid="lead" class="cm-grid px-1" style="--cm-lead-cols:1"><div role="listitem" class="flex min-w-0 \\[&amp;&gt;article\\]:flex-1"><article data-guest-featured="todo-list" data-guest-lead="" data-cm-size="lead"`), who);
-    assert.match(featuredBlock, new RegExp(`<div role="list" aria-labelledby="${label}" data-home-join-featured-rest="" data-cm-grid="join" class="cm-grid px-1"><div role="listitem" class="flex min-w-0 \\[&amp;&gt;article\\]:flex-1"><article data-guest-featured="game-corner" data-cm-lift=""`), `${who}: the rest of Featured is the grid under it`);
-    assert.doesNotMatch(featuredBlock, /snap-x|overflow-x-auto|mask-image/, `${who}: no row of cards scrolls sideways`);
+    assert.match(featuredBlock, new RegExp(`^<div data-home-join-featured="" class="pb-4"><h3 id="${label}" class="text-xs font-bold uppercase tracking-\\[0\\.06em\\][^"]*">Featured</h3><ul class="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true"></ul><ul class="cm-grid home-h-grid home-h-strip" aria-labelledby="${label}" data-cm-grid="lead" data-home-h-strip=""><li class="home-h-gitem"><article data-guest-featured="todo-list" data-guest-lead="" data-cm-size="lead"`), who);
+    assert.match(featuredBlock, /<li class="home-h-gitem"><article data-guest-featured="game-corner" data-guest-lead=""/, `${who}: every card of the row the larger size`);
+    assert.doesNotMatch(featuredBlock, /mask-image/, `${who}: no edge fade`);
   }
   const join = read(JOIN);
-  assert.doesNotMatch(join, /LEAD_FEATURED|<FadeRail\s+role="list"/, 'no sideways rail of cards');
-  assert.match(join, /const leadCount = useLeadCount\(probe\);/);
-  assert.match(join, /const lead = useMemo\(\(\) => featured\.slice\(0, leadCount\), \[featured, leadCount\]\);/);
+  assert.match(join, /<FeaturedRows apps=\{featured\} labelledBy=\{featuredId\}/);
+  assert.doesNotMatch(join, /<Card\b|CommunityCardSkeleton|--cm-lead-cols/, 'no drawing of Featured of its own');
   const card = read('frontend/src/features/communities/card.tsx');
   assert.match(card, /return wide \? Math\.max\(2, Math\.min\(LEAD_MAX, cols - 1\)\) : 1;/, 'one fewer than a row of the rest, two to three; one on a phone');
   assert.match(card, /export const LEAD_MAX = 3;/);
@@ -673,7 +676,7 @@ test('Featured is the first strip of Communities to join, signed in or out: the 
   // follow the kind, like Featured does); it sorts, searches and pages them.
   const src = read(JOIN);
   assert.match(src, /<MoreList\s+apps=\{rest\}[\s\S]*?label=\{t\('home:join\.more'\)\}/, 'the head says More communities under every kind');
-  assert.match(src, /return pool\.filter\(\(a\) => !lead\.has\(a\.slug\) && \(!kind \|\| a\.category === kind\)\);/, 'the list leaves out what Featured shows');
+  assert.match(src, /return pool\.filter\(\(a\) => !shown\.has\(a\.slug\) && \(!kind \|\| a\.category === kind\)\);/, 'the list leaves out what Featured shows');
   assert.doesNotMatch(src, /restLabel|joinOrder|JOIN_SORTS|sortMenu/, 'no list, sort or label of its own');
   assert.match(read('frontend/src/features/home/more-list.tsx'), /rankCommunities\(sortOpen\(apps \|\| \[\], sort\), query, \{ description: true \}\)/, 'the search is ranked by the shared rule, after the sort (#7021)');
   // The kind chips fade at whichever edge has more chips, the AI page's own

@@ -11,22 +11,17 @@
  * (sv:membership-changed).
  *
  * Every card is the community card (../communities/card.tsx, approved 20
- * Nov 2026: "use this style everywhere"), on its grid: four across where
- * four fit (`.cm-grid`, the Communities page's Pinned columns), two across
- * on a phone. Featured's covers keep the card with no picture, its icon in
- * the band's middle (`Card` `bandIcon`); the rest are the directory's card
- * as Home draws it, one shape with a picture or without (option G, 15 Dec
- * 2026).
+ * Nov 2026: "use this style everywhere") as Home draws it, one shape with a
+ * picture or without (option G, 15 Dec 2026).
  *
  * Kind chips over the cards, fading at whichever edge has more chips past it
  * so the row is never just cut off (the same rail as the AI page's project
- * chips). Then FEATURED, the communities an admin featured, in their order
- * (featured_order), its first row LARGER, signed in or out ("first row of
- * featured larger everywhere"): one fewer than a row of the rest holds,
- * three on a laptop, the whole width on a phone (`useLeadCount`), and the
- * rest of Featured in the grid under it. The signed-in pages show at most
- * FEATURED_MAX of them, so the grid ends on a full row; a featured
- * community past it is not hidden, it joins the list below (#7229).
+ * chips). Then FEATURED, every community an admin featured that the
+ * reader is not in, in the admin's order (featured_order), drawn by the
+ * component Home's Featured is drawn by (./featured-rows.tsx FeaturedRows,
+ * 25 Dec 2026): rows of larger cards over the card grid that all fill, one
+ * sideways row on a phone. It was at most six here (#7229), in small covers
+ * of one size, and a seventh was only in the list below.
  * Featured is the first group of the section, of the chosen kind, and left
  * out while a search is typed (its matches are the list).
  * Its heading names the chosen kind ("Featured in Games") so the group reads
@@ -43,14 +38,15 @@
  * Home's. The directory is GET /api/public/apps, which answers every public
  * project at once today, so the pages page through it here.
  */
-import { type CSSProperties, type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 
 import { Chip, FadeRail } from '@/components/ui/chip';
 
 import { useMessages } from '../../lib/i18n/react';
-import { CommunityCardSkeleton, LEAD_MAX, useLeadCount } from '../communities/card';
-import { Card, SMALL_CAPS_LABEL } from '../guest/guest-discover';
+import { useGridColumns } from '../communities/card';
+import { SMALL_CAPS_LABEL } from '../guest/guest-discover';
 import { featuredApps, presentCategories, type GuestApp } from '../guest/guest-data';
+import { FeaturedRows } from './featured-rows';
 import { MoreList } from './more-list';
 import { SectionHeading } from './panels/ui';
 import { matchesQuery } from './use-home-query';
@@ -60,17 +56,6 @@ export const DIRECTORY_RETRIES = 2;
 
 /** How long the directory waits before trying again. */
 export const DIRECTORY_RETRY_DELAY_MS = 2000;
-
-/**
- * How many featured communities the signed-in pages draw (#7229): three
- * across on a desktop, two on a phone (app.css `.cm-grid`, ONE LOOK), so six
- * always ends on a full row. A seventh, and any after it, joins the list
- * under Communities to join rather than sitting alone on an empty row.
- */
-export const FEATURED_MAX = 6;
-
-/** Featured's grids (app.css `.cm-grid`): the larger first row's, and the rest's. */
-const GRID = 'cm-grid px-1';
 
 export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, query, onRetry, headingAction, emptyLine, ids }: {
   /** The public directory, or null while it loads. */
@@ -93,45 +78,28 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
 }) {
   const t = useMessages('home');
   const ta = useMessages('auth');
-  // Featured is a row of Home's own on the signed-in pages (Home, and the
-  // Communities page), so its label says of what: the visitor's landing
-  // draws this same list, and keeps the plain drawing of it.
+  // Signed in, the kinds are one line over the list, and its place and
+  // Featured's are held while the directory is read.
   const wip = signedIn;
   const [kind, setKind] = useState<string | null>(null);
 
   const pool = useMemo(() => (apps || []).filter((a) => !exclude.has(a.slug)), [apps, exclude]);
   const kinds = useMemo(() => presentCategories(pool), [pool]);
-  const allFeatured = useMemo(() => (query ? [] : featuredApps(pool).filter((a) => !kind || a.category === kind)), [pool, kind, query]);
-  // The signed-in pages show at most FEATURED_MAX of them (#7229), so the
-  // grid ends on a full row; what is past it is not dropped: it falls into
-  // the list below, which leaves out only the featured ones actually drawn.
-  const featured = useMemo(() => (wip ? allFeatured.slice(0, FEATURED_MAX) : allFeatured), [allFeatured, wip]);
-  // Featured's first row is larger, signed in or out: as many as
-  // useLeadCount reads off an empty grid of the rest's kind (`probe`).
-  const [probe, setProbe] = useState<HTMLDivElement | null>(null);
-  // Standard (WIP) holds Featured's place while the directory is read (below).
+  // Every featured community of the kind, in the admin's order. The signed-in
+  // pages stopped at six from #7229 until 25 Dec 2026, so that the last row
+  // was full; every row is now, whatever the count (./featured-rows.tsx).
+  const featured = useMemo(() => (query ? [] : featuredApps(pool).filter((a) => !kind || a.category === kind)), [pool, kind, query]);
+  const [probe, setProbe] = useState<HTMLUListElement | null>(null);
+  const cols = useGridColumns(probe);
   const holdFeatured = wip && !apps && !failed && !query;
-  const leadCount = useLeadCount(probe);
-  const lead = useMemo(() => featured.slice(0, leadCount), [featured, leadCount]);
-  // One look (25 Nov 2026): on the standard look's signed-in pages Featured
-  // is one grid of covers of one size (app.css, ONE LOOK), so every featured
-  // community is in the first grid; each card is still drawn as it is signed
-  // out, the first row's marked larger, so the card is one card everywhere.
-  const firstGrid = wip ? featured : lead;
-  const leadStyle = { ['--cm-lead-cols' as string]: String(leadCount) } as CSSProperties;
-  // One featured community where the row has room for more is the whole row,
-  // a wide card, not one card beside an empty half page (phone review, 23 Nov
-  // 2026, the Duo unfolded sideways). Its picture is a band (app.css).
-  const lone = lead.length === 1 && leadCount > 1;
-  const shownLeadStyle = lone ? ({ ['--cm-lead-cols' as string]: '1' } as CSSProperties) : leadStyle;
   // More communities: every community of the kind that Featured does not
   // already show (#6597), less what is already yours; the list sorts,
   // searches and pages it (./more-list.tsx). While a search is typed
   // Featured is left out, so its matches are all in the list.
   const rest = useMemo(() => {
     if (!apps) return null;
-    const lead = new Set(featured.map((a) => a.slug));
-    return pool.filter((a) => !lead.has(a.slug) && (!kind || a.category === kind));
+    const shown = new Set(featured.map((a) => a.slug));
+    return pool.filter((a) => !shown.has(a.slug) && (!kind || a.category === kind));
   }, [apps, pool, kind, featured]);
   // Standard (WIP): the kinds are one line right over the list (app.css
   // `.wip-filterbar`); the sort is the list's own, on its head.
@@ -144,8 +112,6 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
   // a visitor get the same card, and Join is the project page's.
   const heading = signedIn ? t('home:join.heading') : t('home:join.headingSignedOut');
   const featuredId = ids ? ids.featured : signedIn ? 'home-join-featured-label' : 'guest-join-featured-label';
-  // An empty grid of the rest's kind, which useLeadCount reads.
-  const probeGrid = <div ref={setProbe} className={GRID} data-cm-grid="join" data-cm-probe="" aria-hidden="true" />;
   return (
     // The id is the signed-in Home's (the tours and the declared checks find
     // it); the landing draws the same section signed out, in the same
@@ -178,19 +144,12 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
         </div>
       ) : null}
       {holdFeatured ? (
-        // Standard (WIP) draws Featured as a row of Home's own, above this
-        // list: its place is held while the directory is read, by as many
-        // covers as Featured shows at most (FEATURED_MAX: three rows of two
-        // on a phone, two of three from 768px), so the rows under it do not
-        // move when they land. It held one row, and the list under it
-        // dropped by the rest (27 Nov 2026).
+        // Its place is held while the directory is read, by placeholders in
+        // Featured's own rows, so the rows under it move little when the
+        // cards land (FEATURED_HELD says how many).
         <div data-home-join-featured="" data-loading="" className="pb-4 animate-pulse" aria-hidden="true">
           <h3 className={`${SMALL_CAPS_LABEL} px-1 pb-2`}>{t('home:join.featured')}</h3>
-          {probeGrid}
-          <div className={GRID} data-cm-grid="lead" style={leadStyle}>
-            {/* One look: one grid of covers of one size (app.css). */}
-            {Array.from({ length: FEATURED_MAX }, (_, i) => <CommunityCardSkeleton key={i} lead />)}
-          </div>
+          <FeaturedRows apps={null} cols={cols} probeRef={setProbe} />
         </div>
       ) : null}
       {featured.length ? (
@@ -200,42 +159,7 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
                 row is Featured in every look, not "Featured apps / communities". */}
             {kind ? t('home:join.featuredKind', { kind: ta(`auth:guest.category.${kind}`) }) : t('home:join.featured')}
           </h3>
-          {probeGrid}
-          {/* The first few featured communities are drawn larger, a row of
-              their own, so Featured reads as a feature and not as the first
-              row of the same grid (Drea, 17 Nov 2026), signed in or out
-              (20 Nov 2026; until then a visitor's sideways rail). The rest
-              of Featured is the grid under it. */}
-          <div
-            role="list"
-            aria-labelledby={featuredId}
-            data-home-join-lead={lead.length}
-            data-cm-grid="lead"
-            data-cm-lone={lone ? '' : undefined}
-            className={GRID}
-            style={shownLeadStyle}
-          >
-            {firstGrid.map((app, i) => (
-              <div key={app.slug} role="listitem" className="flex min-w-0 [&>article]:flex-1">
-                <Card app={app} eager={i < LEAD_MAX} featured lead={i < lead.length} bandIcon />
-              </div>
-            ))}
-          </div>
-          {featured.length > firstGrid.length ? (
-            <div
-              role="list"
-              aria-labelledby={featuredId}
-              data-home-join-featured-rest=""
-              data-cm-grid="join"
-              className={GRID}
-            >
-              {featured.slice(lead.length).map((app) => (
-                <div key={app.slug} role="listitem" className="flex min-w-0 [&>article]:flex-1">
-                  <Card app={app} eager={false} featured bandIcon />
-                </div>
-              ))}
-            </div>
-          ) : null}
+          <FeaturedRows apps={featured} labelledBy={featuredId} cols={cols} probeRef={setProbe} />
         </div>
       ) : null}
       {/* More communities: Home's More apps list (./more-list.tsx), so the

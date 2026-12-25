@@ -210,7 +210,8 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   Communities page draws its own section, Communities to join,
   `features/home/communities-to-join.tsx`, whose list, More communities, is
   More apps' list itself: `features/home/more-list.tsx` `MoreList`, its
-  head, sort, cards, pages and states made once for both). Home's leaves out
+  head, sort, cards, pages and states made once for both, and whose Featured
+  is Home's rows: `features/home/featured-rows.tsx` `FeaturedRows`). Home's leaves out
   only what is in Pinned apps above it: an app you joined and did not pin is
   listed, Featured included, and found by its search, its card marked
   "Joined" (`features/home/home-join.tsx`). The Communities page's leaves out
