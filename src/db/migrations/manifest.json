@@ -970,6 +970,11 @@
       "id": "community-names",
       "sha256": "66631f358ce086d25fbee05fa2d7db340f38b6f4c2ebfa87f2eb6f5beb0f6ad9",
       "schemaSha256": "adad5b8d06fff0599c06f9afbfb8987b688eae02384038a63483e37ef457c396"
+    },
+    {
+      "id": "app-mail-looks",
+      "sha256": "08884c5e0c35ae994e561d9c28eb9a6fe4c765604f1ab5441e231c98fd2e9eea",
+      "schemaSha256": "26436cd77b1a8757578f3892bac7fa973167e8700aef26304420b910fb511e52"
     }
   ]
 }

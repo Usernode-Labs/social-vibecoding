@@ -155,6 +155,50 @@ test('email an app sends', { timeout: 120000 }, async (t) => {
     assert.equal((await send({ subject: 'Draft', text: 'Hi', test: true }, maya.id)).code, 'no_confirmed_email');
   });
 
+  await t.test('an issue wears the community\'s own look, with pictures it keeps on Homeroom', async () => {
+    const { USERNODE_DOMAIN } = require('../src/services/caddy');
+    const at = (id) => `https://${USERNODE_DOMAIN}/app-files/${id}`;
+    const file = async (id, appId, extra = {}) => {
+      const f = { type: 'image/png', visibility: 'public', staging: false, ...extra };
+      await pool.query(`INSERT INTO app_files (id, app_id, filename, content_type, size_bytes, visibility, staging) VALUES ($1, $2, 'x.png', $3, 9, $4, $5)`,
+        [id, appId, f.type, f.visibility, f.staging]);
+      return at(id);
+    };
+    const header = await file('a'.repeat(32), news.id);
+    const shelf = await file('b'.repeat(32), news.id);
+    const look = { name: 'Maple {{why}} & <Co>', picture: header, type: 'serif', colors: { page: '#FBF5EC', header: '#FAD3AC', ink: '#2B211C', link: '#B94A28' } };
+    const text = `# From the blog\n\n![A tool shelf](${shelf})\n\nRead [it](https://example.test/post)`;
+    const rehearse = (more) => send({ subject: 'Look', text, test: true, look, ...more });
+    assert.equal((await appMail.view(pool, { appId: news.id, env: ENV })).looks, true);
+    assert.deepEqual(await rehearse(), { ok: true, test: true, to: 1 });
+    const { html, text: plain } = last();
+    assert.ok(html.includes('background:#fbf5ec') && html.includes('Georgia') && html.includes('color:#b94a28'));
+    assert.ok(html.includes('Maple &#123;&#123;why&#125;&#125; &amp; &lt;Co&gt;'), 'a name is never a field or markup');
+    assert.ok(html.includes(`src="${header}"`) && html.includes(`src="${shelf}"`) && html.includes('alt="A tool shelf"'));
+    assert.ok(!html.includes('homeroom-logotype'), 'in place of Homeroom\'s logo');
+    assert.match(html, /you asked for Club News, an app made on Homeroom/);
+    assert.match(html, /Unsubscribe/);
+    assert.ok(plain.includes('A tool shelf') && !plain.includes('app-files'));
+
+    // Somebody else's picture, a private one, a preview's, a file that is none.
+    const others = await Promise.all([file('c'.repeat(32), home.id), file('d'.repeat(32), news.id, { visibility: 'private' }),
+      file('e'.repeat(32), news.id, { staging: true }), file('f'.repeat(32), news.id, { type: 'application/pdf' })]);
+    for (const url of [...others, at('9'.repeat(32)), 'https://elsewhere.test/pixel.png']) {
+      assert.equal((await rehearse({ text: `![x](${url})` })).code, 'bad_picture', url);
+    }
+    assert.equal((await rehearse({ look: { ...look, picture: others[0] } })).code, 'bad_picture');
+
+    // What was asked for at Send is what every copy wears.
+    await pool.query("UPDATE app_mail_issues SET created_at = NOW() - INTERVAL '2 days'");
+    assert.equal((await send({ key: 'dressed', subject: 'Dressed', text, look })).to, 2);
+    const before = sent.length;
+    await run();
+    assert.equal(sent.length, before + 2);
+    for (const copy of sent.slice(before)) assert.ok(copy.html.includes('#fad3ac') && copy.html.includes('/mail/list/leave/'));
+    await pool.query("DELETE FROM app_mail_issues WHERE key = 'dressed'");
+    await pool.query("UPDATE app_mail_issues SET created_at = NOW()");
+  });
+
   await t.test('what a day allows', async () => {
     await pool.query("INSERT INTO app_mail_subscribers (app_id, email, token, confirmed_at) SELECT $1, 'r' || n || '@example.test', 'reader-token-long-enough-' || n, NOW() FROM generate_series(1, 3) n", [news.id]);
     const over = await send({ key: 'july', subject: 'July', text: 'Hello' });

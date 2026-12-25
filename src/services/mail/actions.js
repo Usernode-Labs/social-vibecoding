@@ -731,6 +731,7 @@ const ACTIONS = {
       body: text('What the app\'s members wrote, with its headings, lists and links', { fromCode: true }),
       unsubscribeUrl: link('One-click link that takes the reader off the list'),
       hasUnsubscribeUrl: flag('True when the unsubscribe link is present', 'unsubscribeUrl'),
+      hasLook: flag('True when the email wears the community\'s own look, which already says who it is from'),
     },
     required: BOTH('body', 'unsubscribeUrl'),
     englishOnly: false,
@@ -739,7 +740,7 @@ const ACTIONS = {
       const unsubscribeUrl = url(payload.unsubscribeUrl);
       return {
         app: clip(payload.appName, 80), subject: clip(payload.subject, 150), body: str(payload.bodyText),
-        unsubscribeUrl, hasUnsubscribeUrl: !!unsubscribeUrl,
+        unsubscribeUrl, hasUnsubscribeUrl: !!unsubscribeUrl, hasLook: payload.hasLook === true,
       };
     },
     // Escaped and marked up by services/app-mail/body.js, the one that makes it.

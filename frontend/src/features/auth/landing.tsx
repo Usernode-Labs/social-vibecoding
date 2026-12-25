@@ -2098,13 +2098,23 @@ export function LandingScreen() {
             hardly grow with the text size, and at the largest one 7rem left
             the name no room at all.
 
+            On a phone that left a centred name 126px, and three templates
+            whose names begin the same all read "Community ...". There, with
+            the mark in the bar, the row is a plain one instead: the name
+            starts beside the back button and takes every pixel up to Sign
+            in, which joins the row (no trailing box, nothing placed over
+            it), so no label's length can run under it either.
+            At 16px "Community Newsletter" fits a 390px phone; a narrower
+            one takes a second line, which the negative margin keeps from
+            making the bar taller.
+
             Not a heading (polish N10): the page under it has its own <h1>
             (the story's or the pitch's headline), and a second one in the
             bar made two top-level headings for one screen.
         */}
         <div
           id="landing-header-title"
-          className="flex-1 min-w-0 px-10 text-lg font-bold pointer-events-none truncate text-center [[data-guest-top]_&]:px-0 [[data-guest-top]_&]:text-start [#landing-header:has([data-landing-app-menu])_&]:pe-[112px]"
+          className="flex-1 min-w-0 px-10 text-lg font-bold pointer-events-none truncate text-center [[data-guest-top]_&]:px-0 [[data-guest-top]_&]:text-start md:[#landing-header:has([data-landing-app-menu])_&]:pe-[112px] max-md:[#landing-header:has([data-landing-app-menu])_&]:px-0 max-md:[#landing-header:has([data-landing-app-menu])_&]:text-start max-md:[#landing-header:has([data-landing-app-menu])_&]:text-base max-md:[#landing-header:has([data-landing-app-menu])_&]:leading-[18px] max-md:[#landing-header:has([data-landing-app-menu])_&]:whitespace-normal max-md:[#landing-header:has([data-landing-app-menu])_&]:line-clamp-2 max-md:[#landing-header:has([data-landing-app-menu])_&]:-my-1"
         >
           {openApp ? headerTitle : <Wordmark className="h-7 w-auto max-w-full inline-block align-middle text-zinc-950 dark:text-white" title={LANDING_TITLE} />}
         </div>
@@ -2116,7 +2126,7 @@ export function LandingScreen() {
             prose. No h-7 on it: the floor matcher there takes the FIRST div
             carrying h-7, and the lead group must stay that div.
         */}
-        <div className="w-7 shrink-0 [[data-guest-top]_&]:hidden" aria-hidden="true" />
+        <div className="w-7 shrink-0 [[data-guest-top]_&]:hidden max-md:[#landing-header:has([data-landing-app-menu])_&]:hidden" aria-hidden="true" />
         {/* Version H's search, on a project's page and /communities (../guest/guest-home.tsx). */}
         {guestBarSearch ? (
           <GuestBarSearch query={guestQuery} onQuery={changeGuestQuery} open={guestSearchOpen} onOpen={setGuestSearchOpen} />
@@ -2146,7 +2156,7 @@ export function LandingScreen() {
         */}
         <div
           data-landing-actions=""
-          className={hiddenLast(session || !guestPages, guestTop ? 'flex shrink-0 items-center gap-1.5' : `absolute bottom-4 end-4 flex items-center gap-1.5 ${GUEST_BAR_RIGHT}`)}
+          className={hiddenLast(session || !guestPages, guestTop ? 'flex shrink-0 items-center gap-1.5' : `absolute bottom-4 end-4 flex shrink-0 items-center gap-1.5 max-md:[#landing-header:has([data-landing-app-menu])_&]:static ${GUEST_BAR_RIGHT}`)}
         >
           {guestBarH && !session ? (
             <button
