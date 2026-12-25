@@ -82,6 +82,12 @@ async function checkPictures(db, appId, urls) {
   return n === ids.length ? { ok: true } : { ...refuse(NOT_OURS), code: 'bad_picture' };
 }
 
+// A colour part of the way from one to another, for the line above the footer.
+const between = (from, to, part) => '#' + [1, 3, 5].map((i) => {
+  const [a, b] = [from, to].map((c) => parseInt(c.slice(i, i + 2), 16));
+  return Math.round(a + (b - a) * part).toString(16).padStart(2, '0');
+}).join('');
+
 /** The layout for a look: the document the stored template's words go into. */
 function layoutOf({ name, colors, type, picture }) {
   const font = TYPES[type];
@@ -94,7 +100,7 @@ function layoutOf({ name, colors, type, picture }) {
     + `<p style="margin:0;font-family:${font.heading};font-size:28px;line-height:33px;font-weight:700;color:${colors.ink}">${esc(name)}</p></td></tr>`
     + (picture ? `<tr><td bgcolor="${colors.header}" style="background:${colors.header}"><img src="${esc(picture)}" width="600" alt="" style="display:block;width:100%;height:auto;border:0"></td></tr>` : '')
     + '<tr><td style="padding:24px;text-align:left">{{content}}'
-    + `<div style="margin:16px 0 0;padding-top:16px;border-top:1px solid ${SMALL_INK};font-size:12px;line-height:18px;color:${SMALL_INK}">{{why}}</div>`
+    + `<div style="margin:16px 0 0;padding-top:16px;border-top:1px solid ${between(colors.page, colors.ink, 0.16)};font-size:12px;line-height:18px;color:${SMALL_INK}">{{why}}</div>`
     + '</td></tr></table></td></tr></table></body></html>';
   return { html, text: '{{content}}' };
 }
