@@ -9409,6 +9409,64 @@
       return "#ffffff";
     }
 
+    // SnapDOM writes each element's computed width onto its copy and keeps
+    // `white-space: normal`. A shrink-to-fit label (a button, a tag) then has
+    // no slack, so text that measures slightly wider in the drawn SVG — an
+    // emoji in another colour face, say — wraps onto a second line and spills
+    // out of its box, while the page showed it on one line (#7947). Pin a
+    // one-line label's copy with `nowrap`, and keep a label that fits from
+    // gaining an ellipsis. Only the copy is touched, never the page.
+    function keepOneLine(ctx) {
+      var map = ctx && ctx.nodeMap;
+      if (!map || typeof map.forEach !== "function") return;
+      var writes = [];
+      map.forEach(function (a, b) {
+        try {
+          // Whichever side of the pair is in the page is the original.
+          var live = a && a.nodeType === 1 && a.isConnected ? a
+            : b && b.nodeType === 1 && b.isConnected ? b : null;
+          var copy = live === b ? a : b;
+          if (!live || !copy || copy.nodeType !== 1 || copy.isConnected || !copy.style) return;
+          if (typeof live.tagName !== "string") return;
+          if (live.namespaceURI && live.namespaceURI !== "http://www.w3.org/1999/xhtml") return;
+          var tag = live.tagName.toUpperCase();
+          if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+          var hasText = false;
+          var kids = live.childNodes || [];
+          for (var i = 0; i < kids.length; i++) {
+            if (kids[i] && kids[i].nodeType === 3) { hasText = true; break; }
+          }
+          if (!hasText) return;
+          var doc = live.ownerDocument || document;
+          var range = doc.createRange();
+          range.selectNodeContents(live);
+          var rects = range.getClientRects();
+          var top = -Infinity, bottom = Infinity, any = false;
+          for (var j = 0; j < rects.length; j++) {
+            var r = rects[j];
+            if (!r || (!r.width && !r.height)) continue;
+            any = true;
+            if (r.top > top) top = r.top;
+            if (r.bottom < bottom) bottom = r.bottom;
+          }
+          if (!any || !(top < bottom)) return;
+          var cs = window.getComputedStyle(live);
+          var pin = !!cs && cs.whiteSpace === "normal";
+          var to = cs && cs.textOverflow;
+          var clip = !to || to !== "clip";
+          if (clip && !(live.scrollWidth <= live.clientWidth)) clip = false;
+          if (!pin && !clip) return;
+          writes.push({ copy: copy, pin: pin, clip: clip });
+        } catch (_) { /* one odd element must not lose the picture */ }
+      });
+      for (var k = 0; k < writes.length; k++) {
+        try {
+          if (writes[k].pin) writes[k].copy.style.setProperty("white-space", "nowrap", "important");
+          if (writes[k].clip) writes[k].copy.style.setProperty("text-overflow", "clip", "important");
+        } catch (_) { /* same */ }
+      }
+    }
+
     function draw(snapdom, scale) {
       var w = window.innerWidth;
       var h = window.innerHeight;
@@ -9422,6 +9480,7 @@
         clip: { x: window.scrollX, y: window.scrollY, width: w, height: h },
         backgroundColor: ground(),
         exclude: ["#__un-platform-link", "#__un-homeroom-foot"],
+        plugins: [{ name: "homeroom-one-line", afterClone: keepOneLine }],
       }).then(function (result) {
         return result.toCanvas();
       }).then(function (canvas) {
