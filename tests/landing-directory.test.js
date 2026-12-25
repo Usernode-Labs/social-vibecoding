@@ -132,7 +132,7 @@ test('the bar swaps the wordmark for the open app\'s name, or a project page\'s,
   // box either way, and a conditional className would rewrite the attribute
   // on every open and close.
   const title = tsx.slice(tsx.indexOf('id="landing-header-title"'));
-  assert.match(title.slice(0, 300), /className="[^"]*"/,
+  assert.match(title, /^id="landing-header-title"\s+className="[^"{]*"/,
     '#landing-header-title keeps a constant className across the swap');
   // The action area is toggled by SESSION state, never by the viewer: a
   // visitor can join or sign in without backing out of an open app.

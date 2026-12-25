@@ -3052,6 +3052,24 @@ await mail('/issues', req, { key: 'issue-12', subject: 'This week', text });   /
   `# Heading`, `- list` lines, `**bold**`, `[words](https://…)` and bare
   links; a blank line starts a paragraph. Show the same text as the preview.
   `subject` is up to 150 characters.
+- **It can wear the community's own look.** When `GET /mail` answers
+  `looks: true`, add `look` to an issue, a test too, and it is drawn in place of
+  Homeroom's logo and card:
+
+  ```js
+  look: {
+    name: 'Maple Street Neighbours',          // the header's words, at most 80 characters
+    picture: 'https://…/app-files/<id>',      // optional, about 1200 pixels wide
+    type: 'serif',                            // plain, serif or rounded
+    colors: { page: '#FBF5EC', header: '#FAD3AC', ink: '#2B211C', link: '#B94A28' },
+  }
+  ```
+
+  `page` is light, and words must be easy to read on it: anything else is
+  answered `bad_look` with the reason. A line `![what it shows](https://…)` in
+  `text` is a picture. Every picture is a public file of this app's own in
+  "App file storage" (PNG or JPEG, never SVG), at most 12, or the answer is
+  `bad_picture`. A header the app ships with is a file it keeps for itself.
 - **People outside the project** subscribe on Homeroom's page: link to
   `subscribeUrl`. It asks for an address and sends one email to confirm it.
   A signed-in person can press a button instead (`/subscription`); an account
