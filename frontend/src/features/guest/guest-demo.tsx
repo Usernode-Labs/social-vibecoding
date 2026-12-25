@@ -3,15 +3,22 @@
  * ./guest-home.tsx GuestHow): Homeroom played out in a drawn window, in four
  * parts, as the Round 2 design's version H shows it.
  *
- *   1. Build an app in chat: a visitor asks Homeroom bot for "The Internet's
- *      Favorite Color", it plans it, builds it, and the app is live.
+ *   1. Build an app in chat: a visitor asks Homeroom bot for "Basement Film
+ *      Club", it plans it, builds it, and the app is live.
  *   2. Anyone can suggest a change: the Homeroom mark's menu, Suggest an
  *      improvement, a tap where the change goes, the words, Post; the bot
  *      builds it and it goes to a vote.
  *   3. Vote on it: the change before and after on the slider, dragged across,
  *      the visitor's Yes, approved.
- *   4. It goes live: picking a color bursts confetti, for everyone, and the
- *      members talk about it.
+ *   4. It goes live: the shortlist has a row to add a film in, for everyone;
+ *      a member uses it, and the others talk about it.
+ *
+ * THE APP IT BUILDS (25 Dec 2026) is a film club's own site, where anyone
+ * votes on Friday's film: a club with a room and a night, so somebody who
+ * runs one sees their own group in it, and a choice a stranger can have an
+ * opinion on too. Before it, a game about the world's best color. The change
+ * is a row under its list, where anyone adds a film of their own. Every film
+ * in it has Leslie Nielsen in it, which the page never says.
  *
  * ONE THING ON SCREEN AT A TIME (17 Dec 2026). The window is the shell's
  * header and one page under it, with no sidebar and no list beside the page:
@@ -99,7 +106,7 @@ const PARTS: ReadonlyArray<{ label: Id; steps: ReadonlyArray<{ cap: Id; ms: numb
       { cap: 'auth:guest.h.demo.cap1b', ms: 1400 },
       { cap: 'auth:guest.h.demo.cap1c', ms: 2500 },
       { cap: 'auth:guest.h.demo.cap1d', ms: 2400 },
-      { cap: 'auth:guest.h.demo.cap1e', ms: 3200 },
+      { cap: 'auth:guest.h.demo.film.capLive', ms: 3200 },
     ],
   },
   {
@@ -126,9 +133,9 @@ const PARTS: ReadonlyArray<{ label: Id; steps: ReadonlyArray<{ cap: Id; ms: numb
     label: 'auth:guest.h.demo.part4',
     steps: [
       { cap: 'auth:guest.h.demo.cap4a', ms: 1700 },
-      { cap: 'auth:guest.h.demo.cap4b', ms: 2300 },
-      { cap: 'auth:guest.h.demo.cap4c', ms: 2200 },
-      { cap: 'auth:guest.h.demo.cap4d', ms: 3200 },
+      { cap: 'auth:guest.h.demo.cap4b', ms: 3000 },
+      { cap: 'auth:guest.h.demo.cap4c', ms: 2600 },
+      { cap: 'auth:guest.h.demo.film.capLast', ms: 3200 },
     ],
   },
 ];
@@ -147,9 +154,9 @@ const STAGE_H = 540;
 type Aim = { x: number; y: number; at?: number; drag?: boolean } | null;
 const AIMS: ReadonlyArray<ReadonlyArray<Aim>> = [
   [{ x: 680, y: 326 }, { x: 680, y: 326, at: 0.15 }, null, null, null],
-  [{ x: 921, y: 23, at: 1 }, { x: 800, y: 121, at: 0.95 }, { x: 432, y: 262, at: 1.3 }, { x: 762, y: 341, at: 2.6 }, { x: 855, y: 29, at: 2.2 }, null],
+  [{ x: 921, y: 23, at: 1 }, { x: 800, y: 121, at: 0.95 }, { x: 492, y: 485, at: 1.3 }, { x: 838, y: 473, at: 2.6 }, { x: 855, y: 29, at: 2.2 }, null],
   [{ x: 226, y: 302 }, { x: 226, y: 302, drag: true }, { x: 372, y: 489, at: 0.9 }, null],
-  [null, { x: 466, y: 262 }, { x: 466, y: 262, at: 0.05 }, null],
+  [{ x: 440, y: 330 }, { x: 330, y: 476, at: 0.9 }, null, null],
 ];
 
 /**
@@ -187,57 +194,100 @@ function Face({ who, className = '' }: { who: Person; className?: string }) {
 }
 
 /**
- * Confetti, in the app's four colours, burst from the middle of the tile
- * picked (app.css .gh-cf). Each piece is where it lands, in percent of that
- * tile (most land outside it), and its turn. `k` draws the burst smaller
- * around the middle, as the change's After and the phone's card do.
+ * The two films facing off: a jet out of the sun, and a saucer under a
+ * ringed planet. The pictures are drawings of their own (public/
+ * illustrations/demo), not glyphs and not either film's own poster.
  */
-const PIECES: ReadonlyArray<[number, number, number]> = [
-  [-22, -18, 30], [-6, -44, -40], [10, -62, 75], [26, -34, -15], [40, -70, 120], [54, -46, -70],
-  [68, -64, 20], [82, -36, 95], [96, -58, -55], [110, -22, 40], [-26, 24, -80], [-18, 62, 15],
-  [112, 18, -30], [108, 58, 70], [22, 24, 50], [72, 30, -100], [40, 70, 10], [88, 84, -45],
-  [-4, 96, 85], [60, -14, -20], [30, -8, 140], [100, -84, 25],
-];
-function Confetti({ k = 1 }: { k?: number }) {
+const FILMS = {
+  a: { name: 'auth:guest.h.demo.film.a', year: 1980, art: '/illustrations/demo/film-airplane.svg' },
+  b: { name: 'auth:guest.h.demo.film.b', year: 1956, art: '/illustrations/demo/film-forbidden-planet.svg' },
+} as const;
+function Poster({ film }: { film: keyof typeof FILMS }) {
+  return <img className="gh-art" src={FILMS[film].art} alt="" loading="lazy" decoding="async" draggable={false} />;
+}
+
+/** A film to vote for: its picture, its title and year. */
+function Film({ film }: { film: keyof typeof FILMS }) {
+  const t = useMessages('auth');
   return (
-    <span className="gh-cf" style={{ '--k': k } as CSSProperties}>
-      {PIECES.map(([x, y, r]) => <i key={`${x},${y}`} style={{ '--x': x, '--y': y, '--r': `${r}deg` } as CSSProperties} />)}
+    <span className={`gh-bc-tile gh-bc-${film}`}>
+      <Poster film={film} />
+      <b>{t(FILMS[film].name)}</b>
+      <i>{FILMS[film].year}</i>
     </span>
   );
 }
 
 /**
- * "The Internet's Favorite Color", the app the demo builds, as its own page:
- * two colours face off over a leaderboard. `pin` marks the Ultraviolet tile
- * as the place a comment was left (part 2).
+ * The shortlist: each film, its colour, and its share of the votes before
+ * and after a member adds one of their own (the last).
  */
-function BestColor({ picked = false, burst = false, uv = 31, pin = false }: { picked?: boolean; burst?: boolean; uv?: number; pin?: boolean }) {
+const SHORTLIST: ReadonlyArray<{ name: Id; c: string; share: number; then: number }> = [
+  { name: 'auth:guest.h.demo.film.a', c: '#ffd23f', share: 38, then: 35 },
+  { name: 'auth:guest.h.demo.film.b', c: '#f6b8cf', share: 27, then: 24 },
+  { name: 'auth:guest.h.demo.film.c', c: '#3090e1', share: 21, then: 19 },
+  { name: 'auth:guest.h.demo.film.d', c: '#a9cf97', share: 14, then: 13 },
+  { name: 'auth:guest.h.demo.film.e', c: '#37477b', share: 0, then: 9 },
+];
+function Row({ at, added = false }: { at: number; added?: boolean }) {
   const t = useMessages('auth');
-  const rows: Array<[string, Id, number]> = [
-    ['#6c4bff', 'auth:guest.h.demo.uv', uv],
-    ['#b8ef2a', 'auth:guest.h.demo.lime', 24],
-    ['#ff6b57', 'auth:guest.h.demo.coral', 18],
-    ['#1fa2ff', 'auth:guest.h.demo.ocean', 15],
-  ];
+  const { name, c, share, then } = SHORTLIST[at];
+  const pct = added ? then : share;
+  return (
+    <span className={`gh-bc-row${share ? '' : ' is-new'}`}>
+      <span className="gh-bc-dot" style={{ '--c': c } as CSSProperties} />
+      <span className="gh-bc-n">{t(name)}</span>
+      <span className="gh-bc-track"><span style={{ width: `${pct * 2.5}%`, '--c': c } as CSSProperties} /></span>
+      <span className="gh-bc-p">{percent(pct)}</span>
+    </span>
+  );
+}
+
+/** What the change adds: a row under the list to add a film in; `typing` writes one into it. */
+function AddRow({ typing = false }: { typing?: boolean }) {
+  const t = useMessages('auth');
+  return (
+    <span className={`gh-bc-add${typing ? ' is-typing' : ''}`}>
+      <span className="gh-bc-add-ph"><PlusIcon className="gh-bc-add-plus" aria-hidden="true" />{t('auth:guest.h.demo.film.add')}</span>
+      {typing ? <span className="gh-bc-add-say">{t('auth:guest.h.demo.film.e')}</span> : null}
+    </span>
+  );
+}
+
+/**
+ * "Basement Film Club", the app the demo builds, as its own page: two films
+ * face off over the shortlist, and beside them (`meet`) when and where the
+ * club meets. `spot` marks the empty place under the list where a comment
+ * was left (part 2); `add` is the row the change puts there, and `added` the
+ * list with a member's own film in it (part 4).
+ */
+function FilmClub({ spot = false, add, added = false, meet = true }: {
+  spot?: boolean; add?: 'open' | 'typing'; added?: boolean; meet?: boolean;
+}) {
+  const t = useMessages('auth');
   return (
     <div className="gh-bc">
-      <div className="gh-bc-head"><span className="gh-bc-logo" /><b>{t('auth:guest.h.demo.app')}</b></div>
-      <div className="gh-bc-h">{t('auth:guest.h.demo.appAsk')}</div>
-      <div className="gh-bc-sub">{t('auth:guest.h.demo.appSub')}</div>
+      <div className="gh-bc-head"><span className="gh-bc-logo" /><b>{t('auth:guest.h.demo.film.app')}</b></div>
+      <div className="gh-bc-h">{t('auth:guest.h.demo.film.ask')}</div>
+      <div className="gh-bc-sub">{t('auth:guest.h.demo.film.sub')}</div>
       <div className="gh-bc-tiles">
-        <span className="gh-bc-tile gh-bc-lime"><b>{t('auth:guest.h.demo.lime')}</b><i>#B8EF2A</i></span>
-        <span className={`gh-bc-tile gh-bc-uv${picked ? ' is-on' : ''}${pin ? ' is-pinned' : ''}`}><b>{t('auth:guest.h.demo.uv')}</b><i>#6C4BFF</i>{burst ? <Confetti /> : null}</span>
+        <Film film="a" />
+        <Film film="b" />
         <span className="gh-bc-vs">{t('auth:guest.h.demo.vs')}</span>
       </div>
-      <div className="gh-bc-lb"><b>{t('auth:guest.h.demo.board')}</b><span>{t('auth:guest.h.demo.today')}</span></div>
-      {rows.map(([c, name, pct]) => (
-        <div key={c} className="gh-bc-row">
-          <span className="gh-bc-dot" style={{ '--c': c } as CSSProperties} />
-          <span className="gh-bc-n">{t(name)}</span>
-          <span className="gh-bc-track"><span style={{ width: `${pct * 2.5}%`, '--c': c } as CSSProperties} /></span>
-          <span className="gh-bc-p">{percent(pct)}</span>
+      <div className="gh-bc-lb"><b>{t('auth:guest.h.demo.film.board')}</b><span>{t('auth:guest.h.demo.film.boardSide')}</span></div>
+      {SHORTLIST.slice(0, added ? 5 : 4).map((f, i) => <Row key={f.name} at={i} added={added} />)}
+      {spot ? <span className="gh-bc-spot" /> : null}
+      {add ? <AddRow typing={add === 'typing'} /> : null}
+      {meet ? (
+        <div className="gh-bc-meet">
+          <small>{t('auth:guest.h.demo.film.next')}</small>
+          <b>{t('auth:guest.h.demo.film.when')}</b>
+          <span>{t('auth:guest.h.demo.film.where')}</span>
+          <span className="gh-ds-faces"><Face who="maya" /><Face who="jon" /><Face who="zoe" /><Face who="ari" /><i>{t('auth:guest.h.demo.film.coming')}</i></span>
+          <span className="gh-bc-meet-note">{t('auth:guest.h.demo.film.note')}</span>
         </div>
-      ))}
+      ) : null}
     </div>
   );
 }
@@ -299,7 +349,7 @@ function Header({ inApp, mark }: { inApp: boolean; mark: '' | 'hit' | 'open' }) 
         <>
           <XIcon className="gh-ds-hdr-glyph" aria-hidden="true" />
           <span className="gh-bc-logo gh-ds-hdr-tile" />
-          <b className="gh-ds-hdr-name">{t('auth:guest.h.demo.app')}</b>
+          <b className="gh-ds-hdr-name">{t('auth:guest.h.demo.film.app')}</b>
         </>
       ) : <span className="gh-ds-hdr-word" />}
       <BellIcon className="gh-ds-hdr-glyph gh-ds-hdr-bell" aria-hidden="true" />
@@ -314,13 +364,13 @@ function Header({ inApp, mark }: { inApp: boolean; mark: '' | 'hit' | 'open' }) 
 /** One part's page, at step `k`, under the header. */
 function Scene({ part, k }: { part: number; k: number }) {
   const t = useMessages('auth');
-  const app = t('auth:guest.h.demo.app');
+  const app = t('auth:guest.h.demo.film.app');
   if (part === 0) {
     if (k >= 4) {
       // The app it made, open on its own page.
       return (
         <>
-          <div className="gh-ds-page"><BestColor /></div>
+          <div className="gh-ds-page"><FilmClub /></div>
           <span className="gh-ds-toast"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.liveLine')}</span>
         </>
       );
@@ -335,7 +385,7 @@ function Scene({ part, k }: { part: number; k: number }) {
             <span className="gh-ds-picker">{t('auth:guest.h.demo.aboutNew')}<ChevronDownIcon className="gh-ds-caret" aria-hidden="true" /></span>
             <span className="gh-ds-picker">{t('auth:guest.h.demo.agentBot')}<ChevronDownIcon className="gh-ds-caret" aria-hidden="true" /></span>
           </span>
-          <Composer text={t('auth:guest.h.demo.prompt')} placeholder={t('auth:guest.h.demo.placeholderMake')} typing={k <= 1} on={k <= 1} hit={k === 1} />
+          <Composer text={t('auth:guest.h.demo.film.prompt')} placeholder={t('auth:guest.h.demo.placeholderMake')} typing={k <= 1} on={k <= 1} hit={k === 1} />
           <span className="gh-ds-chips">
             <span className="gh-ds-chip"><SparklesIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.chipMake')}</span>
             <span className="gh-ds-chip"><FlagIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.chipFix')}</span>
@@ -343,10 +393,10 @@ function Scene({ part, k }: { part: number; k: number }) {
           </span>
         </div>
         <div className={`gh-ds-thread gh-ds-fx${on(k, 2)}`}>
-          <div className="gh-ds-thread-head"><b>{t('auth:guest.h.demo.prompt')}</b><EllipsisHorizontalIcon className="h-4 w-4" aria-hidden="true" /></div>
+          <div className="gh-ds-thread-head"><b>{t('auth:guest.h.demo.film.prompt')}</b><EllipsisHorizontalIcon className="h-4 w-4" aria-hidden="true" /></div>
           <div className="gh-ds-col">
-            <div className="gh-ds-mine"><span>{t('auth:guest.h.demo.prompt')}</span></div>
-            <div className={`gh-ds-reply gh-ds-fx${on(k, 2)}`}><span className="gh-ds-mark gh-ds-mark-sm" /><span><b>{t('auth:guest.h.demo.bot')}</b>{t('auth:guest.h.demo.reply')}</span></div>
+            <div className="gh-ds-mine"><span>{t('auth:guest.h.demo.film.prompt')}</span></div>
+            <div className={`gh-ds-reply gh-ds-fx${on(k, 2)}`}><span className="gh-ds-mark gh-ds-mark-sm" /><span><b>{t('auth:guest.h.demo.bot')}</b>{t('auth:guest.h.demo.film.reply')}</span></div>
             <WorkCard
               className={`gh-ds-work-chat gh-ds-fx${on(k, 2)}`}
               state={stage === 1 ? 'building' : 'planning'}
@@ -363,11 +413,11 @@ function Scene({ part, k }: { part: number; k: number }) {
   if (part === 1) {
     return (
       <>
-        <div className="gh-ds-page"><BestColor pin={k >= 2 && k < 5} /></div>
+        <div className="gh-ds-page"><FilmClub spot={k >= 2 && k < 5} /></div>
         <WorkCard
           className={`gh-ds-work-float gh-ds-fx${on(k, 5)}`}
           state="vote"
-          title={t('auth:guest.h.demo.changeTitle')}
+          title={t('auth:guest.h.demo.film.changeTitle')}
           line={t('auth:guest.h.demo.needs')}
           fill={70}
         />
@@ -389,8 +439,8 @@ function Scene({ part, k }: { part: number; k: number }) {
             </span>
             <span className="gh-ds-round"><ChevronDownIcon className="h-4 w-4" aria-hidden="true" /></span>
           </div>
-          <b className="gh-ds-ny-title">{t('auth:guest.h.demo.changeTitle')}</b>
-          <p className="gh-ds-ny-sum">{t('auth:guest.h.demo.changeDesc')}</p>
+          <b className="gh-ds-ny-title">{t('auth:guest.h.demo.film.changeTitle')}</b>
+          <p className="gh-ds-ny-sum">{t('auth:guest.h.demo.film.changeDesc')}</p>
           <Compare drag={k >= 1} />
           <div className={`gh-ds-ny-vote${voted ? ' is-voted' : ''}`}>
             <span className="gh-ds-round gh-ds-ny-prev"><StepBackIcon className="h-4 w-4" aria-hidden="true" /></span>
@@ -411,17 +461,17 @@ function Scene({ part, k }: { part: number; k: number }) {
     );
   }
   const talk: Array<[Person, Id, number]> = [
-    ['maya', 'auth:guest.h.demo.msg1', 2],
-    ['jon', 'auth:guest.h.demo.msg2', 2],
-    ['kai', 'auth:guest.h.demo.msg3', 3],
+    ['maya', 'auth:guest.h.demo.film.msg1', 2],
+    ['kai', 'auth:guest.h.demo.film.msg2', 3],
+    ['jon', 'auth:guest.h.demo.film.msg3', 3],
   ];
   return (
     <>
-      <div className="gh-ds-page"><BestColor picked={k >= 2} burst={k >= 2} uv={k >= 3 ? 32 : 31} /></div>
+      <div className="gh-ds-page"><FilmClub add={k === 0 ? undefined : k === 1 ? 'typing' : 'open'} added={k >= 2} meet={false} /></div>
       <div className={`gh-ds-card gh-ds-live gh-ds-fx${on(k, 1)}`}>
         <span className="gh-ds-live-ico"><CheckIcon className="h-4 w-4" aria-hidden="true" /></span>
         <small>{t('auth:guest.h.demo.liveNow')}</small>
-        <b>{t('auth:guest.h.demo.isLive')}</b>
+        <b>{t('auth:guest.h.demo.film.changeTitle')}</b>
         <span>{t('auth:guest.h.demo.votedIn')}</span>
         <span className="gh-ds-faces"><Face who="maya" /><Face who="jon" /><Face who="zoe" /><Face who="ari" /><Face who="kai" /></span>
       </div>
@@ -445,11 +495,13 @@ function Scene({ part, k }: { part: number; k: number }) {
 function Compare({ drag = false, className = '' }: { drag?: boolean; className?: string }) {
   const t = useMessages('auth');
   // The picture is framed on what changed, as the slider frames a shot: the
-  // Ultraviolet tile in the middle, Lime cut off at the edge.
+  // shortlist, and the row under it.
   const screen = (after: boolean) => (
     <span className="gh-rf-screen">
-      <span className="gh-bc-tile gh-bc-lime"><b>{t('auth:guest.h.demo.lime')}</b><i>#B8EF2A</i></span>
-      <span className={`gh-bc-tile gh-bc-uv${after ? ' is-on' : ''}`}><b>{t('auth:guest.h.demo.uv')}</b><i>#6C4BFF</i>{after ? <Confetti k={0.6} /> : null}</span>
+      <span className="gh-bc-list">
+        <Row at={0} /><Row at={1} /><Row at={2} /><Row at={3} />
+        {after ? <AddRow /> : null}
+      </span>
     </span>
   );
   return (
@@ -479,7 +531,7 @@ function Compare({ drag = false, className = '' }: { drag?: boolean; className?:
  */
 function SuggestLayer({ k }: { k: number }) {
   const t = useMessages('auth');
-  const app = t('auth:guest.h.demo.app');
+  const app = t('auth:guest.h.demo.film.app');
   const mode = k >= 2 && k < 5;
   const posted = k >= 4;
   return (
@@ -524,7 +576,7 @@ function SuggestLayer({ k }: { k: number }) {
             <XIcon className="gh-cm-box-x" aria-hidden="true" />
           </div>
           <div className="gh-cm-box-say">
-            <span className={`gh-ds-type${k >= 3 ? ' is-on' : ''}`}>{t('auth:guest.h.demo.change')}</span>
+            <span className={`gh-ds-type${k >= 3 ? ' is-on' : ''}`}>{t('auth:guest.h.demo.film.change')}</span>
             {k < 3 ? <span className="gh-cm-box-ph">{t('auth:guest.h.demo.cmAsk')}</span> : null}
           </div>
           <div className="gh-cm-box-foot">
@@ -542,7 +594,7 @@ function SuggestLayer({ k }: { k: number }) {
               <b>{t('auth:guest.h.demo.cmPlace', { number: 24, app })}</b>
               <XIcon className="gh-cm-box-x" aria-hidden="true" />
             </div>
-            <p>{t('auth:guest.h.demo.changeTitle')}</p>
+            <p>{t('auth:guest.h.demo.film.changeTitle')}</p>
             <div className="gh-cm-sent-foot"><span>{t('auth:guest.h.demo.cmAnother')}</span><span className="gh-cm-open">{t('auth:guest.h.demo.cmOpen')}</span></div>
           </div>
           <span className="gh-cm-toast">{t('auth:guest.h.demo.cmToast', { app })}</span>
@@ -754,7 +806,7 @@ function GuestDemoCards() {
     if (i !== at) setAt(Math.max(0, Math.min(PARTS.length - 1, i)));
   };
   const held = paused || picked;
-  const app = t('auth:guest.h.demo.app');
+  const app = t('auth:guest.h.demo.film.app');
   return (
     <div className="gh-demo-phone" data-guest-h-demo-cards="" onFocus={onFocus} onBlur={onBlur}>
       <div ref={track} className="gh-dc-track" onScroll={onScroll} onPointerDown={() => setPicked(true)}>
@@ -777,16 +829,17 @@ function GuestDemoCards() {
                   </>
                 ) : i === 1 ? (
                   <>
-                    <b className="gh-dc-ask">{t('auth:guest.h.demo.appAsk')}</b>
-                    <span className="gh-dc-tiles"><span className="gh-bc-lime" /><span className="gh-bc-uv is-pinned"><span className="gh-cm-pin" /></span></span>
+                    <b className="gh-dc-ask">{t('auth:guest.h.demo.film.ask')}</b>
+                    <span className="gh-dc-tiles"><span className="gh-bc-a"><Poster film="a" /></span><span className="gh-bc-b"><Poster film="b" /></span></span>
+                    <span className="gh-bc-list"><Row at={3} /><span className="gh-bc-spot"><span className="gh-cm-pin" /></span></span>
                     <span className="gh-dc-box">
-                      <span>{t('auth:guest.h.demo.change')}</span>
+                      <span>{t('auth:guest.h.demo.film.change')}</span>
                       <span className="gh-cm-box-foot"><span className="gh-cm-to">{t('auth:guest.h.demo.cmTo', { app })}</span><span className="gh-cm-post is-on">{t('auth:guest.h.demo.post')}</span></span>
                     </span>
                   </>
                 ) : i === 2 ? (
                   <>
-                    <b className="gh-dc-ask">{t('auth:guest.h.demo.changeTitle')}</b>
+                    <b className="gh-dc-ask">{t('auth:guest.h.demo.film.changeTitle')}</b>
                     <Compare className="gh-rf-half" />
                     <span className="gh-ds-ny-vote gh-dc-vote">
                       <span className="gh-ds-ny-yes">{t('auth:guest.h.demo.yes')}</span>
@@ -796,9 +849,10 @@ function GuestDemoCards() {
                   </>
                 ) : (
                   <>
-                    <b className="gh-dc-ask">{t('auth:guest.h.demo.appAsk')}</b>
-                    <span className="gh-dc-tiles"><span className="gh-bc-lime" /><span className="gh-bc-uv is-on"><Confetti k={0.55} /></span></span>
-                    <span className="gh-dc-toast"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.isLiveAll')}</span>
+                    <b className="gh-dc-ask">{t('auth:guest.h.demo.film.ask')}</b>
+                    <span className="gh-dc-tiles"><span className="gh-bc-a"><Poster film="a" /></span><span className="gh-bc-b"><Poster film="b" /></span></span>
+                    <span className="gh-bc-list"><Row at={3} added /><Row at={4} added /><AddRow /></span>
+                    <span className="gh-dc-toast"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.film.isLiveAll')}</span>
                   </>
                 )}
               </div>
