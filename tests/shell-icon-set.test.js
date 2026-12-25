@@ -647,8 +647,8 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // It is back in the cold document since 16 Dec 2026: the signed-out Home's
     // How it works demo (features/guest/guest-demo.tsx) draws the nested
     // #general row from its first render. It came back on 17 Dec 2026, when
-    // the demo dropped its sidebar: its #general shows only in the last
-    // part, behind state.
+    // the demo dropped its sidebar, and since 25 Dec 2026 the demo draws no
+    // channel at all.
     'M7 20l4-16m2 16l4-16M6 9h14M4 15h14',
     'M4 6h16M7 12h10M10 18h4',
     // HOMEROOM BOT'S MARK (HomeroomBotIcon) left the cold document on 10 Dec

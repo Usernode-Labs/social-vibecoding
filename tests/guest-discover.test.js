@@ -1215,11 +1215,13 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal([...how.matchAll(/<figure class="gh-dc gh-dc-\d"/g)].length, 4);
   assert.match(read('frontend/src/features/guest/guest-demo.tsx'), /reducedMotion\(\)/, 'still under reduced motion');
   // THE APP THE DEMO BUILDS (25 Dec 2026): a film club's own site, where a
-  // vote for Friday's film gets a ticket. Its pictures are files of their own.
+  // member asks for somewhere to discuss the films. Its pictures are files of
+  // their own.
   assert.equal(message('auth:guest.h.demo.film.app'), 'Basement Film Club');
-  assert.equal(message('auth:guest.h.demo.film.changeTitle'), 'A ticket when you vote');
+  assert.equal(message('auth:guest.h.demo.film.changeTitle'), 'A discussion area');
+  assert.match(how, /<span class="gh-bc-talk"><b class="gh-bc-talk-head">Discussion<\/b>/, 'the discussion is on the club’s own page');
   assert.match(how, /<b class="gh-dc-bar-name">Basement Film Club<\/b>/);
-  for (const art of ['film-metropolis', 'film-nosferatu', 'film-ticket']) {
+  for (const art of ['film-metropolis', 'film-nosferatu']) {
     assert.ok(how.includes(`src="/illustrations/demo/${art}.svg"`), `${art} is drawn`);
     assert.match(read(`public/illustrations/demo/${art}.svg`), /^<svg xmlns=/);
   }
