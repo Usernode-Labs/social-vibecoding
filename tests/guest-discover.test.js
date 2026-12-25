@@ -1214,6 +1214,15 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal([...how.matchAll(/class="gh-demo-part"/g)].length, 4);
   assert.equal([...how.matchAll(/<figure class="gh-dc gh-dc-\d"/g)].length, 4);
   assert.match(read('frontend/src/features/guest/guest-demo.tsx'), /reducedMotion\(\)/, 'still under reduced motion');
+  // THE APP THE DEMO BUILDS (25 Dec 2026): a film club's own site, where a
+  // vote for Friday's film gets a ticket. Its pictures are files of their own.
+  assert.equal(message('auth:guest.h.demo.film.app'), 'Basement Film Club');
+  assert.equal(message('auth:guest.h.demo.film.changeTitle'), 'A ticket when you vote');
+  assert.match(how, /<b class="gh-dc-bar-name">Basement Film Club<\/b>/);
+  for (const art of ['film-metropolis', 'film-nosferatu', 'film-ticket']) {
+    assert.ok(how.includes(`src="/illustrations/demo/${art}.svg"`), `${art} is drawn`);
+    assert.match(read(`public/illustrations/demo/${art}.svg`), /^<svg xmlns=/);
+  }
   assert.match(read(LANDING), /data-guest-h-bar-how=""[^>]*onClick=\{\(\) => \(guestProject \? toHome\(\{ part: GUEST_HOW_ID \}\) : scrollToPart\(groupsPage \? GROUPS_HOW_ID : GUEST_HOW_ID\)\)\}/);
 });
 

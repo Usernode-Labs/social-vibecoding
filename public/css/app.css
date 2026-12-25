@@ -38135,7 +38135,7 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-foot { margi
 .gh-ds.is-fit { opacity: 1; }
 .gh-ds *, .gh-ds *::before, .gh-ds *::after { box-sizing: border-box; }
 /* The window's own inks: the light shell's, and in the dark the dark
-   shell's, so the picture is darker without going grey. The app it builds
+   shell's, so the picture is darker without going grey. The film club's app
    keeps its own palette, a little dimmed. */
 .gh-ds, .gh-dc-screen {
   --ds-ink: #15140f; --ds-soft: #45443a; --ds-mut: #75746a; --ds-card: #ffffff; --ds-fill: #efeee7; --ds-line: rgb(21 20 15 / 0.1);
@@ -38199,22 +38199,7 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
    a photograph, or an initial on its colour (guest-demo.tsx PEOPLE). */
 .gh-av { position: relative; flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; overflow: hidden; border-radius: 50%; background: var(--ds-fill); box-shadow: 0 0 0 2px var(--ds-card); color: #ffffff; font-size: 12px; font-weight: 700; line-height: 1; }
 .gh-av > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* Confetti, in the app's four colours: each piece flies from the middle of
-   the tile to where it lands (--x, --y in percent of the tile, drawn in
-   toward the middle by --k) and stays there. */
-.gh-cf { position: absolute; inset: 0; pointer-events: none; }
-.gh-cf > i {
-  position: absolute; left: calc((50 + (var(--x) - 50) * var(--k, 1)) * 1%); top: calc((50 + (var(--y) - 50) * var(--k, 1)) * 1%);
-  width: 11px; height: 5px; margin: -2.5px 0 0 -5.5px; border-radius: 1.5px; background: #6c4bff; transform: rotate(var(--r));
-  animation: gh-cf 1s cubic-bezier(0.12, 0.8, 0.3, 1) backwards;
-}
-.gh-cf > i:nth-child(4n + 2) { background: #ff6b57; }
-.gh-cf > i:nth-child(4n + 3) { background: #1fa2ff; }
-.gh-cf > i:nth-child(4n) { background: #b8ef2a; }
-.gh-cf > i:nth-child(3n) { width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; }
-.gh-cf > i:nth-child(5n) { width: 14px; height: 4px; margin: -2px 0 0 -7px; }
-@keyframes gh-cf { from { left: 50%; top: 50%; opacity: 0; transform: rotate(0deg) scale(0.3); } 15% { opacity: 1; } }
-.gh-bc-logo { display: inline-block; flex: none; width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(#ff5a5f, #ffd23f, #3ee07a, #1fa2ff, #8a5cff, #ff5a5f); }
+.gh-bc-logo { display: inline-block; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #15140f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath transform='rotate(-24 12 12)' d='M4.5 8h15v2.3a1.7 1.7 0 0 0 0 3.4v2.3h-15v-2.3a1.7 1.7 0 0 0 0-3.4z' fill='%23ffee6f'/%3E%3C/svg%3E") center / cover no-repeat; }
 .gh-ds-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; background: var(--ds-card); box-shadow: inset 0 0 0 1px var(--ds-line); color: var(--ds-soft); font-size: 12px; white-space: nowrap; }
 .gh-ds-type { display: inline-block; max-width: 0; overflow: hidden; white-space: nowrap; vertical-align: bottom; }
 .gh-ds-type.is-on { max-width: 360px; transition: max-width 2.2s steps(48, end); }
@@ -38263,53 +38248,37 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 .gh-ds-work-bar { grid-column: 1 / -1; height: 5px; border-radius: 3px; overflow: hidden; background: var(--ds-fill); }
 .gh-ds-work-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--ds-accent); transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .gh-ds-work.is-live .gh-ds-work-bar > span { background: var(--ds-ok-bar); }
-/* The app the demo builds, as its own page (guest-demo.tsx DemoApp, its
-   examples in demo-examples.tsx, named by data-app): its logo, its ground and
-   its ring are the example's; the two choices, the list and the meeting card
-   sit in the same place for each. */
-:is([data-app="film"], [data-app="run"]) { --bc-ring: #15140f; --bc-gap: #fffeea; }
-[data-app="film"] .gh-bc-logo { background: #15140f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath transform='rotate(-24 12 12)' d='M4.5 8h15v2.3a1.7 1.7 0 0 0 0 3.4v2.3h-15v-2.3a1.7 1.7 0 0 0 0-3.4z' fill='%23ffee6f'/%3E%3C/svg%3E") center / cover no-repeat; }
-[data-app="run"] .gh-bc-logo { background: #a9cf97 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 18.5C4.5 13.5 13 14 12 10.5S15 5.5 17 7.5' fill='none' stroke='%2315140f' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='17' cy='7.5' r='3.2' fill='%23ffee6f' stroke='%2315140f' stroke-width='1.6'/%3E%3C/svg%3E") center / cover no-repeat; }
-.gh-ds-page { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(55% 70% at 94% 6%, rgb(108 75 255 / 0.1), rgb(108 75 255 / 0) 70%), radial-gradient(45% 60% at 76% 104%, rgb(184 239 42 / 0.18), rgb(184 239 42 / 0) 70%), #ffffff; }
+/* Basement Film Club, the app the demo builds, as its own page: its own
+   palette, ink and yellow on cream. */
+.gh-ds-page { position: absolute; inset: 0; overflow: hidden; background: #fffeea; }
 .gh-bc {
-  --bc-fg: #111114; --bc-mut: #7a7a86; --bc-card: #f0f0f4;
+  --bc-fg: #15140f; --bc-mut: #75746a; --bc-card: #efeee7;
   position: absolute; left: 200px; top: 24px; width: 340px; color: var(--bc-fg);
 }
 .gh-bc * { transition: box-shadow 0.3s; }
 .gh-bc-head { display: flex; align-items: center; gap: 9px; height: 34px; font-size: 14px; }
-.gh-bc-h { margin-top: 14px; font-size: 26px; font-weight: 800; letter-spacing: -0.03em; }
+.gh-bc-h { margin-top: 14px; font-family: 'Source Serif 4', Georgia, serif; font-size: 29px; font-weight: 460; line-height: 35px; letter-spacing: -0.035em; white-space: nowrap; }
 .gh-bc-sub { margin-top: 2px; font-size: 12px; color: var(--bc-mut); }
 .gh-bc-tiles { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; height: 150px; margin-top: 14px; }
-.gh-bc-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 12px; border-radius: 18px; }
+.gh-bc-tile { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 12px; border-radius: 18px; background: #15140f; color: #fffeea; }
 .gh-bc-tile b { font-size: 14px; }
-.gh-bc-tile i { font-style: normal; font-size: 10px; opacity: 0.7; font-family: ui-monospace, Menlo, monospace; }
-.gh-bc-tile.is-on { box-shadow: 0 0 0 3px var(--bc-gap, #ffffff), 0 0 0 6px var(--bc-ring, #6c4bff); }
+.gh-bc-tile i { font-style: normal; font-size: 11.5px; opacity: 0.7; }
+.gh-bc-tile.is-on { box-shadow: 0 0 0 3px #fffeea, 0 0 0 6px #15140f; }
 .gh-bc-vs { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; display: grid; place-items: center; background: #ffffff; color: #111114; font-size: 10px; font-weight: 800; box-shadow: 0 2px 8px rgb(0 0 0 / 0.15); }
 .gh-bc-lb { display: flex; justify-content: space-between; margin: 18px 0 6px; font-size: 12.5px; }
 .gh-bc-lb span { color: var(--bc-mut); }
 .gh-bc-row { display: flex; align-items: center; gap: 8px; height: 27px; font-size: 12.5px; }
 .gh-bc-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--c); }
-.gh-bc-a { background: #b8ef2a; color: #111114; }
-.gh-bc-b { background: #6c4bff; color: #ffffff; }
-/* A choice with a picture: it fills the tile, its name on the picture's own dark foot (a film) or on a slip of paper (a route). */
+/* A film's picture fills its tile, its title and year on the picture's own dark foot. */
 .gh-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .gh-bc-tile > b, .gh-bc-tile > i { position: relative; }
-[data-app="film"] :is(.gh-bc-a, .gh-bc-b) { background: #15140f; color: #fffeea; }
-[data-app="run"] :is(.gh-bc-a, .gh-bc-b) { background: #dbeccc; color: #15140f; }
-[data-app="run"] .gh-bc-tile { justify-content: flex-end; align-items: flex-start; }
-[data-app="run"] .gh-bc-tile > b { padding: 1px 8px; border-radius: 9px 9px 9px 0; background: #fffeea; }
-[data-app="run"] .gh-bc-tile > i { margin-top: -2px; padding: 0 8px 2px; border-radius: 0 0 9px 9px; background: #fffeea; opacity: 1; }
-:is([data-app="film"], [data-app="run"]) .gh-bc-tile > i { font-family: inherit; font-size: 11.5px; }
-/* Where and when the club meets, beside the choices. */
+/* When and where the club meets, beside the films. */
 .gh-bc-meet { position: absolute; left: 372px; top: 112px; width: 236px; display: flex; flex-direction: column; gap: 2px; padding: 16px 18px; border-radius: 18px; background: #ffffff; box-shadow: 0 0 0 1px rgb(21 20 15 / 0.1); font-size: 13px; }
 .gh-bc-meet > small { color: var(--bc-mut); font-size: 12px; }
 .gh-bc-meet > b { font-size: 19px; letter-spacing: -0.015em; }
 .gh-bc-meet > .gh-ds-faces { align-items: center; margin-top: 10px; }
 .gh-bc-meet > .gh-ds-faces > i { margin-inline-start: 14px; font-style: normal; font-size: 12px; font-weight: 600; }
 .gh-bc-meet-note { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgb(21 20 15 / 0.1); color: var(--bc-mut); font-size: 12px; }
-:is([data-app="film"], [data-app="run"]) :is(.gh-ds-page, .gh-rf-screen) { background: #fffeea; }
-:is([data-app="film"], [data-app="run"]) .gh-bc { --bc-fg: #15140f; --bc-mut: #75746a; --bc-card: #efeee7; }
-:is([data-app="film"], [data-app="run"]) .gh-bc-h { font-family: 'Source Serif 4', Georgia, serif; font-size: 29px; font-weight: 460; line-height: 35px; letter-spacing: -0.035em; white-space: nowrap; }
 /* The ticket a vote gets, over the corner of the film voted for. Its size is its font size. */
 .gh-tk { position: absolute; z-index: 2; right: -1.6em; top: -1.5em; width: 13em; height: 5.5em; font-size: 11px; line-height: 1.3; color: #15140f; transform: rotate(7deg); filter: drop-shadow(0 3px 5px rgb(0 0 0 / 0.35)); animation: gh-tk 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
 @keyframes gh-tk { from { opacity: 0; transform: translateY(3.5em) rotate(-6deg) scale(0.6); } }
@@ -38319,12 +38288,6 @@ html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
 .gh-tk-words > span { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
 .gh-tk-words > span + span { font-size: 0.9em; font-weight: 500; }
 .gh-tk-no { position: absolute; right: 0; top: 0; bottom: 0; width: 3.1em; display: grid; place-items: center; writing-mode: vertical-rl; font-size: 0.85em; font-weight: 650; font-variant-numeric: tabular-nums; }
-/* The coffee stop, where the route ends up: a pin on the map and its name. */
-.gh-cs { position: absolute; z-index: 2; left: 36%; top: 43%; display: flex; align-items: center; font-size: 11px; animation: gh-cs 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; transform-origin: 1em 2.6em; }
-@keyframes gh-cs { from { opacity: 0; transform: translateY(-1.4em) scale(0.5); } }
-.gh-cs-pin { flex: none; display: grid; place-items: center; width: 2.6em; height: 2.6em; border-radius: 50% 50% 50% 0; background: #ffee6f; box-shadow: inset 0 0 0 0.16em #15140f, 0 3px 6px -1px rgb(0 0 0 / 0.4); color: #15140f; }
-.gh-cs-pin > svg { width: 1.5em; height: 1.5em; }
-.gh-cs > b { margin-inline-start: 0.4em; padding: 0.15em 0.7em; border-radius: 1em; background: #15140f; color: #fffeea; font-size: 1em; font-weight: 650; white-space: nowrap; }
 .gh-bc-n { width: 96px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gh-bc-track { flex: 1; height: 6px; border-radius: 3px; background: var(--bc-card); overflow: hidden; }
 .gh-bc-track > span { display: block; height: 100%; border-radius: 3px; background: var(--c); transition: width 0.6s; }
@@ -38509,14 +38472,11 @@ html:root.dark .gh-cm-ground { background: #0b0b0c; }
 .gh-rf-pill { position: absolute; top: 5px; height: 20px; padding: 0 9px; border-radius: 10px; background: var(--ds-fill); font-size: 12px; font-weight: 600; line-height: 20px; }
 .gh-rf-after .gh-rf-pill { right: 12px; }
 .gh-rf-before .gh-rf-pill { left: 12px; }
-.gh-rf-screen { position: absolute; left: 0; right: 0; top: 30px; bottom: 56px; overflow: hidden; background: #ffffff; filter: var(--ds-dim); }
+.gh-rf-screen { position: absolute; left: 0; right: 0; top: 30px; bottom: 56px; overflow: hidden; background: #fffeea; filter: var(--ds-dim); }
 .gh-rf-screen > .gh-bc-tile { position: absolute; top: 18px; bottom: 18px; }
 .gh-rf-screen > .gh-bc-a { left: -16%; width: 34%; }
 .gh-rf-screen > .gh-bc-b { left: 22%; width: 62%; }
-.gh-rf-screen .gh-cf { --k: 0.6; }
-.gh-rf-screen .gh-tk { right: -0.9em; top: 1.3em; font-size: 14px; }
-.gh-rf-screen .gh-cs { font-size: 14px; }
-.gh-rf-screen :is(.gh-tk, .gh-cs) { animation: none; }
+.gh-rf-screen .gh-tk { right: -0.9em; top: 1.3em; font-size: 14px; animation: none; }
 .gh-rf-before .gh-rf-screen { filter: var(--ds-dim) grayscale(0.85); }
 .gh-rf-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: var(--ds-card); box-shadow: 0 -1px 0 var(--ds-line); }
 .gh-rf-seam { position: absolute; left: 0; top: 30px; bottom: 56px; z-index: 2; width: 2px; margin-left: -1px; background: var(--ds-ink); }
@@ -38623,17 +38583,14 @@ html:root.dark .gh-rf-switch { background: #29303f; color: #9ccbf5; }
 .gh-dc-input > span { overflow: hidden; text-overflow: ellipsis; }
 .gh-dc-tiles { align-self: stretch; display: flex; gap: 8px; height: 120px; margin-top: 8px; }
 .gh-dc-tiles > span { position: relative; flex: 1; border-radius: 14px; }
-.gh-dc-tiles > .is-on { box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px var(--bc-ring, #6c4bff); }
+.gh-dc-tiles > .is-on { box-shadow: 0 0 0 3px #fffeea, 0 0 0 5px #15140f; }
 .gh-dc-toast { align-self: center; display: inline-flex; align-items: center; gap: 6px; height: 32px; max-width: 100%; margin-top: auto; margin-bottom: 4px; padding: 0 11px; border-radius: 16px; background: #15140f; color: #fffeea; font-weight: 600; white-space: nowrap; }
 /* The cards' own small parts: the app's bar, the pin and its box, the
    slider at rest halfway (no switch), and the vote. */
 .gh-dc-bar-tile { width: 20px; height: 20px; }
 .gh-dc-bar-name { flex: 1; min-width: 0; overflow: hidden; font-size: 12.5px; font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
-.gh-dc-tiles .gh-cf { --k: 0.55; }
-.gh-dc-tiles .gh-cf > i, .gh-dc-tiles :is(.gh-tk, .gh-cs) { animation: none; }
-.gh-dc-tiles .gh-tk { right: -0.6em; top: 1.2em; font-size: 9.5px; }
-.gh-dc-tiles .gh-cs { font-size: 10px; }
-.gh-rf-half :is(.gh-tk, .gh-cs) { font-size: 9.5px; }
+.gh-dc-tiles .gh-tk { right: -0.6em; top: 1.2em; font-size: 9.5px; animation: none; }
+.gh-rf-half .gh-tk { font-size: 9.5px; }
 .gh-dc-tiles > .is-pinned { outline: 2px dashed var(--ds-pin); outline-offset: 3px; }
 .gh-dc-tiles .gh-cm-pin { left: 34%; top: 22%; width: 26px; height: 26px; animation: none; }
 .gh-dc-box { align-self: stretch; display: flex; flex-direction: column; gap: 4px; margin-top: auto; padding: 10px 8px 0 12px; border-radius: 16px; background: var(--ds-card); box-shadow: 0 0 0 1px var(--ds-line), 0 8px 24px -10px rgb(0 0 0 / 0.3); }
@@ -38651,9 +38608,9 @@ html:root.dark .gh-rf-switch { background: #29303f; color: #9ccbf5; }
 .gh-rf-half :is(.gh-rf-foot, .gh-rf-switch) { display: none; }
 .gh-dc-vote { align-self: stretch; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; margin-top: auto; }
 .gh-dc-vote > :is(.gh-ds-ny-yes, .gh-ds-ny-no, .gh-ds-ny-morph) { height: 38px; font-size: 14px; }
-/* The last card is the app itself, in its own colours: a choice picked, and
-   what the change adds to it. */
-.gh-dc-4 .gh-dc-screen { background: #ffffff; color: #111114; }
+/* The last card is the app itself, in its own colours: Nosferatu voted for,
+   with its ticket. */
+.gh-dc-4 .gh-dc-screen { background: #fffeea; color: #15140f; }
 .gh-dc-cap { display: flex; align-items: center; gap: 10px; font-size: 0.9375rem; font-weight: 600; color: var(--home-h-ink); }
 .gh-dc-cap > .gh-demo-n { width: 22px; height: 22px; font-size: 0.6875rem; }
 .gh-dc-dots { display: flex; justify-content: center; align-items: center; gap: 2px; margin-top: 10px; }
@@ -38668,12 +38625,12 @@ html:root.dark .gh-rf-switch { background: #29303f; color: #9ccbf5; }
 @media (prefers-reduced-motion: reduce) {
   .gh-pill, .gh-row { transition: none; }
   .gh-pill:hover { transform: none; }
-  .gh-sparkle, .gh-ds-spin, .gh-ds-toast, .gh-tk, .gh-cs, .gh-demo-words, .gh-ds-scene, .gh-cf > i, .gh-ds .gh-ds-ptr, .gh-ds .gh-ds-ptr > b, .gh-ds .gh-ds-hdr-markbtn.is-hit, .gh-ds .gh-ds-menu.is-on, .gh-ds .gh-ds-menu.is-on .gh-ds-menu-suggest, .gh-ds .gh-bc-tile.is-pinned::after, .gh-ds .gh-cm-pin, .gh-ds .gh-cm-box, .gh-ds .gh-cm-box .gh-cm-post.is-on, .gh-ds .gh-cm-sent, .gh-ds .gh-cm-toast, .gh-ds .gh-rf.is-drag *, .gh-ds .gh-rf.is-drag .gh-rf-side .gh-rf-screen { animation: none; }
+  .gh-sparkle, .gh-ds-spin, .gh-ds-toast, .gh-tk, .gh-demo-words, .gh-ds-scene, .gh-ds .gh-ds-ptr, .gh-ds .gh-ds-ptr > b, .gh-ds .gh-ds-hdr-markbtn.is-hit, .gh-ds .gh-ds-menu.is-on, .gh-ds .gh-ds-menu.is-on .gh-ds-menu-suggest, .gh-ds .gh-bc-tile.is-pinned::after, .gh-ds .gh-cm-pin, .gh-ds .gh-cm-box, .gh-ds .gh-cm-box .gh-cm-post.is-on, .gh-ds .gh-cm-sent, .gh-ds .gh-cm-toast, .gh-ds .gh-rf.is-drag *, .gh-ds .gh-rf.is-drag .gh-rf-side .gh-rf-screen { animation: none; }
   .gh-ds-fx, .gh-ds-out, .gh-ds-pop, .gh-ds-type, .gh-bc, .gh-bc *, .gh-ds-work-bar > span, .gh-dc-dot, .gh-ds-win, .gh-ds-menu, .gh-ds-hdr-markbtn, .gh-cm-ground, .gh-cm-bar, .gh-cm-handles, .gh-cm-pin, .gh-cm-post, .gh-ds-ny-vote * { transition: none; }
 }
 :where(html[data-motion="reduce"]) .gh-pill, :where(html[data-motion="reduce"]) .gh-row { transition: none; }
 :where(html[data-motion="reduce"]) .gh-pill:hover { transform: none; }
-:where(html[data-motion="reduce"]) .gh-sparkle, :where(html[data-motion="reduce"]) .gh-ds-spin, :where(html[data-motion="reduce"]) .gh-ds-toast, :where(html[data-motion="reduce"]) .gh-tk, :where(html[data-motion="reduce"]) .gh-cs, :where(html[data-motion="reduce"]) .gh-demo-words, :where(html[data-motion="reduce"]) .gh-ds-scene, :where(html[data-motion="reduce"]) .gh-cf > i, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-ptr, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-ptr > b, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-hdr-markbtn.is-hit, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-menu.is-on, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-menu.is-on .gh-ds-menu-suggest, :where(html[data-motion="reduce"]) .gh-ds .gh-bc-tile.is-pinned::after, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-pin, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-box, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-box .gh-cm-post.is-on, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-sent, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-toast, :where(html[data-motion="reduce"]) .gh-ds .gh-rf.is-drag *, :where(html[data-motion="reduce"]) .gh-ds .gh-rf.is-drag .gh-rf-side .gh-rf-screen { animation: none; }
+:where(html[data-motion="reduce"]) .gh-sparkle, :where(html[data-motion="reduce"]) .gh-ds-spin, :where(html[data-motion="reduce"]) .gh-ds-toast, :where(html[data-motion="reduce"]) .gh-tk, :where(html[data-motion="reduce"]) .gh-demo-words, :where(html[data-motion="reduce"]) .gh-ds-scene, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-ptr, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-ptr > b, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-hdr-markbtn.is-hit, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-menu.is-on, :where(html[data-motion="reduce"]) .gh-ds .gh-ds-menu.is-on .gh-ds-menu-suggest, :where(html[data-motion="reduce"]) .gh-ds .gh-bc-tile.is-pinned::after, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-pin, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-box, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-box .gh-cm-post.is-on, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-sent, :where(html[data-motion="reduce"]) .gh-ds .gh-cm-toast, :where(html[data-motion="reduce"]) .gh-ds .gh-rf.is-drag *, :where(html[data-motion="reduce"]) .gh-ds .gh-rf.is-drag .gh-rf-side .gh-rf-screen { animation: none; }
 :where(html[data-motion="reduce"]) .gh-ds-fx, :where(html[data-motion="reduce"]) .gh-ds-out, :where(html[data-motion="reduce"]) .gh-ds-pop, :where(html[data-motion="reduce"]) .gh-ds-type, :where(html[data-motion="reduce"]) .gh-bc, :where(html[data-motion="reduce"]) .gh-bc *, :where(html[data-motion="reduce"]) .gh-ds-work-bar > span, :where(html[data-motion="reduce"]) .gh-dc-dot, :where(html[data-motion="reduce"]) .gh-ds-win, :where(html[data-motion="reduce"]) .gh-ds-menu, :where(html[data-motion="reduce"]) .gh-ds-hdr-markbtn, :where(html[data-motion="reduce"]) .gh-cm-ground, :where(html[data-motion="reduce"]) .gh-cm-bar, :where(html[data-motion="reduce"]) .gh-cm-handles, :where(html[data-motion="reduce"]) .gh-cm-pin, :where(html[data-motion="reduce"]) .gh-cm-post, :where(html[data-motion="reduce"]) .gh-ds-ny-vote * { transition: none; }
 
 /* ── THE SIGNED-OUT PROJECT PAGE, VERSION H (9 Dec 2026) ───────────────────
