@@ -5,10 +5,10 @@
 //
 // What this pins:
 //
-//   1. The pieces: the week's pill only when something went live, the
-//      greeting by the part of the day and the first name, New project only
-//      where the grid offers it, the votes only above zero (long words on a
-//      computer, short on a phone), and the newest change only once Get
+//   1. The pieces: the greeting by the part of the day and the first name,
+//      the votes only above zero and then the sun pill, New project only
+//      where the grid offers it (white beside the votes, the sun pill without
+//      them), and the newest change, with the week's count, only once Get
 //      started is not drawn.
 //   2. The structure: the hero keeps the search row's id and Home's one
 //      search field, the sky wraps the hero and Pinned apps, and the right
@@ -50,14 +50,6 @@ const LATEST = {
 
 // ── The pieces ────────────────────────────────────────────────────────
 
-test('the pill: only when something went live this week, the number bold', () => {
-  assert.equal(html('HeroStatView', { week: null }), '');
-  assert.equal(html('HeroStatView', { week: { changes: 0, latest: null } }), '');
-  assert.equal(html('HeroStatView', { week: { changes: 3, latest: null } }),
-    '<span class="gh-stat" data-home-hero-stat=""><i aria-hidden="true"></i><span><strong>3</strong> changes went live in your apps this week</span></span>');
-  assert.match(html('HeroStatView', { week: { changes: 1, latest: null } }), /<strong>1<\/strong> change went live in your apps this week/);
-});
-
 test('the greeting: the part of the day, and the first word of the chosen name', () => {
   const { dayPart, firstName } = hero();
   assert.deepEqual([0, 11, 12, 17, 18, 23].map(dayPart), ['morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening']);
@@ -83,6 +75,8 @@ test('the greeting: the part of the day, and the first word of the chosen name',
   assert.match(src, /document\.fonts\?\.ready\?\.then\(check\)/);
   assert.match(src, /window\.addEventListener\('resize', read\)/);
   assert.match(CSS, /html:root #home-screen \.home-hero-title \{[^}]*white-space: nowrap; overflow: hidden;/);
+  // The clipped box reaches below the line, or it cuts the tail of a "g".
+  assert.match(CSS, /html:root #home-screen \.home-hero-title \{[^}]*padding-bottom: 0\.16em; margin-bottom: -0\.16em;/);
   for (const id of ['morning', 'afternoon', 'evening', 'morningPlain', 'afternoonPlain', 'eveningPlain']) {
     assert.ok(src.includes(`'home:hero.greeting.${id}'`), id);
   }
@@ -110,9 +104,18 @@ test('one line on a computer, two on a phone, where the name is kept', () => {
 test('the actions: New project where the grid offers it, the votes only above zero', () => {
   assert.equal(html('HeroActionsView', { canCreate: false, votes: 0 }),
     '<div class="gh-hero-actions home-hero-actions" data-home-hero-actions=""></div>');
+  // ONE SUN PILL: the votes while any wait, first and with a ballot box, and
+  // New project white after them; with none, New project is the sun pill.
   const both = html('HeroActionsView', { canCreate: true, votes: 2 });
-  assert.match(both, /^<div [^>]*><button type="button" id="home-new-project-top" class="gh-pill gh-pill-sun"><svg [^>]*class="gh-pill-plus"[^>]*>[\s\S]*?<\/svg>New project<\/button>/);
-  assert.match(both, /<a href="#needs" class="gh-pill gh-pill-white" data-home-hero-votes="" aria-label="2 votes waiting on you"><span class="home-hero-votes-long" aria-hidden="true">2 votes waiting on you<\/span><span class="home-hero-votes-short" aria-hidden="true">2 votes waiting<\/span><span aria-hidden="true">→<\/span><\/a>/);
+  assert.match(both, /^<div [^>]*><a href="#needs" class="gh-pill gh-pill-sun" data-home-hero-votes="" aria-label="2 votes waiting on you"><span class="home-hero-votes-mark" aria-hidden="true">🗳️<\/span><span class="home-hero-votes-long" aria-hidden="true">2 votes waiting on you<\/span><span class="home-hero-votes-short" aria-hidden="true">2 votes waiting<\/span><\/a><button type="button" id="home-new-project-top" class="gh-pill gh-pill-white"><svg [^>]*class="gh-pill-plus"[^>]*>[\s\S]*?<\/svg>New project<\/button><\/div>$/);
+  const quiet = html('HeroActionsView', { canCreate: true, votes: 0 });
+  assert.match(quiet, /^<div [^>]*><button type="button" id="home-new-project-top" class="gh-pill gh-pill-sun">/);
+  assert.doesNotMatch(quiet, /data-home-hero-votes|🗳️/);
+  for (const [canCreate, votes] of [[true, 2], [true, 0], [false, 2]]) {
+    assert.equal((html('HeroActionsView', { canCreate, votes }).match(/gh-pill-sun/g) || []).length, 1, `${canCreate} ${votes}`);
+  }
+  // Home's own rule for New project paints it, so the white one is said there too.
+  assert.match(CSS, /html:root #home-screen #home-search-bar #home-new-project-top\.gh-pill-white \{ background: var\(--gh-white\); color: var\(--gh-white-ink\); \}/);
   assert.match(html('HeroActionsView', { canCreate: false, votes: 1 }), /aria-label="1 vote waiting on you"/);
   // The votes are the Communities tab's own count.
   assert.match(read(HERO), /votes=\{Number\(scope\.badgeNeeds\) \|\| 0\}/);
@@ -126,15 +129,19 @@ test('the newest change: only once Get started is not drawn, and it opens the ch
   assert.equal(html('HeroLatestView', { painted: true, startedShown: false, week: { changes: 3, latest: null } }), '');
   assert.equal(html('HeroLatestView', { painted: true, startedShown: false, week: null }), '');
   const card = html('HeroLatestView', { painted: true, startedShown: false, week });
-  assert.match(card, /^<a href="#app\/trail-log\/dev\/changes\/12" class="home-latest" data-home-hero-latest="" aria-label="Newest change in Trail log: Trails can be sorted by length">/);
-  assert.match(card, /<span class="gh-wheel-bubble home-latest-note" aria-hidden="true"><span class="gh-wheel-check"><svg [\s\S]*?<\/svg><\/span><span>Went live 2h ago<\/span><\/span>/);
+  // One link, named by what both of its forms show.
+  assert.match(card, /^<a href="#app\/trail-log\/dev\/changes\/12" class="home-latest" data-home-hero-latest="" aria-label="3 changes went live this week\. The newest, in Trail log: Trails can be sorted by length">/);
+  assert.equal((card.match(/<a /g) || []).length, 1);
   assert.match(card, /<span class="home-latest-picture" aria-hidden="true"><img src="\/app-illustrations\/abc" alt="" loading="lazy" draggable="false"\/><\/span>/);
-  assert.match(card, /<span class="home-latest-app"><span class="home-latest-icon" style="background:#cfe6ff" aria-hidden="true"><span>🥾<\/span><\/span><b>Trail log<\/b><\/span><span class="home-latest-title">Trails can be sorted by length<\/span>/);
-  assert.match(card, /<span class="home-latest-count">Newest of 3 this week<\/span><span class="home-latest-open">See it →<\/span>/);
+  assert.match(card, /<span class="home-latest-top"><b class="home-latest-app">Trail log<\/b><span class="home-latest-when"><svg [\s\S]*?<\/svg>2h ago<\/span><\/span><span class="home-latest-title">Trails can be sorted by length<\/span>/);
+  assert.match(card, /<span class="home-latest-count">3 went live this week<\/span><span class="home-latest-open">See it →<\/span>/);
+  // Under the words it is one line: the app's icon and the count.
+  assert.match(card, /<span class="home-latest-line" aria-hidden="true"><span class="home-latest-icon" style="background:#cfe6ff" aria-hidden="true"><span>🥾<\/span><\/span><span class="home-latest-line-words"><b>3 changes<\/b> went live this week<\/span><span>→<\/span><\/span><\/a>$/);
   // With no picture, the app's icon stands in its place.
   const plain = html('HeroLatestView', { painted: true, startedShown: false, week: { changes: 1, latest: { ...LATEST, picture: null } } });
   assert.match(plain, /<span class="home-latest-picture" aria-hidden="true"><span class="home-latest-icon"/);
-  assert.match(plain, /New this week/);
+  assert.match(plain, /aria-label="1 change went live this week, in Trail log: Trails can be sorted by length"/);
+  assert.match(plain, /<b>1 change<\/b> went live this week/);
 });
 
 // ── The structure ─────────────────────────────────────────────────────
@@ -144,7 +151,7 @@ test('the hero keeps the search row\'s id and Home\'s one search field, inside t
   assert.equal((ISLAND.match(/id="home-search-bar"/g) || []).length, 1);
   const sky = ISLAND.slice(ISLAND.indexOf('<div className="home-sky" data-home-sky="">'), ISLAND.indexOf('<HomeSearchMake />'));
   assert.ok(sky.includes('<section id="home-search-bar" className="gh-hero home-hero" data-home-hero="" data-revealed="true">'));
-  assert.match(sky, /<HeroStat \/>\s*<HeroGreeting \/>\s*<div className="relative home-hero-search">[\s\S]*?id="home-search-input"[\s\S]*?<\/div>\s*<HeroActions \/>/);
+  assert.match(sky, /<div className="home-hero-words">\s*<HeroGreeting \/>\s*<div className="relative home-hero-search">[\s\S]*?id="home-search-input"[\s\S]*?<\/div>\s*<HeroActions \/>/);
   assert.match(sky, /<div className="home-hero-aside" data-home-hero-aside="">\s*<StartedSection \/>\s*<HeroLatest \/>\s*<\/div>/);
   assert.ok(sky.indexOf('<section id="home-apps-section"') > sky.indexOf('data-home-hero-aside'), 'Pinned apps under the hero, in the sky');
   // The row it replaced is gone, and the sky is inside #home-body, where the checks look for Pinned apps.
@@ -171,14 +178,26 @@ test('the search: plain words and a key chip on a computer, the ellipsis and no 
   assert.ok(CSS.includes('html:root #home-screen #home-search-input:not(:placeholder-shown) ~ .home-hero-search-key { display: none; }'));
 });
 
-test('the layout: two columns from 768px while the right column holds something; the newest change is a computer\'s', () => {
-  assert.ok(CSS.includes('grid-template-columns: minmax(0, 1fr) 460px;'));
-  assert.ok(CSS.includes('html:root #home-screen .home-hero-aside { display: flex; flex-direction: column; min-width: 0; padding: 30px 40px 30px 0; }'));
-  assert.ok(CSS.includes('padding: 30px 28px 30px 40px;'));
-  assert.ok(CSS.includes('html:root #home-screen .home-hero-aside > [data-home-hero-latest] { display: none; }'));
+test('the layout: the sky\'s own width decides, two level columns from 760px of it, one line for the newest change under that', () => {
+  assert.match(CSS, /html:root #home-screen \.home-sky \{[^}]*container: home-sky \/ inline-size;/);
+  const at = (from) => {
+    const start = CSS.indexOf(from);
+    assert.ok(start > 0, from);
+    return CSS.slice(start, CSS.indexOf('\n}\n', start));
+  };
+  const narrow = at('@container home-sky (max-width: 759.98px) {');
+  assert.ok(narrow.includes('.home-latest > :is(.home-latest-picture, .home-latest-words) { display: none; }'));
+  const two = at('@container home-sky (min-width: 760px) {');
+  assert.match(two, /\.home-hero:has\(> \.home-hero-aside > :is\(#home-started-section:not\(\.hidden\), \[data-home-hero-latest\]\)\) \{ grid-template-columns: minmax\(0, 1fr\) min\(48\.5%, 440px\); column-gap: 24px; \}/);
+  assert.ok(two.includes('.home-latest > .home-latest-line { display: none; }'));
+  // Level: the words spread to the card's height, and the card stretches to theirs.
+  assert.match(CSS, /html:root #home-screen \.home-hero-words \{[^}]*justify-content: space-between;/);
+  assert.match(two, /\.home-latest \{\s*flex: 1 1 auto; display: flex; min-height: 168px;/);
+  // The votes button says its whole sentence where there is room for it.
+  assert.ok(CSS.includes('html:root #home-screen .home-hero-votes-long { display: none; }'));
+  assert.match(at('@container home-sky (min-width: 1000px) {'), /\.home-hero-votes-long \{ display: inline; \}\s*html:root #home-screen \.home-hero-votes-short \{ display: none; \}/);
+  assert.match(CSS, /html:root #home-screen \.home-hero \{\s*display: grid;[^}]*padding: 30px 40px;/);
   assert.ok(CSS.includes('html:root #home-screen .home-sky > #home-apps-section { padding-inline: 40px; margin-top: -15px; }'));
-  // The newest change sits at the top of the column, its bubble level with the pill.
-  assert.ok(CSS.includes('html:root #home-screen .home-hero-aside > [data-home-hero-latest] { margin-top: 26px; }'));
   assert.match(CSS, /mask-image: linear-gradient\(180deg, #000 0, #000 36%, rgb\(0 0 0 \/ 0\.6\) 62%, rgb\(0 0 0 \/ 0\.18\) 84%, transparent 100%\);/);
   // Nothing fades the hero as it scrolls.
   assert.doesNotMatch(CSS, /#home-search-bar\[data-revealed="false"\]/);

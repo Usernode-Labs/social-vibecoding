@@ -87,14 +87,14 @@
 
 import { useEffect, useRef } from 'react';
 
-import { SearchIcon, SparkleIcon } from '@/components/ui/icons';
+import { SearchIcon } from '@/components/ui/icons';
 
 import { AppGrid } from './app-grid';
 import { openAddAppsSheet } from './add-apps-sheet';
 import { chromeStore } from './chrome-store';
 import { useHomeSearchPlaceholder } from './search-hint';
 import { CreateCompact } from './create-tile';
-import { HeroActions, HeroGreeting, HeroLatest, HeroSearchKey, HeroStat } from './hero';
+import { HeroActions, HeroGreeting, HeroLatest, HeroSearchKey } from './hero';
 import { StartedSection } from './panels/get-started';
 import { ChallengesSection } from './panels/sections';
 import { CHALLENGES_PAUSED } from '../leaderboard/challenges-paused';
@@ -189,22 +189,20 @@ export function HomeScreen() {
             ./hero.tsx). The sky runs from the hero down behind Pinned apps
             and fades into the page (app.css "THE SIGNED-IN HOME'S HERO").
             The hero took the place of the search row that topped the page:
-            its words are the week's pill, the greeting, Home's search and
-            the actions; its right column, from 768px, is Get started, else
+            its words are the greeting, Home's search and the actions; beside
+            them, or under them where the sky is narrow, is Get started, else
             the newest change, else nothing.
 
             THE SEARCH FIELD IS EMITTED HERE, ONCE. Home.render() never
             touches it (it is outside #app-list, which home.js re-renders on
             every WS app event and every keystroke), and this component's own
-            renders leave it be: everything beside it that changes (the pill,
-            the greeting, the actions, the right column) is its own island
+            renders leave it be: everything beside it that changes (the
+            greeting, the actions, the right column) is its own island
             reading its own store. Wired once by Home._wireSearch().
         */}
         <div className="home-sky" data-home-sky="">
           <section id="home-search-bar" className="gh-hero home-hero" data-home-hero="" data-revealed="true">
-            <SparkleIcon className="gh-sparkle home-hero-sparkle" aria-hidden="true" />
             <div className="home-hero-words">
-              <HeroStat />
               <HeroGreeting />
               <div className="relative home-hero-search">
                 <SearchIcon

@@ -1459,14 +1459,6 @@
     "text": "Report Content",
     "description": "Link in the footer at the bottom of Home, signed in or out, to the form where anybody, with or without an account, reports something on Homeroom they believe is illegal or breaks the rules."
   },
-  "hero.stat_one": {
-    "text": "<0>{{changes}}</0> change went live in your apps this week",
-    "description": "Small white pill over the greeting in the welcome at the top of the signed-in Home screen, on a picture of sky: how many changes went live in the last seven days in the apps the person pinned or whose community they joined. {{changes}} is that number, already formatted, drawn bold inside its tag. The count is the number of changes."
-  },
-  "hero.stat_other": {
-    "text": "<0>{{changes}}</0> changes went live in your apps this week",
-    "description": "Small white pill over the greeting in the welcome at the top of the signed-in Home screen, on a picture of sky: how many changes went live in the last seven days in the apps the person pinned or whose community they joined. {{changes}} is that number, already formatted, drawn bold inside its tag. The count is the number of changes."
-  },
   "hero.greeting.morning": {
     "text": "Good morning, {{name}}",
     "description": "Large serif greeting in the welcome at the top of the signed-in Home screen, on a picture of sky, before noon in the person's own time. {{name}} is their first name (the first word of the name they chose)."
@@ -1493,38 +1485,46 @@
   },
   "hero.votes_one": {
     "text": "{{count}} vote waiting on you",
-    "description": "White button in the welcome at the top of the signed-in Home screen, on a picture of sky, beside New project, on a computer: how many changes and decisions are waiting for this person's vote. Pressing it opens the Needs you page that lists them. An arrow follows the words."
+    "description": "Yellow button in the welcome at the top of the signed-in Home screen, on a picture of sky, before New project: how many changes and decisions are waiting for this person's vote. Pressing it opens the Needs you page that lists them. A picture of a ballot box stands before the words."
   },
   "hero.votes_other": {
     "text": "{{count}} votes waiting on you",
-    "description": "White button in the welcome at the top of the signed-in Home screen, on a picture of sky, beside New project, on a computer: how many changes and decisions are waiting for this person's vote. Pressing it opens the Needs you page that lists them. An arrow follows the words."
+    "description": "Yellow button in the welcome at the top of the signed-in Home screen, on a picture of sky, before New project: how many changes and decisions are waiting for this person's vote. Pressing it opens the Needs you page that lists them. A picture of a ballot box stands before the words."
   },
   "hero.votesShort_one": {
     "text": "{{count}} vote waiting",
-    "description": "The same button as \"{{count}} vote waiting on you\" in the welcome at the top of the signed-in Home screen, on a picture of sky, shorter for a phone's narrow button: how many votes are waiting for this person. An arrow follows the words."
+    "description": "The same button as \"{{count}} vote waiting on you\" in the welcome at the top of the signed-in Home screen, on a picture of sky, shorter for a phone's or a narrow window's button: how many votes are waiting for this person. A picture of a ballot box stands before the words."
   },
   "hero.votesShort_other": {
     "text": "{{count}} votes waiting",
-    "description": "The same button as \"{{count}} votes waiting on you\" in the welcome at the top of the signed-in Home screen, on a picture of sky, shorter for a phone's narrow button: how many votes are waiting for this person. An arrow follows the words."
+    "description": "The same button as \"{{count}} votes waiting on you\" in the welcome at the top of the signed-in Home screen, on a picture of sky, shorter for a phone's or a narrow window's button: how many votes are waiting for this person. A picture of a ballot box stands before the words."
   },
-  "hero.latest.wentLive": {
-    "text": "Went live {{when}}",
-    "description": "Small bubble with a green tick on the card of the newest change, in the welcome at the top of the signed-in Home screen, on a picture of sky on a computer: when the change went live. {{when}} is a short age such as \"2h ago\" or \"just now\"."
+  "hero.latest.week_one": {
+    "text": "{{changes}} went live this week",
+    "description": "Small grey line at the foot of the card of the newest change, in the welcome at the top of the signed-in Home screen, on a picture of sky: how many changes went live in the last seven days in the apps the person pinned or whose community they joined. {{changes}} is that number, already formatted; the word \"changes\" is left out because the card shows one. The count is the number of changes."
   },
-  "hero.latest.newest_one": {
-    "text": "New this week",
-    "description": "Small grey line at the foot of the card of the newest change, in the welcome at the top of the signed-in Home screen, on a picture of sky on a computer, when it is the only change that went live in the person's apps this week."
+  "hero.latest.week_other": {
+    "text": "{{changes}} went live this week",
+    "description": "Small grey line at the foot of the card of the newest change, in the welcome at the top of the signed-in Home screen, on a picture of sky: how many changes went live in the last seven days in the apps the person pinned or whose community they joined. {{changes}} is that number, already formatted; the word \"changes\" is left out because the card shows one. The count is the number of changes."
   },
-  "hero.latest.newest_other": {
-    "text": "Newest of {{count}} this week",
-    "description": "Small grey line at the foot of the card of the newest change, in the welcome at the top of the signed-in Home screen, on a picture of sky on a computer. {{count}} is how many changes went live in the person's apps this week; this card shows the newest of them."
+  "hero.latest.line_one": {
+    "text": "<0>{{changes}} change</0> went live this week",
+    "description": "One line under the buttons in the welcome at the top of the signed-in Home screen, on a picture of sky, on a phone and in a narrow window, where the card of the newest change has no room: how many changes went live in the last seven days in the apps the person pinned or whose community they joined. {{changes}} is that number, already formatted, drawn bold with its noun inside the tag. The app's icon stands before the words and an arrow follows them; pressing the line opens the newest of the changes. The count is the number of changes."
+  },
+  "hero.latest.line_other": {
+    "text": "<0>{{changes}} changes</0> went live this week",
+    "description": "One line under the buttons in the welcome at the top of the signed-in Home screen, on a picture of sky, on a phone and in a narrow window, where the card of the newest change has no room: how many changes went live in the last seven days in the apps the person pinned or whose community they joined. {{changes}} is that number, already formatted, drawn bold with its noun inside the tag. The app's icon stands before the words and an arrow follows them; pressing the line opens the newest of the changes. The count is the number of changes."
+  },
+  "hero.latest.label_one": {
+    "text": "{{changes}} change went live this week, in {{app}}: {{title}}",
+    "description": "Accessible name of the link to the newest change, in the welcome at the top of the signed-in Home screen, on a picture of sky. {{changes}} is how many changes went live this week in the person's apps, already formatted; {{app}} is the newest one's app; {{title}} is its title, as its group wrote it. The count is the number of changes."
+  },
+  "hero.latest.label_other": {
+    "text": "{{changes}} changes went live this week. The newest, in {{app}}: {{title}}",
+    "description": "Accessible name of the link to the newest change, in the welcome at the top of the signed-in Home screen, on a picture of sky. {{changes}} is how many changes went live this week in the person's apps, already formatted; {{app}} is the newest one's app; {{title}} is its title, as its group wrote it. The count is the number of changes."
   },
   "hero.latest.open": {
     "text": "See it",
     "description": "Link words at the foot of the card of the newest change, in the welcome at the top of the signed-in Home screen, on a picture of sky on a computer: pressing the card opens that change's page. An arrow follows the words."
-  },
-  "hero.latest.label": {
-    "text": "Newest change in {{app}}: {{title}}",
-    "description": "Accessible name of the card of the newest change, in the welcome at the top of the signed-in Home screen, on a picture of sky on a computer. {{app}} is the app's name; {{title}} is the change's title, as its group wrote it."
   }
 }

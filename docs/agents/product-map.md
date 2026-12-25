@@ -184,10 +184,12 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   work's place (`dev-board/workshop/first-change.tsx`).
   **Home is the page of apps and of the communities to join (One Home,
   #6361).** It opens on the **welcome hero** (`features/home/hero.tsx`):
-  the week's changes in your apps (`src/services/home-week.js`, carried as
-  `week` by GET /api/home-panels), a greeting, Home's search, New project
-  and the votes waiting on you (the Communities tab's own count), and from
-  768px Get started or the newest change beside them. Its sections are
+  a greeting, Home's search, the votes waiting on you (the Communities tab's
+  own count, the sun pill while there are any) and New project, and with
+  them Get started, else the newest change that went live in your apps and
+  how many did this week (`src/services/home-week.js`, carried as `week` by
+  GET /api/home-panels): beside them where the sky has the room, under them
+  on a phone, where the change is one line. Its sections are
   **Pinned apps** (`app_favorites`: a tile opens
   the app; hidden until the first pin), **Get started** for a member who
   has not finished their first steps (two cards of equal standing, Explore &

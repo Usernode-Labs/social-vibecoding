@@ -831,8 +831,8 @@ test('its pieces come from the kit, not from classes spelled in place', () => {
   // is CSS, scoped to the desktop width.
   assert.match(island, /<WipCard>/);
   assert.match(island, /<WipCard>\s*<AppGrid \/>\s*<\/WipCard>/);
-  // New project is the welcome hero's sun pill (18 Dec 2026), the signed-out hero's own.
-  assert.match(read('frontend', 'src', 'features', 'home', 'hero.tsx'), /id="home-new-project-top"\s*className="gh-pill gh-pill-sun"/);
+  // New project is one of the welcome hero's pills (18 Dec 2026), the signed-out hero's own: the sun one unless votes wait.
+  assert.match(read('frontend', 'src', 'features', 'home', 'hero.tsx'), /id="home-new-project-top"\s*className=\{votes > 0 \? 'gh-pill gh-pill-white' : 'gh-pill gh-pill-sun'\}/);
   assert.doesNotMatch(island, /bg-gradient-to-br/, 'the filled action\'s gradient is the kit\'s, from tokens');
 });
 
