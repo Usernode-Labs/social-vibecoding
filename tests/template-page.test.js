@@ -104,7 +104,7 @@ test('How this template works: three rows of its own, the first naming the templ
   const strip = html.slice(html.indexOf('<section data-guest-how=""'), html.indexOf('</section>', html.indexOf('<section data-guest-how=""')));
   assert.deepEqual(text(strip), [
     'How this template works', 'Your group gets its own',
-    'Pick the tools your group needs', 'Get-togethers, Sign-ups, Polls and more',
+    'Pick what your group needs', 'Get-togethers, Sign-ups, Polls and more',
     'Change it by asking', 'Describe it, Homeroom builds it',
     'Keep getting its updates', 'Your group votes on each one',
   ]);
@@ -119,9 +119,9 @@ test('How this template works: three rows of its own, the first naming the templ
   }
   // Three or fewer are all named, joined the language's way; none named, plain words.
   const few = page({ initialOverview: overview({}, { enabled: true, options: [{ id: 'tools', label: 'Tools', pick: 'many', choices: choices('Polls', 'Rides') }] }) });
-  assert.match(few, /<b[^>]*>Pick the tools your group needs<\/b><span data-ghp-mut=""[^>]*>Polls, Rides<\/span>/);
+  assert.match(few, /<b[^>]*>Pick what your group needs<\/b><span data-ghp-mut=""[^>]*>Polls, Rides<\/span>/);
   const bare = page({ initialOverview: overview({}, { enabled: true }) });
-  assert.match(bare, /<b[^>]*>Pick the tools your group needs<\/b><span data-ghp-mut=""[^>]*>Start with the parts you want<\/span>/);
+  assert.match(bare, /<b[^>]*>Pick what your group needs<\/b><span data-ghp-mut=""[^>]*>Start with the parts you want<\/span>/);
   assert.match(page({ initialOverview: overview({ template_block: undefined }) }), />Start with the parts you want</, 'an overview without the block');
 });
 

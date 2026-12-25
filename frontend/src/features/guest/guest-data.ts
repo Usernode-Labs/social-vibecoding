@@ -85,7 +85,7 @@ export interface TemplateBlock {
 }
 
 /**
- * The names a template's page lists under "Pick the tools your group needs":
+ * The names a template's page lists under "Pick what your group needs":
  * the labels of its first pick-many group's choices (its first group's where
  * none is pick-many), as the template wrote them. Empty for no block, or one
  * with no options.

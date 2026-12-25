@@ -65,7 +65,7 @@
  *                     white one beside it Try it; Join moves into the ⋯,
  *                     with Share. The people line says how many communities
  *                     use it, after its collaborators.
- *   How this template "Your group gets its own": pick the tools your group
+ *   How this template "Your group gets its own": pick what your group
  *   works             needs (the template's own first choices, named), change
  *                     it by asking, keep getting its updates.
  *   Two figures       Communities, and Opens across them, where another
