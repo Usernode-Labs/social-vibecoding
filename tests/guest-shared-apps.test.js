@@ -172,3 +172,11 @@ test('the pill beside Featured apps opens sign in and says where it came from; t
   const css = read('public/css/app.css');
   assert.match(css, /\.gh-feat-pill::after \{ content: ""; position: absolute; inset: -11px -4px; \}/);
 });
+
+test('a small card shows a long name in full, over the two lines every card gives one: templates that start with the same word read apart', () => {
+  const css = read('public/css/app.css');
+  assert.match(css, /\n\.cm-card-name \{[^}]*-webkit-line-clamp: 2;/);
+  const shared = css.match(/\n\.cm-card\[data-cm-size="shared"\] \.cm-card-name \{([^}]*)\}/);
+  assert.ok(shared, 'the small card\'s own name rule');
+  assert.doesNotMatch(shared[1], /line-clamp|white-space|text-overflow/, 'it keeps the two lines');
+});

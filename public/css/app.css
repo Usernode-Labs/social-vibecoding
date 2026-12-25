@@ -12325,10 +12325,11 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
    features/guest/shared-apps.tsx SharedCard), Discover more shared apps' on
    the signed-out Home, and its last tile, Build a new app: smaller than the
    directory's card. The picture at 16:10; then the icon, 32px and level with
-   the words, beside the name in the page's sans over how many members; at
-   its foot what went live this week, a green tag, over who built it. On a
-   phone it draws no icon beside the name and one line under it (app.css
-   DISCOVER MORE SHARED APPS). */
+   the words, beside the name in the page's sans over how many members (a
+   long name takes the two lines every card gives one, so three that start
+   with the same word still read apart); at its foot what went live this
+   week, a green tag, over who built it. On a phone it draws no icon beside
+   the name and one line under it (app.css DISCOVER MORE SHARED APPS). */
 .cm-card[data-cm-size="shared"] .cm-card-pic { aspect-ratio: 16 / 10; }
 .cm-card[data-cm-size="shared"] .cm-band-icon { --cm-band-icon: 52px; --cm-band-icon-radius: 14px; font-size: 26px; }
 .cm-card[data-cm-size="shared"] .cm-card-body { gap: 8px; padding: 12px 14px 14px; }
@@ -12337,8 +12338,6 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 .cm-card[data-cm-size="shared"] .cm-card-icon { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
 .cm-card[data-cm-size="shared"] .cm-card-id { gap: 1px; padding-top: 0; }
 .cm-card[data-cm-size="shared"] .cm-card-name {
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
   font-family: inherit;
   font-size: 15px;
   font-weight: 600;
