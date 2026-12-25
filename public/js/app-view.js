@@ -29480,8 +29480,15 @@ const AppView = {
   // A page drawing a decision's vote (topic/decision-vote.ts) reads its row
   // again: after the viewer's own vote, and on another member's
   // (App.handleIssueUpdate). Resolves once every page that heard has read it.
+  // The page names its voters too, which stayed a vote behind: the names were
+  // marked old, and nothing on that page asked for them again.
   _rereadDecision(id) {
     const reads = [];
+    const shown = AppView._devTopic;
+    if (AppView._govVoteRoster[id] && shown && (shown.kind === 'issue' || (shown.kind === 'gov' && Number(shown.id) === Number(id)))) {
+      AppView._invalidateGovVoteRoster(id);
+      reads.push(AppView._loadGovVoteRoster(Number(id), { fresh: true }));
+    }
     if (typeof CustomEvent === 'function' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(new CustomEvent('decision-refresh', {
         detail: { id: Number(id), wait: (read) => reads.push(read) },

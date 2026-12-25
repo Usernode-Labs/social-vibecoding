@@ -83,7 +83,7 @@ import { useReleaseNow } from '../../../lib/use-release-now';
 import { dotLine } from './topic-page';
 import { changeDetailAsk, mergeChangePatch } from './change-detail-refresh';
 import type { ChangeThreadView, TopicBody } from './model';
-import { ChangeSheets, readChangeDetail } from './topic-head';
+import { ChangeSheets, Roster, readChangeDetail } from './topic-head';
 import { RequestWords, sentences } from './request-head';
 import { openRequestSpec, type RequestSpecCard } from './request-model';
 import { holdVotesInView, onVotesAsked, takeVotesInView } from './votes-in-view';
@@ -1581,8 +1581,10 @@ async function readCloseReplies(slug: string | null, closeId: number): Promise<F
  * people posted on it, so nothing posted there is lost. While it is open and
  * voted on by itself, the request's status card is its one place to vote (25
  * Dec 2026, ./request-head.tsx: the card, the head and the description card,
- * as a change's), so this draws no vote; once it has ended (#6439) it says
- * how, and how the viewer had voted.
+ * as a change's), so this draws no vote, only who has given one, by name, as
+ * a change's Votes and a decision's own page say it (AppView keeps the names,
+ * and reads them again when the vote moves: `_rereadDecision`). Once it has
+ * ended (#6439) it says how, and how the viewer had voted.
  */
 function CloseVote({ slug, close }: { slug: string | null; close: ThreadItem }): ReactNode {
   const t = useMessages('project');
@@ -1591,6 +1593,9 @@ function CloseVote({ slug, close }: { slug: string | null; close: ThreadItem }):
   const box = useRef<HTMLDivElement>(null);
   const done = close.status !== 'open';
   useVoteInView(`close:${close.id}`, true, box, { carded: !done });
+  const av = appView();
+  useEffect(() => { if (!done) void av?._loadGovVoteRoster?.(close.id); }, [close.id, done]);
+  const voters = done ? null : av?._govVoteRoster?.[close.id];
   const showAll = async () => {
     if (loadingAll) return;
     setLoadingAll(true);
@@ -1613,6 +1618,7 @@ function CloseVote({ slug, close }: { slug: string | null; close: ThreadItem }):
       <p className="mt-0.5 block min-w-0 text-start text-[15px] font-[650] leading-snug text-zinc-900 dark:text-zinc-100">
         {close.reason || close.title || t('project:topic.thread.item.close')}
       </p>
+      {voters && voters.phase === 'ready' ? <div className="dev-topic-roster" data-close-voters=""><Roster r={voters} /></div> : null}
       {done ? (
         <div data-change-gate="close" data-done="true" data-tone="muted" role="group" aria-label={t('project:topic.thread.close.votes')}>
           <ThreadFoot

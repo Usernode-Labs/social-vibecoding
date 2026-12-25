@@ -193,6 +193,22 @@ test('what the steps do, said once, so both cannot lose a step together', async 
   assert.deepEqual([refused.got, refused.ends, refused.said], [false, 'none 1/0', ['Only members vote here.']]);
 });
 
+test('the page of a decision, or of the request it would close, names its voters again after a vote, its own or another\'s', async () => {
+  const p = page('decision', { fetch: answer({ ok: true }) });
+  const asked = [];
+  p.av._loadGovVoteRoster = async (id, opts) => { asked.push([id, opts.fresh]); };
+  p.av._govVoteRoster = { [ID]: { phase: 'hidden' } };
+  p.av._devTopic = { kind: 'gov', id: ID };
+  await p.av.voteOn(p.target, 'yes', { reason: null });
+  await settle();
+  assert.deepEqual(asked, [[ID, true]], 'read past the saved copy, once the vote is in');
+  await p.av._rereadDecision(ID + 1);
+  assert.equal(asked.length, 1, 'another decision\'s vote is not this page\'s');
+  p.av._devTopic = { kind: 'issue', id: 12 };
+  await p.av._rereadDecision(ID);
+  assert.equal(asked.length, 2, 'a request\'s page names those voting on closing it');
+});
+
 // ── 2. One table each side, and nothing beside them ───────────────────
 
 /** Source with its comments out: a rule about code is not broken by a sentence about it. */
