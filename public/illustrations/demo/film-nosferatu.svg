@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="165" height="150" viewBox="0 0 165 150">
+  <rect width="165" height="150" fill="#37477b" />
+  <circle cx="98" cy="58" r="47" fill="#fcfab3" />
+  <path d="M0 112 L40 112 40 100 165 100 165 150 0 150Z" fill="#15140f" />
+  <g fill="#15140f">
+  <!-- The head: bald and long, narrowing to the chin, a pointed ear at each side. -->
+  <path d="M76 16C68 16 64.5 23 64.5 32C64.5 45 70 58 76 58C82 58 87.5 45 87.5 32C87.5 23 84 16 76 16Z" />
+  <path d="M66 46C61.5 42 59.5 34 60.5 24C63 28 65 31 66 34Z" />
+  <path d="M86 46C90.5 42 92.5 34 91.5 24C89 28 87 31 86 34Z" />
+  <!-- The coat, buttoned to the chin, high in the shoulder. -->
+  <path d="M71 52H81C82 58 92 60 96 67C100 77 96 100 97 112H55C56 100 52 77 56 67C60 60 70 58 71 52Z" />
+  <!-- The arm, lifted, and the long fingers. -->
+  <path d="M88 61C98 66 107 65 113 58L120 64C112 75 101 80 90 77Z" />
+  <path d="M112 61C109 55 107 48 106.5 40C110 45 113 50 115 54C114.5 45 115.5 36 118 27C120 36 120.5 45 120 53C122.5 44 126 36 131 29C130.5 38 128 47 125 55C129 49 134 44 140 40C137 49 131 58 123 66C118 70 113 67 112 61Z" />
+  </g>
+</svg>
