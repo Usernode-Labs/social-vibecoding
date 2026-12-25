@@ -10,16 +10,15 @@
  *      builds it and it goes to a vote.
  *   3. Vote on it: the change before and after on the slider, dragged across,
  *      the visitor's Yes, approved.
- *   4. It goes live: the club's page has a discussion, for everyone, and the
- *      members make the case for their film in it.
+ *   4. It goes live: the shortlist has a row to add a film in, for everyone;
+ *      a member uses it, and the others talk about it.
  *
  * THE APP IT BUILDS (25 Dec 2026) is a film club's own site, where anyone
  * votes on Friday's film: a club with a room and a night, so somebody who
  * runs one sees their own group in it, and a choice a stranger can have an
  * opinion on too. Before it, a game about the world's best color. The change
- * is one a club would ask for: somewhere to discuss the films, in the empty
- * place under the next screening. Part 2's pin is dropped there, the slider
- * shows it filled, and part 4's members talk in it.
+ * is a row under its list, where anyone adds a film of their own. Every film
+ * in it has Leslie Nielsen in it, which the page never says.
  *
  * ONE THING ON SCREEN AT A TIME (17 Dec 2026). The window is the shell's
  * header and one page under it, with no sidebar and no list beside the page:
@@ -74,6 +73,7 @@ import {
   ChevronRightIcon,
   EllipsisHorizontalIcon,
   FlagIcon,
+  HashIcon,
   HistoryIcon,
   InfoCircleIcon,
   ListLinesIcon,
@@ -133,8 +133,8 @@ const PARTS: ReadonlyArray<{ label: Id; steps: ReadonlyArray<{ cap: Id; ms: numb
     label: 'auth:guest.h.demo.part4',
     steps: [
       { cap: 'auth:guest.h.demo.cap4a', ms: 1700 },
-      { cap: 'auth:guest.h.demo.cap4b', ms: 2300 },
-      { cap: 'auth:guest.h.demo.cap4c', ms: 2200 },
+      { cap: 'auth:guest.h.demo.cap4b', ms: 3000 },
+      { cap: 'auth:guest.h.demo.cap4c', ms: 2600 },
       { cap: 'auth:guest.h.demo.film.capLast', ms: 3200 },
     ],
   },
@@ -154,9 +154,9 @@ const STAGE_H = 540;
 type Aim = { x: number; y: number; at?: number; drag?: boolean } | null;
 const AIMS: ReadonlyArray<ReadonlyArray<Aim>> = [
   [{ x: 680, y: 326 }, { x: 680, y: 326, at: 0.15 }, null, null, null],
-  [{ x: 921, y: 23, at: 1 }, { x: 800, y: 121, at: 0.95 }, { x: 530, y: 310, at: 1.3 }, { x: 858, y: 389, at: 2.6 }, { x: 855, y: 29, at: 2.2 }, null],
+  [{ x: 921, y: 23, at: 1 }, { x: 800, y: 121, at: 0.95 }, { x: 492, y: 485, at: 1.3 }, { x: 838, y: 473, at: 2.6 }, { x: 855, y: 29, at: 2.2 }, null],
   [{ x: 226, y: 302 }, { x: 226, y: 302, drag: true }, { x: 372, y: 489, at: 0.9 }, null],
-  [null, null, { x: 416, y: 262 }, { x: 416, y: 262, at: 0.05 }],
+  [{ x: 440, y: 330 }, { x: 330, y: 476, at: 0.9 }, null, null],
 ];
 
 /**
@@ -174,7 +174,7 @@ const PEOPLE = {
   you: { portrait: 55, ground: 'blue' },
 } satisfies Record<string, Look>;
 type Person = keyof typeof PEOPLE;
-/** The names of those who talk in the discussion, the catalog's. */
+/** The names of those who talk in #general, the catalog's. */
 const NAMES: Partial<Record<Person, Id>> = {
   maya: 'auth:guest.h.demo.maya',
   jon: 'auth:guest.h.demo.jon',
@@ -184,33 +184,33 @@ const NAMES: Partial<Record<Person, Id>> = {
 const percent = (n: number) => new Intl.NumberFormat(getDateLocale() || undefined, { style: 'percent', maximumFractionDigits: 0 }).format(n / 100);
 function Face({ who, className = '' }: { who: Person; className?: string }) {
   const look: Look = PEOPLE[who];
-  if ('initial' in look) return <span className={`gh-av ${className}`} style={{ '--av': swatchFor(who) } as CSSProperties}>{look.initial}</span>;
+  if ('initial' in look) return <span className={`gh-av ${className}`} style={{ background: swatchFor(who) }}>{look.initial}</span>;
   const src = 'photo' in look ? look.photo : portraitSrc(look.portrait, 'thumb');
   return (
-    <span className={`gh-av ${className}`} style={'ground' in look ? { '--av': backgroundFill(look.ground) } as CSSProperties : undefined}>
+    <span className={`gh-av ${className}`} style={'ground' in look ? { background: backgroundFill(look.ground) } : undefined}>
       <img src={src} alt="" loading="lazy" decoding="async" draggable={false} />
     </span>
   );
 }
 
 /**
- * The two films: Metropolis's tower and its light, and the count's shadow
- * over the moon, the one the demo votes for. The pictures
- * are drawings of their own (public/illustrations/demo), not glyphs.
+ * The two films facing off: a jet out of the sun, and a saucer under a
+ * ringed planet. The pictures are drawings of their own (public/
+ * illustrations/demo), not glyphs and not either film's own poster.
  */
 const FILMS = {
-  a: { name: 'auth:guest.h.demo.film.a', year: 1927, art: '/illustrations/demo/film-metropolis.svg' },
-  b: { name: 'auth:guest.h.demo.film.b', year: 1922, art: '/illustrations/demo/film-nosferatu.svg' },
+  a: { name: 'auth:guest.h.demo.film.a', year: 1980, art: '/illustrations/demo/film-airplane.svg' },
+  b: { name: 'auth:guest.h.demo.film.b', year: 1956, art: '/illustrations/demo/film-forbidden-planet.svg' },
 } as const;
 function Poster({ film }: { film: keyof typeof FILMS }) {
   return <img className="gh-art" src={FILMS[film].art} alt="" loading="lazy" decoding="async" draggable={false} />;
 }
 
 /** A film to vote for: its picture, its title and year. */
-function Film({ film, className = '' }: { film: keyof typeof FILMS; className?: string }) {
+function Film({ film }: { film: keyof typeof FILMS }) {
   const t = useMessages('auth');
   return (
-    <span className={`gh-bc-tile gh-bc-${film} ${className}`}>
+    <span className={`gh-bc-tile gh-bc-${film}`}>
       <Poster film={film} />
       <b>{t(FILMS[film].name)}</b>
       <i>{FILMS[film].year}</i>
@@ -218,43 +218,53 @@ function Film({ film, className = '' }: { film: keyof typeof FILMS; className?: 
   );
 }
 
-/** What the members say in the discussion, and how many seconds into its step each arrives. */
-const SAID: ReadonlyArray<{ who: Person; line: Id; after: number }> = [
-  { who: 'maya', line: 'auth:guest.h.demo.film.msg1', after: 0.8 },
-  { who: 'jon', line: 'auth:guest.h.demo.film.msg2', after: 0.2 },
-  { who: 'kai', line: 'auth:guest.h.demo.film.msg3', after: 1.1 },
+/**
+ * The shortlist: each film, its colour, and its share of the votes before
+ * and after a member adds one of their own (the last).
+ */
+const SHORTLIST: ReadonlyArray<{ name: Id; c: string; share: number; then: number }> = [
+  { name: 'auth:guest.h.demo.film.a', c: '#ffd23f', share: 38, then: 35 },
+  { name: 'auth:guest.h.demo.film.b', c: '#f6b8cf', share: 27, then: 24 },
+  { name: 'auth:guest.h.demo.film.c', c: '#3090e1', share: 21, then: 19 },
+  { name: 'auth:guest.h.demo.film.d', c: '#a9cf97', share: 14, then: 13 },
+  { name: 'auth:guest.h.demo.film.e', c: '#37477b', share: 0, then: 9 },
 ];
-/** What the change adds: a discussion on the club's own page, with the first `said` messages in it. */
-function Discussion({ said }: { said: number }) {
+function Row({ at, added = false }: { at: number; added?: boolean }) {
+  const t = useMessages('auth');
+  const { name, c, share, then } = SHORTLIST[at];
+  const pct = added ? then : share;
+  return (
+    <span className={`gh-bc-row${share ? '' : ' is-new'}`}>
+      <span className="gh-bc-dot" style={{ '--c': c } as CSSProperties} />
+      <span className="gh-bc-n">{t(name)}</span>
+      <span className="gh-bc-track"><span style={{ width: `${pct * 2.5}%`, '--c': c } as CSSProperties} /></span>
+      <span className="gh-bc-p">{percent(pct)}</span>
+    </span>
+  );
+}
+
+/** What the change adds: a row under the list to add a film in; `typing` writes one into it. */
+function AddRow({ typing = false }: { typing?: boolean }) {
   const t = useMessages('auth');
   return (
-    <span className="gh-bc-talk">
-      <b className="gh-bc-talk-head">{t('auth:guest.h.demo.film.talk')}</b>
-      {SAID.slice(0, said).map(({ who, line, after }) => (
-        <span key={who} className="gh-bc-msg" style={{ animationDelay: `${after}s` }}><Face who={who} /><span><b>{t(NAMES[who] as Id)}</b>{t(line)}</span></span>
-      ))}
-      <span className="gh-bc-say">{t('auth:guest.h.demo.film.say')}</span>
+    <span className={`gh-bc-add${typing ? ' is-typing' : ''}`}>
+      <span className="gh-bc-add-ph"><PlusIcon className="gh-bc-add-plus" aria-hidden="true" />{t('auth:guest.h.demo.film.add')}</span>
+      {typing ? <span className="gh-bc-add-say">{t('auth:guest.h.demo.film.e')}</span> : null}
     </span>
   );
 }
 
 /**
  * "Basement Film Club", the app the demo builds, as its own page: two films
- * face off over the shortlist, and beside them when and where the club
- * meets. Under that is an empty place: `spot` marks it as where a comment
- * was left (part 2), and `said` is the discussion the change puts there,
- * with that many messages in it (part 4).
+ * face off over the shortlist, and beside them (`meet`) when and where the
+ * club meets. `spot` marks the empty place under the list where a comment
+ * was left (part 2); `add` is the row the change puts there, and `added` the
+ * list with a member's own film in it (part 4).
  */
-function FilmClub({ picked = false, nosferatu = 31, spot = false, said }: {
-  picked?: boolean; nosferatu?: number; spot?: boolean; said?: number;
+function FilmClub({ spot = false, add, added = false, meet = true }: {
+  spot?: boolean; add?: 'open' | 'typing'; added?: boolean; meet?: boolean;
 }) {
   const t = useMessages('auth');
-  const rows: Array<[string, Id, number]> = [
-    ['#37477b', 'auth:guest.h.demo.film.b', nosferatu],
-    ['#ffd23f', 'auth:guest.h.demo.film.a', 24],
-    ['#3090e1', 'auth:guest.h.demo.film.c', 18],
-    ['#a9cf97', 'auth:guest.h.demo.film.d', 15],
-  ];
   return (
     <div className="gh-bc">
       <div className="gh-bc-head"><span className="gh-bc-logo" /><b>{t('auth:guest.h.demo.film.app')}</b></div>
@@ -262,19 +272,14 @@ function FilmClub({ picked = false, nosferatu = 31, spot = false, said }: {
       <div className="gh-bc-sub">{t('auth:guest.h.demo.film.sub')}</div>
       <div className="gh-bc-tiles">
         <Film film="a" />
-        <Film film="b" className={picked ? 'is-on' : ''} />
+        <Film film="b" />
         <span className="gh-bc-vs">{t('auth:guest.h.demo.vs')}</span>
       </div>
       <div className="gh-bc-lb"><b>{t('auth:guest.h.demo.film.board')}</b><span>{t('auth:guest.h.demo.film.boardSide')}</span></div>
-      {rows.map(([c, name, pct]) => (
-        <div key={c} className="gh-bc-row">
-          <span className="gh-bc-dot" style={{ '--c': c } as CSSProperties} />
-          <span className="gh-bc-n">{t(name)}</span>
-          <span className="gh-bc-track"><span style={{ width: `${pct * 2.5}%`, '--c': c } as CSSProperties} /></span>
-          <span className="gh-bc-p">{percent(pct)}</span>
-        </div>
-      ))}
-      <div className="gh-bc-side">
+      {SHORTLIST.slice(0, added ? 5 : 4).map((f, i) => <Row key={f.name} at={i} added={added} />)}
+      {spot ? <span className="gh-bc-spot" /> : null}
+      {add ? <AddRow typing={add === 'typing'} /> : null}
+      {meet ? (
         <div className="gh-bc-meet">
           <small>{t('auth:guest.h.demo.film.next')}</small>
           <b>{t('auth:guest.h.demo.film.when')}</b>
@@ -282,9 +287,7 @@ function FilmClub({ picked = false, nosferatu = 31, spot = false, said }: {
           <span className="gh-ds-faces"><Face who="maya" /><Face who="jon" /><Face who="zoe" /><Face who="ari" /><i>{t('auth:guest.h.demo.film.coming')}</i></span>
           <span className="gh-bc-meet-note">{t('auth:guest.h.demo.film.note')}</span>
         </div>
-        {spot ? <span className="gh-bc-spot" /> : null}
-        {said != null ? <Discussion said={said} /> : null}
-      </div>
+      ) : null}
     </div>
   );
 }
@@ -457,10 +460,28 @@ function Scene({ part, k }: { part: number; k: number }) {
       </div>
     );
   }
+  const talk: Array<[Person, Id, number]> = [
+    ['maya', 'auth:guest.h.demo.film.msg1', 2],
+    ['kai', 'auth:guest.h.demo.film.msg2', 3],
+    ['jon', 'auth:guest.h.demo.film.msg3', 3],
+  ];
   return (
     <>
-      <div className="gh-ds-page"><FilmClub picked={k >= 3} nosferatu={k >= 3 ? 32 : 31} said={k >= 2 ? 3 : k === 1 ? 1 : undefined} /></div>
-      {k >= 1 ? <span className="gh-ds-toast"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.film.isLive')}</span> : null}
+      <div className="gh-ds-page"><FilmClub add={k === 0 ? undefined : k === 1 ? 'typing' : 'open'} added={k >= 2} meet={false} /></div>
+      <div className={`gh-ds-card gh-ds-live gh-ds-fx${on(k, 1)}`}>
+        <span className="gh-ds-live-ico"><CheckIcon className="h-4 w-4" aria-hidden="true" /></span>
+        <small>{t('auth:guest.h.demo.liveNow')}</small>
+        <b>{t('auth:guest.h.demo.film.changeTitle')}</b>
+        <span>{t('auth:guest.h.demo.votedIn')}</span>
+        <span className="gh-ds-faces"><Face who="maya" /><Face who="jon" /><Face who="zoe" /><Face who="ari" /><Face who="kai" /></span>
+      </div>
+      <div className={`gh-ds-card gh-ds-talk gh-ds-fx${on(k, 2)}`}>
+        <div className="gh-ds-talk-head"><HashIcon className="h-3.5 w-3.5" aria-hidden="true" /><b>{t('auth:guest.h.demo.navGeneral')}</b><small>{app}</small></div>
+        {talk.map(([who, line, at]) => (
+          <span key={who} className={`gh-ds-msg gh-ds-fx${on(k, at)}`}><Face who={who} /><span><b>{t(NAMES[who] as Id)}</b>{t(line)}</span></span>
+        ))}
+        <span className="gh-ds-talk-box">{t('auth:guest.h.demo.messageGeneral')}</span>
+      </div>
     </>
   );
 }
@@ -474,11 +495,13 @@ function Scene({ part, k }: { part: number; k: number }) {
 function Compare({ drag = false, className = '' }: { drag?: boolean; className?: string }) {
   const t = useMessages('auth');
   // The picture is framed on what changed, as the slider frames a shot: the
-  // discussion, with the Nosferatu tile cut off at the edge.
+  // shortlist, and the row under it.
   const screen = (after: boolean) => (
     <span className="gh-rf-screen">
-      <Film film="b" />
-      {after ? <Discussion said={2} /> : null}
+      <span className="gh-bc-list">
+        <Row at={0} /><Row at={1} /><Row at={2} /><Row at={3} />
+        {after ? <AddRow /> : null}
+      </span>
     </span>
   );
   return (
@@ -808,7 +831,7 @@ function GuestDemoCards() {
                   <>
                     <b className="gh-dc-ask">{t('auth:guest.h.demo.film.ask')}</b>
                     <span className="gh-dc-tiles"><span className="gh-bc-a"><Poster film="a" /></span><span className="gh-bc-b"><Poster film="b" /></span></span>
-                    <span className="gh-bc-spot"><span className="gh-cm-pin" /></span>
+                    <span className="gh-bc-list"><Row at={3} /><span className="gh-bc-spot"><span className="gh-cm-pin" /></span></span>
                     <span className="gh-dc-box">
                       <span>{t('auth:guest.h.demo.film.change')}</span>
                       <span className="gh-cm-box-foot"><span className="gh-cm-to">{t('auth:guest.h.demo.cmTo', { app })}</span><span className="gh-cm-post is-on">{t('auth:guest.h.demo.post')}</span></span>
@@ -827,8 +850,9 @@ function GuestDemoCards() {
                 ) : (
                   <>
                     <b className="gh-dc-ask">{t('auth:guest.h.demo.film.ask')}</b>
-                    <Discussion said={3} />
-                    <span className="gh-dc-toast"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.film.isLive')}</span>
+                    <span className="gh-dc-tiles"><span className="gh-bc-a"><Poster film="a" /></span><span className="gh-bc-b"><Poster film="b" /></span></span>
+                    <span className="gh-bc-list"><Row at={3} added /><Row at={4} added /><AddRow /></span>
+                    <span className="gh-dc-toast"><CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('auth:guest.h.demo.film.isLiveAll')}</span>
                   </>
                 )}
               </div>

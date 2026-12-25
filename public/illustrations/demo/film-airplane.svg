@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="165" height="128" viewBox="0 0 165 128">
+  <!-- A jet coming straight at you, out of the sun and over the clouds. -->
+  <rect width="165" height="128" fill="#ffee6f" />
+  <g fill="#fffeea">
+  <path d="M82.5 52L73 -120 92 -120Z" transform="rotate(-78 82.5 52)" />
+  <path d="M82.5 52L73 -120 92 -120Z" transform="rotate(-56 82.5 52)" />
+  <path d="M82.5 52L73 -120 92 -120Z" transform="rotate(-34 82.5 52)" />
+  <path d="M82.5 52L73 -120 92 -120Z" transform="rotate(-12 82.5 52)" />
+  <path d="M82.5 52L73 -120 92 -120Z" transform="rotate(12 82.5 52)" />
+  <path d="M82.5 52L73 -120 92 -120Z" transform="rotate(34 82.5 52)" />
+  <path d="M82.5 52L73 -120 92 -120Z" transform="rotate(56 82.5 52)" />
+  <path d="M82.5 52L73 -120 92 -120Z" transform="rotate(78 82.5 52)" />
+  </g>
+  <g transform="translate(12.4 -7) scale(.85) rotate(-7 82.5 58)">
+  <path d="M79 6H86L88.5 40H76.5Z" fill="#3090e1" />
+  <path d="M56 33H109L111 38H54Z" fill="#37477b" />
+  <path d="M82.5 58L3 71V76L82.5 72 162 76V71Z" fill="#37477b" />
+  <circle cx="41" cy="75" r="10" fill="#37477b" />
+  <circle cx="41" cy="75" r="6" fill="#15140f" />
+  <circle cx="124" cy="75" r="10" fill="#37477b" />
+  <circle cx="124" cy="75" r="6" fill="#15140f" />
+  <circle cx="82.5" cy="56" r="24" fill="#ffffff" />
+  <path d="M59.4 62.5A24 24 0 0 0 105.6 62.5Q82.5 70 59.4 62.5Z" fill="#3090e1" />
+  <path d="M68 50Q74 43 81 42.5V51.5Q74 51.5 67 54ZM97 50Q91 43 84 42.5V51.5Q91 51.5 98 54Z" fill="#15140f" />
+  </g>
+  <g fill="#ffffff">
+  <circle cx="12" cy="76" r="14" /><circle cx="32" cy="79" r="11" /><circle cx="153" cy="75" r="15" /><circle cx="132" cy="80" r="10" />
+  </g>
+  <rect y="78" width="165" height="50" fill="#15140f" />
+</svg>
