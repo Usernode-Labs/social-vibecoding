@@ -15,6 +15,7 @@ Nothing an app sends can stop a sign-in code from arriving.
 | `src/services/app-mail/index.js` | Lists, confirming, sending, limits, holding a community |
 | `src/services/app-mail/ses.js` | The SES calls, and checking that a report is Amazon's |
 | `src/services/app-mail/body.js` | An app's plain text to the email's HTML and text |
+| `src/services/app-mail/look.js` | The look an app may ask for, checked, and the frame made from it |
 | `src/routes/app-mail.js` | The subscribe pages, the app-facing API, the report webhook, the admin routes |
 | `src/db/migrations/app-mail.sql` | The tables |
 
@@ -38,6 +39,20 @@ subscribers".
   what a community sent, or 10 addresses that do not exist and are 5% of it,
   hold that community's email. Its waiting issues wait. A full admin lets it
   go in **Admin → Email delivery → From apps**, which also has a Hold button.
+
+## A look of its own
+
+An issue may carry a `look`: who it is from, a header picture, four colours
+and one of three kinds of type. The email is then drawn in that frame in place
+of Homeroom's logo and card. The words around the issue (why it arrived, the
+unsubscribe link) are still the stored template's, so an admin's edit or a
+translation of them reaches every look, and an app cannot leave them out.
+
+The app names these things and never writes markup. A colour that would leave
+the words hard to read is refused, and so is any picture that is not a public
+file this app keeps in Homeroom's storage: a picture on another server could
+say who opened the email. The look is stored with the issue at Send, so every
+copy wears the same one.
 
 ## Turning it on
 

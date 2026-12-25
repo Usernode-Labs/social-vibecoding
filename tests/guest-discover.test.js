@@ -1318,7 +1318,7 @@ test('the guest bar: the wordmark at the column\'s left, Sign in and Sign up at 
   // on the start edge; the title reads from there.
   assert.match(header, /<div className="w-7 h-7 shrink-0 flex items-center justify-center">/);
   assert.match(header, /\[\[data-guest-top\]_&\]:px-0 \[\[data-guest-top\]_&\]:text-start/);
-  assert.match(header, /<div className="w-7 shrink-0 \[\[data-guest-top\]_&\]:hidden" aria-hidden="true" \/>/);
+  assert.match(header, /<div className="w-7 shrink-0 \[\[data-guest-top\]_&\]:hidden max-md:\[#landing-header:has\(\[data-landing-app-menu\]\)_&\]:hidden" aria-hidden="true" \/>/);
   // Sign in and Sign up, both DRAWN at the row's 28px with no padding of
   // their own: the landing bar is a 28px content row on every screen
   // (tests/header-height-parity.test.js), so a taller control would grow the

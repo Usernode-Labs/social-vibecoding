@@ -21,7 +21,8 @@ const crypto = require('crypto');
 const log = require('../logger');
 const communities = require('../communities');
 const { PRODUCTION_ORIGIN } = require('../cli-auth-constants');
-const { toHtml, toText } = require('./body');
+const { toHtml, toText, picturesIn } = require('./body');
+const { checkLook, checkPictures, layoutOf, inkOf } = require('./look');
 const ses = require('./ses');
 
 const LIMITS = Object.freeze({
@@ -116,6 +117,8 @@ async function view(pool, { appId, userId = null, env = process.env }) {
     subscribers: n.subscribers,
     ...(userId ? { subscribed: !!me?.on } : {}),
     subscribeUrl: subscribeUrl(list.code),
+    // This Homeroom draws an issue's `look` and pictures (./look.js).
+    looks: true,
     limits: {
       issuesPerDay: LIMITS.issuesPerDay, issuesLeft: Math.max(0, LIMITS.issuesPerDay - used.issues),
       emailsPerDay: max, emailsLeft: Math.max(0, max - used.copies), subject: LIMITS.subject, text: LIMITS.body,
@@ -153,7 +156,9 @@ function checkIssue(input) {
   if (input.test !== true && !KEY_RE.test(input.key)) {
     return refuse(400, 'bad_request', 'key is required: your own name for this issue, at most 64 letters, digits, dots, dashes, colons or underscores.');
   }
-  return { ok: true, issue: { subject, body, key: input.key, test: input.test === true } };
+  const dressed = checkLook(input.look);
+  if (!dressed.ok) return dressed;
+  return { ok: true, issue: { subject, body, look: dressed.look, key: input.key, test: input.test === true } };
 }
 
 /**
@@ -169,6 +174,8 @@ async function sendIssue(pool, { appId, userId, input, env = process.env, deps =
   if (!s) return refuse(503, 'email_off', 'Email is not set up on Homeroom yet.');
   const sender = await senderOf(pool, appId);
   if (sender.paused_at) return refuse(403, 'email_paused', 'Email from this community is held by Homeroom.');
+  const pictures = await checkPictures(pool, appId, [...(issue.look?.picture ? [issue.look.picture] : []), ...picturesIn(issue.body)]);
+  if (!pictures.ok) return pictures;
   if (issue.test) return sendTest(pool, s, { sender, userId, issue, deps });
 
   const db = await pool.connect();
@@ -199,8 +206,8 @@ async function sendIssue(pool, { appId, userId, input, env = process.env, deps =
       return refuse(429, 'mail_limit', `A community can send ${dailyMax(env)} emails a day.`);
     }
     const { rows: [made] } = await db.query(
-      'INSERT INTO app_mail_issues (app_id, key, subject, body, sent_by, recipients) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
-      [appId, issue.key, issue.subject, issue.body, userId, readers.length]);
+      'INSERT INTO app_mail_issues (app_id, key, subject, body, look, sent_by, recipients) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id',
+      [appId, issue.key, issue.subject, issue.body, issue.look && JSON.stringify(issue.look), userId, readers.length]);
     await db.query('INSERT INTO app_mail_deliveries (issue_id, subscriber_id) SELECT $1, UNNEST($2::bigint[])', [made.id, readers.map((r) => r.id)]);
     await db.query('COMMIT');
     log.info('app-mail', 'Issue owed', { appId, issueId: made.id, recipients: readers.length, by: userId });
@@ -229,8 +236,8 @@ async function sendTest(pool, s, { sender, userId, issue, deps }) {
   if (!testAllowed(sender.id)) return refuse(429, 'mail_limit', `An app can send ${LIMITS.testsPerHour} tests an hour.`);
   try {
     const { code } = await listOf(pool, sender.id);
-    await deliver(pool, s, { sender, to, kind: 'app_mail_issue', deps, payload: {
-      subject: issue.subject, bodyText: toText(issue.body), bodyHtml: toHtml(issue.body), unsubscribeUrl: subscribeUrl(code) } });
+    await deliver(pool, s, { sender, to, kind: 'app_mail_issue', look: issue.look, deps, payload: {
+      subject: issue.subject, bodyText: toText(issue.body), bodyHtml: toHtml(issue.body, inkOf(issue.look)), unsubscribeUrl: subscribeUrl(code) } });
     return { ok: true, test: true, to: 1 };
   } catch (err) {
     log.warn('app-mail', 'Test not sent', { appId: sender.id, message: err.message });
@@ -241,13 +248,20 @@ async function sendTest(pool, s, { sender, userId, issue, deps }) {
 // ── Sending ────────────────────────────────────────────────────────────
 
 /** Render one message from its stored template and hand it to the provider. */
-async function deliver(pool, s, { sender, to, kind, payload, deps = {} }) {
+async function deliver(pool, s, { sender, to, kind, payload, look = null, deps = {} }) {
   const mail = require('../mail');
   const provider = deps.provider || ses;
   const tenant = await tenantOf(pool, s, sender, provider);
   const resolved = await mail.resolvedFor({ databaseUrl: true }, pool, kind, null);
-  const message = mail.buildMessage(kind, { appName: sender.name, ...payload, resolved });
+  const message = mail.buildMessage(kind, { appName: sender.name, ...payload, hasLook: !!look, resolved: look ? dressedIn(resolved, look) : resolved });
   return provider.send(s, { tenant, to, fromName: `${sender.home_name} via Homeroom`, ...message });
+}
+
+// The stored words in the community's own frame. Every language of them wears
+// it, so `english`, which stands in for a translation, does too.
+function dressedIn(resolved, look) {
+  const layout = layoutOf(look);
+  return { ...resolved, layout, ...(resolved.english ? { english: { ...resolved.english, layout } } : {}) };
 }
 
 /** The community's tenant, made with the provider the first time it sends. */
@@ -296,7 +310,7 @@ const settle = (pool, id, status, receipt = null) => pool.query(
 /** Send one issue's next copies. */
 async function sendOwed(pool, { issueId, env = process.env, deps = {} }) {
   const s = ses.settings(env);
-  const { rows: [issue] } = await pool.query('SELECT id, app_id, subject, body FROM app_mail_issues WHERE id = $1 AND finished_at IS NULL', [issueId]);
+  const { rows: [issue] } = await pool.query('SELECT id, app_id, subject, body, look FROM app_mail_issues WHERE id = $1 AND finished_at IS NULL', [issueId]);
   if (!s || !issue) return { said: 'nothing' };
   const sender = await senderOf(pool, issue.app_id);
   if (sender.paused_at) return { said: 'paused' };
@@ -309,7 +323,7 @@ async function sendOwed(pool, { issueId, env = process.env, deps = {} }) {
           WHERE own.id = next.id AND NOT EXISTS (SELECT 1 FROM app_mail_suppressions x WHERE x.email = sub.email)) reader ON TRUE
       WHERE d.id = next.id
       RETURNING d.id, reader.email, reader.token`, [issue.id, BATCH]);
-  const bodyHtml = toHtml(issue.body);
+  const bodyHtml = toHtml(issue.body, inkOf(issue.look));
   const bodyText = toText(issue.body);
   let sent = 0;
   let held = null;
@@ -318,7 +332,7 @@ async function sendOwed(pool, { issueId, env = process.env, deps = {} }) {
     if (!row.email) return settle(pool, row.id, 'failed');
     if (held) return pool.query(`UPDATE app_mail_deliveries SET status = 'owed', claimed_at = NULL WHERE id = $1`, [row.id]);
     try {
-      const receipt = await deliver(pool, s, { sender, to: row.email, kind: 'app_mail_issue', deps, payload: {
+      const receipt = await deliver(pool, s, { sender, to: row.email, kind: 'app_mail_issue', look: issue.look, deps, payload: {
         subject: issue.subject, bodyHtml, bodyText, unsubscribeUrl: leaveUrl(row.token) } });
       sent += 1;
       return settle(pool, row.id, 'sent', receipt);

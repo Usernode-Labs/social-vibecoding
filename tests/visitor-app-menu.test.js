@@ -51,7 +51,9 @@ test('the bar ends in the Homeroom mark while an app is open for a visitor, and 
   assert.match(actions, /\{openApp && !session \? \(\s+<VisitorMark\s+app=\{openApp\}/);
   assert.doesNotMatch(header, /data-landing-pin-app/);
   // The title keeps clear of Sign in and the mark, as it kept clear of Pin.
-  assert.match(src, /id="landing-header-title"\s+className="flex-1 min-w-0 px-10 [^"]* \[#landing-header:has\(\[data-landing-app-menu\]\)_&\]:pe-\[112px\]"/);
+  // On a phone all of them share one row, so the name gets the room there is.
+  assert.match(src, /id="landing-header-title"\s+className="flex-1 min-w-0 px-10 [^"]* md:\[#landing-header:has\(\[data-landing-app-menu\]\)_&\]:pe-\[112px\] max-md:\[#landing-header:has\(\[data-landing-app-menu\]\)_&\]:px-0 /);
+  assert.match(header, /max-md:\[#landing-header:has\(\[data-landing-app-menu\]\)_&\]:static/);
   // Still no anchor in the bar (tests/header-height-parity.test.js).
   assert.doesNotMatch(header, /<a[\s>]/);
 });

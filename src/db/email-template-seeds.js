@@ -536,7 +536,8 @@ const SEEDS = {
       subject: `{{subject}}`,
       preheader: ``,
       why: `You are receiving this because you asked for {{app}}, an app made on Homeroom.`,
-      html: `<p style="margin:0 0 20px;font-size:13px;line-height:18px;font-weight:600;color:#68686c">{{app}}</p>{{body}}`
+      // In the community's own look the header has said who it is from.
+      html: `{{#if hasLook}}{{else}}<p style="margin:0 0 20px;font-size:13px;line-height:18px;font-weight:600;color:#68686c">{{app}}</p>{{/if}}{{body}}`
         + `<p style="margin:24px 0 0;font-size:13px;line-height:18px"><a href="{{unsubscribeUrl}}" style="color:#68686c">Unsubscribe</a></p>`,
       text: `{{body}}\n\n{{app}}\nUnsubscribe: {{unsubscribeUrl}}`,
     },
