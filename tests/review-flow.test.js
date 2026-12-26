@@ -1000,7 +1000,7 @@ test('on a wide window the run is one column as wide as the page', () => {
   assert.match(col[1], new RegExp(`max-width: ${cap}px;`));
   assert.match(col[1], /margin-inline-start: auto; margin-inline-end: auto;/);
   assert.match(css, new RegExp(`\\.rf-page \\{[^}]*width: min\\(100%, ${cap}px\\); margin-inline: auto;`));
-  assert.match(src, /<p className="rf-feed-note [^"]*" data-needs-error="">/);
+  assert.match(src, /<div role="alert" className="rf-feed-note [^"]*" data-needs-error="">/);
   assert.match(src, /data-needs-empty="" data-review-flow="">/);
   // #6344: when something waits that the run cannot draw, the same branch
   // lists it rather than saying nothing does.

@@ -169,6 +169,7 @@ export function WorkshopScreen() {
               <ReviewFlow
                 items={votesFeed}
                 error={!loading && failed}
+                onRetry={() => void workshopController.retry()}
                 placeholder={standIn.current?.flow}
                 underList={hasActs || !!standIn.current?.list}
                 capped={state.feedCapped}
@@ -423,7 +424,16 @@ export const workshopController = {
       // Offline is a state, not a crash: the page keeps what it had.
     }
   },
-  async reload() {
+  /**
+   * Try again, under the line that says the votes could not be read: the
+   * placeholder at once, as on a first visit, and then what the read finds.
+   * It asks for the current answer, never a saved copy from before a vote.
+   */
+  retry() {
+    workshopStore.set({ feed: null, feedError: false, workError: false, reading: true });
+    return workshopController.reload(true);
+  },
+  async reload(again = false) {
     const demo = demoQuery();
     // #5462: RE-ENTRY asks for the current answer, the same spelling
     // refreshNeeds() sends — the store already holding a feed is what says
@@ -432,7 +442,7 @@ export const workshopController = {
     // BEFORE a vote, and the proposal just voted on is drawn as still owed.
     // The FIRST entry keeps the boot lane (#5164): the cold start's fast
     // paint.
-    const fresh = workshopStore.get().feed != null;
+    const fresh = again || workshopStore.get().feed != null;
     const opts = fresh ? { cache: 'no-cache' as const } : undefined;
     let read: { feed: NeedsFeedItem[]; capped: boolean } | null = null;
     try {
