@@ -10,13 +10,17 @@ const crypto = require('node:crypto');
 const { Pool } = require('pg');
 const { createRuntime, defineMachine, inspect, NONE, ok, reject } = require('../src/workflow/kernel/index.ts');
 const { CLAIM_LOCKS, PURGE_LOCK } = require('../src/workflow/kernel/services.ts');
-const { waitFor } = require('./lib/wait-for');
+const { waitFor, within, deferred } = require('./lib/wait-for');
 
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
 // The budget a wait for a state gets on a busy runner: long enough not to run
 // out while other copies share the CPU, and returned the moment its state holds.
 const BUSY_MS = 20000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The advisory lock an event with a `gate` in its payload waits for (holdGate).
+const GATE = 0x6b746761;
+// Lock and statement budgets for a slot that is held on purpose.
+const PATIENT = { lockTimeoutMs: BUSY_MS, statementTimeoutMs: BUSY_MS };
 
 // kt-counter: a counter with one event per kernel feature.
 function counter({ name = 'kt-counter', version = 1 } = {}) {
@@ -35,6 +39,7 @@ function counter({ name = 'kt-counter', version = 1 } = {}) {
     decode: (row) => ({ name: row.state, data: row.data }),
     async facts(tx, state, event, ctx) {
       if (event.payload?.sleepMs) await tx.query('SELECT pg_sleep($1::float8 / 1000)', [event.payload.sleepMs]);
+      if (event.payload?.gate) await tx.query('SELECT pg_advisory_xact_lock_shared($1)', [GATE]);
       // A key with a kt_busy row is exclusive when this transaction can hold
       // that row. It is a row lock, so it is released with the instance lock
       // at commit: a slot woken by the instance release can never see the
@@ -180,7 +185,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
 
   const handlers = {};
   const echo = {
-    maxAttempts: 2, backoffMs: () => 0, leaseMs: 600,
+    maxAttempts: 2, backoffMs: () => 0,
     async run(ctx) {
       const hook = handlers[ctx.key];
       if (hook) return hook(ctx);
@@ -196,6 +201,43 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     return r;
   };
   const rt = make();
+  // Holds a slot part way into an event whose payload has a `gate`, until
+  // `open`: for as long as the test needs, not for a time a slow machine can
+  // outlast. `blocked` waits until that many backends wait for a lock.
+  const holdGate = async () => {
+    const holder = await other.connect();
+    await holder.query('BEGIN');
+    await holder.query('SELECT pg_advisory_xact_lock($1)', [GATE]);
+    let shut = true;
+    return async function open() {
+      if (!shut) return;
+      shut = false;
+      await holder.query('ROLLBACK');
+      holder.release();
+    };
+  };
+  const blocked = (n, label) => waitFor(async () => (await pool.query(
+    `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
+  )).rows[0].n >= n, { label, timeoutMs: BUSY_MS });
+  // Time for a subtest about a lease, passed without waiting for it, so a
+  // slow machine cannot end the lease first. A handler's process renews the
+  // lease every quarter of it and judges by its own clock whether it still
+  // holds; the database's clock ends it. The function this returns moves both
+  // a quarter of the default lease on, then fires the renewals that are due.
+  const QUARTER_LEASE_MS = 15000;   // services.ts DEFAULTS.leaseMs is 60 s
+  const leaseClock = (st) => {
+    const now = Date.now;
+    let ahead = 0;
+    st.mock.method(Date, 'now', () => now() + ahead);
+    st.mock.timers.enable({ apis: ['setInterval'] });
+    return async (workKey) => {
+      await pool.query(
+        `UPDATE wf_work SET lease_until = lease_until - make_interval(secs => $2::float8 / 1000)
+          WHERE work_key = $1 AND status = 'running'`, [workKey, QUARTER_LEASE_MS]);
+      ahead += QUARTER_LEASE_MS;
+      st.mock.timers.tick(QUARTER_LEASE_MS);
+    };
+  };
   let seq = 0;
   const route = (key, type, payload = {}, extra = {}) => rt.append(machine, key, { type, payload },
     { requestKey: extra.requestKey || `req-${++seq}`, source: { kind: 'route' }, actor: extra.actor ?? 'user:1', appId: 7, ...extra });
@@ -553,20 +595,20 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     // B (both creating) is already being processed: the two slots hold
     // different events of one instance that has no row yet.
     const caller = await other.connect();
-    const second = make({ pool: other });
+    const slot = make(PATIENT);
+    const second = make({ pool: other, ...PATIENT });
+    const open = await holdGate();
     try {
       await caller.query('BEGIN');
       const a = await rt.append(machine, 'k15-new', { type: 'Create', payload: { start: 1 } },
         { requestKey: 'k15-new-a', source: { kind: 'route' }, db: caller });
-      const b = await route('k15-new', 'Create', { start: 2, sleepMs: 400 });
-      const first = rt.processNext();          // takes B (A is not visible yet) and sleeps in its facts
-      // B is being applied inside its facts' pg_sleep only now: COMMIT then
-      // lands while that head holds the instance it is about to create.
-      await waitFor(async () => (await pool.query(
-        `SELECT 1 FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%pg_sleep%' AND pid <> pg_backend_pid()`
-      )).rows.length > 0, { label: 'the new instance\'s head to be copying inside pg_sleep', timeoutMs: BUSY_MS });
+      const b = await route('k15-new', 'Create', { start: 2, gate: true });
+      const first = slot.processNext();        // takes B (A is not visible yet) and is held in its facts
+      await blocked(1, 'the slot creating the new instance to be held part way');
       await caller.query('COMMIT');
       const late = second.processNext();       // takes A, the head now
+      await blocked(2, 'the slot with the earlier event to wait for the instance');
+      await open();
       await Promise.all([first, late]);
       await rt.drain();
       const results = [(await event(a)).result, (await event(b)).result];
@@ -574,6 +616,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
       assert.equal(Number((await inst('k15-new')).version), 1, 'one transition, not two at version 1');
       assert.equal((await event(a)).reason, 'exists', 'A was applied after B, to the instance B created');
     } finally {
+      await open();
       caller.release();
     }
   });
@@ -584,23 +627,26 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     // waits for the instance. Its receipt lookup must see the original's.
     await create('k1-late');
     const caller = await other.connect();
-    const second = make({ pool: other });
+    const slot = make(PATIENT);
+    const second = make({ pool: other, ...PATIENT });
+    const open = await holdGate();
     try {
       await caller.query('BEGIN');
-      const copy = await rt.append(machine, 'k1-late', { type: 'Add', payload: { n: 1, sleepMs: 400 } },
+      const copy = await rt.append(machine, 'k1-late', { type: 'Add', payload: { n: 1, gate: true } },
         { requestKey: 'k1-late-add', source: { kind: 'route' }, actor: 'user:1', db: caller });
-      const original = await route('k1-late', 'Add', { n: 1, sleepMs: 400 }, { requestKey: 'k1-late-add' });
-      const first = rt.processNext();
-      // The original is applying inside pg_sleep when the copy is committed.
-      await waitFor(async () => (await pool.query(
-        `SELECT 1 FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%pg_sleep%' AND pid <> pg_backend_pid()`
-      )).rows.length > 0, { label: 'the original\'s head to be copying inside pg_sleep', timeoutMs: BUSY_MS });
+      const original = await route('k1-late', 'Add', { n: 1, gate: true }, { requestKey: 'k1-late-add' });
+      const first = slot.processNext();
+      await blocked(1, 'the original to be held part way');
       await caller.query('COMMIT');
-      await Promise.all([first, second.processNext()]);
+      const late = second.processNext();
+      await blocked(2, 'the copy to wait behind it');
+      await open();
+      await Promise.all([first, late]);
       assert.equal((await event(original)).result, 'accepted');
       assert.deepEqual([(await event(copy)).result, (await event(copy)).emitted], ['replayed', { replayOf: original }]);
       assert.equal((await inst('k1-late')).data.count, 1, 'applied once');
     } finally {
+      await open();
       caller.release();
     }
   });
@@ -827,8 +873,9 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     }
   });
 
-  await t.test('K7 a resumable item\'s lost attempts are not its tries; errors are, and lost ones are bounded', async () => {
+  await t.test('K7 a resumable item\'s lost attempts are not its tries; errors are, and lost ones are bounded', async (st) => {
     const resumable = { ...echo, resumable: true, maxLostAttempts: 3 };
+    const passQuarterLease = leaseClock(st);
     const gone = (ctx) => new Promise((resolve, reject) => {
       if (ctx.signal.aborted) { reject(ctx.signal.reason); return; }
       ctx.signal.addEventListener('abort', () => reject(ctx.signal.reason), { once: true });
@@ -860,6 +907,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
         `SELECT checkpoint->>'step' AS step FROM wf_work WHERE work_key = 'k7r-w'`)).rows[0]?.step === String(i + 1),
       { label: `k7r attempt ${i + 1} to checkpoint its step`, timeoutMs: BUSY_MS });
       await stopped('k7r-w');
+      await passQuarterLease('k7r-w');   // its handler hears it at its next renewal
     }
     // Three lost attempts and maxAttempts 2: a plain handler would be exhausted by now.
     await waitFor(async () => {
@@ -885,6 +933,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
       await waitFor(() => { void r.runServices(); return tries >= i + 1; },
         { label: `k7x attempt ${i + 1} to start`, everyMs: 50, timeoutMs: BUSY_MS });
       await stopped('k7x-w');
+      await passQuarterLease('k7x-w');
     }
     await waitFor(async () => {
       await r.runServices();
@@ -896,7 +945,8 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     assert.deepEqual((await inst('k7x')).data.results.map((x) => x.slice(0, 2)), [['exhausted', 'k7x-w']]);
   });
 
-  await t.test('K7 a lease that lapses is recorded as such and ends nothing; a stop and a cancel say so otherwise', async () => {
+  await t.test('K7 a lease that lapses is recorded as such and ends nothing; a stop and a cancel say so otherwise', async (st) => {
+    const passQuarterLease = leaseClock(st);
     const gone = (ctx) => new Promise((resolve, reject) => {
       if (ctx.signal.aborted) { reject(ctx.signal.reason); return; }
       ctx.signal.addEventListener('abort', () => reject(ctx.signal.reason), { once: true });
@@ -914,6 +964,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
       await waitFor(() => { void r.runServices(); return runs >= i + 1; },
         { label: `k7q attempt ${i + 1} to start`, everyMs: 50, timeoutMs: BUSY_MS });
       await lapse('k7q-w');
+      await passQuarterLease('k7q-w');   // its handler hears it at its next renewal
     }
     await waitFor(async () => {
       await r.runServices();
@@ -932,7 +983,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     assert.ok(h.lapsedMostLastHour >= 3);
   });
 
-  await t.test('K7 a process that cannot renew its lease stops the handler before the lease lapses', async () => {
+  await t.test('K7 a process that cannot renew its lease stops the handler before the lease lapses', async (st) => {
     let failRenew = false;
     const flaky = {
       connect: () => pool.connect(),
@@ -940,33 +991,38 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
         ? Promise.reject(Object.assign(new Error('connection lost'), { code: 'ECONNRESET' }))
         : pool.query(text, ...rest)),
     };
-    const r = make({ pool: flaky, services: { 'kt.echo': { ...echo, leaseMs: 800 } } });
+    const r = make({ pool: flaky });
     await create('k7f');
-    let aborted = null;
+    const started = deferred();
+    let aborted = false;
     handlers['k7f-w'] = (ctx) => new Promise((resolve, reject) => {
-      ctx.signal.addEventListener('abort', () => { aborted = Date.now(); reject(ctx.signal.reason); }, { once: true });
+      ctx.signal.addEventListener('abort', () => { aborted = true; reject(ctx.signal.reason); }, { once: true });
+      started.resolve();
     });
     await route('k7f', 'Work', { workKey: 'k7f-w' });
     await rt.drain();
+    const passQuarterLease = leaseClock(st);
     const running = r.runServices();
-    await waitFor(async () => (await pool.query(
-      `SELECT 1 FROM wf_work WHERE work_key = 'k7f-w' AND status = 'running'`)).rows.length > 0,
-    { label: 'the work item to be running', timeoutMs: BUSY_MS });
+    await within(started.promise, BUSY_MS, 'the handler to start');
     // A renewal that lands is a later lease than the one the claim wrote.
     const firstUntil = (await pool.query(
       `SELECT lease_until FROM wf_work WHERE work_key = 'k7f-w'`)).rows[0].lease_until;
+    await passQuarterLease('k7f-w');
     await waitFor(async () => {
       const { rows: [{ lease_until: current }] } = await pool.query(
         `SELECT lease_until FROM wf_work WHERE work_key = 'k7f-w'`);
       return current && new Date(current).getTime() > new Date(firstUntil).getTime();
     }, { label: 'a lease renewal to land before renewing fails', timeoutMs: BUSY_MS });
     failRenew = true;
+    // Three quarters of the lease that renewal wrote; the fourth would end it.
+    for (let i = 0; i < 3 && !aborted; i++) await passQuarterLease('k7f-w');
+    assert.ok(aborted, 'stopped by its own process');
     await running;
     // Read after the handler stopped: every later renewal was refused, so the
     // row holds the last lease that landed, not one still in flight.
-    const { rows: [{ lease_until: until }] } = await pool.query(`SELECT lease_until FROM wf_work WHERE work_key = 'k7f-w'`);
-    assert.ok(aborted, 'stopped by its own process');
-    assert.ok(aborted < new Date(until).getTime(), 'before another process could claim it');
+    const { rows: [{ live }] } = await pool.query(
+      `SELECT lease_until > now() AS live FROM wf_work WHERE work_key = 'k7f-w'`);
+    assert.equal(live, true, 'before another process could claim it');
     failRenew = false;
     // Its item is the next claim's (the attempt reported nothing).
     handlers['k7f-w'] = async () => ({ done: true });
@@ -976,7 +1032,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     assert.deepEqual((await inst('k7f')).data.results.map((x) => x.slice(0, 2)), [['ok', 'k7f-w']]);
   });
 
-  await t.test('K7 a checkpoint that lands while renewals fail extends the lease: the item is never claimable while its handler runs', async () => {
+  await t.test('K7 a checkpoint that lands while renewals fail extends the lease: the item is never claimable while its handler runs', async (st) => {
     // Review of #5545 (P2): a checkpoint reset the renewal clock without
     // extending the lease, so with renewals failing and checkpoints landing
     // the lease ran out under a live handler and another process claimed it.
@@ -987,37 +1043,35 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
         ? Promise.reject(Object.assign(new Error('connection lost'), { code: 'ECONNRESET' }))
         : pool.query(text, ...rest)),
     };
-    const r = make({ pool: flaky, services: { 'kt.echo': { ...echo, leaseMs: 800 } } });
+    const r = make({ pool: flaky });
     await create('k7cp');
-    let active = true;
-    let stopAt = 0;
-    handlers['k7cp-w'] = async (ctx) => {
-      try {
-        while (Date.now() < stopAt && !ctx.signal.aborted) {
-          await ctx.checkpoint({ at: Date.now() });
-          // fixed wait: work spanning several 800 ms lease periods, step by step
-          await sleep(100);
-        }
-        return { done: true };
-      } finally {
-        active = false;
-      }
-    };
+    const started = deferred();
+    const finished = deferred();
+    handlers['k7cp-w'] = (ctx) => { started.resolve(ctx); return finished.promise; };
     await route('k7cp', 'Work', { workKey: 'k7cp-w' });
     await rt.drain();
-    stopAt = Date.now() + 2500;
+    const passQuarterLease = leaseClock(st);
     failRenew = true;
     const running = r.runServices();
     let checks = 0;
-    while (active) {
+    const look = async () => {
       const { rows: [w] } = await pool.query(
         `SELECT status, lease_until > now() AS live FROM wf_work WHERE work_key = 'k7cp-w'`);
-      if (active && w.status === 'running') {
-        assert.equal(w.live, true, 'the lease holds while its handler runs');
-        checks += 1;
+      assert.equal(w.status, 'running');
+      assert.equal(w.live, true, 'the lease holds while its handler runs');
+      checks += 1;
+    };
+    try {
+      const ctx = await within(started.promise, BUSY_MS, 'the handler to start');
+      // Work spanning three leases, a checkpoint each quarter of one.
+      for (let step = 1; step <= 12; step++) {
+        await passQuarterLease('k7cp-w');
+        await look();
+        await ctx.checkpoint({ step });
+        await look();
       }
-      // fixed wait: a fixed-interval sample of the lease while the handler runs
-      await sleep(40);
+    } finally {
+      finished.resolve({ done: true });
     }
     await running;
     failRenew = false;
@@ -1046,7 +1100,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     assert.equal(seen.get('k7c-3'), null, 'an item that names nothing starts fresh');
   });
 
-  await t.test('K18 cancelled work never reports: a queued item never runs, a running one aborts', async () => {
+  await t.test('K18 cancelled work never reports: a queued item never runs, a running one aborts', async (st) => {
     await create('k18');
     let started;
     const running = new Promise((r) => { started = r; });
@@ -1063,12 +1117,14 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     };
     await route('k18', 'Work', { workKey: 'k18-run' });
     await rt.drain();
+    const passQuarterLease = leaseClock(st);
     const run = rt.runServices();
     await running;
     await route('k18', 'Work', { workKey: 'k18-q' });
     const cancel = await route('k18', 'Cancel', { keys: ['k18-run', 'k18-q', 'k18-none'] });
     await rt.drain();
-    await run;
+    await passQuarterLease('k18-run');   // the handler hears it at its next renewal
+    await within(run, BUSY_MS, 'the cancelled handler');
     assert.ok(aborted, 'the running handler saw its signal abort');
     const items = (await pool.query(
       `SELECT work_key, status, result, claim_id, attempt_count FROM wf_work WHERE key = 'k18' ORDER BY work_key`)).rows;
@@ -1336,7 +1392,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     let now = 0;
     let most = 0;
     const gate = [];
-    const limited = { ...echo, concurrency: 2, leaseMs: 5000 };
+    const limited = { ...echo, concurrency: 2 };
     const a = make({ services: { 'kt.echo': limited } });
     const b = make({ pool: other, services: { 'kt.echo': limited } });
     await create('k20');
@@ -1354,6 +1410,11 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     // One process quiesces with its items running (a release's drain): they still count.
     await waitFor(() => gate.length === 2, { label: 'both processes to have an item running', timeoutMs: BUSY_MS });
     await a.quiesce();
+    // The other process looks for room now, while two run: its own loop may
+    // next look only once one of them has ended. If that loop is claiming at
+    // this moment this look is skipped, so its claim is let finish too.
+    assert.equal(await within(b.runServices(), BUSY_MS, 'a look for room at the limit'), 0, 'no third item is claimed');
+    await pool.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [CLAIM_LOCKS, 'kt.echo']);
     let done = 0;
     while (done < keys.length) {
       // Each step waits for the next item to be running, then looks at what
@@ -1385,7 +1446,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
       },
     };
     const gates = new Map();
-    const single = { ...echo, concurrency: 1, leaseMs: 10000 };
+    const single = { ...echo, concurrency: 1 };
     const r = make({ pool: counting, services: { 'kt.echo': single }, pollMs: 30000 });
     await create('k20f');
     const keys = ['k20f-0', 'k20f-1', 'k20f-2'];
@@ -1421,7 +1482,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
   });
 
   await t.test('K20 a claim never waits on another process claiming the same kind; the purge runs in one process', async () => {
-    const r = make({ services: { 'kt.echo': { ...echo, leaseMs: 5000 } } });
+    const r = make();
     await create('k20l');
     await route('k20l', 'Work', { workKey: 'k20l-w' });
     await rt.drain();
@@ -1542,17 +1603,22 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
 
     // A slot deciding it at that moment holds its row: the refusal waits, and
     // finds it decided.
-    const slow = await rt.appendAndWait(machine, 'k17r', { type: 'Add', payload: { n: 3, sleepMs: 800 } },
+    const slow = await rt.appendAndWait(machine, 'k17r', { type: 'Add', payload: { n: 3, gate: true } },
       { requestKey: 'k17r-b', source: { kind: 'route' }, actor: 'user:1', waitMs: 50 });
     assert.equal(slow.status, 'pending');
-    const deciding = rt.drain();
-    // The slot is inside the event's pg_sleep, so its row is decided under
-    // the refusal below.
-    await waitFor(async () => (await pool.query(
-      `SELECT 1 FROM pg_stat_activity WHERE state = 'active' AND query LIKE '%pg_sleep%' AND pid <> pg_backend_pid()`
-    )).rows.length > 0, { label: 'the deciding head to be copying inside pg_sleep', timeoutMs: BUSY_MS });
-    const answer = await rt.refuseIfPending(slow.eventId, 'expired');
-    await deciding;
+    const open = await holdGate();
+    let answer;
+    try {
+      const deciding = make(PATIENT).drain();
+      await blocked(1, 'the slot deciding the event to be held part way');
+      const answering = rt.refuseIfPending(slow.eventId, 'expired');
+      await blocked(2, 'the refusal to wait for that decision');
+      await open();
+      await deciding;
+      answer = await answering;
+    } finally {
+      await open();
+    }
     assert.equal(answer.status, 'accepted', 'the decision under way, not a refusal');
     assert.equal((await inst('k17r')).data.count, 5);
   });
