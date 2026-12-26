@@ -11,6 +11,7 @@ import {
   ArrowsPointingInIcon, ArrowsPointingOutIcon, ChevronLeftIcon, EllipsisHorizontalIcon, ListBulletIcon,
   LockIcon, SearchIcon, UserGroupIcon, XIcon,
 } from '@/components/ui/icons';
+import { Button } from '@/components/ui/button';
 import { useListButton } from '../ai/list-closed';
 import { GroupedList, ListRow, ListRowMeta } from '@/components/ui/grouped-list';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
@@ -652,7 +653,7 @@ function ConversationList({ drawer = false }: {
         }}
       >
         {snap.loadingList && !snap.listLoaded ? <ConversationRowSkeleton /> : null}
-        {snap.error ? <div className={snap.errorOffline ? 'messages-state' : 'messages-state messages-state-error'}><p>{snap.error}</p><button type="button" onClick={() => void loadConversations(true)}>{t('core:common.tryAgain')}</button></div> : null}
+        {snap.error ? <div className={snap.errorOffline ? 'messages-state' : 'messages-state messages-state-error'}><p>{snap.error}</p><Button variant="unstyled" size="none" ink="none" type="button" onClick={() => void loadConversations(true)}>{t('core:common.tryAgain')}</Button></div> : null}
         {/* Nothing in the list: what the list draws, not what was read.
             #general is always read (every account is in it) and is drawn on
             Homeroom's hub, never here (./inbox.ts), so a new account's
@@ -1624,10 +1625,10 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
             way out, not a Try again that reads the same answer. Leaving it
             here is said plainly, in the ordinary state colour: it is what
             the viewer asked for, not an error. */}
-        {snap.threadGone === 'left' ? <div className="messages-state" data-thread-gone="left"><p>{t('messages:thread.left')}</p><button type="button" onClick={() => messagesController.open(null)}>{t('messages:thread.backToMessages')}</button></div> : null}
+        {snap.threadGone === 'left' ? <div className="messages-state" data-thread-gone="left"><p>{t('messages:thread.left')}</p><Button variant="unstyled" size="none" ink="none" type="button" onClick={() => messagesController.open(null)}>{t('messages:thread.backToMessages')}</Button></div> : null}
         {snap.threadError && !snap.messages.length ? <div className={snap.threadErrorOffline ? 'messages-state' : 'messages-state messages-state-error'}><p>{snap.threadError}</p>{snap.threadGone === 'missing'
-          ? <button type="button" onClick={() => messagesController.open(null)}>{t('messages:thread.backToMessages')}</button>
-          : <button type="button" onClick={() => messagesController.route(conversationId)}>{t('core:common.tryAgain')}</button>}</div> : null}
+          ? <Button variant="unstyled" size="none" ink="none" type="button" onClick={() => messagesController.open(null)}>{t('messages:thread.backToMessages')}</Button>
+          : <Button variant="unstyled" size="none" ink="none" type="button" onClick={() => messagesController.route(conversationId)}>{t('core:common.tryAgain')}</Button>}</div> : null}
         {!firstRead && !snap.threadError && snap.active && snap.active.membershipStatus === 'member' && !snap.messages.length ? <div className="messages-thread-empty"><span aria-hidden="true">👋</span><p>{t('messages:thread.emptyConversation')}</p></div> : null}
         {/* #5019: the old button row holds its height and, while loading, the
             "Loading…" line where the button was. The button itself returns
@@ -2229,9 +2230,9 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
           {unasked ? (
             <div className={`md:hidden ${snap.threadErrorOffline || snap.threadGone === 'left' ? 'messages-state' : 'messages-state messages-state-error'}`} data-thread-unasked="">
               <p>{snap.threadGone === 'left' ? t('messages:thread.left') : snap.threadError}</p>
-              <button type="button" onClick={() => (snap.threadGone ? messagesController.open(null) : messagesController.route(conversationId, null, { threadRootId: rootId }))}>
+              <Button variant="unstyled" size="none" ink="none" type="button" onClick={() => (snap.threadGone ? messagesController.open(null) : messagesController.route(conversationId, null, { threadRootId: rootId }))}>
                 {snap.threadGone ? t('messages:thread.backToMessages') : t('core:common.tryAgain')}
-              </button>
+              </Button>
             </div>
           ) : null}
           {/* #6148: the row holds its height and, while an earlier page
@@ -2249,7 +2250,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               {discussion?.more ? <a className="messages-load-older" href={issueRefHref(discussion.appSlug, String(discussion.issueNumber))}>{t('messages:replies.discussion.more')}</a> : null}
             </div>
           ) : null}
-          {thread?.error ? <div className={thread.errorOffline ? 'messages-state' : 'messages-state messages-state-error'}><p>{thread.error}</p><button type="button" onClick={() => void loadReplyThread(conversationId, rootId, true)}>{t('core:common.tryAgain')}</button></div> : null}
+          {thread?.error ? <div className={thread.errorOffline ? 'messages-state' : 'messages-state messages-state-error'}><p>{thread.error}</p><Button variant="unstyled" size="none" ink="none" type="button" onClick={() => void loadReplyThread(conversationId, rootId, true)}>{t('core:common.tryAgain')}</Button></div> : null}
           {merged.map((entry) => {
             const divider = tryDivider(entry.message.createdAt);
             if (entry.kind === 'discussion') {
@@ -2719,7 +2720,7 @@ function ChatOpeningLine(): ReactNode {
       <div className="messages-thread-scroll" data-bot-chat-opening="">
         <div className="messages-state messages-state-error" data-bot-chat-failed="">
           <p>{t('messages:store.error.loadThread')}</p>
-          {opening.retry ? <button type="button" onClick={opening.retry}>{t('core:common.tryAgain')}</button> : null}
+          {opening.retry ? <Button variant="unstyled" size="none" ink="none" type="button" onClick={opening.retry}>{t('core:common.tryAgain')}</Button> : null}
         </div>
       </div>
     );
