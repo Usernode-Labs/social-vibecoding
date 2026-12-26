@@ -121,6 +121,24 @@ test('the page says "caught up" only when this visit\'s reads found nothing', as
   workshopController.close();
 });
 
+test('a first read that hangs does not hold the page once a later one has answered', async () => {
+  fakeWindow();
+  const { WorkshopScreen, workshopController, workshopStore } = loadTsx(PAGE);
+  workshopStore.set({ feed: [], work: { private: [], needs: [], next: [], waiting: [], live: [] } });
+  let hang = true;
+  globalThis.fetch = (url) => (hang ? new Promise(() => {}) : Promise.resolve({
+    ok: true,
+    json: async () => (String(url).startsWith('/api/ai/work') ? { private: [], needs: [], next: [], waiting: [], live: [] } : { items: [], max: 60, counts: {} }),
+  }));
+  const html = () => renderToHtml(createElement(WorkshopScreen, {}));
+  void workshopController.open();
+  assert.match(html(), /class="rf-run rf-loading"/);
+  hang = false;
+  await workshopController.refreshNeeds();
+  assert.match(html(), /data-needs-empty=""/);
+  workshopController.close();
+});
+
 test('the list a visit already drew stays when its next read fails', async () => {
   fakeWindow();
   const { workshopController, workshopStore } = loadTsx(PAGE);

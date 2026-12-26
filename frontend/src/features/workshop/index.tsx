@@ -418,7 +418,7 @@ export const workshopController = {
       await takeCountsFrom(countsRes);
       const [read, work] = await Promise.all([feedFrom(feedRes), workFrom(workRes)]);
       if (!workshopStore.get().open || !read) return;
-      workshopStore.set({ feed: read.feed, feedError: false, feedCapped: read.capped, ...(work ? { work, workError: false } : {}) });
+      workshopStore.set({ feed: read.feed, reading: false, feedError: false, feedCapped: read.capped, ...(work ? { work, workError: false } : {}) });
     } catch {
       // Offline is a state, not a crash: the page keeps what it had.
     }

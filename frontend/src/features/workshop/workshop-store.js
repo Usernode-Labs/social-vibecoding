@@ -34,7 +34,7 @@ import { createStore } from '../../lib/plain-store.js';
  *   everything else waiting on them (NeedsActList). Null until it answers.
  * @property {boolean} workError  That read failed, so what else waits is not
  *   known: an empty feed beside it does not mean nothing does.
- * @property {boolean} reading  This visit's first read has not answered yet.
+ * @property {boolean} reading  No read of this visit has answered yet.
  *   What the last visit left is drawn meanwhile, unless it left nothing.
  * @property {boolean} feedError  The feed's read failed; the feed says so.
  * @property {boolean} feedCapped  The read stopped at its bound.
