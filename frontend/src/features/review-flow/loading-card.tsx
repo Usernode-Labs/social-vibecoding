@@ -61,12 +61,12 @@ export function LoadingCard({ pageRef, safeRef, beside, underList, app, backName
           </p>
           <span className="rf-round rf-bar-toggle" aria-hidden="true" />
         </div>
-        {beside ? <div className="rf-desc-wrap rf-load-side" aria-hidden="true"><div className="rf-load-words animate-pulse" /></div> : null}
-        <div className="rf-load-words animate-pulse" aria-hidden="true" />
-        <div className="rf-picture rf-load-bar animate-pulse" aria-hidden="true" />
+        {beside ? <div className="rf-desc-wrap rf-load-side" aria-hidden="true"><div className="rf-load-words" /></div> : null}
+        <div className="rf-load-words" aria-hidden="true" />
+        <div className="rf-picture rf-load-bar" aria-hidden="true" />
         <div className="rf-vrow" aria-hidden="true">
           <span className="rf-round rf-prev" />
-          <span className="rf-choice animate-pulse"><i className="rf-load-bar" /><i className="rf-load-bar" /></span>
+          <span className="rf-choice"><i className="rf-load-bar" /><i className="rf-load-bar" /></span>
           <span className="rf-morph" />
         </div>
       </div>

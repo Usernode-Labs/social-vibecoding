@@ -85,7 +85,7 @@ export function NeedsActLoading({ rows }: { rows: number | null }): ReactNode {
     <section data-needs-acts="" data-needs-loading="" aria-hidden="true">
       <div className="px-4 pb-2 pt-6"><Skeleton className="my-0.5 w-40" /></div>
       <GroupedList tone="plane">
-        <div className="needs-load-rows animate-pulse bg-zinc-200 dark:bg-zinc-800" style={{ '--needs-rows': rows ?? ROWS_FILL } as CSSProperties} />
+        <div className="needs-load-rows bg-zinc-200 dark:bg-zinc-800" style={{ '--needs-rows': rows ?? ROWS_FILL } as CSSProperties} />
       </GroupedList>
     </section>
   );

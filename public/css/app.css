@@ -30442,7 +30442,8 @@ html:root body:has(> .dev-ws-side) > #connection-status { z-index: 41; }
    loading-card.tsx): the vote's card in the card's own classes, with grey
    where the vote will say something. The words are one element: its bars are
    a picture used as its mask, 1px for 1px down and in percent across, so one
-   colour fills them in light and dark. */
+   colour fills them in light and dark. They do not pulse: on an area this
+   large that is work on every frame while the page is loading. */
 .rf-loading { --rf-load: color-mix(in srgb, var(--rf-ink) 11%, transparent); }
 .rf-load-bar { background: var(--rf-load); }
 span.rf-load-bar:not(.rf-top-tile) { display: inline-block; max-width: 100%; height: 12px; border-radius: 4px; vertical-align: middle; }
