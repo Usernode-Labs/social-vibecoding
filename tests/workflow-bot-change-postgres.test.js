@@ -106,7 +106,7 @@ test('the Homeroom bot\'s change machine against the full PostgreSQL schema', { 
   // Fake work: each call recorded; `answer` per kind.
   const work = { calls: [], answer: new Map() };
   const fake = (kind) => ({
-    maxAttempts: 2, backoffMs: () => 0, leaseMs: 600,
+    maxAttempts: 2, backoffMs: () => 0,
     async run({ input, key }) {
       work.calls.push({ kind, key, input });
       const a = work.answer.get(kind);

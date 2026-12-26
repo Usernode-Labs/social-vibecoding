@@ -67,7 +67,7 @@ test('turn machine against the full PostgreSQL schema', { timeout: 180000 }, asy
   // ── 1. The machine, with its work standing in ───────────────────────
   const work = { calls: [], answer: null };
   const fake = (kind) => ({
-    maxAttempts: 1, backoffMs: () => 0, leaseMs: 600,
+    maxAttempts: 1, backoffMs: () => 0,
     async run(ctx) {
       work.calls.push({ kind, key: ctx.key, input: ctx.input, workId: ctx.workId });
       if (kind === WORK.run && work.answer) return work.answer(ctx);

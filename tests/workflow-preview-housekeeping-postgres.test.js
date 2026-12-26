@@ -93,7 +93,7 @@ test('preview machine housekeeping against the full PostgreSQL schema', { timeou
   // the input, or a value), `hold` keeps a kind running until released.
   const work = { calls: [], answer: new Map(), holds: new Map() };
   const fake = (kind) => ({
-    maxAttempts: 2, backoffMs: () => 0, leaseMs: 600,
+    maxAttempts: 2, backoffMs: () => 0,
     async run({ input, key, signal }) {
       work.calls.push({ kind, key, input });
       const hold = work.holds.get(kind);
