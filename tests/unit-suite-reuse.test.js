@@ -982,7 +982,7 @@ test('postgres: once the in-process drain is gone, the preview machine itself ru
   });
   const asked = [];
   const fake = (kind) => ({
-    maxAttempts: 2, backoffMs: () => 0, leaseMs: 600,
+    maxAttempts: 2, backoffMs: () => 0,
     async run({ input }) {
       if (kind === WORK.prepare) {
         return { ok: true, url: `https://pv--s${input.sessionId}.apps.test`, runtimeKind: 'kubernetes',

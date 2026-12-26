@@ -107,7 +107,7 @@ test('the merge against the full PostgreSQL schema', { timeout: 240000 }, async 
   // of the input, which may throw); `hold` keeps an item running.
   const work = { calls: [], answer: new Map(), hold: new Map() };
   const fake = (kind, extra = {}) => ({
-    maxAttempts: 1, backoffMs: () => 0, leaseMs: 600, ...extra,
+    maxAttempts: 1, backoffMs: () => 0, ...extra,
     async run({ input, key }) {
       work.calls.push({ kind, key, input });
       if (work.hold.has(kind)) await work.hold.get(kind);

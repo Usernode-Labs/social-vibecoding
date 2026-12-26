@@ -129,7 +129,8 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
   // the input, or a value), `hold` keeps a kind running until released.
   const work = { calls: [], answer: new Map(), holds: new Map() };
   const fake = (kind) => ({
-    maxAttempts: 2, backoffMs: () => 0, leaseMs: 600,
+    maxAttempts: 2, backoffMs: () => 0,
+    get leaseMs() { return work.holds.get(kind)?.leaseMs; },   // none: the kernel's default
     async run({ input, key, signal }) {
       work.calls.push({ kind, key, input });
       const holding = work.holds.get(kind);
@@ -145,12 +146,12 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
     },
   });
   // Keep a kind running until the test releases it, and say when its handler
-  // has started: `{ started, release }`.
-  const hold = (kind) => {
+  // has started: `{ started, release }`. `leaseMs` is its lease while held.
+  const hold = (kind, { leaseMs } = {}) => {
     let release, started;
     const promise = new Promise((r) => { release = r; });
     const began = new Promise((r) => { started = r; });
-    work.holds.set(kind, { promise, started });
+    work.holds.set(kind, { promise, started, leaseMs });
     return { started: began, release: () => { work.holds.delete(kind); release(); } };
   };
   const prepareOk = (input) => ({
@@ -284,7 +285,9 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
 
   await t.test('P2 the same head joins; a stale producer is refused; a newer head cancels the attempt and retires it', async () => {
     const s = await proposal(await app(), { status: 'active' });
-    const held = hold(WORK.prepare);
+    // A handler hears that its work was cancelled when it next renews its
+    // lease, a quarter of the lease in: a short one, so that is soon.
+    const held = hold(WORK.prepare, { leaseMs: 600 });
     await submit(s, SHA('a'));
     await rt.drain();
     const running = rt.runServices();

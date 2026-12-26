@@ -109,7 +109,7 @@ test('proposal machine rules against the full PostgreSQL schema', { timeout: 120
   // function of the input, which may throw).
   const work = { calls: [], answer: new Map(), gate: new Map() };
   const fake = (kind) => ({
-    maxAttempts: 1, backoffMs: () => 0, leaseMs: 600,
+    maxAttempts: 1, backoffMs: () => 0,
     async run({ input, key }) {
       work.calls.push({ kind, key, input });
       if (work.gate.has(kind)) await work.gate.get(kind);

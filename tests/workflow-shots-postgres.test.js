@@ -126,7 +126,7 @@ test('shots machine against the full PostgreSQL schema', { timeout: 180000 }, as
   // function of the input).
   const work = { calls: [], answer: new Map() };
   const fake = (kind) => ({
-    maxAttempts: 2, backoffMs: () => 0, leaseMs: 600,
+    maxAttempts: 2, backoffMs: () => 0,
     async run({ input, key }) {
       work.calls.push({ kind, key, input });
       const a = work.answer.get(kind);

@@ -92,7 +92,7 @@ test('unit-suite reuse through the preview machine, against the full PostgreSQL 
     return { status: 'running' };
   });
   const fake = (kind) => ({
-    maxAttempts: 2, backoffMs: () => 0, leaseMs: 600,
+    maxAttempts: 2, backoffMs: () => 0,
     async run({ input }) {
       if (kind === WORK.prepare) {
         return { ok: true, url: `https://pv--s${input.sessionId}.apps.test`, runtimeKind: 'kubernetes',
