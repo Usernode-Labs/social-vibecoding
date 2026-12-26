@@ -11112,6 +11112,9 @@ html:root #profile-root #profile-account { margin-top: 0; }
     column-gap: 2.625rem;
     align-items: start;
   }
+  /* At a larger Text size the most it takes is capped too: 22.5rem is 540px
+     at 150%, and in a window of 1024px it left the open page one word wide. */
+  html:root[data-text-size] #settings-root > div:has(> #settings-sidebar-col) { grid-template-columns: min(22.5rem, 40%) minmax(0, 1fr); }
   html:root #settings-root #settings-sidebar-col.settings-side-sheet { min-height: 38rem; }
 }
 html:root #profile-live-projects { margin-bottom: 2rem; }
@@ -11414,6 +11417,39 @@ html:root #settings-section-content .ui-link { box-shadow: none; text-decoration
   html:root :is(#profile-root, #settings-root) .profile-details-card .profile-details-input { min-height: 2.75rem; }
   html:root #settings-profile-details .profile-details-actions { margin-top: 1rem; }
 }
+/* THE PROFILE FORM AND THE SIGN-IN ROWS GO BY THEIR OWN CARD'S WIDTH. Beside
+   the sidebar and the list of pages the open page has about 270px in a window
+   of 1024px, less than on a phone, and the rules above, which go by the
+   window, left its fields 24px wide and running past the card. In rem, which
+   a container query reads at the chosen Text size, so larger text counts too.
+   The rest of it is further down, after the rules it answers. */
+html:root #settings-section-content > :is([data-settings-section="profile"], [data-settings-section="username"], [data-settings-section="email"], [data-settings-section="password"]) { container: settings-card / inline-size; }
+/* In every part: a word or an address longer than its line breaks, a row's
+   name goes on under itself (the "This browser" tag after one as a whole),
+   and an AI tool's status goes under its lines once they have less than 5rem
+   beside it. */
+html:root #settings-section-content { overflow-wrap: break-word; }
+html:root #settings-section-content .ui-lrow-t { white-space: normal; }
+html:root #settings-section-content .ui-lrow-t:has(> .ui-pill) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.5rem; }
+html:root #settings-section-content .ui-lrow-t > .ui-pill { margin-inline-start: 0; }
+html:root #settings-section-content summary > .ui-lrow { flex-wrap: wrap; row-gap: 0.25rem; }
+html:root #settings-section-content summary > .ui-lrow > .ui-lrow-tx { flex-basis: 5rem; }
+html:root #settings-section-content summary > .ui-lrow > svg:last-child { margin-inline-start: auto; }
+/* Save gives way to its longest word before Cancel goes under it. */
+html:root #settings-profile-details .profile-details-actions { flex-wrap: wrap; }
+html:root #settings-profile-details .profile-details-actions button[type="submit"] { flex: 1 1 min-content; max-width: max-content; }
+@container settings-card (max-width: 30.98rem) {
+  /* Each field under its name. */
+  html:root #settings-profile-details form { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+  html:root #settings-profile-details :is(.profile-details-handle-note, .profile-details-count, [role="alert"], .profile-details-actions) { grid-column: 1; }
+  html:root #settings-profile-details .profile-details-actions { margin-top: 1rem; }
+}
+@container settings-card (max-width: 24.98rem) {
+  /* The picture over the form, small, with Edit beside it. */
+  html:root #settings-profile-section .settings-profile-layout { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  html:root #settings-profile-section #settings-profile-card { flex-direction: row; justify-content: flex-start; }
+  html:root #settings-profile-card > :is(img, span[aria-hidden="true"]:first-child) { width: 4rem; height: 4rem; }
+}
 html:root #profile-root #profile-work .ui-lrow-tx { display: flex; align-items: center; gap: 1rem; }
 html:root #profile-root #profile-work .ui-lrow-t { flex: 0 0 8rem; font-size: 0.875rem; font-weight: 500; }
 html:root #profile-root #profile-work .ui-lrow-s { flex: 1; min-width: 0; margin-top: 0; font-size: 0.8125rem; }
@@ -11552,6 +11588,17 @@ html:root #settings-profile-card .settings-profile-camera svg { width: 1.125rem;
   html:root #settings-profile-section #settings-profile-card { justify-self: start; }
   html:root #settings-profile-card .settings-profile-camera { inset-inline-start: 2.75rem; inset-block-end: -0.25rem; width: 1.625rem; height: 1.625rem; }
   html:root #settings-profile-card .settings-profile-camera svg { width: 0.875rem; height: 0.875rem; }
+}
+/* The same two in a narrow card (THE PROFILE FORM AND THE SIGN-IN ROWS GO BY
+   THEIR OWN CARD'S WIDTH, above), after the wide window's rules they answer:
+   the small picture at the start, and a row's value under its name. */
+@container settings-card (max-width: 24.98rem) {
+  html:root #settings-profile-section #settings-profile-card { justify-self: start; }
+  html:root #settings-profile-card .settings-profile-camera { inset-inline-start: 2.75rem; inset-block-end: -0.25rem; width: 1.625rem; height: 1.625rem; }
+  html:root #settings-profile-card .settings-profile-camera svg { width: 0.875rem; height: 0.875rem; }
+  html:root #settings-section-content > :is([data-settings-section="username"], [data-settings-section="email"], [data-settings-section="password"]) .ui-lrow-tx { display: block; }
+  /* A long address goes on under itself rather than being cut. */
+  html:root #settings-section-content > [data-settings-section="email"] .ui-lrow-s { white-space: normal; }
 }
 /* A PROFILE'S BANNER (#7367). A person picks one of Homeroom's own bands
    in Edit profile (features/profile/banners.ts); `data-profile-banner`
