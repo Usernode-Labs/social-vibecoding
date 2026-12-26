@@ -40,7 +40,7 @@
  * class has exactly one owner.
  */
 
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 
 import { useStoreState } from '../../lib/use-store-state';
@@ -53,9 +53,10 @@ import {
   publishVoteSaved,
   voteSavedStore,
 } from '../dev-board/card/cards-store';
-import { takeCounts } from './community-scope';
+import { communityScopeStore, takeCounts } from './community-scope';
 import type { NeedsFeedItem } from './needs-reel';
-import { ReviewFlow } from '../review-flow/review-flow';
+import { ReviewFlow, type Placeholder } from '../review-flow/review-flow';
+import { keepNeedsShape, keptNeedsShape, type NeedsShape } from './needs-shape';
 import { useNeedsSeen } from './needs-seen';
 import { workshopStore } from './workshop-store.js';
 import { withVoteTitles } from '../../lib/vote-title';
@@ -69,6 +70,7 @@ workshopStore.setFlush(flushSync);
 type WorkshopState = {
   open: boolean;
   feed: NeedsFeedItem[] | null;
+  reading?: boolean;
   feedError: boolean;
   feedCapped: boolean;
 };
@@ -86,11 +88,32 @@ function leaveNeeds(): void {
   else window.location.hash = '';
 }
 
+/**
+ * Pure: what the review flow stands in with while the page is read.
+ * `waiting` is the votes counted so far in this visit, which are newer than
+ * what was kept; null before they are.
+ */
+export function needsPlaceholder(kept: NeedsShape, waiting: number | null): Placeholder {
+  const votes = waiting === null ? kept.votes !== false : waiting > 0;
+  return votes ? 'card' : 'empty';
+}
+
 export function WorkshopScreen() {
   const screenRef = useRef<HTMLElement | null>(null);
   const state = useStoreState(workshopStore) as WorkshopState;
   useVisibilityHiddenClass(screenRef, 'workshop-screen', false);
   useNeedsSeen();
+  // LOADING UNTIL A READ HAS ANSWERED, and only with nothing to draw: what the
+  // last visit left stays up while it is read again. A visit that left the
+  // page empty says nothing until this one's read has said the same.
+  const loading = state.open && (state.feed === null || (!!state.reading && state.feed.length === 0));
+  const feed = loading ? null : state.feed;
+  const standIn = useRef<Placeholder | null>(null);
+  if (!state.open || feed) standIn.current = null;
+  else if (!standIn.current) standIn.current = needsPlaceholder(keptNeedsShape(), communityScopeStore.get().totalNeeds);
+  const votes = !!state.feed?.length;
+  const read = state.open && !loading && !state.reading && !state.feedError;
+  useEffect(() => { if (read) keepNeedsShape(votes); }, [read, votes]);
 
   return (
     <main
@@ -113,8 +136,9 @@ export function WorkshopScreen() {
         {state.open ? (
           <div data-workshop-pane="needs">
             <ReviewFlow
-              items={state.feed}
-              error={state.feedError}
+              items={feed}
+              error={!loading && state.feedError}
+              placeholder={standIn.current ?? undefined}
               capped={state.feedCapped}
               onDone={leaveNeeds}
               onAnswered={({ on, id, epoch }) => (on === 'decision' ? workshopController.answeredGov(id) : workshopController.answered(id, epoch))}
@@ -271,7 +295,7 @@ export async function readNeedsFeed(): Promise<{ feed: NeedsFeedItem[]; capped: 
  */
 export const workshopController = {
   open() {
-    workshopStore.set({ open: true });
+    workshopStore.set({ open: true, reading: true });
     // #5164: the quiet refresh runs for as long as the page is showing.
     startWatch();
     return workshopController.reload();
@@ -350,7 +374,7 @@ export const workshopController = {
       await takeCountsFrom(countsRes);
       const read = await feedFrom(feedRes);
       if (!workshopStore.get().open || !read) return;
-      workshopStore.set({ feed: read.feed, feedError: false, feedCapped: read.capped });
+      workshopStore.set({ feed: read.feed, reading: false, feedError: false, feedCapped: read.capped });
     } catch {
       // Offline is a state, not a crash: the page keeps what it had.
     }
@@ -389,6 +413,7 @@ export const workshopController = {
       if (!workshopStore.get().open) return;
       workshopStore.set({
         feed: read ? read.feed : [],
+        reading: false,
         feedError: !read,
         feedCapped: read ? read.capped : false,
       });
@@ -397,7 +422,7 @@ export const workshopController = {
       // The feed says it could not load, and offers the read again.
     }
     if (!workshopStore.get().open) return;
-    workshopStore.set({ feed: read ? read.feed : [], feedError: !read, feedCapped: read ? read.capped : false });
+    workshopStore.set({ feed: read ? read.feed : [], reading: false, feedError: !read, feedCapped: read ? read.capped : false });
   },
 };
 
