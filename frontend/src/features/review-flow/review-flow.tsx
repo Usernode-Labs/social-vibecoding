@@ -64,12 +64,12 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { reducedMotion } from '../../lib/reduced-motion';
-import { LoadingCard, type LoadingFace } from './loading-card';
+import { CardBack, LoadingCard, type LoadingFace } from './loading-card';
 import { ProjectNeedsEmpty, ProjectWaysIn, useDescBeside } from './project-needs';
 
 import { Button } from '@/components/ui/button';
 import { GroupedList, ListRow } from '@/components/ui/grouped-list';
-import { ArrowTopRightOnSquareIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlayIcon, SparklesIcon } from '@/components/ui/icons';
+import { ArrowTopRightOnSquareIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, PlayIcon, SparklesIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
 import { watch } from '../../lib/live-reads';
@@ -1230,15 +1230,7 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
         {/* The top row: back out of Needs you, the project and where this change stands in the run, and ⌄. */}
         <div className="rf-top" data-rf-top="">
           {/* The page's way back (the chevron the shell's back disc draws): Home, or the project's hub. Its name says which. */}
-          <button
-            type="button"
-            className="rf-round rf-back"
-            data-rf-back=""
-            aria-label={backName}
-            onClick={onDone}
-          >
-            <ChevronLeftIcon aria-hidden="true" width={18} height={18} strokeWidth="2.4" />
-          </button>
+          <CardBack label={backName} onBack={onDone} />
           <p className="rf-top-where" data-rf-where="">
             {item.app ? (
               <span className="app-icon-tile rf-top-tile" data-icon={appIconKind(item.app as never)} aria-hidden="true">

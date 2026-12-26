@@ -426,14 +426,15 @@ export const workshopController = {
   },
   /**
    * Try again, under the line that says the votes could not be read: the
-   * placeholder at once, as on a first visit, and then what the read finds.
-   * It asks for the current answer, never a saved copy from before a vote.
+   * placeholder at once, and then what the read finds. The empty feed a
+   * failed read leaves makes this a re-entry to reload(), so it asks for the
+   * current answer and not a saved copy from before a vote.
    */
   retry() {
-    workshopStore.set({ feed: null, feedError: false, workError: false, reading: true });
-    return workshopController.reload(true);
+    workshopStore.set({ reading: true, feedError: false, workError: false });
+    return workshopController.reload();
   },
-  async reload(again = false) {
+  async reload() {
     const demo = demoQuery();
     // #5462: RE-ENTRY asks for the current answer, the same spelling
     // refreshNeeds() sends — the store already holding a feed is what says
@@ -442,7 +443,7 @@ export const workshopController = {
     // BEFORE a vote, and the proposal just voted on is drawn as still owed.
     // The FIRST entry keeps the boot lane (#5164): the cold start's fast
     // paint.
-    const fresh = again || workshopStore.get().feed != null;
+    const fresh = workshopStore.get().feed != null;
     const opts = fresh ? { cache: 'no-cache' as const } : undefined;
     let read: { feed: NeedsFeedItem[]; capped: boolean } | null = null;
     try {
