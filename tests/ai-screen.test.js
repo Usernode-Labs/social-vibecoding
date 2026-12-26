@@ -1624,7 +1624,11 @@ test('the screen renders as the prerender does: hidden, the bot\'s name, the Wor
   assert.doesNotMatch(html, /data-ai-hero-sub/, 'no counts');
   // The four cards' heads from the first render, each saying it is being
   // read where its number will be, and no rows: the prerendered document
-  // stays inside its bound (mount-on-reveal).
+  // stays inside its bound (mount-on-reveal). Under Needs you, one element
+  // that draws its rows until they are in (26 Dec 2026, dev-board/list/
+  // needs-wait.tsx), with no number of them here, so no height.
+  assert.match(html, /data-ai-sheet="open" data-board-card="shut"[\s\S]*?<div class="sr-only" role="status">Loading what needs you<\/div><div class="animate-pulse needs-wait [^"]*" aria-hidden="true" data-needs-wait=""><\/div>[\s\S]*?data-ai-sheet="others"/);
+  assert.equal((html.match(/data-needs-wait/g) || []).length, 1, 'and under no other card');
   for (const sheet of ['open', 'others', 'busy', 'live']) {
     assert.match(html, new RegExp(`data-ai-sheet="${sheet}" data-board-card="shut"[\\s\\S]*?data-board-card-n=""><`), `${sheet}'s card, its number to come`);
   }

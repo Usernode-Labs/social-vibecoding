@@ -41668,6 +41668,48 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 html:root body #ai-screen#ai-screen#ai-screen .dev-ws[data-ws-tab="all"][data-ws-view="list"] #ai-board-list [data-ai-group-more]:hover,
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-group-more]:hover { background: none; color: var(--one-ink); }
 
+/* ── NEEDS YOU, WHILE IT IS READ (26 Dec 2026,
+   features/dev-board/list/needs-wait.tsx) ─────────────────────────────────
+   The rows that stand under Needs you until its own are in, so that Waiting
+   on someone is where it will be. One element draws them all: `::before` the
+   rows of two lines, `::after` those of three, which say their project's
+   name, each as tall as the rows above are (their padding and their lines,
+   46px at least) and as many as the number it is given. With no numbers, as
+   in the prerendered document, it has no height. Show more's height (30px,
+   or its line at the largest text) follows where there was one.
+
+   The bars are a mask over the current colour, three rows to a picture: the
+   glyph, the title over the small line, the word at the end; and the name,
+   for three lines. The picture is drawn left to right, so it is turned
+   round where the page reads the other way. */
+.dev-ws[data-ws-view="list"] .needs-wait {
+  --wait-two: max(46px, calc(1.1875rem + 1.0625rem + 12px));
+  --wait-three: calc(1.1875rem + 1.0625rem + 30px);
+  --wait-bars: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg y='0' height='33.33%25'%3E%3Crect x='0' y='50%25' width='16' height='16' rx='4' transform='translate(10 -8)'/%3E%3Crect x='0' y='100%25' width='58%25' height='12' rx='4' transform='translate(38 -39.5)'/%3E%3Crect x='0' y='100%25' width='24%25' height='10' rx='4' transform='translate(38 -18.5)' opacity='.7'/%3E%3Crect x='100%25' y='50%25' width='32' height='12' rx='4' transform='translate(-40 -6)' opacity='.7'/%3E%3C/svg%3E%3Csvg y='33.33%25' height='33.33%25'%3E%3Crect x='0' y='50%25' width='16' height='16' rx='4' transform='translate(10 -8)'/%3E%3Crect x='0' y='100%25' width='44%25' height='12' rx='4' transform='translate(38 -39.5)'/%3E%3Crect x='0' y='100%25' width='30%25' height='10' rx='4' transform='translate(38 -18.5)' opacity='.7'/%3E%3Crect x='100%25' y='50%25' width='32' height='12' rx='4' transform='translate(-40 -6)' opacity='.7'/%3E%3C/svg%3E%3Csvg y='66.67%25' height='33.33%25'%3E%3Crect x='0' y='50%25' width='16' height='16' rx='4' transform='translate(10 -8)'/%3E%3Crect x='0' y='100%25' width='52%25' height='12' rx='4' transform='translate(38 -39.5)'/%3E%3Crect x='0' y='100%25' width='19%25' height='10' rx='4' transform='translate(38 -18.5)' opacity='.7'/%3E%3Crect x='100%25' y='50%25' width='32' height='12' rx='4' transform='translate(-40 -6)' opacity='.7'/%3E%3C/svg%3E%3C/svg%3E");
+  --wait-names: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg y='0' height='33.33%25'%3E%3Crect x='0' y='0' width='30%25' height='11' rx='4' transform='translate(38 8.5)'/%3E%3C/svg%3E%3Csvg y='33.33%25' height='33.33%25'%3E%3Crect x='0' y='0' width='38%25' height='11' rx='4' transform='translate(38 8.5)'/%3E%3C/svg%3E%3Csvg y='66.67%25' height='33.33%25'%3E%3Crect x='0' y='0' width='26%25' height='11' rx='4' transform='translate(38 8.5)'/%3E%3C/svg%3E%3C/svg%3E");
+  padding-block-end: calc(var(--needs-more, 0) * max(30px, 1.171875rem));
+}
+.dev-ws[data-ws-view="list"] .needs-wait::before,
+.dev-ws[data-ws-view="list"] .needs-wait::after {
+  content: ""; display: block; height: calc(var(--wait-count) * var(--wait-row)); background: currentColor;
+  -webkit-mask: var(--wait-bars) 0 0 / 100% calc(3 * var(--wait-row)) repeat-y;
+  mask: var(--wait-bars) 0 0 / 100% calc(3 * var(--wait-row)) repeat-y;
+}
+.dev-ws[data-ws-view="list"] .needs-wait::before { --wait-count: var(--needs-two, 0); --wait-row: var(--wait-two); }
+.dev-ws[data-ws-view="list"] .needs-wait::after {
+  --wait-count: var(--needs-three, 0); --wait-row: var(--wait-three);
+  -webkit-mask-image: var(--wait-bars), var(--wait-names);
+  mask-image: var(--wait-bars), var(--wait-names);
+}
+[dir="rtl"] .dev-ws[data-ws-view="list"] .needs-wait { transform: scaleX(-1); }
+@media (min-width: 768px) {
+  /* The small line has no 2px over it from here. */
+  .dev-ws[data-ws-view="list"] .needs-wait { --wait-two: max(46px, calc(1.1875rem + 1.0625rem + 10px)); --wait-three: calc(1.1875rem + 1.0625rem + 28px); }
+}
+/* It is there at once, and the rows take its place: nothing unfolds. */
+html:root .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .board-card-fold[data-wait],
+html:root .dev-ws[data-ws-view="list"] :is(#ai-board-list, #dev-board-list) .board-card-fold[data-wait] > .board-card-fold-in { transition: none; }
+
 /* ── THE TRAY (11 Dec 2026) ───────────────────────────────────────────────
    In progress and Done live in a tray docked at the foot of the list's
    panel (features/dev-board/list/list-tray.tsx), so the list is what needs

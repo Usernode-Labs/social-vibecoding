@@ -302,6 +302,12 @@ const App = {
     try {
       localStorage.removeItem('usernode:browse-recent-searches');
     } catch (err) { /* nothing stored, or no storage at all */ }
+    // …and how many rows Needs you had in each task list
+    // (frontend/src/features/dev-board/list/needs-rows.ts), which names the
+    // projects this account opened.
+    try {
+      localStorage.removeItem('usernode.needs-rows.v1');
+    } catch (err) { /* nothing stored, or no storage at all */ }
     // …and what Messages and the Homeroom bot tab kept to draw offline
     // (frontend/src/lib/kept-copies.ts): the conversation list, the newest
     // messages of the last few conversations and the bot tab's lists. The
@@ -10390,6 +10396,8 @@ App._applyBootScreen = function _applyBootScreen() {
     if (room) {
       try { App._drawBootColumn(); } catch (err) { /* hydration draws them, as before */ }
     }
+    // …and the rows that stand under Needs you while it is read.
+    try { App._drawBootNeeds(frag); } catch (err) { /* hydration draws them */ }
   }
   try { App._drawBootChrome(target, frag, location.pathname); } catch (err) { /* the router draws it */ }
   // The tab bar's cold-boot answer, published for the same reason the screen
@@ -10473,6 +10481,42 @@ App._drawBootList = function _drawBootList() {
   if (room) root.setAttribute('data-ws-list-split', '');
   if (room === 'compact') root.setAttribute('data-ws-list-compact', '');
   return room;
+};
+
+/**
+ * NEEDS YOU'S ROWS FROM THE FIRST PAINT, WHILE THEY ARE READ (26 Dec 2026;
+ * frontend/src/features/dev-board/list/needs-rows.ts and needs-wait.tsx).
+ *
+ * The prerender carries the element that draws them, with no numbers and so
+ * no height. This device knows them, so they go on the element here, spelled
+ * as React spells a style: the page hydrates with what the document carries
+ * (needs-rows.ts drawnRows), as it does with the List's marks (above).
+ * Without this the sections' heads stood together until the bundle had run,
+ * and Waiting on someone moved down then instead.
+ *
+ * None where the page will draw none: nobody signed in, Needs you folded by
+ * the person or left out of `?cards=` (list/open-cards.ts), the list narrowed
+ * by its address (features/ai/filter-address.ts), or a page in place of the
+ * cards (Waiting on you, In progress, a week, the list of weeks).
+ */
+App._drawBootNeeds = function _drawBootNeeds(frag) {
+  const [place, query = ''] = String(frag || '').split('?');
+  if (/(^|&)(project|kind)=/.test(query) || /^[^/]+\/(waiting|progress|week|weeks)(\/|$)/.test(place)) return;
+  const scope = App._sessionCacheScope();
+  const rows = document.querySelector('#ai-board-list [data-needs-wait]');
+  if (!scope || !rows) return;
+  const read = (key) => {
+    try { return JSON.parse(localStorage.getItem(key) || 'null') || {}; } catch (err) { return {}; }
+  };
+  const params = new URLSearchParams(location.search);
+  const cards = params.get('cards');
+  const open = cards == null ? read('aiTabCardsOpen').needs !== false : cards.split(',').some((key) => key.trim() === 'needs');
+  if (!open) return;
+  const kept = read('usernode.needs-rows.v1');
+  const list = params.get('demo') === '1' ? 'demo:all' : 'all';
+  const known = /^(\d{1,2}),(\d{1,2}),([01])$/.exec((kept.scope === scope && kept.lists && kept.lists[list]) || '');
+  const [two, three, more] = known ? known.slice(1) : ['0', '3', '0'];
+  rows.setAttribute('style', `--needs-two:${two};--needs-three:${three};--needs-more:${more}`);
 };
 
 /**

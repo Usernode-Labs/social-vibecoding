@@ -763,6 +763,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
           opened={opened}
           onToggle={(key, next) => setCardOpen(key, next)}
           narrowed={filtering}
+          // The rows drawn while Needs you is read: Yours keeps a number of
+          // its own, and with none kept it is the board's rows that ask.
+          waits={{ list: signedIn && v.slug === slug ? `app:${slug}${yoursOn ? ' yours' : ''}` : null, guess: baseNeeds }}
           none={noneText}
           since={newSince}
           extra={{ progress: progressExtra, others: othersNote, needs: clearFilter }}
