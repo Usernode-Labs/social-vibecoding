@@ -56,10 +56,6 @@ import {
 import { takeCounts } from './community-scope';
 import type { NeedsFeedItem } from './needs-reel';
 import { ReviewFlow } from '../review-flow/review-flow';
-import { NeedsActList } from './needs-act';
-import { needsBand } from '../ai/tally';
-import type { AiThread, AiWork, NeedItem, WorkRow } from '../ai/model';
-import { titledWork } from '../ai/desk';
 import { useNeedsSeen } from './needs-seen';
 import { workshopStore } from './workshop-store.js';
 import { withVoteTitles } from '../../lib/vote-title';
@@ -73,7 +69,6 @@ workshopStore.setFlush(flushSync);
 type WorkshopState = {
   open: boolean;
   feed: NeedsFeedItem[] | null;
-  work: AiWork | null;
   feedError: boolean;
   feedCapped: boolean;
 };
@@ -96,11 +91,6 @@ export function WorkshopScreen() {
   const state = useStoreState(workshopStore) as WorkshopState;
   useVisibilityHiddenClass(screenRef, 'workshop-screen', false);
   useNeedsSeen();
-  const band = needsBand(state.feed as unknown as NeedItem[] | null, state.work);
-  const actRows: WorkRow[] = band.rows.filter((row) => !row.key.startsWith('need:'));
-  const actThreads: AiThread[] = band.threads;
-  const hasActs = actRows.length > 0 || actThreads.length > 0;
-  const feedEmpty = Array.isArray(state.feed) && state.feed.length === 0 && !state.feedError;
 
   return (
     <main
@@ -122,18 +112,15 @@ export function WorkshopScreen() {
             cold document as small as it was. */}
         {state.open ? (
           <div data-workshop-pane="needs">
-            {hasActs ? <NeedsActList rows={actRows} threads={actThreads} /> : null}
-            {!(feedEmpty && hasActs) ? (
-              <ReviewFlow
-                items={state.feed}
-                error={state.feedError}
-                capped={state.feedCapped}
-                onDone={leaveNeeds}
-                onAnswered={({ on, id, epoch }) => (on === 'decision' ? workshopController.answeredGov(id) : workshopController.answered(id, epoch))}
-                onRetracted={({ on, id }) => workshopController.retracted(id, on)}
-                onSettled={({ on, id }) => (on === 'decision' ? workshopController.answeredGov(id) : workshopController.settled(id))}
-              />
-            ) : null}
+            <ReviewFlow
+              items={state.feed}
+              error={state.feedError}
+              capped={state.feedCapped}
+              onDone={leaveNeeds}
+              onAnswered={({ on, id, epoch }) => (on === 'decision' ? workshopController.answeredGov(id) : workshopController.answered(id, epoch))}
+              onRetracted={({ on, id }) => workshopController.retracted(id, on)}
+              onSettled={({ on, id }) => (on === 'decision' ? workshopController.answeredGov(id) : workshopController.settled(id))}
+            />
           </div>
         ) : null}
       </div>
@@ -272,16 +259,6 @@ export async function readNeedsFeed(): Promise<{ feed: NeedsFeedItem[]; capped: 
   }
 }
 
-/** The viewer's workshop lists from GET /api/ai/work, or null when it failed. */
-async function workFrom(res: Response | null): Promise<AiWork | null> {
-  if (!res || !res.ok) return null;
-  try {
-    return titledWork((await res.json()) as AiWork);
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The legacy seam, the same shape as `window.UsernodeReact.messages`.
  *
@@ -365,16 +342,15 @@ export const workshopController = {
     try {
       // `no-cache` (the #4177 spelling): a quiet read asks for the CURRENT
       // answer, not the worker's saved copy.
-      const [countsRes, feedRes, workRes] = await Promise.all([
+      const [countsRes, feedRes] = await Promise.all([
         fetch(`/api/workshop/counts${demo}`, { cache: 'no-cache' }).catch(() => null),
         fetch(`/api/workshop/needs-feed${demo}`, { cache: 'no-cache' }).catch(() => null),
-        fetch(`/api/ai/work${demo}`, { cache: 'no-cache' }).catch(() => null),
       ]);
       if (!workshopStore.get().open) return;
       await takeCountsFrom(countsRes);
-      const [read, work] = await Promise.all([feedFrom(feedRes), workFrom(workRes)]);
+      const read = await feedFrom(feedRes);
       if (!workshopStore.get().open || !read) return;
-      workshopStore.set({ feed: read.feed, feedError: false, feedCapped: read.capped, ...(work ? { work } : {}) });
+      workshopStore.set({ feed: read.feed, feedError: false, feedCapped: read.capped });
     } catch {
       // Offline is a state, not a crash: the page keeps what it had.
     }
@@ -404,18 +380,15 @@ export const workshopController = {
         ? fetch(`/api/workshop/counts${demo}`, opts)
           .then((res) => (res.ok ? res.json() : null))
         : sharedJson(`/api/workshop/counts${demo}`);
-      const [countsBody, feedRes, workRes] = await Promise.all([
+      const [countsBody, feedRes] = await Promise.all([
         countsRead.catch(() => null),
         fetch(`/api/workshop/needs-feed${demo}`, opts).catch(() => null),
-        fetch(`/api/ai/work${demo}`, opts).catch(() => null),
       ]);
       takeCountsBody(countsBody);
-      const [readFeed, work] = await Promise.all([feedFrom(feedRes), workFrom(workRes)]);
-      read = readFeed;
+      read = await feedFrom(feedRes);
       if (!workshopStore.get().open) return;
       workshopStore.set({
         feed: read ? read.feed : [],
-        work,
         feedError: !read,
         feedCapped: read ? read.capped : false,
       });
@@ -424,7 +397,7 @@ export const workshopController = {
       // The feed says it could not load, and offers the read again.
     }
     if (!workshopStore.get().open) return;
-    workshopStore.set({ feed: read ? read.feed : [], work: null, feedError: !read, feedCapped: read ? read.capped : false });
+    workshopStore.set({ feed: read ? read.feed : [], feedError: !read, feedCapped: read ? read.capped : false });
   },
 };
 

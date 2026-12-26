@@ -244,9 +244,8 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   bot's questions), and **All workshop threads**, in ink, opens
   `#workshop` and counts what its cards hold, by the page's own reads
   and rules (`features/ai/tally.ts` `threadsTally`: need you, running,
-  waiting, done this week). The two Needs you numbers
-  can differ: the page's own Needs you also holds your work nobody started,
-  plans and replies. The two pins are separate acts
+  waiting, done this week). The Community's Needs you card also counts work to
+  act on, which `#needs` does not list. The two pins are separate acts
   and neither joins: you may pin what you have not joined. Joining pins the
   community (`communities.join`); leaving unpins it and keeps the app's
   pin. Signed out, the landing is the guest's Home, its pins kept on the
