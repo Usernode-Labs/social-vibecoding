@@ -1069,7 +1069,7 @@
     {
       "name": "Challenges tab says point challenges are paused, in place of the cards and their summary",
       "path": "/#leaderboard/challenges",
-      "expectSelector": "#leaderboard-screen:not(.hidden) #challenges-root:not(.hidden) #tc-se-grid:not(:has(#tc-se-challenge-summary, [role=progressbar])) [data-challenges-paused]",
+      "expectSelector": "#leaderboard-screen:not(.hidden) #challenges-root:not(.hidden) #tc-se-grid:not(:has(#tc-se-challenge-summary, [role=progressbar], [data-standing-loading], #lb-standing-failed)) [data-challenges-paused]",
       "expectText": "Point challenges are paused for now"
     },
     {
@@ -2452,7 +2452,7 @@
     {
       "name": "The Notifications sheet renders notification rows (Streamlined Concept)",
       "path": "/?demo=1#notifications",
-      "expectSelector": "#notifications-sheet[data-open]:has([data-notif-id=\"990210\"]) [data-notif-id]",
+      "expectSelector": "#notifications-sheet[data-open]:has([data-notif-id=\"990210\"]):not(:has([data-notifications-loading], #notifications-failed)) [data-notif-id]",
       "expectText": "40 of 50 apps in use."
     },
     {
