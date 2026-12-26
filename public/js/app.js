@@ -9282,6 +9282,7 @@ const App = {
     // AppView.pendingInnerPath immediately after this call *because* this
     // teardown clears it (#743), and the outgoing page here is the other
     // app's, which the incoming app view covers either way.
+    const fromProject = !!App.currentApp && App.currentApp !== slug && App._isScreenVisible('app-view');
     if (App.currentApp && App.currentApp !== slug) {
       AppView.close();
     }
@@ -9324,6 +9325,14 @@ const App = {
     else App._appReturn = null;
     App.updateHash({ ref: initialRoute.ref });
     App._pinAppReturn();
+    // From one project straight to another, the last one's page goes now
+    // rather than when the next one's reads are in (AppView.startNextProject),
+    // and the sidebar's lit row with it: a link, Back or Forward writes no
+    // address here (updateHash, _isRestoring), which is what moved it.
+    if (fromProject) {
+      if (App.currentTab === 'dev') App._publishCommunityScope(slug);
+      AppView.startNextProject?.(App.currentTab, App.currentSubTab);
+    }
     // Resolved BEFORE the _exitX flags are cleared — _departingScreen
     // reads them to name whichever screen root is actually on screen.
     const departing = App._departingScreen();
@@ -9469,9 +9478,13 @@ const App = {
         }
       } catch (_) { /* the page reads itself */ }
     }
+    const opened = AppView.open(slug, { needsToken: !(tab && initialRoute.tab === 'dev') });
     const load = {
       slug,
-      promise: AppView.open(slug, { needsToken: !(tab && initialRoute.tab === 'dev') }),
+      // The last project's page is gone: a read that gets no answer at all
+      // goes on as a refused one does, so the board asks once more and then
+      // says it could not load, with Try again (renderDevView).
+      promise: fromProject && initialRoute.tab === 'dev' ? Promise.resolve(opened).catch(() => false) : opened,
     };
     App._appLoad = load;
     try {
