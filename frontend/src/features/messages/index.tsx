@@ -104,7 +104,7 @@ import {
   returnPlaceSpent,
   type ComposerScope,
 } from './store';
-import { goToPlace, keepConversationRead, placeIn } from './read-place';
+import { goToPlace, keepConversationRead, keepPlace, placeIn } from './read-place';
 import { typingLine } from './typing-line';
 import { BotWorkingCard, typingBesides, workingBot } from './bot-working';
 import { DesignPane, DesignViewSwitch, isDesignRoot, isDesignThread, setDesignView, useDesignView } from './design-pane';
@@ -1233,7 +1233,8 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
   // them there (./stick-to-bottom.ts).
   const pinned = useStickToBottom(scroller, !snap.nextAfter);
   const previousLast = useRef<number | null>(null);
-  const initialScroll = useRef<number | null>(null);
+  // Puts back what was in view before an older page was drawn (older(), below).
+  const initialScroll = useRef<(() => void) | null>(null);
   // Whether this conversation was last drawn as a linked window (#2387).
   const wasWindow = useRef(false);
   const conversationId = snap.route.conversationId;
@@ -1267,7 +1268,7 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
   const viewerId = typeof window !== 'undefined' ? Number(window.App?.user?.id) || 0 : 0;
   const unreadRows = useMemo(() => snap.messages.map((message) => messageRow(message, viewerId)), [snap.messages, viewerId]);
   const lineAt = mark ? firstUnreadId(unreadRows, mark.lastReadId) : null;
-  const holdLine = useLineHold(conversationId);
+  const { hold: holdLine, settle: settleLine } = useLineHold(conversationId);
   useIsomorphicLayoutEffect(() => {
     if (!conversationId) return;
     previousLast.current = null; initialScroll.current = null; pinned.current = true; wasWindow.current = false;
@@ -1347,6 +1348,21 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
     previousLast.current = last;
   }, [snap.messages, focusId, snap.nextAfter]);
 
+  // And a reader who is not at the bottom stays where they are when an older
+  // page is drawn above them: on the "New" line while it is held where the
+  // opening put it (it can move up to an earlier message the page brought),
+  // else on the messages that were in view. In the same commit, so nothing
+  // is painted out of place and no scroll event reports it. A line still
+  // near the top may have its first message on the page before: with nothing
+  // scrolled, that page is asked for here.
+  useIsomorphicLayoutEffect(() => {
+    const putBack = initialScroll.current;
+    initialScroll.current = null;
+    if (pinned.current) return;
+    if (!settleLine()) putBack?.();
+    else if (putBack) maybeLoadOlder();
+  }, [snap.messages]);
+
   // 14 Dec 2026: where this conversation is read, kept in the top window's
   // history entry a moment after the reader stops scrolling, for Back or
   // Forward to return to (./read-place.ts). At the end only while the
@@ -1385,15 +1401,8 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
     toLatest();
   };
 
-  async function older() {
-    const el = scroller.current;
-    if (el) initialScroll.current = el.scrollHeight;
-    const ok = await loadOlder();
-    requestAnimationFrame(() => {
-      if (el && initialScroll.current !== null) el.scrollTop += el.scrollHeight - initialScroll.current;
-      initialScroll.current = null;
-    });
-    return ok;
+  function older() {
+    return loadOlder(() => { initialScroll.current = scroller.current ? keepPlace(scroller.current) : null; });
   }
 
   // #5019: scrolling up near the top reads the previous page in, one at a
@@ -1892,23 +1901,21 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // replies start: their row under the message the thread hangs off, which
   // can be taller than the allowance on its own (./stick-to-bottom.ts
   // isNearStart). What is on screen stays where it is, as the conversation's
-  // older() keeps it: the scroller's height before the page, the difference
-  // added after. A failed load restores the button as the manual retry,
+  // older() keeps it: the replies in view, measured before the page is drawn
+  // and put back after. A failed load restores the button as the manual retry,
   // until it succeeds or the thread (or its next-earlier cursor) changes.
   const [earlierFailed, setEarlierFailed] = useState(false);
   const earlierRow = useRef<HTMLDivElement>(null);
-  const earlierScroll = useRef<number | null>(null);
+  const earlierScroll = useRef<(() => void) | null>(null);
   useIsomorphicLayoutEffect(() => { earlierScroll.current = null; }, [conversationId, rootId]);
-  async function earlierReplies() {
-    const el = scroller.current;
-    if (el) earlierScroll.current = el.scrollHeight;
-    const ok = await loadOlderReplies();
-    requestAnimationFrame(() => {
-      if (el && earlierScroll.current !== null) el.scrollTop += el.scrollHeight - earlierScroll.current;
-      earlierScroll.current = null;
-    });
-    return ok;
+  function earlierReplies() {
+    return loadOlderReplies(() => { earlierScroll.current = scroller.current ? keepPlace(scroller.current, earlierRow.current) : null; });
   }
+  useIsomorphicLayoutEffect(() => {
+    const putBack = earlierScroll.current;
+    earlierScroll.current = null;
+    if (!pinned.current) putBack?.();
+  }, [thread?.messages]);
   // The latest values the guard reads go through a ref, so the scroll
   // listener below attaches once per thread instead of on every publish.
   const earlierGate = useRef({ nextBefore: thread?.nextBefore || null, loading: !!thread?.loading, earlierFailed });
