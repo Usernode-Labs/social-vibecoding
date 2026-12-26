@@ -100,6 +100,8 @@ export interface ThreadItem {
    * another way. Null while it is open.
    */
   outcome?: 'closed' | 'kept' | 'elsewhere' | null;
+  /** Kept open by its No votes: the reason's code (./governance-model.ts closeVoteWhy words it). */
+  closeReason?: string | null;
   /** A change: the requests it closes when it merges (its linked_issues). */
   closes?: number[];
   /** #6420: among `closes`, the requests whose requester answered "This doesn't close it". */

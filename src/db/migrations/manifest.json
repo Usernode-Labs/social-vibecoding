@@ -975,6 +975,11 @@
       "id": "app-mail-looks",
       "sha256": "08884c5e0c35ae994e561d9c28eb9a6fe4c765604f1ab5441e231c98fd2e9eea",
       "schemaSha256": "26436cd77b1a8757578f3892bac7fa973167e8700aef26304420b910fb511e52"
+    },
+    {
+      "id": "votes-ended-by-no",
+      "sha256": "60cfa9bd27aae1a6d19063787e270ee681ab91163b25f2c34b514330d12b37b5",
+      "schemaSha256": "685502ef48198137606b3126a597e1e323ae6f4bbd32f768d9dc3b6c79e0df22"
     }
   ]
 }

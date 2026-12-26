@@ -94,3 +94,15 @@ export function governanceKindsSql(issueAlias = 'i'): string {
 export function isGovernanceKind(kind: unknown): boolean {
   return GOVERNANCE_KINDS.includes(kind as string);
 }
+
+// The kinds whose vote No votes can end, by the rule and the waits that set a
+// change aside (governance-gate.ts: `rejectable`). A vote of any other kind
+// stays open however many people vote No, until it passes, is withdrawn or is
+// settled some other way. The governance machine ends one, and the reads that
+// draw its countdown (routes/issues.js) ask the same list.
+const ENDED_BY_NO: ReadonlySet<string> = new Set(['close_issue']);
+
+/** Whether enough No votes end a vote of this kind, as they end a change's. */
+export function endedByNo(kind: unknown): boolean {
+  return ENDED_BY_NO.has(kind as string);
+}

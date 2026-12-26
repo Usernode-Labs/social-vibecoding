@@ -134,6 +134,28 @@ test('every reason the machine words has a sentence on the page and in the bell,
   }
 });
 
+// 25 Dec 2026: No votes end a vote to close a request by the rule that sets a
+// change aside, and whoever started it hears it the same way.
+test('a vote to close that No votes ended is told to whoever started it, with its reason, and opens the request', () => {
+  const N = loadBell();
+  const row = (extra) => ({
+    id: 9, kind: 'close_vote_ended', createdAt: new Date().toISOString(), readAt: null, appName: 'Demo', appSlug: 'demo',
+    sessionId: null, detail: '40', requestNumber: 12, requestTitle: 'An old request', closeReason: 'auto-rejected', ...extra,
+  });
+  const view = N._rowView(row());
+  assert.equal(view.label, message('notifications:row.closeVoteEnded.label'));
+  assert.equal(subject(view), `An old request ${message('core:closeVote.endedWhy.autoRejected')}`);
+  assert.equal(view.needsYou, false, 'there is nothing left to do');
+  for (const [code, key] of [['admin-no', 'adminNo'], ['approver-no', 'approverNo']]) {
+    assert.equal(N._rowView(row({ closeReason: code })).segments[1].v, message(`core:closeVote.endedWhy.${key}`), code);
+  }
+  // A code from a newer build, or a vote that is gone, still says what is known.
+  assert.equal(subject(N._rowView(row({ closeReason: 'constructor', requestTitle: null }))), message('notifications:row.closeVoteEnded.number').replace('{{number}}', '12'));
+  assert.equal(subject(N._rowView(row({ closeReason: null, requestTitle: null, requestNumber: null }))), message('notifications:row.closeVoteEnded.aRequest'));
+  // A tap opens the request it was about.
+  assert.match(BELL_SRC, /item\.kind === 'close_vote_ended' \? \(Number\(item\.requestNumber\) \|\| null\)/);
+});
+
 test('the server hands both places the reason, and the kind follows Your proposals', () => {
   const svc = read('src/services/notifications.js');
   assert.match(svc, /cs\.close_reason AS close_reason,/);

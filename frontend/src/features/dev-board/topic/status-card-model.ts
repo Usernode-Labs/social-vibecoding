@@ -196,6 +196,8 @@ export interface DecisionStanding {
   about: 'close' | 'other';
   /** How it stands or ended (./governance-model.ts governanceOutcome). */
   outcome: 'open' | 'applying' | 'applied' | 'refused' | 'withdrawn' | 'superseded';
+  /** Why No votes ended it, as a message id (./governance-model.ts closeVoteWhy), or null. */
+  why?: string | null;
   /** It passed and is being carried out: what is happening, and what that waits on, in the page's own words. */
   applying?: { title: string; sentence: string | null; busy: boolean } | null;
 }
@@ -657,7 +659,8 @@ function decisionView(input: StatusInput, decision: DecisionStanding): StatusVie
     title: applying ? applying.title : { id: ending || words.title },
     fact: input.tally && input.tally.needed > 0 ? statusFact('vote', { row: null, tally: input.tally }) : null,
     sentence: applying ? applying.sentence
-      : open ? { id: input.myVote === 'yes' ? words.yes : input.myVote === 'no' ? words.no : words.open } : null,
+      : open ? { id: input.myVote === 'yes' ? words.yes : input.myVote === 'no' ? words.no : words.open }
+        : decision.why ? { id: decision.why } : null,
     detail: detailOf(input),
     steps: null,
     failed: false,

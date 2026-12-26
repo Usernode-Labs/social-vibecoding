@@ -34,11 +34,12 @@ test('every gated kind is also push-eligible, or the two could disagree', () => 
   // from the closed push policy would be a category a person can turn ON
   // that still never reaches their phone.
   //
-  // #6100: one kind is bell-only on purpose. `change_closed` (the author's
-  // Closed row) follows the "Your proposals" switch and is never pushed to a
-  // phone: it has no push category, so the switch still decides the row and
-  // nothing rings either way.
-  const BELL_ONLY = new Set(['change_closed']);
+  // #6100: two kinds are bell-only on purpose. `change_closed` (the author's
+  // Closed row) and `close_vote_ended` (the same for a vote to close a request
+  // that No votes ended) follow the "Your proposals" switch and are never
+  // pushed to a phone: they have no push category, so the switch still decides
+  // the row and nothing rings either way.
+  const BELL_ONLY = new Set(['change_closed', 'close_vote_ended']);
   const missing = [...prefs.GATED_KINDS].filter((kind) => !BELL_ONLY.has(kind) && !ALLOWED_KINDS.has(kind));
   assert.deepEqual(missing, []);
   for (const kind of BELL_ONLY) assert.equal(ALLOWED_KINDS.has(kind), false, kind);

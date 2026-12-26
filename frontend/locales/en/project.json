@@ -6697,7 +6697,7 @@
   },
   "topic.thread.close.keptOpen": {
     "text": "Kept open.",
-    "description": "First words of the line under a request's vote to close it, once the vote has ended: the vote was withdrawn or could not be applied, so the request stays open."
+    "description": "First words of the line under a request's vote to close it, once the vote has ended: No votes ended it (one sentence after it says why), it was withdrawn, or it could not be applied, so the request stays open."
   },
   "topic.thread.close.closedElsewhere": {
     "text": "Ended: the request closed another way.",

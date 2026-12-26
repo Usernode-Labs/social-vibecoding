@@ -527,7 +527,7 @@ SELECT 'request' AS type, r.id::bigint AS id, r.number, r.title, r.state AS stat
        NULL::timestamptz AS live_at,
        NULL::jsonb AS closes_requests, NULL::int AS built_for_user_id,
        NULL::text AS applied_at, NULL::text AS applied_by,
-       NULL::text AS withdrawn_at, NULL::text AS superseded_by,
+       NULL::text AS withdrawn_at, NULL::text AS superseded_by, NULL::text AS close_reason,
        NULL::jsonb AS vote_title
   FROM requests r LEFT JOIN users ru ON ru.id = r.created_by
  WHERE r.thread_id = $1
@@ -566,7 +566,7 @@ SELECT 'change', cs.id::bigint, cs.pr_number,
                    WHERE r2.app_id = cs.app_id AND r2.number = cs.created_from_issue_number)
             ELSE cs.user_id END AS built_for_user_id,
        NULL::text AS applied_at, NULL::text AS applied_by,
-       NULL::text AS withdrawn_at, NULL::text AS superseded_by,
+       NULL::text AS withdrawn_at, NULL::text AS superseded_by, NULL::text AS close_reason,
        NULL::jsonb AS vote_title
   FROM chat_sessions cs LEFT JOIN users cu ON cu.id = cs.user_id
  WHERE cs.thread_id = $1 AND cs.is_headless = FALSE
@@ -595,12 +595,14 @@ SELECT CASE WHEN i.kind = 'close_issue' THEN 'close' ELSE 'decision' END, i.id::
        NULL::timestamptz AS live_at,
        NULL::jsonb AS closes_requests, NULL::int AS built_for_user_id,
        -- #6439: how an ended vote to close ended, off the governance
-       -- machine's audit in the payload (applied, refused, withdrawn or
-       -- superseded by the request closing another way).
+       -- machine's audit in the payload (applied, refused, ended by No votes,
+       -- withdrawn, or superseded by the request closing another way).
        i.payload->>'appliedAt' AS applied_at,
        i.payload->>'appliedBy' AS applied_by,
        i.payload->>'withdrawnAt' AS withdrawn_at,
        i.payload->>'supersededBy' AS superseded_by,
+       -- 25 Dec 2026: why, when No votes ended it.
+       i.payload->>'closeReason' AS close_reason,
        -- 15 Dec 2026: a vote to close or reopen a request is titled from its data.
        ${voteTitles.VOTE_TITLE_SQL} AS vote_title
   FROM issues i LEFT JOIN users iu ON iu.id = i.created_by
@@ -753,6 +755,9 @@ async function threadPage(db, { thread, viewerId = null, owner = null, repo = nu
           : row.superseded_by
             ? 'elsewhere'
             : 'kept';
+        // Kept open by its No votes: the reason, as a change records its own
+        // (`close_reason`), for the page to word.
+        item.closeReason = item.outcome === 'kept' ? row.close_reason || null : null;
       } else {
         item.outcome = null;
       }

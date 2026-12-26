@@ -1689,9 +1689,11 @@ const Notifications = {
       // has no issue column), and this row fell through to the app's general
       // chat, a screen that says nothing about the issue it announces.
       // #3952: so does a mention in one, where the words that named you are.
-      const issueNumber = (item.kind === 'issue_opened' || item.kind === 'issue_mention')
-        && /^\d+$/.test(String(item.detail || ''))
-        ? Number(item.detail) : null;
+      // A vote to close a request that ended opens the request it was about.
+      const issueNumber = item.kind === 'close_vote_ended' ? (Number(item.requestNumber) || null)
+        : (item.kind === 'issue_opened' || item.kind === 'issue_mention')
+          && /^\d+$/.test(String(item.detail || ''))
+          ? Number(item.detail) : null;
       if (!toProposals && !issueNumber) {
         // Everything else is about a message in the app's general chat — a
         // mention, a reply, a reaction, the weekly card — or has no better
@@ -3151,8 +3153,17 @@ const CLOSE_REASON_IDS = Object.freeze({
   manual: 'core:change.closedWhy.withdrawn',
 });
 
-function closedWhy(head, code) {
-  const id = code && Object.prototype.hasOwnProperty.call(CLOSE_REASON_IDS, code) ? CLOSE_REASON_IDS[code] : null;
+// The same codes on a vote to close a request that No votes ended, worded for
+// a vote: the request's page says it with the same sentences
+// (dev-board/topic/governance-model.ts CLOSE_VOTE_REASON_IDS).
+const CLOSE_VOTE_REASON_IDS = Object.freeze({
+  'auto-rejected': 'core:closeVote.endedWhy.autoRejected',
+  'admin-no': 'core:closeVote.endedWhy.adminNo',
+  'approver-no': 'core:closeVote.endedWhy.approverNo',
+});
+
+function closedWhy(head, code, ids = CLOSE_REASON_IDS) {
+  const id = code && Object.prototype.hasOwnProperty.call(ids, code) ? ids[code] : null;
   return id ? { ...head, segments: [...head.segments, { t: 'text', v: t(id) }] } : head;
 }
 
@@ -3998,6 +4009,15 @@ function rowWords(n) {
   if (n.kind === 'change_closed') {
     const head = headline(t('notifications:row.changeClosed.label'), prLabel || n.sessionTitle || t('notifications:row.changeClosed.yourChange'));
     return { ...base, needsYou: false, icon: '\u{1F5C2}\uFE0F', ...closedWhy(head, n.closeReason) };
+  }
+
+  // The vote to close a request that the reader started was ended by No votes:
+  // the request stays open, and why, as a closed change's row says it. The row
+  // opens the request.
+  if (n.kind === 'close_vote_ended') {
+    const head = headline(t('notifications:row.closeVoteEnded.label'),
+      n.requestTitle || (n.requestNumber ? t('notifications:row.closeVoteEnded.number', { number: n.requestNumber }) : t('notifications:row.closeVoteEnded.aRequest')));
+    return { ...base, needsYou: false, icon: '\u{1F5C2}\uFE0F', ...closedWhy(head, n.closeReason, CLOSE_VOTE_REASON_IDS) };
   }
 
   // ── #1374's five ────────────────────────────────────────────────────

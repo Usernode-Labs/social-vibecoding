@@ -85,6 +85,12 @@ export function redeployStatus(d: {
 // One person's tabs (ws.pushToUser).
 export const toUser = (userId: number, data: JsonObject): Push => ({ kind: 'user', routing: { userId }, data });
 
+// Notification rows a transition wrote, named for the relaying process (it
+// reads each one for the recipient's open tabs; the row's own trigger rings
+// the phone).
+export const notified = (rows: { id: number; user_id: number }[] | null | undefined): Push[] =>
+  (rows || []).map((r) => toUser(Number(r.user_id), { type: 'notification_new', notificationId: Number(r.id) }));
+
 // A thread line the transition wrote, to the app's chat room, as
 // ws.sendSystemMessage broadcasts it, from the row its INSERT returned (id,
 // app_id, content, msg_type, metadata, thread_type, thread_ref,

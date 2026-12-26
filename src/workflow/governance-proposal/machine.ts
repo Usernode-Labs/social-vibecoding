@@ -15,7 +15,10 @@ import { applyProposal } from '../rules/illustrations.ts';
 import { applyMove } from '../rules/thread-moves.ts';
 import { decrypt, encrypt } from '../rules/secrets.ts';
 import { deleteValue, setValue } from '../rules/platform-vars.ts';
-import { appUpdate, boardMoved, chatLine, issueUpdate as issuePush } from '../pushes.ts';
+import { createCloseVoteEndedNotification } from '../rules/change-notifications.ts';
+import { REJECTION_WORDS } from '../rules/governance-gate.ts';
+import type { RejectionReason } from '../rules/governance-gate.ts';
+import { appUpdate, boardMoved, chatLine, issueUpdate as issuePush, notified } from '../pushes.ts';
 import { GOVERNANCE_KINDS, readFacts } from './facts.ts';
 import type { Facts, Issue } from './facts.ts';
 import { evaluate, nextCheck, withVote } from './gate.ts';
@@ -46,7 +49,9 @@ interface ClosedData {
 }
 export type GovState =
   | { name: 'open'; data: OpenData }
-  | { name: 'applied' | 'refused' | 'withdrawn' | 'superseded'; data: ClosedData }
+  // `rejected`: No votes ended it. `refused`: it had its votes and could not be
+  // carried out.
+  | { name: 'applied' | 'refused' | 'rejected' | 'withdrawn' | 'superseded'; data: ClosedData }
   | { name: typeof NONE; data: null };
 
 type Closed = Exclude<GovState['name'], 'open' | typeof NONE>;
@@ -321,6 +326,33 @@ function apply(
   return close('applied', issue, event, ctx, audit, { writes, work, asked, push });
 }
 
+// The thread's line when No votes end a vote, in the words a change's has
+// (rules/governance-gate.ts REJECTION_WORDS).
+function rejectedLine(issue: Issue, reason: RejectionReason): string {
+  const why = REJECTION_WORDS[reason];
+  return issue.kind === 'close_issue'
+    ? `The vote to close request #${issue.payload.issueNumber || '?'} ended: ${why}. The request stays open.`
+    : `The vote on ${voteSubject(issue)} ended: ${why}.`;
+}
+
+// No votes ended it (rules/governance-kinds.ts endedByNo, and the same rule
+// and waits that set a change aside). Nothing it was about changes: the vote
+// is over, the threads that heard it start hear why, and whoever started it
+// is told as a change's author is. Voting on the same thing again is a new
+// proposal.
+function turnDown(issue: Issue, event: Event<any>, ctx: TransitionContext, e: Evaluation, reason: RejectionReason, extra: Extra): Outcome<GovState> {
+  const line = rejectedLine(issue, reason);
+  const writes = [...(extra.writes || []), chat(event, issue, line, governanceThread(issue))];
+  if (issue.kind === 'close_issue') {
+    const n = Number(issue.payload.issueNumber);
+    if (n > 0) writes.push(chat(event, issue, line, { type: 'issue', ref: n }));
+    writes.push({ type: 'closeVoteEnded', issueId: issue.id, appId: issue.appId, ownerId: issue.createdBy });
+  }
+  return close('rejected', issue, event, ctx,
+    { rejectedAt: ctx.now.toISOString(), closeReason: reason, upCount: e.yes, downCount: e.no, required: e.required, active: e.active },
+    { ...extra, writes });
+}
+
 // What a VoteCast does to the voter's one vote: `cast` it (new, or the other
 // side), take it `back`, give it new words (`reason`), or nothing (`none`).
 type VoteMove = 'cast' | 'back' | 'reason' | 'none';
@@ -361,8 +393,9 @@ function awaitTarget(
 }
 
 // Evaluate the gate (with this event's vote folded in, if any) and either
-// apply or stay open with the next check armed. `confirmed`: a target check
-// has just answered.
+// apply, end on its No votes, or stay open with the next check armed. One that
+// has its Yes votes, or that an admin is applying, never ends on No votes.
+// `confirmed`: a target check has just answered.
 function decide(
   s: { name: 'open'; data: OpenData }, event: Event<any>, f: Facts, ctx: TransitionContext,
   timing: Timing, gate = f.gate!, extra: Extra = {}, confirmed = false,
@@ -372,6 +405,7 @@ function decide(
   const admin = s.data.applyAfterCheck?.admin ? s.data.applyAfterCheck : null;
   if (e.mergeable && (confirmed || !checksTarget(issue))) return apply(issue, event, ctx, e, f.refusal, null, extra);
   if (e.mergeable || admin) return awaitTarget(s, issue, e, ctx, timing, admin || { admin: null }, extra);
+  if (e.rejected) return turnDown(issue, event, ctx, e, e.rejected, extra);
   const data: OpenData = { ...s.data, evaluation: e, applyAfterCheck: null };
   const stale = !data.targetCheckedAt || ctx.now.getTime() - Date.parse(data.targetCheckedAt) >= timing.targetCheckMs;
   const work = checksTarget(issue) && stale ? targetCheckWork(data, issue, ctx) : [];
@@ -523,15 +557,20 @@ export function governanceProposal(deps: MachineDeps): Machine<GovState, Facts> 
     // about its apps (community_app, app_link, app_connection), and
     // communityApps.make work. 10: a vote on the community's own name
     // (community_name). 11: a vote that says it is `exact`, a vote taken back
-    // (`vote` null), and a vote's new words (voteReason).
-    version: 11,
+    // (`vote` null), and a vote's new words (voteReason). 12: No votes end a
+    // vote to close a request (rejected), and the clock to that end
+    // (evaluation.rejectionEndsAt). An open row from before has no such clock
+    // stored: its next Evaluate, at most the backstop away, reads the votes
+    // and ends it or arms one. An older Pod that fires that timer during the
+    // rollout leaves the row open and arms the backstop again.
+    version: 12,
     events: EVENTS,
     create: ['Filed'],
     // What web appends: a proposal filed, a vote, a withdrawal, a replacement
     // of a waiting illustration, an admin's apply, and the admin console's
     // Re-check now and Retry follow-up.
     web: ['Filed', 'VoteCast', 'Evaluate', 'AdminApply', 'Withdraw', 'Revise', 'RetryFollowup'],
-    terminal: ['applied', 'refused', 'withdrawn', 'superseded'],
+    terminal: ['applied', 'refused', 'rejected', 'withdrawn', 'superseded'],
     decode: (row) => ({ name: row.state, data: row.data } as GovState),
     facts: (tx, state, event, ctx) => {
       // Before Filed, only Filed names the issue; any other event (one a
@@ -598,7 +637,7 @@ export function governanceProposal(deps: MachineDeps): Machine<GovState, Facts> 
             // "Vote on a change" by the route once it is accepted (routes/issues.js),
             // as a vote on a request or a change is.
             const push = [boardMoved(issueUpdate(issue, 'voted', vote ? { vote } : { toggled: true }))];
-            return decide(s as any, e, f, ctx, timing, withVote(f.gate!, f.voter!, vote), { writes, push });
+            return decide(s as any, e, f, ctx, timing, withVote(f.gate!, f.voter!, vote, ctx.now), { writes, push });
           },
         }),
         Evaluate: watchingOutside({ to: (s, e, f, ctx) => decide(s as any, e, f, ctx, timing) }),
@@ -647,6 +686,7 @@ export function governanceProposal(deps: MachineDeps): Machine<GovState, Facts> 
       },
       applied: closedRow,
       refused: closedRow,
+      rejected: closedRow,
       withdrawn: closedRow,
       superseded: closedRow,
     },
@@ -667,6 +707,11 @@ export function governanceProposal(deps: MachineDeps): Machine<GovState, Facts> 
           `INSERT INTO chat_messages (app_id, content, msg_type, metadata, thread_type, thread_ref)
            VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, app_id, content, msg_type, metadata, thread_type, thread_ref, created_at`, chatValues(w));
         ctx.push(chatLine(row));
+      },
+      closeVoteEnded: async (tx, w, ctx) => {
+        for (const p of notified(await createCloseVoteEndedNotification(tx, {
+          userId: w.ownerId, appId: w.appId, issueId: w.issueId,
+        }))) ctx.push(p);
       },
       apply: (tx, w, ctx) => applyKind(tx, w, deps.dataKey, ctx),
     },
@@ -710,7 +755,7 @@ export function governanceProposal(deps: MachineDeps): Machine<GovState, Facts> 
 // ── Domain writes ───────────────────────────────────────────────────────
 
 // The per-kind result the client has always read off a vote or an admin
-// apply: { applied, superseded, refused, awaitingAdmin, ... }. It is what
+// apply: { applied, superseded, refused, rejected, awaitingAdmin, ... }. It is what
 // the projection wrote into the row: the payload the facts read, and the
 // audit (only a campaign's id, set by the projection, is read back).
 async function kindResult(tx: Tx, after: GovState, facts: Facts): Promise<Json> {
@@ -730,6 +775,7 @@ async function kindResult(tx: Tx, after: GovState, facts: Facts): Promise<Json> 
     return { applied: true, issueNumber: p.issueNumber, newName: p.newName, campaignId,
       illustration: p.proposed || null, upCount: audit.upCount, required: audit.required, active: audit.active } as Json;
   }
+  if (after.name === 'rejected') return { applied: false, rejected: true, reason: audit.closeReason };
   if (after.name === 'refused') return { applied: false, refused: true, error: String(audit.appliedBy || '').replace(/^refused:/, '') };
   return { applied: false };
 }

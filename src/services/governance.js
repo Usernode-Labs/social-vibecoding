@@ -66,7 +66,9 @@ const { firstVersionSql, isFirstVersion } = require('./first-version-rule');
 // #5803: an admin's lone No starts the week-long takedown. The SQL lives with
 // the proposal gate so the deciding read and the display reads arm the same
 // clock.
-const { adminNoAtSql, approverNoAtSql } = require('../workflow/rules/pr-gate.ts');
+const {
+  adminNoAtSql, approverNoAtSql, decisionAdminNoAtSql, decisionApproverNoAtSql,
+} = require('../workflow/rules/lone-no.ts');
 
 // Lazy accessor rather than a top-level destructure: tests stub
 // services/active-users via require.cache, and this module may be
@@ -548,20 +550,27 @@ async function storedExplicitReason(pool, kind, id) {
 }
 
 // #5803 / #5947: when one of the project's admins, and one of an invited
-// project's approvers, last voted No on these proposals, in their current
-// approval epoch. Map<sessionId, { adminNoAt, approverNoAt }> with an entry
-// only where either has a counted No: one query for a list, for the card
-// reads in routes/votes.js. The deciding gate reads the same values on the
-// statement it already issues (workflow/rules/pr-gate.ts GATE_SQL).
-async function loneNoTimes(pool, sessionIds) {
-  const ids = [...new Set((sessionIds || []).map((id) => parseInt(id, 10)).filter(Number.isFinite))];
+// project's approvers, last voted No on these: changes in their current
+// approval epoch (`kind` 'pr'), or group decisions ('issue'). Map<id,
+// { adminNoAt, approverNoAt }> with an entry only where either has a counted
+// No: one query for a list, for the card reads in routes/votes.js and
+// routes/issues.js. The deciding gates read the same votes, by the same rule
+// (workflow/rules/lone-no.ts), on the statements they already issue.
+async function loneNoTimes(pool, proposalIds, kind = 'pr') {
+  const ids = [...new Set((proposalIds || []).map((id) => parseInt(id, 10)).filter(Number.isFinite))];
   const out = new Map();
   if (!ids.length) return out;
-  const { rows } = await pool.query(
-    `SELECT cs.id, ${adminNoAtSql('cs')} AS admin_no_at, ${approverNoAtSql('cs')} AS approver_no_at
-       FROM chat_sessions cs WHERE cs.id = ANY($1::int[])`,
-    [ids],
-  );
+  const { rows } = kind === 'issue'
+    ? await pool.query(
+      `SELECT i.id, ${decisionAdminNoAtSql('i')} AS admin_no_at, ${decisionApproverNoAtSql('i')} AS approver_no_at
+         FROM issues i WHERE i.id = ANY($1::int[])`,
+      [ids],
+    )
+    : await pool.query(
+      `SELECT cs.id, ${adminNoAtSql('cs')} AS admin_no_at, ${approverNoAtSql('cs')} AS approver_no_at
+         FROM chat_sessions cs WHERE cs.id = ANY($1::int[])`,
+      [ids],
+    );
   for (const r of rows) {
     if (r.admin_no_at == null && r.approver_no_at == null) continue;
     out.set(parseInt(r.id, 10), { adminNoAt: r.admin_no_at ?? null, approverNoAt: r.approver_no_at ?? null });

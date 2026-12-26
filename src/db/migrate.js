@@ -266,6 +266,9 @@ const STAGING_SEEDS = Object.freeze([
   // #6990's shots: a request with an open vote to close it, so the Votes
   // card that now shows a saved vote at once has a state to show.
   stagingSeed('seedStagingCloseVote', async (pool, config) => { await seedStagingCloseVote(pool); }),
+  // 25 Dec 2026's shots: a vote to close a request that No votes are ending,
+  // and one they have ended. Obviously fake, staging only.
+  stagingSeed('seedStagingCloseVoteNo', async (pool, config) => { await seedStagingCloseVoteNo(pool); }),
   // 15 Dec 2026's shots: an open vote to close a request stored in the older
   // words ("Close issue #9161: …"), which every list now names from its data.
   // Obviously fake, staging only.
@@ -2980,6 +2983,108 @@ async function seedStagingCloseVote(pool) {
   } catch (err) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging close-vote seeding failed', { message: err.message });
+  } finally { tx.release(); }
+}
+
+// 25 Dec 2026's shots (No votes end a vote to close a request): a fresh copy
+// has no such vote with more No than Yes, so neither its countdown nor how it
+// ended could be shown. One small private project, obviously fake, that the
+// shots' member fixture (usernode-capture) belongs to and whose rule is three
+// Yes votes. Request 9165 has an open vote with one Yes and two No, two days
+// into a wait of almost seven. Request 9166's vote was ended by its No votes
+// yesterday, and the row is what the governance machine leaves. Fake people
+// cast every vote, nothing files the open one with the machine, and the member
+// still owes her vote on it. Idempotent by slug and request number; strictly a
+// no-op outside staging.
+async function seedStagingCloseVoteNo(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const slug = 'staging-demo-close-vote-no';
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query(
+      "SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) { await tx.query('ROLLBACK'); return; }
+    const people = [];
+    for (const name of ['staging-demo-close-asker', 'staging-demo-close-keeper', 'staging-demo-close-friend']) {
+      people.push((await tx.query(
+        `INSERT INTO users (username, password, has_platform_access)
+         VALUES ($1, 'staging-demo-not-a-login', TRUE)
+         ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username
+         RETURNING id`, [name])).rows[0].id);
+    }
+    const [asker, keeper, friend] = people;
+    // A repository address, obviously fake, as seedStagingCloseVote's
+    // project has: the request's own page resolves its project by it.
+    await tx.query(
+      `INSERT INTO apps (name, slug, repo_url, status, created_by, view_visibility, collab_visibility,
+                         approver_policy, approvals_required)
+       SELECT 'Staging demo: a vote to close with No votes', $2::text, $3::text, 'running', $1,
+              'private', 'private', 'anyone', 3
+        WHERE NOT EXISTS (SELECT 1 FROM apps WHERE slug = $2::text)`,
+      [asker, slug, `https://github.com/staging-demo/${slug}`]);
+    const app = (await tx.query('SELECT id, community_id FROM apps WHERE slug = $1', [slug])).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return; }
+    for (const id of [member.id, ...people]) {
+      if (app.community_id) {
+        await tx.query(
+          `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+           ON CONFLICT DO NOTHING`, [app.community_id, id]);
+      }
+      await tx.query(
+        `INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member')
+         ON CONFLICT (app_id, user_id) DO NOTHING`, [app.id, id]);
+    }
+    const requests = [
+      {
+        number: 9165, title: 'Staging demo: a request most people want to keep', days: 2, votes: [[asker, 'up'], [keeper, 'down'], [friend, 'down']],
+        reason: 'Nobody has mentioned it for a while.', status: 'open', ended: {},
+      },
+      {
+        number: 9166, title: 'Staging demo: a request the group kept open', days: 9, votes: [[asker, 'up'], [keeper, 'down'], [friend, 'down']],
+        reason: 'I think this one is finished.', status: 'closed',
+        ended: { rejectedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(), closeReason: 'auto-rejected', upCount: 1, downCount: 2, required: 3, active: 4 },
+      },
+    ];
+    for (const r of requests) {
+      await tx.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+         SELECT $1, $2, $3, 'Staging demo: obviously fake.', $4, NOW() - make_interval(days => $5::int + 1), NOW() - make_interval(days => $5::int)
+          WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+        [app.id, r.number, r.title, member.id, r.days]);
+      const thread = (await tx.query(
+        `INSERT INTO threads (app_id, number)
+         SELECT $1, $2
+          WHERE NOT EXISTS (SELECT 1 FROM threads WHERE app_id = $1 AND number = $2)
+         RETURNING id`, [app.id, r.number])).rows[0];
+      if (thread) {
+        await tx.query(
+          'UPDATE requests SET thread_id = $1 WHERE app_id = $2 AND number = $3 AND thread_id IS NULL',
+          [thread.id, app.id, r.number]);
+      }
+      const vote = (await tx.query(
+        `INSERT INTO issues (app_id, title, description, kind, payload, created_by, status, thread_id, created_at)
+         SELECT $1, $2, $3, 'close_issue', $4::jsonb, $5, $6, t.id, NOW() - make_interval(days => $7::int)
+           FROM threads t
+          WHERE t.app_id = $1 AND t.number = $8
+            AND NOT EXISTS (
+              SELECT 1 FROM issues i
+               WHERE i.app_id = $1 AND i.kind = 'close_issue' AND i.payload->>'issueNumber' = $8::text)
+         RETURNING id`,
+        [app.id, `Close request #${r.number}: "${r.title}"`, r.reason,
+          JSON.stringify({ issueNumber: r.number, issueTitle: r.title, reason: r.reason, ...r.ended }),
+          asker, r.status, r.days, r.number])).rows[0];
+      for (const [i, [voter, side]] of (vote ? r.votes : []).entries()) {
+        await tx.query(
+          `INSERT INTO issue_votes (issue_id, user_id, vote, created_at)
+           VALUES ($1, $2, $3, NOW() - make_interval(days => $4::int) + make_interval(hours => $5::int))
+           ON CONFLICT DO NOTHING`, [vote.id, voter, side, r.days, i + 1]);
+      }
+    }
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging close-vote No seeding failed', { message: err.message });
   } finally { tx.release(); }
 }
 

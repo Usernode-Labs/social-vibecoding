@@ -78,6 +78,7 @@ import { StepLayer, ThreadCardContext, ThreadFoot , NoPicture } from './thread-c
 import { closeStep, openStep, publishLead, publishParts, useOpenStep } from './step-store';
 import { changePartsOf } from './status-parts';
 import { useDecisionVote } from './decision-vote';
+import { closeVoteWhy } from './governance-model';
 import { releaseSentence } from '../../../lib/release-eta';
 import { useReleaseNow } from '../../../lib/use-release-now';
 import { dotLine } from './topic-page';
@@ -1611,7 +1612,8 @@ function CloseVote({ slug, close }: { slug: string | null; close: ThreadItem }):
     : close.outcome === 'elsewhere'
       ? t('project:topic.thread.close.closedElsewhere')
       : t('project:topic.thread.close.keptOpen');
-  const mine = close.myVote || null;
+  const why = closeVoteWhy(close.closeReason);
+  const voted = close.myVote ? t(close.myVote === 'yes' ? 'project:topic.status.head.votedYes' : 'project:topic.status.head.votedNo') : null;
   return (
     <div ref={box} className="mt-3" data-close-proposal={close.id} data-close-outcome={close.outcome || undefined}>
       <div className={KICKER}>{t('project:topic.thread.close.kicker', { by: close.by || t('project:topic.thread.page.someone') })}</div>
@@ -1624,8 +1626,9 @@ function CloseVote({ slug, close }: { slug: string | null; close: ThreadItem }):
           <ThreadFoot
             what="close"
             headline={outcome}
-            sub={mine ? t(mine === 'yes' ? 'project:topic.status.head.votedYes' : 'project:topic.status.head.votedNo') : null}
+            sub={why ? t(why) : voted}
             tone="muted"
+            extra={why && voted ? <span className="dev-thread-foot-sub" data-close-my-vote="">{voted}</span> : null}
           />
         </div>
       ) : null}

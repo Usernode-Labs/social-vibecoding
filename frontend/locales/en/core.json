@@ -1075,6 +1075,18 @@
     "text": "It was withdrawn.",
     "description": "One whole sentence saying why a change (a proposed edit to a project) was closed without going live. It follows \"This change was closed without going live.\" on the Votes card of the change's page, and the change's title on a notification row, so the change's name is not repeated. Somebody took it back without a vote deciding it."
   },
+  "closeVote.endedWhy.autoRejected": {
+    "text": "The vote to close it ended: more No than Yes, and not enough support to pass.",
+    "description": "One whole sentence saying why a group vote on closing a request is over and the request stays open: more people voted No than Yes. It follows \"Kept open.\" on the request's page, and the request's title on a notification row. \"It\" is the request: a thing a member asked for, which the group was voting on closing."
+  },
+  "closeVote.endedWhy.adminNo": {
+    "text": "The vote to close it ended: an admin voted No and nobody voted Yes within a week.",
+    "description": "One whole sentence saying why a group vote on closing a request is over and the request stays open. An admin is one of the people who run the project. It follows \"Kept open.\" on the request's page, and the request's title on a notification row. \"It\" is the request: a thing a member asked for, which the group was voting on closing."
+  },
+  "closeVote.endedWhy.approverNo": {
+    "text": "The vote to close it ended: an approver voted No and nobody voted Yes in time.",
+    "description": "One whole sentence saying why a group vote on closing a request is over and the request stays open. An approver is a person the project names to approve changes. It follows \"Kept open.\" on the request's page, and the request's title on a notification row. \"It\" is the request: a thing a member asked for, which the group was voting on closing."
+  },
   "artifact.viewer.staticNote": {
     "text": "This page has scripts. They are off for you, because someone else made it.",
     "description": "Under a page Homeroom bot wrote with another person, when the viewer is not that person: the page is shown with its scripts switched off. Beside the Run it button."
