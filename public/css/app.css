@@ -24732,6 +24732,34 @@ html[data-browser-scroller] .dev-ws[data-ws-tab^="c:"] {
   display: block; margin: 6px 4px 0;
   font-size: 13px; line-height: 18px; color: var(--text-muted);
 }
+/* WHILE THE FIGURES ARE READ (topic-figures.tsx TopicFiguresLoading): the
+   strip with as many tiles as the topic has figures, two grey bars in each.
+   At the height this device last drew it, which the tiles share out, or at a
+   usual tile's height when it never has; the bot's rows are taller. */
+.dev-ws-figs-loading { display: flex; flex-direction: column; }
+.dev-ws-figs-loading > .dev-ws-figs-card { flex: 1 1 auto; min-height: 0; background: var(--dc-sheet-solid); }
+.dev-ws-figs-loading .dev-ws-figs-tiles { display: grid; min-height: 0; grid-auto-rows: 1fr; }
+.dev-ws-figs-loading:not([style]) .dev-ws-fig { min-height: 116px; }
+.dev-ws-figs-loading[data-topic-figures-loading="grid"]:not([style]) .dev-ws-fig { min-height: 220px; }
+.dev-ws-figs-loading .dev-ws-fig { padding-block: 0; overflow: hidden; }
+.dev-ws-figs-loading .dev-ws-fig::before,
+.dev-ws-figs-loading .dev-ws-fig::after {
+  content: ''; flex: none; height: 10px; width: 70%; margin-top: 16px;
+  border-radius: 4px; background: var(--app-sheet-line);
+}
+.dev-ws-figs-loading .dev-ws-fig::after { height: 18px; width: 40%; margin-top: 8px; }
+/* A channel's stream gives its place to the rows still to come while its
+   first page is read (features/group-chat/general-chat.tsx). */
+.gc-channel-waiting ~ #gc-messages { display: none; }
+/* THE CHANNEL'S SHEET BEFORE ITS PANE (project-discussion.tsx): the same
+   white sheet with the rows still to come, in the host's place while the host
+   is empty. The pane fills the host in one step, and takes its place. */
+.dev-ws-topic-sheet { flex: 1 1 auto; min-height: 0; overflow: hidden; padding-top: 8px; }
+.dev-ws-topic-host:empty { display: none; }
+.dev-ws-topic-host:not(:empty) + .dev-ws-topic-sheet { display: none; }
+@media (max-width: 767.98px) {
+  .dev-ws-discussion-threaded > .dev-ws-topic-sheet { display: none; }
+}
 @media (max-width: 767.98px) {
   /* #5683: the topic's line and the figures' lines keep the page's 16px
      gutter on a phone, as the room under them does. */
@@ -24770,6 +24798,8 @@ html[data-browser-scroller] .dev-ws[data-ws-tab^="c:"] {
   .dev-ws-figs-grid .dev-ws-fig-sub { font-size: 11px; line-height: 15px; }
   .dev-ws-fig-side-name { font-size: 12px; line-height: 18px; }
   .dev-ws-fig-side-value { font-size: 15px; line-height: 20px; }
+  .dev-ws-figs-loading:not([style]) .dev-ws-fig { min-height: 104px; }
+  .dev-ws-figs-loading[data-topic-figures-loading="grid"]:not([style]) .dev-ws-fig { min-height: 142px; }
 }
 /* What a figure means: drawn on the body, under its glyph, so the card's
    rounded edge does not cut it off. */
@@ -35959,14 +35989,21 @@ html:root #leaderboard-screen #standings-tabs.one-seg > button { height: 30px; p
 @media (min-width: 768px) {
   html:root #leaderboard-screen #standings-tabs.one-seg { width: 420px; }
 }
-/* Your place: the shared card, the figure large. */
-html:root #leaderboard-screen #lb-your-standing {
+/* Your place: the shared card, the figure large. The same card while it is
+   read, and when it could not be (your-standing.tsx). */
+html:root #leaderboard-screen :is(#lb-your-standing, [data-standing-loading], #lb-standing-failed) {
   margin-bottom: 12px;
   padding: 16px;
   border-radius: 20px;
   background: var(--one-surface);
   box-shadow: var(--one-card-edge);
 }
+/* A device that has never drawn this person's standing does not know whether
+   they have one. What stands under the card then waits for the answer, for a
+   second at most, rather than being drawn and then moved. The second is the
+   animation's delay, which reduced motion leaves alone. */
+#leaderboard-screen [data-standing-loading="unknown"] + [data-challenges-paused] { animation: standing-unknown 0s 1s backwards; }
+@keyframes standing-unknown { from { visibility: hidden; } }
 html:root #lb-your-standing > p:first-child > span:first-child { color: var(--one-ink); font-size: 2rem; font-weight: 800; line-height: 1.1; }
 html:root #lb-your-standing > p + p { margin-top: 6px; color: var(--one-ink-2); font: var(--one-row-sub); }
 html:root #lb-your-standing > p + p + p { margin-top: 0; }
