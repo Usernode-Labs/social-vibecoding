@@ -6420,12 +6420,6 @@ const AppView = {
 
     const react = AppView._reactDevBoard();
     if (react) {
-      // Mounted per paint, into the host the thread panel owns. The store
-      // flushes synchronously, so the head is in the DOM for the loads below
-      // — exactly as it was after the innerHTML assignment this replaced.
-      // #4455: a change's page lives in the thread's header host too, as an
-      // issue's and a governance topic's do.
-      react.mountTopicHead(head);
       // #6440: a governance vote's page is the thread layout a request's is,
       // and its head draws the row itself (governance-head.tsx), so the page
       // publishes the row and no card.
@@ -6444,6 +6438,16 @@ const AppView = {
           route,
           loading: false,
         });
+      // Mounted per paint, into the host the thread panel owns, and AFTER the
+      // publish. A mount draws what the head's store holds, at once, and the
+      // store still holds the last topic painted. A topic opened from another
+      // project's page has a new host, so mounting first drew that last topic
+      // in it, and its own read went out under this project's slug: a 404.
+      // The mount flushes synchronously, so the head is in the DOM for the
+      // loads below.
+      // #4455: a change's page lives in the thread's header host too, as an
+      // issue's and a governance topic's do.
+      react.mountTopicHead(head);
       AppView._paintedTopic = { kind: t.kind, id: t.id, slug };
     }
     // The Explore pills read `aiEnabledStore` now, so the DOM pass that used
