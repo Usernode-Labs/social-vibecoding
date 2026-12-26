@@ -2247,9 +2247,9 @@
       "expectText": "requests"
     },
     {
-      "name": "A project's Needs you draws the review flow, one change's page at a time",
+      "name": "A project's Needs you draws the review flow, one change's page at a time, with its loading placeholder gone once the votes are read",
       "path": "/?demo=1&ws=needs#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-workshop [data-rf-project=\"usernode-2d5619\"] [data-review-flow]"
+      "expectSelector": "#dev-workshop [data-rf-project=\"usernode-2d5619\"]:has([data-review-flow]):not(:has(.rf-loading, [data-needs-empty])) [data-rf-page]"
     },
     {
       "name": "Needs you draws the review flow's change card in place in the pane, not over the shell, with no vote-type chips above it: its top row led by its own back, its vote row by the previous-change arrow (#6276; the card redone, Dec 2026); the Communities page's ?ws=needs address lands on it (One Home, #6361; #workshop, the address this check used, is All workshop threads since 11 Dec 2026)",
