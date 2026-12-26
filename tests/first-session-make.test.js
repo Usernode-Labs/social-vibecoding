@@ -315,8 +315,8 @@ test('"Make it" makes a private community through the dialog\'s own route', () =
   // #6019 follow-up: a private thread's New project says who it is for;
   // Create and the first session make a private project otherwise.
   assert.match(make, /audience = 'invited', threadRootId = null,\n\}: \{/);
-  assert.match(make, /audience,\s+\.\.\.\(ready \? \{ template: ready\.template \} : \{ brief: text\.trim\(\), \.\.\.\(starter \? \{ template: starter\.template \} : \{\}\) \}\),/,
-    'a ready-made app has nothing to build; a game preset sends its starter beside the brief');
+  assert.match(make, /audience,\s+\.\.\.\(ready \? \{ template: ready\.template \} : \{ brief: planConfirmed && plan\.trim\(\) \? composeBrief\(text, plan\) : text\.trim\(\), \.\.\.\(starter \? \{ template: starter\.template \} : \{\}\) \}\),/,
+    'a ready-made app has nothing to build; a game preset sends its starter beside the brief, and a confirmed plan comes with the idea');
   assert.match(make, /\.\.\.\(threadRootId && !ready \? \{ thread: \{ rootId: threadRootId \} \} : \{\}\),/,
     'a thread sends its root with the brief, never with a ready-made app');
   // `from` is the door: 'first-session', or 'create' from the Create button.
@@ -1407,6 +1407,55 @@ test('#7471: a name is suggested from the description as they type it', () => {
   // The waiting placeholder is the catalog's own words.
   assert.match(src, /suggesting && !template && !name[\s\S]{0,120}t\('onboarding:firstSession\.make\.nameSuggesting'\)/);
   assert.equal(message('onboarding:firstSession.make.nameSuggesting'), 'Thinking of a name…');
+});
+
+// #7838: the optional Create plan (advanced) link under Make it. Make it
+// stays the main button and works as it does today; the plan step feeds a
+// confirmed plan into the brief Make it already sends.
+test('#7838: Create plan (advanced) sits under Make it from Create only, above Import from a GitHub repo', () => {
+  const create = renderComponent(`${DIR}/make.tsx`, 'MakeScreen',
+    { who: 'Jordan', entry: 'create', onMade() {}, onClose() {} });
+  const submitAt = create.indexOf('data-make-submit');
+  const planAt = create.indexOf('data-make-plan-link');
+  const importAt = create.indexOf('data-make-import-link');
+  assert.ok(submitAt !== -1 && planAt !== -1 && importAt !== -1, 'all three are drawn from Create');
+  assert.ok(submitAt < planAt && planAt < importAt, 'the plan link is under Make it, above the import link');
+  const planLink = create.slice(planAt, create.indexOf('</button>', planAt));
+  assert.ok(create.includes(message('onboarding:firstSession.make.planLink')));
+  assert.ok(planLink.includes(message('onboarding:firstSession.make.planLink')));
+  // The first session's make screen does not offer it.
+  const first = renderComponent(`${DIR}/make.tsx`, 'MakeScreen',
+    { who: 'Jordan', onMade() {}, onLookAround() {} });
+  assert.equal(first.includes('data-make-plan-link'), false);
+  const src = read(`${DIR}/make.tsx`);
+  // Offered only from Create, for a project Homeroom bot builds (never a ready-made choice or import).
+  assert.match(src, /const offerPlan = fromCreate && mode === 'make' && !ready;/);
+  // The link asks for a missing answer the way Make it does, then opens the step.
+  assert.match(src, /const openPlan = useCallback\(\(\) => \{[\s\S]*?const gap: Missing = templated && said\?\.blank \? 'blank' : missingAnswer\(text, name\);[\s\S]*?setPlanStep\('options'\);/);
+  // While the step is open Make it and both links make way for it; Make it returns only once confirmed.
+  assert.match(src, /planStep === null \? \(\s*<Button\s+type="submit"\s+data-make-submit=""/);
+  assert.match(src, /\{planStep === null && offerPlan \? \(/);
+  assert.match(src, /\{planConfirmed \? \(\s*<Button\s+type="submit"\s+data-make-submit=""/);
+  // Return in a field cannot skip the confirmation.
+  assert.match(src, /onSubmit=\{\(e\) => \{ e\.preventDefault\(\); if \(planStep !== null && !planConfirmed\) return; void make\(\); \}\}/);
+  // Skipping drops the plan; the kept draft stores no plan.
+  assert.match(src, /const closePlan = useCallback\(\(\) => \{\s*setPlanStep\(null\);\s*setPlan\(''\);\s*setPlanConfirmed\(false\);\s*\}, \[\]\);/);
+  assert.doesNotMatch(src.slice(src.indexOf('type MakeDraft ='), src.indexOf('let keptDraft')), /plan/i);
+});
+
+test('#7838: composeBrief adds the confirmed plan under its heading and respects the brief limit', () => {
+  const { composeBrief, BRIEF_MAX } = loadTsx(`${DIR}/make.tsx`);
+  const heading = message('onboarding:firstSession.plan.briefHeading');
+  assert.equal(heading, 'Confirmed plan:');
+  const plan = 'Scope\nA shared map.\n\nCore features\nPins';
+  assert.equal(composeBrief('  A map of favourite swimming spots.  ', `  ${plan}  `),
+    `A map of favourite swimming spots.\n\n${heading}\n${plan}`);
+  const long = composeBrief('A map.', 'x'.repeat(BRIEF_MAX + 200));
+  assert.equal(long.length, BRIEF_MAX);
+  assert.ok(long.startsWith('A map.\n\nConfirmed plan:\n'));
+  // The direct Make it path is unchanged: no plan, the idea's own words only.
+  const src = read(`${DIR}/make.tsx`);
+  assert.match(src, /brief: planConfirmed && plan\.trim\(\) \? composeBrief\(text, plan\) : text\.trim\(\)/);
 });
 
 test('opened from a template, the screen asks for a name and nothing about an idea (tests/template-make.test.js has the rest)', () => {

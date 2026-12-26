@@ -2122,5 +2122,193 @@
   "firstSession.made.way.openPicture": {
     "text": "Open the picture larger",
     "description": "First app's build screen: accessible label of the app's picture, which opens it full screen."
+  },
+  "firstSession.make.planLink": {
+    "text": "Create plan (advanced)",
+    "description": "Small link under the Make it button on the Create screen: opens the optional planning step for the project."
+  },
+  "firstSession.plan.title": {
+    "text": "Create a plan",
+    "description": "Heading of the optional Create plan step on the make screen."
+  },
+  "firstSession.plan.intro": {
+    "text": "Pick what fits your idea, add your own, skip the rest.",
+    "description": "Line under the Create a plan heading explaining the optional suggestions."
+  },
+  "firstSession.plan.loading": {
+    "text": "Finding ideas for you…",
+    "description": "Quiet line shown while suggestions for the Create plan step are being made."
+  },
+  "firstSession.plan.group.purpose": {
+    "text": "What it's for",
+    "description": "Heading of the suggestions group about what the app is for."
+  },
+  "firstSession.plan.group.audience": {
+    "text": "Who it's for",
+    "description": "Heading of the suggestions group about who will use the app."
+  },
+  "firstSession.plan.group.features": {
+    "text": "Core features",
+    "description": "Heading of the suggestions group about the app's main features."
+  },
+  "firstSession.plan.group.look": {
+    "text": "Look and feel",
+    "description": "Heading of the suggestions group about the app's visual style."
+  },
+  "firstSession.plan.group.ideas": {
+    "text": "Ideas you may not have thought of",
+    "description": "Heading of the suggestions group with extra ideas for the maker."
+  },
+  "firstSession.plan.ownLabel": {
+    "text": "Anything else you want?",
+    "description": "Label above the box where a maker can add their own wishes to the plan."
+  },
+  "firstSession.plan.ownPlaceholder": {
+    "text": "For example, show which spots have a lifeguard",
+    "description": "Placeholder in the box for a maker's own wishes for the plan."
+  },
+  "firstSession.plan.write": {
+    "text": "Write my plan",
+    "description": "Primary button on the Create plan step: turns the picked options into a plan."
+  },
+  "firstSession.plan.writing": {
+    "text": "Writing your plan…",
+    "description": "Label on the Write my plan button while the plan is being written."
+  },
+  "firstSession.plan.planTitle": {
+    "text": "Your plan",
+    "description": "Heading of the plan review step where the roadmap can be edited before confirming."
+  },
+  "firstSession.plan.planIntro": {
+    "text": "Change anything you like, then confirm it.",
+    "description": "Line under the Your plan heading explaining that the plan can be edited."
+  },
+  "firstSession.plan.planLabel": {
+    "text": "The plan",
+    "description": "Label above the editable text of the app development plan."
+  },
+  "firstSession.plan.confirm": {
+    "text": "Confirm plan",
+    "description": "Primary button on the plan review step: confirms the plan and reveals Make it."
+  },
+  "firstSession.plan.confirmed": {
+    "text": "Plan confirmed",
+    "description": "Status line shown after the plan has been confirmed."
+  },
+  "firstSession.plan.edit": {
+    "text": "Edit",
+    "description": "Small link beside Plan confirmed that opens the plan for editing again."
+  },
+  "firstSession.plan.skip": {
+    "text": "Skip the plan",
+    "description": "Link that closes the Create plan step without a plan and brings back Make it."
+  },
+  "firstSession.plan.heading.scope": {
+    "text": "Scope",
+    "description": "First heading of the fallback development plan: what the app is and who it is for."
+  },
+  "firstSession.plan.heading.features": {
+    "text": "Core features",
+    "description": "Second heading of the fallback development plan: the main features."
+  },
+  "firstSession.plan.heading.look": {
+    "text": "Look and feel",
+    "description": "Third heading of the fallback development plan: the visual style."
+  },
+  "firstSession.plan.heading.order": {
+    "text": "Build order",
+    "description": "Fourth heading of the fallback development plan: the order to build features in."
+  },
+  "firstSession.plan.heading.outcome": {
+    "text": "Expected outcome",
+    "description": "Fifth heading of the fallback development plan: what people can do when it is done."
+  },
+  "firstSession.plan.outcomeFallback": {
+    "text": "A first version with the parts above, ready to try and improve.",
+    "description": "Line under Expected outcome in the fallback plan."
+  },
+  "firstSession.plan.briefHeading": {
+    "text": "Confirmed plan:",
+    "description": "Line above the confirmed plan text when it is sent with the app idea to Homeroom bot."
+  },
+  "firstSession.plan.fallback.purpose.track": {
+    "text": "Keep track of things",
+    "description": "Fixed planning suggestion for what the app is for, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.purpose.share": {
+    "text": "Share with a group",
+    "description": "Fixed planning suggestion for what the app is for, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.purpose.plan": {
+    "text": "Plan and organise",
+    "description": "Fixed planning suggestion for what the app is for, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.purpose.play": {
+    "text": "Play and have fun",
+    "description": "Fixed planning suggestion for what the app is for, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.audience.justMe": {
+    "text": "Just me",
+    "description": "Fixed planning suggestion for who the app is for, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.audience.friends": {
+    "text": "Friends and family",
+    "description": "Fixed planning suggestion for who the app is for, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.audience.team": {
+    "text": "A team or club",
+    "description": "Fixed planning suggestion for who the app is for, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.audience.anyone": {
+    "text": "Anyone",
+    "description": "Fixed planning suggestion for who the app is for, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.features.lists": {
+    "text": "Lists",
+    "description": "Fixed planning suggestion for a core feature, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.features.calendar": {
+    "text": "Calendar",
+    "description": "Fixed planning suggestion for a core feature, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.features.map": {
+    "text": "Map",
+    "description": "Fixed planning suggestion for a core feature, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.features.photos": {
+    "text": "Photos",
+    "description": "Fixed planning suggestion for a core feature, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.look.clean": {
+    "text": "Clean and simple",
+    "description": "Fixed planning suggestion for look and feel, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.look.bold": {
+    "text": "Bold and colourful",
+    "description": "Fixed planning suggestion for look and feel, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.look.playful": {
+    "text": "Playful",
+    "description": "Fixed planning suggestion for look and feel, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.look.dark": {
+    "text": "Dark look",
+    "description": "Fixed planning suggestion for look and feel, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.ideas.phones": {
+    "text": "Works well on phones",
+    "description": "Fixed planning suggestion for an extra idea, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.ideas.share": {
+    "text": "Share with a link",
+    "description": "Fixed planning suggestion for an extra idea, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.ideas.leaderboard": {
+    "text": "Leaderboard",
+    "description": "Fixed planning suggestion for an extra idea, shown when ideas cannot be generated."
+  },
+  "firstSession.plan.fallback.ideas.aiHelper": {
+    "text": "Simple AI helper",
+    "description": "Fixed planning suggestion for an extra idea, shown when ideas cannot be generated."
   }
 }

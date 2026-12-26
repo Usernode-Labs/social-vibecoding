@@ -61,6 +61,9 @@ const COMPONENTS = new Set([
   'short_description',
   // #7471: a new project's name, suggested as its maker types the description.
   'project_name',
+  // #7838: the optional Create plan step's suggestions and roadmap.
+  'plan_options',
+  'plan_roadmap',
   // The summary at the top of a request's page (services/request-summary.js).
   'request_summary',
   'app_sketch',
@@ -1296,7 +1299,7 @@ function collectionComponent(value, fallback = null) {
 // of the helper model reads as two rows, before and after. Content-free:
 // the same counts, times and costs the ledger already holds.
 const HELPER_CALL_COMPONENTS = Object.freeze([
-  'issue_title', 'quick_replies', 'short_description', 'project_name', 'chat_ask', 'workshop_ask',
+  'issue_title', 'quick_replies', 'short_description', 'project_name', 'plan_options', 'plan_roadmap', 'chat_ask', 'workshop_ask',
   'app_sketch', 'app_category', 'first_version_plan', 'first_version_rules', 'first_version_look', 'session_title',
   'progress_estimate', 'challenge_grade', 'challenge_grade_feedback', 'challenge_grade_proposal',
   'report_summary', 'content_review', 'small_change', 'checks_explanation', 'request_summary',
