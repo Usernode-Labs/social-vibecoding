@@ -11061,7 +11061,7 @@ html:root #profile-screen #profile-root:has(#profile-identity-card) { max-width:
   html:root #profile-root #profile-stats { grid-column: 1 / -1; grid-row: 2; }
   html:root #profile-root #profile-activity { grid-column: 2; grid-row: 4; }
   html:root #profile-root > div > #profile-main { grid-column: 2; grid-row: 3; }
-  html:root #profile-root > div > div:has(> #profile-account) { grid-column: 1; grid-row: 3 / span 2; }
+  html:root #profile-root > div > div:has(> #profile-preferences) { grid-column: 1; grid-row: 3 / span 2; }
 }
 /* The reference's identity sits ON the landscape, rather than below an
    empty cover. The square portrait and words share the same baseline. */
