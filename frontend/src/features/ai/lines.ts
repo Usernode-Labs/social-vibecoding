@@ -164,6 +164,28 @@ export interface Line {
 }
 
 /**
+ * Pure (#7781): whether a row says its project's name on a line of its own
+ * above the title. A private thread in no project is only its "Only you",
+ * which stays on its small line.
+ */
+export function namesProject(line: Pick<Line, 'kind' | 'project' | 'ref'>): boolean {
+  const project = line.project || '';
+  const ref = line.ref || '';
+  return Boolean(project) && project !== ref && !(line.kind === 'private' && !ref);
+}
+
+/**
+ * Pure (26 Dec 2026): how many lines tall a row of the task lists is: its
+ * title, the small line under it, and its project's name over them. A row
+ * with only one of the last two, or neither, is as tall as two lines
+ * (app.css gives every row that height at least). Read by the rows drawn
+ * while Needs you is read (../dev-board/list/needs-rows.ts).
+ */
+export function rowLines(line: Pick<Line, 'kind' | 'project' | 'ref' | 'sub'>): 2 | 3 {
+  return namesProject(line) && !!(line.ref || (line.kind === 'private' && line.sub)) ? 3 : 2;
+}
+
+/**
  * A message the search found (13 Nov 2026, ./search.ts): a link to it, its
  * snippet split at the words that matched, where it is (its thread's name,
  * or the chat itself), its day, and the whole of that as its name.

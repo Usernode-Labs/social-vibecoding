@@ -59,7 +59,11 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   Needs you is what asks you (a vote you can still cast, a plan, a reply, a
   fix) and what is yours (filed or claimed) that nobody started or that
   stalled with the move yours ("Take a look"), new since your visit first,
-  then newest, held still under the pointer. Waiting on someone is what
+  then newest, held still under the pointer. While it is read it draws rows
+  as a loading placeholder, as many as this device last had for this account
+  and list (26 Dec 2026, `dev-board/list/needs-rows.ts`, `needs-wait.tsx`);
+  every other section, and any with nothing in it or folded, is its head
+  alone. Waiting on someone is what
   waits on another person ("N waiting on @jo", "N not started", "N not
   moving"). In progress is being made, waiting for approval (a vote you cast
   or that is not yours to cast, "Up for a vote · 2/3") and almost live
