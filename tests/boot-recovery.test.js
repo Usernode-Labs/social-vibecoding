@@ -256,6 +256,26 @@ test('a screen shown empty for a moment (one being opened) is looked at again an
   assert.equal(f.storage.values[KEY], undefined, 'nothing remembered, so a real blank later still gets its fresh copy');
 });
 
+test('an empty screen under its loading placeholder is waited for, and only a blank one after it is replaced', () => {
+  // A link's page on a slow connection: its first reads take longer than
+  // both looks, and the reload threw away what had arrived.
+  const { installBootRecovery } = bootModule();
+  let placeholder = true;
+  const f = fixture({
+    screens: [screen({ id: 'app-view' })],
+    doc: { documentElement: { hasAttribute: (name) => name === 'data-page-placeholder' && placeholder } },
+  });
+  installBootRecovery(f.window);
+  for (let i = 0; i < 5; i += 1) f.timers[i].fn();
+  assert.equal(f.replaced.length, 0, 'the placeholder is up: still loading');
+  assert.equal(f.timers.length, 6, 'and looked at again each time');
+  placeholder = false;
+  f.timers[5].fn();
+  assert.equal(f.replaced.length, 0, 'off, and blank at the first look');
+  f.timers[6].fn();
+  assert.equal(f.replaced.length, 1, 'still blank a moment later: a shell that never came up');
+});
+
 test('a healthy shell is checked and left alone', () => {
   const { installBootRecovery } = bootModule();
   const f = fixture();

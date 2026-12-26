@@ -37,6 +37,12 @@
  * is looked at again CONFIRM_DELAY_MS later, and the page is replaced only if
  * it is still blank: a shell that never came up is.
  *
+ * Nor while a loading placeholder stands over that empty view (the one a
+ * link's page is drawn with, `data-page-placeholder` in ../head.html): the
+ * page is waiting for its first reads, and on a slow connection they take
+ * longer than these checks. It is looked at again until the placeholder is
+ * off, which its own 20 s limit sees to.
+ *
  * ── Why it cannot loop ────────────────────────────────────────────────
  *
  * Two independent guards. The sessionStorage marker records the attempt, and
@@ -78,6 +84,8 @@ export interface ShellVerdict {
   ok: boolean;
   /** Why it did not come up, when it did not. */
   reason?: string;
+  /** Its screen is empty under a loading placeholder: too early to say. */
+  loading?: boolean;
 }
 
 interface BootStepRecord {
@@ -97,6 +105,7 @@ interface BootElement {
   classList?: { contains?: (name: string) => boolean };
   innerText?: string;
   querySelector?: (selector: string) => unknown;
+  hasAttribute?: (name: string) => boolean;
 }
 
 interface BootDocument {
@@ -201,7 +210,11 @@ export function shellCameUp(
   }
   if (!shown.length) return { ok: false, reason: 'no-screen' };
 
-  if (shown.every(isEmptyScreen)) return { ok: false, reason: 'empty-screen' };
+  if (shown.every(isEmptyScreen)) {
+    const root = doc && doc.documentElement;
+    const loading = !!(root && root.hasAttribute && root.hasAttribute('data-page-placeholder'));
+    return loading ? { ok: false, reason: 'empty-screen', loading } : { ok: false, reason: 'empty-screen' };
+  }
 
   return { ok: true };
 }
@@ -358,10 +371,14 @@ export function installBootRecovery(
 
         const verdict = shellCameUp(doc, win);
         if (verdict.ok) return;
+        if (verdict.loading) {
+          lookAgain(false);
+          return;
+        }
         // Blank at this instant: a screen being opened, or a shell that never
         // came up. Only the second is still blank a moment later.
         if (!again) {
-          lookAgain();
+          lookAgain(true);
           return;
         }
         recover(win, verdict.reason || 'unknown');
@@ -370,11 +387,11 @@ export function installBootRecovery(
       }
     };
 
-    const lookAgain = (): void => {
+    const lookAgain = (last: boolean): void => {
       try {
         const set = win.setTimeout;
         if (typeof set !== 'function') return;
-        set.call(win, () => check(true), CONFIRM_DELAY_MS);
+        set.call(win, () => check(last), CONFIRM_DELAY_MS);
       } catch (err) {
         warn('could not schedule a second look', err);
       }

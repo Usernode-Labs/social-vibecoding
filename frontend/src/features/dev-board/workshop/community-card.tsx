@@ -548,6 +548,16 @@ export function reloadCommunity(slug: string, inspect = false): Promise<void> {
 }
 
 /**
+ * Ask for `slug`'s record as its page is opened (public/js/app.js
+ * navigateToApp), not once the page has mounted: the Hub and the Workshop
+ * hold their placeholder for it (communityPending), and asked for last it
+ * waited behind the board's ten reads. The page's own mount shares it.
+ */
+export function prefetchCommunity(slug: string | null): void {
+  if (slug && !communities.has(slug) && !inflight.has(slug)) void reloadCommunity(slug);
+}
+
+/**
  * The record already read for `slug`, or null, without asking for one: for a
  * caller outside React (the chat's `#name` links, ./place-store.ts).
  */
