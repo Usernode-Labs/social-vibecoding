@@ -114,10 +114,13 @@ test('stacked imports against the full PostgreSQL schema', { timeout: 240000 }, 
   };
 
   // Fake work: each call recorded; `answer` per kind; `hold` keeps an item
-  // running.
+  // running. An item whose lease runs out is reported as failed (it has one
+  // attempt), so the lease is 60 s, the kernel's default and what the real
+  // pr.retarget has: a step on a busy machine can outlast a short one. No
+  // subtest here needs a lease to run out.
   const work = { calls: [], answer: new Map(), hold: new Map() };
   const fake = (kind, extra = {}) => ({
-    maxAttempts: 1, backoffMs: () => 0, leaseMs: 600, ...extra,
+    maxAttempts: 1, backoffMs: () => 0, leaseMs: 60000, ...extra,
     async run({ input, key }) {
       work.calls.push({ kind, key, input });
       if (work.hold.has(kind)) await work.hold.get(kind);
