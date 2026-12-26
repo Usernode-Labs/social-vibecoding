@@ -270,6 +270,32 @@ test('a change that leaves the lists mid-view keeps its last render (#6608)', ()
   assert.equal(h.unmounted.threads, threadsBefore, 'and its stream is left mounted');
 });
 
+// ── A new host never draws the topic before it ──
+//
+// `mountTopicHead` draws whatever the head's store holds, at once, and the
+// store outlives the page it was painted for. Going from one project's change
+// to another's makes a new `#gc-thread-head`. When the new change's row is
+// already in hand nothing is cleared first (`_clearTopicHeadBody`), so a head
+// mounted before its publish drew the previous change again, and that change
+// read its row under the new project's slug. The read was cancelled a moment
+// later; when the server answered sooner than that, its 404 was a console
+// error, and the declared check "One before & after viewer..." failed on it
+// every time it was reached from another project's change.
+
+test('a change opened from another project\'s change is the first thing its head draws', () => {
+  const h = makeHeadAppView();
+  // What each mount draws: the store's state at that moment.
+  const drawn = [];
+  h.sandbox.UsernodeReact.devBoard.mountTopicHead = () => {
+    const state = h.publishes.at(-1);
+    drawn.push(state ? `${state.slug}/${state.item.id}` : 'nothing');
+  };
+  paintChange(h, { slug: 'a', id: 12, route: 'app/a/dev/changes/12' });
+  // #44's row is in hand when it opens, as it is once the lists have landed.
+  paintChange(h, { slug: 'b', id: 44, route: 'app/b/dev/changes/44' });
+  assert.deepEqual(drawn, ['a/12', 'b/44']);
+});
+
 // ── A request's own stream survives a repaint before its row lands ──
 //
 // A request's (and a decision's) thread is mounted on its ref alone, before
