@@ -171,12 +171,14 @@ function publicApiRoutes(config) {
   // load. One read per DIRECTORY_TTL_MS serves them all, and requests that
   // arrive while it runs share it. A read that fails is kept for nobody.
   const directoryCache = new Map();
-  function readDirectory(includeWallets) {
+  function readDirectory(includeWallets, { asked = true } = {}) {
     const key = includeWallets ? 'wallets' : 'plain';
     const hit = directoryCache.get(key);
     const now = Date.now();
-    directoryAskedAt.set(key, now);
-    keepDirectoryWarm();
+    if (asked) {
+      directoryAskedAt.set(key, now);
+      keepDirectoryWarm();
+    }
     if (hit && (hit.pending || hit.expiresAt > now)) return hit.read;
     // A copy that just expired answers this request, and whoever arrives
     // while the refresh runs; the refresh replaces it when it lands.
@@ -223,6 +225,10 @@ function publicApiRoutes(config) {
     log.warn('public-api', 'could not warm the directory', { message: err.message });
     return false;
   });
+  // The same copy, for the front page's own document
+  // (routes/project-preview.js). `asked: false` is a read nobody is waiting
+  // for: it does not count as somebody asking, so it keeps nothing warm.
+  router.directoryApps = async ({ asked = true } = {}) => (await readDirectory(false, { asked })).apps;
   // One read of the directory. The entry is stored by the caller: at once
   // for a first read (so requests that arrive meanwhile share it), and only
   // when it lands for a refresh behind a kept copy.

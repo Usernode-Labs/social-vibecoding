@@ -104,6 +104,11 @@ const PICTURE_MAX = 60;
 // The sitemap, rebuilt at most this often: crawlers read it rarely, and the
 // directory query is the landing's own.
 const SITEMAP_TTL_MS = 10 * 60 * 1000;
+// The front page's own list of projects is read again this often: before the
+// copy it has expires, so no visitor waits on the read, and two minutes
+// before (the oldest copy the directory gives, routes/public-api.js), so a
+// project that left the directory still leaves the page within ten.
+const LANDING_REFRESH_MS = SITEMAP_TTL_MS - 2 * 60 * 1000;
 
 /** A staging copy (a proposal's preview) is never indexed: only production is. */
 function isStagingCopy(env = process.env) {
@@ -182,7 +187,10 @@ function sitemapXml(origin, apps, { pageDay = null, changelogDay = null } = {}) 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 
-function projectPreviewRoutes(config) {
+// `directoryApps` is the public directory's kept copy (routes/public-api.js),
+// so the front page's list and the directory are one query; without it (a
+// test) the list is read on its own.
+function projectPreviewRoutes(config, { directoryApps = null } = {}) {
   const router = Router();
   const pool = getPool(config);
   const entries = new Map();
@@ -197,19 +205,44 @@ function projectPreviewRoutes(config) {
   // the sitemap's own list, name and slug only, read at most as often as the
   // sitemap is. A read that fails leaves the page without its list, never
   // without the page.
+  //
+  // The directory's query takes about two seconds on production, and the
+  // document is not sent until the list is known: the first person to open
+  // Homeroom signed out after a release, and again every ten minutes, used
+  // to look at an empty tab for that long. A web process reads the list as
+  // it starts and keeps it (keepFrontPageReady, server.js).
+  let landingRead = null;
+  function readLandingProjects() {
+    if (landingRead) return landingRead;
+    landingRead = (directoryApps
+      ? directoryApps({ asked: false })
+      : listPublicApps(pool, { includeWallets: false }))
+      .then((all) => {
+        const apps = listedProjects(all)
+          .slice(0, preview.LANDING_LINKS_MAX)
+          .map((app) => ({ slug: app.slug, name: preview.titleOf(app) }));
+        landingLinks = { apps, expiresAt: Date.now() + SITEMAP_TTL_MS };
+        return apps;
+      })
+      .catch((err) => {
+        log.error('project-preview', 'Listing the front page\'s projects failed', { err: err.message });
+        return landingLinks ? landingLinks.apps : [];
+      })
+      .finally(() => { landingRead = null; });
+    return landingRead;
+  }
   async function landingProjects() {
     if (landingLinks && landingLinks.expiresAt > Date.now()) return landingLinks.apps;
-    try {
-      const apps = listedProjects(await listPublicApps(pool, { includeWallets: false }))
-        .slice(0, preview.LANDING_LINKS_MAX)
-        .map((app) => ({ slug: app.slug, name: preview.titleOf(app) }));
-      landingLinks = { apps, expiresAt: Date.now() + SITEMAP_TTL_MS };
-      return apps;
-    } catch (err) {
-      log.error('project-preview', 'Listing the front page\'s projects failed', { err: err.message });
-      return landingLinks ? landingLinks.apps : [];
-    }
+    return readLandingProjects();
   }
+  let landingTimer = null;
+  router.keepFrontPageReady = () => {
+    if (!landingTimer) {
+      landingTimer = setInterval(readLandingProjects, LANDING_REFRESH_MS);
+      if (typeof landingTimer.unref === 'function') landingTimer.unref();
+    }
+    return readLandingProjects().then(() => {});
+  };
 
   // The public project and its icon's bytes; null for anything the public
   // directory does not list.
@@ -268,6 +301,10 @@ function projectPreviewRoutes(config) {
   // static shell comes after this router.
   router.get('/', (req, res, next) => (req.user ? next('route') : next()), async (req, res, next) => {
     if (!req.accepts('html')) return next();
+    // A browser opening this page asks for the directory as soon as its
+    // script runs (features/auth/landing.tsx). Reading it now, while the
+    // script downloads, is that much less to wait for the projects.
+    if (directoryApps && req.get('sec-fetch-dest') === 'document') directoryApps().catch(() => {});
     try {
       const html = await fs.promises.readFile(INDEX_PATH, 'utf8');
       const configured = platformOrigin();

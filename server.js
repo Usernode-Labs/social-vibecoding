@@ -994,7 +994,8 @@ app.use(accessLinkRoutes(config));
 // own card), and the pictures themselves under /api/public/. AFTER authMiddleware, so a
 // signed-in person's own load passes straight to the catch-all, and BEFORE
 // the catch-all, which would answer an unfurler with a bare "Homeroom".
-app.use(projectPreviewRoutes(config));
+const projectPreviews = projectPreviewRoutes(config, { directoryApps: publicApi.directoryApps });
+app.use(projectPreviews);
 // A private member's waitlist card (routes/member-waitlist.js): joining the
 // waitlist from inside, with the account's own email or a confirmed one.
 app.use(memberWaitlistRoutes(config));
@@ -1473,6 +1474,10 @@ async function start() {
     // release used to wait on, with every other read of that page load
     // queued behind it.
     publicApi.warmDirectory();
+    // The front page's document lists those projects for a reader with no
+    // JavaScript, and is not sent before the list is known: from the same
+    // read, kept from then on (routes/project-preview.js).
+    projectPreviews.keepFrontPageReady();
   }
   // Every process writes its own server-error counts to the database once a
   // minute (services/server-error-counts.js), on an unref'd timer; a minute
