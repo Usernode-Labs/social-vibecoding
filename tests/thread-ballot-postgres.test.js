@@ -85,7 +85,7 @@ test('ballots, rivals and close votes against the full PostgreSQL schema', { tim
     .filter((i) => i.app.slug === app.slug);
   const needsFor = async (viewer) => {
     await settleWorkStates(pool);
-    const row = (await pool.query(overview.COUNTS_SQL, [viewer.id, false, false])).rows.find((r) => r.slug === app.slug);
+    const row = (await overview.countsFor(pool, { user: { id: viewer.id } })).counts[app.slug];
     return row ? Number(row.needs) : 0;
   };
 
@@ -140,8 +140,8 @@ test('ballots, rivals and close votes against the full PostgreSQL schema', { tim
     assert.deepEqual([question.id, question.title, question.number, question.author], [msg.id, 'Newest first?', 7, 'tb_bot']);
     assert.equal(await needsFor(ada), 3);
     await settleWorkStates(pool);
-    const owed = (await pool.query(overview.COUNTS_SQL, [ada.id, false, false])).rows.find((r) => r.slug === app.slug).owed;
-    assert.ok(owed.includes(`question:${msg.id}`), 'under a key the seen record takes');
+    const owed = (await overview.countsFor(pool, { user: { id: ada.id } })).counts[app.slug].owed;
+    assert.ok(owed.includes(`question:${msg.id}`), 'under its own key');
     await pool.query(`UPDATE homeroom_bot_dm_messages SET question_status = 'answered' WHERE message_id = $1`, [msg.id]);
     assert.equal(await needsFor(ada), 2, 'answered, it is owed no more');
   });

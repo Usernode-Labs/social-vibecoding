@@ -107,7 +107,7 @@ test('the count a project works out from /promoted is the Needs you feed\'s list
     const rows = (await res.json()).promoted;
     const feed = (await pool.query(overview.NEEDS_FEED_SQL, [ada.id, false, false, overview.NEEDS_FEED_MAX])).rows
       .filter((r) => Number(r.app_id) === Number(app.id) && r.kind === 'proposal');
-    const counts = (await pool.query(overview.COUNTS_SQL, [ada.id, false, false])).rows.find((r) => r.slug === app.slug);
+    const counts = (await overview.countsFor(pool, { user: { id: ada.id } })).counts[app.slug];
     return {
       // Every change the board lists, whatever its vote.
       board: ids(rows.map((r) => r.id)),

@@ -35,7 +35,7 @@ const governance = require('../src/services/governance');
 const appManifest = require('../src/services/app-manifest');
 const firstVersionRule = require('../src/services/first-version-rule');
 const notifications = require('../src/services/notifications');
-const { COUNTS_SQL } = require('../src/routes/workshop-overview');
+const { countsFor } = require('../src/routes/workshop-overview');
 const { PENDING_SQL } = require('../src/services/vote-digest');
 
 test('the first version skips the vote; the bot\'s later changes wait for a person', { timeout: 180000 }, async (t) => {
@@ -189,8 +189,7 @@ test('the first version skips the vote; the bot\'s later changes wait for a pers
     await pool.query(`UPDATE chat_sessions SET status = 'closed' WHERE app_id = $1 AND id <> $2`, [club.id, first]);
     const owed = async (who) => {
       await settleWorkStates(pool);
-      const { rows } = await pool.query(COUNTS_SQL, [who.id, false, false]);
-      const row = rows.find((r) => r.slug === club.slug);
+      const row = (await countsFor(pool, { user: { id: who.id } })).counts[club.slug];
       return row ? Number(row.needs) : 0;
     };
     const digest = async () => (await settleWorkStates(pool), await pool.query(PENDING_SQL, ['24'])).rows.filter((r) => [ada.id, sam.id, kim.id].includes(r.user_id));

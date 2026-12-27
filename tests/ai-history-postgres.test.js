@@ -219,8 +219,10 @@ test('the Homeroom bot tab\'s History against the full schema', { timeout: 12000
   const work = await aiWork.workFor(pool, { user: { id: ada.id }, deps: { bot } });
   assert.equal(work.private.find((p) => p.rootId === filedDone.id).resultDone, true);
   const lists = aiWork.listsOf([], work);
-  assert.ok(!lists.needsYou.some((r) => r.title === 'Filed and closed'), 'a filed thread whose request finished is History\'s');
-  assert.ok(lists.needsYou.some((r) => r.title === 'A put-away draft'), 'a put-away one stays listed, as it was');
+  assert.ok(![...lists.needsYou, ...lists.inProgress].some((r) => r.title === 'Filed and closed'), 'a filed thread whose request finished is History\'s');
+  // 26 Dec 2026: nothing waits on her in a thread with no unanswered plan, so it is listed In progress and counts nowhere.
+  assert.ok(lists.inProgress.some((r) => r.title === 'A put-away draft'), 'a put-away one stays listed, as it was');
+  assert.ok(!lists.needsYou.some((r) => r.title === 'A put-away draft'));
 
   // The route.
   const httpApp = express();

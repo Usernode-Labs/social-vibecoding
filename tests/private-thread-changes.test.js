@@ -205,14 +205,7 @@ test('the list reads a thread\'s head as where it stands, the newest threads tha
   assert.equal((await changes.headsFor(pool, { user: { id: 0 }, rootIds: [1] })).size, 0);
 });
 
-test('a thread asks for its person when a change is theirs, live or posted and not started; else it is under way', () => {
-  assert.equal(changes.headAsks(undefined), true, 'nothing going: Read, as it was');
-  assert.equal(changes.headAsks([]), true);
-  assert.equal(changes.headAsks([{ turn: 'waiting' }, { turn: 'you' }]), true);
-  assert.equal(changes.headAsks([{ turn: 'live' }]), true);
-  assert.equal(changes.headAsks([{ turn: 'posted' }]), true);
-  assert.equal(changes.headAsks([{ turn: 'waiting' }, { turn: 'building' }, { turn: 'line' }]), false);
-  assert.equal(changes.headAsks([{ turn: 'editing' }]), false);
+test('a thread\'s head in words, each stage once', () => {
   assert.equal(changes.headSays([{ turn: 'waiting' }, { turn: 'building' }, { turn: 'waiting' }]),
     'waiting for other people\'s votes; being built');
   assert.equal(changes.headSays([]), null);
@@ -227,12 +220,15 @@ test('Homeroom bot\'s my_work answer places a private thread as the tab does', (
       { rootId: 1, title: 'Search bar', app, state: 'open', head: [{ kind: 'request', step: 'vote', turn: 'waiting', needed: 2, missing: 1 }] },
       { rootId: 2, title: 'Tip jar', app, state: 'open', head: [{ kind: 'plan', step: 'plan', turn: 'you' }, { kind: 'request', step: 'build', turn: 'building' }] },
       { rootId: 3, title: 'Just a question', app: null, state: 'open' },
+      { rootId: 4, title: 'Servings', app, state: 'open', plan: true },
     ],
   });
-  assert.deepEqual(lists.needsYou.map((r) => r.title), ['Tip jar', 'Just a question']);
-  assert.deepEqual(lists.inProgress.map((r) => [r.title, r.says]), [['Search bar', 'their private thread with Homeroom bot: waiting for other people\'s votes']]);
-  assert.equal(lists.counts.needsYou, 0, 'a private thread asks nothing that the heading counts');
-  assert.equal(lists.counts.inProgress, 1);
+  // 26 Dec 2026: only a plan that waits for their answer puts one in Needs you.
+  assert.deepEqual(lists.needsYou.map((r) => [r.title, r.says]),
+    [['Servings', 'their private thread with Homeroom bot: a plan in it waits for them to review it']]);
+  assert.deepEqual(lists.inProgress.map((r) => r.title), ['Search bar', 'Tip jar', 'Just a question']);
+  assert.equal(lists.inProgress[0].says, 'their private thread with Homeroom bot: waiting for other people\'s votes');
+  assert.deepEqual([lists.counts.needsYou, lists.counts.inProgress], [1, 3], 'and each heading counts its rows');
 });
 
 // 8 Dec 2026 (#7529, a change's card in its part of the thread): each line

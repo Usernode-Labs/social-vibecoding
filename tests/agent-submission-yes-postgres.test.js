@@ -33,7 +33,7 @@ stub(require.resolve('../src/services/ws'), {
 const governance = require('../src/services/governance');
 const appManifest = require('../src/services/app-manifest');
 const { readPrGate } = require('../src/workflow/rules/pr-gate.ts');
-const { COUNTS_SQL } = require('../src/routes/workshop-overview');
+const { countsFor } = require('../src/routes/workshop-overview');
 const { PENDING_SQL } = require('../src/services/vote-digest');
 
 test('a change waits for its author\'s own yes, which counts, however it was made', { timeout: 180000 }, async (t) => {
@@ -128,8 +128,7 @@ test('a change waits for its author\'s own yes, which counts, however it was mad
     await pool.query(`UPDATE chat_sessions SET status = 'closed' WHERE app_id = $1`, [club.id]);
     const owed = async (who) => {
       await settleWorkStates(pool);
-      const { rows } = await pool.query(COUNTS_SQL, [who.id, false, false]);
-      const row = rows.find((r) => r.slug === club.slug);
+      const row = (await countsFor(pool, { user: { id: who.id } })).counts[club.slug];
       return row ? Number(row.needs) : 0;
     };
     const digest = async (who) => (await settleWorkStates(pool), await pool.query(PENDING_SQL, ['24'])).rows.find((r) => r.user_id === who.id);

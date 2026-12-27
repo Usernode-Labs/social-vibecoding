@@ -860,13 +860,12 @@ test('communities against the full PostgreSQL schema', { timeout: 180000 }, asyn
       assert.ok(discussions.includes(kept.slug), 'the live app is still a discussion');
       assert.ok(!discussions.includes(suspended.slug), 'the suspended one is not');
       await settleWorkStates(pool);
-      const counted = (await pool.query(overview.COUNTS_SQL, [me.id, isAdmin, isAdmin])).rows;
-      const counts = counted.map((r) => r.slug);
+      const counted = (await overview.countsFor(pool, { user: { id: me.id, isAdmin }, showSelfHosted: isAdmin })).counts;
+      const counts = Object.keys(counted);
       assert.ok(counts.includes(kept.slug) && !counts.includes(suspended.slug), 'no count for a suspended app');
-      // #3526: and WHICH votes the count is, in the keys the client's Needs
-      // you record uses (frontend/src/features/workshop/needs-seen.ts), so a
-      // vote swiped past can be taken off it and a new one cannot.
-      assert.deepEqual(counted.find((r) => r.slug === kept.slug).owed, [`proposal:${owedIds[kept.slug]}@0`]);
+      // And WHICH things the count is, by the keys the client knows a vote by
+      // (community-scope.ts owedLessSaved), so one just cast is off it at once.
+      assert.deepEqual(counted[kept.slug].owed, [`proposal:${owedIds[kept.slug]}@0`]);
       const items = (await pool.query(overview.ITEMS_SQL,
         [me.id, isAdmin, isAdmin, overview.ITEMS_PER_APP, overview.ITEMS_TOTAL])).rows.map((r) => r.slug);
       assert.ok(items.includes(kept.slug) && !items.includes(suspended.slug), 'no items for a suspended app');

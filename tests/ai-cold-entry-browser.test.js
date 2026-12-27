@@ -987,7 +987,7 @@ test('Needs you holds its rows\' place from the first paint until they are in, a
   assert.ok(scopeOf && needs, 'app.js draws the rows on the page its boot step reveals (App._drawBootNeeds)');
   const boot = `Object.assign(App, {${scopeOf[0]}});\n${bootFunctions()}${needs[0]}`;
 
-  // Eight rows of Needs you, of both heights and one of them unread past the
+  // Eight rows of Needs you (a private thread is one while its plan waits), of both heights and one of them unread past the
   // sixth, and two threads that wait on somebody else.
   const ago = (hours) => new Date(Date.now() - hours * 3600000).toISOString();
   const app = { slug: 'sample-garden', name: 'Sample garden', icon_url: null, icon_emoji: null };
@@ -995,7 +995,7 @@ test('Needs you holds its rows\' place from the first paint until they are in, a
     threadId: 9000 + n, number: 20 + n, kind: 'work', title: `Sample thread ${n}`, app, change: null, href: `#app/sample-garden/dev/issues/${20 + n}`,
     group: 'sample-garden', what: 'Pick one', at: ago(n), lastAt: ago(n), work: { stage: 'review', line: null }, ...extra,
   });
-  const mine = (n) => ({ rootId: 700 + n, threadId: null, title: `Sample private thread ${n}`, app: null, at: ago(n), lastAt: ago(n), unread: 1 });
+  const mine = (n) => ({ rootId: 700 + n, threadId: null, plan: true, title: `Sample private thread ${n}`, app: null, at: ago(n), lastAt: ago(n), unread: 1 });
   const WORK = {
     private: [mine(1), mine(2)], needs: [3, 4, 5, 6, 7].map((n) => thread(n)).concat(thread(8, { unread: 2 })),
     next: [], waiting: [11, 12].map((n) => thread(n, { who: 'jo', work: { stage: 'waiting_for_you', line: null, why: 'detail' } })), live: [],

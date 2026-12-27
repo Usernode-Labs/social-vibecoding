@@ -199,12 +199,12 @@ test('nothing being built, or no record yet: no card', () => {
   assert.equal(hub.FIRST_VERSION_POLL_MS, 15000);
 });
 
-test('"Nothing more to vote on." keeps its card in For you\'s row, on a project nobody else is in too', () => {
+test('"Nothing is waiting on you." keeps its card in For you\'s row, on a project nobody else is in too', () => {
   const { NothingToVote, hubAlone } = hub;
   // The card is always there, so the row keeps its cards: with nothing
   // waiting it says so (the standard look's hub, the kit's since 20 Nov 2026).
   const none = renderToHtml(createElement(NothingToVote, { unclaimed: 0, onOpen: () => {}, alone: true }));
-  assert.match(none, /^<div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none="">[\s\S]*<span class="wip-hub-door-title">Needs you<\/span><span class="wip-hub-door-sub">Nothing more to vote on\.<\/span><\/span><\/div>$/);
+  assert.match(none, /^<div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none="">[\s\S]*<span class="wip-hub-door-title">Needs you<\/span><span class="wip-hub-door-sub">Nothing is waiting on you\.<\/span><\/span><\/div>$/);
   const one = renderToHtml(createElement(NothingToVote, { unclaimed: 1, onOpen: () => {}, alone: true }));
   assert.match(one, /<span class="wip-hub-door-sub"><button[^>]*data-ws-hub-needs-requests="">1 request nobody has picked up<\/button><\/span>/,
     'a request still waiting is still the way to it');
@@ -229,7 +229,7 @@ test('For you on a project nobody else is in: Needs you, the Workshop and the Di
   const empty = { viewer: true, bot: true };
   const channel = { recent: [], unread_count: 0, last_message: null, last_at: null, last_by: null, href: '#messages/app/geneva-hikes', handle: null };
   const card = (over = {}) => renderToHtml(createElement(ForYouCard, {
-    slug: 'geneva-hikes', queue: [], mine: empty, alone: true, unclaimed: 0,
+    queue: [], waiting: 0, mine: empty, alone: true, unclaimed: 0,
     data: community({ channel }), canPost: true, onNeeds: () => {}, onWork: () => {}, onDiscussion: () => {}, ...over,
   }));
   const html = card();
@@ -241,7 +241,7 @@ test('For you on a project nobody else is in: Needs you, the Workshop and the Di
   assert.doesNotMatch(html, /data-ws-hub-needs=""|data-ws-mine-empty="(bot|menu)"|tell Homeroom bot|Say hi/);
   // A vote waiting on you: Needs you leads.
   const vote = { t: 'card', key: 'v1', kind: 'vote', card: { title: { text: 'Dark mode' } } };
-  assert.match(card({ queue: [vote] }), /<div class="dev-ws-strip dev-ws-foryou"><div class="dev-ws-foryou-item" data-ws-hub-needs="" data-ws-hub-needs-votes="1">/);
+  assert.match(card({ queue: [vote], waiting: 1 }), /<div class="dev-ws-strip dev-ws-foryou"><div class="dev-ws-foryou-item" data-ws-hub-needs="" data-ws-hub-needs-votes="1">/);
   // A visitor has no work to be told about, and without a room it may talk
   // in there is no Discussion row: nothing left to say, so no card.
   assert.equal(card({ mine: { viewer: false }, data: community() }), '');

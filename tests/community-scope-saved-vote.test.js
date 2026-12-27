@@ -12,8 +12,7 @@
 // is the pure rule `derive` strips with, and which key it answers is exactly
 // the kind of thing a source scan gets wrong. The counts themselves are run
 // through the real store, with cards-store shared into the scope the way the
-// browser shares one module instance (the `stubs` pattern of
-// tests/needs-seen.test.js).
+// browser shares one module instance.
 //
 // Run with: node --test tests/community-scope-saved-vote.test.js
 
@@ -23,7 +22,6 @@ const { loadTsx } = require('./lib/render-tsx');
 
 const CARDS = 'frontend/src/features/dev-board/card/cards-store.ts';
 const SCOPE = 'frontend/src/features/workshop/community-scope.ts';
-const SEEN = 'frontend/src/features/workshop/needs-seen.ts';
 
 /** A browser's worth of window: an account and a storage. */
 function fakeWindow(userId) {
@@ -41,13 +39,10 @@ function fakeWindow(userId) {
 
 test.afterEach(() => { delete globalThis.window; delete globalThis.fetch; });
 
-/** The scope against one shared cards-store (and seen record), as in the app. */
-function loadScope({ withSeen = false } = {}) {
+/** The scope against one shared cards-store, as in the app. */
+function loadScope() {
   const cards = loadTsx(CARDS);
-  const stubs = { '../dev-board/card/cards-store': cards };
-  if (withSeen) stubs['./needs-seen'] = loadTsx(SEEN);
-  const scope = loadTsx(SCOPE, { stubs });
-  return { cards, scope, seen: stubs['./needs-seen'] };
+  return { cards, scope: loadTsx(SCOPE, { stubs: { '../dev-board/card/cards-store': cards } }) };
 }
 
 // ── The match ──────────────────────────────────────────────────────────
@@ -115,16 +110,29 @@ test('a vote cast on a mounted project page is not lowered twice', () => {
   assert.equal(scope.communityScopeStore.get().info.a.needs, 1, 'stripping finds nothing more to remove');
 });
 
-test('a vote also passed over is never subtracted twice', () => {
+test('a saved vote takes nothing off what is not a vote', () => {
   fakeWindow(7);
-  const { cards, scope, seen } = loadScope({ withSeen: true });
-  seen.hydrateNeedsSeen();
-  seen.markNeedsSeen('a', 'proposal:8@1');
+  const { cards, scope } = loadScope();
   scope.communityScopeStore.set({ list: ['a'], totalNeeds: 0, badgeNeeds: 0 });
-  scope.describe('a', { owedCount: 2, owed: ['proposal:7@2', 'proposal:8@1'] });
-  assert.equal(scope.communityScopeStore.get().info.a.needs, 1, 'the passed-over one is already out');
+  scope.describe('a', { owedCount: 4, owed: ['proposal:7@2', 'fix:7', 'thread:7', 'plan:7'] });
+  const a = () => scope.communityScopeStore.get().info.a;
+  assert.deepEqual([a().needs, a().votes], [4, 1]);
   cards.publishVoteSaved(7, 'yes', 2);
-  assert.equal(scope.communityScopeStore.get().info.a.needs, 0, 'the saved one is stripped first, the seen one is not counted again');
+  assert.deepEqual([a().needs, a().votes], [3, 0]);
+});
+
+test('a mention dismissed is off the numbers at once, and only once', () => {
+  fakeWindow(7);
+  const { scope } = loadScope();
+  scope.communityScopeStore.set({ list: ['a'], totalNeeds: 0, badgeNeeds: 0 });
+  scope.describe('a', { owedCount: 2, owed: ['proposal:7@2', 'mention:9'] });
+  scope.noLongerWaits('a', 'mention:9');
+  scope.noLongerWaits('a', 'mention:9');
+  scope.noLongerWaits('a', 'mention:10');
+  scope.noLongerWaits('b', 'mention:9');
+  const st = scope.communityScopeStore.get();
+  assert.deepEqual([st.info.a.needs, st.info.a.votes, st.badgeNeeds], [1, 1, 1]);
+  assert.equal(st.info.b, undefined, 'a project nobody counted is not made up');
 });
 
 test('an entry with a count but no list keeps its number, and a newer epoch counts again', () => {

@@ -117,16 +117,18 @@ test('the Needs-you queue and its count leave out a change still being checked; 
     ['proposal:34', 'proposal:35']);
 });
 
-test('the badge, the Hub card and the Communities tab are all the queue\'s vote rows', () => {
+test('the project\'s queue is the board\'s vote rows; its badge, the Hub card and the tab are the page\'s own count', () => {
   assert.match(APP_VIEW_SRC, /for \(const x of buckets\.inReview\) \{\s+if \(AppView\._devCardMatches\(x\.kind, x\.item, \{ needsVote: true \}\)\) owed\.push\(x\);/,
     'the queue is the board\'s rows that pass the predicate');
   assert.match(APP_VIEW_SRC, /&& it\.vote_open !== false && it\.owed !== false\)\) return false;/,
     'which reads vote_open, open when absent, and the ballot mark (#7595), owed when absent');
-  assert.match(WORKSHOP_TSX, /const owedRows = \(v\.queue \|\| \[\]\)\.filter\(\(row\) => row\.kind === 'vote'\);/);
-  assert.match(WORKSHOP_TSX, /owedCount: owedRows\.length,/, 'what the Communities tab learns');
+  // 26 Dec 2026: every number is Needs you's, off the one store.
+  assert.match(WORKSHOP_TSX, /const waiting = v\.slug && known\[v\.slug\]\?\.needs != null \? Number\(known\[v\.slug\]\.needs\) : null;\s*const owed = waiting \|\| 0;/);
+  assert.doesNotMatch(WORKSHOP_TSX, /owedCount:/, 'the page hands the store no count of its own');
   assert.match(WORKSHOP_TSX, /publishPlace\(v\.slug, tab, owed, unreadElsewhere, trayOpen\)/, 'the place\'s badge');
   const hub = read('frontend/src/features/dev-board/workshop/hub-cards.tsx');
-  assert.match(hub, /const votes = queue\.filter\(\(row\) => row\.kind === 'vote'\);/, 'the Hub\'s For you row');
+  assert.match(hub, /const votes = queue\.filter\(\(row\) => row\.kind === 'vote'\);/, 'the Hub\'s For you row names the first of them');
+  assert.match(hub, /const count = waiting \|\| 0;/, 'and counts what the page has cards for');
 });
 
 // ── 3. The page ─────────────────────────────────────────────────────────
@@ -196,13 +198,22 @@ test('a project\'s Needs you reads again on a push about it, quietly, and stops 
   assert.deepEqual(asked[0].init, { cache: 'no-cache', credentials: 'same-origin' }, 'the current answer, not a saved copy');
   assert.deepEqual(got, [[]], 'nothing is waiting yet');
 
-  // Another project's change moved, and the bot's own "work changed" (no
-  // push): neither asks for this project's feed.
+  // Another project's change moved: it does not ask for this project's feed.
   say(push({ appSlug: 'other' }));
-  say(undefined);
   t.mock.timers.tick(GAP_MS * 2);
   await settle();
   assert.equal(asked.length, 1);
+
+  // Homeroom bot's work for this person moved (26 Dec 2026): a plan in one of
+  // their private threads is a card here, and no push about the project says
+  // so. It is read once, however often it is said.
+  say({ type: 'homeroom_bot_work_changed' });
+  say(undefined);
+  t.mock.timers.tick(GAP_MS * 2);
+  await settle();
+  assert.equal(asked.length, 2);
+  asked.length = 1;
+  got.length = 1;
 
   // This project's change is open for votes now: a burst of pushes is one read.
   answer = { ok: true, items: [

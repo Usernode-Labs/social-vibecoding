@@ -151,7 +151,7 @@ import { Improve } from '../improve/improve-controller.js';
 import { appContextStore } from './app-context-store.js';
 import { AppContext } from './app-context-controller.js';
 import { recordAppUse } from './app-recency';
-import { hydrateNeedsSeen, unseenNeeds } from '../workshop/needs-seen';
+import { isVoteKey } from '../workshop/community-scope';
 import { navStore } from '../nav/nav-store.js';
 import { useBackSlot } from '../header/platform-header';
 import { readInterfaceMode } from '../settings/interface-mode';
@@ -296,24 +296,16 @@ function loadedPlatformShort(): string | null {
 export type OwedWords = { id: string; values: Record<string, number> };
 
 /**
- * WHAT THE FIGURE COUNTS (phone review #22, 23 Nov 2026). Within minutes the
- * same project read "10 to vote" on its hub and "17 decisions waiting on
- * you" here, with nothing to say they count different things: the hub
- * counts votes, and this figure (GET /api/workshop/counts `needs`) is votes
- * and Homeroom bot's questions on your requests together. Its `owed` names
- * each one (`proposal:…`, `governance:…`, `question:…`), so the line says
- * both in the hub's own words: "10 to vote · 7 to answer". `total` is the
- * figure already less what was swiped past (unseenNeeds), which only ever
- * takes off votes. Without the list (an older server) the one figure keeps
- * its old words, which say decisions. Pure but for the seen record.
+ * WHAT THE FIGURE COUNTS (phone review #22, 23 Nov 2026): everything that
+ * waits on you there, the cards of that project's Needs you (GET
+ * /api/workshop/counts `needs`), in the words every other place says it in:
+ * "10 to vote" while votes are all there is, else "17 waiting on you". Its
+ * `owed` names each one. Pure.
  */
-export function owedWords(slug: string, total: number, owed: readonly string[] | null | undefined): OwedWords | null {
+export function owedWords(total: number, owed: readonly string[] | null | undefined): OwedWords | null {
   if (!owed || !owed.length) return null;
-  const questions = owed.filter((key) => String(key).startsWith('question:')).length;
-  const votes = Math.max(0, total - questions);
-  if (votes && questions) return { id: 'agent:appContext.row.owedBoth', values: { votes, questions, count: votes } };
-  if (questions) return { id: 'agent:appContext.row.owedAnswer', values: { count: questions } };
-  return { id: 'agent:appContext.row.owedVote', values: { count: votes } };
+  const votes = owed.filter(isVoteKey).length;
+  return { id: votes >= total ? 'agent:appContext.row.owedVote' : 'agent:appContext.row.toVote', values: { count: total } };
 }
 
 export function communityRowPlace(owed: number | null): 'status' {
@@ -717,9 +709,8 @@ export function AppsSwitcherSheet({ sheet }: {
 
       `/api/workshop/counts` is the Workshop tab's own endpoint and it already
       answers per app, so this is the same number that screen shows on the
-      same app's row — one source, two readers. `needs` is votes owed:
-      promoted proposals and governance issues somebody else opened that this
-      viewer has not voted on.
+      same app's row — one source, two readers. `needs` is everything there
+      that waits on this viewer: what its Needs you has cards for.
 
       Loaded on OPEN, and never during render: the prerender ships no figure
       and a fetch here would be a hydration mismatch. The row that shows it
@@ -739,16 +730,10 @@ export function AppsSwitcherSheet({ sheet }: {
         if (!res.ok) return;
         const data = await res.json();
         const c = data?.counts?.[slug];
-        // #3526: less the votes swiped past in a Needs you feed, as every
-        // other count of them is (../workshop/needs-seen.ts).
-        hydrateNeedsSeen();
-        const keys = c && Array.isArray(c.owed) ? c.owed : null;
-        const n = c && typeof c.needs === 'number'
-          ? unseenNeeds(slug, c.needs, keys)
-          : null;
+        const n = c && typeof c.needs === 'number' ? c.needs : null;
         if (live && typeof n === 'number' && n > 0) {
           setOwed(n);
-          setOwedLine(owedWords(slug, n, keys));
+          setOwedLine(owedWords(n, Array.isArray(c.owed) ? c.owed : null));
         }
       } catch {
         // Offline is a state, not a failure: no figure, the row still works.

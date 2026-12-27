@@ -266,7 +266,7 @@ test('a live or merged standing never draws Vote', () => {
 
   // Every screen that draws the feed drops it on the push.
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  assert.match(read('frontend/src/features/workshop/index.tsx'), /const feed = withoutClosedVote\(state\.feed, \(event as CustomEvent\)\.detail\);/);
+  assert.match(read('frontend/src/features/workshop/index.tsx'), /const feed = withoutClosedVote\(state\.feed, detail\);/);
   assert.match(read('public/js/app.js'), /new CustomEvent\('homeroom-bot-work-changed', \{ detail: data \}\)/);
 });
 
@@ -391,6 +391,42 @@ test('a plan, a hand-back, a stop or failed checks that begin or cease to wait a
   assert.equal(asksMoved({ type: 'session_update' }, seen), false);
 });
 
+// What waits on them alone comes on no work_state push: a plan in a private
+// thread, an @ of them.
+test('word for the viewer alone is news: Homeroom bot\'s work for them, an @ of them, and what a lost connection may have missed', () => {
+  const { yoursMoved } = loadTsx(LIB);
+  assert.equal(yoursMoved(undefined), true, 'nothing says what was missed');
+  assert.equal(yoursMoved({ type: 'homeroom_bot_work_changed' }), true);
+  assert.equal(yoursMoved({ type: 'notification_new', notification: { kind: 'mention' } }), true);
+  assert.equal(yoursMoved({ type: 'notification_new', notification: { kind: 'issue_mention' } }), true);
+  assert.equal(yoursMoved({ type: 'notification_new', notification: { kind: 'kudos' } }), false);
+  assert.equal(yoursMoved({ type: 'notifications_changed' }), false);
+  assert.equal(yoursMoved(push(standing('building'))), false, 'everybody\'s: voteMoved and asksMoved read it');
+});
+
+test('however much a project says, the numbers are read once a burst and at most once in ten seconds', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_800_000_000_000 });
+  let reads = 0;
+  globalThis.window = { App: { user: { id: 7 } }, UsernodeReact: { homePins: { refresh: async () => { reads += 1; } } } };
+  try {
+    const { onNeedsNews, NEEDS_NEWS_COUNTS_MS, NEEDS_NEWS_GAP_MS } = loadTsx('frontend/src/features/workshop/community-scope.ts');
+    const asks = (n, why) => onNeedsNews(push(standing('waiting_for_you', { why }), { issueNumber: n, ref: n }));
+    for (let n = 1; n <= 20; n += 1) assert.equal(asks(n, 'plan'), true);
+    assert.equal(asks(20, 'plan'), false, 'said already');
+    assert.equal(reads, 0);
+    t.mock.timers.tick(NEEDS_NEWS_COUNTS_MS);
+    assert.equal(reads, 1, 'twenty at once are one read');
+    // A minute in which something moves every second.
+    for (let s = 0; s < 60; s += 1) { asks(100 + s, 'plan'); t.mock.timers.tick(1000); }
+    assert.ok(reads <= 1 + 60_000 / NEEDS_NEWS_GAP_MS, `${reads} reads`);
+    assert.ok(reads >= 6, `${reads} reads`);
+    t.mock.timers.tick(NEEDS_NEWS_GAP_MS);
+    const now = reads;
+    t.mock.timers.tick(600_000);
+    assert.equal(reads, now, 'and nothing is read while nothing moves');
+  } finally { delete globalThis.window; }
+});
+
 // T2.12: the Communities feed reads itself again on any vote news, a change
 // that opened for votes among it; Home's count re-reads on the same.
 test('T2.12: vote news (opened or closed) is news to the feed and to Home\'s count', () => {
@@ -407,9 +443,12 @@ test('T2.12: vote news (opened or closed) is news to the feed and to Home\'s cou
   assert.equal(voteMoved(none, seen), false, 'a request with no change is no vote news');
   assert.equal(voteMoved({ type: 'session_update' }, seen), false);
   const feed = fs.readFileSync(path.join(ROOT, 'frontend/src/features/workshop/index.tsx'), 'utf8');
-  assert.match(feed, /const vote = voteMoved\(detail, votesHeard\);\s*const ask = asksMoved\(detail, asksHeard\);\s*return vote \|\| ask;/);
-  assert.match(feed, /const news = isNeedsNews\(\(event as CustomEvent\)\.detail\);\s*if \(feed === state\.feed && !news\) return;/);
+  assert.match(feed, /const vote = voteMoved\(detail, votesHeard\);\s*const ask = asksMoved\(detail, asksHeard\);\s*return vote \|\| ask \|\| yoursMoved\(detail\);/);
+  assert.match(feed, /window\.addEventListener\(WORK_CHANGED_EVENT, \(event\) => heard\(\(event as CustomEvent\)\.detail\)\);/);
+  assert.match(feed, /const news = isNeedsNews\(detail\);\s*if \(feed === state\.feed && !news\) return;/);
   const scope = fs.readFileSync(path.join(ROOT, 'frontend/src/features/workshop/community-scope.ts'), 'utf8');
-  assert.match(scope, /window\.addEventListener\('homeroom-bot-work-changed', \(event\) => \{ onVoteNews\(\(event as CustomEvent\)\.detail\); \}\);/);
-  assert.match(scope, /if \(!voteMoved\(detail, votesHeard\)\) return false;/);
+  assert.match(scope, /window\.addEventListener\('homeroom-bot-work-changed', \(event\) => \{ onNeedsNews\(\(event as CustomEvent\)\.detail\); \}\);/);
+  assert.match(scope, /const vote = voteMoved\(detail, votesHeard\);\s*const ask = asksMoved\(detail, asksHeard\);\s*if \(!vote && !ask && !yoursMoved\(detail\)\) return false;/);
+  // However many pushes a busy project sends, they read at most once in ten seconds.
+  assert.match(scope, /Math\.max\(NEEDS_NEWS_COUNTS_MS, needsNewsRead \+ NEEDS_NEWS_GAP_MS - Date\.now\(\)\)/);
 });

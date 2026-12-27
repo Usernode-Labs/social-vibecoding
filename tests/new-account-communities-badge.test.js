@@ -28,7 +28,6 @@ const { createElement, loadTsx, renderToHtml } = require('./lib/render-tsx');
 const ROOT = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-const SEEN_SRC = 'frontend/src/features/workshop/needs-seen.ts';
 const SCOPE_SRC = 'frontend/src/features/workshop/community-scope.ts';
 
 /** A browser's worth of window: an account, a storage, and two endpoints. */
@@ -56,11 +55,9 @@ test.afterEach(() => {
   delete globalThis.fetch;
 });
 
-/** The scope store, loaded against the same needs-seen record it derives from. */
+/** The scope store, on its own. */
 function loadScope() {
-  const seen = loadTsx(SEEN_SRC);
-  const scope = loadTsx(SCOPE_SRC, { stubs: { './needs-seen': seen } });
-  return { seen, scope };
+  return { scope: loadTsx(SCOPE_SRC) };
 }
 
 const HOMEROOM = { slug: 'homeroom', name: 'Homeroom', self_hosted: true, audience: 'open', is_member: true };
@@ -93,22 +90,41 @@ test('a member of a group with a change waiting for them: that one asks', async 
       },
     },
   });
-  const { scope, seen } = loadScope();
+  const { scope } = loadScope();
   await scope.loadCommunities(true);
   const st = () => scope.communityScopeStore.get();
   assert.equal(st().info['flat-4b'].unchosen, false, 'a community they are in by choice is never unchosen');
   assert.equal(st().totalNeeds, 6);
   assert.equal(st().badgeNeeds, 1, 'the group\'s one change, and not Homeroom\'s five');
   assert.equal(scope.votesWaiting(st().info['flat-4b']), 1, 'the number the group\'s own tile says');
-  // Swiped past in a Needs you feed: both sums follow at once (#3526).
-  seen.markNeedsSeen('flat-4b', 'proposal:90@0');
-  assert.equal(st().badgeNeeds, 0);
-  assert.equal(st().totalNeeds, 5);
   // A project page describing itself keeps what the counts said about it.
   scope.describe('homeroom', { owedCount: 6, owed: [...HOMEROOM_OWED, 'proposal:15@0'] });
   assert.equal(st().info.homeroom.unchosen, true, 'a page\'s own count does not undo it');
-  assert.equal(st().badgeNeeds, 0);
-  assert.equal(st().totalNeeds, 6);
+  assert.equal(st().badgeNeeds, 1);
+  assert.equal(st().totalNeeds, 7);
+});
+
+// 26 Dec 2026: what waits is not votes alone, and not only in communities they
+// are in (a plan in a private thread about a project they left).
+test('the tab says things once something that is not a vote waits, and counts what waits elsewhere', async () => {
+  fakeBrowser(45, {
+    '/api/apps': { apps: [FLAT] },
+    '/api/workshop/counts': {
+      counts: {
+        'flat-4b': { working: 0, needs: 3, votes: 1, owed: ['proposal:90@0', 'thread:4', 'mention:6'] },
+        left: { working: 0, needs: 1, votes: 0, owed: ['plan:2'] },
+      },
+    },
+  });
+  const { scope } = loadScope();
+  await scope.loadCommunities(true);
+  const st = scope.communityScopeStore.get();
+  assert.deepEqual([st.totalNeeds, st.totalVotes, st.badgeNeeds, st.badgeOther], [4, 1, 4, 3]);
+  assert.equal(scope.votesWaiting(st.info['flat-4b']), 1, 'a tile that says votes counts votes');
+  const said = workshopTab({ slug: null, info: st.info, list: ['flat-4b'], totalNeeds: 4, badgeNeeds: 4, badgeOther: 3 });
+  assert.match(said, /<span class="platform-tab-votes" aria-label="4 things waiting on you">4<\/span>/);
+  assert.match(said, /aria-label="Communities, 4 things waiting on you"/);
+  assert.match(said, /title="4 things waiting on you"/);
 });
 
 test('once they have voted in Homeroom, its votes count on the tab', async () => {
@@ -200,13 +216,18 @@ test('the tab reads its number from badgeNeeds, and the counts route carries the
   assert.match(bar, /const votes = Number\(scope\.badgeNeeds\) \|\| 0;/);
   assert.doesNotMatch(bar, /scope\.totalNeeds/, 'the badge is not every vote owed, an unchosen community\'s among them');
   const route = read('src/routes/workshop-overview.js');
-  assert.match(route, /communities\.unchosenCommunities\(pool, req\.user\.id\)/);
+  assert.match(route, /communities\.unchosenCommunities\(pool, user\.id\)/);
   assert.match(route, /\.\.\.\(unchosen\.has\(slug\) \? \{ unchosen: true \} : \{\}\) \}\);/);
-  // The switcher and the app menu still count every vote owed. The tab's
-  // number, `badgeNeeds`, is the sum of the tab's own `votesWaiting` (#5296).
+  // The switcher and the app menu still count what waits in every one of
+  // them. The rule is kept in one place (asksForYou), which the tab's sum,
+  // the tiles and the sidebar's row ask.
   // The Communities page's Needs you tile that said it too was drawn only
   // by the looks removed on 26 Nov 2026.
-  assert.match(read('frontend/src/features/workshop/community-scope.ts'), /badgeNeeds \+= votesWaiting\(info\[s\]\);/);
+  const scope = read('frontend/src/features/workshop/community-scope.ts');
+  assert.equal((scope.match(/!entry\.unchosen/g) || []).length, 1);
+  assert.match(scope, /if \(!asksForYou\(info\[s\]\)\) continue;/);
+  assert.match(read('frontend/src/features/nav/rail-communities.tsx'), /const needs = asksForYou\(c\) \?/);
+  assert.match(read('frontend/src/features/home/home-pins-store.ts'), /owed\[slug\] = votesWaiting\(c\);/);
   for (const file of [
     'frontend/src/features/workshop/community-switcher.tsx',
     'frontend/src/features/app-context/app-context-sheet.tsx',

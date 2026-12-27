@@ -21874,6 +21874,22 @@ html[data-browser-scroller] .dev-ws { min-height: var(--ws-area); }
     height: var(--ws-fit);
     min-height: var(--ws-fit);
   }
+  /* A NOTICE OVER THE PAGE TAKES ITS ROOM FROM THE CARD. `--ws-fit` counts the
+     page's own chrome and not a notice above the tab (a release that has not
+     gone live), so with one up the page ended behind the tab bar by its
+     height, and scrolled. So the page is as tall as the screen (the 8px is
+     #dev-body's padding over the tab) and the flex chain hands the tab what
+     the notices leave, as in the native layout; the card reads that room
+     (review-flow.tsx pageRoom). It gets no less than the card's own floor and
+     the padding round it: with less room than that the page scrolls. So does
+     the page after the last card, which is taller than a phone: the tab grows
+     with it, or its last way on ended behind the tab bar. */
+  html[data-browser-scroller="dev-forum-scroll"] #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="needs"]) {
+    min-height: calc(100dvh - var(--browser-banner-h, 0px) - var(--platform-header-h, 56px) - var(--platform-safe-top, 0px) + 8px);
+  }
+  html[data-browser-scroller="dev-forum-scroll"] #dev-body:has(> #dev-workshop > .dev-ws[data-ws-tab="needs"]) { flex: 1 0 272px; min-height: auto; }
+  html[data-browser-scroller="dev-forum-scroll"] #dev-workshop:has(> .dev-ws[data-ws-tab="needs"]),
+  html[data-browser-scroller="dev-forum-scroll"] #dev-workshop > .dev-ws[data-ws-tab="needs"] { height: auto; min-height: auto; }
 }
 /* ═══════════════════════════════════════════════════════════════════════
    NEEDS YOU: A FEED OF DECISIONS. One item per screen, the rail of

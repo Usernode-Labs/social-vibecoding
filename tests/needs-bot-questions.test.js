@@ -79,18 +79,16 @@ test('the route answers in the list\'s shape, and 401 signed out', async () => {
   }
 });
 
-test('the questions are an arm of the feed and of its counts', () => {
+test('the questions are an arm of the feed, which the counts are read off', () => {
   const overview = require('../src/routes/workshop-overview');
   assert.match(overview.NEEDS_FEED_SQL, /SELECT 'question', q\.app_id, q\.id,/);
   assert.match(overview.NEEDS_FEED_SQL, /WHERE dq\.user_id = \$1 AND dq\.question_status = 'open'/);
   assert.match(overview.NEEDS_FEED_SQL, /AND ws\.stage = 'waiting_for_you' AND ws\.why = 'question'/);
   const src = read('src/routes/workshop-overview.js');
-  assert.match(src, /owed_questions AS \(\s+SELECT q\.app_id, COUNT\(\*\)::int AS n,\s+array_agg\('question:' \|\| q\.id\) AS keys/,
-    'counted where the votes are, under keys the seen record takes');
-  assert.match(src, /\+ COALESCE\(oq\.n, 0\)\) AS needs/,
-    'the question count is not gated: a question is the viewer\'s wherever it is');
-  assert.equal((src.match(/CASE WHEN \$\{CAN_TAKE_PART_SQL\} THEN COALESCE\(o[pg]\.n, 0\) ELSE 0 END\)/g) || []).length, 4,
-    'only the two vote counts are gated (#6664), in the counts and in the outer filter');
+  // The counts are the feed's own rows (needs-cards.js needsSetFor).
+  assert.match(src, /const NEEDS_REFS_SQL = needsFeedSql\(\{ refs: true \}\);/);
+  assert.match(src, /AND \(o\.kind = 'question' OR \$\{CAN_TAKE_PART_SQL\}\)/,
+    'a question is not gated (#6664): it is the viewer\'s wherever it is');
   assert.match(src, /SELECT 'needs', 'question', q\.app_id, q\.id,/, 'and listed with the rows behind the counts');
   const [item] = overview.shapeNeedsFeed([{
     kind: 'question', id: 9, title: 'Newest first?', author: 'homeroom_bot', number: 7,
@@ -111,7 +109,7 @@ test('a question\'s card opens its request, where it is answered', () => {
   assert.equal(row.card.attrs['data-bot-question'], '9');
   assert.equal(row.yes, null);
   assert.equal(row.no, null, 'answered on the page, so the sheet opens it');
-  assert.equal(row.askAbout, null, 'no vote, so no key the seen record could mistake for a change\'s');
+  assert.equal(row.askAbout, null, 'no vote, so no key a count could mistake for a change\'s');
   assert.equal(message('project:needsYou.eyebrow.botQuestion'), 'Homeroom bot asked you');
 });
 

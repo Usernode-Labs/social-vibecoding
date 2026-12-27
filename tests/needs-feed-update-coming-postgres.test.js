@@ -6,7 +6,7 @@
 //
 // What this pins:
 //   1. A promoted change the viewer has not voted on is owed: in the Needs
-//      you feed, in COUNTS_SQL's `needs` and `owed` keys, and in
+//      you feed, in countsFor's `needs` and `owed` keys, and in
 //      OWED_BY_COMMUNITY_SQL's waiting count.
 //   2. Each of three things takes it out of all three: an ask of Homeroom bot
 //      waiting its turn ('queued'), an ask it has taken ('taken'), and a turn
@@ -91,8 +91,7 @@ test('an update on its way leaves the Needs you feed, and comes back', { timeout
     .filter((r) => Number(r.app_id) === Number(app.id) && r.kind === 'proposal')
     .map((r) => Number(r.id));
   const counts = async () => {
-    const row = (await pool.query(overview.COUNTS_SQL, [ada.id, false, false])).rows
-      .find((r) => r.slug === app.slug);
+    const row = (await overview.countsFor(pool, { user: { id: ada.id } })).counts[app.slug];
     return row ? { needs: Number(row.needs), owed: row.owed } : { needs: 0, owed: [] };
   };
   const waiting = async () => {
@@ -230,7 +229,7 @@ test('an update on its way leaves the Needs you feed, and comes back', { timeout
     const c = await change(bob, 40, [13]);
     await settle();
     const owedTo = async () => {
-      const row = (await pool.query(overview.COUNTS_SQL, [ada.id, false, false])).rows.find((r) => r.slug === app.slug);
+      const row = (await overview.countsFor(pool, { user: { id: ada.id } })).counts[app.slug];
       const listed = (await pool.query(overview.NEEDS_FEED_SQL, [ada.id, false, false, overview.NEEDS_FEED_MAX])).rows
         .filter((r) => r.kind === 'proposal' && Number(r.app_id) === Number(app.id)).map((r) => Number(r.id));
       const community = (await overview.owedByCommunity(pool, ada.id)).find((r) => r.slug === app.slug);

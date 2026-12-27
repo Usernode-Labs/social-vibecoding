@@ -11,13 +11,15 @@
  * where a row came from.
  *
  *   WHICH CARD (cardOf)
- *     Needs you          it asks you for something its source already
- *                        decided (a vote you can still cast, a plan, a
- *                        reply, a fix); or it is yours (you filed or claimed
- *                        it) and nobody has started it, or it stalled with
- *                        the next move yours
- *     Waiting on someone it waits on a person who is not you: an answer,
- *                        nobody has started it, or it began and stalled
+ *     Needs you          it stops until you act: a vote you can still
+ *                        cast, a plan, a question, a request handed back to
+ *                        you, a fix, a message that names you. It is the set
+ *                        #needs has a card for (src/services/needs-cards.js)
+ *                        and every number counts (26 Dec 2026)
+ *     Waiting on someone it waits on a person who is not you, or on nobody
+ *                        yet: an answer, nobody has started it (your own
+ *                        request too), or it began and stalled (your own
+ *                        change you left)
  *     In progress        being made, or being checked before its vote (its
  *                        checks, preview or shots still running); up for a
  *                        vote you have voted on or that is not yours to vote
@@ -32,7 +34,7 @@
  *     In progress        N running · N waiting (runningOf, below)
  *
  *   A ROW'S TAG (tagOf), by what it means; null keeps the list's own words
- *     Take a look        yours, in Needs you by the rule above
+ *     Take a look        handed back to you, in Needs you by the rule above
  *     Not started        nobody has begun it
  *     Not moving         it began and stalled: an open change or session
  *                        with no activity for STALL_DAYS (7) or more
@@ -241,11 +243,13 @@ export interface TaskFact extends TaskWords {
 
 const WAITING: ReadonlySet<TaskStage> = new Set(['notStarted', 'stalled', 'answer']);
 
-/** Pure: whether a row is yours to move although nothing asked you (rule 2b). */
+/**
+ * Pure: whether a row is yours to move although its list named no ask. 26 Dec
+ * 2026: only where the next move is the viewer's (`yourMove`). A request of
+ * theirs nobody has started, or a change they left, stops nothing.
+ */
 export function yoursToMove(f: TaskFacts): boolean {
-  if (f.asks) return false;
-  if (f.yourMove && WAITING.has(f.stage)) return true;
-  return !!f.yours && (f.stage === 'notStarted' || f.stage === 'stalled');
+  return !f.asks && !!f.yourMove && WAITING.has(f.stage);
 }
 
 /** Pure: the card a row is in. */

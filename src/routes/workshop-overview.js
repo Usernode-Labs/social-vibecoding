@@ -3,7 +3,7 @@
 // The Workshop screen's two numbers per app, and the rows behind them.
 //
 //   GET /api/workshop/counts
-//        → { counts: { '<slug>': { working, needs, owed, unchosen? }, … } }
+//        → { counts: { '<slug>': { working, needs, votes, owed, unchosen? }, … }, total }
 //   GET /api/workshop/items   (#3051, see ITEMS_SQL below)
 //        → { items: { '<slug>': { working: Item[], needs: Item[] }, … } }
 //
@@ -34,20 +34,13 @@
 //       rows whose `created_by` is theirs.
 //     The three statuses are disjoint, so nothing is counted twice.
 //
-//   NEEDS — the votes they owe. `promoted` proposals that are not theirs and
-//     that they have not voted on under the proposal's current approval epoch
-//     (services/pr-vote-revision.js owns that predicate), plus open
-//     governance proposals that are not theirs and carry no vote of theirs.
-//     Exactly the deck's `owed` half.
+//   NEEDS — everything that waits on them, since 26 Dec 2026: the cards of
+//     Needs you (services/needs-cards.js), counted off the same read, so a
+//     number is always the page's. Until then it was the votes they owe, and
+//     a plan or a hand-back waited behind a number that said nothing did.
+//     `votes` is the votes among them, for the places that count votes.
 //
-// What NEEDS deliberately leaves out is the tail of that deck: the unclaimed
-// open GitHub issues it offers after the votes. Those are not in Postgres —
-// they come from services/github.js's five-minute per-repo cache — so
-// counting them here would mean a GitHub round trip per app on a cold cache,
-// for every app the viewer has. The screen's column header says "votes" for
-// that reason rather than claiming the whole deck.
-//
-// And "governance proposals" in both definitions means the five kinds in
+// "Governance proposals" means the five kinds in
 // services/governance-kinds.js, never every open row in `issues`. The table
 // also holds a `general` TWIN row per request filed through the platform:
 // the request board's own rows, which the deck excludes and which the
@@ -115,13 +108,13 @@ const DEMO_COUNTS = {
   // the demo feed takes its count off the row, as a real one does (#3526).
   'staging-demo-your-app': {
     // #6832: -107, -108 and -109 are the three pictures (seen, moment, none).
-    working: 2, needs: 6,
+    working: 2, needs: 6, votes: 6,
     owed: ['proposal:-103@0', 'proposal:-104@0', 'governance:-105', 'proposal:-107@0', 'proposal:-108@0', 'proposal:-109@0'],
   },
   // #4313: its one demo card, the Just-you change that asks for approval.
-  'staging-demo-emoji-icon': { working: 0, needs: 5, owed: ['proposal:-106@0'] },
-  'staging-demo-image-icon': { working: 1, needs: 0 },
-  'staging-demo-long-name': { working: 4, needs: 1 },
+  'staging-demo-emoji-icon': { working: 0, needs: 5, votes: 5, owed: ['proposal:-106@0'] },
+  'staging-demo-image-icon': { working: 1, needs: 0, votes: 0 },
+  'staging-demo-long-name': { working: 4, needs: 1, votes: 1 },
 };
 
 // ── The five populations, spelled ONCE ────────────────────────────────
@@ -315,15 +308,10 @@ const CAN_TAKE_PART_SQL = `($3::boolean OR a.collab_visibility = 'public' OR me.
 // their own NOT EXISTS. Each CTE groups by app_id, so the join at the bottom
 // is over at most one row per app per source.
 //
-// `owed` (#3526) names the votes `needs` counts, in the keys the client's
-// Needs you record uses (frontend/src/features/workshop/needs-seen.ts): a
-// change as `proposal:<id>@<approval epoch>`, a group decision as
-// `governance:<id>`. A vote swiped past in a Needs you feed is remembered on
-// the viewer's device, and every badge leaves it out; with only a number
-// the badges could not tell a vote seen from a new one that took its place,
-// and would have taken the new one off. The epoch is in the key because it
-// is what moves when a change is rewritten, which is when a vote seen
-// before counts again (as a vote cast before stops counting).
+// 26 Dec 2026 (Needs you as one run of cards): what is owed is not counted
+// here any more. `needs` is everything that waits on the viewer, the run of
+// cards the Needs you pages draw (services/needs-cards.js needsSetFor), so
+// this is only what they have under way; countsFor puts the two together.
 const COUNTS_SQL = `
   WITH my_sessions AS (
     SELECT cs.app_id, COUNT(*)::int AS n
@@ -342,38 +330,9 @@ const COUNTS_SQL = `
       FROM issues i
      WHERE ${MY_GOVERNANCE_WHERE}
      GROUP BY i.app_id
-  ),
-  owed_proposals AS (
-    SELECT cs.app_id, COUNT(*)::int AS n,
-           array_agg('proposal:' || cs.id || '@' || cs.approval_epoch) AS keys
-      FROM chat_sessions cs
-     WHERE ${OWED_PROPOSALS_WHERE}
-     GROUP BY cs.app_id
-  ),
-  owed_governance AS (
-    SELECT i.app_id, COUNT(*)::int AS n,
-           array_agg('governance:' || i.id) AS keys
-      FROM issues i
-     WHERE ${OWED_GOVERNANCE_WHERE}
-     GROUP BY i.app_id
-  ),
-  owed_questions AS (
-    SELECT q.app_id, COUNT(*)::int AS n,
-           array_agg('question:' || q.id) AS keys
-      FROM ${OWED_QUESTIONS_FROM}
-     WHERE ${OWED_QUESTIONS_WHERE}
-     GROUP BY q.app_id
   )
   SELECT a.slug, home.slug AS home_slug,
-         (COALESCE(ms.n, 0) + COALESCE(mp.n, 0) + COALESCE(mg.n, 0)) AS working,
-         -- #6664: a change or settings vote the viewer could not cast is not
-         -- owed. Questions are theirs wherever they are, so oq is not gated.
-         ((CASE WHEN ${CAN_TAKE_PART_SQL} THEN COALESCE(op.n, 0) ELSE 0 END)
-          + (CASE WHEN ${CAN_TAKE_PART_SQL} THEN COALESCE(og.n, 0) ELSE 0 END)
-          + COALESCE(oq.n, 0)) AS needs,
-         ((CASE WHEN ${CAN_TAKE_PART_SQL} THEN COALESCE(op.keys, '{}'::text[]) ELSE '{}'::text[] END)
-          || (CASE WHEN ${CAN_TAKE_PART_SQL} THEN COALESCE(og.keys, '{}'::text[]) ELSE '{}'::text[] END)
-          || COALESCE(oq.keys, '{}'::text[])) AS owed
+         (COALESCE(ms.n, 0) + COALESCE(mp.n, 0) + COALESCE(mg.n, 0)) AS working
     FROM apps a
     LEFT JOIN apps home ON home.id = a.home_app_id
     LEFT JOIN app_collaborators me
@@ -381,15 +340,16 @@ const COUNTS_SQL = `
     LEFT JOIN my_sessions     ms ON ms.app_id = a.id
     LEFT JOIN my_proposals    mp ON mp.app_id = a.id
     LEFT JOIN my_governance   mg ON mg.app_id = a.id
-    LEFT JOIN owed_proposals  op ON op.app_id = a.id
-    LEFT JOIN owed_governance og ON og.app_id = a.id
-    LEFT JOIN owed_questions  oq ON oq.app_id = a.id
    WHERE ${VISIBLE_APP_WHERE}
-     AND (COALESCE(ms.n, 0) + COALESCE(mp.n, 0) + COALESCE(mg.n, 0)
-          + (CASE WHEN ${CAN_TAKE_PART_SQL} THEN COALESCE(op.n, 0) ELSE 0 END)
-          + (CASE WHEN ${CAN_TAKE_PART_SQL} THEN COALESCE(og.n, 0) ELSE 0 END)
-          + COALESCE(oq.n, 0)) > 0
+     AND (COALESCE(ms.n, 0) + COALESCE(mp.n, 0) + COALESCE(mg.n, 0)) > 0
 `;
+
+// Which community an added app is in, for the apps something waits on.
+// $1 their slugs.
+const HOMES_SQL = `
+  SELECT a.slug, home.slug AS home_slug
+    FROM apps a JOIN apps home ON home.id = a.home_app_id
+   WHERE a.slug = ANY($1::text[])`;
 
 // ── The rows behind the counts (#3051) ─────────────────────────────────
 //
@@ -594,11 +554,17 @@ const IN_THREADS_WHERE = `
               AND NOT EXISTS (SELECT 1 FROM thread_followers f
                                WHERE f.thread_id = o.thread_id AND f.user_id = $1 AND f.muted_at IS NOT NULL)))`;
 
-const needsFeedSql = ({ inThreads = false } = {}) => `
+// `refs` (26 Dec 2026) is the same rows with nothing a card draws read for
+// them: which things they are, for the counts (needsRefsFor). The rows, their
+// order and their bound are the feed's own, so the two cannot list different
+// ones.
+const needsFeedSql = ({ inThreads = false, refs = false } = {}) => {
+  const drawn = (sql, type) => (refs ? `NULL::${type}` : sql);
+  return `
   WITH owed AS (
     SELECT 'proposal'::text AS kind, cs.app_id, cs.id,
            COALESCE(NULLIF(cs.pr_title, ''), NULLIF(cs.proposed_pr_title, ''), NULLIF(cs.session_title, ''))::text AS title,
-           LEFT(COALESCE(cs.pr_summary_md, ''), ${NEEDS_FEED_SUMMARY_MAX})::text AS summary,
+           ${drawn(`LEFT(COALESCE(cs.pr_summary_md, ''), ${NEEDS_FEED_SUMMARY_MAX})::text`, 'text')} AS summary,
            u.username::text AS author,
            cs.pr_number AS number,
            cs.approval_epoch AS epoch,
@@ -607,12 +573,12 @@ const needsFeedSql = ({ inThreads = false } = {}) => `
            -- place in Needs you while it waits. Old rows with no
            -- promoted_at fall back to when the change was made.
            COALESCE(cs.promoted_at, cs.created_at) AS at,
-           (SELECT COUNT(*) FROM pr_votes pv
+           ${drawn(`(SELECT COUNT(*) FROM pr_votes pv
              WHERE pv.session_id = cs.id AND pv.vote = 'yes'
-               AND ${countedVotePredicateSql('pv', 'cs')})::int AS yes,
-           (SELECT COUNT(*) FROM pr_votes pv
+               AND ${countedVotePredicateSql('pv', 'cs')})::int`, 'int')} AS yes,
+           ${drawn(`(SELECT COUNT(*) FROM pr_votes pv
              WHERE pv.session_id = cs.id AND pv.vote = 'no'
-               AND ${countedVotePredicateSql('pv', 'cs')})::int AS no,
+               AND ${countedVotePredicateSql('pv', 'cs')})::int`, 'int')} AS no,
            -- #6389: the facts a row the viewer made through a coding agent
            -- needs to say what it waits on instead of Vote: who its author
            -- is, which tool made it, and whether its checks fail or it
@@ -628,25 +594,25 @@ const needsFeedSql = ({ inThreads = false } = {}) => `
            -- approve"), exactly as the bot tab does.
            ${awaitingYesSql('cs')} AS conflict_on_yes,
            cs.merge_conflict_state::text AS merge_conflict_state,
-           (SELECT COUNT(*) FROM pr_votes pv
+           ${drawn(`(SELECT COUNT(*) FROM pr_votes pv
              WHERE pv.session_id = cs.id AND pv.vote = 'yes'
                AND ${countedVotePredicateSql('pv', 'cs')}
-               AND pv.user_id IS DISTINCT FROM cs.user_id)::int AS other_yes,
+               AND pv.user_id IS DISTINCT FROM cs.user_id)::int`, 'int')} AS other_yes,
            -- #4490: the card's picture, as a project's Needs you draws it:
            -- the shots run and the heads its serializer checks, the legacy
            -- capture pair, the author's diagram and "What it touches".
-           cs.shots_run_id::text AS shots_run_id, cs.shots_detail, cs.status::text AS status,
+           cs.shots_run_id::text AS shots_run_id, ${drawn('cs.shots_detail', 'jsonb')} AS shots_detail, cs.status::text AS status,
            cs.source::text AS source, cs.imported_pr_head_sha::text AS imported_pr_head_sha,
            cs.reviewed_head_sha::text AS reviewed_head_sha, cs.checks_commit_sha::text AS checks_commit_sha,
            cs.handoff_head_sha::text AS handoff_head_sha,
-           cs.pr_diagram, cs.pr_diagram_source, cs.pr_touches, cs.pr_touches_sha,
-           (SELECT jsonb_object_agg(
+           ${drawn('cs.pr_diagram', 'jsonb')} AS pr_diagram, cs.pr_diagram_source, ${drawn('cs.pr_touches', 'jsonb')} AS pr_touches, cs.pr_touches_sha,
+           ${drawn(`(SELECT jsonb_object_agg(
                      sv.kind || '_' || sv.capture_index || '_' || sv.media,
                      jsonb_build_object(
                        'id', sv.id, 'path', sv.captured_path, 'viewport', sv.captured_viewport,
                        'commit', sv.commit_hash, 'scenarioId', sv.scenario_id,
                        'scenarioFingerprint', sv.scenario_fingerprint, 'fellBack', sv.before_fell_back))
-              FROM session_visuals sv WHERE sv.session_id = cs.id) AS visuals_agg,
+              FROM session_visuals sv WHERE sv.session_id = cs.id)`, 'jsonb')} AS visuals_agg,
            NULL::text AS decision_kind, NULL::jsonb AS decision_payload,
            -- #5365: whether the change waits on an explicit approval (who
            -- decides), which withViewerDecides reads through viewerDecides
@@ -742,10 +708,10 @@ const needsFeedSql = ({ inThreads = false } = {}) => `
          -- #5365: whether this viewer's vote is counted at all (a test
          -- account's is not) — the identity/app-access half of the question;
          -- viewerDecides below covers the approver-and-rules half.
-         counts_toward_outcome($1, a.id) AS counts,
-         (o.kind = 'proposal'
+         ${drawn('counts_toward_outcome($1, a.id)', 'boolean')} AS counts,
+         ${drawn(`(o.kind = 'proposal'
            AND (${communities.audienceSql('a', '(SELECT COUNT(*) FROM community_members m WHERE m.community_id = a.community_id)')}) = 'solo'
-           AND counts_toward_outcome($1, a.id)) AS solo
+           AND counts_toward_outcome($1, a.id))`, 'boolean')} AS solo
     FROM owed o
     JOIN apps a ON a.id = o.app_id
     LEFT JOIN app_collaborators me
@@ -760,7 +726,9 @@ const needsFeedSql = ({ inThreads = false } = {}) => `
    ORDER BY o.at DESC NULLS LAST, o.id DESC
    LIMIT $4
 `;
+};
 const NEEDS_FEED_SQL = needsFeedSql();
+const NEEDS_REFS_SQL = needsFeedSql({ refs: true });
 const NEEDS_FEED_IN_THREADS_SQL = needsFeedSql({ inThreads: true });
 
 // The same feed, counted per project and in the order the viewer joined
@@ -848,17 +816,17 @@ async function owedByCommunity(pool, userId, { showSelfHosted = false, isAdmin =
  * vote stays a Vote in Needs you instead of looking approved to a weaker
  * count. A failed read leaves it unset, and the row stays a Vote.
  */
-async function withVotesRequired(pool, rows, viewerId = null) {
+async function withVotesRequired(pool, rows, viewerId = null, { solo = true } = {}) {
   const isAuthors = (row) => viewerId != null && row.kind === 'proposal'
     && Number(row.author_id) === Number(viewerId);
   const byApp = new Map();
   for (const row of rows) {
-    if (row.solo !== true && !isAuthors(row)) continue;
+    if (!(solo && row.solo === true) && !isAuthors(row)) continue;
     if (!byApp.has(row.app_id)) byApp.set(row.app_id, []);
     byApp.get(row.app_id).push(row);
   }
   await Promise.all([...byApp].map(async ([appId, list]) => {
-    const soloRows = list.filter((row) => row.solo === true);
+    const soloRows = solo ? list.filter((row) => row.solo === true) : [];
     if (soloRows.length) {
       try {
         const gov = await governance.getGovernance(pool, appId);
@@ -1209,6 +1177,42 @@ function shapeNeedsFeed(rows, { inThreads = false } = {}) {
 }
 
 /**
+ * The rows of the feed that still ask the viewer something. #6389: a row that
+ * is the viewer's own change says what it waits on once its vote is in, and
+ * leaves Needs you when nothing is left for them to fix (only testing is
+ * running). `solo` false leaves out the votes a solo project needs, which
+ * only a card's wording reads.
+ */
+async function stillOwed(pool, rows, viewerId, { solo = true } = {}) {
+  const voted = await withVotesRequired(pool, rows, viewerId, { solo });
+  for (const row of voted) row.waiting_on = waitingOnFix(row, viewerId);
+  return voted.filter((row) => !(authorGateMet(row, viewerId) && !row.waiting_on));
+}
+
+/**
+ * Which things needsFeedFor lists for `user`, and nothing of what their cards
+ * draw: `{ kind, id, number, epoch, threadId?, request?, ballot?, waitingOn?,
+ * app: { slug } }`, what services/needs-cards.js needsSetFor counts by.
+ */
+async function needsRefsFor(pool, { user, showSelfHosted = false }) {
+  const { rows } = await pool.query(NEEDS_REFS_SQL, [user.id, !!showSelfHosted, !!user.isAdmin, NEEDS_FEED_MAX]);
+  return (await stillOwed(pool, rows, user.id, { solo: false })).map((row) => {
+    const ballot = row.kind === 'proposal' ? ballotOf(row) : null;
+    return {
+      kind: ballot ? 'ballot' : row.kind,
+      id: Number(row.id),
+      number: row.number == null ? null : Number(row.number),
+      epoch: row.epoch == null ? null : Number(row.epoch),
+      ...(ballot ? { ballot } : {}),
+      ...(row.kind === 'proposal' && !ballot ? requestOf(row) : {}),
+      ...(row.waiting_on?.length ? { waitingOn: row.waiting_on } : {}),
+      ...(row.thread_id != null ? { threadId: Number(row.thread_id) } : {}),
+      app: { slug: row.slug },
+    };
+  });
+}
+
+/**
  * The Needs you feed for `user`, as GET /api/workshop/needs-feed answers it:
  * every decision they owe, or (`inThreads`) only those in the threads they
  * are in. Every read gets each item's unread count and last activity, and
@@ -1222,12 +1226,7 @@ async function needsFeedFor(pool, { user, showSelfHosted = false, inThreads = fa
   await withCodeMissing(pool, rows);
   await withPictures(pool, rows, { shotsPresent, viewer: user });
   await withViewerDecides(pool, rows, user.id);
-  const voted = await withVotesRequired(pool, rows, user.id);
-  // #6389: a row that is the viewer's own change says what it waits on once
-  // its vote is in, and leaves Needs you when nothing is left for them to
-  // fix (only testing is running).
-  for (const row of voted) row.waiting_on = waitingOnFix(row, user.id);
-  const kept = voted.filter((row) => !(authorGateMet(row, user.id) && !row.waiting_on));
+  const kept = await stillOwed(pool, rows, user.id);
   const items = decidingFirst(shapeNeedsFeed(kept, { inThreads }));
   // #6262: how many messages in each item's thread are new to the viewer.
   const reads = require('../services/thread-reads');
@@ -1512,25 +1511,65 @@ function demoNeedsVoteRoutes() {
 }
 
 /**
- * COUNTS_SQL's rows by slug. An app added to a community
- * (docs/plans/community-apps.md) counts twice over: under its own name, for
- * its own page, and in its first app's, which is what the community's row,
- * tile and badge read. `added` on that one says which app has how many.
+ * Pure: the counts by slug, from COUNTS_SQL's rows (`working`) and what waits
+ * on the viewer (`set`, services/needs-cards.js needsSetFor):
+ *
+ *   needs   everything that waits on them there: the cards of that
+ *           project's Needs you
+ *   votes   the ones of those that are votes, for the places that say
+ *           "3 to vote"
+ *   owed    which things they are, by key, so one just voted on is off every
+ *           number at once (frontend community-scope.ts). A change's key
+ *           carries its approval epoch: a change that was rewritten is asked
+ *           about again
+ *
+ * An app added to a community (docs/plans/community-apps.md) counts twice
+ * over: under its own name, for its own page, and in its first app's, which
+ * is what the community's row, tile and badge read. `added` on that one says
+ * which app has how many. `homes` is an added app's slug to its community's.
  */
-function countsBySlug(rows, unchosen = new Set()) {
+function countsBySlug(rows, unchosen = new Set(), set = [], homes = new Map()) {
   const counts = {};
-  const at = (slug) => (counts[slug] ||= { working: 0, needs: 0, owed: [], ...(unchosen.has(slug) ? { unchosen: true } : {}) });
+  const at = (slug) => (counts[slug] ||= { working: 0, needs: 0, votes: 0, owed: [], ...(unchosen.has(slug) ? { unchosen: true } : {}) });
   for (const row of rows) {
-    const n = { working: Number(row.working) || 0, needs: Number(row.needs) || 0, owed: Array.isArray(row.owed) ? row.owed.map(String) : [] };
-    for (const slug of [row.slug, row.home_slug].filter(Boolean)) {
-      const c = at(slug);
-      c.working += n.working;
-      c.needs += n.needs;
-      c.owed.push(...n.owed);
+    for (const slug of [row.slug, row.home_slug].filter(Boolean)) at(slug).working += Number(row.working) || 0;
+    if (row.home_slug) (at(row.home_slug).added ||= {})[row.slug] ||= { needs: 0, owed: [] };
+  }
+  for (const { slug, key, part } of set) {
+    const home = homes.get(slug) || null;
+    for (const c of [at(slug), ...(home ? [at(home), (at(home).added ||= {})[slug] ||= { needs: 0, owed: [] }] : [])]) {
+      c.needs += 1;
+      if (part === 'votes') c.votes = (c.votes || 0) + 1;
+      c.owed.push(key);
     }
-    if (row.home_slug) (counts[row.home_slug].added ||= {})[row.slug] = { needs: n.needs, owed: n.owed };
   }
   return counts;
+}
+
+/**
+ * GET /api/workshop/counts for `user`: what they have under way and what
+ * waits on them, per project, and `total`, what waits on them anywhere, which
+ * is the run of cards on Needs you.
+ */
+async function countsFor(pool, { user, showSelfHosted = false, deps = {} }) {
+  const [{ rows }, unchosen, set] = await Promise.all([
+    pool.query(COUNTS_SQL, [user.id, !!showSelfHosted, !!user.isAdmin]),
+    // `unchosen` (5 Oct 2026): a community whose votes do not put a number
+    // on the Communities tab, because the viewer is in it only as every
+    // account is and has not taken part there yet
+    // (communities.UNCHOSEN_COMMUNITIES_SQL). Only the tab's badge reads it;
+    // `needs` itself is unchanged, so the list, the switcher and Needs you
+    // still say what waits. A failed read is the old behaviour: every
+    // vote on the badge.
+    communities.unchosenCommunities(pool, user.id).catch((err) => {
+      log.warn('workshop-overview', 'Unchosen communities read failed; badging every vote', { message: err.message });
+      return new Set();
+    }),
+    (deps.needsSetFor || require('../services/needs-cards').needsSetFor)(pool, { user, showSelfHosted, deps }),
+  ]);
+  const slugs = [...new Set(set.map((item) => item.slug))];
+  const homes = slugs.length ? (await pool.query(HOMES_SQL, [slugs])).rows : [];
+  return { counts: countsBySlug(rows, unchosen, set, new Map(homes.map((h) => [h.slug, h.home_slug]))), total: set.length };
 }
 
 function workshopOverviewRoutes(config) {
@@ -1543,25 +1582,11 @@ function workshopOverviewRoutes(config) {
       // The same two flags GET /api/apps resolves, so the two lists cannot
       // disagree about which apps exist for this viewer.
       const showSelfHosted = !!req.user.isAdmin || !!config.selfAppPublicVoting;
-      // `unchosen` (5 Oct 2026): a community whose votes do not put a number
-      // on the Communities tab, because the viewer is in it only as every
-      // account is and has not taken part there yet
-      // (communities.UNCHOSEN_COMMUNITIES_SQL). Only the tab's badge reads it;
-      // `needs` itself is unchanged, so the list, the switcher and Needs you
-      // still say what waits. A failed read is the old behaviour: every
-      // vote on the badge.
-      const [{ rows }, unchosen] = await Promise.all([
-        pool.query(COUNTS_SQL, [req.user.id, showSelfHosted, !!req.user.isAdmin]),
-        communities.unchosenCommunities(pool, req.user.id).catch((err) => {
-          log.warn('workshop-overview', 'Unchosen communities read failed; badging every vote', { message: err.message });
-          return new Set();
-        }),
-      ]);
-      const counts = countsBySlug(rows, unchosen);
+      const { counts, total } = await countsFor(pool, { user: req.user, showSelfHosted });
       if (IS_STAGING && req.query.demo === '1') {
-        return res.json({ counts: withDemoCounts(counts) });
+        return res.json({ counts: withDemoCounts(counts), total });
       }
-      return res.json({ counts });
+      return res.json({ counts, total });
     } catch (err) {
       log.error('workshop-overview', 'Failed to read workshop counts', { message: err.message });
       return res.status(500).json({ error: 'Internal server error' });
@@ -1658,11 +1683,11 @@ function workshopOverviewRoutes(config) {
 
 module.exports = {
   LIVE_FEED_SQL, LIVE_FEED_MAX, shapeLiveFeed,
-  workshopOverviewRoutes, countsBySlug, demoNeedsVoteRoutes, withDemoCounts, DEMO_COUNTS, COUNTS_SQL,
+  workshopOverviewRoutes, countsBySlug, countsFor, demoNeedsVoteRoutes, withDemoCounts, DEMO_COUNTS, COUNTS_SQL,
   withDemoItems, DEMO_ITEMS, ITEMS_SQL, ITEMS_PER_APP, ITEMS_TOTAL, groupItems,
-  NEEDS_FEED_SQL, NEEDS_FEED_IN_THREADS_SQL, NEEDS_FEED_MAX, needsFeedFor, BOT_QUESTIONS_SQL, BOT_QUESTIONS_MAX, shapeNeedsFeed, withVotesRequired, waitingOnFix, authorGateMet, withViewerDecides, decidingFirst,
+  NEEDS_FEED_SQL, NEEDS_FEED_IN_THREADS_SQL, NEEDS_FEED_MAX, needsFeedFor, needsRefsFor, BOT_QUESTIONS_SQL, BOT_QUESTIONS_MAX, shapeNeedsFeed, withVotesRequired, waitingOnFix, authorGateMet, withViewerDecides, decidingFirst,
   withPictures, withCodeMissing, pictureFields, decisionFacts, DEMO_NEEDS_FEED, withDemoNeedsFeed,
   isDemoNeedsProposal,
   OWED_BY_COMMUNITY_SQL, owedByCommunity,
-  MY_SESSIONS_WHERE, MY_PROPOSALS_WHERE, OWED_PROPOSALS_WHERE, OWED_GOVERNANCE_WHERE, VOTE_OPEN_SQL,
+  MY_SESSIONS_WHERE, MY_PROPOSALS_WHERE, MY_GOVERNANCE_WHERE, OWED_PROPOSALS_WHERE, OWED_GOVERNANCE_WHERE, VOTE_OPEN_SQL,
 };

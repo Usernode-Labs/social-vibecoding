@@ -47,8 +47,8 @@ export function AppChips({ slug, shelf }: { slug: string; shelf: Shelf | null | 
     if (app !== slug) openPlace(app, 'workshop');
   };
   // The community's own count is every app's; its first app's is the rest of it.
-  const beside = shelf.apps.filter((a) => !a.home).reduce((n, a) => n + (Number(info[a.slug]?.needs) || 0), 0);
-  const owed = (app: ShelfApp) => Math.max(0, (Number(info[app.slug]?.needs) || 0) - (app.home ? beside : 0));
+  const beside = shelf.apps.filter((a) => !a.home).reduce((n, a) => n + (Number(info[a.slug]?.votes) || 0), 0);
+  const owed = (app: ShelfApp) => Math.max(0, (Number(info[app.slug]?.votes) || 0) - (app.home ? beside : 0));
   return (
     <ChipRail className="shelf-chips" role="group" aria-label={t('shelf:chips.label')} data-ws-apps={home}>
       <Chip selected={slug === home && !only} data-ws-app="" onClick={() => go(home, false)}>{t('shelf:chips.all')}</Chip>

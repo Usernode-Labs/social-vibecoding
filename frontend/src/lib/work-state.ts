@@ -150,6 +150,8 @@ export interface WorkState {
    * 'close', 'operator_work', 'destructive_db', 'blocked', 'empty').
    */
   cause?: string | null;
+  /** With the cause `others`: who decides it, the project's creator or admins, by username. */
+  causeNames?: string[];
 }
 
 /**
@@ -379,6 +381,7 @@ export function normalizeWorkState(input: unknown): WorkState | null {
     ...(asks ? { asks } : {}),
     ...(said ? { said } : {}),
     ...(CODE.test(text(row.cause)) ? { cause: text(row.cause) } : {}),
+    ...(Array.isArray(row.causeNames) && row.causeNames.length ? { causeNames: row.causeNames.map(String) } : {}),
   };
 }
 
@@ -473,6 +476,22 @@ export function asksMoved(push: unknown, seen: Map<string, boolean>): boolean {
   const before = seen.get(key);
   seen.set(key, asks);
   return before !== asks;
+}
+
+const NAMED_KINDS: ReadonlySet<string> = new Set(['mention', 'issue_mention']);
+
+/**
+ * Pure: whether word that came for the viewer alone can begin or end
+ * something that waits on them: Homeroom bot's work for them moved (a plan in
+ * a private thread of theirs, or their answer to one), somebody named them
+ * with @, or the events socket was away and nothing says what it missed (no
+ * event at all). A `work_state` push is everybody's, and voteMoved and
+ * asksMoved read it.
+ */
+export function yoursMoved(event: unknown): boolean {
+  if (event == null) return true;
+  const e = event as { type?: string; notification?: { kind?: string } | null };
+  return e.type === 'homeroom_bot_work_changed' || (e.type === 'notification_new' && NAMED_KINDS.has(e.notification?.kind || ''));
 }
 
 /**

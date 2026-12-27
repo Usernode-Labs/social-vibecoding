@@ -149,8 +149,12 @@ test('running beats failing: a change with a turn running on it is In progress, 
     assert.equal(say(r.tagOf(f)), fixing);
     assert.equal(r.tagOf(f).kind, 'work', 'a working tag');
   }
-  // No turn running: your failed change waits on your fix.
-  assert.equal(r.cardOf(m.threadTask(t('checking', { work: { line: { code: 'checks_failing' } } }))), 'needs');
+  // No turn running: a failed change waits on its author's fix. Yours comes
+  // from the server's own Needs you (`fixYours`, services/ai-work.js), with
+  // Fix it; any other waits on someone (26 Dec 2026).
+  const yours = { ...t('checking', { work: { line: { code: 'checks_failing' } } }), group: 'needs', fixYours: true };
+  assert.deepEqual(m.needsYou(null, { private: [], needs: [yours], next: [], waiting: [], live: [] }).map((row) => row.pill.id), ['messages:ai.pill.fixIt']);
+  assert.equal(r.cardOf(m.threadTask(t('checking', { whoYou: false, work: { line: { code: 'checks_failing' } } }))), 'others');
 
   // The Workshop: AppView._workshopBrief marks a promoted change a turn is running on (`turning`, AppView._sessionBusy).
   const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
@@ -164,13 +168,13 @@ test('running beats failing: a change with a turn running on it is In progress, 
   assert.match(app, /const turning = !mergeHeld && AppView\._sessionBusy\(it\);[\s\S]{0,200}\.\.\.\(turning \? \{ turning: true \} : \{\}\),/);
 });
 
-test('Dismiss: an @ row is offered only where dismissing it moves the row; a thread its own facts put in Needs you keeps its own row there', () => {
+test('Dismiss: an @ row is offered only where dismissing it moves the row; a thread Needs you already lists keeps its own row there', () => {
   const m = loadTsx('frontend/src/features/ai/model.ts');
   const app = { slug: 'usernode-2d5619', name: 'Homeroom' };
   const th = (threadId, line) => ({ threadId, number: 7353, kind: 'change', title: 'T', app, change: { id: 1, number: 7353 }, href: '', group: 'next', at: null, whoYou: true, work: { stage: line === 'fixing' ? 'building' : 'checking', line: { code: line } } });
   const named = (threadId) => ({ threadId, kind: 'change', number: 7353, title: 'T', app, href: '', at: '2026-12-01T18:00:00Z', messageId: 5 });
   // Failed, no turn running: its own row is Needs you (Fix it's place), so no @ row with Dismiss.
-  const failed = { private: [], next: [th(1, 'checks_failing')], waiting: [], live: [], named: [named(1)] };
+  const failed = { private: [], needs: [{ ...th(1, 'checks_failing'), group: 'needs', fixYours: true }], next: [], waiting: [], live: [], named: [named(1)] };
   assert.deepEqual(m.namedRows(null, failed), []);
   assert.ok(!m.needsYou(null, failed).some((row) => row.key === 'named:1'));
   // A turn running: its own row is In progress, so the @ row stands, and its Dismiss hands it to In progress.

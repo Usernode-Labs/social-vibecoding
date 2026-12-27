@@ -235,7 +235,7 @@ test('a row says "Creation in progress" only for your own app still being set up
       return renderComponent(RAIL, 'RailCommunityRow', {
         slug: 'plant-swap',
         here: { sidebarRows: true, screen: 'home-screen', onPage: null, onApp: null, live: [] },
-      }, { stubs: { '../workshop/community-scope': { communityScopeStore: store, goToCommunity() {} } } });
+      }, { stubs: { '../workshop/community-scope': { communityScopeStore: store, goToCommunity() {}, asksForYou: (entry) => !!entry && !entry.unchosen } } });
     } finally {
       global.window = had;
     }
@@ -290,7 +290,7 @@ test('the width: one block on every desktop window, from 768px; the phone\'s bar
   assert.doesNotMatch(header, /allAppsSwitcher/, 'the Communities screen\'s switcher left with its list (One Home, #6361)');
   // The tab's own name is its word, plus the votes waiting, at every width.
   const bar = read('frontend/src/features/nav/tab-bar.tsx');
-  assert.match(bar, /\? communitiesAriaLabel\(votes\)/);
+  assert.match(bar, /\? communitiesAriaLabel\(votes, notVotes\)/);
   // v3: there is no section column beside the sidebar, which nests the
   // places; since the strip went, there is none at all.
   assert.ok(!fs.existsSync(path.join(ROOT, 'frontend/src/features/nav/section-column.tsx')), 'the column is gone');

@@ -62,7 +62,8 @@ const LINKED = 72000;
 const NAMES = { [VOTES]: 'Votes this week', [STYLES]: 'Style directions', [LINKED]: 'Opened by a link' };
 const own = (id) => ({ id, conversationId: BOT.id, sender: me, content: `What ${id} asks`, createdAt: at(1), reactions: [] });
 const answered = (root) => ({ id: root + 1, conversationId: BOT.id, threadRootId: root, sender: bot, content: 'Here it is.', createdAt: at(2), reactions: [] });
-const work = (rootId) => ({ rootId, title: NAMES[rootId], kind: 'ask', app: null, at: at(3), state: 'open', unread: 0 });
+// A plan waits in each, so both are rows of Needs you, which stands open.
+const work = (rootId) => ({ rootId, title: NAMES[rootId], kind: 'ask', app: null, plan: true, at: at(3), state: 'open', unread: 0 });
 
 const ANSWERS = {
   has: (asked) => asked === '/api/ai/work' || asked === '/api/conversations' || /^\/api\/conversations\/(4242|4243|777|homeroom-bot)(\/|$|\?)/.test(asked),

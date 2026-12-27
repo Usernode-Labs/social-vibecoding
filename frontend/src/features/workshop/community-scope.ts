@@ -4,7 +4,7 @@
  * ── What the tab is ────────────────────────────────────────────────────
  *
  * The fourth tab is the community you are in: its tile in a square ring and
- * how many votes it is waiting on you for, under the word Communities, which
+ * how many things wait on you, under the word Communities, which
  * it keeps wherever it is (#3709). With none chosen it is All communities, a
  * dark tile in the same ring, and its page is the list of every community you
  * are in.
@@ -21,16 +21,19 @@
  * description is kept beside the key, so the tab draws its tile on a cold
  * load without waiting for a read.
  *
- * THE VOTES OWED ARE THE ONES YOU HAVE NOT PASSED OVER (#3526). Both
- * describers hand in every vote owed (`owedCount`) and which ones (`owed`),
- * and `needs`, the number the tab's badge and the switcher draw, is worked
- * out here from those and ./needs-seen.ts: again whenever a vote is swiped
- * past anywhere on the page, so the badge drops as you go. A vote the server
- * SAVED anywhere (../dev-board/card/cards-store.ts voteSavedStore) leaves
- * them too, the moment it lands (#5468): the feed's card says "Voted yes"
- * at once, so the tab, the switcher and the sidebar's counts agree with it
- * instead of waiting for the next read, which is throttled to thirty seconds
- * and can be served from the service worker's cache.
+ * THE NUMBER IS NEEDS YOU'S (26 Dec 2026). `needs` is everything that waits on
+ * you there, the cards of that project's Needs you (GET /api/workshop/counts,
+ * src/services/needs-cards.js), and `votes` the votes among them, for the
+ * places that say "3 to vote". Until then every number was the votes, less
+ * the ones this device had seen you swipe past (#3526), so a plan could wait
+ * behind a tab that said nothing did, and the tab and the page could differ.
+ * Both are worked out here from what the read hands in (`owedCount`) and which
+ * things they are (`owed`), so a vote the server SAVED anywhere
+ * (../dev-board/card/cards-store.ts voteSavedStore) leaves them the moment it
+ * lands (#5468): the feed's card says "Voted yes" at once, so the tab, the
+ * switcher and the sidebar's counts agree with it instead of waiting for the
+ * next read, which is throttled to thirty seconds and can be served from the
+ * service worker's cache.
  *
  * AND ONLY A COMMUNITY THAT IS YOURS PUTS THEM ON THE TAB (5 Oct 2026). One
  * you are in only because every account is, Homeroom, and have not taken
@@ -76,12 +79,12 @@
 import { onAppFace, patchFace, readCommunityNames } from '../../lib/app-face';
 import { createStore } from '../../lib/plain-store.js';
 import { BOT_TAB, goBotAddress } from '../ai/door';
+import { onSocketEvent } from '../ai/live';
 import { sharedJson } from '../../lib/shared-read';
-import { voteMoved } from '../../lib/work-state';
+import { asksMoved, voteMoved, yoursMoved } from '../../lib/work-state';
 import { voteSavedStore } from '../dev-board/card/cards-store';
 import { landKeepingPlace } from '../dev-board/workshop/place-store';
 import { navStore } from '../nav/nav-store.js';
-import { hydrateNeedsSeen, needsSeenStore, unseenNeeds } from './needs-seen';
 import { orderRows } from './sections';
 
 export interface CommunityInfo {
@@ -96,15 +99,13 @@ export interface CommunityInfo {
   iconColor: string | null;
   audience?: 'open' | 'invited' | 'solo' | string;
   memberCount?: number;
-  /**
-   * Votes owed by the viewer here that they have not already passed over
-   * (#3526): `owedCount` less the seen ones among `owed`. Worked out by
-   * `derive`, never handed in.
-   */
+  /** Everything that waits on the viewer here: what its Needs you has cards for. Worked out by `derive`, never handed in. */
   needs?: number;
-  /** Every vote owed here, seen or not. */
+  /** The votes among them. Worked out by `derive`. */
+  votes?: number;
+  /** How many the last read said wait here. */
   owedCount?: number;
-  /** Which ones, as ./needs-seen.ts keys them, when the describer knows. */
+  /** Which ones, by the server's keys (src/services/needs-cards.js needsSetFor), when it said. */
   owed?: string[];
   /**
    * Its votes do not put a number on the tab (5 Oct 2026): you are in it
@@ -151,13 +152,19 @@ export interface CommunityScopeState {
   info: Record<string, CommunityInfo>;
   /** Every community you are in, in the switcher's order, once read. */
   list: string[] | null;
-  /** Votes owed across all of them, once counted. */
+  /** Everything that waits on you, once counted: what Needs you has cards for. */
   totalNeeds: number | null;
+  /** The votes among them, for the switcher's "3 to vote". */
+  totalVotes: number | null;
   /**
-   * The ones of those that ask for you: every community's but the unchosen
-   * ones'. The Communities tab's badge, and the Needs you tile's.
+   * The ones of `totalNeeds` that ask for you: every community's but the
+   * unchosen ones'. The Communities tab's badge, and Home's button.
    */
   badgeNeeds: number | null;
+  /** Of those, how many are not votes, so a place can say "3 votes" while votes are all there is. */
+  badgeOther: number | null;
+  /** What waits on projects that are in no list of yours (a plan for one you left), counted whole. */
+  elsewhere: number;
   /**
    * Whether the tab may draw its quiet count of unread channels. The votes
    * take that count's place, so it waits for them: until they are counted,
@@ -172,24 +179,41 @@ export interface CommunityScopeState {
 }
 
 const INITIAL: CommunityScopeState = {
-  slug: null, info: {}, list: null, totalNeeds: null, badgeNeeds: null, votesSettled: false, switcher: null, anchor: null,
+  slug: null, info: {}, list: null, totalNeeds: null, totalVotes: null, badgeNeeds: null, badgeOther: null, elsewhere: 0, votesSettled: false, switcher: null, anchor: null,
 };
 
 export const communityScopeStore = createStore(INITIAL);
 
 /**
- * The two sums over every community you are in: every vote owed, which the
- * switcher's All communities line says, and the votes that ask for you,
- * which leave the unchosen communities out and are the tab's badge.
+ * WHETHER WHAT WAITS IN A COMMUNITY ASKS FOR YOU: not in an UNCHOSEN one (see
+ * the header). The one place that rule is kept: the tab's number, Home's
+ * button, the sidebar's row and the tiles all ask here. Needs you's own page
+ * and the counts on it never do.
  */
-function sums(list: string[], info: Record<string, CommunityInfo>): { totalNeeds: number; badgeNeeds: number } {
-  let totalNeeds = 0;
-  let badgeNeeds = 0;
+export function asksForYou(entry: { unchosen?: boolean } | null | undefined): boolean {
+  return !!entry && !entry.unchosen;
+}
+
+type Sums = Pick<CommunityScopeState, 'totalNeeds' | 'totalVotes' | 'badgeNeeds' | 'badgeOther' | 'elsewhere'>;
+
+/**
+ * The sums over every community you are in: everything that waits, the votes
+ * among it, and what asks for you, which leaves the unchosen communities out
+ * and is the tab's badge. `elsewhere` is what waits outside them.
+ */
+function sums(list: string[], info: Record<string, CommunityInfo>, elsewhere: number): Sums {
+  let totalNeeds = elsewhere;
+  let totalVotes = 0;
+  let badgeNeeds = elsewhere;
+  let badgeVotes = 0;
   for (const s of list) {
     totalNeeds += Number(info[s]?.needs) || 0;
-    badgeNeeds += votesWaiting(info[s]);
+    totalVotes += Number(info[s]?.votes) || 0;
+    if (!asksForYou(info[s])) continue;
+    badgeNeeds += Number(info[s]?.needs) || 0;
+    badgeVotes += votesWaiting(info[s]);
   }
-  return { totalNeeds, badgeNeeds };
+  return { totalNeeds, totalVotes, badgeNeeds, badgeOther: Math.max(0, badgeNeeds - badgeVotes), elsewhere };
 }
 
 /**
@@ -203,24 +227,20 @@ function counted(state: CommunityScopeState): boolean {
 }
 
 /**
- * THE ONE COUNT OF VOTES WAITING ON YOU (#5296), for one community: the
- * votes it owes you that you have not passed over or already cast (`needs`),
- * and none at all while it is UNCHOSEN (see the header). The tab's badge
- * (their sum, `badgeNeeds`), and All communities' own "N votes waiting on you"
- * and each row's "N to vote" (./index.tsx `unseenRow`) all read it, so the
- * tab and the page can no longer say 13 and 14 for the same votes.
+ * The votes waiting on you in one community (`votes`), and none at all while
+ * it is UNCHOSEN (see the header): what a project's tile and row say as
+ * "3 to vote" (#5296).
  */
-export function votesWaiting(entry: { needs?: number; unchosen?: boolean } | null | undefined): number {
-  return entry && !entry.unchosen ? Number(entry.needs) || 0 : 0;
+export function votesWaiting(entry: { votes?: number; unchosen?: boolean } | null | undefined): number {
+  return asksForYou(entry) ? Number(entry!.votes) || 0 : 0;
 }
 
-type Counts = Record<string, { needs?: number; owed?: unknown; unchosen?: boolean; added?: Record<string, { needs?: number; owed?: unknown }> } | undefined>;
+type Counts = Record<string, { needs?: number; votes?: number; owed?: unknown; unchosen?: boolean; added?: Record<string, { needs?: number; owed?: unknown }> } | undefined>;
 
 /**
- * Each app's OWN votes out of GET /api/workshop/counts. The answer counts an
- * added app's twice, under its own slug and in its community's total, and a
- * vote passed over is remembered under the app it is on (./needs-seen.ts),
- * so a community's own are the total less its added apps'.
+ * What waits on each app ALONE, out of GET /api/workshop/counts. The answer
+ * counts an added app's twice, under its own slug and in its community's
+ * total, so a community's own are the total less its added apps'.
  */
 export function ownCounts(counts: Counts): (slug: string) => Pick<CommunityInfo, 'owedCount' | 'owed' | 'unchosen'> {
   return (slug) => {
@@ -229,12 +249,20 @@ export function ownCounts(counts: Counts): (slug: string) => Pick<CommunityInfo,
     const elsewhere = new Set(theirs.flatMap((a) => (Array.isArray(a?.owed) ? a.owed.map(String) : [])));
     return {
       owedCount: Math.max(0, theirs.reduce((n, a) => n - (Number(a?.needs) || 0), Number(c?.needs) || 0)),
-      // #3526: which votes, so the ones passed over can be left out.
+      // Which ones, so a vote just cast is off the count before the next read.
       owed: Array.isArray(c?.owed) ? c.owed.map(String).filter((key) => !elsewhere.has(key)) : undefined,
       // Read fresh on every load: the first vote cast there ends it.
       unchosen: c?.unchosen === true,
     };
   };
+}
+
+/** What waits on projects outside `known`: the counts' own total less every listed app's. */
+function outside(counts: Counts, known: ReadonlySet<string>): number {
+  let n = 0;
+  const own = ownCounts(counts);
+  for (const slug of Object.keys(counts)) if (!known.has(slug)) n += own(slug).owedCount || 0;
+  return n;
 }
 
 /** The community an app is in, by its first app's slug: itself for every app but an added one. */
@@ -256,12 +284,13 @@ export function takeCounts(counts: Counts): void {
   if (!cur.list || !counts || typeof counts !== 'object') return;
   const info = { ...cur.info };
   const own = ownCounts(counts);
-  for (const slug of cur.list.flatMap((s) => [...(info[s]?.apps || []), s])) {
+  const listed = cur.list.flatMap((s) => [...(info[s]?.apps || []), s]);
+  for (const slug of listed) {
     const prev = info[slug];
     if (!prev) continue;
     info[slug] = derive({ ...prev, ...own(slug) }, info);
   }
-  communityScopeStore.set({ info, votesSettled: true, ...sums(cur.list, info) });
+  communityScopeStore.set({ info, votesSettled: true, ...sums(cur.list, info, outside(counts, new Set(listed))) });
   if (cur.slug && info[cur.slug]) saveInfo(info[cur.slug]);
 }
 
@@ -343,7 +372,7 @@ function saveList(viewer: string | null, list: string[], info: Record<string, Co
     const kept: Record<string, CommunityInfo> = {};
     for (const s of list.flatMap((x) => [x, ...(info[x]?.apps || [])])) if (info[s]) kept[s] = keptInfo(info[s]);
     // Not said until they are counted: a face changing writes the list too.
-    const votes = communityScopeStore.get().votesSettled ? sums(list, info).badgeNeeds > 0 : undefined;
+    const votes = communityScopeStore.get().votesSettled ? (sums(list, info, communityScopeStore.get().elsewhere).badgeNeeds || 0) > 0 : undefined;
     window.localStorage.setItem(LIST_KEY, JSON.stringify({ viewer, list, info: kept, votes }));
   } catch { /* the rows arrive with the read, as they used to */ }
 }
@@ -448,37 +477,45 @@ export function owedLessSaved(
   });
 }
 
+/** Pure: whether one of the server's keys names a vote. `fix:` is the viewer's own change, its votes in. */
+export function isVoteKey(key: string): boolean {
+  return key.startsWith('proposal:') || key.startsWith('governance:');
+}
+
 /**
- * `needs` from what was handed in: every vote owed, less the ones passed
- * over (#3526) and the ones a saved vote has answered (#5468). An entry
- * nobody has counted keeps whatever it had, and one with a count but no list
- * of which votes keeps its number too: a count this cannot check is never
- * lowered on a guess, as in `unseenNeeds` and `stripAnsweredCounts`. The
- * stored `owedCount` / `owed` stay what the describer handed in, so
- * re-deriving after either store moves lands on the same number.
+ * `needs` and `votes` from what was handed in, less what a saved vote has
+ * answered (#5468). An entry nobody has counted keeps whatever it had, and one
+ * with a count but no list of which keeps its number: a count this cannot
+ * check is never lowered on a guess, as in `stripAnsweredCounts`. The stored
+ * `owedCount` / `owed` stay what the describer handed in, so re-deriving after
+ * a vote is saved lands on the same number.
  *
- * A community's `needs` counts the votes on the apps added to it as well,
- * each read from its own entry in `all`, so derive those first.
+ * A community's numbers take in the apps added to it as well, each read from
+ * its own entry in `all`, so derive those first.
  */
 function derive(info: CommunityInfo, all: Record<string, CommunityInfo> = communityScopeStore.get().info): CommunityInfo {
   const own = ownNeeds(info);
   if (own == null) return info;
-  const needs = (info.apps || []).reduce((n, slug) => n + (all[slug] ? ownNeeds(all[slug]) || 0 : 0), own);
-  return needs === info.needs ? info : { ...info, needs };
+  let { needs, votes } = own;
+  for (const slug of info.apps || []) {
+    const added = all[slug] ? ownNeeds(all[slug]) : null;
+    needs += added?.needs || 0;
+    votes += added?.votes || 0;
+  }
+  return needs === info.needs && votes === info.votes ? info : { ...info, needs, votes };
 }
 
-/** The votes owed on this one app alone, or null while nobody has counted them. */
-function ownNeeds(info: CommunityInfo): number | null {
+/** What waits on this one app alone, or null while nobody has counted it. */
+function ownNeeds(info: CommunityInfo): { needs: number; votes: number } | null {
   if (info.owedCount == null) return null;
-  let count = info.owedCount;
-  let owed = info.owed;
-  if (Array.isArray(owed) && owed.length) {
-    const left = owedLessSaved(owed, voteSavedStore.get());
-    const answered = owed.length - left.length;
-    if (answered > 0) count = Math.max(0, count - answered);
-    owed = left;
-  }
-  return unseenNeeds(info.slug, count, owed);
+  const count = Math.max(0, Number(info.owedCount) || 0);
+  // With no list of which, it is an older server's count, of votes.
+  if (!Array.isArray(info.owed)) return { needs: count, votes: count };
+  const left = owedLessSaved(info.owed, voteSavedStore.get());
+  return {
+    needs: Math.max(0, count - (info.owed.length - left.length)),
+    votes: left.filter(isVoteKey).length,
+  };
 }
 
 /** The list of votes compares by what is in it, not by which array it is. */
@@ -503,7 +540,7 @@ export function describe(slug: string, patch: Partial<CommunityInfo>): void {
   if (home) info[home] = derive(info[home], info);
   // The page up is an app just found to belong to a community: the scope is that.
   const scope = cur.slug === slug && next.home ? next.home : cur.slug;
-  communityScopeStore.set({ slug: scope, info, ...(cur.list && counted(cur) ? sums(cur.list, info) : {}) });
+  communityScopeStore.set({ slug: scope, info, ...(cur.list && counted(cur) ? sums(cur.list, info, cur.elsewhere) : {}) });
   if (scope && (scope === slug || scope === home)) saveInfo(info[scope] || null);
 }
 
@@ -625,10 +662,10 @@ export function loadCommunities(force = false): Promise<void> {
       const joined = rows.filter((r) => r && r.slug && (
         typeof home?.isJoined === 'function' ? home.isJoined(r) : !!r.is_member
       ));
-      const own = ownCounts(((countsBody && countsBody.counts) || {}) as Counts);
+      const counts = ((countsBody && countsBody.counts) || {}) as Counts;
+      const own = ownCounts(counts);
       // Newest first, the order the Communities list and its sections use.
       const ordered = orderRows(joined as any) as unknown as AppRow[];
-      hydrateNeedsSeen();
       const cur = communityScopeStore.get();
       const info = { ...cur.info };
       for (const r of ordered) {
@@ -670,7 +707,8 @@ export function loadCommunities(force = false): Promise<void> {
       }
       const list = ordered.map((r) => r.slug);
       const slug = cur.slug ? homeOf(cur.slug, info) : cur.slug;
-      communityScopeStore.set({ slug, info, list, votesSettled: true, ...sums(list, info) });
+      const listed = new Set(list.flatMap((s) => [s, ...(info[s]?.apps || [])]));
+      communityScopeStore.set({ slug, info, list, votesSettled: true, ...sums(list, info, outside(counts, listed)) });
       if (slug && info[slug]) saveInfo(info[slug]);
       saveList(navStore.get().viewer, list, info);
       loadedAt = Date.now();
@@ -688,33 +726,56 @@ export function loadCommunities(force = false): Promise<void> {
 /**
  * T2.12 (19 Nov 2026): Home's Needs you count, the tab's badge and the
  * sidebar re-read what waits on you when a `work_state` push says a change
- * opened or closed for votes (lib/work-state.ts voteMoved), rather than at
- * the next visit to Home or a pull. The counts are read fresh (request
- * 6500), Home's tiles with them (home-pins-store.ts refreshHomePins, which
- * reads the scope too); a burst of pushes reads once. True when the push was
- * vote news. Signed out it reads nothing.
+ * opened or closed for votes, or anything else began or ceased to wait on
+ * somebody, and when Homeroom bot's work for you moved or somebody named you
+ * (lib/work-state.ts voteMoved, asksMoved, yoursMoved), rather than at the
+ * next visit to Home or a pull. The counts are read fresh (request 6500), Home's
+ * tiles with them (home-pins-store.ts refreshHomePins, which reads the scope
+ * too). A burst of pushes reads once, and pushes never read more than once in
+ * NEEDS_NEWS_GAP_MS, however busy a project is; a vote just cast here does
+ * not wait for that (voteSavedStore). True when the push was news. Signed out
+ * it reads nothing.
  */
-export const VOTE_NEWS_COUNTS_MS = 800;
-let voteNewsTimer: ReturnType<typeof setTimeout> | null = null;
-// Whether each change's vote was open, as the pushes heard said: a push that
-// only moves a line ("About 3 min left") reads nothing.
+export const NEEDS_NEWS_COUNTS_MS = 800;
+export const NEEDS_NEWS_GAP_MS = 10_000;
+let needsNewsTimer: ReturnType<typeof setTimeout> | null = null;
+let needsNewsRead = -Infinity;
+// Whether each change's vote was open, and whether each item waited on
+// somebody, as the pushes heard said: a push that only moves a line ("About
+// 3 min left") reads nothing.
 const votesHeard = new Map<number, boolean>();
-export function onVoteNews(detail: unknown): boolean {
-  if (!voteMoved(detail, votesHeard)) return false;
-  if (voteNewsTimer !== null) return true;
-  voteNewsTimer = setTimeout(() => {
-    voteNewsTimer = null;
+const asksHeard = new Map<string, boolean>();
+export function onNeedsNews(detail: unknown): boolean {
+  const vote = voteMoved(detail, votesHeard);
+  const ask = asksMoved(detail, asksHeard);
+  if (!vote && !ask && !yoursMoved(detail)) return false;
+  if (needsNewsTimer !== null) return true;
+  needsNewsTimer = setTimeout(() => {
+    needsNewsTimer = null;
+    needsNewsRead = Date.now();
     const w = window as any;
     if (!w.App?.user) return;
     const pins = w.UsernodeReact?.homePins;
     if (pins && typeof pins.refresh === 'function') void pins.refresh({ force: true });
     else void loadCommunities(true);
-  }, VOTE_NEWS_COUNTS_MS);
+  }, Math.max(NEEDS_NEWS_COUNTS_MS, needsNewsRead + NEEDS_NEWS_GAP_MS - Date.now()));
   return true;
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   // app.js dispatches every work_state push as this event (its `detail`).
-  window.addEventListener('homeroom-bot-work-changed', (event) => { onVoteNews((event as CustomEvent).detail); });
+  window.addEventListener('homeroom-bot-work-changed', (event) => { onNeedsNews((event as CustomEvent).detail); });
+  // An @ of you comes with the bell's news, which that event does not carry.
+  onSocketEvent((event) => { if (event?.type === 'notification_new') onNeedsNews(event); });
+}
+
+/**
+ * Something other than a vote was answered here (a mention dismissed): it is
+ * off every number at once, as a saved vote is, and the next read agrees.
+ */
+export function noLongerWaits(slug: string, key: string): void {
+  const info = communityScopeStore.get().info[slug];
+  if (!info?.owed?.includes(key)) return;
+  describe(slug, { owedCount: Math.max(0, (Number(info.owedCount) || 0) - 1), owed: info.owed.filter((k) => k !== key) });
 }
 
 /**
@@ -813,7 +874,7 @@ export function goToCommunityList(slug: string | null): void {
 /**
  * Re-derive every entry and publish the result when any number moved: the
  * tab's badge and the switcher's and sidebar's lines drop here and now, not
- * at the next read. Both subscriptions below share this body.
+ * at the next read.
  */
 function rederiveAll(): void {
   const cur = communityScopeStore.get();
@@ -824,16 +885,9 @@ function rederiveAll(): void {
     if (info[slug] !== entry) changed = true;
   }
   if (!changed) return;
-  communityScopeStore.set({ info, ...(cur.list && counted(cur) ? sums(cur.list, info) : {}) });
+  communityScopeStore.set({ info, ...(cur.list && counted(cur) ? sums(cur.list, info, cur.elsewhere) : {}) });
   if (cur.slug && info[cur.slug]) saveInfo(info[cur.slug]);
 }
-
-/**
- * A vote passed over anywhere on the page (./needs-seen.ts) lowers every
- * count it was in, here and now: the tab's badge and the switcher's lines
- * drop as the feed is swiped through, not at the next read.
- */
-needsSeenStore.subscribe(rederiveAll);
 
 /**
  * A vote the server SAVED anywhere (#5468, cards-store.ts voteSavedStore —

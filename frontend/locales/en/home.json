@@ -1039,14 +1039,6 @@
     "text": "Needs you",
     "description": "Name under the tile on the Communities page that opens Needs you, the page of every vote and decision waiting on the viewer across their projects. Shown only while something waits."
   },
-  "communities.needsNamed_one": {
-    "text": "Needs you: {{count}} vote waiting on you",
-    "description": "Accessible name of the Needs you tile on the Communities page, with how many votes wait on the viewer across their projects. Singular."
-  },
-  "communities.needsNamed_other": {
-    "text": "Needs you: {{count}} votes waiting on you",
-    "description": "Accessible name of the Needs you tile on the Communities page, with how many votes wait on the viewer across their projects. Plural."
-  },
   "communities.members_one": {
     "text": "{{formatted}} member",
     "description": "Line under a community's name, beside its icon, on a community's card (the Communities page's pinned and joined communities; Featured and Communities to join on Home, the Communities page and the visitor's page): how many people are in the community. {{formatted}} is that number written with digit grouping, for example 1,284; {{count}} is the same number and only selects the plural form."
@@ -1498,6 +1490,22 @@
   "hero.votesShort_other": {
     "text": "{{count}} votes waiting",
     "description": "The same button as \"{{count}} votes waiting on you\" in the welcome at the top of the signed-in Home screen, on a picture of sky, shorter for a phone's or a narrow window's button: how many votes are waiting for this person. A picture of a ballot box stands before the words."
+  },
+  "hero.things_one": {
+    "text": "{{count}} thing waiting on you",
+    "description": "The same yellow button at the top of the signed-in Home screen as \"{{count}} votes waiting on you\", while not all of what waits is a vote (a plan to answer, a request handed back, a change to fix, a message that names them): how many things the Needs you page lists, which pressing it opens. A picture of an inbox tray stands before the words."
+  },
+  "hero.things_other": {
+    "text": "{{count}} things waiting on you",
+    "description": "The same yellow button at the top of the signed-in Home screen as \"{{count}} votes waiting on you\", while not all of what waits is a vote (a plan to answer, a request handed back, a change to fix, a message that names them): how many things the Needs you page lists, which pressing it opens. A picture of an inbox tray stands before the words."
+  },
+  "hero.thingsShort_one": {
+    "text": "{{count}} thing waiting",
+    "description": "The same button as \"{{count}} things waiting on you\" at the top of the signed-in Home screen, shorter for a phone's or a narrow window's button. A picture of an inbox tray stands before the words."
+  },
+  "hero.thingsShort_other": {
+    "text": "{{count}} things waiting",
+    "description": "The same button as \"{{count}} things waiting on you\" at the top of the signed-in Home screen, shorter for a phone's or a narrow window's button. A picture of an inbox tray stands before the words."
   },
   "hero.latest.week_one": {
     "text": "{{changes}} went live this week",

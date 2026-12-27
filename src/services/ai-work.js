@@ -430,6 +430,14 @@ const ABOUT_CHANGE_END_SQL = `SELECT ended.at, ended.outcome FROM (
 // request's row rather than a second one when a row names it (model.ts
 // needsYou). #6271: a done thread stays listed for $4 days after it was
 // closed, where Live this week shows it.
+// 26 Dec 2026: the card of a plan the bot wrote in a private thread, still
+// waiting for its answer: "Here is what I would build", open (a newer plan
+// retires it, an answer decides it) and not lapsed. `c` is a bot_cards row of
+// the viewer's ($1). The one private thread that waits on them is one with
+// such a card (services/needs-cards.js OPEN_PLANS_SQL, and the row's `plan`).
+const OPEN_PLAN_WHERE = (c) => `${c}.user_id = $1 AND ${c}.place = 'dm' AND ${c}.kind = 'file_request'
+   AND ${c}.status = 'open' AND ${c}.expires_at > NOW()`;
+
 const PRIVATE_SQL = `
 SELECT m.id AS root_id, m.content, m.created_at, p.kind, p.state, p.result_ref, p.done_at, a.slug, a.name,
        a.icon_emoji, a.icon_image_id, a.repo_url,
@@ -466,6 +474,11 @@ SELECT m.id AS root_id, m.content, m.created_at, p.kind, p.state, p.result_ref, 
        -- History's then (services/ai-history.js reads it by the same rule),
        -- not a Needs you row with nothing left to do. Or about a change
        -- that is live or closed (ABOUT_CHANGE_END_SQL), which is History's too.
+       (p.state NOT IN ('done', 'dropped') AND EXISTS (
+          SELECT 1 FROM bot_cards oc
+            JOIN conversation_messages om ON om.id = oc.message_id AND om.deleted_at IS NULL
+            JOIN apps oa ON oa.id = oc.app_id AND oa.moderation_suspended_at IS NULL
+           WHERE ${OPEN_PLAN_WHERE('oc')} AND COALESCE(om.thread_root_id, om.id) = m.id)) AS open_plan,
        (EXISTS (${ABOUT_CHANGE_END_SQL})
         OR (p.state IN ('filed', 'posted') AND p.result_ref > 0 AND (
           EXISTS (SELECT 1 FROM chat_sessions cs
@@ -490,7 +503,8 @@ SELECT m.id AS root_id, m.content, m.created_at, p.kind, p.state, p.result_ref, 
    -- (unless reopened).
    AND (COALESCE(p.state, 'open') <> 'done'
         OR p.done_at >= NOW() - make_interval(days => $4))
- ORDER BY COALESCE((SELECT MAX(r.created_at) FROM conversation_messages r
+ ORDER BY open_plan DESC NULLS LAST,
+          COALESCE((SELECT MAX(r.created_at) FROM conversation_messages r
                      WHERE r.thread_root_id = m.id AND r.deleted_at IS NULL), m.created_at) DESC
  LIMIT $3`;
 
@@ -974,6 +988,8 @@ function shapePrivate(row) {
     // Filed as a request that has finished, or about a change that is live
     // or closed: History's, not Needs you's.
     ...(row.result_done === true ? { resultDone: true } : {}),
+    // 26 Dec 2026: a plan in it waits for their answer: Needs you's.
+    ...(row.open_plan === true ? { plan: true } : {}),
   };
 }
 
@@ -1350,6 +1366,7 @@ function threadSays(t, slotVotes = 0) {
  * an open one is not posted yet.
  */
 function privateSays(p) {
+  if (p?.plan === true) return 'their private thread with Homeroom bot: a plan in it waits for them to review it';
   // 4 Dec 2026: where its head stands, when a change is going in it.
   const head = require('./private-thread-changes').headSays(p?.head);
   if (head) return `their private thread with Homeroom bot: ${head}`;
@@ -1432,13 +1449,12 @@ function listsOf(needs, work, { botUsername = null } = {}) {
     const request = threadRequest(t);
     if (t.app && request) listed.add(requestKey(t.app.slug, request));
   }
-  // 4 Dec 2026: a private thread whose head is under way (building, in line,
-  // waiting on other people's votes) is In progress's, as the tab places it
-  // (model.ts privateTask); one that asks them something stays Needs you's.
-  const { headAsks } = require('./private-thread-changes');
-  const allPrivates = unfiledPrivate(work?.private, listed);
-  const privates = allPrivates.filter((p) => headAsks(p.head));
-  const privatesMoving = allPrivates.filter((p) => !headAsks(p.head));
+  // 26 Dec 2026: a private thread waits on them while a plan in it does
+  // (model.ts privateTask places it the same way), whatever else it holds.
+  // Every other one of theirs is In progress's: nothing stops until they
+  // come back to it.
+  const privates = (work?.private || []).filter((p) => p.plan === true);
+  const privatesMoving = unfiledPrivate(work?.private, listed).filter((p) => p.plan !== true);
   // 24 Nov 2026 (mobile 04): the threads somebody named them in with @, one
   // row each, unless the thread already has a Needs you row (a vote it owes
   // them wins); while it stands the thread is in no other list.
@@ -1478,12 +1494,10 @@ function listsOf(needs, work, { botUsername = null } = {}) {
   // them all.
   const liveCount = lists.liveThisWeek.length;
   lists.liveThisWeek = lists.liveThisWeek.slice(0, BOT_LIVE_MAX);
-  // The tab's headings count Needs you's rows that ask something (a private
-  // thread asks nothing), and every row of the others.
   return {
     ...lists,
     counts: {
-      needsYou: lists.needsYou.length - privates.length,
+      needsYou: lists.needsYou.length,
       inProgress: lists.inProgress.length,
       waiting: lists.waiting.length,
       liveThisWeek: liveCount,
@@ -1523,6 +1537,7 @@ module.exports = {
   yoursOf,
   yoursOn,
   PRIVATE_SQL,
+  OPEN_PLAN_WHERE,
   // Spelled out, not shorthand: scripts/check-sql.js follows it into ai-history.js.
   ABOUT_CHANGE_END_SQL: ABOUT_CHANGE_END_SQL,
   VIEWER_SQL,
