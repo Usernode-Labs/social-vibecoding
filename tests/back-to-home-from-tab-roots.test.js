@@ -76,6 +76,12 @@ function router() {
       location.href = entries[at];
       App._routeFromHash();
     },
+    forward() {
+      if (at === entries.length - 1) return;
+      at += 1;
+      location.href = entries[at];
+      App._routeFromHash();
+    },
   };
   const tabs = [];
   const noop = () => undefined;
@@ -128,6 +134,7 @@ function router() {
       App._routeFromHash();
     },
     back: () => history.back(),
+    forward: () => history.forward(),
     route: () => `${location.pathname}${location.search}${location.hash}`,
     // A main-realm array, so deepEqual compares contents rather than realms.
     onScreen: () => Array.from(App.SCREEN_IDS.filter(visible)),
@@ -145,6 +152,9 @@ for (const [label, address, screen, flag] of [
   // The Homeroom bot tab (#6530): it was left out of the chain, so Back from
   // it drew Home beside the bot's list and the request panel open next to it.
   ['Homeroom bot', '#workshop', 'ai-screen', '_inAi'],
+  // This week, which the weekly digest's bell row opens, had no flag at all,
+  // so the check at the foot of this file could not miss it.
+  ['This week', '#week', 'weekly-digest-screen', '_inWeeklyDigest'],
 ]) {
   test(`QA Q1: Back from ${label} to "/" leaves exactly Home on screen, Home lit`, () => {
     const r = router();
@@ -231,5 +241,46 @@ test('QA Q1: every screen that sets an _inX flag is sent home by both "/" branch
     assert.ok(bare.includes(`else if (${flag}) App.navigateHome();`),
       `the bare root sends ${flag} home`);
     assert.ok(create.includes(flag), `#create sends ${flag} home`);
+  }
+});
+
+// The address that opens each screen the router reveals, but for Home itself
+// and an app's own view, which App.currentApp says is open.
+const PAGES = {
+  'communities-screen': '#communities',
+  'workshop-screen': '#needs',
+  'weekly-digest-screen': '#week',
+  'leaderboard-screen': '#leaderboard',
+  'profile-screen': '#profile',
+  'admin-screen': '#admin',
+  'settings-screen': '#settings',
+  'messages-screen': '#messages',
+  'ai-screen': '#workshop',
+};
+
+test('every screen in App.SCREEN_IDS leaves only Home, by Back and by #create, and Forward opens it again', () => {
+  const screens = Array.from(router().App.SCREEN_IDS).filter((id) => id !== 'home-screen' && id !== 'app-view');
+  assert.deepEqual(Object.keys(PAGES).sort(), screens.sort(),
+    'a new screen is given its address here, so that Back from it is tried too');
+  for (const [screen, address] of Object.entries(PAGES)) {
+    const start = () => {
+      const r = router();
+      // Set after the boot, whose signed-in half this file does not run.
+      r.App.restoreFromHash();
+      r.App.user = { id: 7, username: 'ada', isAdmin: true, hasPlatformAccess: true };
+      r.go(address);
+      assert.deepEqual(r.onScreen(), [screen], `${address} opens ${screen}`);
+      return r;
+    };
+    const r = start();
+    r.back();
+    assert.equal(r.route(), '/');
+    assert.deepEqual(r.onScreen(), ['home-screen'], `Back from ${address} leaves only Home`);
+    r.forward();
+    assert.deepEqual(r.onScreen(), [screen], `Forward opens ${address} again, alone`);
+
+    const c = start();
+    c.go('#create');
+    assert.deepEqual(c.onScreen(), ['home-screen'], `#create from ${address} goes home first`);
   }
 });
