@@ -760,6 +760,9 @@
       var COLD = 'data-page-placeholder-cold';
       var OWN = 'data-page-placeholder-own';
       var ALONE = 'data-page-placeholder-alone';
+      var BARE = 'data-page-placeholder-bare';
+      var APPS = 'data-page-placeholder-apps';
+      var ABOUT = 'data-page-placeholder-about';
       // A page's own reads are given up after 15 s (lib/read-timeout.ts),
       // and the page then says so. This is the floor under that.
       var LIMIT_MS = 20000;
@@ -816,16 +819,29 @@
         if (value) root.style.setProperty(name, value); else root.style.removeProperty(name);
       }
 
+      // A CSS string. JSON writes a line break as \n and CSS reads that as
+      // the letter n, so whitespace is one space first.
+      function quoted(text) { return JSON.stringify(String(text).replace(/[\s\x00-\x1f\x7f]+/g, ' ')); }
+
       function dress(slug) {
         var k = slug ? known(slug) : { info: null, bar: null };
         var info = k.info || {};
         var name = info.communityName || info.name;
-        prop('--page-ph-name', name ? JSON.stringify(String(name)) : '');
-        prop('--page-ph-emoji', info.iconEmoji && !info.iconUrl ? JSON.stringify(String(info.iconEmoji)) : '');
+        prop('--page-ph-name', name ? quoted(name) : '');
+        prop('--page-ph-emoji', info.iconEmoji && !info.iconUrl ? quoted(info.iconEmoji) : '');
         prop('--page-ph-icon', /^\/[\w./?=&%-]+$/.test(info.iconUrl || '') ? 'url("' + info.iconUrl + '")' : '');
         prop('--page-ph-tint', k.bar && HEX.test(k.bar.c) ? k.bar.c : '');
         root.toggleAttribute(OWN, !!info.selfHosted);
         root.toggleAttribute(ALONE, info.memberCount === 1);
+        // The Hub's banner has a picture only where there is one app to open
+        // (dev-board/workshop/community-card.tsx): none on Homeroom's own, none
+        // while the first version is being made, and a community's apps are a
+        // row under the words instead.
+        var apps = info.apps && info.apps.length ? Math.min(info.apps.length + 1, 8) : 0;
+        root.toggleAttribute(BARE, !!(info.selfHosted || apps || (info.firstVersion && info.firstVersion !== 'live')));
+        if (apps) root.setAttribute(APPS, apps); else root.removeAttribute(APPS);
+        prop('--page-ph-about', info.about ? quoted(info.about) : '');
+        root.toggleAttribute(ABOUT, !!info.about);
       }
 
       // The project's colour on the desktop's bar, for a page opened from
@@ -898,7 +914,7 @@
       }
 
       function strip() {
-        [ATTR, ROOM, COLD, OWN, ALONE, 'data-page-placeholder-steps'].forEach(function (a) { root.removeAttribute(a); });
+        [ATTR, ROOM, COLD, OWN, ALONE, BARE, APPS, ABOUT, 'data-page-placeholder-steps'].forEach(function (a) { root.removeAttribute(a); });
       }
 
       // Every element of the document is here now, so the sidebar's own width counts.
