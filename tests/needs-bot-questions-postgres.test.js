@@ -7,7 +7,7 @@
 // What this pins:
 //   1. A request whose stored work state waits for its requester's answer
 //      (waiting_for_you · question, services/work-state.js) is owed by that
-//      requester: one row in the Needs you feed, its key in COUNTS_SQL's
+//      requester: one row in the Needs you feed, its key in countsFor's
 //      `owed`, and one row in GET /api/workshop/bot-questions, each by the
 //      bot's question post on the request (homeroom_bot_posts), saying what
 //      it asked.
@@ -91,8 +91,7 @@ test('the bot\'s questions in Needs you are the requests that wait on an answer'
     .filter((r) => Number(r.app_id) === Number(app.id) && r.kind === 'question')
     .map((r) => ({ id: Number(r.id), title: r.title, author: r.author, number: Number(r.number) }));
   const owed = async (viewer) => {
-    const row = (await pool.query(overview.COUNTS_SQL, [viewer.id, false, false])).rows
-      .find((r) => r.slug === app.slug);
+    const row = (await overview.countsFor(pool, { user: { id: viewer.id } })).counts[app.slug];
     return row ? { needs: Number(row.needs), owed: row.owed } : { needs: 0, owed: [] };
   };
   const listed = async (viewer) => (await pool.query(

@@ -11,7 +11,7 @@
 //
 // What this pins, for a viewer who is a community member but not a
 // collaborator on a project that is view-public and collab-private:
-//   1. COUNTS_SQL, ITEMS_SQL, NEEDS_FEED_SQL, NEEDS_FEED_IN_THREADS_SQL and
+//   1. countsFor, ITEMS_SQL, NEEDS_FEED_SQL, NEEDS_FEED_IN_THREADS_SQL and
 //      owedByCommunity count and list neither the open change nor the open
 //      settings decision.
 //   2. A bot question to that viewer on the same project still appears.
@@ -98,8 +98,7 @@ test('#6664: a project only collaborators take part in owes no vote to a non-col
 
   // The five readers, each for one viewer.
   const counts = async (viewer, isAdmin = false) => {
-    const row = (await pool.query(overview.COUNTS_SQL, [viewer.id, false, isAdmin])).rows
-      .find((r) => r.slug === app.slug);
+    const row = (await overview.countsFor(pool, { user: { id: viewer.id, isAdmin } })).counts[app.slug];
     return row ? { needs: Number(row.needs), owed: row.owed } : { needs: 0, owed: [] };
   };
   const items = async (viewer, isAdmin = false) => (await pool.query(

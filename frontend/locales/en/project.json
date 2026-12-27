@@ -1799,13 +1799,13 @@
     "text": "{{count}} to vote",
     "description": "Beside the heading of the Needs you card on a project's Hub: how many proposals this person has not yet looked at and still has to vote on."
   },
-  "hub.needs.skipped_one": {
-    "text": "{{count}} vote you skipped is still open",
-    "description": "Line on the Needs you card of a project's Hub when every proposal waiting for this person's vote is one they already swiped past without voting: how many of those can still be voted on."
+  "hub.needs.waiting_one": {
+    "text": "{{count}} waiting",
+    "description": "Beside the heading of the Needs you card on a project's Hub, while not all of what waits is a vote: how many things that page lists wait on this person (votes, plans, requests handed back, changes to fix, messages that name them)."
   },
-  "hub.needs.skipped_other": {
-    "text": "{{count}} votes you skipped are still open",
-    "description": "Line on the Needs you card of a project's Hub when every proposal waiting for this person's vote is one they already swiped past without voting: how many of those can still be voted on."
+  "hub.needs.waiting_other": {
+    "text": "{{count}} waiting",
+    "description": "Beside the heading of the Needs you card on a project's Hub, while not all of what waits is a vote: how many things that page lists wait on this person (votes, plans, requests handed back, changes to fix, messages that name them)."
   },
   "hub.needs.upForVote": {
     "text": "Up for a vote",
@@ -1824,16 +1824,16 @@
     "description": "Note under the Needs you card of a project's Hub for a person who is not a member of the community: they must join it before they can vote on the proposals. \"These\" are the proposals."
   },
   "hub.needs.none": {
-    "text": "Nothing more to vote on.",
-    "description": "Quiet line on a project's Hub, in place of the Needs you card, when no proposal waits for this person's vote."
+    "text": "Nothing is waiting on you.",
+    "description": "Quiet line on a project's Hub, in place of the Needs you card, when nothing in the project waits for this person: no vote, plan, request handed back, change to fix or message that names them."
   },
   "hub.needs.noneButRequests_one": {
-    "text": "Nothing more to vote on · <0>{{count}} request nobody has picked up</0>",
-    "description": "Quiet line on a project's Hub, in place of the Needs you card, when no proposal waits for this person's vote but some requests (filed issues) have nobody working on them. The part in <0></0> is a link that opens the Needs you tab. {{count}} is the number of such requests."
+    "text": "Nothing is waiting on you · <0>{{count}} request nobody has picked up</0>",
+    "description": "Quiet line on a project's Hub, in place of the Needs you card, when nothing in the project waits for this person but some requests (filed issues) have nobody working on them. The part in <0></0> is a link that opens the Needs you tab. {{count}} is the number of such requests."
   },
   "hub.needs.noneButRequests_other": {
-    "text": "Nothing more to vote on · <0>{{count}} requests nobody has picked up</0>",
-    "description": "Quiet line on a project's Hub, in place of the Needs you card, when no proposal waits for this person's vote but some requests (filed issues) have nobody working on them. The part in <0></0> is a link that opens the Needs you tab. {{count}} is the number of such requests."
+    "text": "Nothing is waiting on you · <0>{{count}} requests nobody has picked up</0>",
+    "description": "Quiet line on a project's Hub, in place of the Needs you card, when nothing in the project waits for this person but some requests (filed issues) have nobody working on them. The part in <0></0> is a link that opens the Needs you tab. {{count}} is the number of such requests."
   },
   "hub.needs.requestsAlone_one": {
     "text": "<0>{{count}} request nobody has picked up</0>",
@@ -6035,13 +6035,13 @@
     "text": "Show {{count}} more",
     "description": "Last row under Topics in a project's places, nested under the community in the desktop sidebar (a window 1024px or wider), when the sidebar shows only the first topics: shows the rest. {{count}} is how many more topics there are."
   },
-  "places.count.toVote_one": {
-    "text": "{{count}} to vote",
-    "description": "What the number beside Needs you in a project's list of places counts, read by screen readers: changes waiting for this person's vote. {{count}} is that number."
+  "places.count.needsYou_one": {
+    "text": "{{count}} waiting on you",
+    "description": "What the number beside Needs you in a project's list of places counts, read by screen readers: how many things on that page wait on this person (votes, plans, requests handed back, changes to fix, messages that name them). {{count}} is that number."
   },
-  "places.count.toVote_other": {
-    "text": "{{count}} to vote",
-    "description": "What the number beside Needs you in a project's list of places counts, read by screen readers: changes waiting for this person's vote. {{count}} is that number."
+  "places.count.needsYou_other": {
+    "text": "{{count}} waiting on you",
+    "description": "What the number beside Needs you in a project's list of places counts, read by screen readers: how many things on that page wait on this person (votes, plans, requests handed back, changes to fix, messages that name them). {{count}} is that number."
   },
   "places.count.unread_one": {
     "text": "{{shown}} unread",
@@ -6079,13 +6079,13 @@
     "text": "({{waiting}})",
     "description": "Read only by screen readers after the name of the places button at the top of a project's page, while something in the project waits for this person (a dot is shown). {{waiting}} is what waits, already worded, for example \"29 to vote, 4 unread\". Keep the parentheses."
   },
-  "places.bar.toVote_one": {
-    "text": "{{count}} to vote",
-    "description": "One thing that waits for this person, read by screen readers on the places button at the top of a project's page: changes waiting for their vote. {{count}} is how many."
+  "places.bar.needsYou_one": {
+    "text": "{{count}} waiting on you",
+    "description": "One thing that waits for this person, read by screen readers on the places button at the top of a project's page: what its Needs you lists (votes, plans, requests handed back, changes to fix, messages that name them). {{count}} is how many."
   },
-  "places.bar.toVote_other": {
-    "text": "{{count}} to vote",
-    "description": "One thing that waits for this person, read by screen readers on the places button at the top of a project's page: changes waiting for their vote. {{count}} is how many."
+  "places.bar.needsYou_other": {
+    "text": "{{count}} waiting on you",
+    "description": "One thing that waits for this person, read by screen readers on the places button at the top of a project's page: what its Needs you lists (votes, plans, requests handed back, changes to fix, messages that name them). {{count}} is how many."
   },
   "places.bar.unread_one": {
     "text": "{{count}} unread",

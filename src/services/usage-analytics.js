@@ -9,7 +9,9 @@
 //
 //   ui_experience / ui_telemetry_delivery   the shell's UI telemetry
 //       (services/ui-telemetry.js): screens visited and in what order, how
-//       long a few actions took and whether they failed, page load times.
+//       long a few actions took and whether they failed, page load times,
+//       and errors in Homeroom's own scripts (a kind and a place, never the
+//       message).
 //       The admin Journey page reads its paths, next steps and "possibly
 //       lost" visits from these rows.
 //   first_session_moment   the made screen's moments

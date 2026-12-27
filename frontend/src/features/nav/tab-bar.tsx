@@ -206,9 +206,16 @@ export function tabLabel(
  * 2026), so the anchor's text is its name, as the prerender ships it. Only
  * the blue number adds to it: said in words after the tab's own word, which
  * comes first so a voice command that says what is on screen still finds it.
+ * `other` is how many of them are not votes: with none, it says votes.
  */
-export function communitiesAriaLabel(votes = 0): string | undefined {
-  return votes > 0 ? translate('core:tabs.communitiesVotes', { count: votes }) : undefined;
+export function communitiesAriaLabel(needs = 0, other = 0): string | undefined {
+  if (!(needs > 0)) return undefined;
+  return other > 0 ? translate('core:tabs.communitiesNeeds', { count: needs }) : translate('core:tabs.communitiesVotes', { count: needs });
+}
+
+/** Pure: what the tab's number counts, as a message id: votes while that is all there is, else things. */
+export function needsWaitingId(other: number): string {
+  return other > 0 ? 'core:tabs.needsWaiting' : 'core:tabs.votesWaiting';
 }
 
 /**
@@ -248,18 +255,18 @@ function onWorkshopClick(event: React.MouseEvent<HTMLAnchorElement>): void {
 }
 
 /**
- * Every vote waiting on you (../workshop/community-scope.ts `badgeNeeds`,
+ * Everything waiting on you, as Needs you lists it (../workshop/community-scope.ts `badgeNeeds`,
  * which leaves an unchosen community's out), on the Communities tab, in the
  * accent, because it asks for you. Only above zero, and never in the
  * prerender (the store starts empty). While it shows, app.css hides the
  * quiet unread-channels count beside it: one number per glyph. A look whose
  * Home already says it with the Needs you card draws neither (app.css).
  */
-function VotesBadge({ count }: { count: number }) {
+function VotesBadge({ count, other }: { count: number; other: number }) {
   const t = useMessages();
   if (!(count > 0)) return null;
   return (
-    <span className="platform-tab-votes" aria-label={t('core:tabs.votesWaiting', { count })}>
+    <span className="platform-tab-votes" aria-label={t(needsWaitingId(other), { count })}>
       {capCount(count)}
     </span>
   );
@@ -1169,10 +1176,11 @@ export function PlatformTabs() {
   // read at once rather than a moment after sign-in.
   const sidebarRows = useSidebarRows();
   useEffect(() => (viewer ? warmCommunities(sidebarRows ? 0 : undefined) : undefined), [viewer, sidebarRows]);
-  // Every vote waiting on you, less an unchosen community's (the one every
+  // Everything waiting on you, less an unchosen community's (the one every
   // account is put in, until you have taken part there): the one count the
   // tab carries, on the phone's bar and the sidebar alike.
   const votes = Number(scope.badgeNeeds) || 0;
+  const notVotes = Number(scope.badgeOther) || 0;
   // The sidebar's own rows under Recents (./rail-communities.tsx).
   const railShown = useRailCommunities();
   // TWO WAYS TO HAVE NO RAIL, and they are not the same fact. The ROUTE can
@@ -1394,11 +1402,11 @@ export function PlatformTabs() {
           aria-current={lit === key ? 'page' : undefined}
           // #5040: the blue number is said in words too, after the tab's name.
           aria-label={key === 'workshop'
-            ? communitiesAriaLabel(votes)
+            ? communitiesAriaLabel(votes, notVotes)
             : tabLabel(key, t(label), viewer).ariaLabel}
           // Pointed at, the tab says what its blue number counts. None at
           // zero, as the prerender ships it.
-          title={key === 'workshop' && votes > 0 ? t('core:tabs.votesWaiting', { count: votes }) : undefined}
+          title={key === 'workshop' && votes > 0 ? t(needsWaitingId(notVotes), { count: votes }) : undefined}
           onClick={(event) => onTabClick(event, key, href)}
         >
           <span className="platform-tab-mark">
@@ -1458,7 +1466,7 @@ export function PlatformTabs() {
                 title={ai ? t('core:tabs.unreadAiTitle', { count: ai }) : undefined}
               />
             ) : null}
-            {key === 'workshop' ? <VotesBadge count={votes} /> : null}
+            {key === 'workshop' ? <VotesBadge count={votes} other={notVotes} /> : null}
           </span>
           <span className="platform-tab-label">{tabLabel(key, t(label), viewer).text}</span>
         </a>,

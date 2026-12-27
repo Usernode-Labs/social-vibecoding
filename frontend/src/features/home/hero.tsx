@@ -210,6 +210,13 @@ export function HeroSearchKey() {
   );
 }
 
+/** Pure: the Needs you button's words and picture: votes while votes are all that wait, else things. */
+export function heroWords(other: number): { long: string; short: string; mark: string } {
+  return other > 0
+    ? { long: 'home:hero.things', short: 'home:hero.thingsShort', mark: '📥' }
+    : { long: 'home:hero.votes', short: 'home:hero.votesShort', mark: '🗳️' };
+}
+
 /**
  * The votes waiting on the viewer, when any are, and New project.
  *
@@ -229,8 +236,16 @@ export function HeroSearchKey() {
  * the words kept on this device), as wide as the button it stands for. They
  * are not elements, because the row's rules count its children.
  */
-export function HeroActionsView({ canCreate, votes, waiting = false }: { canCreate: boolean; votes: number; waiting?: boolean }) {
+export function HeroActionsView({ canCreate, votes, other = 0, waiting = false }: {
+  canCreate: boolean;
+  /** Everything waiting on you, as Needs you lists it, which the button opens. */
+  votes: number;
+  /** How many of those are not votes: with any, the button says things. */
+  other?: number;
+  waiting?: boolean;
+}) {
   const t = useMessages('home');
+  const words = heroWords(other);
   return (
     <div
       className="gh-hero-actions home-hero-actions"
@@ -238,10 +253,10 @@ export function HeroActionsView({ canCreate, votes, waiting = false }: { canCrea
       data-waiting={waiting ? t('home:create.label') : undefined}
     >
       {votes > 0 ? (
-        <a href={NEEDS_PAGE} className="gh-pill gh-pill-sun" data-home-hero-votes="" aria-label={t('home:hero.votes', { count: votes })}>
-          <span className="home-hero-votes-mark" aria-hidden="true">🗳️</span>
-          <span className="home-hero-votes-long" aria-hidden="true">{t('home:hero.votes', { count: votes })}</span>
-          <span className="home-hero-votes-short" aria-hidden="true">{t('home:hero.votesShort', { count: votes })}</span>
+        <a href={NEEDS_PAGE} className="gh-pill gh-pill-sun" data-home-hero-votes="" aria-label={t(words.long, { count: votes })}>
+          <span className="home-hero-votes-mark" aria-hidden="true">{words.mark}</span>
+          <span className="home-hero-votes-long" aria-hidden="true">{t(words.long, { count: votes })}</span>
+          <span className="home-hero-votes-short" aria-hidden="true">{t(words.short, { count: votes })}</span>
         </a>
       ) : null}
       {canCreate ? (
@@ -263,12 +278,14 @@ export function HeroActions() {
   const grid = useStoreState(gridStore);
   const scope = useStoreState(communityScopeStore);
   const t = useMessages('home');
-  // The votes button's words, for the next visit's placeholder; null is not counted yet.
+  const other = Number(scope.badgeOther) || 0;
+  // The Needs you button's words, for the next visit's placeholder; null is not counted yet.
   useEffect(() => {
     const count = scope.badgeNeeds;
-    if (count != null) saveHero({ votes: count > 0 ? [t('home:hero.votesShort', { count }), t('home:hero.votes', { count })] : [] });
-  }, [scope.badgeNeeds, t]);
-  return <HeroActionsView canCreate={!!(grid.ready && grid.create)} votes={Number(scope.badgeNeeds) || 0} waiting={!grid.ready} />;
+    const words = heroWords(other);
+    if (count != null) saveHero({ votes: count > 0 ? [t(words.short, { count }), t(words.long, { count })] : [] });
+  }, [scope.badgeNeeds, other, t]);
+  return <HeroActionsView canCreate={!!(grid.ready && grid.create)} votes={Number(scope.badgeNeeds) || 0} other={other} waiting={!grid.ready} />;
 }
 
 function LatestIcon({ latest }: { latest: WeekLatestView }) {

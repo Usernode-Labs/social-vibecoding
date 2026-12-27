@@ -34,7 +34,7 @@
  * failure is not silent to anyone looking. `islandErrors` keeps the list on
  * `window.UsernodeReact.islandErrors` as well, because "which island went"
  * is the question a bug report has to answer and the console is gone by the
- * time anyone asks.
+ * time anyone asks. That list stays in the page: it holds the message.
  */
 
 import { Component, type ErrorInfo, type ReactNode } from 'react';
@@ -63,6 +63,19 @@ if (typeof window !== 'undefined') {
   const w = window as unknown as { UsernodeReact?: Record<string, unknown> };
   w.UsernodeReact = w.UsernodeReact || {};
   w.UsernodeReact.islandErrors = islandErrors;
+}
+
+/**
+ * Records that a part stopped (public/js/ui-telemetry.js stoppedPart): its
+ * name, the kind of error and the place in Homeroom's own scripts, never the
+ * message. React keeps an error a boundary caught from the page, so nothing
+ * else would hear of it, at start-up or after.
+ */
+function reportStopped(name: string, error: unknown): void {
+  try {
+    (window as unknown as { UITelemetry?: { stoppedPart?: (name: string, error: unknown) => void } })
+      .UITelemetry?.stoppedPart?.(name, error);
+  } catch { /* a part that stopped is not made worse by its report */ }
 }
 
 interface IslandProps {
@@ -99,6 +112,7 @@ export class Island extends Component<IslandProps, IslandState> {
     for (const listener of [...listeners]) {
       try { listener(); } catch { /* one listener's failure is not another's */ }
     }
+    reportStopped(this.props.name, error);
   }
 
   render(): ReactNode {

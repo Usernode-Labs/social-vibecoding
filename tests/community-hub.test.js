@@ -136,12 +136,12 @@ test('a project page is its places, Hub, Needs you and Workshop, and the Discuss
   assert.doesNotMatch(hub, /data-ws-start-change/, 'no Start a new change at its foot');
   // Needs you's quiet line when no vote is owed (#3408), and none on a
   // project nobody else is in; the same from a project's first day.
-  assert.match(hub, /queue=\{v\.queue\}\s+unclaimed=\{v\.dashboard \? v\.dashboard\.unclaimed : 0\}\s+mine=\{v\.mine\}\s+alone=\{alone\}/);
+  assert.match(hub, /queue=\{v\.queue\}\s+waiting=\{waiting\}\s+unclaimed=\{v\.dashboard \? v\.dashboard\.unclaimed : 0\}\s+mine=\{v\.mine\}\s+alone=\{alone\}/);
   assert.doesNotMatch(LANDER, /first_week|weekOne|hubWorkEmpty|workEmpty/, 'no first week of its own');
   // For somebody signed in who has not joined, the same row says "Up for a
   // vote · Join to vote on these." (the hand-off of 11 Nov 2026, `outsider`).
-  assert.match(read(HUB), /\{owes\s*\? <NeedsRow queue=\{queue\} slug=\{slug\} canPost=\{canPost\} onOpen=\{onNeeds\} outsider=\{outsider\} \/>\s*: <NothingToVote unclaimed=\{claims\} onOpen=\{onWork\} alone=\{alone\} \/>\}/,
-    'Needs you only while a vote is owed; one quiet line in its place otherwise, naming the open requests nobody has picked up as the way to the Workshop (Needs you is votes alone)');
+  assert.match(read(HUB), /\{owes\s*\? <NeedsRow queue=\{queue\} waiting=\{waiting\} canPost=\{canPost\} onOpen=\{onNeeds\} outsider=\{outsider\} \/>\s*: <NothingToVote unclaimed=\{claims\} onOpen=\{onWork\} alone=\{alone\} \/>\}/,
+    'Needs you only while something waits; one quiet line in its place otherwise, naming the open requests nobody has picked up as the way to the Workshop');
   assert.match(read(HUB), /const claims = Math\.max\(0, Number\(unclaimed\) \|\| 0\);/, 'the requests are the view model\'s unclaimed count, not queue rows');
   // Each row is a door to its place.
   // The Discussion row's door is App.openDiscussionInHub (6 Dec 2026): it
@@ -234,11 +234,11 @@ test('For you\'s Discussion row: the channel\'s name, its last line, what is new
   assert.equal(card(null, { alone: true }), '', 'nothing before the read on a project nobody else is in');
 });
 
-test('For you\'s Needs you opens the queue and counts the votes owed', () => {
+test('For you\'s Needs you opens its page and counts what waits there', () => {
   const { ForYouCard } = loadTsx(HUB);
   const row = (key, title, who) => ({ t: 'card', key, card: { title: { text: title } }, who, kind: 'vote' });
   const card = (queue, canPost = true) => renderToHtml(createElement(ForYouCard, {
-    slug: 'garden', name: 'Garden', queue, mine: null, workEmpty: null, alone: false, canPost,
+    queue, waiting: queue.length, mine: null, alone: false, canPost,
     onNeeds: () => {}, onWork: () => {}, onDiscussion: () => {}, data: community({ channel: null }),
   }));
   const needs = card([row('a', 'Dark mode', 'ada'), row('b', 'Tags', 'lin'), row('c', 'Export', 'kai')]);
@@ -259,8 +259,8 @@ test('For you\'s Needs you opens the queue and counts the votes owed', () => {
   // A card of For you's row, shaped as its neighbours are: a tile, "Needs
   // you", then the line under it.
   const none = renderToHtml(createElement(NothingToVote, { unclaimed: 0, onOpen: () => {} }));
-  assert.match(none, /^<div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none=""><div class="[^"]*">[\s\S]*?<\/div><span class="wip-hub-door-text"><span class="wip-hub-door-title">Needs you<\/span><span class="wip-hub-door-sub">Nothing more to vote on\.<\/span><\/span><\/div>$/);
-  assert.match(card([]), /<div class="dev-ws-strip dev-ws-foryou"><div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none="">[\s\S]*?Nothing more to vote on\.<\/span><\/span><\/div>/);
+  assert.match(none, /^<div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none=""><div class="[^"]*">[\s\S]*?<\/div><span class="wip-hub-door-text"><span class="wip-hub-door-title">Needs you<\/span><span class="wip-hub-door-sub">Nothing is waiting on you\.<\/span><\/span><\/div>$/);
+  assert.match(card([]), /<div class="dev-ws-strip dev-ws-foryou"><div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none="">[\s\S]*?Nothing is waiting on you\.<\/span><\/span><\/div>/);
 
   // Members & activity is the hero's since #3268, and the fortnight How
   // it's going's: pinned in tests/community-hub-details.test.js.

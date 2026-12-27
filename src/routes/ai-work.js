@@ -60,7 +60,9 @@ function demoWork() {
       { rootId: -9106, title: 'Staging demo: a private idea about Homeroom', kind: 'ask', app: homeroom, at: at(1) },
       { rootId: -9107, title: 'Staging demo: a private thread about Homeroom, marked done', kind: 'idea', app: homeroom, at: at(3), state: 'done', doneAt: at(3) },
       { rootId: -9101, title: 'Staging demo idea: a calendar for the garden', kind: 'idea', app: null, at: at(2) },
-      { rootId: -9102, title: 'Staging demo draft: sort by date', kind: 'draft_request', app, at: at(5) },
+      // 26 Dec 2026: with a plan in it that waits for an answer, so it is Needs
+      // you's (Review plan); the others are In progress's.
+      { rootId: -9102, title: 'Staging demo draft: sort by date', kind: 'draft_request', app, at: at(5), plan: true },
       // #6250: a private thread filed as a request keeps its row and says
       // where it went ("Only you · Staging demo app · Filed as #404"). #404 is
       // obviously fake and names no request the demo lists.
@@ -83,7 +85,7 @@ function demoWork() {
       { threadId: -9208, number: 9208, kind: 'work', title: 'Staging demo: tag filter', app, change: { id: -9208, number: 9209 }, href: issue(app, 9208), group: 'next', work: { stage: 'building' }, at: day(20), by: 'bot', whoYou: true },
       { threadId: -9216, number: 9216, kind: 'work', title: 'Staging demo: a sound toggle', app: game, change: null, href: issue(game, 9216), group: 'next', work: { stage: 'building', line: { code: 'claimed', by: 'staging-demo-partner' } }, at: at(5), by: 'someone' },
       // 1 Dec 2026 (one task list): a change of the person's own, started and
-      // left alone for twelve days: Not moving, in Needs you (Take a look).
+      // left alone for twelve days: Not moving, in Waiting on someone.
       { threadId: -9230, number: 9230, kind: 'work', title: 'Staging demo: a change you started and left', app: game, change: { id: -9230, number: 9231 }, href: issue(game, 9230), group: 'next', work: { stage: 'building' }, at: at(300), by: 'you', whoYou: true, quietDays: 12 },
     ],
     waiting: [
@@ -97,7 +99,7 @@ function demoWork() {
       // its checks still running: Checking, being made, not up for a vote.
       { threadId: -9232, number: 9232, kind: 'work', title: 'Staging demo: your change being checked', app: game, change: { id: -9232, number: 9233 }, href: issue(game, 9232), group: 'waiting', work: { stage: 'checking' }, at: at(1), by: 'you', whoYou: true },
       // And a request of theirs whose claim lapsed twelve days ago: not
-      // started, so Needs you, Take a look.
+      // started, so in Waiting on someone too.
       { threadId: -9234, number: 9234, kind: 'work', title: 'Staging demo: your request, claimed and left', app: game, change: null, href: issue(game, 9234), group: 'waiting', work: { stage: 'reading', line: { code: 'waiting' } }, at: at(290), whoYou: true, quietDays: 12 },
     ],
     live: [

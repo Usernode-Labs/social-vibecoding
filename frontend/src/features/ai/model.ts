@@ -32,7 +32,7 @@ import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForChoi
 import type { WorkState, WorkStatePush } from '../../lib/work-state';
 import { dayKeyOf } from '../../lib/time-zone';
 import { FAILING_LINES, NOT_STARTED, READY } from '../../lib/work-stages';
-import { GOING_LIVE_WORD, IDLE_WORDS, RELEASE_FAILED_WORD, STALL_DAYS, cardOf } from '../dev-board/list/task-model';
+import { GOING_LIVE_WORD, IDLE_WORDS, RELEASE_FAILED_WORD, STALL_DAYS, runningOf } from '../dev-board/list/task-model';
 import type { PicturePair, RowPicture, TaskFacts } from '../dev-board/list/task-model';
 
 export interface AiApp {
@@ -72,6 +72,13 @@ export interface AiPrivate {
    * that is live or closed (13 Nov 2026): History's, not Needs you's.
    */
   resultDone?: boolean;
+  /**
+   * 26 Dec 2026: a plan Homeroom bot wrote in it waits for the viewer's
+   * answer, the one thing a private thread can wait on them for
+   * (src/services/ai-work.js OPEN_PLAN_WHERE). Every other private thread is
+   * In progress's.
+   */
+  plan?: boolean;
   /**
    * 14 Nov 2026: how many of its messages are new to the viewer. A thread
    * carries its own count now that no Main Chat counts them for it. Absent
@@ -1006,11 +1013,6 @@ export function namedRows(needs: NeedItem[] | null, work: AiWork | null): AiName
   const taken = new Set<number>();
   for (const item of needs || []) if (Number(item.threadId) > 0) taken.add(Number(item.threadId));
   for (const t of work?.needs || []) if (!isOwed(owed, t)) taken.add(t.threadId);
-  // 1 Dec 2026: a thread its own facts put in Needs you anyway (your change
-  // whose tests failed, with no turn running on it) keeps its own row
-  // there: an @ row with Dismiss beside it would only hand the row back to
-  // Needs you when dismissed, so it is not offered.
-  for (const t of [...(work?.next || []), ...(work?.waiting || [])]) if (cardOf(threadTask(t)) === 'needs') taken.add(t.threadId);
   return (work?.named || []).filter((n) => !taken.has(n.threadId) && !isOwed(owed, n));
 }
 
@@ -1110,6 +1112,8 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
         ? { change: { number: Number(item.number), for: Number(item.request?.number) > 0 ? [Number(item.request!.number)] : [] } }
         : {}),
       ...(closing > 0 ? { closes: closing } : {}),
+      // Its votes are in: it waits for a fix, not for a vote.
+      ...(waiting ? { task: { stage: 'making' as const, asks: 'other' as const, yours: true } } : {}),
     });
   }
   for (const t of work?.needs || []) {
@@ -1188,7 +1192,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
     // 5 Nov 2026: and one filed as a request that has finished: History's.
     // 13 Nov 2026: as is one about a change that is live or closed, which
     // was listed here and, as the change, under Live this week.
-    if (p.resultDone) continue;
+    if (p.resultDone && !p.plan) continue;
     // 1 Nov 2026: a thread about a request or a change is drawn by it, its
     // number before its title as a request's row is ("#18 Dark mode").
     const about = p.about && p.about.number > 0 && p.app ? p.about : null;
@@ -1205,7 +1209,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
           : p.state === 'dropped'
             ? { id: 'messages:ai.row.privatePutAway', values: { project } }
             : null;
-    const task = privateTask(p.head);
+    const task = privateTask(p.head, p.plan === true);
     rows.push({
       key: `private:${p.rootId}`,
       title: p.title,
@@ -1221,12 +1225,12 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
         : went || (p.app
           ? { id: 'messages:ai.row.privateDraft', values: { project } }
           : { id: 'messages:ai.row.privateIdea' }),
-      pill: null,
+      pill: p.plan ? { id: NEED_PILLS.plan } : null,
       href: null,
       rootId: p.rootId,
-      // 4 Dec 2026: where its head stands places it (privateTask): under
-      // way, it is In progress's, though it is listed here.
-      ...(task ? { task } : {}),
+      // Where it stands places it (privateTask): In progress's, though it is
+      // listed here, unless a plan in it waits.
+      task,
       // A private thread is not a `threads` row; its new mark is its own
       // (14 Nov 2026: no Main Chat counts it).
       threadId: null,
@@ -1499,9 +1503,12 @@ export function threadTask(t: AiThread): TaskFacts {
   if (code === 'fixing' || code === 'fixing_check') return { stage: 'checking', yours, word: { id: 'core:work.stage.fixing' } };
   // It waits on its requester: when that is you (you filed it), the move is yours (rule 2b).
   // 10 Dec 2026: a plan's choices wait for an answer, not for the plan's OK (waitsForChoices).
+  // 26 Dec 2026: one its project's creator or admins decide waits on them,
+  // whoever asked for it ("@jo").
   if (stage === 'waiting_for_you') {
     const waitsFor = waitsForChoices(t.work) ? 'question' : t.work.why || null;
-    return { stage: 'answer', yours, yourMove: t.whoYou === true, waitsOn: t.whoYou ? null : t.who || null, waitsFor };
+    const theirs = t.work.cause === 'others';
+    return { stage: 'answer', yours, yourMove: t.whoYou === true && !theirs, waitsOn: theirs ? t.work.causeNames?.[0] || null : t.whoYou ? null : t.who || null, waitsFor };
   }
   if (stage === 'up_for_vote') {
     const v = t.votes || null;
@@ -1540,20 +1547,19 @@ export function threadTask(t: AiThread): TaskFacts {
   return { stage: 'making', yours };
 }
 
-/** The order the cards come in, for the card a private thread takes (privateTask). */
-const CARD_RANK: Readonly<Record<ReturnType<typeof cardOf>, number>> = { needs: 0, others: 1, progress: 2, done: 3 };
+/** A private thread nothing runs in: "Only you". */
+const PRIVATE_IDLE: TaskFacts = Object.freeze({ stage: 'making', yours: true, idle: true, word: { id: 'messages:ai.short.private' } }) as TaskFacts;
 
 /** Pure: one change of a private thread's head, read as its own row would be (privateTask). */
 function headTask(c: PrivateHeadLine): TaskFacts {
   switch (c.turn) {
-    // Theirs to answer (a plan, a question, their approval, a vote against,
-    // a build that stopped), or live and news to read: Read, as it was.
-    case 'you':
-    case 'live':
-      return { stage: 'making', asks: 'other', yours: true };
-    // Posted, and nobody has started it: theirs (rule 2b).
-    case 'posted':
-      return { stage: 'notStarted', yours: true };
+    // Theirs to answer (a question, their approval, a vote against, a build
+    // that stopped): the change's own row or card asks for that, so the
+    // thread says whose turn it is and counts nowhere. Live and news to
+    // read, or posted and nobody has started it: nothing runs in it.
+    case 'you': return { stage: 'making', yours: true, idle: true, word: { id: 'messages:threadChanges.turn.you' } };
+    case 'live': return { stage: 'making', yours: true, idle: true, word: { id: 'messages:threadChanges.turn.live' } };
+    case 'posted': return { stage: 'making', yours: true, idle: true, word: { id: 'messages:threadChanges.turn.posted' } };
     case 'waiting': {
       // Up for a vote, waiting on other people's: "Up for a vote · 1/2".
       if (c.step === 'vote') {
@@ -1579,26 +1585,24 @@ function headTask(c: PrivateHeadLine): TaskFacts {
     // Queued for Homeroom bot: "Waiting its turn", as any row queued for it says.
     case 'line': return { stage: 'making', yours: true, idle: true, word: { id: 'core:work.line.queued' } };
     case 'paused': return { stage: 'making', yours: true, idle: true, word: { id: 'messages:threadChanges.turn.paused' } };
-    default: return { stage: 'making', asks: 'other', yours: true };
+    default: return PRIVATE_IDLE;
   }
 }
 
 /**
- * Pure (4 Dec 2026): a private thread's facts, read off its head
- * (AiPrivate.head), or null with nothing going in it, whose row stays Needs
- * you's Read. All workshop threads used to list every open private thread
- * under Needs you, even one whose head said it waited on somebody's vote or
- * was being built. Each change is read as its own row would be, and the
- * thread takes the one whose card comes first (Needs you, Waiting on
- * someone, In progress): a change to answer, one that went live (news to
- * read) or one posted that nobody started keeps it in Needs you; else it is
- * In progress, tagged as its head says ("Up for a vote · 1/2", "Bot is
- * building", "Waiting its turn"). The rules are task-model.ts's; this only
- * says the facts.
+ * Pure: a private thread's facts. 26 Dec 2026: it waits on the person while a
+ * plan in it does (`plan`), and only then: "Review plan", in Needs you. Every
+ * other one is In progress's, tagged as its head says (AiPrivate.head: "Up for
+ * a vote · 1/2", "Bot is building", "Waiting its turn"), or "Only you" with
+ * nothing going in it. Until then every open private thread stood under Needs
+ * you, and counted there, until it was marked done. Of several changes the one
+ * that runs speaks for the thread, else its first. The rules are
+ * task-model.ts's; this only says the facts.
  */
-export function privateTask(head: readonly PrivateHeadLine[] | null | undefined): TaskFacts | null {
-  if (!head || !head.length) return null;
-  return head.map(headTask).reduce((best, f) => (CARD_RANK[cardOf(f)] < CARD_RANK[cardOf(best)] ? f : best));
+export function privateTask(head: readonly PrivateHeadLine[] | null | undefined, plan = false): TaskFacts {
+  if (plan) return { stage: 'making', asks: 'plan', waitsFor: 'plan', yours: true };
+  const tasks = (head || []).map(headTask);
+  return tasks.find(runningOf) || tasks[0] || PRIVATE_IDLE;
 }
 
 /**

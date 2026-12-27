@@ -143,7 +143,7 @@ function Row({ info, current, go }: { info: CommunityInfo; current: boolean; go:
       )}
       title={communityNameOf(info)}
       subtitle={switcherSub(info)}
-      trailing={<><Waiting n={Number(info.needs) || 0} /><SwitcherTick on={current} color={color} /></>}
+      trailing={<><Waiting n={Number(info.votes) || 0} /><SwitcherTick on={current} color={color} /></>}
       chevron={false}
     />
   );
@@ -264,7 +264,7 @@ export function SwitcherBody(): ReactNode {
             )}
             title={t('communities:switcher.allProjects.name')}
             subtitle={t('communities:switcher.allProjects.where')}
-            trailing={<><Waiting n={Number(st.totalNeeds) || 0} /><SwitcherTick on={false} /></>}
+            trailing={<><Waiting n={Number(st.totalVotes) || 0} /><SwitcherTick on={false} /></>}
             chevron={false}
           />
         ) : null}
@@ -305,7 +305,7 @@ export function SwitcherBody(): ReactNode {
           )}
           title={t('communities:switcher.all.name')}
           subtitle={st.list ? t('communities:switcher.all.count', { count: st.list.length }) : t('communities:switcher.all.every')}
-          trailing={<><Waiting n={Number(st.totalNeeds) || 0} /><SwitcherTick on={all} /></>}
+          trailing={<><Waiting n={Number(st.totalVotes) || 0} /><SwitcherTick on={all} /></>}
           chevron={false}
         />}
         {/* #3543: two ways out, not one. "Join or start a community" went

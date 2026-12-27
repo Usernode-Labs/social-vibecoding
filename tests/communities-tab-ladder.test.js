@@ -262,9 +262,9 @@ test('#5708: the bar has no votes detour, and a press from another tab opens the
   assert.doesNotMatch(src, /goToVotes|openPlace/, 'the bar never routes to Needs you itself');
   assert.doesNotMatch(src, /onVotes|pageOnScreen/);
   // The number itself is unchanged: the badge, its count and its tooltip.
-  assert.match(src, /const votes = Number\(scope\.badgeNeeds\) \|\| 0;/, 'every vote waiting on you');
-  assert.match(src, /<VotesBadge count=\{votes\} \/>/);
-  assert.match(src, /title=\{key === 'workshop' && votes > 0 \? t\('core:tabs\.votesWaiting', \{ count: votes \}\) : undefined\}/,
+  assert.match(src, /const votes = Number\(scope\.badgeNeeds\) \|\| 0;/, 'everything waiting on you');
+  assert.match(src, /<VotesBadge count=\{votes\} other=\{notVotes\} \/>/);
+  assert.match(src, /title=\{key === 'workshop' && votes > 0 \? t\(needsWaitingId\(notVotes\), \{ count: votes \}\) : undefined\}/,
     'pointed at, the tab says what the number counts, and nothing at zero');
   // The sidebar row is still decided first, and the lit tab is still the ladder.
   const sidebarAt = src.indexOf("if (key === 'workshop' && sidebarRows && lit === 'workshop')");

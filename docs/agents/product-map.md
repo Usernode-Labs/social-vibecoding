@@ -56,10 +56,13 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   names (`open`, `others`, `busy`, `live`), which checks select on.
   **Both lists are drawn by one component with one set of rules**
   (the rule is in `AGENTS.md`, "Communities own projects").
-  Needs you is what asks you (a vote you can still cast, a plan, a reply, a
-  fix) and what is yours (filed or claimed) that nobody started or that
-  stalled with the move yours ("Take a look"), new since your visit first,
-  then newest, held still under the pointer. While it is read it draws rows
+  Needs you is what stops until you act (a vote you can still cast, a plan,
+  a question, a request handed back to you, a fix, a mention): the same set
+  as the Needs you page's cards and every number that says it
+  (`services/needs-cards.js`, 26 Dec 2026). A request of yours nobody
+  started, or a change you left, is in Waiting on someone, and any other
+  private thread in In progress. Newest first,
+  held still under the pointer. While it is read it draws rows
   as a loading placeholder, as many as this device last had for this account
   and list (26 Dec 2026, `dev-board/list/needs-rows.ts`, `needs-wait.tsx`);
   every other section, and any with nothing in it or folded, is its head
@@ -198,8 +201,9 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   work's place (`dev-board/workshop/first-change.tsx`).
   **Home is the page of apps and of the communities to join (One Home,
   #6361).** It opens on the **welcome hero** (`features/home/hero.tsx`):
-  a greeting, Home's search, the votes waiting on you (the Communities tab's
-  own count, the sun pill while there are any) and New project, and with
+  a greeting, Home's search, what waits on you (the Communities tab's own
+  count, the sun pill while there is any: "3 votes" while votes are all of
+  it, else "3 things") and New project, and with
   them Get started, else the newest change that went live in your apps and
   how many did this week (`src/services/home-week.js`, carried as `week` by
   GET /api/home-panels): beside them where the sky has the room, under them
@@ -243,9 +247,9 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   `summary-card.tsx` `SummaryCard`, 10 Dec 2026; side by side from 768px,
   stacked on a phone): its number, its name over one grey line of what the
   number is made of, a bar of those parts, a chevron. **Needs you**, in the
-  accent, opens `#needs` and counts the decisions on that page (its feed,
-  `readNeedsFeed`: votes, answers to Homeroom bot's questions) and, beside
-  them, work to act on, and **All workshop threads**, in ink, opens
+  accent, opens `#needs` and counts that page's cards, by what each asks
+  (votes, answers to Homeroom bot's questions, the rest to act on), and
+  **All workshop threads**, in ink, opens
   `#workshop` and counts what its cards hold, by the page's own reads
   and rules (`features/ai/tally.ts` `threadsTally`: need you, running,
   waiting, done this week). The two pins are separate acts
@@ -278,6 +282,13 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   opens the page it waits on (`features/review-flow/task.ts`). A request
   nobody started, a change you left and any other private thread are not in
   it. A project's own Needs you is the same run with that project's cards.
+  **Every number that opens this page is this page's number**
+  (`needsSetFor`, `GET /api/workshop/counts`): the Communities tab, Home's
+  button, a project's Needs you row and card, the app menu. The tab and
+  Home's button leave out a community you are in only because every account
+  is, until you take part there (`asksForYou` in
+  `features/workshop/community-scope.ts`). A number that says "to vote" (a
+  project's tile, the switcher) counts votes alone.
   Opening a card's page and coming back finds the run where it was
   (`run-place.ts`). A card has the way back and the header's arrow steps
   aside. While it is read it

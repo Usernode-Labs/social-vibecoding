@@ -95,6 +95,9 @@ const App = {
   // The Communities tab's page (#communities): set by navigateToCommunities(),
   // cleared by any other screen's reveal in _showOnlyScreen, as _inAi is.
   _inCommunities: false,
+  // This week (#week): set by navigateToWeeklyDigest(), cleared the same way.
+  // Without it Back from the page to "/" left Home and This week together.
+  _inWeeklyDigest: false,
 
   // Chromeless full-screen mode (/app/<slug>/full): the App tab with the
   // platform header + tab bar hidden, so the embedded app fills the
@@ -5679,6 +5682,7 @@ const App = {
         else if (App._inWorkshop) App.navigateHome();
         else if (App._inAi) App.navigateHome();
         else if (App._inCommunities) App.navigateHome();
+        else if (App._inWeeklyDigest) App.navigateHome();
         else {
           // Already on home (no app, no leaderboard). Don't call
           // navigateHome() — that would pushState, AppView.close(),
@@ -5706,7 +5710,8 @@ const App = {
         // The same list as the `!hash` branch above (QA 2026-09-24 Q1).
         if (App.currentApp || App._inLeaderboard || App._inProfile
           || App._inAdmin || App._inSettings
-          || App._inMessages || App._inWorkshop || App._inAi || App._inCommunities) {
+          || App._inMessages || App._inWorkshop || App._inAi || App._inCommunities
+          || App._inWeeklyDigest) {
           App.navigateHome();
         } else {
           App._ensureHomeVisible();
@@ -6832,6 +6837,8 @@ const App = {
     if (revealId !== 'ai-screen') App._inAi = false;
     // …and the Communities tab's page, which keeps no state to leave either.
     if (revealId !== 'communities-screen') App._inCommunities = false;
+    // …and This week.
+    if (revealId !== 'weekly-digest-screen') App._inWeeklyDigest = false;
     // Publish the final root state directly. Showing a house and then hiding
     // it in a per-screen callback shifts the shared title slot unnecessarily.
     //
@@ -8353,6 +8360,9 @@ const App = {
     if (App._inSettings) App._exitSettings();
     if (App._inMessages) App._exitMessages();
     const screen = document.getElementById('workshop-screen');
+    // A link's placeholder is this page already (window.PagePlaceholder), and
+    // open() below draws the page over it and takes it off: asked before.
+    const cut = fromIframe || !!window.PagePlaceholder?.up?.();
     App._inWorkshop = true;
     // Loads into the still-hidden root: the island renders nothing remote
     // until these fetches land, so the screen is revealed empty and fills,
@@ -8365,7 +8375,7 @@ const App = {
       App.setHeaderTitle(PlatformI18n.t('shell:title.needs'));
       // An arrow up to Home in the left slot: Needs you is a page under it
       // (One Home, #6361). _showOnlyScreen publishes that from App._BACK_SLOT.
-    }, { type: App._entryTransition(fromIframe ? 'none' : 'push', screen) });
+    }, { type: App._entryTransition(cut ? 'none' : 'push', screen) });
   },
 
   // This week (#6371): the page the Friday "Your weekly digest is ready"
@@ -8373,7 +8383,7 @@ const App = {
   // the same slot and leaves the app the same way. The island owns the whole
   // root; it loads from the controller's open() while still hidden.
   navigateToWeeklyDigest() {
-    if (App._revealedScreen === 'weekly-digest-screen' && !App.currentApp) return;
+    if ((App._inWeeklyDigest || App._revealedScreen === 'weekly-digest-screen') && !App.currentApp) return;
     const fromIframe = !!(App.currentApp && App.currentTab === 'app');
     const leavingApp = !!App.currentApp;
     App.currentApp = null;
@@ -8383,6 +8393,8 @@ const App = {
     if (App._inSettings) App._exitSettings();
     if (App._inMessages) App._exitMessages();
     if (App._inWorkshop) App._exitWorkshop();
+    // Before the transition, as the Communities page's flag is.
+    App._inWeeklyDigest = true;
     const screen = document.getElementById('weekly-digest-screen');
     window.UsernodeReact?.weeklyDigest?.open?.();
     PlatformUI.transition(() => {
@@ -9346,6 +9358,7 @@ const App = {
       const place = AppView._workshopTab(slug);
       if (place === 'status' || place === 'settings') return { page: 'hub', slug, part: place === 'settings' ? place : '' };
       if (place === 'charter') return { page: place, slug };
+      if (place === 'needs') return { page: 'project-needs', slug };
       if (String(place).startsWith('c:')) return { page: 'topic', slug, topic: place.slice(2) };
       return place === 'all' || place === 'workshop' ? { page: 'workshop', slug } : null;
     } catch (_) { return null; }
@@ -10602,7 +10615,7 @@ App._applyBootScreen = function _applyBootScreen() {
  * step and the router reveal.
  */
 App._PLACEHOLDER_SCREEN = { messages: 'messages-screen', settings: 'settings-screen', communities: 'communities-screen',
-  profile: 'profile-screen', leaderboard: 'leaderboard-screen' };
+  profile: 'profile-screen', leaderboard: 'leaderboard-screen', needs: 'workshop-screen' };
 App._placeholderOver = function _placeholderOver(screen) {
   try {
     const placeholder = typeof window !== 'undefined' ? window.PagePlaceholder : null;

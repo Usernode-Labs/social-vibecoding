@@ -27,8 +27,8 @@
  * too, and a plain press moves the page in place (`onPlace`). The open place
  * carries `aria-current="page"` and the left rail's lit-row treatment
  * (`--lit-tint`, `--lit-ink`). A count says what it counts: Needs you's is
- * to vote, and to a screen reader an `sr-only` phrase says so ("29 to
- * vote"). A zero says nothing.
+ * how many cards that page has, and to a screen reader an `sr-only` phrase
+ * says so ("29 waiting on you"). A zero says nothing.
  *
  * Drawn nested under the community's row in the desktop's sidebar of rows
  * (../../nav/rail-communities.tsx, v3), and in the tray behind the place bar
@@ -57,7 +57,7 @@ import { channelPlace, isChannelPlace, litPlace, liveTopics, PAGE_PLACES, placeH
  *  follows the real count. */
 export function countPhrase(key: PlaceKey, n: number, shown = String(n)): string | null {
   if (!(n > 0)) return null;
-  if (key === 'needs') return translate('project:places.count.toVote', { count: n });
+  if (key === 'needs') return translate('project:places.count.needsYou', { count: n });
   return translate('project:places.count.unread', { count: n, shown });
 }
 

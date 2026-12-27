@@ -147,9 +147,14 @@ test('the lines: a thread is placed by the one set of rules (task-model.ts), off
   assert.equal(m.threadTask(thread(3, 'waiting_for_you', { who: 'jo' })).waitsOn, 'jo');
   assert.equal(card(thread(4, 'up_for_vote')), 'progress', 'a vote that is not yours to cast (or cast already) waits for approval');
   assert.equal(card(thread(5, 'reading', { work: { stage: 'reading', line: { code: 'waiting' } } })), 'others', 'nobody has started it');
-  // Rule 2b: yours (filed, or being made by you) and nobody has started it, or it stalled: Needs you.
-  assert.equal(card(thread(6, 'reading', { whoYou: true, work: { stage: 'reading', line: { code: 'waiting' } } })), 'needs');
-  assert.equal(card(thread(7, 'stopped', { by: 'you' })), 'needs');
+  // 26 Dec 2026: yours, and nobody has started it or you left it: nothing
+  // stops until you act, so it waits as anybody's does. What does is in the
+  // server's `needs`, or says the move is yours.
+  assert.equal(card(thread(6, 'reading', { whoYou: true, work: { stage: 'reading', line: { code: 'waiting' } } })), 'others');
+  assert.equal(card(thread(7, 'building', { by: 'you', quietDays: 9 })), 'others');
+  assert.equal(card(thread(7, 'waiting_for_you', { whoYou: true })), 'needs');
+  const theirs = m.threadTask(thread(7, 'waiting_for_you', { whoYou: true, work: { stage: 'waiting_for_you', why: 'decide', cause: 'others', causeNames: ['jo'] } }));
+  assert.deepEqual([r.cardOf(theirs), theirs.waitsOn], ['others', 'jo'], 'one its project\'s creator decides waits on them');
   assert.equal(card(thread(8, 'checking')), 'progress');
   assert.equal(m.threadTask(thread(8, 'going_live', { mergeHeld: true })).stage, 'merging', 'rule 15');
   assert.deepEqual({ ...m.threadTask(thread(9, 'up_for_vote', { votes: { yes: 2, need: 3 }, myVote: 'yes' })).vote }, { yes: 2, need: 3, mine: 'yes' });

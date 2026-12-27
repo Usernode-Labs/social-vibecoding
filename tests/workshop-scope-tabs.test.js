@@ -150,7 +150,7 @@ test('All communities is the Communities page at every width, with nothing opene
 test('the switcher says which community you are on, who each is for, and what it waits on you for', () => {
   const fixedStore = (state) => ({ get: () => state, set() {}, subscribe: () => () => {} });
   const info = {
-    garden: { slug: 'garden', name: 'Garden', iconUrl: null, iconEmoji: '🌱', iconColor: '#2e6660', audience: 'open', memberCount: 23, needs: 2 },
+    garden: { slug: 'garden', name: 'Garden', iconUrl: null, iconEmoji: '🌱', iconColor: '#2e6660', audience: 'open', memberCount: 23, needs: 5, votes: 2 },
     club: { slug: 'club', name: 'Club', iconUrl: null, iconEmoji: null, iconColor: null, audience: 'invited', memberCount: 1, needs: 0 },
     notes: { slug: 'notes', name: 'Notes', iconUrl: null, iconEmoji: '📝', iconColor: null, audience: 'solo', memberCount: 1, needs: 0 },
   };
@@ -160,7 +160,7 @@ test('the switcher says which community you are on, who each is for, and what it
       stubs: {
         './community-scope': {
           ...real,
-          communityScopeStore: fixedStore({ slug, info, list: ['garden', 'club', 'notes'], totalNeeds: 2, switcher: 'header', anchor: null }),
+          communityScopeStore: fixedStore({ slug, info, list: ['garden', 'club', 'notes'], totalNeeds: 5, totalVotes: 2, switcher: 'header', anchor: null }),
         },
       },
     });

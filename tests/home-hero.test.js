@@ -119,6 +119,12 @@ test('the actions: New project where the grid offers it, the votes only above ze
   // Home's own rule for New project paints it, so the white one is said there too.
   assert.match(CSS, /html:root #home-screen #home-search-bar #home-new-project-top\.gh-pill-white \{ background: var\(--gh-white\); color: var\(--gh-white-ink\); \}/);
   assert.match(html('HeroActionsView', { canCreate: false, votes: 1 }), /aria-label="1 vote waiting on you"/);
+  // 26 Dec 2026: it says votes only while votes are all of it. A plan or a
+  // mention among them makes it things, and a ballot box would not be true.
+  const things = html('HeroActionsView', { canCreate: true, votes: 5, other: 2 });
+  assert.match(things, /aria-label="5 things waiting on you"><span class="home-hero-votes-mark" aria-hidden="true">📥<\/span><span class="home-hero-votes-long" aria-hidden="true">5 things waiting on you<\/span><span class="home-hero-votes-short" aria-hidden="true">5 things waiting<\/span>/);
+  assert.match(html('HeroActionsView', { canCreate: true, votes: 1, other: 1 }), /aria-label="1 thing waiting on you"/);
+  assert.match(read(HERO), /other=\{other\}/);
   // The votes are the Communities tab's own count.
   assert.match(read(HERO), /votes=\{Number\(scope\.badgeNeeds\) \|\| 0\}/);
   assert.match(read(HERO), /canCreate=\{!!\(grid\.ready && grid\.create\)\}/);

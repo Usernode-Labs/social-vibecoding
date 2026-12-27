@@ -66,8 +66,12 @@ export type RowEnd =
   | { kind: 'yours'; why: string | null }
   /** A request that waits on somebody else. */
   | { kind: 'waits'; why: string | null; who: string }
-  /** Where the board's row says it stands (its tag or its pill), or nothing. */
-  | { kind: 'row' }
+  /**
+   * Where the board's row says it stands (its tag or its pill), or nothing.
+   * `read`: the tab's lists said what waits on the viewer, and it is not
+   * among them, so nothing the board says makes it Needs you's.
+   */
+  | { kind: 'row'; read?: boolean }
   /** Live. */
   | { kind: 'tick' };
 
@@ -250,7 +254,7 @@ export function groupAll<L>({ entries, needs, filtering = false, answered }: {
       out.others.push({ key: e.key, entry: e, line: null, end: { kind: 'waits', why: b.waits.why, who: b.waits.who } });
       continue;
     }
-    const item: Item<L> = { key: e.key, entry: e, line: null, end: { kind: 'row' } };
+    const item: Item<L> = { key: e.key, entry: e, line: null, end: needs === null ? { kind: 'row' } : { kind: 'row', read: true } };
     if (e.col === 'inprogress') out.making.push(item);
     else if (e.col === 'inreview') out.review.push(item);
     else out.backlog.push(item);
@@ -368,12 +372,14 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
   const e = item.entry;
   const b = e.row.brief!;
   const yours = !!(b.mine || b.claimedYou);
+  // 26 Dec 2026: what waits on the viewer is the tab's to say, once it is read.
+  const mine = !!b.mine && !(end.kind === 'row' && end.read);
   // #7683: a version of the viewer's own change that was never built waits on
   // them to build it: Needs you, "Not built yet", until it is.
   if (b.unbuilt) return { stage: 'stalled', yours, yourMove: true, word: { id: 'project:boardList.notBuilt' } };
   if (b.kind === 'request' && b.waits) {
-    if (b.waits.why === 'stopped') return { stage: 'stalled', yours, yourMove: !!b.mine };
-    return { stage: 'answer', yours, yourMove: !!b.mine, waitsOn: b.waits.who || null, waitsFor: b.waits.why || null };
+    if (b.waits.why === 'stopped') return { stage: 'stalled', yours, yourMove: mine };
+    return { stage: 'answer', yours, yourMove: mine, waitsOn: b.waits.who || null, waitsFor: b.waits.why || null };
   }
   if (e.col === 'done') return { stage: 'done' };
   // 7 Dec 2026: a request whose change merged and is going live (its
@@ -397,7 +403,7 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
   }
   if (b.checking) return { stage: 'checking', yours, word: b.checkingWord || null };
   // Its tests failed: it waits on its author's fix, as the Homeroom bot tab says it.
-  if (e.col === 'inreview' && b.failing) return { stage: 'stalled', yours, yourMove: !!b.mine, word: { id: 'core:work.line.checksFailing' } };
+  if (e.col === 'inreview' && b.failing) return { stage: 'stalled', yours, yourMove: mine, word: { id: 'core:work.line.checksFailing' } };
   if (e.col === 'inprogress' && b.quiet) return { stage: 'stalled', yours };
   if (e.col === 'inreview') {
     if (b.vote) return { stage: 'approval', yours, vote: { yes: b.vote.yes, need: b.vote.need || null, mine: myVote } };

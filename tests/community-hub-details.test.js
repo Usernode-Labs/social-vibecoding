@@ -306,11 +306,11 @@ test('#3276: the hero\'s rows wrap instead of running past a phone\'s edge', () 
   assert.match(rule('.dev-ws-hero-name'), /overflow-wrap: anywhere;/, 'a long name wraps rather than widening the page');
 });
 
-test('For you: Needs you counts the votes you owe, not the requests nobody has claimed', () => {
+test('For you: Needs you counts what its page has cards for, not the requests nobody has claimed', () => {
   const { ForYouCard, NothingToVote, owesVote } = loadTsx(HUB);
   const row = (key, title, kind) => ({ t: 'card', key, card: { title: { text: title } }, who: 'ada', kind });
   const card = (queue, over = {}) => renderToHtml(createElement(ForYouCard, {
-    slug: 'garden', queue, mine: null, alone: false,
+    queue, waiting: queue.filter((r) => r.kind === 'vote').length, mine: null, alone: false,
     data: community(), canPost: true, onNeeds: () => {}, onWork: () => {}, onDiscussion: () => {}, ...over,
   }));
   const mixed = card([row('c1', 'Fix login', 'claim'), row('v1', 'Dark mode', 'vote'), row('c2', 'Tags', 'claim')]);
@@ -320,6 +320,19 @@ test('For you: Needs you counts the votes you owe, not the requests nobody has c
   assert.match(mixed, /<span data-state-tag="needs" class="one-tag one-tag-strong">1 to vote<\/span>/);
   assert.match(mixed, /<span data-ws-hub-needs-first="">Dark mode<\/span>/, 'the first VOTE leads, not the first row');
   assert.doesNotMatch(mixed, /Fix login/);
+  // 26 Dec 2026: with something else waiting, the page's number and no word
+  // of votes; the row is there with no vote at all; and it says no number
+  // until it is counted, rather than one that changes.
+  const more = card([row('v1', 'Dark mode', 'vote')], { waiting: 3 });
+  assert.match(more, /data-ws-hub-needs-votes="3"/);
+  assert.match(more, />3 waiting<\/span>/);
+  assert.match(more, /<span data-ws-hub-needs-first="">Dark mode, and 2 more<\/span>/);
+  const plan = card([], { waiting: 1 });
+  assert.match(plan, />1 waiting<\/span>/);
+  assert.doesNotMatch(plan, /data-ws-hub-needs-first|data-ws-hub-needs-none|Join to vote/);
+  const early = card([row('v1', 'Dark mode', 'vote')], { waiting: null });
+  assert.match(early, /<span data-ws-hub-needs-first="">Dark mode<\/span>/);
+  assert.doesNotMatch(early, /data-state-tag/);
   // #3408: requests owe no vote, so the hub draws no Needs you row, only
   // the line, and its count of requests (the view model's open unclaimed
   // count, now that the queue is votes alone) is the way to them.
@@ -328,21 +341,21 @@ test('For you: Needs you counts the votes you owe, not the requests nobody has c
   assert.equal(owesVote([...claims, row('v1', 'Dark mode', 'vote')]), true);
   const claimsOnly = renderToHtml(createElement(NothingToVote, { unclaimed: 2, onOpen: () => {} }));
   // The line is a card of For you's row: a tile, "Needs you", then the sentence under it.
-  assert.match(claimsOnly, /^<div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none="">[\s\S]*?<span class="wip-hub-door-title">Needs you<\/span><span class="wip-hub-door-sub">Nothing more to vote on · <button type="button" class="dev-ws-link un-touch-target" data-ws-hub-needs-requests="">2 requests nobody has picked up<\/button><\/span><\/span><\/div>$/);
+  assert.match(claimsOnly, /^<div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none="">[\s\S]*?<span class="wip-hub-door-title">Needs you<\/span><span class="wip-hub-door-sub">Nothing is waiting on you · <button type="button" class="dev-ws-link un-touch-target" data-ws-hub-needs-requests="">2 requests nobody has picked up<\/button><\/span><\/span><\/div>$/);
   assert.doesNotMatch(claimsOnly, /data-state-tag/, 'no count');
   const one = renderToHtml(createElement(NothingToVote, { unclaimed: 1, onOpen: () => {} }));
   assert.match(one, />1 request nobody has picked up</);
-  assert.match(renderToHtml(createElement(NothingToVote, { unclaimed: 0, onOpen: () => {} })), />Nothing more to vote on\.</);
+  assert.match(renderToHtml(createElement(NothingToVote, { unclaimed: 0, onOpen: () => {} })), />Nothing is waiting on you\.</);
   // In the card, that line is the Needs you place's own, counted from
   // `unclaimed` and opening the Workshop, where the requests are.
-  assert.match(card([], { unclaimed: 2 }), /<div class="dev-ws-strip dev-ws-foryou"><div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none="">[\s\S]*?Nothing more to vote on · <button[^>]*data-ws-hub-needs-requests="">2 requests nobody has picked up</);
+  assert.match(card([], { unclaimed: 2 }), /<div class="dev-ws-strip dev-ws-foryou"><div class="dev-ws-week-note wip-hub-door" data-ws-hub-needs-none="">[\s\S]*?Nothing is waiting on you · <button[^>]*data-ws-hub-needs-requests="">2 requests nobody has picked up</);
   assert.doesNotMatch(card(claims), /requests? nobody has picked up/, 'queue rows are not requests any more');
 });
 
 test('#6438, 6 Nov 2026: on a wide window For you draws the Workshop row, opening the project\'s Workshop, and no Your work row', () => {
   const { ForYouCard } = loadTsx(HUB);
   const card = (mine, over = {}) => renderToHtml(createElement(ForYouCard, {
-    slug: 'garden', queue: [], mine, alone: false,
+    queue: [], waiting: 0, mine, alone: false,
     data: community(), canPost: true, onNeeds: () => {}, onWork: () => {}, onDiscussion: () => {}, ...over,
   }));
   // No `places`: a wide window. 6 Nov 2026: For you's row is the Workshop's
@@ -364,7 +377,7 @@ test('#6438, 6 Nov 2026: on a wide window For you draws the Workshop row, openin
   assert.doesNotMatch(card({ viewer: false }), /data-ws-workshop-row/);
   assert.match(card({ viewer: true }, { alone: true, data: community({ audience: 'solo', member_count: 1 }) }), /data-ws-workshop-row/);
   // 26 Nov 2026: where the hub draws the Discussion card, For you has no #general row (`discussionHere`).
-  assert.match(LANDER, /<ForYouCard\s+slug=\{slug\}\s+queue=\{v\.queue\}\s+unclaimed=\{v\.dashboard \? v\.dashboard\.unclaimed : 0\}\s+mine=\{v\.mine\}\s+alone=\{alone\}\s+data=\{community\}\s+canPost=\{canPost\}\s+onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{openDiscussion\}\s+discussionHere=\{talkHere\}\s+\/>/);
+  assert.match(LANDER, /<ForYouCard\s+queue=\{v\.queue\}\s+waiting=\{waiting\}\s+unclaimed=\{v\.dashboard \? v\.dashboard\.unclaimed : 0\}\s+mine=\{v\.mine\}\s+alone=\{alone\}\s+data=\{community\}\s+canPost=\{canPost\}\s+onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{openDiscussion\}\s+discussionHere=\{talkHere\}\s+\/>/);
   assert.doesNotMatch(LANDER, /places=\{drawerOn\}/, 'For you needs no phone-only flag');
 });
 
@@ -690,7 +703,7 @@ test('For you for somebody not in it: "Up for a vote · Join to vote on these." 
     channel: { last_message: 'Hello', last_at: new Date().toISOString(), last_by: 'mei215', unread_count: 5, handle: 'general', recent: [] },
   });
   const card = (member) => renderToHtml(createElement(ForYouCard, {
-    slug: 'garden', queue, unclaimed: 0, mine: { viewer: 1 }, alone: false, data: data(member), canPost: member,
+    queue, waiting: member ? 13 : 0, unclaimed: 0, mine: { viewer: 1 }, alone: false, data: data(member), canPost: member,
     onNeeds() {}, onWork() {}, onDiscussion() {},
   }));
   const outside = card(false);

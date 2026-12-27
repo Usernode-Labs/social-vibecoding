@@ -153,6 +153,9 @@ test('Settings > Privacy says what is kept and where to write to be left out, wi
     'the address, as the prerender ships it before the options arrive');
   assert.match(message('settings:privacy.usageAnalytics.neverRecorded'), /^Never recorded: what you type, or what's on your screen\.$/);
   assert.match(message('settings:privacy.usageAnalytics.alsoRecorded.title'), /for everyone: screen usage data$/);
+  assert.equal(message('settings:privacy.usageAnalytics.alsoRecorded.speed'),
+    'How long pages take to load, actions that fail, and errors in Homeroom\'s own code',
+    'what ui-telemetry sends as page_load, action_outcome and client_error');
   assert.doesNotMatch(page, /Google Analytics|Leave me out/);
 
   const pane = read('frontend/src/features/settings/sections/usage-analytics.tsx');

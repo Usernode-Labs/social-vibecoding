@@ -151,21 +151,16 @@ test('the Workshop row says what it owes you, and stays silent when it cannot', 
     'the badge is the Workshop row\'s line under its label (audit D07: beside it, it cut the label)');
   assert.match(sheet, /id="app-menu-workshop-owed"/);
   assert.match(sheet, /aria-label=\{t\(owedLine \? owedLine\.id : 'agent:appContext\.row\.toVote', owedLine \? owedLine\.values : \{ count: owed \}\)\}/);
-  // Phone review #22: the figure is votes AND Homeroom bot's questions, so it
-  // says each in the hub's words ("10 to vote · 7 to answer"); the hub's own
-  // count is votes. Without the server's list of what it counts, the old words.
+  // 26 Dec 2026: the figure is everything that waits there, as every other
+  // number of it is, so it says votes only while votes are all there is.
   const { owedWords } = loadTsx('frontend/src/features/app-context/app-context-sheet.tsx');
   const say = (w) => message(w.id, w.values);
-  const keys = (votes, questions) => [...Array.from({ length: votes }, (_, i) => `proposal:${i + 1}@0`), ...Array.from({ length: questions }, (_, i) => `question:${i + 1}`)];
-  assert.equal(say(owedWords('garden', 17, keys(10, 7))), '10 to vote · 7 to answer');
-  assert.equal(say(owedWords('garden', 3, keys(3, 0))), '3 to vote');
-  assert.equal(say(owedWords('garden', 2, keys(0, 2))), '2 to answer');
-  assert.equal(say(owedWords('garden', 9, keys(10, 2))), '7 to vote · 2 to answer', 'votes swiped past come off the votes');
-  assert.equal(owedWords('garden', 4, null), null, 'no list: the one figure keeps its words');
-  // #5927 item 3: "3 to vote" did not say what was voted on, and read like a
-  // notification. It says it in words.
-  assert.equal(message('agent:appContext.row.toVote', { count: 3 }), '3 decisions waiting on you');
-  assert.equal(message('agent:appContext.row.toVote', { count: 1 }), '1 decision waiting on you');
+  const keys = (votes, others) => [...Array.from({ length: votes }, (_, i) => `proposal:${i + 1}@0`), ...Array.from({ length: others }, (_, i) => `thread:${i + 1}`)];
+  assert.equal(say(owedWords(17, keys(10, 7))), '17 waiting on you');
+  assert.equal(say(owedWords(3, keys(3, 0))), '3 to vote');
+  assert.equal(say(owedWords(2, keys(0, 2))), '2 waiting on you');
+  assert.equal(owedWords(4, null), null, 'no list: the one figure keeps its words');
+  assert.equal(message('agent:appContext.row.toVote', { count: 3 }), '3 waiting on you');
 
   // ONE SOURCE, TWO READERS: /api/workshop/counts is the Workshop tab's own
   // endpoint, so this is the same figure that screen shows on the same app's

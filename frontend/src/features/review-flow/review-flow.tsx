@@ -84,13 +84,13 @@ import { ArrowTopRightOnSquareIcon, ChatIcon, CheckIcon, ChevronDownIcon, Chevro
 import { useMessages } from '../../lib/i18n/react';
 import { watch } from '../../lib/live-reads';
 import { usePageDark } from '../../lib/page-theme';
-import { pushIsFor } from '../../lib/work-state';
-import { pacedReads } from '../ai/live';
+import { pushIsFor, yoursMoved } from '../../lib/work-state';
+import { onSocketEvent, pacedReads } from '../ai/live';
 import { WORK_CHANGED_EVENT } from '../messages/bot-shared';
 import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import { devWorkshopStore } from '../dev-board/card/cards-store';
 import { callAppView } from '../dev-board/card/fold';
-import { communityScopeStore } from '../workshop/community-scope';
+import { communityScopeStore, describe } from '../workshop/community-scope';
 import type { NeedsFeedItem } from '../workshop/needs-reel';
 import { CompareSlider } from './compare';
 import { Illustration } from './illustrations';
@@ -100,6 +100,7 @@ import {
   type AreaKind, type BenefitKind, type DecisionKind, type GlyphBar, type Ink, type Placement, type ReviewItem, type SheetPlate, type VoteTarget,
 } from './model';
 import { dropPlace, EVERY_PROJECT, keepPlace, keptPlace } from './run-place';
+import { countKey } from './task';
 import { TaskBox } from './task-box';
 import { postMentionDismiss } from '../ai/mention-dismiss';
 import { VoteSheet, panelOpen, sheetOpen, type SheetState, type Vote } from './vote-sheet';
@@ -926,12 +927,15 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
     // the one it no longer scrolls in was only as tall as the card: each
     // measure took the clearance off it, it shrank, and the card went down to
     // its floor and stayed there until the window was wide again.
+    // Everything from the card up to it is watched, not the pane alone: a
+    // notice that appears over the card takes its room from a box between
+    // the two and leaves the pane's own size.
     const pane = () => {
       const now = scrollerOf(page);
       if (now !== watched) {
-        if (resized && watched) resized.unobserve(watched);
+        resized?.disconnect();
         watched = now;
-        if (resized && now) resized.observe(now);
+        if (now) for (let el = page.parentElement; el; el = el === now ? null : el.parentElement) resized?.observe(el);
       }
       return now;
     };
@@ -979,6 +983,11 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
   // The run comes up in the pane: the page fades in. Not over its own
   // placeholder, whose place it takes: the card would blink out first.
   const stoodIn = useRef(false);
+  // The placeholder a link was opened on (window.PagePlaceholder,
+  // ../../head.html) is this card's shape, so it goes as this is drawn.
+  useLayoutEffect(() => {
+    if ((window as any).PagePlaceholder?.drop?.('needs project-needs')) stoodIn.current = true;
+  }, []);
   useLayoutEffect(() => {
     if (loading) { stoodIn.current = true; return; }
     if (!open || !pageRef.current) return;
@@ -1450,9 +1459,10 @@ export interface ProjectFeedSink {
  * (services/work-state.js), which app.js relays as WORK_CHANGED_EVENT with
  * the push as its detail: one about this project asks for the feed again, at
  * the Homeroom bot tab's pace (../ai/live.ts pacedReads: a burst is one read,
- * reads are seconds apart, none while the browser tab is hidden). So do the
- * gaps a push can fall into (lib/live-reads.ts: the socket reconnected, the
- * tab came back after a while).
+ * reads are seconds apart, none while the browser tab is hidden). So does
+ * word for the viewer alone (yoursMoved: a plan in a private thread, an @ of
+ * them), and so do the gaps a push can fall into (lib/live-reads.ts: the
+ * socket reconnected, the tab came back after a while).
  *
  * A later read is quiet: nothing is cleared before it lands, a failed one
  * leaves the page as it was, and an answer that a newer read overtook is
@@ -1475,6 +1485,12 @@ export function watchProjectFeed(slug: string, sink: ProjectFeedSink, beside: re
       .then((data) => {
         if (!live || mine !== asked) return;
         landed = true;
+        // What was read is what waits here, so every number that says it is
+        // this one from now on, and not the last count's.
+        if (!demo) for (const s of slugs) {
+          const theirs = (Array.isArray(data?.items) ? data.items as NeedsFeedItem[] : []).filter((it) => it.app?.slug === s);
+          describe(s, { owedCount: theirs.length, owed: theirs.map(countKey) });
+        }
         // A vote to close or reopen a request is titled from its data (lib/vote-title.ts).
         const all: NeedsFeedItem[] = Array.isArray(data?.items) ? withVoteTitles(data.items as NeedsFeedItem[]) : [];
         sink.items(all.filter((it) => it.app && slugs.includes(it.app.slug)));
@@ -1484,15 +1500,18 @@ export function watchProjectFeed(slug: string, sink: ProjectFeedSink, beside: re
   read();
   const reads = pacedReads(read);
   const onPush = (event: Event) => {
-    if (slugs.some((s) => pushIsFor((event as CustomEvent).detail, s))) reads.ask();
+    const { detail } = event as CustomEvent;
+    if (yoursMoved(detail) || slugs.some((s) => pushIsFor(detail, s))) reads.ask();
   };
   window.addEventListener(WORK_CHANGED_EVENT, onPush);
+  const offSocket = onSocketEvent((event) => { if (event?.type === 'notification_new' && yoursMoved(event)) reads.ask(); });
   document.addEventListener('visibilitychange', reads.seen);
   const unwatch = watch(reads.ask, { reads: isNeedsFeedRead });
   return () => {
     live = false;
     reads.stop();
     window.removeEventListener(WORK_CHANGED_EVENT, onPush);
+    offSocket();
     document.removeEventListener('visibilitychange', reads.seen);
     unwatch();
   };
@@ -1528,15 +1547,16 @@ export function ProjectReviewFlow({ slug, onDone, project, beside = [] }: {
     failed: () => setFailed(slug),
   }, others ? others.split(',') : []), [slug, others, attempt]);
   // What to stand in while the first read is on its way, settled as the page
-  // opens: the page that says nothing waits when the project's own page, read
-  // just before, has nothing waiting on you and its community's other apps
-  // are counted at none; anything else is a vote's card. The card names the
-  // project, unless there are other apps, whose vote may be the first.
+  // opens: the page that says nothing waits when it and its community's other
+  // apps are counted at none; anything else is a card. A project no count
+  // has reached (they are not in it, or it is still being counted) goes by
+  // the votes its own page read just before. The card names the project,
+  // unless there are other apps, whose vote may be the first.
   const ahead = useMemo(() => {
     const known = communityScopeStore.get().info;
     const page = devWorkshopStore.get();
-    const waiting = page.slug === slug && !page.loading ? (page.queue || []).length : known[slug]?.owedCount;
-    const none = waiting === 0 && beside.every((s) => known[s]?.owedCount === 0);
+    const read = page.slug === slug && !page.loading ? (page.queue || []).length : undefined;
+    const none = (known[slug]?.owedCount ?? read) === 0 && beside.every((s) => known[s]?.owedCount === 0);
     const here = known[slug];
     return {
       placeholder: (none ? 'empty' : 'card') as Placeholder,
