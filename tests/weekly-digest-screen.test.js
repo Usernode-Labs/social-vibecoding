@@ -111,6 +111,7 @@ test('while it loads, the week is its own lines and rows with bars for words', (
   assert.deepEqual(parts(loading), parts(loaded), 'one set of boxes, so the rows are as tall and stand as high');
   assert.ok(Object.values(parts(loading)).every(Boolean), 'and every part is there');
   assert.doesNotMatch(loading, /<button|<a /, 'nothing to press');
+  assert.doesNotMatch(loading, /animate-pulse/, 'the bars stand still');
 
   // A week already on the page stays there: under a refresh, and when that fails.
   assert.match(draw({ data, loading: true }), /Custom tier colors/);

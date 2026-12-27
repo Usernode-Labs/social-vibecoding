@@ -56,10 +56,10 @@ export function ImpactPlaceholder(): ReactNode {
   return (
     <section id="profile-impact" className={`${PLANE_CARD} h-[26.3125rem] p-4 mb-2`}>
       <h2>{t('profile:impact.title')}</h2>
-      <div className="mt-3 flex h-[4.875rem] animate-pulse items-center justify-around border-y border-[color:var(--ed-rule)]" aria-hidden="true">
+      <div className="mt-3 flex h-[4.875rem] items-center justify-around border-y border-[color:var(--ed-rule)]" aria-hidden="true">
         {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-5 w-8" />)}
       </div>
-      <div className="mt-[8.875rem] flex animate-pulse flex-col gap-[2.125rem] border-t border-[color:var(--ed-rule)] pt-4" aria-hidden="true">
+      <div className="mt-[8.875rem] flex flex-col gap-[2.125rem] border-t border-[color:var(--ed-rule)] pt-4" aria-hidden="true">
         {[0, 1, 2].map((i) => <Skeleton key={i} shape="muted" className="w-32" />)}
       </div>
     </section>

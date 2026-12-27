@@ -175,7 +175,7 @@ function IdentityCard({ identity, user, pending = null }: {
             {identity.about ? (
               <p className="profile-id-about">
                 {pending?.apps ? `${identity.about} ` : identity.about}
-                {pending?.apps ? <SkeletonText shape="muted" className="w-36 animate-pulse" aria-hidden="true" /> : null}
+                {pending?.apps ? <SkeletonText shape="muted" className="w-36" aria-hidden="true" /> : null}
               </p>
             ) : null}
             {identity.chips.length ? (
@@ -290,7 +290,7 @@ function ActivityCard({ activity }: { activity: ActivityCardView | null }): Reac
   // While it is read, a sentence whose words are known is covered by its own
   // bar, so it wraps where the real one will.
   const words = (text: string): ReactNode => (activity.pending
-    ? <span className="animate-pulse rounded box-decoration-clone bg-zinc-200/70 text-transparent dark:bg-zinc-800/70" aria-hidden="true">{text}</span>
+    ? <span className="rounded box-decoration-clone bg-zinc-200/70 text-transparent dark:bg-zinc-800/70" aria-hidden="true">{text}</span>
     : text);
   const title = (
     <div className="flex items-center justify-between gap-3">
@@ -394,18 +394,18 @@ function ActivityCard({ activity }: { activity: ActivityCardView | null }): Reac
  * of the page's arrival, so what is out of sight is left out. A screen reader
  * hears one line that says the page is loading (ProfileRoot).
  *
- * The bars pulse together: they are all drawn in one frame, and the words
- * beside them are real and stay still.
+ * The bars stand still. A pulse is drawn again with every frame while the page
+ * is being built, and the words beside the bars are real.
  *
  * Until 26 Dec 2026 this was a page of small cards, drawn for an earlier Me:
  * the picture went from 56 to 84px wide (192px on a wide window) as it landed.
  */
-const FIGURE = <SkeletonText className="h-5 w-8 animate-pulse" aria-hidden="true" />;
-const LABEL = <SkeletonText shape="muted" className="w-14 animate-pulse" aria-hidden="true" />;
+const FIGURE = <SkeletonText className="h-5 w-8" aria-hidden="true" />;
+const LABEL = <SkeletonText shape="muted" className="w-14" aria-hidden="true" />;
 
 const PENDING_DAYS: ActivityDay[] = Array.from({ length: 7 }, (_, i) => ({
   key: String(i),
-  label: <SkeletonText shape="muted" className="w-6 animate-pulse" />,
+  label: <SkeletonText shape="muted" className="w-6" />,
   spoken: '',
   heightPct: 0,
   zero: true,
@@ -468,7 +468,7 @@ export function ProfileRoot(): ReactNode {
   if (view.kind === 'loading') {
     // Another person's page is one card, in the one column it lands in.
     return (
-      <SkeletonGroup label={t('profile:screen.loading')} className="lg:max-w-2xl lg:mx-auto">
+      <SkeletonGroup label={t('profile:screen.loading')} className="animate-none lg:max-w-2xl lg:mx-auto">
         <PublicProfilePlaceholder other={view.other} />
       </SkeletonGroup>
     );

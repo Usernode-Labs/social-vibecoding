@@ -3925,6 +3925,11 @@ html[data-browser-scroller="auth-more-screen"] #auth-more-screen {
   overflow-x: clip;
   overflow-y: visible;
 }
+/* The Profile screen has a plain ground of its own over the wallpaper, so it
+   is at least as tall as the window: a short page (another person's card, or
+   either page while it loads) ended that ground in the middle of a phone's
+   screen, with the wallpaper under it. */
+html[data-browser-scroller="profile-screen"] #profile-screen { flex: 1 0 auto; }
 html[data-browser-scroller^="auth-"] body :is(
   #auth-landing-screen, #auth-waiting-screen, #auth-waitlist-screen, #auth-more-screen
 ):not(.hidden) {

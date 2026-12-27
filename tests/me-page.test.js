@@ -195,7 +195,7 @@ test('while its reads are out, your page is your own head and bars for what the 
   assert.match(html, /@evan/);
   assert.match(html, /Runs on Sundays\./);
   assert.match(html, new RegExp(`<img src="/avatars/${'a'.repeat(32)}"`), 'and so is the picture, at its own size');
-  assert.match(html, /<p class="profile-id-about">Building since \S+ 2026 <span[^>]*animate-pulse/, 'how many apps is still to come');
+  assert.match(html, /<p class="profile-id-about">Building since \S+ 2026 <span[^>]*class="[^"]*bg-zinc-200\/70/, 'how many apps is still to come');
   assert.match(html, new RegExp(`role="status">${message('profile:screen.loading')}<`), 'one line for a screen reader');
   // The parts of the first window stand in the loaded page's boxes, in its
   // order; what is under the window is not drawn to be styled again.
@@ -208,6 +208,7 @@ test('while its reads are out, your page is your own head and bars for what the 
   assert.match(wide, /class="profile-section-links"/, 'the tabs are the page\'s own');
   assert.doesNotMatch(wide, /profile-row-|profile-live-projects|href="#settings\/theme"/);
   assert.equal(shownStats(html), 2, 'two figures');
+  assert.doesNotMatch(html + wide, /animate-pulse/, 'the bars stand still');
   assert.doesNotMatch(html, /–|>0</, 'no figure is claimed');
   assert.doesNotMatch(html, /profile-row-|profile-live-projects|profile-recent/, 'nothing says a list is empty before it is read');
   for (const id of ['profile-name-edit', 'profile-bio-edit']) {
@@ -216,7 +217,7 @@ test('while its reads are out, your page is your own head and bars for what the 
   // Loaded, the same parts, and nothing of the placeholder.
   const loaded = pageHtml({ ...LOADING, data: { summary: SUMMARY, ranking: null } });
   assert.deepEqual(inOrder(loaded), PARTS.filter((id) => id !== 'profile-activity' && id !== 'profile-impact'), 'this summary has no week and no weeks');
-  assert.doesNotMatch(loaded, /animate-pulse|role="status"/);
+  assert.doesNotMatch(loaded, /bg-zinc-200\/70|role="status"/);
   assert.doesNotMatch(loaded, /id="profile-(name|bio)-edit"[^>]* disabled/);
 });
 
@@ -226,7 +227,7 @@ test('the bars take the shape this page had last time, for the account it was dr
   assert.equal(shownStats(html), 0, 'nothing live and no challenge last time: no strip, so nothing under it moves up');
   assert.match(html, /<p class="profile-id-about">Building since \S+ 2026<\/p>/);
   assert.ok(html.includes(message('profile:activity.empty')), 'This week keeps the room of its one sentence');
-  assert.match(html, /<span class="animate-pulse[^"]*text-transparent[^"]*" aria-hidden="true">/, 'covered: it is not said yet');
+  assert.match(html, /<span class="[^"]*bg-zinc-200\/70 text-transparent[^"]*" aria-hidden="true">/, 'covered: it is not said yet');
   assert.equal(shownStats(pageHtml(LOADING, { kept: { ...kept, user: 6 } })), 2, 'another account\'s are not used');
   assert.equal(shownStats(pageHtml(LOADING, { kept: { user: 5, figures: 'x' } })), 2, 'nor anything unreadable');
 
@@ -243,10 +244,22 @@ test('another person\'s page loads as the one card it is', () => {
   const html = pageHtml({ ...LOADING, target: 'lin' });
   assert.equal((html.match(/<div id="public-profile-card"/g) || []).length, 1);
   assert.doesNotMatch(html, /profile-identity-card|Evan S/, 'nothing of yours');
+  assert.doesNotMatch(html, /animate-pulse/, 'its bars stand still too');
   const pills = (out) => (out.match(/rounded-full/g) || []).length;
   assert.equal(pills(html), 3, 'the picture, Message and the friend button');
   assert.equal(pills(pageHtml({ ...LOADING, target: 'Evan' })), 1, 'neither button on your own public page');
   assert.equal(pills(pageHtml({ ...LOADING, target: 'lin', user: {} })), 1, 'nor for somebody signed out');
+});
+
+test('the page\'s plain ground reaches the foot of a phone\'s screen, however short the page', () => {
+  // In a phone's browser the document scrolls and a screen is as tall as what
+  // is in it. This one has a ground of its own, which ended under a person's
+  // one card, loading and loaded, with the wallpaper in a hard line below.
+  const css = read('public/css/app.css');
+  const asTall = css.indexOf('html[data-browser-scroller="profile-screen"] #profile-screen,');
+  const fills = css.indexOf('html[data-browser-scroller="profile-screen"] #profile-screen { flex: 1 0 auto; }');
+  assert.ok(asTall > 0 && fills > asTall, 'after the rule that sizes it to its content');
+  assert.match(css, /html\[data-browser-scroller\] body \{[^}]*min-height: 100dvh;/, 'the window it fills');
 });
 
 test('from lg the left column is placed while the page loads too', () => {

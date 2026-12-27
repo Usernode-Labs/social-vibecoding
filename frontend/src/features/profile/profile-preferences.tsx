@@ -99,7 +99,7 @@ export function PreferencesPlaceholder() {
   return (
     <section id="profile-preferences" className="mt-2">
       <SectionHeader>{t('profile:preferences.title')}</SectionHeader>
-      <GroupedList className="mx-0 grid h-[13.5rem] animate-pulse grid-cols-[2.75rem_1fr] items-center gap-x-4 px-4" tone="plane" aria-hidden="true">
+      <GroupedList className="mx-0 grid h-[13.5rem] grid-cols-[2.75rem_1fr] items-center gap-x-4 px-4" tone="plane" aria-hidden="true">
         {['w-24', 'w-28', 'w-16'].flatMap((width) => [
           <Skeleton key={`${width}-tile`} shape="block" className="h-11 w-11 rounded-xl" />,
           <Skeleton key={width} className={width} />,
