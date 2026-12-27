@@ -3925,6 +3925,11 @@ html[data-browser-scroller="auth-more-screen"] #auth-more-screen {
   overflow-x: clip;
   overflow-y: visible;
 }
+/* The Profile screen has a plain ground of its own over the wallpaper, so it
+   is at least as tall as the window: a short page (another person's card, or
+   either page while it loads) ended that ground in the middle of a phone's
+   screen, with the wallpaper under it. */
+html[data-browser-scroller="profile-screen"] #profile-screen { flex: 1 0 auto; }
 html[data-browser-scroller^="auth-"] body :is(
   #auth-landing-screen, #auth-waiting-screen, #auth-waitlist-screen, #auth-more-screen
 ):not(.hidden) {
@@ -11005,7 +11010,7 @@ html:root #profile-screen #profile-root:has(#profile-identity-card) { max-width:
   html:root #profile-root #profile-stats { grid-column: 1 / -1; grid-row: 2; }
   html:root #profile-root #profile-activity { grid-column: 2; grid-row: 4; }
   html:root #profile-root > div > #profile-main { grid-column: 2; grid-row: 3; }
-  html:root #profile-root > div > div:has(> #profile-account) { grid-column: 1; grid-row: 3 / span 2; }
+  html:root #profile-root > div > div:has(> #profile-preferences) { grid-column: 1; grid-row: 3 / span 2; }
 }
 /* The reference's identity sits ON the landscape, rather than below an
    empty cover. The square portrait and words share the same baseline. */
