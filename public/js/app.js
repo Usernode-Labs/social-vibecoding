@@ -4584,7 +4584,9 @@ const App = {
     // click is the BROWSER's to handle (new tab / new window) — bail out
     // before preventDefault and let it. The guard is the first statement
     // in the callback; the screen-hook chain below it is unchanged.
-    document.getElementById('back-btn').addEventListener('click', (e) => {
+    // Not there when the header has stopped (frontend/src/lib/stopped-part.tsx),
+    // and an error here ended the boot on the signed-out landing page.
+    if (document.getElementById('back-btn')) document.getElementById('back-btn').addEventListener('click', (e) => {
       if (window.NavLink && NavLink.isNativeClick(e)) return;
       e.preventDefault();
       if (App._inAdmin && window.AdminConsole?.handleBack?.()) return;

@@ -3475,6 +3475,7 @@ html:root .un-action-btn.un-has-icon.un-destructive .un-item-icon { opacity: 1; 
    640px to 746px, the centre of the page's own column. */
 /* direction: physical — the centre of the page's box, in the box's own
    window figures; html[dir="rtl"] sets those figures (THE USABLE BOX). */
+#stopped-notice,
 #language-notice {
   position: fixed;
   left: calc(var(--platform-usable-left) + var(--platform-usable-w) / 2);
@@ -3485,6 +3486,10 @@ html:root .un-action-btn.un-has-icon.un-destructive .un-item-icon { opacity: 1; 
   max-width: min(calc(var(--platform-usable-w) - 24px), 480px);
   transform: translateX(-50%);
 }
+/* "Part of Homeroom stopped because of an error" (features/shell/
+   stopped-notice.tsx) rests in the same place, and stands in for the language
+   notice while both have something to say. */
+#stopped-notice ~ #language-notice { display: none; }
 
 /* ── No glass, on any platform (#787, #3104, and since the phone audit) ──
    Live backdrop blur is unusually expensive in WebKit on a phone while the
