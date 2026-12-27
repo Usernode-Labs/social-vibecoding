@@ -24448,16 +24448,18 @@ html[data-browser-scroller] .dev-ws[data-ws-tab^="c:"] {
    as tall as the screen (the 8px is #dev-body's padding over the tab), and
    the flex chain hands the tab what the notices leave, as in the native
    layout. The tab gets no less than the topic's line, its figures' line, a
-   message or two and the box need: with less room than that the page
-   scrolls. */
+   message or two and the box need, and more with a second line (its open
+   problems) or an open one: with less room than that the page scrolls. */
 html[data-browser-scroller="dev-forum-scroll"] #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab^="c:"]) {
   min-height: calc(100dvh - var(--browser-banner-h, 0px) - var(--platform-header-h, 56px) - var(--platform-safe-top, 0px) + 8px);
 }
-html[data-browser-scroller="dev-forum-scroll"] #dev-body:has(> #dev-workshop > .dev-ws[data-ws-tab^="c:"]) { flex: 1 0 17rem; }
+html[data-browser-scroller="dev-forum-scroll"] #dev-body:has(> #dev-workshop > .dev-ws[data-ws-tab^="c:"]) { flex: 1 0 calc(17rem + var(--strip-second, 0rem) + var(--strip-opened, 0rem)); }
+#dev-body:has(> #dev-workshop .dev-ws-topic-strip + .dev-ws-topic-strip) { --strip-second: 4.25rem; }
+#dev-body:has(> #dev-workshop .dev-ws-topic-strip[data-strip-open]) { --strip-opened: 2rem; }
 html[data-browser-scroller="dev-forum-scroll"] .dev-ws[data-ws-tab^="c:"] { height: auto; min-height: 0; }
 html[data-browser-scroller="dev-forum-scroll"] .dev-ws-topic-channel { min-height: 0; }
 @media (max-height: 500px) {
-  html[data-browser-scroller="dev-forum-scroll"] #dev-body:has(> #dev-workshop > .dev-ws[data-ws-tab^="c:"]) { flex-basis: 15rem; }
+  html[data-browser-scroller="dev-forum-scroll"] #dev-body:has(> #dev-workshop > .dev-ws[data-ws-tab^="c:"]) { flex-basis: calc(15rem + var(--strip-opened, 0rem)); }
 }
 .dev-ws-discussion { flex: 1 1 auto; min-height: 320px; display: flex; flex-direction: column; }
 .dev-ws-discussion-host { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -24756,24 +24758,26 @@ html[data-browser-scroller="dev-forum-scroll"] .dev-ws-topic-channel { min-heigh
    never "7 tim / es". With under 560px of room the figures sit two by two,
    and the bot's grid puts each row's name across its row. Beside a thread
    it goes where the topic's line goes. */
-.dev-ws-figs { flex: none; display: flex; flex-direction: column; margin: 0 0 10px; container-type: inline-size; }
-.dev-ws-figs > * { flex: none; }
-.dev-ws-figs-head {
+/* THE FRAME of a topic's figures and of its open problems (topic-strip.tsx):
+   a label over a card. */
+.dev-ws-topic-strip { flex: none; display: flex; flex-direction: column; margin: 0 0 10px; container-type: inline-size; }
+.dev-ws-topic-strip > * { flex: none; }
+.dev-ws-topic-strip-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-height: 32px; padding: 0 4px 2px;
 }
-/* THE CHANNEL KEEPS ITS ROOM. The page's height is fixed and the figures come
-   before the channel, so a tall strip left it 20px for its messages, on a
-   phone and in #homeroom-bot at 1280x800 too. So the channel asks for 13rem,
-   its message box and two or three messages, and the figures give way first:
-   what does not fit scrolls inside their card, which never gets shorter than
-   one row. The two shrink factors say who goes first; only then does the
-   channel give way, when there is still more above it (a long list of open
-   problems). The one line figures fold into has nothing to give. */
-.dev-ws-figs > .dev-ws-figs-panel { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.dev-ws-figs-panel > * { flex: none; }
-.dev-ws-figs-panel > .dev-ws-figs-card { flex: 0 1 auto; min-height: 0; overflow: hidden auto; }
-.dev-ws-topic-channel > .dev-ws-figs:not([data-figs-as="folded"], .dev-ws-figs-line-only) { flex: 0 9999 auto; min-height: 120px; }
+/* THE CHANNEL KEEPS ITS ROOM. The page's height is fixed and the figures and
+   the open problems come before the channel, so tall ones left it 20px for
+   its messages, on a phone and in #homeroom-bot at 1280x800 too. So the
+   channel asks for 13rem, its message box and two or three messages, and the
+   strips above it give way first: what does not fit scrolls inside their
+   cards, which never get shorter than one row. The two shrink factors say
+   who goes first. A strip that is one line or one row (no `data-strip-gives`)
+   has nothing to give. */
+.dev-ws-topic-strip > .dev-ws-topic-strip-panel { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dev-ws-topic-strip-panel > * { flex: none; }
+.dev-ws-topic-strip-panel > .dev-ws-topic-strip-card { flex: 0 1 auto; min-height: 0; overflow: hidden auto; }
+.dev-ws-topic-channel > .dev-ws-topic-strip[data-strip-gives] { flex: 0 9999 auto; min-height: 120px; }
 .dev-ws-topic-channel > :is(.dev-ws-topic-host, .dev-ws-topic-sheet) { flex: 1 1 13rem; }
 .dev-ws-figs-card {
   display: grid; gap: 1px; overflow: hidden;
@@ -24848,22 +24852,22 @@ html[dir="rtl"] .dev-ws-figs-tiles > .dev-ws-fig { box-shadow: 1px -1px 0 0 var(
 }
 /* WHILE THE FIGURES ARE READ (topic-figures.tsx TopicFiguresLoading): the
    strip with as many tiles as the topic has figures, two grey bars in each.
-   At the height this device last drew it (`--figs-kept`), which the tiles
+   At the height this device last drew it (`--strip-kept`), which the tiles
    share out, or at a usual tile's height when it never has; the bot's rows
    are taller. On a phone it is the line's height, below. */
-.dev-ws-figs-loading { height: var(--figs-kept, auto); }
-.dev-ws-figs-loading > .dev-ws-figs-panel { flex-grow: 1; }
-.dev-ws-figs-loading .dev-ws-figs-card { flex: 1 1 auto; overflow: hidden; background: var(--dc-sheet-solid); }
-.dev-ws-figs-loading .dev-ws-figs-tiles { display: grid; min-height: 0; grid-auto-rows: 1fr; }
-.dev-ws-figs-loading:not([style]) .dev-ws-fig { min-height: 116px; }
-.dev-ws-figs-loading[data-topic-figures-loading="grid"]:not([style]) .dev-ws-fig { min-height: 220px; }
-.dev-ws-figs-loading .dev-ws-fig { padding-block: 0; overflow: hidden; }
-.dev-ws-figs-loading .dev-ws-fig::before,
-.dev-ws-figs-loading .dev-ws-fig::after {
+.dev-ws-topic-strip-loading { height: var(--strip-kept, auto); }
+.dev-ws-topic-strip-loading > .dev-ws-topic-strip-panel { flex-grow: 1; }
+.dev-ws-topic-strip-loading .dev-ws-figs-card { flex: 1 1 auto; overflow: hidden; background: var(--dc-sheet-solid); }
+.dev-ws-topic-strip-loading .dev-ws-figs-tiles { display: grid; min-height: 0; grid-auto-rows: 1fr; }
+.dev-ws-topic-strip-loading:not([style]) .dev-ws-fig { min-height: 116px; }
+.dev-ws-topic-strip-loading[data-topic-figures-loading="grid"]:not([style]) .dev-ws-fig { min-height: 220px; }
+.dev-ws-topic-strip-loading .dev-ws-fig { padding-block: 0; overflow: hidden; }
+.dev-ws-topic-strip-loading .dev-ws-fig::before,
+.dev-ws-topic-strip-loading .dev-ws-fig::after {
   content: ''; flex: none; height: 10px; width: 70%; margin-top: 16px;
   border-radius: 4px; background: var(--app-sheet-line);
 }
-.dev-ws-figs-loading .dev-ws-fig::after { height: 18px; width: 40%; margin-top: 8px; }
+.dev-ws-topic-strip-loading .dev-ws-fig::after { height: 18px; width: 40%; margin-top: 8px; }
 /* A channel's stream gives its place to the rows still to come while its
    first page is read (features/group-chat/general-chat.tsx). */
 .gc-channel-waiting ~ #gc-messages { display: none; }
@@ -24880,62 +24884,83 @@ html[dir="rtl"] .dev-ws-figs-tiles > .dev-ws-fig { box-shadow: 1px -1px 0 0 var(
   /* #5683: the topic's line and the figures' lines keep the page's 16px
      gutter on a phone, as the room under them does. */
   .dev-ws-topic-head,
-  .dev-ws-figs-head,
+  .dev-ws-topic-strip-head,
   .dev-ws-figs-note,
   .dev-ws-figs-folded { padding-inline-start: 12px; padding-inline-end: 12px; }
 }
-/* ON A PHONE THE FIGURES ARE ONE LINE (topic-figures.tsx FiguresLine), closed
-   when the channel opens; a tap opens them in the same card, under it, where
-   they scroll in the room the channel leaves (above). A phone held sideways
-   too, which is wider than 768px and about 390px tall.
+/* ON A PHONE THE FIGURES ARE ONE LINE, AND SO ARE THE OPEN PROBLEMS
+   (topic-strip.tsx), closed when the channel opens; a tap opens a strip in
+   the same card, under its line, where it scrolls in the room the channel
+   leaves (above). A phone held sideways too, which is wider than 768px and
+   about 390px tall.
    THE LINE HAS ONE HEIGHT, whatever it says: one line of text, cut at its
    end, or, where the width is short for the size of the text, always the
    room of two. So the placeholder is the line's own box, and nothing moves
-   when the figures arrive. With the keyboard up the figures step aside until
-   it goes; where the keys leave little, the line and the topic's own line do
-   too, as a conversation's header does. */
-.dev-ws-figs-line,
-.dev-ws-topic-channel > .dev-ws-figs-line-only { display: none; }
+   when the figures arrive. With the keyboard up an open strip steps aside
+   until it goes; where the keys leave little, the lines and the topic's own
+   line do too, as a conversation's header does. */
+.dev-ws-topic-strip-line,
+.dev-ws-topic-channel > .dev-ws-topic-strip-line-only { display: none; }
 @media (max-width: 767.98px), (max-height: 500px) {
-  .dev-ws-figs {
+  .dev-ws-topic-strip {
     overflow: hidden;
     border: 1px solid var(--app-sheet-line); border-radius: 20px;
     background: var(--dc-sheet-solid);
   }
-  .dev-ws-topic-channel > .dev-ws-figs-line-only { display: flex; }
-  .dev-ws-figs-line {
+  .dev-ws-topic-channel > .dev-ws-topic-strip-line-only { display: flex; }
+  .dev-ws-topic-strip-line {
     display: flex; align-items: center; gap: 8px;
     width: 100%; min-height: max(44px, 2.75rem); padding: 4px 16px;
     border: 0; background: none; cursor: pointer; text-align: start;
     font-size: 0.9375rem; line-height: 1.25rem; color: var(--text-secondary);
   }
-  .dev-ws-figs-line:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 19px; }
-  .dev-ws-figs-line-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev-ws-topic-strip-line:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 19px; }
+  .dev-ws-topic-strip-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dev-ws-topic-strip-strong { font-weight: 600; color: var(--text-primary); }
   .dev-ws-figs-line-miss { font-weight: 600; color: var(--state-attention); }
   .dev-ws-figs-line-act { font-weight: 600; color: var(--accent); }
-  .dev-ws-figs-line > svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--text-muted); }
-  .dev-ws-figs[data-figs-open] > .dev-ws-figs-line > svg { transform: rotate(180deg); }
-  .dev-ws-figs-head,
-  .dev-ws-figs:not([data-figs-open]) > .dev-ws-figs-panel { display: none; }
-  .dev-ws-topic-channel > .dev-ws-figs:not([data-figs-open]) { flex: none; min-height: 0; height: auto; }
-  .dev-ws-topic-channel > .dev-ws-figs[data-figs-open]:not([data-figs-as="folded"]) { min-height: calc(max(44px, 2.75rem) + 90px); }
-  .dev-ws-figs[data-figs-open] > .dev-ws-figs-panel { display: block; overflow-y: auto; border-top: 1px solid var(--app-sheet-line); }
-  .dev-ws-figs-panel > .dev-ws-figs-card { overflow: visible; border: 0; border-radius: 0; }
-  .dev-ws-figs-panel > :is(.dev-ws-figs-note, .dev-ws-figs-folded) { margin: 0; padding: 10px 16px 12px; }
-  .dev-ws-figs-panel > .dev-ws-figs-card + .dev-ws-figs-note { border-top: 1px solid var(--app-sheet-line); }
+  .dev-ws-topic-strip-line > svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--text-muted); }
+  .dev-ws-topic-strip[data-strip-open] > .dev-ws-topic-strip-line > svg { transform: rotate(180deg); }
+  .dev-ws-topic-strip-head,
+  .dev-ws-topic-strip:not([data-strip-open]) > .dev-ws-topic-strip-panel { display: none; }
+  .dev-ws-topic-channel > .dev-ws-topic-strip:not([data-strip-open]) { flex: none; min-height: 0; height: auto; }
+  .dev-ws-topic-channel > .dev-ws-topic-strip[data-strip-open][data-strip-gives] { min-height: calc(max(44px, 2.75rem) + 90px); }
+  .dev-ws-topic-strip[data-strip-open] > .dev-ws-topic-strip-panel { display: block; overflow-y: auto; border-top: 1px solid var(--app-sheet-line); }
+  .dev-ws-topic-strip-panel > .dev-ws-topic-strip-card { overflow: visible; border: 0; border-radius: 0; box-shadow: none; }
+  .dev-ws-topic-strip-panel > :is(.dev-ws-figs-note, .dev-ws-figs-folded) { margin: 0; padding: 10px 16px 12px; }
+  .dev-ws-topic-strip-panel > .dev-ws-figs-card + .dev-ws-figs-note { border-top: 1px solid var(--app-sheet-line); }
   .dev-ws-figs-note + .dev-ws-figs-note { padding-top: 0; }
-  html:is(.un-kb, .platform-kb-open) .dev-ws-topic-channel > .dev-ws-figs[data-figs-open] { flex: none; min-height: 0; }
-  html:is(.un-kb, .platform-kb-open) .dev-ws-figs > .dev-ws-figs-panel,
-  html.platform-kb-short .dev-ws-topic-channel > :is(.dev-ws-topic-head, .dev-ws-figs, [data-topic-signals]) { display: none; }
+  html:is(.un-kb, .platform-kb-open) .dev-ws-topic-channel > .dev-ws-topic-strip[data-strip-open] { flex: none; min-height: 0; }
+  html:is(.un-kb, .platform-kb-open) .dev-ws-topic-strip > .dev-ws-topic-strip-panel,
+  html.platform-kb-short .dev-ws-topic-channel > :is(.dev-ws-topic-head, .dev-ws-topic-strip) { display: none; }
 }
 @container (max-width: 22em) {
-  .dev-ws-figs-line { min-height: max(56px, 3.5rem); }
-  .dev-ws-figs-line-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .dev-ws-topic-strip-line { min-height: max(56px, 3.5rem); }
+  .dev-ws-topic-strip-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 }
 /* A short window has no 320px to give the channel; asking for them put the
-   message box behind the tab bar. */
+   message box behind the tab bar. `--strip-open-row` is the two rows of an
+   open strip and the room under it, where they are rows of a grid: the strip
+   gets its line and a row of its card, the room 10rem or what there is. */
 @media (max-height: 500px) {
-  .dev-ws-topic-channel { min-height: 0; }
+  .dev-ws-topic-channel {
+    min-height: 0;
+    --strip-open-row: minmax(calc(max(44px, 2.75rem) + 100px), auto) minmax(min(10rem, 100% - max(44px, 2.75rem) - 130px), 1fr);
+  }
+}
+/* Held sideways the two lines share a row: one under the other they left
+   27px of messages with one of them open. The row is as tall as the open
+   strip, or what the channel leaves it. */
+@media (min-width: 600px) and (max-height: 500px) {
+  .dev-ws-topic-channel:not(.dev-ws-discussion-threaded):has(> .dev-ws-topic-strip + .dev-ws-topic-strip) {
+    display: grid; column-gap: 10px;
+    grid-template: auto auto minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+  }
+  .dev-ws-topic-channel:not(.dev-ws-discussion-threaded):has(> .dev-ws-topic-strip + .dev-ws-topic-strip):has(> [data-strip-open]) {
+    grid-template-rows: auto var(--strip-open-row);
+  }
+  .dev-ws-topic-channel:not(.dev-ws-discussion-threaded):has(> .dev-ws-topic-strip + .dev-ws-topic-strip) > :not(.dev-ws-topic-strip) { grid-column: 1 / -1; }
+  .dev-ws-topic-channel:not(.dev-ws-discussion-threaded):has(> .dev-ws-topic-strip + .dev-ws-topic-strip) > .dev-ws-topic-strip { align-self: start; min-height: 0; max-height: calc(100% - 10px); }
 }
 /* #5683: an empty topic channel invites the first post, centred, as the
    Messages app's empty states are; a viewer who cannot post reads the same
@@ -24967,8 +24992,8 @@ html[dir="rtl"] .dev-ws-figs-tiles > .dev-ws-fig { box-shadow: 1px -1px 0 0 var(
   .dev-ws-figs-grid .dev-ws-fig-sub { font-size: 11px; line-height: 15px; }
   .dev-ws-fig-side-name { font-size: 12px; line-height: 18px; }
   .dev-ws-fig-side-value { font-size: 15px; line-height: 20px; }
-  .dev-ws-figs-loading:not([style]) .dev-ws-fig { min-height: 104px; }
-  .dev-ws-figs-loading[data-topic-figures-loading="grid"]:not([style]) .dev-ws-fig { min-height: 142px; }
+  .dev-ws-topic-strip-loading:not([style]) .dev-ws-fig { min-height: 104px; }
+  .dev-ws-topic-strip-loading[data-topic-figures-loading="grid"]:not([style]) .dev-ws-fig { min-height: 142px; }
 }
 /* What a figure means: drawn on the body, under its glyph, so the card's
    rounded edge does not cut it off. */
@@ -24985,14 +25010,15 @@ html[dir="rtl"] .dev-ws-figs-tiles > .dev-ws-fig { box-shadow: 1px -1px 0 0 var(
   .dev-ws-topic-channel.dev-ws-discussion-threaded > .dev-ws-figs { display: none; }
 }
 @media (min-width: 768px) {
-  .dev-ws-topic-channel.dev-ws-discussion-threaded:has(> .dev-ws-figs:not(.dev-ws-figs-line-only)) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .dev-ws-topic-channel.dev-ws-discussion-threaded:has(> .dev-ws-figs:not(.dev-ws-topic-strip-line-only)) { grid-template-rows: auto auto minmax(0, 1fr); }
   /* Beside a thread too the figures give way to the room (THE CHANNEL KEEPS
      ITS ROOM, above): their row is as tall as they are, or what is left. */
-  .dev-ws-topic-channel.dev-ws-discussion-threaded:has(> .dev-ws-figs:not([data-figs-as="folded"], .dev-ws-figs-line-only)) { grid-template-rows: auto minmax(120px, auto) minmax(13rem, 1fr); }
+  .dev-ws-topic-channel.dev-ws-discussion-threaded:has(> .dev-ws-figs[data-strip-gives]) { grid-template-rows: auto minmax(120px, auto) minmax(13rem, 1fr); }
   .dev-ws-topic-channel.dev-ws-discussion-threaded > .dev-ws-figs { grid-column: 1 / -1; }
 }
 @media (min-width: 768px) and (max-height: 500px) {
-  .dev-ws-topic-channel.dev-ws-discussion-threaded:has(> .dev-ws-figs:not([data-figs-open])) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .dev-ws-topic-channel.dev-ws-discussion-threaded:has(> .dev-ws-figs:not([data-strip-open])) { grid-template-rows: auto auto minmax(0, 1fr); }
+  .dev-ws-topic-channel.dev-ws-discussion-threaded:has(> .dev-ws-figs[data-strip-open]) { grid-template-rows: auto var(--strip-open-row); }
 }
 /* "Discuss in #name ›" at the foot of a topic's card in By category. */
 .dev-ws-topic-link { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 600; }
@@ -30701,10 +30727,8 @@ span.rf-load-bar:not(.rf-top-tile) { display: inline-block; max-width: 100%; hei
 .rf-vrow > span.rf-prev { opacity: .4; }
 /* The picture is most of the card, so it is a lighter grey than the bars. */
 .rf-picture.rf-load-bar { background: color-mix(in srgb, var(--rf-ink) 6%, transparent); }
-/* The page that says nothing waits, before its read has said so. Its line
-   for every project takes two lines on a phone. */
+/* The page that says nothing waits, before its read has said so. */
 [data-needs-loading-empty] .wip-caught-mark { background: var(--rf-load); box-shadow: none; }
-@media (max-width: 440px) { [data-needs-loading-empty="all"] .wip-caught-text { min-height: 3em; } }
 .rf-end { display: flex; flex-direction: column; align-items: center; padding: 28px 8px 8px; text-align: center; }
 .rf-end-mark { width: 48px; height: 48px; border-radius: 999px; background: var(--lit-tint); color: var(--lit-ink); display: grid; place-items: center; }
 .rf-end-line { margin: 14px 0 20px; font-size: 15px; line-height: 21px; color: var(--rf-muted); }
@@ -30756,7 +30780,7 @@ span.rf-load-bar:not(.rf-top-tile) { display: inline-block; max-width: 100%; hei
    page steps aside while it is up (one way out on screen, as the admin
    console's bar does). Only while a card with its back shows; the end, the
    empty line and a hidden pane leave the header's back where it was. */
-body:has(#workshop-screen:not(.hidden) [data-workshop-pane="needs"] .rf-page-wrap:not([data-rf-under-list]) [data-rf-back]) #platform-header #back-btn,
+body:has(#workshop-screen:not(.hidden) [data-workshop-pane="needs"] [data-rf-back]) #platform-header #back-btn,
 body:has(#dev-workshop:not(.hidden) .dev-ws[data-ws-tab="needs"] [data-rf-back]) #platform-header #back-btn { display: none; }
 /* …except on the iPhone Duo held sideways, where every screen's back is the
    disc at the top of the side strip, under the clock, as the phone's own apps
@@ -30770,11 +30794,6 @@ body:has(#dev-workshop:not(.hidden) .dev-ws[data-ws-tab="needs"] [data-rf-back])
    Hub", the one place the card's back goes: every place of a community has
    its back there, and a back in the page steps aside to it, as a request's
    chip and the plan's do (ONE BACK WHERE THE DRAWER LENDS ITS DISC). */
-/* …and on Needs you's own page under its list of what waits on you to act
-   (review-flow.tsx `data-rf-under-list`): the card is then below the list,
-   often a long way down, and its back took the bar's arrow away with it, so
-   the page had no way back in view. The bar keeps it. */
-[data-rf-under-list] .rf-top > .rf-back { display: none; }
 html:root body:has(#platform-header [data-nav-drawer-back]) .rf-top > .rf-back { display: none; }
 .rf-round:active:not(:disabled) { scale: .94; }
 .rf-round:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -30827,6 +30846,33 @@ button.rf-summary:active .rf-claim { color: var(--rf-ink); }
    gets. One hairline, the one the strip's tiles wear. */
 .rf-picture { position: relative; flex: 1 1 0; min-height: 140px; border-radius: 16px; overflow: hidden; isolation: isolate; }
 .rf-picture::after { content: ''; position: absolute; inset: 0; z-index: 4; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--rf-line); pointer-events: none; }
+/* A card that is not a vote (features/review-flow/task-box.tsx) has a box
+   there: what it is about, as tall as that is, up to the room the picture
+   would have. The card and its buttons never move for it. What does not fit
+   fades out at its foot, and the main button opens all of it. */
+.rf-box-room { flex: 1 1 0; min-height: 140px; display: flex; flex-direction: column; }
+.rf-box { flex: 0 1 auto; min-height: 0; box-sizing: border-box; padding: 16px 16px 18px; overflow: hidden; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--rf-line); color: var(--rf-ink); }
+.rf-box[data-cut] { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent); }
+.rf-box-head { margin: 0 0 12px; font-size: 13px; font-weight: 650; line-height: 18px; color: var(--rf-muted); }
+.rf-box > ol, .rf-box > ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.rf-box-line { display: flex; align-items: flex-start; gap: 12px; }
+.rf-box-n { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-top: -2px; border-radius: 9999px; box-shadow: inset 0 0 0 1px var(--rf-edge); font-size: 13px; font-weight: 650; line-height: 1; }
+.rf-box-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 9999px; background: var(--state-blocked-bg); color: var(--state-blocked); }
+.rf-box-words { flex: 1; min-width: 0; }
+.rf-box-text, .rf-box-sub { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.rf-box-text { -webkit-line-clamp: 3; font-size: 15px; font-weight: 600; line-height: 20px; }
+.rf-box-sub { -webkit-line-clamp: 2; margin-top: 2px; font-size: 14px; line-height: 19px; color: var(--rf-muted); }
+.rf-box-more { margin: 14px 0 0; padding-inline-start: 36px; font-size: 14px; line-height: 19px; color: var(--rf-muted); }
+.rf-box-said { margin: 0; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
+.rf-box-msg { display: flex; align-items: flex-start; gap: 10px; margin-inline: -6px; padding: 10px; border-radius: 14px; }
+.rf-box-msg + .rf-box-msg { margin-top: 4px; }
+.rf-box-msg:first-of-type { margin-top: -4px; }
+.rf-box-msg[data-named] { margin-bottom: -6px; background: var(--rf-fill); }
+.rf-box-face { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9999px; background: var(--lit-tint); color: var(--lit-ink); font-size: 14px; font-weight: 650; line-height: 1; }
+.rf-box-who { margin: 0; font-size: 14px; font-weight: 650; line-height: 20px; overflow-wrap: anywhere; }
+.rf-box-who > span { display: inline-block; margin-inline-start: 6px; font-size: 13px; font-weight: 400; color: var(--rf-muted); }
+/* The message before the one that names them gives way first. */
+.rf-box-msg:not([data-named]) .rf-box-said { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* While a Yes or No panel takes the foot, the picture gives way past its
    least rather than being cut: on a short window nothing else moves. */
 .rf-page:has(> .rf-sheet-rest .rf-panel) .rf-picture { min-height: 0; }
@@ -30961,6 +31007,10 @@ button.rf-summary:active .rf-claim { color: var(--rf-ink); }
 /* Yes and No: equal widths. Yes is the card's main action, filled; No is
    plain, bordered. */
 .rf-choice { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* A card that is not a vote: one main button, a link to the page it is
+   answered on, in the place of the two. */
+.rf-choice[data-rf-one] { grid-template-columns: 1fr; }
+.rf-choice[data-rf-one] > a { box-sizing: border-box; text-decoration: none; }
 .rf-vote-btn { position: relative; min-width: 0; height: 48px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 9999px; font-size: 17px; font-weight: 650; line-height: 1; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .2s, color .2s, box-shadow .2s, scale .12s ease-out; }
 /* With the previous change in the row a narrow phone leaves each answer about
    100px: a longer answer (a just-you project's "Don't approve") takes a
@@ -41358,21 +41408,29 @@ html[data-page-placeholder-part="settings"] #page-placeholder .page-ph-hub > :is
 .page-ph-hub-below > i::before { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect width='100%25' height='82' rx='20'/><rect y='112' width='100%25' height='126' rx='20'/></svg>"); }
 #page-placeholder .page-ph-hub-below > i + i { display: none; }
 
-/* ── A topic's channel ── Its line, its figures at the height they took here
-   last (none where this device has not drawn them), and the sheet of
-   messages, as project-discussion.tsx TopicChannelLoading draws them. */
-.page-ph-topic { position: absolute; inset: 11px 0 0; }
+/* ── A topic's channel ── Its line, its figures and its open problems at the
+   height they took here last (none where this device has not drawn them), and
+   the sheet of messages, as project-discussion.tsx TopicChannelLoading draws
+   them. Who gives way to whom is the page's own ("THE CHANNEL KEEPS ITS
+   ROOM"), and so is the one line each of the two is on a phone. */
+.page-ph-topic { position: absolute; inset: 11px 0 0; container-type: inline-size; }
 html[data-page-placeholder="topic"] .page-ph-topic { display: flex; flex-direction: column; }
 .page-ph-topic > i { position: relative; flex: none; }
 .page-ph-topic > .page-ph-topic-line { height: 18px; margin-bottom: 8px; }
 .page-ph-topic > .page-ph-topic-line::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='12' y='4' width='176' height='10' rx='4' fill-opacity='.7'/></svg>"); }
-.page-ph-topic > .page-ph-topic-figs { height: var(--page-ph-figs); margin-bottom: 10px; }
-html:not([data-page-placeholder-figs]) .page-ph-topic > .page-ph-topic-figs { display: none; }
-.page-ph-topic > .page-ph-topic-figs::before { content: ''; position: absolute; inset: 32px 0 0; border: 1px solid var(--app-sheet-line); border-radius: 20px; background: var(--dc-sheet-solid); }
+.page-ph-topic > .page-ph-topic-strip { flex: 0 9999 auto; min-height: 120px; margin-bottom: 10px; }
+.page-ph-topic > .page-ph-topic-figs { height: var(--page-ph-figs); }
+.page-ph-topic > .page-ph-topic-problems { height: var(--page-ph-problems); }
+html[data-page-placeholder-figs="folded"] .page-ph-topic > .page-ph-topic-figs,
+html[data-page-placeholder-problems="1"] .page-ph-topic > .page-ph-topic-problems { flex: none; min-height: 0; }
+html:is(:not([data-page-placeholder-figs]), [data-page-placeholder-figs="none"]) .page-ph-topic > .page-ph-topic-figs,
+html:is(:not([data-page-placeholder-problems]), [data-page-placeholder-problems="0"]) .page-ph-topic > .page-ph-topic-problems { display: none; }
+.page-ph-topic > .page-ph-topic-strip::before { content: ''; position: absolute; inset: 32px 0 0; border: 1px solid var(--app-sheet-line); border-radius: 20px; background: var(--dc-sheet-solid); }
 html[data-page-placeholder-figs="folded"] .page-ph-topic > .page-ph-topic-figs::before { content: none; }
 .page-ph-topic > .page-ph-topic-figs::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='12' y='10' width='96' height='10' rx='4' fill-opacity='.7'/></svg>"); }
+.page-ph-topic > .page-ph-topic-problems::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><pattern id='r' y='32' width='100%25' height='68' patternUnits='userSpaceOnUse'><rect x='16' y='18' height='12' rx='4' style='width:calc(60%25 - 19px)'/><rect x='16' y='40' height='10' rx='4' fill-opacity='.7' style='width:calc(40%25 - 13px)'/><rect x='16' y='67' width='100%25' height='1' fill-opacity='.6'/></pattern><rect x='12' y='10' width='96' height='10' rx='4' fill-opacity='.7'/><rect y='32' width='100%25' height='100%25' fill='url(%23r)'/></svg>"); }
 html[data-page-placeholder-figs="folded"] .page-ph-topic > .page-ph-topic-figs::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='12' y='10' width='96' height='10' rx='4' fill-opacity='.7'/><rect x='12' y='42' height='10' rx='4' fill-opacity='.7' style='width:min(100%25 - 24px, 448px)'/></svg>"); }
-.page-ph-topic > .page-ph-topic-sheet { flex: 1 1 0; min-height: 0; }
+.page-ph-topic > .page-ph-topic-sheet { flex: 1 1 13rem; min-height: 0; }
 .page-ph-topic > .page-ph-topic-sheet::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><circle cx='30' cy='35' r='18'/><rect x='60' y='23' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='60' y='45' height='12' rx='4' fill-opacity='.7' style='width:min(78%25 - 56px, 416px)'/><rect x='60' y='67' height='12' rx='4' fill-opacity='.7' style='width:min(50%25 - 36px, 416px)'/><circle cx='30' cy='125' r='18'/><rect x='60' y='113' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='60' y='135' height='12' rx='4' fill-opacity='.7' style='width:min(50%25 - 36px, 416px)'/><circle cx='30' cy='193' r='18'/><rect x='60' y='181' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='60' y='203' height='12' rx='4' fill-opacity='.7' style='width:min(78%25 - 56px, 416px)'/><rect x='60' y='225' height='12' rx='4' fill-opacity='.7' style='width:calc(40%25 - 29px)'/><circle cx='30' cy='283' r='18'/><rect x='60' y='271' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='60' y='293' height='12' rx='4' fill-opacity='.7' style='width:calc(40%25 - 29px)'/></svg>"); }
 
 /* ── Blocks on a page's own ground ── You, Challenges and Standings, and a
@@ -41654,6 +41712,7 @@ html:root[data-page-placeholder="settings"] #settings-root#settings-root > .sett
   .page-ph-topic > .page-ph-topic-line::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='4' y='4' width='176' height='10' rx='4' fill-opacity='.7'/></svg>"); }
   .page-ph-topic > .page-ph-topic-figs::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='4' y='10' width='96' height='10' rx='4' fill-opacity='.7'/></svg>"); }
   html[data-page-placeholder-figs="folded"] .page-ph-topic > .page-ph-topic-figs::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='4' y='10' width='96' height='10' rx='4' fill-opacity='.7'/><rect x='4' y='42' height='10' rx='4' fill-opacity='.7' style='width:min(100%25 - 8px, 448px)'/></svg>"); }
+  .page-ph-topic > .page-ph-topic-problems::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><pattern id='r' y='32' width='100%25' height='68' patternUnits='userSpaceOnUse'><rect x='16' y='18' height='12' rx='4' style='width:calc(60%25 - 19px)'/><rect x='16' y='40' height='10' rx='4' fill-opacity='.7' style='width:calc(40%25 - 13px)'/><rect x='16' y='67' width='100%25' height='1' fill-opacity='.6'/></pattern><rect x='4' y='10' width='96' height='10' rx='4' fill-opacity='.7'/><rect y='32' width='100%25' height='100%25' fill='url(%23r)'/></svg>"); }
   .page-ph-topic > .page-ph-topic-sheet::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><circle cx='34' cy='35' r='18'/><rect x='64' y='23' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='64' y='45' height='12' rx='4' fill-opacity='.7' style='width:min(78%25 - 62px, 416px)'/><rect x='64' y='67' height='12' rx='4' fill-opacity='.7' style='width:calc(50%25 - 40px)'/><circle cx='34' cy='125' r='18'/><rect x='64' y='113' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='64' y='135' height='12' rx='4' fill-opacity='.7' style='width:calc(50%25 - 40px)'/><circle cx='34' cy='193' r='18'/><rect x='64' y='181' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='64' y='203' height='12' rx='4' fill-opacity='.7' style='width:min(78%25 - 62px, 416px)'/><rect x='64' y='225' height='12' rx='4' fill-opacity='.7' style='width:calc(40%25 - 32px)'/><circle cx='34' cy='283' r='18'/><rect x='64' y='271' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='64' y='293' height='12' rx='4' fill-opacity='.7' style='width:calc(40%25 - 32px)'/></svg>"); }
   html[data-page-placeholder="profile"] .page-ph-cards { inset-inline: calc(var(--ph-start) + 24px) 24px; padding-inline: 28px; }
   html[data-page-placeholder="leaderboard"] .page-ph-cards > i { width: min(100% - 80px, 992px); }
@@ -41684,6 +41743,23 @@ html:root[data-page-placeholder="settings"] #settings-root#settings-root > .sett
   }
   html:root[data-page-placeholder="messages"]:not([data-page-placeholder-room="over"]) body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room]:not([data-messages-composing]) > .messages-thread-pane.messages-new-pane { display: flex; }
   html:root[data-page-placeholder="messages"]:not([data-page-placeholder-room="over"]) body #messages-screen#messages-screen > .messages-layout[data-messages-card][data-messages-room] > .messages-new-pane > .messages-new-top { display: none; }
+}
+/* A topic's figures and its open problems are a line each on a phone, and
+   share a row on one held sideways, as on the page ("ON A PHONE THE FIGURES
+   ARE ONE LINE"). Homeroom's own topics have figures, so there the line is
+   held on a first visit too. */
+@media (max-width: 767.98px), (max-height: 500px) {
+  #page-placeholder .page-ph-topic > .page-ph-topic-strip { flex: none; min-height: 0; }
+  #page-placeholder .page-ph-topic > .page-ph-topic-strip::before { content: ''; inset: 0; }
+  #page-placeholder .page-ph-topic > .page-ph-topic-strip::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><svg y='50%25' overflow='visible'><rect x='17' y='-5' height='10' rx='4' fill-opacity='.7' style='width:calc(50%25 - 17px)'/></svg></svg>"); }
+  html[data-page-placeholder-own]:not([data-page-placeholder-figs]) .page-ph-topic > .page-ph-topic-figs { display: block; height: calc(max(44px, 2.75rem) + 2px); }
+}
+@container (max-width: 22em) {
+  html[data-page-placeholder-own]:not([data-page-placeholder-figs]) .page-ph-topic > .page-ph-topic-figs { height: calc(max(56px, 3.5rem) + 2px); }
+}
+@media (min-width: 600px) and (max-height: 500px) {
+  html[data-page-placeholder-figs][data-page-placeholder-problems]:not([data-page-placeholder-figs="none"], [data-page-placeholder-problems="0"]) .page-ph-topic > .page-ph-topic-strip { width: calc(50% - 5px); }
+  html[data-page-placeholder-figs][data-page-placeholder-problems]:not([data-page-placeholder-figs="none"], [data-page-placeholder-problems="0"]) .page-ph-topic > .page-ph-topic-problems { position: absolute; inset: 26px 0 auto auto; }
 }
 @media (min-width: 768px) and (max-width: 1023.98px) {
   /* The sidebar is its strip at these widths once app.js has run
@@ -42621,28 +42697,45 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
    in the prerendered document, it has no height. Show more's height (30px,
    or its line at the largest text) follows where there was one.
 
-   The bars are a mask over the current colour, three rows to a picture: the
-   glyph, the title over the small line, the word at the end; and the name,
-   for three lines. The picture is drawn left to right, so it is turned
-   round where the page reads the other way. */
+   THE BARS ARE GRADIENTS that repeat down the element: the glyph, the word
+   at the end, the title in three lengths by turns, the small line; and the
+   name, for three lines. Each is two, one 2px in from its ends and one 2px
+   in from its top and foot, which rounds its corners. They are not an SVG
+   picture, as they were for a day: the browser makes a document of its own
+   for each, and the first real row came about 45ms later for it on a phone
+   with its processor slowed four times. They are placed from the left, so
+   the element is turned round where the page reads the other way. */
 .dev-ws[data-ws-view="list"] .needs-wait {
   --wait-two: max(46px, calc(1.1875rem + 1.0625rem + 12px));
   --wait-three: calc(1.1875rem + 1.0625rem + 30px);
-  --wait-bars: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg y='0' height='33.33%25'%3E%3Crect x='0' y='50%25' width='16' height='16' rx='4' transform='translate(10 -8)'/%3E%3Crect x='0' y='100%25' width='58%25' height='12' rx='4' transform='translate(38 -39.5)'/%3E%3Crect x='0' y='100%25' width='24%25' height='10' rx='4' transform='translate(38 -18.5)' opacity='.7'/%3E%3Crect x='100%25' y='50%25' width='32' height='12' rx='4' transform='translate(-40 -6)' opacity='.7'/%3E%3C/svg%3E%3Csvg y='33.33%25' height='33.33%25'%3E%3Crect x='0' y='50%25' width='16' height='16' rx='4' transform='translate(10 -8)'/%3E%3Crect x='0' y='100%25' width='44%25' height='12' rx='4' transform='translate(38 -39.5)'/%3E%3Crect x='0' y='100%25' width='30%25' height='10' rx='4' transform='translate(38 -18.5)' opacity='.7'/%3E%3Crect x='100%25' y='50%25' width='32' height='12' rx='4' transform='translate(-40 -6)' opacity='.7'/%3E%3C/svg%3E%3Csvg y='66.67%25' height='33.33%25'%3E%3Crect x='0' y='50%25' width='16' height='16' rx='4' transform='translate(10 -8)'/%3E%3Crect x='0' y='100%25' width='52%25' height='12' rx='4' transform='translate(38 -39.5)'/%3E%3Crect x='0' y='100%25' width='19%25' height='10' rx='4' transform='translate(38 -18.5)' opacity='.7'/%3E%3Crect x='100%25' y='50%25' width='32' height='12' rx='4' transform='translate(-40 -6)' opacity='.7'/%3E%3C/svg%3E%3C/svg%3E");
-  --wait-names: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Csvg y='0' height='33.33%25'%3E%3Crect x='0' y='0' width='30%25' height='11' rx='4' transform='translate(38 8.5)'/%3E%3C/svg%3E%3Csvg y='33.33%25' height='33.33%25'%3E%3Crect x='0' y='0' width='38%25' height='11' rx='4' transform='translate(38 8.5)'/%3E%3C/svg%3E%3Csvg y='66.67%25' height='33.33%25'%3E%3Crect x='0' y='0' width='26%25' height='11' rx='4' transform='translate(38 8.5)'/%3E%3C/svg%3E%3C/svg%3E");
+  --wait-soft: color-mix(in srgb, currentColor 70%, var(--ws-panel));
   padding-block-end: calc(var(--needs-more, 0) * max(30px, 1.171875rem));
 }
 .dev-ws[data-ws-view="list"] .needs-wait::before,
 .dev-ws[data-ws-view="list"] .needs-wait::after {
-  content: ""; display: block; height: calc(var(--wait-count) * var(--wait-row)); background: currentColor;
-  -webkit-mask: var(--wait-bars) 0 0 / 100% calc(3 * var(--wait-row)) repeat-y;
-  mask: var(--wait-bars) 0 0 / 100% calc(3 * var(--wait-row)) repeat-y;
+  --wait-row: var(--wait-two);
+  --wait-three-rows: calc(3 * var(--wait-row));
+  --wait-bars:
+    linear-gradient(transparent calc(50% - 8px), currentColor 0 calc(50% + 8px), transparent 0) 12px 0 / 12px var(--wait-row) repeat-y,
+    linear-gradient(transparent calc(50% - 6px), currentColor 0 calc(50% + 6px), transparent 0) 10px 0 / 16px var(--wait-row) repeat-y,
+    linear-gradient(transparent calc(50% - 6px), var(--wait-soft) 0 calc(50% + 6px), transparent 0) calc(100% - 10px) 0 / 28px var(--wait-row) repeat-y,
+    linear-gradient(transparent calc(50% - 4px), var(--wait-soft) 0 calc(50% + 4px), transparent 0) calc(100% - 8px) 0 / 32px var(--wait-row) repeat-y,
+    linear-gradient(transparent calc(var(--wait-row) - 39.5px), currentColor 0 calc(var(--wait-row) - 27.5px), transparent 0) 40px 0 / calc(58% - 4px) var(--wait-three-rows) repeat-y,
+    linear-gradient(transparent calc(var(--wait-row) - 37.5px), currentColor 0 calc(var(--wait-row) - 29.5px), transparent 0) 38px 0 / 58% var(--wait-three-rows) repeat-y,
+    linear-gradient(transparent calc(2 * var(--wait-row) - 39.5px), currentColor 0 calc(2 * var(--wait-row) - 27.5px), transparent 0) 40px 0 / calc(44% - 4px) var(--wait-three-rows) repeat-y,
+    linear-gradient(transparent calc(2 * var(--wait-row) - 37.5px), currentColor 0 calc(2 * var(--wait-row) - 29.5px), transparent 0) 38px 0 / 44% var(--wait-three-rows) repeat-y,
+    linear-gradient(transparent calc(3 * var(--wait-row) - 39.5px), currentColor 0 calc(3 * var(--wait-row) - 27.5px), transparent 0) 40px 0 / calc(52% - 4px) var(--wait-three-rows) repeat-y,
+    linear-gradient(transparent calc(3 * var(--wait-row) - 37.5px), currentColor 0 calc(3 * var(--wait-row) - 29.5px), transparent 0) 38px 0 / 52% var(--wait-three-rows) repeat-y,
+    linear-gradient(transparent calc(var(--wait-row) - 18.5px), var(--wait-soft) 0 calc(var(--wait-row) - 8.5px), transparent 0) 40px 0 / calc(24% - 4px) var(--wait-row) repeat-y,
+    linear-gradient(transparent calc(var(--wait-row) - 16.5px), var(--wait-soft) 0 calc(var(--wait-row) - 10.5px), transparent 0) 38px 0 / 24% var(--wait-row) repeat-y;
+  content: ""; display: block; height: calc(var(--needs-two, 0) * var(--wait-row)); background: var(--wait-bars);
 }
-.dev-ws[data-ws-view="list"] .needs-wait::before { --wait-count: var(--needs-two, 0); --wait-row: var(--wait-two); }
 .dev-ws[data-ws-view="list"] .needs-wait::after {
-  --wait-count: var(--needs-three, 0); --wait-row: var(--wait-three);
-  -webkit-mask-image: var(--wait-bars), var(--wait-names);
-  mask-image: var(--wait-bars), var(--wait-names);
+  --wait-row: var(--wait-three);
+  height: calc(var(--needs-three, 0) * var(--wait-row));
+  background: var(--wait-bars),
+    linear-gradient(transparent 8.5px, currentColor 0 19.5px, transparent 0) 40px 0 / calc(32% - 4px) var(--wait-row) repeat-y,
+    linear-gradient(transparent 10.5px, currentColor 0 17.5px, transparent 0) 38px 0 / 32% var(--wait-row) repeat-y;
 }
 [dir="rtl"] .dev-ws[data-ws-view="list"] .needs-wait { transform: scaleX(-1); }
 @media (min-width: 768px) {

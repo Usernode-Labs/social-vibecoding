@@ -336,7 +336,7 @@ test('You, Challenges and Standings hold the room their first part took here las
   assert.equal(placeholderAt('/#profile', { session: saved({ banner: 'sky' }) }).attrs.get('data-page-placeholder-part'), 'figs card week');
 });
 
-test('a topic\'s placeholder says its name, and holds the room its figures took here last', () => {
+test('a topic\'s placeholder says its name, and holds the room its figures and open problems took here last', () => {
   const at = (rooms, options = {}) => placeholderAt('/app/alpha/dev/c/Onboarding', {
     kept: { 'usernode.kept-room.v1': JSON.stringify({ scope: options.scope || SCOPE, rooms }) }, ...options,
   });
@@ -344,7 +344,12 @@ test('a topic\'s placeholder says its name, and holds the room its figures took 
   assert.equal(seen.props.get('--page-ph-topic'), '"onboarding"');
   assert.equal(seen.props.get('--page-ph-figs'), '74px');
   assert.equal(seen.attrs.get('data-page-placeholder-figs'), 'folded');
+  assert.equal(seen.attrs.has('data-page-placeholder-problems'), false, 'no list of problems was drawn here');
+  const both = at({ 'topic-figures:alpha/onboarding|390|normal': [46, 'tiles:5'], 'topic-signals:alpha/onboarding|390|normal': [46, '6'] });
+  assert.equal(both.props.get('--page-ph-problems'), '46px');
+  assert.deepEqual([both.attrs.get('data-page-placeholder-figs'), both.attrs.get('data-page-placeholder-problems')], ['tiles', '6']);
   assert.ok(read('frontend/src/features/dev-board/workshop/topic-figures.tsx').includes('return `topic-figures:${slug}/${handle}`;'), 'the name the page keeps it under');
+  assert.ok(read('frontend/src/features/dev-board/workshop/topic-signals.tsx').includes('return `topic-signals:${slug}/${handle}`;'), 'and the problems\'');
   for (const [why, got] of [
     ['another topic\'s', at({ 'topic-figures:alpha/design|390|normal': [74, 'folded:5'] })],
     ['another width\'s', at({ 'topic-figures:alpha/onboarding|1280|normal': [266, 'tiles:5'] })],
