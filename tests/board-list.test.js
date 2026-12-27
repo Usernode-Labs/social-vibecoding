@@ -845,7 +845,7 @@ test('the line beside the list snaps the list away as the bot tab\'s does, under
   const scope = read('frontend/src/features/ai/list-closed.ts');
   // 10 Dec 2026: everywhere else there is no list beside the thread to bring back.
   assert.match(scope, /export const ListScopeContext = createContext<ListScope>\(NO_LIST\);/, 'no list everywhere else');
-  assert.match(divider, /className=\{`messages-thread-action messages-thread-back \$\{className\}`\.trim\(\)\}[\s\S]*?aria-label=\{t\('agent:sidePanel\.showList'\)\}[\s\S]*?<ListBulletIcon aria-hidden="true" \/>/,
+  assert.match(divider, /className=\{`messages-thread-action messages-thread-back \$\{className\}`\.trim\(\)\}[\s\S]*?aria-label=\{t\('agent:sidePanel\.showList'\)\}[\s\S]*?<ListBulletIcon className="dev-ws-side-glyph" aria-hidden="true" \/>/,
     'the bot tab\'s button, look and words');
   const css = read('public/css/app.css');
   assert.match(css, /html\[data-ws-list-closed\] body #dev-workshop \{ visibility: hidden; \}/);

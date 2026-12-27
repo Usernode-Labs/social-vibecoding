@@ -215,7 +215,7 @@ export function RequestBar({ r, pill = null, threadMenu: threadRows = false, tit
       lead={<ThreadShowList />}
       tile={<ThreadBarTile />}
       line={pill ? (
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="dev-thread-bar-line flex min-w-0 items-center gap-2">
           <div className="messages-thread-kicker min-w-0" data-request-kicker="">{kicker}</div>
           <span className="shrink-0" data-request-status={pill.key}><ChangeTag s={pill} /></span>
         </div>

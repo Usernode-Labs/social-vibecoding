@@ -181,7 +181,7 @@ export function SettingsScreen() {
             <p className="settings-frame-purpose">{t('settings:frame.head.purpose')}</p>
           </div>
         </header>
-        <div className="lg:flex lg:items-start lg:gap-6">
+        <div className="settings-frame-cols lg:flex lg:items-start lg:gap-6">
           <SettingsPlaceholder />
           {/*
               Desktop sidebar menu, from lg (1024px; settings.js

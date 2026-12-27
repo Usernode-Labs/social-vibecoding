@@ -1418,7 +1418,7 @@ export function TitleEditButton({ edit }: { edit: TitleEditTarget }): ReactNode 
   return (
     <button
       type="button"
-      className="align-middle text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors dark:text-zinc-400"
+      className="dev-title-edit align-middle text-zinc-500 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors dark:text-zinc-400"
       title={editSession ? msg('project:card.title.editProposal') : msg('project:card.title.editRequest')}
       aria-label={msg('project:card.title.edit')}
       onClick={() => call({

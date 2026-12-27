@@ -313,7 +313,7 @@ test('from 768px a pin is the cover and a joined community the compact card, wit
   assert.doesNotMatch(pinned, /cm-card-week|cm-week-in|changes live this week/);
   // The tag's words are the votes' words for a screen reader too: no count on the icon's corner, no second copy.
   // The icon stands on the band's corner, inside it, after the picture.
-  assert.match(pinned, /class="cm-card-img hidden dark:block"\/><span class="cm-card-face"><span class="cm-card-icon" data-icon="emoji" aria-hidden="true"><span class="text-3xl leading-none" aria-hidden="true">🌊<\/span><\/span><\/span><\/span>/, 'the icon alone, no count on its corner');
+  assert.match(pinned, /class="cm-card-img hidden dark:block"\/><span class="cm-card-face"><span class="cm-card-icon" data-icon="emoji" aria-hidden="true"><span class="app-icon-emoji text-3xl leading-none" aria-hidden="true">🌊<\/span><\/span><\/span><\/span>/, 'the icon alone, no count on its corner');
   assert.doesNotMatch(pinned, new RegExp(`<span class="sr-only">${message('communities:row.toVote', { count: 2 })}</span>`));
   // A pin with no picture keeps its tint (an emoji), draws its icon again as the band's faint mark and on the
   // band's corner as a pin with a picture does; with no week, it says nothing; with no activity yet, its joined count or no line at all.

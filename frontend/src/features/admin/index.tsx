@@ -181,7 +181,7 @@ export function AdminScreen() {
             node holds no display utility of its own.
         */}
         <div id="admin-console-bar" className="hidden mb-4">
-          <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
+          <div className="admin-console-bar-row flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
             <span className="h-8 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400" aria-hidden="true"></span>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold">Admin console</p>

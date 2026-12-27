@@ -430,7 +430,7 @@ test('#3497: on Homeroom\'s own pages the switcher names it with the logotype, n
     'the button says the name in words, which is why the drawing can be decoration');
   const label = button[0].match(/<span id="header-title-name" class="min-w-0 truncate">([\s\S]*?)<\/span>/);
   assert.ok(label, 'the named slot and its truncation stay');
-  assert.match(label[1], /^<svg class="h-5 w-\[77\.5px\]" fill="currentColor" viewBox="0 0 1236\.9 319\.2" aria-hidden="true">/,
+  assert.match(label[1], /^<svg class="header-wordmark h-5 w-\[77\.5px\]" fill="currentColor" viewBox="0 0 1236\.9 319\.2" aria-hidden="true">/,
     'the logotype, at the size Home draws it, in the bar\'s own ink');
   assert.doesNotMatch(label[1], /Homeroom/, 'drawn INSTEAD of the word, not beside it');
   assert.match(button[0], /<span id="header-app-tile"/, 'the community\'s tile still leads');

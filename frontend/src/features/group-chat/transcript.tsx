@@ -1378,7 +1378,7 @@ export function RequestRows({ view }: { view: TranscriptView }) {
   return (
     <NewestCommentContext.Provider value={newest}>
       <div className="messages-reply-count" data-request-replies={count}>
-        <span>{count ? t('project:topic.request.stream.replies', { count }) : loaded ? t('project:topic.request.stream.noReplies') : t('project:topic.request.stream.loading')}</span>
+        <span className="messages-reply-count-words">{count ? t('project:topic.request.stream.replies', { count }) : loaded ? t('project:topic.request.stream.noReplies') : t('project:topic.request.stream.loading')}</span>
       </div>
       {view.lead.earlier ? (
         <div className="text-center py-1">
@@ -1527,10 +1527,10 @@ export function ChangeRows({ view }: { view: TranscriptView }) {
       <>
         {issue ? (
           <div className="messages-reply-count dev-change-issue-pointer" data-change-issue={issue.n}>
-            <span><IssuePointer issue={issue} id="project:topic.change.stream.conversationOn" /></span>
+            <span className="messages-reply-count-words"><IssuePointer issue={issue} id="project:topic.change.stream.conversationOn" /></span>
           </div>
         ) : (
-          <div className="messages-reply-count" data-change-replies="0"><span>{t('project:topic.change.stream.noReplies')}</span></div>
+          <div className="messages-reply-count" data-change-replies="0"><span className="messages-reply-count-words">{t('project:topic.change.stream.noReplies')}</span></div>
         )}
         <p className="dev-change-closed-note">{lead.closed}</p>
       </>
@@ -1564,7 +1564,7 @@ export function ChangeRows({ view }: { view: TranscriptView }) {
       ) : null}
       {count || !loaded || !issue ? (
         <div className="messages-reply-count" data-change-replies={count}>
-          <span>{count
+          <span className="messages-reply-count-words">{count
             ? t('project:topic.change.stream.replies', { count })
             : loaded
               ? t('project:topic.change.stream.noReplies')
@@ -1572,7 +1572,7 @@ export function ChangeRows({ view }: { view: TranscriptView }) {
         </div>
       ) : (
         <div className="messages-reply-count dev-change-issue-pointer" data-change-issue={issue.n}>
-          <span><IssuePointer issue={issue} id="project:topic.change.stream.conversationOn" /></span>
+          <span className="messages-reply-count-words"><IssuePointer issue={issue} id="project:topic.change.stream.conversationOn" /></span>
         </div>
       )}
       {view.lead.earlier ? (

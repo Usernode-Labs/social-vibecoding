@@ -212,7 +212,7 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
       title={communityPage && !selfHosted ? (name || text) || undefined : undefined}
     >
       {drawerOn ? <DrawerTitles /> : (
-      <span className="inline-flex items-center gap-2 max-w-full align-middle">
+      <span className="header-title-line inline-flex items-center gap-2 max-w-full align-middle">
         {appSwitch ? null : tile}
         {appSwitch ? (
           /* THE SWITCHER. `pointer-events-auto` because the h1 around it is
@@ -246,7 +246,7 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
                   name, so the drawing is aria-hidden, as on Home. */}
               <span id="header-title-name" className="min-w-0 truncate">
                 {selfHosted
-                  ? <Wordmark className="h-5 w-[77.5px]" aria-hidden="true" />
+                  ? <Wordmark className="header-wordmark h-5 w-[77.5px]" aria-hidden="true" />
                   : name || text}
               </span>
               <ChevronDownIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -273,10 +273,10 @@ export function HeaderTitle({ titleRef }: { titleRef: RefObject<HTMLDivElement |
                   copy names the heading under the drawing. */}
               {communityName
                 ? (selfHosted
-                  ? <><Wordmark className="h-5 w-[77.5px]" aria-hidden="true" /><span className="sr-only">{name || text}</span></>
+                  ? <><Wordmark className="header-wordmark h-5 w-[77.5px]" aria-hidden="true" /><span className="sr-only">{name || text}</span></>
                   : name || text)
                 : showsWordmark
-                  ? <><Wordmark className="h-5 w-[77.5px]" aria-hidden="true" />{namesPlatform ? <span className="sr-only">{text}</span> : null}</>
+                  ? <><Wordmark className="header-wordmark h-5 w-[77.5px]" aria-hidden="true" />{namesPlatform ? <span className="sr-only">{text}</span> : null}</>
                   : text}
             </span>
             {/* The place's name beside the sidebar too, for a look that names the page in this bar (app.css shows it; hidden everywhere else). */}

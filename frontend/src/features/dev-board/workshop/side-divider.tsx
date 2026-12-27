@@ -286,7 +286,7 @@ export function ShowListButton({ className = '' }: { className?: string }): Reac
       title={t('agent:sidePanel.showList')}
       onClick={restoreWsList}
     >
-      <ListBulletIcon aria-hidden="true" />
+      <ListBulletIcon className="dev-ws-side-glyph" aria-hidden="true" />
     </button>
   );
 }

@@ -56,7 +56,7 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
             draws it there (../topic/thread-exits.tsx ThreadShowList). */}
         <ShowListButton />
         <button type="button" className="dev-ws-side-btn dev-ws-side-close" aria-label={t('core:common.close')} data-ws-side-close="" onClick={onClose}>
-          <XIcon aria-hidden="true" />
+          <XIcon className="dev-ws-side-glyph" aria-hidden="true" />
         </button>
       </div>
       {/* The page and its detail slot: the thread host. In halves the page

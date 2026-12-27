@@ -238,7 +238,7 @@ test('#7434: the name over its place is centred in the bar as it is seen', () =>
     /@/,
     'and after it no further media block opens, so the rule stays inside this one');
   assert.match(block,
-    /html:root body:not\(:has\(#app-view:not\(\.hidden\)\[data-app-surface="app"\]\)\) #platform-header #header-title > span:not\(:has\(> span > #header-title-name > svg\)\):has\(> span > \.header-place-name\) \{\n    position: relative;\n    top: -0\.25rem;\n  \}/,
+    /html:root body:not\(:has\(#app-view:not\(\.hidden\)\[data-app-surface="app"\]\)\) #platform-header #header-title > :where\(\.header-title-line\):is\(span\):not\(:has\(> span > #header-title-name > svg\)\):has\(> span > \.header-place-name\) \{\n    position: relative;\n    top: -0\.25rem;\n  \}/,
     'the stacked group moves up a quarter rem, off a running app\'s bar, and a bar that shows the place alone does not');
 });
 

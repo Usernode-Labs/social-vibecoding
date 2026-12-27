@@ -112,7 +112,7 @@ export function AppIconContent({ app, eager = false }: { app: AppRecord; eager?:
     return <IconImage src={icon.src} letter={(app.name || '?').charAt(0).toUpperCase()} eager={eager} />;
   }
   if (icon.kind === 'emoji') {
-    return <span className="text-3xl leading-none" aria-hidden="true">{icon.emoji}</span>;
+    return <span className="app-icon-emoji text-3xl leading-none" aria-hidden="true">{icon.emoji}</span>;
   }
   return icon.letter;
 }

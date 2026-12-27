@@ -163,7 +163,7 @@ export function ChangeBar({ v, menuKey, detailsId = null, titleSpec = null, shor
       lead={<ThreadShowList />}
       tile={<ThreadBarTile />}
       line={(
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="dev-thread-bar-line flex min-w-0 items-center gap-2">
           <div className="messages-thread-kicker min-w-0" data-change-kicker="">{title}</div>
           {pill ? (
             <span className="shrink-0" data-change-status={pill.key}>

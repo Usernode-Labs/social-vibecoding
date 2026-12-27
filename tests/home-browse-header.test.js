@@ -186,7 +186,7 @@ test('the header draws the logotype when it names the platform', () => {
   // h-5 is one of the three heights that belong in a header bar; `text-xl` is
   // the same 20px expressed as type and is banned BY NAME in
   // tests/header-height-parity.test.js, which is why the mark is sized as a box.
-  assert.match(mark, /<svg[^>]*\bclass="h-5 w-\[77\.5px\]"/,
+  assert.match(mark, /<svg[^>]*\bclass="header-wordmark h-5 w-\[77\.5px\]"/,
     'the mark is 20px tall, with the logotype aspect written out as a literal');
   for (const banned of ['h-8', 'h-9', 'h-10', 'h-12', 'py-2', 'py-3', 'py-4',
     'text-xl', 'text-2xl', 'text-3xl']) {

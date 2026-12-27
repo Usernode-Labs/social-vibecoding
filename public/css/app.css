@@ -583,15 +583,15 @@ html.un-kb:is([data-browser-scroller="settings-screen"], [data-browser-scroller=
    scroller, the top's from the box right before it. Since the phone
    review's #26 (23 Nov 2026) the foot's pill sits on the reply box's edge,
    half over it, so only the last 28px fade. */
-:has(+ [data-transcript-overlay="foot"] [data-jump-latest]:not([inert])) {
+:where(#gc-messages, #gc-thread-scroll, .messages-thread-scroll):has(+ [data-transcript-overlay="foot"] [data-jump-latest]:not([inert])) {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent calc(100% - 2px));
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent calc(100% - 2px));
 }
-[data-transcript-overlay="top"]:has([data-unread-banner]:not([inert])) + * {
+[data-transcript-overlay="top"]:has([data-unread-banner]:not([inert])) + :where(#gc-messages, #gc-thread-scroll, .messages-thread-scroll) {
   -webkit-mask-image: linear-gradient(to bottom, transparent 10px, #000 52px);
   mask-image: linear-gradient(to bottom, transparent 10px, #000 52px);
 }
-[data-transcript-overlay="top"]:has([data-unread-banner]:not([inert])) + :has(+ [data-transcript-overlay="foot"] [data-jump-latest]:not([inert])) {
+[data-transcript-overlay="top"]:has([data-unread-banner]:not([inert])) + :where(#gc-messages, #gc-thread-scroll, .messages-thread-scroll):has(+ [data-transcript-overlay="foot"] [data-jump-latest]:not([inert])) {
   -webkit-mask-image: linear-gradient(to bottom, transparent 10px, #000 52px, #000 calc(100% - 28px), transparent calc(100% - 2px));
   mask-image: linear-gradient(to bottom, transparent 10px, #000 52px, #000 calc(100% - 28px), transparent calc(100% - 2px));
 }
@@ -4362,7 +4362,7 @@ html[data-app-tone="dark"] #admin-screen {
   body:has(#admin-screen:not(.hidden)) .admin-header-home { display: block; flex: none; width: 101px; height: 26px; margin-inline-end: 6px; background: var(--adm-header-ink, #121a0e); -webkit-mask: url('/brand/homeroom-logotype-black.png') center / contain no-repeat; mask: url('/brand/homeroom-logotype-black.png') center / contain no-repeat; }
   .admin-header-home:focus-visible, .admin-header-exit:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   body:has(#admin-screen:not(.hidden) #admin-console-bar:not(.hidden)) #platform-header #header-title { display: none !important; }
-  body:has(#admin-screen:not(.hidden) #admin-console-bar:not(.hidden)) #admin-console-bar > div { display: none; }
+  body:has(#admin-screen:not(.hidden) #admin-console-bar:not(.hidden)) #admin-console-bar > :where(.admin-console-bar-row):is(div) { display: none; }
   body:has(#admin-screen:not(.hidden) #admin-console-bar:not(.hidden)) #admin-console-bar { margin: 0; }
   /* The note sits in the middle of the bar, whatever stands at its two
      ends: placed on the bar itself, on the line the name and the bell
@@ -8054,10 +8054,10 @@ html:root #app-list .app-card-desc { display: none; }
     gap: var(--wip-tile-gap);
     text-align: start;
   }
-  html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list > .app-card > .min-w-0 { flex: 1 1 0; width: auto; }
-  html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list > .app-card > .relative,
-  html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list > .app-card > .relative > .app-icon-tile { width: var(--wip-icon); height: var(--wip-icon); }
-  html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list > .app-card > .relative > .app-icon-tile { border-radius: var(--wip-icon-radius); font-size: var(--wip-icon-glyph); }
+  html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list > .app-card > .app-card-words { flex: 1 1 0; width: auto; }
+  html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list > .app-card > .app-card-icon,
+  html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list > .app-card > .app-card-icon > .app-icon-tile { width: var(--wip-icon); height: var(--wip-icon); }
+  html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list > .app-card > .app-card-icon > .app-icon-tile { border-radius: var(--wip-icon-radius); font-size: var(--wip-icon-glyph); }
   html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list .app-card-people { justify-content: flex-start; }
   html:root:not(:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded))) #app-list .app-card-title {
     -webkit-line-clamp: 1;
@@ -8528,7 +8528,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-w
 html:root #dev-workshop [data-ws-hub-for-you] > :first-child { order: 2; margin-bottom: calc(0.5rem - var(--wip-row-gap)); /* a label sits on its card, not a row away */ }
 html:root #dev-workshop [data-ws-hub-for-you] > .dev-ws-foryou > :is(.dev-ws-week-note, [data-ws-hub-needs]) { order: 3; }
 /* Its label heads the vote line alone here, so with no vote line (a project nobody else is in) there is no label. */
-html:root #dev-workshop [data-ws-hub-for-you]:not(:has(> .dev-ws-foryou > :is(.dev-ws-week-note, [data-ws-hub-needs]))) > :first-child { display: none; }
+html:root #dev-workshop [data-ws-hub-for-you]:not(:has(> .dev-ws-foryou > :is(.dev-ws-week-note, [data-ws-hub-needs]))) > :where(.dev-ws-foryou-head):first-child { display: none; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-recent] { order: 4; }
 /* Top contributors (request 6837) comes last, after Recently live, on the look's card, its switch from the look's tokens. */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-contributors] { order: 5; }
@@ -8628,7 +8628,7 @@ html:root:where([data-motion="reduce"]) #dev-workshop [data-ws-hub-for-you] > .d
   html:root #dev-workshop [data-ws-hub-for-you] > .dev-ws-foryou > * + * { margin-top: calc(0.5rem - var(--wip-row-gap)); }
 }
 @media (min-width: 1020px) and (max-width: 1199.98px) {
-  html:root body:has(> #platform-tabs.platform-tabs-folded) #dev-workshop [data-ws-hub-for-you] > .dev-ws-foryou > * { grid-column: auto; margin-top: 0; }
+  html:root body:has(> #platform-tabs.platform-tabs-folded) #dev-workshop [data-ws-hub-for-you] > .dev-ws-foryou > :where(.dev-ws-week-note, .dev-ws-foryou-item, .dev-ws-foryou-row) { grid-column: auto; margin-top: 0; }
 }
 /* RECENTLY LIVE, as a list and not a wall of pictures. Each change is a row
    of Home's own kind: a small picture at its side (a thumbnail, not a
@@ -9008,7 +9008,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="bot"] [data-ws-bot-slots-body] > .u
     color: var(--wip-ink);
     opacity: 0.78;
   }
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #platform-header #header-title > span:has(> span > #header-title-name > svg):has(.header-place-name) { display: inline-flex; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #platform-header #header-title > :where(.header-title-line):is(span):has(> span > #header-title-name > svg):has(.header-place-name) { display: inline-flex; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #platform-header #header-title > span:has(> span > #header-title-name > svg):has(.header-place-name) > #header-app-tile,
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #platform-header #header-title > span:has(.header-place-name) > span > #header-title-name:has(> svg) { display: none; }
   /* Alone, the place is the bar's title. */
@@ -10106,7 +10106,7 @@ html:root #platform-tabs :is(.platform-rail-votes, .platform-tab-votes, .platfor
   html:root #platform-tabs::after { background: var(--wip-nav-foot-line); }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #platform-header { padding-inline-start: calc(var(--wip-nav-w) + 1rem); }
   /* Homeroom's own mark and logotype are the panel's brand already: the top bar does not say them again. */
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #platform-header #header-title > span:has(> span > #header-title-name > svg) { display: none; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #platform-header #header-title > :where(.header-title-line):is(span):has(> span > #header-title-name > svg) { display: none; }
   /* THE FOLD BUTTON IS PART OF THE PANEL (20 Nov 2026; it was a white disc
      astride the panel's edge): a quiet rounded square in the menu's own ink,
      with a row's soft ground under the pointer. It comes first on the
@@ -14910,13 +14910,13 @@ html[data-browser-scroller="settings-screen"] #settings-screen:has(#settings-sec
   flex-direction: column;
   padding-bottom: 0;
 }
-#settings-root:has(#settings-section-content:not(.hidden)) > div {
+#settings-root:has(#settings-section-content:not(.hidden)) > :where(.settings-frame-cols):is(div) {
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
 @media (min-width: 1024px) {
-  #settings-root:has(#settings-section-content:not(.hidden)) > div {
+  #settings-root:has(#settings-section-content:not(.hidden)) > :where(.settings-frame-cols):is(div) {
     flex-direction: row;
     align-items: stretch;
   }
@@ -23974,7 +23974,7 @@ html[data-community-tint] body:has(#app-view:not(.hidden)) #platform-header {
   html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
     --ws-rows-pull: var(--dev-ptr-pull);
   }
-  html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) > * {
+  html:root body #dev-forum-scroll#dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) > :where(#dev-body, #dev-main-pause-notice, #dev-release-stall-notice, #dev-code-pause-notice) {
     --dev-ptr-pull: initial;
   }
   /* All workshop threads has no pull (its lists keep themselves current),
@@ -24113,7 +24113,7 @@ html[data-community-tint] body:has(#app-view:not(.hidden)) #platform-header {
   .dev-ws-placebar .dev-ws-tabtrack { height: 0; overflow: hidden; }
   #platform-header .header-places-btn { width: 28px; height: 28px; margin-inline-start: 0; }
   #platform-header .header-places-btn .dev-ws-places-dot { top: 1px; inset-inline-end: 0; }
-  #platform-header:has(.header-place-name) #header-title-name > svg {
+  #platform-header:has(.header-place-name) #header-title-name > :where(.header-wordmark):is(svg) {
     width: 100%; height: auto;
   }
   #platform-header .header-place-name {
@@ -24975,7 +24975,7 @@ html[dir="rtl"] .dev-ws-figs-tiles > .dev-ws-fig { box-shadow: 1px -1px 0 0 var(
   .dev-ws-topic-channel:not(.dev-ws-discussion-threaded):has(> .dev-ws-topic-strip + .dev-ws-topic-strip):has(> [data-strip-open]) {
     grid-template-rows: auto var(--strip-open-row);
   }
-  .dev-ws-topic-channel:not(.dev-ws-discussion-threaded):has(> .dev-ws-topic-strip + .dev-ws-topic-strip) > :not(.dev-ws-topic-strip) { grid-column: 1 / -1; }
+  .dev-ws-topic-channel:not(.dev-ws-discussion-threaded):has(> .dev-ws-topic-strip + .dev-ws-topic-strip) > :is(.dev-ws-topic-head, .dev-ws-topic-host, .dev-ws-topic-sheet) { grid-column: 1 / -1; }
   .dev-ws-topic-channel:not(.dev-ws-discussion-threaded):has(> .dev-ws-topic-strip + .dev-ws-topic-strip) > .dev-ws-topic-strip { align-self: start; min-height: 0; max-height: calc(100% - 10px); }
 }
 /* #5683: an empty topic channel invites the first post, centred, as the
@@ -31443,7 +31443,7 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
   row-gap: 4px;
   padding-top: 2px;
 }
-html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text > div:has(> .messages-thread-kicker) { display: contents; }
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text > :where(.dev-thread-bar-line):is(div):has(> .messages-thread-kicker) { display: contents; }
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text > .messages-thread-sub { grid-row: 1; grid-column: 1; }
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text .messages-thread-kicker { grid-row: 1; grid-column: 2; }
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text :is([data-change-status], [data-request-status], [data-gov-status]) {
@@ -31509,7 +31509,7 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
   white-space: normal;
   text-align: start;
 }
-html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .messages-thread-name > :is(.messages-thread-name-link, .dev-thread-bar-title) + button { flex: none; margin-top: 3px; }
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .messages-thread-name > :is(.messages-thread-name-link, .dev-thread-bar-title) + :where(.dev-title-edit):is(button) { flex: none; margin-top: 3px; }
 /* ⋯ is the head's one disc, level with the tile's middle; in a panel ↗
    and × follow it as plain icons, after a thin line. */
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-action {
@@ -31629,7 +31629,7 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thr
 }
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text :is(.messages-thread-sub, .messages-thread-kicker, [data-change-status], [data-request-status], [data-gov-status]) { grid-row: 2; }
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) :is(.messages-thread-name.dev-request-bar-title, .dev-thread-bar-title) { -webkit-line-clamp: 1; }
-html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .messages-thread-name > :is(.messages-thread-name-link, .dev-thread-bar-title) + button { margin-top: 1px; }
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .messages-thread-name > :is(.messages-thread-name-link, .dev-thread-bar-title) + :where(.dev-title-edit):is(button) { margin-top: 1px; }
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) .dev-request-bar .messages-thread-header > :is(.messages-thread-action, .dev-thread-exits, [data-private-thread-menu]) { margin-top: 0; }
 /* IN THE STANDARD LOOK THE HEAD KEEPS ITS ORDER WHEN IT TIGHTENS (asked 20 Nov 2026): the small line stays over the
    title, as it is at the top of the page; only the sizes change, so nothing swaps places while the page scrolls. */
@@ -31643,12 +31643,12 @@ html:root #dev-topic-thread .dev-request[data-thread-head-tight]:has(.dev-thread
    320px phone) ends in "…" there, never under ⋯. A head with no pill (a private thread's lock line) is left as it is. */
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) { container: thread-head-text / inline-size; }
 @container thread-head-text (max-width: 340px) {
-  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) > div:has(> .messages-thread-kicker) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; grid-row: 1; grid-column: 1 / -1; min-width: 0; }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) > :where(.dev-thread-bar-line):is(div):has(> .messages-thread-kicker) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; grid-row: 1; grid-column: 1 / -1; min-width: 0; }
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) > .messages-thread-sub { display: none; }
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) .messages-thread-kicker::before { content: none; }
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) :is([data-change-status], [data-request-status], [data-gov-status]) { margin-inline-start: 0; max-width: 100%; }
-  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) > div:has(> .messages-thread-kicker) { grid-row: 2; }
-  html:root #dev-topic-thread .dev-request[data-thread-head-tight]:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) > div:has(> .messages-thread-kicker) { grid-row: 1; }
+  html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) > :where(.dev-thread-bar-line):is(div):has(> .messages-thread-kicker) { grid-row: 2; }
+  html:root #dev-topic-thread .dev-request[data-thread-head-tight]:has(.dev-thread-card) :is(#gc-thread-bar, .dev-request-bar) .dev-thread-bar-text:has(> div > :is([data-change-status], [data-request-status], [data-gov-status])) > :where(.dev-thread-bar-line):is(div):has(> .messages-thread-kicker) { grid-row: 1; }
 }
 /* A phone's head: the same card, a size down. */
 @media (max-width: 767.98px) {
@@ -31806,7 +31806,7 @@ html:root .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back
   background: var(--bl-raise, var(--state-neutral-bg));
   box-shadow: var(--bl-raise-edge, none);
 }
-html:root .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back > span {
+html:root .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back > :where(.dev-topic-back-words):is(span) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 html:root .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back .dev-topic-back-icon { width: 18px; height: 18px; margin: 0; }
@@ -32571,7 +32571,7 @@ html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-
   display: flex;
   flex-direction: column;
 }
-html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="decision"]):has(.dev-thread-card) .dev-request-scroll > *,
+html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="decision"]):has(.dev-thread-card) .dev-request-scroll > :where(#gc-thread-head, #gc-thread-rail, #gc-thread-messages, #gc-thread-next, #gc-thread-status),
 html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="decision"]):has(.dev-thread-card) .dev-request-scroll::after { flex-shrink: 0; }
 html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="decision"]):has(.dev-thread-card) .dev-request-scroll > #gc-thread-messages:not(:empty) { flex-grow: 1; }
 /* A PRIVATE THREAD KEEPS ITS BOX AT THE FOOT (24 Nov 2026). A private
@@ -33256,7 +33256,7 @@ html:root:not([data-side-strip]) #platform-tabs .platform-tabs-marker { inset: 0
 @media (max-width: 767.98px) {
   html:root #platform-header :is(#header-title-name, .nav-drawer-title-name) { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
   html:root #platform-header :is(#header-subtitle, .nav-drawer-title-page) { font-size: 12px; font-weight: 500; letter-spacing: 0; color: color-mix(in srgb, currentColor 82%, transparent); }
-  html:root #platform-header #header-title-name > svg { width: 93px; height: 24px; }
+  html:root #platform-header #header-title-name > :where(.header-wordmark):is(svg) { width: 93px; height: 24px; }
   html:root:not(.un-android) #platform-header #back-btn,
   html:root #platform-header .nav-drawer-back {
     width: 36px;
@@ -34286,7 +34286,7 @@ html:root #platform-header:has(> .nav-drawer-untint) .nav-drawer-title-page { fo
      top to the foot line 0.5rem above the bar's box bottom (#7434). Only the
      stack moves: a bar whose name is the wordmark shows the place alone, and
      that single line stays where it was. */
-  html:root body:not(:has(#app-view:not(.hidden)[data-app-surface="app"])) #platform-header #header-title > span:not(:has(> span > #header-title-name > svg)):has(> span > .header-place-name) {
+  html:root body:not(:has(#app-view:not(.hidden)[data-app-surface="app"])) #platform-header #header-title > :where(.header-title-line):is(span):not(:has(> span > #header-title-name > svg)):has(> span > .header-place-name) {
     position: relative;
     top: -0.25rem;
   }
@@ -34767,7 +34767,7 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
   box-shadow: inset 0 0 0 1px rgb(18 26 14 / 0.1), 0 10px 20px -12px rgb(18 26 14 / 0.45);
 }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-thread-bar-tile { width: 44px; height: 44px; border-radius: 12px; font-size: 22px; }
-html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-thread-bar-tile[data-icon="emoji"] > span { font-size: 22px; line-height: 1; }
+html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-thread-bar-tile[data-icon="emoji"] > :where(.app-icon-emoji):is(span) { font-size: 22px; line-height: 1; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .dev-thread-bar-text > :is(.messages-thread-kicker, .messages-thread-sub) {
   font-size: 14px;
   font-weight: 400;
@@ -34930,7 +34930,7 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
   text-transform: none;
   color: var(--one-ink-2);
 }
-html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-messages > .messages-reply-count > * { flex: none; white-space: nowrap; padding: 0; }
+html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-messages > .messages-reply-count > :where(.messages-reply-count-words) { flex: none; white-space: nowrap; padding: 0; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-messages > .messages-reply-count::before,
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-messages > .messages-reply-count::after {
   content: "";
@@ -37374,7 +37374,7 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
     min-height: calc(var(--platform-safe-top, 0px) + 56px);
     box-shadow: 0 1px 0 rgb(21 20 15 / 0.16);
   }
-  html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title-name > svg { height: 28px; width: auto; }
+  html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title-name > :where(.header-wordmark):is(svg) { height: 28px; width: auto; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header :is(#notifications-btn, #platform-mark-btn) { min-height: 44px; margin-block: -8px; }
   /* THE BELL SITS BY THE MENU (10 Dec 2026: "the homeroom button and bell are
      now too far apart"). The bell has no disc at rest (#2798), so its box is
@@ -39664,14 +39664,14 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
      two said the same name twice. The menu open or folded, the same spot. */
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header .admin-header-home { display: none; }
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header { padding-inline-start: calc(var(--h-brand-x) - 16px + 4px + var(--platform-edge-inset-start, 0px)); } /* less the row's 16px gap after the empty left group: the tile 4px past the logotype's start, where the design draws it */
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span:has(> span > #header-title-name > svg) { display: inline-flex; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > :where(.header-title-line):is(span):has(> span > #header-title-name > svg) { display: inline-flex; }
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span > #header-app-tile { display: flex; width: 30px; height: 30px; border-radius: 8px; }
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span > span > #header-title-name:has(> svg) { display: block; }
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title-name > svg { width: 66px; height: 17px; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title-name > :where(.header-wordmark):is(svg) { width: 66px; height: 17px; }
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span:has(> span > #header-title-name > svg) .header-place-name { font-size: 12px; font-weight: 500; line-height: 13px; letter-spacing: 0; }
   /* A project's name over its place sits on the bar's centre, with the logotype
      and the bell: H's bar has no foot line 0.5rem up to centre it against. */
-  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title > span:has(> span > .header-place-name) { top: 0; }
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title > :where(.header-title-line):is(span):has(> span > .header-place-name) { top: 0; }
   /* The page's name keeps only the room its words take; on Home it has no words and no width. */
   html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title { flex: 0 1 auto; max-width: 28%; }
   /* H's bar names no page. A project's page keeps its name there, which is its switcher. */
@@ -40063,7 +40063,7 @@ html:root #home-screen .home-hero-aside > .home-latest { margin: -4px 0 -14px; }
   .home-latest > .home-latest-line { display: none; }
   /* One column (nothing beside the words): the search and the buttons share a line. */
   html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest])), html[data-home-hold~="beside"] :has(> .home-hero-aside > .home-beside-wait)) .home-hero-words { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; row-gap: 14px; }
-  html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest])), html[data-home-hold~="beside"] :has(> .home-hero-aside > .home-beside-wait)) .home-hero-words > :not(.home-hero-search, .home-hero-actions) { grid-column: 1 / -1; }
+  html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest])), html[data-home-hold~="beside"] :has(> .home-hero-aside > .home-beside-wait)) .home-hero-words > :where(.gh-hero-title):not(.home-hero-search, .home-hero-actions) { grid-column: 1 / -1; }
   html:root #home-screen .home-hero:not(:has(> .home-hero-aside > :is(#home-started-section:not(.hidden), [data-home-hero-latest])), html[data-home-hold~="beside"] :has(> .home-hero-aside > .home-beside-wait)) .home-hero-actions { flex-wrap: nowrap; }
 }
 /* Beside the words, at the smaller size, a group's line of what is next needs
@@ -41199,7 +41199,7 @@ html:root body #messages-screen#messages-screen .messages-new-pane > .messages-c
     --foot-room: calc(var(--ws-card-gap-foot) + 24px);
     --foot-over-safe: max(0px, calc(var(--platform-safe-bottom, 0px) - var(--foot-room)));
   }
-  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side > * {
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side > :where(.dev-ws-side-divider, .dev-ws-side-bar, .dev-ws-side-body, .ai-main-pane, .dev-ws-chat-preview, .dev-ws-side-show-list, .dev-ws-side-empty-tile, .dev-ws-side-empty-title, .dev-ws-side-empty-sub) {
     --platform-tabs-h: 0px;
     --platform-safe-bottom: var(--foot-over-safe);
   }
@@ -41361,10 +41361,10 @@ html[data-page-placeholder="thread"]:not([data-page-placeholder-steps]) .page-ph
 .dev-ws-side:has(.thread-host-loading) > .dev-ws-side-bar {
   position: absolute; z-index: 2; inset: 28px 28px auto; height: 36px; padding: 0; border: 0; justify-content: flex-end; pointer-events: none;
 }
-.dev-ws-side:has(.thread-host-loading) > .dev-ws-side-bar > button { width: 36px; height: 36px; background: none; color: var(--text-secondary); pointer-events: auto; }
+.dev-ws-side:has(.thread-host-loading) > .dev-ws-side-bar > :where(.dev-ws-side-btn, [data-ws-show-list]):is(button) { width: 36px; height: 36px; background: none; color: var(--text-secondary); pointer-events: auto; }
 .dev-ws-side:has(.thread-host-loading) > .dev-ws-side-bar > [data-ws-show-list] { margin-inline-end: auto; }
-.dev-ws-side:has(.thread-host-loading) > .dev-ws-side-bar > button > svg { width: 18px; height: 18px; }
-.dev-ws-side:has(.thread-host-loading) > .dev-ws-side-bar > [data-ws-show-list] > svg { width: 22px; height: 22px; }
+.dev-ws-side:has(.thread-host-loading) > .dev-ws-side-bar > button > :where(.dev-ws-side-glyph):is(svg) { width: 18px; height: 18px; }
+.dev-ws-side:has(.thread-host-loading) > .dev-ws-side-bar > [data-ws-show-list] > :where(.dev-ws-side-glyph):is(svg) { width: 22px; height: 22px; }
 
 /* ── The Workshop's list ── */
 .page-ph-list { position: absolute; background-color: var(--ws-panel); }

@@ -88,7 +88,7 @@ export function BackChip(props: ChipProps): ReactNode {
     return (
       <a className="dev-topic-back un-touch-target" href={href} {...rest} aria-label={name} title={title} onClick={onBack}>
         {glyph}
-        <span>{label}</span>
+        <span className="dev-topic-back-words">{label}</span>
       </a>
     );
   }
@@ -96,7 +96,7 @@ export function BackChip(props: ChipProps): ReactNode {
   return (
     <button type="button" className="dev-topic-back un-touch-target" {...rest} aria-label={name} title={title} onClick={() => onBack()}>
       {glyph}
-      <span>{label}</span>
+      <span className="dev-topic-back-words">{label}</span>
     </button>
   );
 }
