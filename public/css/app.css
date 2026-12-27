@@ -40922,6 +40922,7 @@ html[dir="rtl"] #page-placeholder, html[dir="rtl"] .thread-host-loading .page-ph
 html[dir="rtl"][data-page-placeholder="messages"] #messages-screen .messages-list-scroll::before { direction: ltr; transform: scaleX(-1); }
 html[dir="rtl"] #page-placeholder .page-ph-name, html[dir="rtl"] #page-placeholder .page-ph-icon, html[dir="rtl"] #page-placeholder .page-ph-cta,
 html[dir="rtl"] #page-placeholder .page-ph-app, html[dir="rtl"] #page-placeholder [data-ph-for], html[dir="rtl"] .page-ph-thread-title:not(:empty) { transform: scaleX(-1); text-align: end; }
+html[dir="rtl"] #page-placeholder .page-ph-hub-about { transform: scaleX(-1); direction: rtl; }
 html[dir="rtl"] #page-placeholder .page-ph-cta, html[dir="rtl"] #page-placeholder .page-ph-app { direction: rtl; text-align: center; }
 html[dir="rtl"] #page-placeholder .page-ph-app .page-ph-name, html[dir="rtl"] #page-placeholder .page-ph-app .page-ph-icon { transform: none; }
 html[dir="rtl"] .page-ph-bar > .page-ph-name::before { margin-inline-start: auto; }
@@ -41045,10 +41046,29 @@ html[data-page-placeholder="thread"]:not([data-page-placeholder-steps]) .page-ph
 html.dark #page-placeholder .page-ph-hub .page-ph-hub-chip, html.dark #page-placeholder .page-ph-hub .page-ph-hub-line,
 html.dark #page-placeholder .page-ph-hub .page-ph-hub-people, html.dark #page-placeholder .page-ph-hub .page-ph-hub-actions { background: rgb(255 255 255 / .14); }
 html[data-page-placeholder-alone] .page-ph-hub .page-ph-hub-chip, html[data-page-placeholder-alone] .page-ph-hub .page-ph-hub-people { display: none !important; }
-/* Homeroom's own Hub has no app to picture. */
-html[data-page-placeholder-own] .page-ph-hub .apb-pic { display: none; }
+/* No picture where the banner has none: Homeroom's own Hub, a first version
+   still being made, and a community of several apps, which are a row. */
+html[data-page-placeholder-bare] .page-ph-hub .apb-pic { display: none; }
+html[data-page-placeholder-bare] .page-ph-hub .apb > .apb-words { padding: 6px 8px 8px; }
+/* The description, in its own words where this device keeps them. */
 #page-placeholder .page-ph-hub .page-ph-hub-about { display: none; width: 63%; height: 14px; margin: 5px 0; }
 html[data-page-placeholder-own] #page-placeholder .page-ph-hub .page-ph-hub-about { display: block; }
+html[data-page-placeholder-about] #page-placeholder .page-ph-hub .page-ph-hub-about { display: block; width: auto; height: auto; margin: 0; background: none; border-radius: 0; font-family: var(--wip-font); font-size: 16px; line-height: 1.45; color: var(--apb-ink); }
+html[data-page-placeholder-about] .page-ph-hub .page-ph-hub-about::before { content: var(--page-ph-about); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+/* The apps, as the banner's row lays them out (THE SHELF, above): with their
+   pictures up to three, as icons past that. */
+#page-placeholder .page-ph-hub .shelf-row { display: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+html[data-page-placeholder-apps] #page-placeholder .page-ph-hub .shelf-row { display: grid; }
+#page-placeholder .page-ph-hub .shelf-row > i { height: 84px; border-radius: 14px; background: rgb(255 255 255 / .5); }
+html.dark #page-placeholder .page-ph-hub .shelf-row > i { background: rgb(255 255 255 / .14); }
+html[data-page-placeholder-apps="2"] .page-ph-hub .shelf-row > i:nth-child(n+3):nth-child(-n+8), html[data-page-placeholder-apps="3"] .page-ph-hub .shelf-row > i:nth-child(n+4):nth-child(-n+8),
+html[data-page-placeholder-apps="4"] .page-ph-hub .shelf-row > i:nth-child(n+5):nth-child(-n+8), html[data-page-placeholder-apps="5"] .page-ph-hub .shelf-row > i:nth-child(n+6):nth-child(-n+8),
+html[data-page-placeholder-apps="6"] .page-ph-hub .shelf-row > i:nth-child(n+7):nth-child(-n+8), html[data-page-placeholder-apps="7"] .page-ph-hub .shelf-row > i:nth-child(8),
+html[data-page-placeholder-apps="8"] .page-ph-hub .shelf-row > i:nth-child(9) { display: none !important; }
+html:is([data-page-placeholder-apps="2"], [data-page-placeholder-apps="3"]) #page-placeholder .page-ph-hub .shelf-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+html:is([data-page-placeholder-apps="2"], [data-page-placeholder-apps="3"]) #page-placeholder .page-ph-hub .shelf-row > i { height: auto; min-height: 96px; border-radius: 16px; }
+html:is([data-page-placeholder-apps="2"], [data-page-placeholder-apps="3"]) .page-ph-hub .shelf-row > i:not(:last-child)::before { content: ''; display: block; aspect-ratio: 16 / 10; margin-bottom: 57px; }
+html[data-page-placeholder-apps="2"] .page-ph-hub .shelf-row > i:last-child { grid-column: 1 / -1; }
 html[data-page-placeholder-own] .page-ph-hub-below > i:first-child { margin-top: -86px; clip-path: inset(86px 0 0); }
 .page-ph-hub .page-ph-hub-back { display: none; }
 .page-ph-hub-below { display: flow-root; position: relative; margin-top: 10px; }
@@ -41145,7 +41165,11 @@ html:root[data-page-placeholder="settings"] #settings-root#settings-root > .sett
 }
 @media (min-width: 768px) {
   html[data-page-placeholder-cold] #page-placeholder { --ph-start: 64px; }
-  html[data-page-placeholder-own] .page-ph-hub .apb > .apb-words { padding: 12px 16px; }
+  html[data-page-placeholder-bare] .page-ph-hub .apb > .apb-words { padding: 12px 16px; }
+  html[data-page-placeholder-about] #page-placeholder .page-ph-hub .page-ph-hub-about { font-size: 16.5px; }
+  #page-placeholder .page-ph-hub .shelf-row { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  html:is([data-page-placeholder-apps="2"], [data-page-placeholder-apps="3"]) #page-placeholder .page-ph-hub .shelf-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  html[data-page-placeholder-apps="2"] .page-ph-hub .shelf-row > i:last-child { grid-column: auto; }
   html[data-page-placeholder-room="compact"] #page-placeholder { --ph-list-w: clamp(260px, var(--page-ph-list-w, min(300px, calc((var(--platform-usable-w) - 20px) * .36))), calc(var(--platform-usable-w) - 420px)); }
   /* The bar is drawn by the sidebar being there (its rules ask `body:has(> #platform-tabs)`), so the first paint waits for it. */
   html[data-page-placeholder-cold] body:not(:has(> #platform-tabs)) { visibility: hidden; }
