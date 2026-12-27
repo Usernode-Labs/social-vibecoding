@@ -428,7 +428,8 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
   // And what the bot asked her in two chats about it: the questions first, as
   // the newest thing there, and an offer with a stored card behind its buttons.
   const { seedStagingNeedsAsks } = require('../src/db/migrate');
-  await pool.query("INSERT INTO users (username, password, is_synthetic) VALUES ('homeroom_bot', 'x', TRUE) ON CONFLICT (username) DO NOTHING");
+  // A fresh copy has no account for the bot when this seed runs.
+  assert.equal((await pool.query("SELECT 1 FROM users WHERE username = 'homeroom_bot'")).rows.length, 0);
   await seedStagingNeedsAsks(pool);
   assert.equal((await asks(member)).length, 0, 'nothing outside staging');
   process.env.USERNODE_ENV = 'staging';
@@ -439,7 +440,7 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
   const withAsks = (await needsCardsFor(pool, { user: { id: member.id }, deps: { bot: homeroomBot } })).items;
   assert.deepEqual(withAsks.map((c) => [c.kind, c.ask?.form || null, c.title.startsWith('Staging demo')]).filter(([kind]) => kind === 'ask'),
     [['ask', 'questions', true], ['ask', 'offer', true]], 'once each however often it runs');
-  assert.deepEqual([withAsks[0].kind, withAsks.length], ['ask', 7]);
+  assert.deepEqual([withAsks.slice(0, 2).map((c) => c.ask?.form), withAsks.length], [['questions', 'offer'], 7], 'the two its shots open, first and second');
   assert.equal((await one('SELECT status FROM bot_cards WHERE id = $1', [withAsks.find((c) => c.ask?.form === 'offer').ask.actionId])).status, 'open');
   // The declared checks open the same page as another account.
   assert.deepEqual((await cards(viewer)).map((c) => [c.kind, c.box?.kind || null, c.number]), [['thread', 'plan', 9307], ['proposal', null, 9306]],

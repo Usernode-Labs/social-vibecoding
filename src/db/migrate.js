@@ -4273,20 +4273,26 @@ async function seedStagingNeedsRun(pool) {
 
 // 28 Dec 2026: what Homeroom bot asked the shots' member fixture in two private
 // chats about that project, waiting for her answer (services/private-asks.js):
-// two questions, newer than everything else there, so its Needs you opens on
-// them; and an offer to post something, with the buttons and the stored card
-// every offer has. The bot's model never runs on a staging copy, so its words
-// are stored. Obviously fake, and nothing here is a signal the bot decides on.
+// two questions, and an offer to post something with the buttons and the stored
+// card every offer has. Both are newer than the project's plan (50 minutes), so
+// its Needs you opens on the questions, then the offer. The bot's model never
+// runs on a staging copy, so its words are stored. Obviously fake, and nothing
+// here is a signal the bot decides on.
 // Idempotent by each message's key; a copy kept longer has them moved back
 // before they lapse. Strictly a no-op outside staging.
 async function seedStagingNeedsAsks(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   try {
-    const { rows: people } = await pool.query("SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')");
-    const member = people.find((row) => row.username === 'usernode-capture');
-    const bot = people.find((row) => row.username === 'homeroom_bot');
+    const member = (await pool.query("SELECT id FROM users WHERE username = 'usernode-capture'")).rows[0];
+    if (!member) return seedSkipped('no user usernode-capture');
     const app = (await pool.query('SELECT id, slug, name FROM apps WHERE slug = $1', [NEEDS_RUN_SLUG])).rows[0];
-    if (!member || !bot || !app) return seedSkipped(`no user usernode-capture, no Homeroom bot or no project ${NEEDS_RUN_SLUG}`);
+    if (!app) return seedSkipped(`no project ${NEEDS_RUN_SLUG}`);
+    // On a fresh copy the bot has no account yet: the seeds that write one run
+    // after this one, or not at all. So it is written here too, as they do.
+    const bot = (await pool.query(
+      `INSERT INTO users (username, password, is_synthetic, display_name)
+       VALUES ('homeroom_bot', 'staging-demo-not-a-login', TRUE, 'Homeroom bot')
+       ON CONFLICT (username) DO UPDATE SET is_synthetic = TRUE RETURNING id`)).rows[0];
     const conversationId = (await require('../services/conversations').ensureAdmittedDirect(pool, bot.id, member.id))?.conversationId;
     if (!conversationId) return seedSkipped('no chat between usernode-capture and Homeroom bot');
     const say = async (from, key, content, minutes, { rootId = null, meta = null } = {}) => {
@@ -4329,10 +4335,10 @@ async function seedStagingNeedsAsks(pool) {
     });
 
     const parts = await chat('staging-demo-needs-offer', 'Staging demo: which parts go missing',
-      'Staging demo: the drill came back without its charger again.', 200);
+      'Staging demo: the drill came back without its charger again.', 35);
     const offer = 'This chat is private. Want me to post this on the public discussion of request #9305, as you?\n\n'
       + `**${app.name}** · request #9305:\n\n> Staging demo: the charger of the drill should be on the list too.`;
-    const asked = await say(bot, 'staging-demo-needs-offer-ask', offer, 200, {
+    const asked = await say(bot, 'staging-demo-needs-offer-ask', offer, 35, {
       rootId: parts,
       meta: {
         kind: 'confirm', appSlug: app.slug, appName: app.name, status: 'open', mirrors: false,
@@ -4345,7 +4351,7 @@ async function seedStagingNeedsAsks(pool) {
     });
     await pool.query(
       `INSERT INTO bot_cards (place, user_id, conversation_id, message_id, app_id, kind, title, details, source_issue_number, created_at)
-       SELECT 'dm', $1, $2, $3::int, $4, 'post_reply', 'dm_comment', 'Staging demo: the charger of the drill should be on the list too.', 9305, NOW() - INTERVAL '200 minutes'
+       SELECT 'dm', $1, $2, $3::int, $4, 'post_reply', 'dm_comment', 'Staging demo: the charger of the drill should be on the list too.', 9305, NOW() - INTERVAL '35 minutes'
         WHERE NOT EXISTS (SELECT 1 FROM bot_cards WHERE message_id = $3::int)`,
       [member.id, conversationId, asked, app.id]);
     await pool.query("UPDATE bot_cards SET expires_at = NOW() + INTERVAL '14 days' WHERE message_id = $1 AND status = 'open' AND expires_at < NOW() + INTERVAL '4 days'", [asked]);
