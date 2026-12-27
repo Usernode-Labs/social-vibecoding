@@ -46,6 +46,61 @@ test('English is bundled: it needs no request, and shows no notice', async (t) =
   assert.equal(runtime.getNotice(), null);
 });
 
+// A page reads thousands of messages as it opens, most of them plain (one
+// text, no parameter), and i18next's whole path costs about ten times the
+// lookup. lookUpPlainMessagesDirectly answers those itself: the same words,
+// for every message Homeroom has, and i18next still answers the rest.
+test('a plain message is looked up directly, and reads the same as through i18next', () => {
+  const dir = path.join(ROOT, 'frontend/locales/en');
+  const english = Object.fromEntries(fs.readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => [
+    path.basename(file, '.json'),
+    Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')))
+      .filter(([, entry]) => entry && typeof entry.text === 'string').map(([key, entry]) => [key, entry.text])),
+  ]));
+  const { createLanguageRuntime } = loadTsx('frontend/src/lib/i18n/core.ts');
+  const made = () => createLanguageRuntime({ languages: { en: 'English' }, namespaces: Object.keys(english), english, manifest: {} });
+  const direct = made();
+  const whole = made();
+  // The same runtime with i18next's own translate back in place.
+  delete whole.i18n.translator.translate;
+  whole.i18n.translator.translate = Object.getPrototypeOf(whole.i18n.translator).translate;
+  let asked = 0;
+  const through = direct.i18n.translator.resolve;
+  direct.i18n.translator.resolve = function resolve(...args) { asked += 1; return through.apply(this, args); };
+
+  let plain = 0;
+  let other = 0;
+  for (const [namespace, messages] of Object.entries(english)) {
+    const own = direct.i18n.getFixedT(null, namespace);
+    const theirs = whole.i18n.getFixedT(null, namespace);
+    for (const [key, text] of Object.entries(messages)) {
+      const id = `${namespace}:${key}`;
+      const before = asked;
+      assert.equal(direct.t(id), whole.t(id), id);
+      assert.equal(own(id), theirs(id), id);
+      assert.equal(own(key), theirs(key), `${id} by its namespace's own t`);
+      if (/\{\{|\$t\(/.test(text)) { other += 1; assert.ok(asked > before, `${id} has a parameter, so i18next reads it`); }
+      else { plain += 1; assert.equal(asked, before, `${id} is looked up directly`); }
+    }
+  }
+  assert.ok(plain > 5000 && other > 500, `${plain} plain, ${other} with a parameter`);
+  assert.equal(direct.t('core:missing'), 'missing');
+  assert.equal(direct.t('core:missing', { defaultValue: 'Else' }), 'Else', 'options of i18next still count');
+});
+
+test('a plain message follows the language on screen, and English fills what a pack lacks', async (t) => {
+  const { runtime } = setup(t);
+  assert.equal(runtime.t('bye'), 'Goodbye');
+  await runtime.changeLanguage('es');
+  assert.equal(runtime.t('onlyEnglish'), 'Not translated yet');
+  const fixed = runtime.i18n.getFixedT(null, 'core');
+  runtime.i18n.addResourceBundle('es', 'core', { onlyEnglish: 'Traducido' }, true, true);
+  assert.equal(runtime.t('onlyEnglish'), 'Traducido', 'a pack that arrives later is read at once');
+  assert.equal(fixed('onlyEnglish'), 'Traducido', "by a namespace's own t as well");
+  await runtime.changeLanguage('en');
+  assert.equal(runtime.t('bye'), 'Goodbye');
+});
+
 test('a language downloads its pack once, and no other language is fetched', async (t) => {
   const { runtime, page } = setup(t);
   assert.equal(await runtime.changeLanguage('es'), true);
