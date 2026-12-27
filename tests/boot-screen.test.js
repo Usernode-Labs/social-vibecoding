@@ -199,7 +199,7 @@ function placeholderAt(address, { session = saved({}), cookie = `usernode_api_sc
   const timers = [];
   const store = { 'usernode.session.v1': session, ...kept };
   const heard = {};
-  const window = { innerWidth: width, addEventListener: (type, fn) => { heard[type] = fn; } };
+  const window = { innerWidth: width, outerWidth: width, addEventListener: (type, fn) => { heard[type] = fn; } };
   vm.runInNewContext(src, {
     window, URLSearchParams, JSON, Map,
     location: { hash: url.hash, pathname: url.pathname, search: url.search, protocol: 'http:' },
@@ -231,11 +231,16 @@ const LINKS = [
   ['/app/alpha/dev/governance/4', 'thread', 'app-view'],
   ['/app/alpha/dev/hub', 'hub', 'app-view'],
   ['/#apps/alpha', 'hub', 'app-view'],
+  // A project's Discussion is on its Hub; its other channels are its topics.
+  ['/app/alpha/dev/discussion', 'hub', 'app-view'],
+  ['/app/alpha/dev/c/general', 'hub', 'app-view'],
+  ['/app/alpha/dev/c/onboarding', 'topic', 'app-view'],
   ['/app/alpha/workshop', 'workshop', 'app-view'],
   ['/app/alpha/workshop?ws=status', 'hub', 'app-view'],
   ['/app/alpha', 'app', 'app-view'],
   ['/#messages', 'messages', 'messages-screen'],
   ['/#settings', 'settings', 'settings-screen'],
+  ['/#communities', 'communities', 'communities-screen'],
 ];
 
 test('an address names the placeholder of the page it opens, and the boot step keeps that one', () => {
@@ -259,8 +264,9 @@ test('an address names the placeholder of the page it opens, and the boot step k
   assert.equal(placeholderAt('/app/alpha/dev/issues/4').attrs.has('data-page-placeholder-steps'), true, 'a request has');
   // A reload comes back to the place the entry was left on.
   assert.equal(placeholderAt('/app/alpha/workshop', { state: { __unProjectTab: { slug: 'alpha', tab: 'status' } } }).page, 'hub');
+  assert.equal(placeholderAt('/app/alpha/workshop', { state: { __unProjectTab: { slug: 'alpha', tab: 'c:onboarding' } } }).page, 'topic');
   // What it has no shape for is left as it was: Home, or what the page draws.
-  for (const address of ['/', '/#communities', '/#settings/privacy', '/#messages/42', '/app/alpha/dev/sessions/4', '/app/alpha/workshop?ws=members', '/#admin']) {
+  for (const address of ['/', '/app/alpha/dev/c/9%20x', '/#settings/privacy', '/#messages/42', '/app/alpha/dev/sessions/4', '/app/alpha/workshop?ws=members', '/#admin']) {
     assert.equal(placeholderAt(address).page, null, `${address}: no placeholder`);
   }
 });
@@ -285,6 +291,38 @@ test('nobody signed out sees a placeholder, and no other person\'s projects are 
   assert.equal(placeholderAt(link, { kept: odd }).props.has('--page-ph-icon'), false, 'an icon is this site\'s own');
 });
 
+test('Communities holds as many cards as this session last saw here, and a few on a first visit', () => {
+  const cards = (kept) => {
+    const { attrs, api } = placeholderAt('/#communities', { kept: kept ? { 'usernode.first-paint.v1': JSON.stringify({ sizes: {}, communities: kept }) } : {} });
+    const held = ['pins', 'joined'].map((group) => attrs.get(`data-page-placeholder-${group}`));
+    api.drop('communities');
+    assert.deepEqual([...attrs.keys()].filter((k) => k.startsWith('data-page-placeholder')), [], 'nothing of it is left');
+    return held;
+  };
+  assert.deepEqual(cards({ scope: SCOPE, pinned: 3, joined: 1 }), ['3', '1']);
+  assert.deepEqual(cards({ scope: SCOPE, pinned: 0, joined: 40 }), ['0', '12'], 'no more than a group folds to');
+  const first = read('frontend/src/features/home/home-pins-store.ts').match(/FIRST_VISIT_HELD = \{ pinned: (\d+), joined: (\d+) \}/);
+  assert.deepEqual(cards(null), first.slice(1), 'nothing kept: what the page itself holds then');
+  assert.deepEqual(cards({ scope: 'cd'.repeat(32), pinned: 9, joined: 9 }), first.slice(1), 'kept for another session: not used');
+});
+
+test('a topic\'s placeholder says its name, and holds the room its figures took here last', () => {
+  const at = (rooms, options = {}) => placeholderAt('/app/alpha/dev/c/Onboarding', {
+    kept: { 'usernode.kept-room.v1': JSON.stringify({ scope: options.scope || SCOPE, rooms }) }, ...options,
+  });
+  const seen = at({ 'topic-figures:alpha/onboarding|390|normal': [74, 'folded:5'] });
+  assert.equal(seen.props.get('--page-ph-topic'), '"onboarding"');
+  assert.equal(seen.props.get('--page-ph-figs'), '74px');
+  assert.equal(seen.attrs.get('data-page-placeholder-figs'), 'folded');
+  const { figuresRoom } = require('./lib/render-tsx').loadTsx('frontend/src/features/dev-board/workshop/topic-figures.tsx');
+  assert.equal(figuresRoom('alpha', 'onboarding'), 'topic-figures:alpha/onboarding', 'the name the page keeps it under');
+  for (const [why, got] of [
+    ['another topic\'s', at({ 'topic-figures:alpha/design|390|normal': [74, 'folded:5'] })],
+    ['another width\'s', at({ 'topic-figures:alpha/onboarding|1280|normal': [266, 'tiles:5'] })],
+    ['another session\'s', at({ 'topic-figures:alpha/onboarding|390|normal': [74, 'folded:5'] }, { scope: 'cd'.repeat(32) })],
+  ]) assert.equal(got.attrs.has('data-page-placeholder-figs'), false, `${why}: no room held`);
+});
+
 test('the Hub\'s placeholder has a picture, its words and its apps as the project list on this device says', () => {
   const at = (info) => {
     const got = placeholderAt('/app/alpha/dev/hub', { kept: { 'communityScopeList:v1': JSON.stringify({ viewer: 'ada', info: { alpha: { name: 'Alpha', ...info } } }) } });
@@ -303,6 +341,12 @@ test('the Hub\'s placeholder has a picture, its words and its apps as the projec
   got.api.drop('hub');
   assert.deepEqual([...got.attrs.keys()].filter((k) => k.startsWith('data-page-placeholder')), [], 'nothing of it is left');
   assert.equal(placeholderAt('/app/alpha/dev/hub').attrs.has('data-page-placeholder-bare'), false, 'a project this device does not know');
+  // The project's colour stands for its picture only where the project is known.
+  const bar = { 'homeroom:project-bar:alpha': JSON.stringify({ c: '#85584c' }) };
+  const known = { 'communityScopeList:v1': JSON.stringify({ viewer: 'ada', info: { alpha: { name: 'Alpha' } } }) };
+  assert.equal(placeholderAt('/app/alpha/dev/hub', { kept: { ...bar, ...known } }).props.get('--page-ph-pic'), '#85584c');
+  assert.equal(placeholderAt('/app/alpha/dev/hub', { kept: bar }).props.has('--page-ph-pic'), false, 'opened here once, and not in the list');
+  assert.equal(placeholderAt('/app/alpha/dev/hub', { kept: bar }).props.get('--page-ph-tint'), '#85584c', 'the bar has it either way');
 });
 
 test('a description is drawn as it was written, and only for the person whose list it is in', () => {

@@ -427,6 +427,11 @@ function watchFrames() {
   requestAnimationFrame(look);
 }
 
+/** Communities had three pinned cards and one joined here last. */
+function keptCards() {
+  try { localStorage.setItem('usernode.first-paint.v1', JSON.stringify({ sizes: {}, communities: { scope: 'ab'.repeat(32), pinned: 3, joined: 1 } })); } catch { /* about:blank */ }
+}
+
 async function linkShell(run) {
   const { browser, skip } = await launch();
   if (skip) return skip;
@@ -523,6 +528,7 @@ test('every link\'s first paint is the page it opens, before any script of the s
   const skip = await linkShell(async ({ base, open }) => {
     for (const [width, height] of [[390, 844], [768, 800], [1280, 800]]) {
       const { ctx, page } = await open(width, height);
+      await page.addInitScript(keptCards);
       // Held, never answered: what is on screen is the document's own.
       await page.route((url) => /^\/(?:js|shell\/assets)\//.test(url.pathname), () => {});
       for (const [address, shown, hidden = []] of [
@@ -532,6 +538,9 @@ test('every link\'s first paint is the page it opens, before any script of the s
         // On a phone, and at 768px, Messages is one column.
         ['/?demo=1#messages', ['#messages-screen .messages-list-pane'], width < 784 ? ['#messages-screen .messages-new-pane'] : []],
         ['/?demo=1#settings', ['#settings-screen .page-ph-settings > i']],
+        ['/app/alpha/dev/c/onboarding', ['#page-placeholder .page-ph-topic-sheet'], ['#page-placeholder .page-ph-topic-figs']],
+        ['/?demo=1#communities', ['#communities-overview-section .all-card', '#communities-pinned-section .cm-card-held:nth-child(3)', '#communities-joined-section .cm-card-held'],
+          ['#communities-pinned-section .cm-card-held:nth-child(4)', '#communities-joined-section .cm-card-held:nth-child(2)']],
       ]) {
         await page.goto('about:blank');
         await page.goto(base + address, { waitUntil: 'commit' });
@@ -595,6 +604,59 @@ test('a link whose page\'s code never starts keeps no placeholder, and still ask
       assert.equal(await up(), null, `${why}: nor on the fresh copy`);
       await ctx.close();
     }));
+  });
+  if (skip) t.skip(skip);
+});
+
+test('a channel, and Homeroom\'s own bare address, opened inside Homeroom show their page\'s shape while the project is read', { timeout: 120_000 }, async (t) => {
+  if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
+  const skip = await linkShell(async ({ base, open }) => {
+    for (const [address, shape, sel] of [
+      ['#app/alpha/dev/c/onboarding', 'topic', '#page-placeholder .page-ph-topic-sheet'],
+      // It runs no app: the router waited for the record to say so, over an empty page.
+      ['#app/alpha', 'hub', '#page-placeholder .page-ph-hub .apb'],
+    ]) {
+      const { ctx, page } = await open(390, 844);
+      await page.goto(`${base}/?demo=1#messages`);
+      await page.waitForFunction(() => !!window.UsernodeReact?.nav?.knownApp && !document.documentElement.hasAttribute('data-page-placeholder'), null, { timeout: 30_000 });
+      let release;
+      const held = new Promise((resolve) => { release = resolve; });
+      await page.route((url) => url.pathname === '/api/apps/alpha', async (r) => { await held; await r.continue(); });
+      await page.evaluate((to) => {
+        // The project this device knows as Homeroom's own.
+        window.UsernodeReact.nav.knownApp = (slug) => ({ slug, name: 'Homeroom', selfHosted: true });
+        location.hash = to;
+      }, address);
+      await page.waitForFunction((want) => document.documentElement.getAttribute('data-page-placeholder') === want, shape, { timeout: 10_000 });
+      assert.equal(await page.evaluate((s) => document.querySelector(s).checkVisibility({ visibilityProperty: true }), sel), true, address);
+      release();
+      await page.waitForFunction(() => !document.documentElement.hasAttribute('data-page-placeholder'), null, { timeout: 15_000 });
+      await ctx.close();
+    }
+  });
+  if (skip) t.skip(skip);
+});
+
+test('Communities keeps its cards\' places from the link to the answer, and does not wait for the votes', { timeout: 120_000 }, async (t) => {
+  if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
+  const skip = await linkShell(async ({ base, open }) => {
+    const { ctx, page } = await open(390, 844);
+    await page.addInitScript(keptCards);
+    const doors = {};
+    for (const path of ['/api/me/home-pins', '/api/workshop/counts']) {
+      const held = new Promise((resolve) => { doors[path] = resolve; });
+      await page.route((url) => url.pathname === path, async (r) => { await held; await r.continue(); });
+    }
+    await page.goto(`${base}/?demo=1#communities`);
+    const cards = (kind) => page.evaluate((c) => [...document.querySelectorAll(`#communities-body ${c}`)].filter((el) => el.checkVisibility()).length, kind);
+    // The document's, then the page's own in their place.
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-page-placeholder') && !!document.querySelector('[data-communities-holding]'), null, { timeout: 30_000 });
+    assert.deepEqual([await cards('.cm-card-held'), await cards('.cm-grid:not([data-cm-grid="join"]) > .cm-card-skel')], [0, 4]);
+    doors['/api/me/home-pins']();
+    await page.waitForSelector('#communities-pinned-section a.cm-card', { timeout: 10_000 });
+    assert.equal(await cards('.cm-grid:not([data-cm-grid="join"]) > .cm-card-skel'), 0, 'drawn while the votes are still counted');
+    doors['/api/workshop/counts']();
+    await ctx.close();
   });
   if (skip) t.skip(skip);
 });

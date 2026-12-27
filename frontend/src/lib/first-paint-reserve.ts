@@ -60,6 +60,12 @@
  * record names the session it was drawn for (`scope`), the head uses it only
  * while both the session snapshot and the browser's cookie still name that
  * session, and App._dropCachedSession removes it at sign-out.
+ *
+ * ── The Communities page: how many cards it had ────────────────────────
+ *
+ * A link to `#communities` is held by its number of cards, Pinned and Joined
+ * (`communities` below; features/communities/index.tsx), and that number is
+ * the session's own too.
  */
 
 import { gridStore } from '../features/home/grid-store';
@@ -102,7 +108,10 @@ export interface HeroKept {
   votes?: string[];
 }
 
-type Stored = { sizes: Record<string, Reserve & { at: number }>; hero?: HeroKept };
+/** How many cards the Communities page had, for the session that saw them. */
+export interface CommunitiesKept { scope: string; pinned: number; joined: number }
+
+type Stored = { sizes: Record<string, Reserve & { at: number }>; hero?: HeroKept; communities?: CommunitiesKept };
 
 function read(): Stored {
   try {
@@ -138,6 +147,27 @@ export function saveHero(patch: Omit<HeroKept, 'scope'>): void {
     stored.hero = next;
     window.localStorage.setItem(RESERVE_KEY, JSON.stringify(stored));
   } catch { /* the next load draws Home without them, as a first visit does */ }
+}
+
+/** Keep how many cards the Communities page has, for the session signed in now. Never throws. */
+export function saveCommunities(pinned: number, joined: number): void {
+  try {
+    const scope = readApiCacheScope(document);
+    if (!scope) return;
+    const stored = read();
+    const had = stored.communities;
+    if (had && had.scope === scope && had.pinned === pinned && had.joined === joined) return;
+    stored.communities = { scope, pinned, joined };
+    window.localStorage.setItem(RESERVE_KEY, JSON.stringify(stored));
+  } catch { /* the next load holds a first visit's number */ }
+}
+
+/** How many cards the Communities page had when this device last read it, or null. */
+export function keptCommunities(): CommunitiesKept | null {
+  try {
+    const kept = read().communities;
+    return kept && kept.scope === readApiCacheScope(document) && kept.pinned >= 0 && kept.joined >= 0 ? kept : null;
+  } catch { return null; }
 }
 
 /** How long the newest change is shown for (src/services/home-week.js). */

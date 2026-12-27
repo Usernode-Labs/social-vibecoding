@@ -78,10 +78,12 @@ export function PagePlaceholder(): ReactNode {
         <i className="page-ph-back" />
         <i className="page-ph-icon" />
         <b className="page-ph-name" />
+        <small data-ph-for="topic" />
         <small data-ph-for="workshop">{t('project:places.bar.workshop')}</small>
         <small data-ph-for="hub">{t('project:places.bar.hub')}</small>
         <b data-ph-for="messages">{tShell('shell:title.messages')}</b>
         <b data-ph-for="settings">{tShell('shell:title.settings')}</b>
+        <b data-ph-for="communities">{tShell('shell:title.communities')}</b>
       </div>
       {/* The Workshop's list, beside a thread or New chat from 784px and alone on a phone. */}
       <div className="page-ph-list">
@@ -93,6 +95,14 @@ export function PagePlaceholder(): ReactNode {
       <div className="page-ph-main">
         <ThreadPlaceholder />
         <div className="page-ph-ask"><i /></div>
+      </div>
+      {/* A topic's channel, as it draws itself before the project's record is
+          read (../dev-board/workshop/project-discussion.tsx): its line, the
+          room its figures took here last, and the sheet of messages. */}
+      <div className="page-ph-topic">
+        <i className="page-ph-topic-line" />
+        <i className="page-ph-topic-figs" />
+        <i className="page-ph-topic-sheet dc-lift dc-lift-session" />
       </div>
       {/* The Hub, its banner in the banner's own classes (../guest/project-card.tsx). */}
       <div className="page-ph-hub">

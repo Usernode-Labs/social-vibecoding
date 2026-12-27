@@ -2367,6 +2367,10 @@ export function DevWorkshop(): ReactNode {
     if (!pending) (window as any).PagePlaceholder?.drop?.('hub workshop');
   }, [pending]);
   const channelHere = isChannelPlace(tab);
+  // A topic's channel has its own waiting state, in the placeholder's shape.
+  useLayoutEffect(() => {
+    if (channelHere) (window as any).PagePlaceholder?.drop?.('topic');
+  }, [channelHere]);
   // The Hub, or its settings, which are drawn on it.
   const hubUp = tab === 'status' || tab === 'settings';
   if (pending && (!v.slug || (!hubUp && !channelHere))) {

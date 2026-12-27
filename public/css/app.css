@@ -12483,6 +12483,10 @@ html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-body > .c
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-name-row { display: contents; }
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-name-row > .cm-card-name { grid-row: 1; }
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-name-row > .one-tag { grid-row: 2; justify-self: start; }
+  /* 24px tall on the members' 19px line, so a card is one height with or
+     without it (as from 768px, below) and the page does not move when the
+     votes are counted after the cards are drawn. */
+  html:root #communities-screen .cm-grid .cm-card-name-row > .one-tag { margin-block: -2.5px; }
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-id:has(> .cm-card-name-row) > .cm-card-members {
     position: absolute;
     width: 1px;
@@ -12637,6 +12641,30 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-skel-icon
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-skel .cm-card-skel-body { height: 88px; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-skel { min-height: 68px; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-skel-icon { width: 44px; height: 44px; border-radius: 12px; }
+}
+/* The same placeholders in the shipped document (card.tsx heldCardsHtml), one
+   element each: a pin's band is a background over its words' height, a joined
+   row's icon and lines are one picture. What is outside the window is not
+   drawn, which is most of a long list. */
+html:root #communities-screen .cm-grid[data-cm-grid="pinned"] > .cm-card-held {
+  --cm-held-words: 62.75px;
+  padding-block-end: calc(56.25% + var(--cm-held-words));
+  background: linear-gradient(var(--cm-pic-ground) 0 0) 0 0 / 100% calc(100% - var(--cm-held-words)) no-repeat var(--cm-bg);
+}
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-held { min-height: 62px; }
+html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-held::after {
+  content: ""; position: absolute; inset: 0; width: auto; height: auto; margin: 0; border: 0; transform: none;
+  background: var(--cm-pic-ground);
+  -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='14' y='15' width='32' height='32' rx='9'/><rect x='58' y='18' height='10' rx='5' style='width:calc(46%25 - 33.1px)'/><rect x='58' y='36' height='8' rx='5' style='width:calc(30%25 - 21.6px)'/></svg>") 0 0 / 100% 100% no-repeat;
+}
+html[dir="rtl"] #communities-joined-section .cm-card-held::after { transform: scaleX(-1) !important; }
+html[data-page-placeholder="communities"] #communities-joined-section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+@media (min-width: 768px) {
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] > .cm-card-held { --cm-held-words: 88px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-held { min-height: 68px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card-held::after {
+    content: ""; -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='14' y='12' width='44' height='44' rx='12'/><rect x='70' y='21' height='10' rx='5' style='width:calc(46%25 - 38.6px)'/><rect x='70' y='39' height='8' rx='5' style='width:calc(30%25 - 25.2px)'/></svg>");
+  }
 }
 
 /* ── END ONE LOOK · THE COMMUNITY CARD AS A COVER AND A ROW ── */
@@ -40975,11 +41003,11 @@ html:root body #messages-screen#messages-screen .messages-new-pane > .messages-c
 /* ── THE LOADING PLACEHOLDER OF THE PAGE A LINK OPENS ─────────────────────
    features/page-placeholder/page-placeholder.tsx, shown while
    <html data-page-placeholder> names a page (window.PagePlaceholder,
-   frontend/src/head.html): `thread`, `workshop`, `hub` or `app` for a
-   project's, over the app view; `panel` for a thread alone, where it will
-   stand over or beside the list that is up; `settings` and `messages`, which
-   are in the document already and are shown from the first paint instead of
-   Home.
+   frontend/src/head.html): `thread`, `topic`, `workshop`, `hub` or `app` for
+   a project's, over the app view; `panel` for a thread alone, where it will
+   stand over or beside the list that is up; `settings`, `messages` and
+   `communities`, which are in the document already and are shown from the
+   first paint instead of Home.
 
    ONE ELEMENT FOR A BLOCK, ONE PICTURE FOR WHAT IS IN IT. Loading restyles
    every element on the page about a hundred times, so each box a placeholder
@@ -40992,13 +41020,13 @@ html:root body #messages-screen#messages-screen .messages-new-pane > .messages-c
    from 390 to 1920px wide. Each is written into the rule that draws it, not
    kept in a variable, which would have its address resolved on every pass. */
 #page-placeholder { display: none; }
-.page-ph-bar, .page-ph-list, .page-ph-main, .page-ph-hub, .page-ph-app.app-launch-cover, .page-ph-settings { display: none; }
+.page-ph-bar, .page-ph-list, .page-ph-main, .page-ph-topic, .page-ph-hub, .page-ph-app.app-launch-cover, .page-ph-settings { display: none; }
 [data-ph-for] { display: none; }
 :where(#page-placeholder, .page-ph-thread, .page-ph-settings) i, :where(#page-placeholder, .page-ph-thread, .page-ph-settings) b { display: block; font-style: normal; }
 /* A picture: the element's own box, the white under it first. */
 .page-ph-thread-head::after, .page-ph-thread-title:empty::after, .page-ph-thread-steps::after, .page-ph-thread-text::after,
 .page-ph-thread-aside::after, .page-ph-reply > i::after, .page-ph-list-head::after, .page-ph-list-rows::after, .page-ph-list-foot::after,
-.page-ph-ask > i::after, .page-ph-hub-below > i::after, .page-ph-settings > i::after {
+.page-ph-ask > i::after, .page-ph-topic > i::after, .page-ph-hub-below > i::after, .page-ph-settings > i::after {
   content: ''; position: absolute; inset: 0; background-color: var(--bg-tertiary);
   -webkit-mask: none 0 0 / 100% 100% no-repeat; mask: none 0 0 / 100% 100% no-repeat;
 }
@@ -41022,9 +41050,10 @@ html[data-page-placeholder] #home-screen { display: none; }
 /* Nor is what the closed Notifications sheet holds, up to a hundred rows that every pass of the load would restyle. Opened, it is there. */
 html[data-page-placeholder] #notifications-sheet:not([data-open]):not(.platform-sheet-adopted) > * { display: none; }
 html[data-page-placeholder="messages"] #messages-screen.hidden,
+html[data-page-placeholder="communities"] #communities-screen.hidden,
 html[data-page-placeholder="settings"] #settings-screen.hidden { display: block; }
-html:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"], [data-page-placeholder="app"]) #app-view.hidden { display: flex; }
-html:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) #app-view > #app-content { visibility: hidden; }
+html:is([data-page-placeholder="thread"], [data-page-placeholder="topic"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"], [data-page-placeholder="app"]) #app-view.hidden { display: flex; }
+html:is([data-page-placeholder="thread"], [data-page-placeholder="topic"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) #app-view > #app-content { visibility: hidden; }
 html[data-page-placeholder] #page-placeholder {
   --ph-start: var(--dev-ws-side-start);
   --ph-list-w: clamp(360px, var(--page-ph-list-w, 380px), calc(var(--platform-usable-w) - 520px));
@@ -41037,6 +41066,7 @@ html[data-page-placeholder-cold] #page-placeholder { --ph-start: 0px; }
 html[data-page-placeholder="panel"] #page-placeholder { z-index: 41; }
 html:is([data-page-placeholder="thread"], [data-page-placeholder="panel"], [data-page-placeholder="workshop"]) .page-ph-main,
 html[data-page-placeholder="workshop"] .page-ph-list,
+html[data-page-placeholder="topic"] .page-ph-topic,
 html[data-page-placeholder="hub"] .page-ph-hub,
 html[data-page-placeholder="settings"] .page-ph-settings { display: block; }
 html[data-page-placeholder="app"] .page-ph-app.app-launch-cover { display: flex; }
@@ -41052,16 +41082,20 @@ html:not([data-page-placeholder="workshop"]) .page-ph-main > .page-ph-ask { disp
 #page-placeholder .page-ph-icon::before { content: var(--page-ph-emoji, ''); }
 
 /* ── The header's start ── */
-html:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) .page-ph-bar {
+html:is([data-page-placeholder="thread"], [data-page-placeholder="topic"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) .page-ph-bar {
   display: block; position: absolute; bottom: 100%; inset-inline-start: 0; width: 280px; height: 48px; color: #ffffff;
 }
 /* The header's own, under it, stays where it is and can be pressed. */
-html:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header #back-btn,
-html:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header .nav-drawer-back,
-html:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header #header-title,
-html:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header .admin-header-home { opacity: 0; }
+html:is([data-page-placeholder="thread"], [data-page-placeholder="topic"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header #back-btn,
+html:is([data-page-placeholder="thread"], [data-page-placeholder="topic"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header .nav-drawer-back,
+html:is([data-page-placeholder="thread"], [data-page-placeholder="topic"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header #header-title,
+html:is([data-page-placeholder="thread"], [data-page-placeholder="topic"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header .admin-header-home { opacity: 0; }
 .page-ph-bar > .page-ph-name { position: absolute; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.page-ph-bar > small { position: absolute; font-size: 12px; font-weight: 500; opacity: .82; }
+#page-placeholder small[data-ph-for="topic"]::before { content: '#'; }
+#page-placeholder small[data-ph-for="topic"]::after { content: var(--page-ph-topic); }
+.page-ph-bar > b { letter-spacing: -.01em; }
+.page-ph-bar > small { position: absolute; font-size: 12px; font-weight: 500; white-space: nowrap; }
+html[data-page-placeholder="topic"] .page-ph-bar > small[data-ph-for="topic"],
 html[data-page-placeholder="hub"] .page-ph-bar > small[data-ph-for="hub"],
 html:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"]) .page-ph-bar > small[data-ph-for="workshop"] { display: block; }
 /* Homeroom's own bar has its logotype for a name. */
@@ -41122,7 +41156,7 @@ html[data-page-placeholder="thread"]:not([data-page-placeholder-steps]) .page-ph
 
 /* ── The Hub ── */
 .page-ph-hub { position: absolute; inset: 0; overflow: hidden; }
-#page-placeholder .page-ph-hub .apb-pic > i { aspect-ratio: 16 / 10; border-radius: 18px; background: var(--page-ph-tint, rgb(0 0 0 / .13)); box-shadow: var(--apb-pic-ring); }
+#page-placeholder .page-ph-hub .apb-pic > i { aspect-ratio: 16 / 10; border-radius: 18px; background: var(--page-ph-pic, rgb(0 0 0 / .13)); box-shadow: var(--apb-pic-ring); }
 .page-ph-hub-id { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .page-ph-hub-id > span { flex: 1 1 0; min-width: 0; }
 #page-placeholder .page-ph-hub-id > .page-ph-icon { flex: none; width: 52px; height: 52px; border-radius: 14px; font-size: 26px; box-shadow: var(--apb-tile-ring); }
@@ -41167,6 +41201,23 @@ html[data-page-placeholder-own] .page-ph-hub-below > i:first-child { margin-top:
 .page-ph-hub-below > i::before { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect width='100%25' height='82' rx='20'/><rect y='112' width='100%25' height='126' rx='20'/></svg>"); }
 #page-placeholder .page-ph-hub-below > i + i { display: none; }
 
+/* ── A topic's channel ── Its line, its figures at the height they took here
+   last (none where this device has not drawn them), and the sheet of
+   messages, as project-discussion.tsx TopicChannelLoading draws them. */
+.page-ph-topic { position: absolute; inset: 11px 0 0; }
+html[data-page-placeholder="topic"] .page-ph-topic { display: flex; flex-direction: column; }
+.page-ph-topic > i { position: relative; flex: none; }
+.page-ph-topic > .page-ph-topic-line { height: 18px; margin-bottom: 8px; }
+.page-ph-topic > .page-ph-topic-line::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='12' y='4' width='176' height='10' rx='4' fill-opacity='.7'/></svg>"); }
+.page-ph-topic > .page-ph-topic-figs { height: var(--page-ph-figs); margin-bottom: 10px; }
+html:not([data-page-placeholder-figs]) .page-ph-topic > .page-ph-topic-figs { display: none; }
+.page-ph-topic > .page-ph-topic-figs::before { content: ''; position: absolute; inset: 32px 0 0; border: 1px solid var(--app-sheet-line); border-radius: 20px; background: var(--dc-sheet-solid); }
+html[data-page-placeholder-figs="folded"] .page-ph-topic > .page-ph-topic-figs::before { content: none; }
+.page-ph-topic > .page-ph-topic-figs::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='12' y='10' width='96' height='10' rx='4' fill-opacity='.7'/></svg>"); }
+html[data-page-placeholder-figs="folded"] .page-ph-topic > .page-ph-topic-figs::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='12' y='10' width='96' height='10' rx='4' fill-opacity='.7'/><rect x='12' y='42' height='10' rx='4' fill-opacity='.7' style='width:min(100%25 - 24px, 448px)'/></svg>"); }
+.page-ph-topic > .page-ph-topic-sheet { flex: 1 1 0; min-height: 0; }
+.page-ph-topic > .page-ph-topic-sheet::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><circle cx='30' cy='35' r='18'/><rect x='60' y='23' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='60' y='45' height='12' rx='4' fill-opacity='.7' style='width:min(78%25 - 56px, 416px)'/><rect x='60' y='67' height='12' rx='4' fill-opacity='.7' style='width:min(50%25 - 36px, 416px)'/><circle cx='30' cy='125' r='18'/><rect x='60' y='113' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='60' y='135' height='12' rx='4' fill-opacity='.7' style='width:min(50%25 - 36px, 416px)'/><circle cx='30' cy='193' r='18'/><rect x='60' y='181' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='60' y='203' height='12' rx='4' fill-opacity='.7' style='width:min(78%25 - 56px, 416px)'/><rect x='60' y='225' height='12' rx='4' fill-opacity='.7' style='width:calc(40%25 - 29px)'/><circle cx='30' cy='283' r='18'/><rect x='60' y='271' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='60' y='293' height='12' rx='4' fill-opacity='.7' style='width:calc(40%25 - 29px)'/></svg>"); }
+
 /* ── A running app ── */
 html[data-page-placeholder="app"] .page-ph-app.app-launch-cover { background: var(--home-ground, var(--bg-primary)); }
 /* The room of the cover's own spinner. */
@@ -41174,6 +41225,49 @@ html[data-page-placeholder="app"] .page-ph-app.app-launch-cover { background: va
 #page-placeholder .page-ph-app .page-ph-icon { box-shadow: inset 0 0 0 1px var(--app-sheet-line); }
 
 /* ── Messages: its rows, in its own list ── */
+/* ── Communities ── The page's own placeholders (features/communities/
+   index.tsx), which the document holds at their full number in groups that
+   are hidden: shown here at the number this device last saw. */
+html[data-page-placeholder="communities"] #communities-body > section[hidden] { display: block; }
+/* The first group's heading is as tall as it will be with Edit in it. */
+html[data-page-placeholder="communities"] #communities-overview-section + section > .home-area-label,
+html[data-page-placeholder="communities"][data-page-placeholder-pins="0"] #communities-joined-section > .home-area-label { box-sizing: border-box; min-height: 41.5px; }
+/* The search field is as wide as it will be beside New community, where this
+   person will have it: its words, not drawn, on the search row itself. */
+html[data-home-hold~="actions"] #communities-screen .communities-top[data-held-new]::after {
+  content: ""; box-sizing: border-box; flex: none; width: 40px; height: 40px; visibility: hidden;
+}
+@media (min-width: 768px) {
+  html[data-home-hold~="actions"] #communities-screen .communities-top[data-held-new]::after {
+    content: attr(data-held-new); width: auto; height: 36px; margin-inline: auto var(--platform-tray-end, 0px); padding-inline: 42px 18px;
+    font: 600 15px/36px var(--wip-font); white-space: nowrap;
+  }
+}
+html[data-page-placeholder="communities"][data-page-placeholder-pins="0"] #communities-overview-section + section,
+html[data-page-placeholder="communities"][data-page-placeholder-joined="0"] section#communities-joined-section,
+html[data-page-placeholder-pins="1"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+2),
+html[data-page-placeholder-pins="2"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+3),
+html[data-page-placeholder-pins="3"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+4),
+html[data-page-placeholder-pins="4"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+5),
+html[data-page-placeholder-pins="5"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+6),
+html[data-page-placeholder-pins="6"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+7),
+html[data-page-placeholder-pins="7"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+8),
+html[data-page-placeholder-pins="8"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+9),
+html[data-page-placeholder-pins="9"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+10),
+html[data-page-placeholder-pins="10"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+11),
+html[data-page-placeholder-pins="11"] #communities-screen [data-cm-grid="pinned"] > .cm-card-held:nth-child(n+12),
+html[data-page-placeholder-joined="1"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+2),
+html[data-page-placeholder-joined="2"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+3),
+html[data-page-placeholder-joined="3"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+4),
+html[data-page-placeholder-joined="4"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+5),
+html[data-page-placeholder-joined="5"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+6),
+html[data-page-placeholder-joined="6"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+7),
+html[data-page-placeholder-joined="7"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+8),
+html[data-page-placeholder-joined="8"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+9),
+html[data-page-placeholder-joined="9"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+10),
+html[data-page-placeholder-joined="10"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+11),
+html[data-page-placeholder-joined="11"] #communities-screen [data-cm-grid="joined"] > .cm-card-held:nth-child(n+12) { display: none; }
+
 html[data-page-placeholder="messages"] #messages-screen .messages-list-scroll::before {
   content: ''; display: block; height: 560px; background-color: var(--bg-tertiary);
   -webkit-mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='17' y='13' width='76' height='10' rx='4' fill-opacity='.7'/><pattern id='r' width='100%25' height='60' patternUnits='userSpaceOnUse' y='36'><rect x='17' y='8' width='44' height='44' rx='22'/><rect x='73' y='14' width='46%25' height='13' rx='4'/><rect x='73' y='36' width='56%25' height='10' rx='4' fill-opacity='.7'/><svg x='100%25' overflow='visible'><rect x='-46' y='15' width='29' height='9' rx='4' fill-opacity='.7'/></svg></pattern><rect y='36' width='100%25' height='480' fill='url(%23r)'/></svg>") 0 0 / 100% 100% no-repeat;
@@ -41195,26 +41289,28 @@ html:root[data-page-placeholder="settings"] #settings-root#settings-root > .sett
 @media (max-width: 767.98px) {
   /* The bar at a project page's height and colour (its hook puts both on
      once the project is in: features/header/community-tint.ts). */
-  html:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header#platform-header { height: calc(48px + var(--platform-safe-top, 0px)); }
-  html[style*="--page-ph-tint"]:is([data-page-placeholder="thread"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header#platform-header { background: var(--page-ph-tint) !important; }
+  html:is([data-page-placeholder="thread"], [data-page-placeholder="topic"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header#platform-header { height: calc(48px + var(--platform-safe-top, 0px)); min-height: 0 !important; }
+  html[style*="--page-ph-tint"]:is([data-page-placeholder="thread"], [data-page-placeholder="topic"], [data-page-placeholder="workshop"], [data-page-placeholder="hub"]) body #platform-header#platform-header#platform-header { background: var(--page-ph-tint) !important; }
   /* Home's own fill of the bar, until app.js puts Home away. */
   html[data-page-placeholder] body #platform-header#platform-header#platform-header::before { content: none !important; }
   /* Messages and Settings name themselves in the bar too. */
-  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"]) .page-ph-bar { display: block; position: absolute; bottom: 100%; inset-inline-start: 0; width: 280px; height: 48px; color: #ffffff; }
-  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"]) body #platform-header#platform-header #back-btn,
-  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"]) body #platform-header#platform-header .nav-drawer-back,
-  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"]) body #platform-header#platform-header #header-title { opacity: 0; }
-  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"]) .page-ph-bar > .page-ph-name { display: none; }
+  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"], [data-page-placeholder="communities"]) .page-ph-bar { display: block; position: absolute; bottom: 100%; inset-inline-start: 0; width: 280px; height: 48px; color: #ffffff; }
+  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"], [data-page-placeholder="communities"]) body #platform-header#platform-header #back-btn,
+  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"], [data-page-placeholder="communities"]) body #platform-header#platform-header .nav-drawer-back,
+  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"], [data-page-placeholder="communities"]) body #platform-header#platform-header #header-title { opacity: 0; }
+  html:is([data-page-placeholder="messages"], [data-page-placeholder="settings"], [data-page-placeholder="communities"]) .page-ph-bar > .page-ph-name { display: none; }
   html[data-page-placeholder="messages"] .page-ph-bar > b[data-ph-for="messages"],
+  html[data-page-placeholder="communities"] .page-ph-bar > b[data-ph-for="communities"],
   html[data-page-placeholder="settings"] .page-ph-bar > b[data-ph-for="settings"] { display: block; position: absolute; top: 18px; inset-inline-start: 16px; font-size: 17px; font-weight: 600; line-height: 19.5px; white-space: nowrap; }
   html[data-page-placeholder="settings"] .page-ph-bar > b[data-ph-for="settings"] { inset-inline-start: 50px; }
-  html[data-page-placeholder="messages"] .page-ph-bar > .page-ph-back { display: none; }
+  html[data-page-placeholder="communities"] .page-ph-bar > b[data-ph-for="communities"] { top: 19.6px; }
+  html:is([data-page-placeholder="messages"], [data-page-placeholder="communities"]) .page-ph-bar > .page-ph-back { display: none; }
   #page-placeholder .page-ph-bar > .page-ph-icon { display: none; }
   .page-ph-bar > .page-ph-back { position: absolute; inset: 6px auto auto 8px; width: 36px; height: 36px; border-radius: 999px; background: #ffffff; }
   .page-ph-bar > .page-ph-back::after { content: ''; position: absolute; inset-inline-start: 15px; top: 13px; width: 10px; height: 10px; border: solid #18181b; border-width: 0 0 2px 2px; border-end-start-radius: 1px; transform: rotate(45deg); }
   html[data-page-placeholder="settings"] .page-ph-bar > .page-ph-back { top: 10px; }
   .page-ph-bar > .page-ph-name { top: 7px; inset-inline: 50px 10px; line-height: 20px; }
-  .page-ph-bar > small { top: 27px; inset-inline-start: 50px; line-height: 14.4px; }
+  .page-ph-bar > small { top: 27px; inset-inline-start: 50px; line-height: 14.4px; opacity: .64; }
   .page-ph-main { position: absolute; inset: 0; background: var(--ws-card-fill); }
   .page-ph-main > .page-ph-thread { inset-block-start: 20px; }
   .page-ph-main .page-ph-thread::after, .thread-host-loading .page-ph-thread::after { content: none; }
@@ -41269,6 +41365,8 @@ html:root[data-page-placeholder="settings"] #settings-root#settings-root > .sett
   .page-ph-bar > .page-ph-icon { position: absolute; inset: 9px auto auto 56px; width: 30px; height: 30px; border-radius: 8px; font-size: 17px; box-shadow: inset 0 0 0 1px rgb(18 26 14 / .1); }
   .page-ph-bar > .page-ph-name { top: 7px; inset-inline-start: 96px; line-height: 20px; }
   .page-ph-bar > small { top: 27px; inset-inline-start: 96px; line-height: 14.4px; }
+  html[data-page-placeholder-own] .page-ph-bar > small { top: 26px; line-height: 13px; }
+  #page-placeholder small[data-ph-for="topic"]::before { opacity: .6; }
   html[data-page-placeholder-own] .page-ph-bar > .page-ph-name::before { width: 66px; height: 17px; margin-top: 2px; }
   /* One card, 8px from the sidebar and 12px from the window's end and foot: the list, then the thread or New chat. */
   html[data-page-placeholder="thread"]:not([data-page-placeholder-room="over"]) .page-ph-list { display: block; }
@@ -41312,6 +41410,11 @@ html:root[data-page-placeholder="settings"] #settings-root#settings-root > .sett
   .page-ph-ask > i { position: absolute; inset: 0; }
   .page-ph-ask > i::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><svg x='50%25' overflow='visible'><rect x='-22' width='44' height='44' rx='12'/><rect x='-200' y='65' width='400' height='22' rx='6'/><rect x='-174.5' y='110.5' width='170' height='29' rx='15' fill='none' stroke='white' stroke-opacity='.55'/><rect x='4.5' y='110.5' width='175' height='29' rx='15' fill='none' stroke='white' stroke-opacity='.55'/><rect x='-273.5' y='216.5' width='123' height='35' rx='18' fill='none' stroke='white' stroke-opacity='.55'/><rect x='-142' y='216.5' width='134' height='35' rx='18' fill='none' stroke='white' stroke-opacity='.55'/><rect x='1' y='216.5' width='142' height='35' rx='18' fill='none' stroke='white' stroke-opacity='.55'/><rect x='152' y='216.5' width='122' height='35' rx='18' fill='none' stroke='white' stroke-opacity='.55'/></svg></svg>"); }
   .page-ph-ask::after { content: ''; position: absolute; inset: 154px 0 auto; height: 48px; max-width: 720px; margin-inline: auto; border-radius: 24px; box-shadow: inset 0 0 0 1px var(--one-hair); }
+  .page-ph-topic { inset: 21px 0 8px var(--ph-start); width: min(760px, calc(100% - var(--ph-start) - 56px)); margin-inline: auto; }
+  .page-ph-topic > .page-ph-topic-line::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='4' y='4' width='176' height='10' rx='4' fill-opacity='.7'/></svg>"); }
+  .page-ph-topic > .page-ph-topic-figs::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='4' y='10' width='96' height='10' rx='4' fill-opacity='.7'/></svg>"); }
+  html[data-page-placeholder-figs="folded"] .page-ph-topic > .page-ph-topic-figs::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><rect x='4' y='10' width='96' height='10' rx='4' fill-opacity='.7'/><rect x='4' y='42' height='10' rx='4' fill-opacity='.7' style='width:min(100%25 - 8px, 448px)'/></svg>"); }
+  .page-ph-topic > .page-ph-topic-sheet::after { -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25' fill='white'><circle cx='34' cy='35' r='18'/><rect x='64' y='23' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='64' y='45' height='12' rx='4' fill-opacity='.7' style='width:min(78%25 - 62px, 416px)'/><rect x='64' y='67' height='12' rx='4' fill-opacity='.7' style='width:calc(50%25 - 40px)'/><circle cx='34' cy='125' r='18'/><rect x='64' y='113' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='64' y='135' height='12' rx='4' fill-opacity='.7' style='width:calc(50%25 - 40px)'/><circle cx='34' cy='193' r='18'/><rect x='64' y='181' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='64' y='203' height='12' rx='4' fill-opacity='.7' style='width:min(78%25 - 62px, 416px)'/><rect x='64' y='225' height='12' rx='4' fill-opacity='.7' style='width:calc(40%25 - 32px)'/><circle cx='34' cy='283' r='18'/><rect x='64' y='271' width='112' height='10' rx='4' fill-opacity='.7'/><rect x='64' y='293' height='12' rx='4' fill-opacity='.7' style='width:calc(40%25 - 32px)'/></svg>"); }
   .page-ph-hub { inset-inline-start: var(--ph-start); padding: 33px 28px 0; }
   .page-ph-hub > .page-ph-hub-back, .page-ph-hub > .apb, .page-ph-hub > .page-ph-hub-below { max-width: 1132px; margin-inline: auto; }
   #page-placeholder .page-ph-hub > .page-ph-hub-back { display: block; height: 46px; position: relative; }
