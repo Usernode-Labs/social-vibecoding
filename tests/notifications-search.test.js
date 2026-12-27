@@ -188,8 +188,9 @@ test('while searching the headings, pinned sections and pager step aside', () =>
   );
   assert.ok(
     // The last clause: a list says it is empty only once it has been read
-    // (#7884 for one project's; tests/notifications-screen.test.js).
-    SHEET_SRC.includes('{!searching && !isThreads && !entries.length && snap.loaded ? ('),
+    // (#7884 for one project's; tests/notifications-screen.test.js) and its
+    // rows are drawn (tests/notifications-held-unread.test.js).
+    SHEET_SRC.includes('{!searching && !isThreads && !entries.length && snap.loaded && drawn ? ('),
     'the ordinary empty state is replaced while searching'
   );
   assert.ok(

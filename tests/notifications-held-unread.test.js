@@ -49,12 +49,12 @@ const view = (id, overrides = {}) => ({
   ...overrides,
 });
 
-function renderSheet({ touch = false, list }) {
+function renderSheet({ touch = false, list, open = true }) {
   const notificationsStore = createStore({
     saved: [], invites: [], screenList: list, touch, loadingMore: false,
     screenCanLoadMore: false, messagesCanLoadMore: false, loadingOlderMessages: false,
   });
-  const notificationsSheetStore = createStore({ open: true, adopted: false });
+  const notificationsSheetStore = createStore({ open, adopted: false });
   const mod = loadTsx(SHEET_PATH, {
     stubs: {
       './notifications-store.js': { notificationsStore },
@@ -280,4 +280,17 @@ test('a project group with no name is "Unnamed project", never the app-less head
   assert.match(html, /data-notif-app-group="a:8"[^>]*>\s*<span[^>]*>Polls<\/span>/,
     'a group whose name is known only from appName still shows it');
   assert.doesNotMatch(html, /Across Homeroom/);
+});
+
+// The feed is read at every start, for the bell's number. Its rows were drawn
+// and measured then as well, in a sheet nobody had opened, before the page the
+// person came for: about 450 ms of a slow phone's start.
+test('a sheet nobody has opened draws no rows', () => {
+  const list = Array.from({ length: 40 }, (_, i) => view(i + 1));
+  const closed = renderSheet({ list, open: false });
+  assert.doesNotMatch(closed, /data-notif-id=/, 'no row is drawn');
+  assert.match(closed, /id="notifications-sheet"/, 'the sheet itself is there');
+  assert.doesNotMatch(closed, /all caught up|Nothing here/i, 'and it does not say that it is empty');
+  const open = renderSheet({ list, open: true });
+  assert.equal((open.match(/data-notif-id=/g) || []).length, 40, 'opened, every row is in the first render');
 });

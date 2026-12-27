@@ -1793,6 +1793,9 @@ function FeedFailed({ onRetry }: { onRetry: () => void }): ReactNode {
   );
 }
 
+/** No rows, always the same array. */
+const NO_ROWS: ScreenRowView[] = [];
+
 export function NotificationsSheetView({ sheet }: {
   /** Its presentation (./index.tsx `useSheet`); left out where it is only rendered. */
   sheet?: Pick<SheetResult, 'panelRef' | 'adopted' | 'scrimProps'>;
@@ -2080,7 +2083,15 @@ export function NotificationsSheetView({ sheet }: {
     list()?.loadMoreUnread();
   }, [open, tab, snap.refreshTick, snap.unreadCanLoadMore]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const all = snap.screenList || [];
+  // A SHEET NOBODY HAS OPENED DRAWS NO ROWS. The feed is read at every start,
+  // for the bell's number, and its rows were drawn and measured then,
+  // out of sight and before the page the person came for: about 450 ms of a
+  // slow phone's start. They are drawn in the render that opens the sheet, and
+  // stay from then on. The first opening is not slower for it.
+  const openedRef = useRef(false);
+  if (open) openedRef.current = true;
+  const drawn = openedRef.current;
+  const all = drawn ? snap.screenList || NO_ROWS : NO_ROWS;
   // Unread LISTS what was unread while the sheet has been open (polish #7,
   // useHeldUnread); its count and Mark all read follow what still is.
   const held = useHeldUnread(open, all, scope);
@@ -2144,8 +2155,6 @@ export function NotificationsSheetView({ sheet }: {
   const threadsSettled = isThreads && threadsLoaded && !threadsLoading && !threadsPending;
   // The feed's own wait. Its placeholder is drawn once the sheet has been
   // opened, so a page that never opens it (and the prerender) carries none.
-  const openedRef = useRef(false);
-  if (open) openedRef.current = true;
   const feedFailed = !isThreads && !snap.loaded && !!snap.failed;
   const feedLoading = !isThreads && !snap.loaded && !snap.failed && openedRef.current;
   // #5406: on Unread in its collapsed state — the one the sheet opens in, and
@@ -2560,7 +2569,7 @@ export function NotificationsSheetView({ sheet }: {
           either. Rows that arrived live meanwhile are drawn as they are. */}
       {feedLoading && !(searching ? matches : entries).length ? <FeedLoading pinned={!filtered && !searching && !kindOn} /> : null}
       {feedFailed ? <FeedFailed onRetry={() => { void list()?.refresh(); }} /> : null}
-      {!searching && !isThreads && !entries.length && snap.loaded ? (
+      {!searching && !isThreads && !entries.length && snap.loaded && drawn ? (
         <p className="px-4 py-8 text-sm text-zinc-500 text-center">
           {tab === 'unread' ? t('notifications:sheet.empty.unread')
             : kindOn ? t('notifications:sheet.empty.kind') : t('notifications:sheet.empty.other')}
