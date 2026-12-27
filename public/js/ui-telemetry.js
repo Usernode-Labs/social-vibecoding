@@ -5,12 +5,14 @@
 // error, or accepts arbitrary metadata. Delivery is best-effort and bounded:
 // user work never awaits this queue.
 //
-// The one thing it hears without being called is a script error after boot
-// (`client_error`, platform signals wave 2). Such an error is reduced on the
-// spot to a fixed name (TypeError…), the message as a template with every
-// quoted string, number, id, URL and email replaced by a placeholder, the
-// first frame in this origin's own scripts (`/js/app.js:12:34`) and a hash
-// of the three. The message and the stack themselves never leave the page.
+// Two things are reported without a call site of their own: a script error
+// after boot, and a part of the shell that stopped because of an error, at
+// start-up too (both `client_error`). An error is reduced on the spot to a
+// fixed name (TypeError…), the first place in this origin's own scripts
+// (`/js/app.js:12:34`), the part's name off a fixed list, and, for a script
+// error, the browser's own sentence when it is one of CLIENT_ERROR_MESSAGES.
+// Any other message, and every stack, stays in the page: it can hold a
+// project's or a person's name, and no filter can tell.
 (function (root, factory) {
   'use strict';
   const create = factory();
@@ -118,14 +120,13 @@
     return out;
   }
 
-  // ── Script errors after boot (`client_error`) ────────────────────────
+  // ── Script errors and stopped parts (`client_error`) ─────────────────
   //
-  // Keep the names, the two patterns, the template rules and the code
-  // identical with src/services/ui-telemetry.js (tests/client-errors.test.js
-  // holds the two copies to each other): the server re-normalizes the
-  // template, computes the code again from what it was sent, and refuses a
-  // name, a frame or a code that does not fit, and one refused event drops
-  // the whole batch it rode in.
+  // Keep the names, the parts, the messages, how a message is matched and
+  // the frame's pattern identical with src/services/ui-telemetry.js
+  // (tests/client-errors.test.js holds the two copies to each other): the
+  // server matches the message again and refuses a name or a frame that does
+  // not fit, and one refused event drops the whole batch it rode in.
   const CLIENT_ERROR_NAMES = new Set([
     'Error', 'TypeError', 'ReferenceError', 'RangeError', 'SyntaxError',
     'EvalError', 'URIError', 'AggregateError', 'InternalError', 'DOMException',
@@ -135,11 +136,168 @@
     'HierarchyRequestError', 'InvalidCharacterError', 'NotReadableError',
     'OperationError',
   ]);
-  const CLIENT_ERROR_CODE_RE = /^js_[a-z0-9]{6,16}$/;
   const CLIENT_ERROR_FRAME_RE = /^\/(?:js|shell\/assets)\/[A-Za-z0-9_.\/-]{1,160}:\d{1,7}:\d{1,7}$/;
-  const MAX_TEMPLATE_CHARS = 120;
-  // A visit reports at most this many script errors, each code once.
+  const MAX_TEMPLATE_CHARS = 160;
+  // A visit reports at most this many errors, stopped parts among them, each
+  // code once.
   const MAX_CLIENT_ERRORS = 5;
+  // The parts of the shell that can stop on their own: every <Island> of
+  // frontend/src/Shell.tsx, and the regions drawn through
+  // frontend/src/lib/legacy-portals.tsx by their element's id. Any other
+  // name is sent as `other`.
+  const CLIENT_ERROR_PARTS = new Set([
+    'HomeScreen', 'WorkshopScreen', 'WeeklyDigestScreen', 'CommunitiesScreen',
+    'LeaderboardScreen', 'ProfileScreen', 'AdminScreen', 'SettingsScreen', 'MessagesScreen',
+    'AiScreen', 'LandingScreen', 'WaitingScreen', 'WaitlistScreen', 'MoreScreen',
+    'AppViewIsland', 'PlatformHeader', 'PlatformTabs', 'NavDrawer', 'SidePanel',
+    'ImproveIsland', 'AppContextIsland', 'NotificationsIsland', 'StagingOverlay',
+    'VisualCompareOverlay', 'Dialogs', 'FirstSession', 'InvitePreview', 'LegacyPortals',
+    'SkipToNavigation', 'ConnectionStatus', 'LanguageNotice', 'MobileInstallBanner',
+    'ViewAsNonAdminBanner', 'PagePlaceholder', 'ParkedStrip', 'StripBack', 'DevConsolePanel',
+    'OnboardingTour', 'StoppedNotice',
+    'portal:app-content', 'portal:dev-workshop', 'portal:dev-kanban-filterbar',
+    'portal:dev-topic-thread', 'portal:dev-chat-body', 'portal:gc-messages',
+    'portal:gc-thread-head', 'portal:gc-thread-messages', 'portal:attr-popover',
+    'portal:voting-help-popover', 'portal:llm-consent-modal',
+    'portal:permission-consent-modal', 'portal:node-pill-sheet-body',
+    'portal:wallet-sheet-body', 'portal:comment-pin-host',
+  ]);
+  // What a browser itself says when a script fails, word for word. A name or
+  // a value in it is a slot in brackets, which matches anything and is sent
+  // as it stands here: what leaves the page is a line of this list or
+  // nothing. The first that fits wins, so a longer sentence comes before the
+  // shorter one it ends with.
+  const CLIENT_ERROR_MESSAGES = [
+    'Cannot read properties of undefined (reading [string])',
+    'Cannot read properties of null (reading [string])',
+    'Cannot read properties of undefined',
+    'Cannot read properties of null',
+    'Cannot set properties of undefined (setting [string])',
+    'Cannot set properties of null (setting [string])',
+    'Cannot destructure property [string] of [string] as it is undefined.',
+    'Cannot destructure property [string] of [string] as it is null.',
+    'Cannot destructure [string] as it is undefined.',
+    'Cannot destructure [string] as it is null.',
+    'Cannot access [string] before initialization',
+    'Cannot convert undefined or null to object',
+    'Cannot convert object to primitive value',
+    'Cannot convert a Symbol value to a string',
+    'Cannot assign to read only property [string] of object [string]',
+    'Cannot add property [name], object is not extensible',
+    'Cannot delete property [string] of [name]',
+    'Cannot redefine property: [name]',
+    'Cannot use \'in\' operator to search for [string] in [string]',
+    'Class constructor [name] cannot be invoked without \'new\'',
+    'Converting circular structure to JSON[string]',
+    'Assignment to constant variable.',
+    'Illegal invocation',
+    'Reduce of empty array with no initial value',
+    'Maximum call stack size exceeded',
+    'Maximum call stack size exceeded.',
+    'Invalid array length',
+    'Invalid string length',
+    'Invalid time value',
+    'Invalid regular expression: [string]',
+    'Unexpected token [string], [string] is not valid JSON',
+    'Unexpected end of JSON input',
+    'Unexpected non-whitespace character after JSON at position [number]',
+    'Unterminated string in JSON at position [number]',
+    'Expected [string] in JSON at position [number]',
+    '[string] is not valid JSON',
+    'Unexpected token [string]',
+    'Unexpected identifier [string]',
+    'Unexpected end of input',
+    'Invalid or unexpected token',
+    'URI malformed',
+    'undefined is not an object (evaluating [string])',
+    'null is not an object (evaluating [string])',
+    'undefined is not a function (near [string])',
+    '[name] is not a constructor (evaluating [string])',
+    '[name] is not a function. (In [string], [string] is undefined)',
+    '[name] is not a function. (In [string], [string] is null)',
+    '[name] is not a function. (In [string], [string] is [name])',
+    '[name] is not a function or its return value is not iterable',
+    '[name] is not a function',
+    '[name] is not iterable (cannot read property [string])',
+    '[name] is not iterable',
+    '[name] is not a constructor',
+    '[name] is not defined',
+    'Can\'t find variable: [name]',
+    'Cannot access uninitialized variable.',
+    'Attempted to assign to readonly property.',
+    'Attempting to define property on object that is not extensible.',
+    'JSON Parse error: [string]',
+    'JSON.stringify cannot serialize cyclic structures.',
+    'Type error',
+    'can\'t access property [string], [name] is undefined',
+    'can\'t access property [string], [name] is null',
+    'can\'t access property [string] of undefined',
+    'can\'t access property [string] of null',
+    'can\'t access lexical declaration [string] before initialization',
+    'can\'t convert undefined to object',
+    'can\'t convert null to object',
+    'can\'t define property [string]: [string] is not extensible',
+    'invalid assignment to const [string]',
+    'invalid array length',
+    'invalid date',
+    'too much recursion',
+    'cyclic object value',
+    'JSON.parse: [string]',
+    'reduce of empty array with no initial value',
+    '[string] is read-only',
+    '[name] is undefined',
+    '[name] is null',
+    'Failed to execute \'removeChild\' on \'Node\': The node to be removed is not a child of this node.',
+    'Failed to execute \'insertBefore\' on \'Node\': The node before which the new node is to be inserted is not a child of this node.',
+    'Failed to execute \'setItem\' on \'Storage\': Setting the value of [string] exceeded the quota.',
+    'Failed to execute \'json\' on \'Response\': [string]',
+    'Failed to execute [string] on [string]: [string]',
+    'Failed to construct [string]: [string]',
+    'Failed to read the [string] property from [string]: [string]',
+    'Failed to set the [string] property on [string]: [string]',
+    'Node.removeChild: The node to be removed is not a child of this node',
+    'Node.insertBefore: Child to insert before is not a child of this node',
+    'The object can not be found here.',
+    'The object is in an invalid state.',
+    'The operation is insecure.',
+    'The operation is not supported.',
+    'The quota has been exceeded.',
+    'The string did not match the expected pattern.',
+    'Permission denied to access property [string]',
+    'Failed to fetch',
+    'Failed to fetch dynamically imported module: [string]',
+    'error loading dynamically imported module: [string]',
+    'Importing a module script failed.',
+    'Unable to preload CSS for [string]',
+    'Load failed',
+    'NetworkError when attempting to fetch resource.',
+    'network error',
+    'The network connection was lost.',
+    'The Internet connection appears to be offline.',
+    'The request timed out.',
+    'The operation was aborted.',
+    'The operation was aborted due to timeout',
+    'The operation timed out.',
+    'The user aborted a request.',
+    'signal is aborted without reason',
+    'signal timed out',
+    'Fetch is aborted',
+    'The request is not allowed by the user agent or the platform in the current context, possibly because the user denied permission.',
+    'The play method is not allowed by the user agent or the platform in the current context, possibly because the user denied permission.',
+    'play() failed because the user didn\'t interact with the document first.[string]',
+    'The play() request was interrupted by [string]',
+    'The element has no supported sources.',
+    'Failed to load because no supported source was found.',
+    'Document is not focused.',
+    'Permission denied',
+    'Write permission denied.',
+    'Read permission denied.',
+    'ResizeObserver loop completed with undelivered notifications.',
+    'ResizeObserver loop limit exceeded',
+  ];
+  const MESSAGE_SLOT_RE = /\[(?:string|name|number)\]/;
+  // React's own errors are numbered; the number is React's, never a value.
+  const REACT_ERROR_RE = /^Minified React error #(\d{1,3})(?!\d)/;
   // One frame of a stack, in the three engines' shapes, ending in
   // `url:line:col`: `at f (https://h/js/a.js:1:2)`, `f@https://h/js/a.js:1:2`.
   // The URL starts after a space, `(` or `@`, so Firefox's `f/<@https://…`
@@ -149,60 +307,30 @@
   // (frontend/src/lib/asset-url.ts); the build is reported on its own.
   const BUILD_PREFIX_RE = /^\/b\/[0-9a-f]{7,40}(?=\/)/;
 
-  // Lone surrogates out: Postgres refuses them in jsonb.
-  function wellFormed(text) {
-    let out = '';
-    for (let i = 0; i < text.length; i += 1) {
-      const c = text.charCodeAt(i);
-      if (c >= 0xd800 && c <= 0xdbff) {
-        const d = text.charCodeAt(i + 1);
-        if (d >= 0xdc00 && d <= 0xdfff) { out += text[i] + text[i + 1]; i += 1; }
-        continue;
-      }
-      if (c >= 0xdc00 && c <= 0xdfff) continue;
-      out += text[i];
+  // Whether `text` is this message, with anything in its slots.
+  function fitsMessage(text, message) {
+    const pieces = message.split(MESSAGE_SLOT_RE);
+    if (pieces.length === 1) return text === message;
+    const first = pieces[0];
+    const last = pieces[pieces.length - 1];
+    const end = text.length - last.length;
+    if (end < first.length || !text.startsWith(first) || !text.endsWith(last)) return false;
+    let at = first.length;
+    for (const piece of pieces.slice(1, -1)) {
+      const found = text.indexOf(piece, at);
+      if (found < 0 || found + piece.length > end) return false;
+      at = found + piece.length;
     }
-    return out;
+    return true;
   }
 
-  function templatePass(text) {
-    let out = text
-      // Control, bidi and zero-width characters say nothing about an error.
-      .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
-      .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s'"`<>]+/gi, '[url]')
-      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]')
-      .replace(/"[^"]*"/g, '[string]')
-      .replace(/`[^`]*`/g, '[string]')
-      .replace(/[\u201c\u2018][^\u201d\u2019]*[\u201d\u2019]/g, '[string]');
-    // A single quote opens a string only where it is not an apostrophe
-    // ("can't"); repeated, because a replaced string can open the next.
-    for (let i = 0; i < 20; i += 1) {
-      const next = out.replace(/(^|[^A-Za-z0-9])'[^']*'/g, '$1[string]');
-      if (next === out) break;
-      out = next;
-    }
-    out = out
-      .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[id]')
-      .replace(/\b0x[0-9a-f]+\b/gi, '[hex]')
-      .replace(/\b(?=[a-f]*\d)[0-9a-f]{6,}\b/gi, '[hex]')
-      .replace(/(^|[^A-Za-z0-9])\d+(?:[.,]\d+)*/g, '$1[number]')
-      .replace(/\s+/g, ' ')
-      .trim();
-    out = wellFormed(out);
-    if (out.length > MAX_TEMPLATE_CHARS) out = `${wellFormed(out.slice(0, MAX_TEMPLATE_CHARS - 1))}\u2026`;
-    return out;
-  }
-
-  /** Pure: an error's message as a template, placeholders for every value. */
-  function normalizeErrorTemplate(raw) {
-    let out = templatePass(wellFormed(String(raw == null ? '' : raw).slice(0, 2000)));
-    // Run to a fixed point, so the server's second pass changes nothing.
-    for (let i = 0; i < 3; i += 1) {
-      const next = templatePass(out);
-      if (next === out) break;
-      out = next;
-    }
-    return out;
+  /** Pure: the line of CLIENT_ERROR_MESSAGES this message is, or ''. */
+  function knownMessage(raw) {
+    const text = String(raw == null ? '' : raw).slice(0, 2000).replace(/\s+/g, ' ').trim();
+    if (!text) return '';
+    const react = REACT_ERROR_RE.exec(text);
+    if (react) return `Minified React error #${react[1]}`;
+    return CLIENT_ERROR_MESSAGES.find((message) => fitsMessage(text, message)) || '';
   }
 
   /** Pure: a short stable hash (cyrb53, base 36, 11 characters). */
@@ -222,13 +350,12 @@
   }
 
   /**
-   * Pure: the code a script error is grouped by. The frame counts by its
-   * file alone: its line and column move with every build of the shell
-   * bundle, and one bug keeps one code (and one request) across releases.
+   * Pure: the code this page tells two errors apart by, so each is sent
+   * once. The collector groups by a code of its own, which also holds from
+   * one build to the next (src/services/ui-telemetry.js).
    */
-  function clientErrorCode(errorName, template, frame) {
-    const path = String(frame || '').replace(/:\d+:\d+$/, '');
-    return `js_${errorHash(`${errorName}|${template}|${path}`)}`;
+  function clientErrorCode(errorName, template, frame, part) {
+    return `js_${errorHash([errorName, part || '', template || '', frame || ''].join('|'))}`;
   }
 
   // `{ origin, path }` of a frame's URL, or null when it is not one.
@@ -247,12 +374,51 @@
     return CLIENT_ERROR_FRAME_RE.test(frame) ? frame : null;
   }
 
+  // An error's stack without the message Chrome starts it with ("Error: the
+  // message"), so no word of the message can be read as a place.
+  function stackOf(error) {
+    try {
+      if (!error || typeof error !== 'object' || typeof error.stack !== 'string') return '';
+      const message = typeof error.message === 'string' ? error.message : '';
+      const at = message ? error.stack.indexOf(message) : -1;
+      const headed = at > 0 && /^[^\n/@]*: $/.test(error.stack.slice(0, at));
+      return (headed ? error.stack.slice(at + message.length) : error.stack).slice(0, 8000);
+    } catch (_) { return ''; }
+  }
+
+  // Whose script an error came from, and its first place in Homeroom's own:
+  // { owner, frame }, each null when nothing says so. `thrownAt` is the place
+  // an `error` event names itself.
+  function placeOfError(error, thrownAt, origin) {
+    const places = [];
+    for (const line of stackOf(error).split('\n').slice(0, 50)) {
+      const m = STACK_URL_RE.exec(line);
+      if (m) places.push({ url: m[1], line: m[2], col: m[3] });
+    }
+    if (thrownAt) places.push(thrownAt);
+    // The first frame that names a place decides whose error it is.
+    let owner = null;
+    let frame = null;
+    for (const p of places) {
+      const where = placeOf(p.url, origin);
+      if (!where) continue;
+      if (owner === null) owner = where.origin;
+      if (where.origin !== origin) continue;
+      frame = ownFrame(where.path, p.line, p.col);
+      if (frame) break;
+    }
+    return { owner, frame };
+  }
+
+  const errorNameOf = (raw) => (CLIENT_ERROR_NAMES.has(raw) ? raw : 'Error');
+
   /**
    * Pure: what is reported of one `error` or `unhandledrejection` event:
    * { errorName, template, frame, errorCode }, or null when it is not this
    * origin's (an extension, another origin's script, a muted "Script
    * error."), not a thrown error (a resource that failed to load) or says
-   * nothing (a rejection with a bare value).
+   * nothing that may be sent (a rejection with a bare value, or a message of
+   * our own with no place).
    */
   function describeClientError(source, event, origin) {
     if (!event || typeof origin !== 'string' || !origin || origin === 'null') return null;
@@ -290,36 +456,33 @@
       const named = /^([A-Z][A-Za-z]*(?:Error|Exception))(?::\s*|$)/.exec(text);
       if (named) { rawName = named[1]; text = text.slice(named[0].length); }
     }
-    let stack = '';
-    try { stack = errorLike && typeof error.stack === 'string' ? error.stack.slice(0, 8000) : ''; } catch (_) { stack = ''; }
-    const places = [];
-    for (const line of stack.split('\n').slice(0, 50)) {
-      const m = STACK_URL_RE.exec(line);
-      if (m) places.push({ url: m[1], line: m[2], col: m[3] });
-    }
+    let thrownAt = null;
     if (filename) {
-      const thrownAt = placeOf(filename, origin);
-      if (thrownAt && thrownAt.origin !== origin) return null;
-      places.push({ url: filename, line: String(lineno), col: String(colno) });
+      const file = placeOf(filename, origin);
+      if (file && file.origin !== origin) return null;
+      thrownAt = { url: filename, line: String(lineno), col: String(colno) };
     }
-    // The first frame that names a place decides whose error it is.
-    let owner = null;
-    let frame = null;
-    for (const p of places) {
-      const where = placeOf(p.url, origin);
-      if (!where) continue;
-      if (owner === null) owner = where.origin;
-      if (where.origin !== origin) continue;
-      frame = frame || ownFrame(where.path, p.line, p.col);
-      if (frame) break;
-    }
+    const { owner, frame } = placeOfError(error, thrownAt, origin);
     if (owner !== null && owner !== origin) return null;
     // Nothing places a thrown error: muted, or not a script's.
     if (owner === null && source === 'error') return null;
-    const errorName = CLIENT_ERROR_NAMES.has(rawName) ? rawName : 'Error';
-    const template = normalizeErrorTemplate(text);
+    const errorName = errorNameOf(rawName);
+    const template = knownMessage(text);
     if (!template && !frame) return null;
     return { errorName, template, frame, errorCode: clientErrorCode(errorName, template, frame) };
+  }
+
+  /**
+   * Pure: what is reported of a part that stopped: { part, errorName, frame,
+   * errorCode }. No message, not even a browser's own.
+   */
+  function describeStoppedPart(name, error, origin) {
+    const part = CLIENT_ERROR_PARTS.has(name) ? name : 'other';
+    let rawName = '';
+    try { rawName = error && typeof error === 'object' ? error.name : ''; } catch (_) { rawName = ''; }
+    const errorName = errorNameOf(rawName);
+    const { frame } = placeOfError(error, null, origin);
+    return { part, errorName, frame, errorCode: clientErrorCode(errorName, '', frame, part) };
   }
 
   function createUITelemetry(env) {
@@ -377,8 +540,9 @@
     let loadScheduled = false;
     // Script errors (`client_error`): heard only once the boot has been
     // classified, so an error is either a boot_failure or one of these,
-    // never both. Page-scoped like the load: at most MAX_CLIENT_ERRORS per
-    // visit, each code once.
+    // never both. A part that stopped is heard from the start: React caught
+    // its error, so nothing else hears of it. Page-scoped like the load: at
+    // most MAX_CLIENT_ERRORS per visit, each code once.
     let anonHeld = [];
     let anonTimer = null;
     let anonSentAt = [];
@@ -423,11 +587,18 @@
       try { storage.setItem(storeKey(currentUser), JSON.stringify(queue)); } catch (_) { /* memory queue remains */ }
     }
 
+    // A build before the message list kept a script error's own words here.
+    function withoutOldWords(item) {
+      if (!item || item.kind !== 'client_error' || !item.template) return item;
+      const template = knownMessage(item.template);
+      return { ...item, template, errorCode: clientErrorCode(item.errorName, template, item.frame) };
+    }
+
     function load(userId) {
       if (!storage) return [];
       try {
         const value = JSON.parse(storage.getItem(storeKey(userId)) || '[]');
-        return Array.isArray(value) ? value : [];
+        return Array.isArray(value) ? value.map(withoutOldWords) : [];
       } catch (_) { return []; }
     }
 
@@ -516,13 +687,10 @@
       return item.id;
     }
 
-    // A script error carries its own four fields and nothing else: no
-    // attempt, action, app or duration (src/services/ui-telemetry.js
-    // refuses any of them on a client_error).
+    // An error carries these fields and nothing else: no attempt, action, app
+    // or duration (src/services/ui-telemetry.js refuses any of them on a
+    // client_error).
     function emitClientError(screenCode, detail) {
-      if (!CLIENT_ERROR_CODE_RE.test(detail.errorCode) || !CLIENT_ERROR_NAMES.has(detail.errorName)
-          || typeof detail.template !== 'string' || detail.template.length > MAX_TEMPLATE_CHARS
-          || (detail.frame != null && !CLIENT_ERROR_FRAME_RE.test(detail.frame))) return null;
       const item = {
         id: randomId(),
         visitId,
@@ -532,8 +700,9 @@
         sequence: ++sequence,
         errorCode: detail.errorCode,
         errorName: detail.errorName,
-        template: detail.template,
+        template: detail.template || '',
       };
+      if (detail.part) item.part = detail.part;
       if (detail.frame) item.frame = detail.frame;
       return enqueue(item);
     }
@@ -545,18 +714,32 @@
       } catch (_) { return null; }
     }
 
-    // The window's `error` / `unhandledrejection`, after boot. It never logs
-    // and never throws: a second error raised from here would be heard here.
-    function recordClientError(source, event) {
+    // One error, once per visit and within its limit. `describe` returns its
+    // fields, or null. It never logs and never throws: a second error raised
+    // from here would be heard here.
+    function reportError(describe) {
       try {
-        if (!booted || collectionDisabled || clientErrorsSent >= MAX_CLIENT_ERRORS || adminRoute()) return;
-        const fields = describeClientError(source, event, ownOrigin());
+        if (collectionDisabled || clientErrorsSent >= MAX_CLIENT_ERRORS || adminRoute()) return;
+        const fields = describe(ownOrigin());
         if (!fields || clientErrorCodes.has(fields.errorCode)) return;
         const id = emit('client_error', currentNav ? currentNav.screen : 'shell_boot', fields);
         if (!id) return;
         clientErrorCodes.add(fields.errorCode);
         clientErrorsSent += 1;
       } catch (_) { /* the page's error is not made worse by its report */ }
+    }
+
+    // The window's `error` / `unhandledrejection`, after boot.
+    function recordClientError(source, event) {
+      if (booted) reportError((origin) => describeClientError(source, event, origin));
+    }
+
+    /**
+     * A part of the shell stopped (frontend/src/lib/island-boundary.tsx):
+     * `name` as its <Island> has it, `error` as React caught it.
+     */
+    function stoppedPart(name, error) {
+      reportError((origin) => describeStoppedPart(name, error, origin));
     }
 
     function screen(screenCode, context) {
@@ -1092,7 +1275,7 @@
 
     return {
       screen, navigate, markNextVia, attempt, outcome, cancel, setUser, clearUser, flush,
-      contextHeaders, errorCodeFor, reportFence, inviteSettled,
+      contextHeaders, errorCodeFor, reportFence, inviteSettled, stoppedPart,
       // Content-free diagnostics for tests and an attached inspector. No
       // queued record body is exposed through the product API.
       diagnostics: () => ({ queued: queue.length, active: attempts.size, droppedEvents, failedBatches }),
@@ -1102,13 +1285,15 @@
   // The pure half of client_error, for tests/client-errors.test.js.
   createUITelemetry.clientError = Object.freeze({
     NAMES: CLIENT_ERROR_NAMES,
-    CODE_RE: CLIENT_ERROR_CODE_RE,
     FRAME_RE: CLIENT_ERROR_FRAME_RE,
+    PARTS: CLIENT_ERROR_PARTS,
+    MESSAGES: CLIENT_ERROR_MESSAGES,
     MAX_TEMPLATE_CHARS,
     MAX_PER_VISIT: MAX_CLIENT_ERRORS,
-    normalizeTemplate: normalizeErrorTemplate,
+    knownMessage,
     code: clientErrorCode,
     describe: describeClientError,
+    describeStopped: describeStoppedPart,
   });
   // The pure half of session_fence, for tests/session-fence-telemetry.test.js.
   createUITelemetry.sessionFence = Object.freeze({

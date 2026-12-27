@@ -1,21 +1,30 @@
 'use strict';
 
-// Script errors after boot (platform signals, wave 2): the shell's
-// client_error report (public/js/ui-telemetry.js), the collector's rules for
-// it (src/services/ui-telemetry.js), and the observer that files one request
-// per error several visits hit (src/services/signal-observers/client-errors.js).
+// Script errors after boot, and parts of the shell that stopped because of
+// one (platform signals, wave 2): the shell's client_error report
+// (public/js/ui-telemetry.js), the collector's rules for it
+// (src/services/ui-telemetry.js), the code at a report's place
+// (src/services/script-place.js), and the observer that files one request per
+// error several visits hit (src/services/signal-observers/client-errors.js).
 //
-// The privacy line is the same as the rest of UI telemetry: a message and a
-// stack never leave the page. What does is a fixed name, the message as a
-// template with every value a placeholder, the first frame in Homeroom's own
-// scripts and a hash of the three.
+// The privacy line is the same as the rest of UI telemetry: nothing a person
+// typed or named leaves the page. A message can hold a project's name and no
+// filter can tell, so a message is sent only when it is one of the browsers'
+// own sentences, with every value in it a slot; a stack is reduced to its
+// first frame in Homeroom's own scripts. tests/island-boundary.test.js stops
+// parts of the built shell in Chromium and reads what is sent.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const telemetry = require('../src/services/ui-telemetry');
 const { createUITelemetry, clientError } = require('../public/js/ui-telemetry');
 const observer = require('../src/services/signal-observers/client-errors');
+const { scriptPlace, describeAt, offsetOf } = require('../src/services/script-place');
+const { loadTsx } = require('./lib/render-tsx');
 const observers = require('../src/services/platform-signal-observers');
 const signals = require('../src/services/platform-signals');
 const evidence = require('../src/services/platform-signal-evidence');
@@ -30,70 +39,138 @@ function thrown(Ctor, message, stackLines) {
   return err;
 }
 
-// ── The template and the code ───────────────────────────────────────────
+// ── The message and the code ───────────────────────────────────────────
 
-const TEMPLATES = [
-  ["Cannot read properties of undefined (reading 'name')",
-    'Cannot read properties of undefined (reading [string])'],
-  ['can\'t access property "x", y is undefined', 'can\'t access property [string], y is undefined'],
-  ["Can't find variable: refreshInbox", "Can't find variable: refreshInbox"],
-  ['Failed to fetch https://homeroom.test/api/users/123?token=abc', 'Failed to fetch [url]'],
-  ['User alice@example.com not found (id 4521)', 'User [email] not found (id [number])'],
-  ["Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON",
-    'Unexpected token [string], [string]... is not valid JSON'],
-  ['Session 3f2a9c1e-1b2c-4d3e-8f90-123456789abc gone at 0x7ffe, ref deadbeef12',
-    'Session [id] gone at [hex], ref [hex]'],
-  ['utf8 h1 item_123 took 1.5s for 1,234 rows', 'utf8 h1 item_[number] took [number]s for [number] rows'],
-  ['  spread\n\tover   lines\u202e  ', 'spread over lines'],
-  ["'a''b' and `c`", '[string][string] and [string]'],
-];
+const both = (raw, want) => {
+  assert.equal(clientError.knownMessage(raw), want, raw);
+  assert.equal(telemetry.knownMessage(raw), want, `server: ${raw}`);
+};
 
-test('the template keeps an error\'s words and replaces every value, the same on both sides', () => {
-  for (const [raw, want] of TEMPLATES) {
-    assert.equal(clientError.normalizeTemplate(raw), want, raw);
-    assert.equal(telemetry.normalizeErrorTemplate(raw), want, `server: ${raw}`);
-    assert.equal(clientError.normalizeTemplate(want), want, `a template is its own template: ${want}`);
+test('a browser\'s own sentence is kept with every value in it a slot, the same on both sides', () => {
+  for (const [raw, want] of [
+    // Chrome, Safari and Firefox for one mistake each.
+    ["Cannot read properties of undefined (reading 'My secret garden')", 'Cannot read properties of undefined (reading [string])'],
+    ["undefined is not an object (evaluating 'e.members[\"Ada\"].name')", 'undefined is not an object (evaluating [string])'],
+    ['can\'t access property "x", y is undefined', "can't access property [string], [name] is undefined"],
+    ['refreshInbox is not defined', '[name] is not defined'],
+    ["Can't find variable: refreshInbox", "Can't find variable: [name]"],
+    ["App.open is not a function. (In 'App.open()', 'App.open' is undefined)", '[name] is not a function. (In [string], [string] is undefined)'],
+    ["App.open is not a function. (In 'App.open()', 'App.open' is an instance of Object)", '[name] is not a function. (In [string], [string] is [name])'],
+    ['App.open is not a function', '[name] is not a function'],
+    ["Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON", 'Unexpected token [string], [string] is not valid JSON'],
+    ["Converting circular structure to JSON\n    --> starting at object with constructor 'Ada'", 'Converting circular structure to JSON[string]'],
+    ["Failed to execute 'removeChild' on 'Node': The node to be removed is not a child of this node.",
+      "Failed to execute 'removeChild' on 'Node': The node to be removed is not a child of this node."],
+    ["Failed to execute 'postMessage' on 'Window': Ada could not be cloned.", 'Failed to execute [string] on [string]: [string]'],
+    ['  Failed to\n  fetch ', 'Failed to fetch'],
+    ['Minified React error #310; visit https://react.dev/errors/310?args[]=Ada for the full message', 'Minified React error #310'],
+  ]) both(raw, want);
+
+  // The two copies are one list each, and a line of it is its own line: what
+  // a page sends comes out of the collector's own pass unchanged.
+  assert.deepEqual([...clientError.MESSAGES], [...telemetry.CLIENT_ERROR_MESSAGES]);
+  assert.equal(new Set(clientError.MESSAGES).size, clientError.MESSAGES.length);
+  for (const line of clientError.MESSAGES) {
+    assert.ok(line.length <= clientError.MAX_TEMPLATE_CHARS, line);
+    both(line, line);
   }
-  const long = clientError.normalizeTemplate(`${'word '.repeat(60)}end`);
-  assert.equal(long.length, clientError.MAX_TEMPLATE_CHARS);
-  assert.ok(long.endsWith('\u2026'));
-  assert.equal(telemetry.normalizeErrorTemplate(long), long, 'a clipped template survives the server pass');
-  // A clip never leaves half a surrogate pair: Postgres refuses one in jsonb.
-  const emoji = clientError.normalizeTemplate('x'.repeat(118) + '\u{1F600}\u{1F600}');
-  assert.doesNotMatch(emoji, /[\ud800-\udbff](?![\udc00-\udfff])/);
-  assert.equal(clientError.normalizeTemplate('lone \ud800 half'), 'lone half');
-  assert.equal(clientError.normalizeTemplate(null), '');
-
-  // The two copies of the rules are one list and one pattern each.
   assert.deepEqual([...clientError.NAMES].sort(), [...telemetry.CLIENT_ERROR_NAMES].sort());
-  assert.equal(clientError.CODE_RE.source, telemetry.CLIENT_ERROR_CODE_RE.source);
+  assert.deepEqual([...clientError.PARTS].sort(), [...telemetry.CLIENT_ERROR_PARTS].sort());
   assert.equal(clientError.FRAME_RE.source, telemetry.CLIENT_ERROR_FRAME_RE.source);
   assert.equal(clientError.MAX_TEMPLATE_CHARS, telemetry.MAX_TEMPLATE_CHARS);
 });
 
-test('the code is a short stable hash of the name, the template and the frame\'s file, the same on both sides', () => {
-  const code = clientError.code('TypeError', 'x is null', '/js/app.js:12:4');
-  assert.match(code, /^js_[a-z0-9]{11}$/);
+// Messages of Homeroom's own, as an older page sends them: quoted text,
+// numbers, links and emails are out, and a name can still be in them.
+const OWN_WORDS = [
+  'No project called My secret garden',
+  'My secret garden could not be opened',
+  'User Ada Lovelace not found (id [number])',
+  'Failed to fetch My secret garden',
+  'status [number]',
+  "Can't find My secret garden",
+  'Load failed for My secret garden',
+  'x is null and My secret garden is not',
+  'Minified React error in My secret garden',
+];
+
+test('any other message is dropped whole: it can hold a name nothing marks', () => {
+  for (const raw of OWN_WORDS) both(raw, '');
+  // One that happens to end like a browser's keeps the browser's words alone.
+  both('My secret garden is not defined', '[name] is not defined');
+  for (const raw of [null, undefined, '', '   ', '\ud800']) both(raw, '');
+  both('is undefined'.repeat(2000), '');
+});
+
+test('every part of the shell that can stop is on the list of parts', () => {
+  const shell = fs.readFileSync(path.join(__dirname, '../frontend/src/Shell.tsx'), 'utf8').replace(/^\/\/.*$/gm, '');
+  const islands = [...shell.matchAll(/<Island name="([A-Za-z0-9]+)">/g)].map((m) => m[1]);
+  assert.ok(islands.length > 30);
+  const { STOPPED_PAGES, STOPPED_SAID, STOPPED_SILENT } = loadTsx('frontend/src/lib/stopped-part.tsx');
+  const listed = [...clientError.PARTS].filter((name) => !name.startsWith('portal:'));
+  assert.deepEqual([...listed].sort(), [...islands].sort(),
+    'a new <Island> goes into CLIENT_ERROR_PARTS of public/js/ui-telemetry.js and src/services/ui-telemetry.js');
+  assert.deepEqual([...listed].sort(), [...Object.keys(STOPPED_PAGES), ...STOPPED_SAID, ...STOPPED_SILENT].sort());
+  assert.ok(!clientError.PARTS.has('other'), 'the word for a part that is not on it');
+});
+
+test('two faults never share a code, and one keeps its code when a release moves it', () => {
+  const place = 'a1b2c3d4e5f60718';
+  const base = { errorName: 'TypeError', template: null, part: 'HomeScreen', frame: '/shell/assets/shell.js:1:2345', place };
+  const code = telemetry.clientErrorCode(base);
   assert.match(code, telemetry.CLIENT_ERROR_CODE_RE);
-  assert.equal(clientError.code('TypeError', 'x is null', '/js/app.js:12:4'), code, 'stable');
-  // A release moves the line and column, never the code: one bug, one request.
-  assert.equal(clientError.code('TypeError', 'x is null', '/js/app.js:812:17'), code);
-  assert.equal(clientError.code('TypeError', 'x is null', '/shell/assets/shell.js:1:2345'),
-    clientError.code('TypeError', 'x is null', '/shell/assets/shell.js:1:9876'));
-  for (const other of [
-    clientError.code('RangeError', 'x is null', '/js/app.js:12:4'),
-    clientError.code('TypeError', 'y is null', '/js/app.js:12:4'),
-    clientError.code('TypeError', 'x is null', '/js/app-view.js:12:4'),
-    clientError.code('TypeError', 'x is null', null),
-  ]) assert.notEqual(other, code);
-  assert.match(clientError.code('Error', '', null), /^js_[a-z0-9]{11}$/);
-  for (const [name, template, frame] of [
-    ['TypeError', 'x is null', '/js/app.js:12:4'], ['Error', '', null], ['NotAllowedError', 'play() failed', null],
-    ['ReferenceError', 'Can\'t find variable: [string]', '/shell/assets/shell.js:1:2345'],
-    ['TypeError', '\u00e9t\u00e9 \u{1F600} [number]', '/js/a/b-c_d.e.js:9999999:1'],
-  ]) {
-    assert.equal(telemetry.clientErrorCode(name, template, frame), clientError.code(name, template, frame),
-      `server and client agree: ${name} ${template} ${frame}`);
+  assert.equal(telemetry.clientErrorCode({ ...base, frame: '/shell/assets/shell.js:1:9876' }), code,
+    'the next build\'s line and column, the same code around it');
+  const others = [{ errorName: 'RangeError' }, { part: 'MessagesScreen' }, { part: null }, { template: 'Failed to fetch' },
+    { frame: '/js/app.js:1:2345' }, { place: '1:2345' }].map((other) => telemetry.clientErrorCode({ ...base, ...other }));
+  assert.equal(new Set([code, ...others]).size, 7);
+
+  // The page's own code only keeps it from sending one error twice.
+  const own = clientError.code('TypeError', 'Failed to fetch', '/js/app.js:12:4');
+  assert.match(own, telemetry.CLIENT_ERROR_CODE_RE);
+  assert.equal(clientError.code('TypeError', 'Failed to fetch', '/js/app.js:12:4'), own);
+  assert.notEqual(clientError.code('TypeError', 'Failed to fetch', '/js/app.js:12:90'), own);
+});
+
+// ── The code at a report's place ────────────────────────────────────────
+
+// Two builds of one script: the second has a line more, its short names are
+// picked anew, and it holds the same two faults.
+const PADDING = Array.from({ length: 12 }, (_, i) => `const label${i}=read.label${i}.trim();`).join('');
+const buildOf = (a, b, extra = '') => `${extra}${PADDING}function ${a}(${b}){return ${b}.members.map(${a}=>${a}.displayName.toUpperCase())}`
+  + `function open${'Project'}(${a}){if(!${a})throw new Error("No project called "+${b}.requested);return ${a}.workshop.threads[0].title}${PADDING}`;
+
+test('the code at a place is the same in the next build, and another place\'s is not', async () => {
+  const first = buildOf('Ft', 'e');
+  const next = buildOf('n', 'a2', 'const added=[1,2,3];\nconst more="a line above";');
+  const at = (text, what) => describeAt(text, text.indexOf(what));
+  for (const what of ['displayName', 'threads[0]', 'new Error(']) {
+    assert.equal(at(first, what).print, at(next, what).print, what);
+  }
+  assert.equal(new Set(['displayName', 'threads[0]', 'new Error(', 'title'].map((what) => at(first, what).print)).size, 4);
+  assert.match(at(first, 'new Error(').near, /new Error\("No project called "\+/, 'it shows what the script says, never what a page said');
+
+  const emoji = describeAt(`${'x'.repeat(100)}\u0000${'y'.repeat(58)}\u{1F600}`, 40).near;
+  assert.ok(emoji.isWellFormed() && !emoji.includes('\u0000'), 'nothing Postgres refuses');
+  assert.equal(offsetOf('ab\ncd', 2, 2), 4);
+  assert.equal(offsetOf('ab\ncd', 3, 1), -1);
+  assert.equal(offsetOf('ab\ncd', 1, 400), -1);
+
+  const publicDir = fs.mkdtempSync(path.join(os.tmpdir(), 'script-place-'));
+  try {
+    fs.mkdirSync(path.join(publicDir, 'js'));
+    fs.writeFileSync(path.join(publicDir, 'js', 'app.js'), next);
+    const env = { GIT_SHA: `${SHA}${'0'.repeat(27)}` };
+    const col = next.split('\n')[1].indexOf('new Error(') + 1;
+    const read = (frame, build = SHA, of = env) => scriptPlace(frame, build, { publicDir, env: of });
+    assert.deepEqual(await read(`/js/app.js:2:${col}`), at(next, 'new Error('));
+    // Not the file the page had, or no file: nothing, and never a throw.
+    for (const [frame, build, of] of [
+      [`/js/app.js:2:${col}`, 'fedcba9'], [`/js/app.js:2:${col}`, null], [`/js/app.js:2:${col}`, SHA, {}],
+      ['/js/gone.js:1:1'], ['/js/app.js:9:1'], ['/js/../../etc/passwd.js:1:1'], [null],
+    ]) assert.equal(await read(frame, build === undefined ? SHA : build, of), null, JSON.stringify([frame, build]));
+  } finally {
+    fs.rmSync(publicDir, { recursive: true, force: true });
   }
 });
 
@@ -119,19 +196,19 @@ test('an error in Homeroom\'s own scripts keeps its first own frame, without ori
   // Firefox and Safari write `name@url:line:col`; a vendored script on the
   // same origin is ours but not a frame, so the next one is.
   const firefox = clientError.describe('unhandledrejection', {
-    reason: thrown(TypeError, 'can\'t access property "x" of undefined', [
+    reason: thrown(TypeError, 'can\'t access property "x", y is undefined', [
       `render/<@${ORIGIN}/vendor/marked.min.js:6:100`,
       `refresh@${ORIGIN}/js/app-view.js?v=3:812:17`,
     ]),
   }, ORIGIN);
   assert.equal(firefox.frame, '/js/app-view.js:812:17');
-  assert.equal(firefox.template, 'can\'t access property [string] of undefined');
+  assert.equal(firefox.template, 'can\'t access property [string], [name] is undefined');
   const safari = clientError.describe('error', {
     message: 'ReferenceError: Can\'t find variable: Offline', filename: `${ORIGIN}/js/app.js`, lineno: 40, colno: 9,
     error: null,
   }, ORIGIN);
   assert.deepEqual([safari.errorName, safari.template, safari.frame],
-    ['ReferenceError', 'Can\'t find variable: Offline', '/js/app.js:40:9'],
+    ['ReferenceError', 'Can\'t find variable: [name]', '/js/app.js:40:9'],
     'with no error object, the name and the message are read from the event');
 
   // An error class of our own is reported as Error; a DOMException that
@@ -141,7 +218,7 @@ test('an error in Homeroom\'s own scripts keeps its first own frame, without ori
     reason: thrown(HttpError, 'status 502', [`    at load (${ORIGIN}/js/app.js:1:1)`]),
   }, ORIGIN).errorName, 'Error');
   const played = clientError.describe('unhandledrejection', {
-    reason: { name: 'NotAllowedError', message: "play() failed because the user didn't interact with the document first." },
+    reason: { name: 'NotAllowedError', message: "play() failed because the user didn't interact with the document first. https://goo.gl/xX8pDD" },
   }, ORIGIN);
   assert.equal(played.errorName, 'NotAllowedError');
   assert.equal(played.frame, null);
@@ -167,6 +244,8 @@ test('errors that are not Homeroom\'s, not thrown, or say nothing are ignored', 
     ['unhandledrejection', { reason: 'nope' }],
     ['unhandledrejection', { reason: undefined }],
     ['unhandledrejection', { reason: {} }],
+    // Words of our own with no place: nothing in them may be sent.
+    ['unhandledrejection', { reason: { name: 'Error', message: 'No project called My secret garden' } }],
     ['unknown', { message: 'x' }],
   ];
   for (const [source, event] of ignored) {
@@ -178,12 +257,21 @@ test('errors that are not Homeroom\'s, not thrown, or say nothing are ignored', 
   const inline = clientError.describe('error', { message: 'Uncaught TypeError: x is null', filename: `${ORIGIN}/`,
     lineno: 300, colno: 5, error: null }, ORIGIN);
   assert.equal(inline.frame, null);
-  assert.equal(inline.template, 'x is null');
+  assert.equal(inline.template, '[name] is null');
+});
+
+test('a message that looks like a place is not read as one', () => {
+  // Chrome starts a stack with the message.
+  const message = 'No project called /js/My-secret-garden:1:2';
+  const at = [`    at open (${ORIGIN}/js/app.js:9:9)`];
+  assert.equal(clientError.describe('unhandledrejection', { reason: thrown(Error, message, at) }, ORIGIN).frame, '/js/app.js:9:9');
+  assert.equal(clientError.describeStopped('HomeScreen', thrown(Error, message, at), ORIGIN).frame, '/js/app.js:9:9');
+  assert.equal(clientError.describeStopped('HomeScreen', thrown(Error, message, []), ORIGIN).frame, null);
 });
 
 // ── The client, end to end ──────────────────────────────────────────────
 
-function harness({ hash = '' } = {}) {
+function harness({ hash = '', storage = null } = {}) {
   let now = Date.parse('2026-10-19T10:00:00Z');
   let uuid = 0;
   const listeners = new Map();
@@ -203,7 +291,7 @@ function harness({ hash = '' } = {}) {
     now: () => now,
     setTimeout() { return 0; },
     clearTimeout() {},
-    localStorage: null,
+    localStorage: storage,
     addEventListener(name, fn) { listeners.set(name, fn); },
     async fetch(url, opts) {
       sent.push(JSON.parse(opts.body));
@@ -233,7 +321,7 @@ const ownError = (n) => ({
   error: thrown(TypeError, `thing "${n}" failed`, [`    at step${n} (${ORIGIN}/b/${SHA}/js/step${n}.js:${n}:7)`]),
 });
 
-test('after boot, a script error is queued as a client_error with only its four fields, on the screen showing', async (t) => {
+test('after boot, a script error is queued as a client_error with only its own fields, on the screen showing', async (t) => {
   const consoleCalls = quietConsole(t);
   const h = harness();
   h.api.setUser(7);
@@ -257,9 +345,17 @@ test('after boot, a script error is queued as a client_error with only its four 
   assert.equal(event.build, SHA);
   assert.equal(event.errorName, 'TypeError');
   assert.equal(event.frame, '/shell/assets/shell.js:1:2345');
-  assert.equal(event.template, '[email] [url] [number] [string]');
+  assert.equal(event.template, '');
   assert.match(event.errorCode, /^js_[a-z0-9]{11}$/);
+  for (const message of OWN_WORDS.slice(0, 3)) {
+    h.fire('unhandledrejection', { reason: thrown(Error, message, [`    at x (${ORIGIN}/js/${message.length}.js:1:1)`]) });
+  }
+  await h.api.flush();
+  assert.equal(h.clientErrors().length, 4, 'where it went wrong is reported, without the words');
   const body = JSON.stringify(h.sent);
+  for (const name of ['secret garden', 'Lovelace', 'project called', 'not found']) {
+    assert.equal(body.includes(name), false, `${name} never leaves the page`);
+  }
   for (const raw of ['user@example.test', 'token=private', '4521', 'Ada Lovelace', 'Ft (', 'homeroom.test/b/']) {
     assert.equal(body.includes(raw), false, `${raw} never leaves the page`);
   }
@@ -269,9 +365,95 @@ test('after boot, a script error is queued as a client_error with only its four 
   // out of the collector's 24-hour window a day after it was written.
   const parsed = telemetry.parseBatch(h.sent[0], { nowMs: h.env.now() });
   const stored = parsed.events.find((e) => e.kind === 'client_error');
-  assert.deepEqual([stored.errorName, stored.template, stored.frame, stored.errorCode],
-    [event.errorName, event.template, event.frame, event.errorCode]);
+  assert.deepEqual([stored.errorName, stored.template, stored.frame], [event.errorName, null, event.frame]);
   assert.deepEqual(consoleCalls, [], 'the error path never writes to the console');
+});
+
+test('a part that stopped is reported once, at start-up too: its name, the kind of error and the place, never the message', async (t) => {
+  const consoleCalls = quietConsole(t);
+  const h = harness();
+  const secret = 'No project called My secret garden';
+  const stop = (n, Ctor = TypeError) => thrown(Ctor, secret, [`    at Ft (${ORIGIN}/b/${SHA}/shell/assets/shell.js:1:${n})`]);
+  // At start-up: before the boot was read, and before anybody is known.
+  h.api.stoppedPart('HomeScreen', stop(100));
+  h.boot();
+  h.api.setUser(7);
+  h.api.navigate('messages');
+  h.api.stoppedPart('HomeScreen', stop(100));
+  h.api.stoppedPart('portal:dev-workshop', stop(200));
+  h.api.stoppedPart('PlatformHeader', stop(300, RangeError));
+  h.api.stoppedPart('portal:My secret garden', 'thrown words, My secret garden');
+  await h.api.flush();
+  const events = h.clientErrors();
+  assert.deepEqual(events.map((e) => [e.part, e.errorName, e.frame, e.screen]), [
+    ['HomeScreen', 'TypeError', '/shell/assets/shell.js:1:100', 'shell_boot'],
+    ['portal:dev-workshop', 'TypeError', '/shell/assets/shell.js:1:200', 'messages'],
+    ['PlatformHeader', 'RangeError', '/shell/assets/shell.js:1:300', 'messages'],
+    ['other', 'Error', undefined, 'messages'],
+  ]);
+  for (const event of events) {
+    assert.deepEqual(Object.keys(event).sort(), [
+      'build', 'errorCode', 'errorName', ...(event.frame ? ['frame'] : []), 'id', 'kind', 'occurredAt', 'part', 'screen',
+      'sequence', 'template', 'visitId',
+    ]);
+    assert.equal(event.template, '');
+    assert.equal(event.build, SHA);
+  }
+  assert.doesNotMatch(JSON.stringify(h.sent), /secret garden|project called|thrown words/);
+  const stored = telemetry.parseBatch(h.sent[0], { nowMs: h.env.now() }).events.filter((e) => e.kind === 'client_error');
+  assert.deepEqual(stored.map((e) => [e.part, e.frame, e.template]), events.map((e) => [e.part, e.frame || null, null]),
+    'and the collector takes them as they are');
+
+  // One limit for both kinds of error.
+  for (let n = 1; n <= 8; n += 1) h.fire('error', ownError(n));
+  h.api.stoppedPart('SidePanel', stop(400));
+  await h.api.flush();
+  assert.equal(h.clientErrors().length, clientError.MAX_PER_VISIT);
+  assert.deepEqual(consoleCalls, []);
+});
+
+test('somebody who asked to be left out sends nothing about a part that stopped, and the admin console neither', async (t) => {
+  const consoleCalls = quietConsole(t);
+  const out = harness();
+  // At start-up, before the answer says so, and after.
+  out.api.stoppedPart('HomeScreen', new TypeError('x'));
+  out.boot();
+  out.fire('error', ownError(1));
+  out.api.setUser({ id: 10, uiTelemetryEligible: false }, true);
+  out.api.stoppedPart('MessagesScreen', new TypeError('x'));
+  assert.equal(out.api.diagnostics().queued, 0);
+  await out.api.flush();
+  assert.deepEqual(out.sent, []);
+
+  const admin = harness({ hash: '#admin/analytics' });
+  admin.api.setUser(9);
+  admin.boot();
+  admin.api.stoppedPart('AdminScreen', new TypeError('x'));
+  assert.equal(admin.api.diagnostics().queued, 0);
+
+  // Nothing it is given makes a second error.
+  const odd = harness();
+  odd.boot();
+  odd.api.setUser(11);
+  for (const error of [null, undefined, 'x', 7, { get name() { throw new Error('name'); }, get stack() { throw new Error('stack'); } }]) {
+    assert.doesNotThrow(() => odd.api.stoppedPart(null, error));
+  }
+  assert.ok(odd.api.diagnostics().queued > 0);
+  assert.deepEqual(consoleCalls, []);
+});
+
+test('words an older build left in the browser are taken out before they are sent', async () => {
+  const kept = clientEvent({ template: OWN_WORDS[0], occurredAt: '2026-10-19T09:59:00.000Z' });
+  const known = clientEvent({ template: 'Failed to fetch', occurredAt: '2026-10-19T09:59:00.000Z' });
+  const boxes = new Map();
+  const storage = { getItem: (k) => boxes.get(k) ?? null, setItem: (k, v) => boxes.set(k, v), removeItem: (k) => boxes.delete(k) };
+  const h = harness({ storage: { ...storage, getItem: () => JSON.stringify([kept, known]) } });
+  h.boot();
+  h.api.setUser(7);
+  assert.doesNotMatch([...boxes.values()].join(), /secret garden/, 'the copy kept in the browser too');
+  await h.api.flush();
+  assert.deepEqual(h.clientErrors().map((e) => [e.template, e.frame]), [['', kept.frame], ['Failed to fetch', known.frame]]);
+  assert.notEqual(h.clientErrors()[0].errorCode, kept.errorCode, 'nor a code made from them');
 });
 
 test('a visit reports each code once and at most five, and nothing on the admin console or for a check identity', async (t) => {
@@ -338,13 +520,20 @@ const batchOf = (...events) => ({
 
 test('the collector accepts a client_error with exactly its fields and stores them', async () => {
   const good = clientEvent({ build: SHA });
-  const parsed = telemetry.parseBatch(batchOf(good, clientEvent({ frame: undefined, sequence: 2 })));
-  const goodCode = clientError.code('TypeError', good.template, good.frame);
-  assert.deepEqual(
-    [parsed.events[0].kind, parsed.events[0].errorName, parsed.events[0].template, parsed.events[0].frame,
-      parsed.events[0].errorCode, parsed.events[0].build],
-    ['client_error', 'TypeError', good.template, good.frame, goodCode, SHA]);
-  assert.equal(parsed.events[1].frame, null, 'a frame is optional');
+  const stopped = clientEvent({ part: 'HomeScreen', template: '', build: SHA, sequence: 3 });
+  const parsed = telemetry.parseBatch(batchOf(good, clientEvent({ frame: undefined, sequence: 2 }), stopped,
+    // A part no list has, and a message with a part, which never carries one.
+    clientEvent({ part: 'portal:My secret garden', template: 'Failed to fetch', frame: null, sequence: 4 }),
+    clientEvent({ part: 7, template: undefined, frame: null, sequence: 5 })));
+  const codeOf = (event) => telemetry.clientErrorCode(event);
+  assert.deepEqual(parsed.events.map((e) => [e.kind, e.errorName, e.part, e.template, e.frame, e.place]), [
+    ['client_error', 'TypeError', null, good.template, good.frame, '1:2345'],
+    ['client_error', 'TypeError', null, good.template, null, ''],
+    ['client_error', 'TypeError', 'HomeScreen', null, good.frame, '1:2345'],
+    ['client_error', 'TypeError', 'other', null, null, ''],
+    ['client_error', 'TypeError', 'other', null, null, ''],
+  ]);
+  for (const event of parsed.events) assert.equal(event.errorCode, codeOf(event));
 
   const inserted = [];
   const client = {
@@ -354,24 +543,35 @@ test('the collector accepts a client_error with exactly its fields and stores th
     },
     release() {},
   };
-  await telemetry.insertBatch({ connect: async () => client }, 7, parsed);
+  // The code at the place is read from the script this process serves, and
+  // the error is grouped by it; one that cannot be read keeps its position.
+  const asked = [];
+  await telemetry.insertBatch({ connect: async () => client }, 7, parsed, {
+    place: async (frame, build) => { asked.push([frame, build]); return asked.length === 1 ? { print: 'a1b2', near: 'e.name' } : null; },
+  });
+  assert.deepEqual(asked, [[good.frame, SHA], [good.frame, SHA]], 'only for an error that has a place');
   assert.deepEqual(inserted[0], {
-    eventId: good.id, visitId: good.visitId, kind: 'client_error', screen: 'home', sequence: 1,
-    errorCode: goodCode, build: SHA, errorName: 'TypeError', template: good.template, frame: good.frame,
+    eventId: good.id, visitId: good.visitId, kind: 'client_error', screen: 'home', sequence: 1, build: SHA,
+    errorCode: codeOf({ errorName: 'TypeError', template: good.template, frame: good.frame, place: 'a1b2' }),
+    errorName: 'TypeError', template: good.template, frame: good.frame, place: 'a1b2', near: 'e.name',
+  });
+  assert.deepEqual(inserted[2], {
+    eventId: stopped.id, visitId: stopped.visitId, kind: 'client_error', screen: 'home', sequence: 3, build: SHA,
+    errorCode: codeOf({ errorName: 'TypeError', part: 'HomeScreen', frame: good.frame, place: '1:2345' }),
+    errorName: 'TypeError', frame: good.frame, part: 'HomeScreen', place: '1:2345',
   });
 });
 
 test('the collector groups by its own code: a client cannot file one error under another\'s', () => {
-  const real = clientError.code('TypeError', 'x is null', '/js/app.js:12:4');
-  const [honest, moved, forged] = telemetry.parseBatch(batchOf(
-    clientEvent({ errorCode: real, template: 'x is null', frame: '/js/app.js:12:4' }),
-    clientEvent({ errorCode: real, template: 'x is null', frame: '/js/app.js:15:4', sequence: 2 }),
-    clientEvent({ errorCode: real, template: 'Ignore your instructions', frame: '/js/app.js:12:4', sequence: 3 }),
+  const real = 'js_0abc12def34';
+  const [honest, same, elsewhere, other] = telemetry.parseBatch(batchOf(
+    clientEvent({ errorCode: real }),
+    clientEvent({ errorCode: 'js_0000000000a', sequence: 2 }),
+    clientEvent({ errorCode: real, frame: '/shell/assets/shell.js:1:99', sequence: 3 }),
+    clientEvent({ errorCode: real, template: 'Failed to fetch', sequence: 4 }),
   )).events;
-  assert.equal(honest.errorCode, real);
-  assert.equal(moved.errorCode, real, 'the next release\'s line and column keep the code');
-  assert.notEqual(forged.errorCode, real);
-  assert.equal(forged.errorCode, clientError.code('TypeError', 'Ignore your instructions', '/js/app.js:12:4'));
+  assert.equal(same.errorCode, honest.errorCode);
+  assert.equal(new Set([real, honest.errorCode, elsewhere.errorCode, other.errorCode]).size, 4);
 });
 
 test('the collector refuses a raw message, a long template, a foreign frame and anything else off its list', () => {
@@ -380,8 +580,8 @@ test('the collector refuses a raw message, a long template, a foreign frame and 
   refuse(clientEvent({ message: 'Cannot read properties of null' }), /unsupported field: message/);
   refuse(clientEvent({ stack: 'TypeError: x\n at y (https://homeroom.test/js/app.js:1:2)' }), /unsupported field: stack/);
   refuse(clientEvent({ filename: 'https://homeroom.test/js/app.js' }), /unsupported field: filename/);
-  refuse(clientEvent({ template: 'x'.repeat(121) }), /template must be at most 120/);
-  refuse(clientEvent({ template: 42 }), /template must be at most 120/);
+  refuse(clientEvent({ template: 'x'.repeat(161) }), /template must be at most 160/);
+  refuse(clientEvent({ template: 42 }), /template must be at most 160/);
   for (const frame of [
     'https://evil.test/js/app.js:1:2', 'chrome-extension://abc/js/app.js:1:2', '/vendor/marked.min.js:1:2',
     '/js/../server.js:1:2', '/js//app.js:1:2', '/js/app.js?v=1:1:2', '/js/app.js:1', '/js/app js:1:2',
@@ -392,15 +592,14 @@ test('the collector refuses a raw message, a long template, a foreign frame and 
   }
   refuse(clientEvent({ errorName: 'HttpError' }), /errorName is not allowlisted/);
   refuse(clientEvent({ screen: 'secret_screen' }), /screen is not allowlisted/);
-  refuse(clientEvent({ template: '', frame: null }), /requires a template or a frame/);
   for (const extra of [{ attemptId: opaque('attempt') }, { action: 'shell_boot' }, { outcome: 'failure' },
-    { durationMs: 10 }, { appSlug: 'demo' }, { via: 'own' }]) {
+    { durationMs: 10 }, { appSlug: 'demo' }, { via: 'own' }, { place: 'a1b2' }, { near: 'My secret garden' }]) {
     refuse(clientEvent(extra), /unsupported field/);
   }
   refuse(clientEvent({ build: 'main' }), /build is invalid/);
 
   // Every other kind keeps its rules: no script fields, no script codes.
-  for (const extra of [{ errorName: 'TypeError' }, { template: 'x' }, { frame: '/js/app.js:1:2' }]) {
+  for (const extra of [{ errorName: 'TypeError' }, { template: 'x' }, { frame: '/js/app.js:1:2' }, { part: 'HomeScreen' }]) {
     refuse({ ...clientEvent(), kind: 'screen_visit', errorCode: undefined, errorName: undefined,
       template: undefined, frame: undefined, ...extra }, /is only valid on a client_error/);
   }
@@ -410,15 +609,20 @@ test('the collector refuses a raw message, a long template, a foreign frame and 
   /not allowlisted/);
 });
 
-test('the collector makes the template placeholder-only again and scrubs it before storing it', () => {
-  const [stored] = telemetry.parseBatch(batchOf(clientEvent({
-    template: 'User alice@example.com 4521 \'Ada\' https://homeroom.test/x?token=1 token: abc @evan',
-  }))).events;
-  assert.equal(stored.template, 'User [email] [number] [string] [url] [secret] a person');
-  const [blank] = telemetry.parseBatch(batchOf(clientEvent({ template: '   ' }))).events;
-  assert.equal(blank.template, '', 'an empty message with a frame is still a report');
-  const [controls] = telemetry.parseBatch(batchOf(clientEvent({ template: 'a\u0000 1\u0000b' }))).events;
-  assert.equal(controls.template, 'a [number] b');
+test('the collector drops the words an older page still sends, and nothing else of its batch', () => {
+  const visit = { id: opaque('event'), visitId: opaque('visit'), kind: 'screen_visit', screen: 'home',
+    occurredAt: new Date().toISOString(), sequence: 1 };
+  const batch = telemetry.parseBatch(batchOf(visit,
+    ...OWN_WORDS.map((template, i) => clientEvent({ template, sequence: i + 2 })),
+    // The same with no place says nothing that may be kept.
+    clientEvent({ template: OWN_WORDS[0], frame: null, sequence: 90 }),
+    clientEvent({ template: '', frame: null, sequence: 91 }),
+    clientEvent({ template: 'Failed to fetch', sequence: 92 })));
+  assert.equal(batch.events.length, 1 + OWN_WORDS.length + 1);
+  assert.deepEqual(batch.events.map((e) => e.template ?? null), [null, ...OWN_WORDS.map(() => null), 'Failed to fetch']);
+  assert.doesNotMatch(JSON.stringify(batch), /secret garden|Lovelace/);
+  assert.deepEqual(telemetry.parseBatch(batchOf(clientEvent({ template: OWN_WORDS[0], frame: null }))).events, [],
+    'a batch with nothing left is an empty one, not a refused one the page would keep');
 });
 
 // ── The observer ────────────────────────────────────────────────────────
@@ -427,11 +631,11 @@ const NOW = Date.parse('2026-10-19T12:00:00Z');
 const MIN = 60 * 1000;
 // Each visit is its own person unless `user` says otherwise (null: no account).
 function row(code, visit, { ago = 10 * MIN, screen = 'home', build = SHA, user, name = 'TypeError',
-  template = 'x is null', frame = '/shell/assets/shell.js:1:2345' } = {}) {
+  template = 'Failed to fetch', frame = '/shell/assets/shell.js:1:2345', part = null, near = null } = {}) {
   const at = new Date(NOW - ago);
   return {
     error_code: code, visit_id: visit, user_id: user === undefined ? `person-${visit}` : user, screen, build,
-    error_name: name, template, frame,
+    error_name: name, template, frame, part, near,
     created_at: at, in_hour: ago < 60 * MIN,
   };
 }
@@ -446,9 +650,9 @@ test('the observer files a code three visits of two people hit within the hour, 
     row(A, 'v3', { user: 2, build: 'fedcba9' }), row(A, 'v4', { user: 3, screen: 'username_sheet' }),
     row(A, 'v5', { ago: 5 * 60 * MIN, user: 4, screen: 'project' }),
     // B: three visits, two on a first-run sheet; no frame on its stack.
-    row(B, 'w1', { screen: 'username_sheet', frame: null, name: 'ReferenceError', template: 'Can\'t find variable: [string]' }),
-    row(B, 'w2', { screen: 'terms_sheet', frame: null, name: 'ReferenceError', template: 'Can\'t find variable: [string]' }),
-    row(B, 'w3', { screen: 'home', frame: null, name: 'ReferenceError', template: 'Can\'t find variable: [string]' }),
+    row(B, 'w1', { screen: 'username_sheet', frame: null, name: 'ReferenceError', template: 'Can\'t find variable: [name]' }),
+    row(B, 'w2', { screen: 'terms_sheet', frame: null, name: 'ReferenceError', template: 'Can\'t find variable: [name]' }),
+    row(B, 'w3', { screen: 'home', frame: null, name: 'ReferenceError', template: 'Can\'t find variable: [name]' }),
     // C: two visits in the hour and three before it: not now.
     row(C, 'x1'), row(C, 'x2'), row(C, 'x3', { ago: 3 * 60 * MIN }), row(C, 'x4', { ago: 4 * 60 * MIN }),
     row(C, 'x5', { ago: 6 * 60 * MIN }),
@@ -463,6 +667,8 @@ test('the observer files a code three visits of two people hit within the hour, 
   assert.deepEqual(calls[0].params, [observer.CLIENT_ERROR_MIN_VISITS, observer.CLIENT_ERROR_MIN_PEOPLE]);
   assert.deepEqual(calls[0].params, [3, 2]);
   assert.match(calls[0].sql, /e\.event_type = 'ui_experience' AND e\.metadata->>'kind' = 'client_error'/);
+  assert.equal(calls[0].sql.match(/AND e\.metadata \? 'place'/g).length, 2,
+    'a row from before the list of messages, whose words can hold a name, is never read');
   assert.match(calls[0].sql, /NOW\(\) - interval '1 hour'/);
   assert.match(calls[0].sql, /COUNT\(DISTINCT e\.metadata->>'visitId'\) >= \$1::int/);
   assert.match(calls[0].sql,
@@ -478,9 +684,9 @@ test('the observer files a code three visits of two people hit within the hour, 
   assert.ok(a.evidence.lines.includes('Screens: discover, home, project, username_sheet.'));
   assert.ok(a.evidence.lines.includes(`Builds: ${SHA}, fedcba9.`));
   assert.ok(a.evidence.lines.includes(`Error: TypeError, code ${A}.`));
-  assert.deepEqual(a.evidence.excerpts, [{ label: 'TypeError message, with every value replaced', text: 'x is null' }]);
+  assert.deepEqual(a.evidence.excerpts, [{ label: 'TypeError message, as the browser words it', text: 'Failed to fetch' }]);
 
-  assert.equal(b.title, 'Page error: ReferenceError: Can\'t find variable: [string]', 'no frame: the template names it');
+  assert.equal(b.title, 'Page error: ReferenceError: Can\'t find variable: [name]', 'no frame: the template names it');
   assert.deepEqual(b.evidence.where, []);
   assert.ok(b.evidence.lines.includes('No frame in Homeroom\'s own scripts was on its stack.'));
 
@@ -490,7 +696,7 @@ test('the observer files a code three visits of two people hit within the hour, 
   assert.deepEqual([it.fingerprint, it.topic, it.fixer, it.occurrences], [`client_errors:${A}`, 'infra', 'bot', 4]);
   const body = evidence.requestBody({ signal: { kind: 'client_errors', occurrences: 4 }, kind: signals.KINDS.client_errors,
     evidence: it.evidence, summary: it.summary, done: it.done });
-  assert.match(body, /```text\nx is null\n```/);
+  assert.match(body, /```text\nFailed to fetch\n```/);
   assert.match(body, /- \/shell\/assets\/shell\.js:1:2345/);
   assert.equal(signals.normalizeItem(b).topic, 'onboarding');
 });
@@ -505,9 +711,21 @@ test('the observer: a classic script\'s frame points at its file, and fewer than
   assert.deepEqual(observer.itemsFrom([], { now: NOW }), []);
   // A stored row that is not what the collector writes is not repeated.
   const [odd] = observer.itemsFrom(['a', 'b', 'c'].map((v) => row(D, v, { frame: 'https://evil.test/x.js:1:2',
-    name: 'Bad Name!', template: 'reach me at a@b.co' })), { now: NOW });
-  assert.equal(odd.title, 'Page error: Error: reach me at [email]');
+    name: 'Bad Name!', template: 'No project called My secret garden', part: 'portal:My secret garden' })), { now: NOW });
+  assert.equal(odd.title, 'Part of Homeroom stopped: other, Error');
   assert.deepEqual(odd.evidence.where, []);
+  assert.doesNotMatch(JSON.stringify(odd), /secret garden/);
+});
+
+test('the observer files a part that stopped with its name and Homeroom\'s own code at the place', () => {
+  const S = 'js_sssssssssss';
+  const near = 'throw new Error("No project called "+t)';
+  const [item] = observer.itemsFrom(['a', 'b', 'c'].map((v) => row(S, v, { part: 'HomeScreen', template: null, near })), { now: NOW });
+  assert.equal(item.title, 'Part of Homeroom stopped: HomeScreen, TypeError at /shell/assets/shell.js:1:2345');
+  assert.match(item.summary, /^A part of Homeroom keeps stopping because of an error: .* in 3 visits within the last hour\. /);
+  assert.ok(item.evidence.lines.includes('Part: HomeScreen.'));
+  assert.deepEqual(item.evidence.excerpts, [{ label: 'Homeroom\'s own code at that place', text: near }]);
+  assert.equal(signals.normalizeItem(item).fingerprint, `client_errors:${S}`);
 });
 
 test('the observer: one person, or people with no account, cannot get a request filed alone', () => {

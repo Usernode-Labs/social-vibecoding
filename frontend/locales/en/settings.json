@@ -1520,7 +1520,7 @@
     "description": "Item in the 'Also recorded' list in Settings > Privacy > Usage data."
   },
   "privacy.usageAnalytics.alsoRecorded.speed": {
-    "text": "How long pages take to load, and actions that fail",
+    "text": "How long pages take to load, actions that fail, and errors in Homeroom's own code",
     "description": "Item in the 'Also recorded' list in Settings > Privacy > Usage data."
   },
   "privacy.usageAnalytics.neverRecorded": {
@@ -1529,7 +1529,7 @@
   },
   "privacy.usageAnalytics.leaveOut.ask": {
     "text": "Don't want your screen usage data recorded? Email us and we'll erase what was recorded and stop recording it:",
-    "description": "Settings > Privacy, the usage data block: its last line, followed by the data protection email address as a link. \"Screen usage data\" is the list above it: the screens someone opens, page load times and actions that fail."
+    "description": "Settings > Privacy, the usage data block: its last line, followed by the data protection email address as a link. \"Screen usage data\" is the list above it: the screens someone opens, page load times, actions that fail and errors in Homeroom's own code."
   },
   "phones.title": {
     "text": "Linked devices",
