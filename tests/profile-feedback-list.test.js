@@ -120,7 +120,100 @@ test('the list renders its rows, its empty state and its failure', () => {
   const capped = renderToHtml(createElement(FeedbackSheet, {
     view: feedbackListView({ ...FEEDBACK, truncated: true }, NOW),
   }));
-  assert.match(capped, /Showing the 50 you sent most recently\./);
+  assert.match(capped, /Showing the 50 with the newest activity\./);
+});
+
+test('the reply count joins the summary only above zero, on Me and in the list', () => {
+  const { feedbackListView, moreRowsView } = loadTsx(STORE);
+  const withReplied = { ...FEEDBACK, replied: 2 };
+  assert.equal(feedbackListView(withReplied, NOW).summary, '3 sent · 1 counted · 2 with a reply');
+  assert.equal(moreRowsView({ feedback: withReplied }).feedback, '3 sent · 1 counted · 2 with a reply');
+  assert.equal(feedbackListView({ ...FEEDBACK, replied: 0 }, NOW).summary, '3 sent · 1 counted');
+  assert.equal(moreRowsView({ feedback: { ...FEEDBACK, counted: 0, replied: 1 } }).feedback, '3 sent · 1 with a reply');
+  assert.equal(feedbackListView({ ...FEEDBACK }, NOW).summary, '3 sent · 1 counted',
+    'an older response without replied says what it said before');
+});
+
+test('a linked feedback with a reply draws a sibling reply row that opens the same request', () => {
+  const { feedbackListView } = loadTsx(STORE);
+  const { FeedbackSheet } = loadTsx('frontend/src/features/profile/feedback-sheet.tsx');
+  const now = Date.now();
+  const reply = {
+    id: 77, username: 'maya_b',
+    excerpt: 'Thanks, I see it too. Does it also happen on wifi?',
+    createdAt: new Date(now - 2 * 3600000).toISOString(),
+  };
+  const payload = {
+    sent: 2, counted: 0, replied: 1,
+    reports: [
+      { ...FEEDBACK.reports[1], edit: { reportId: 20, version: 2, title: 'Board jumps', description: 'Original words', secondsLeft: 300 }, reply },
+      { ...FEEDBACK.reports[0] },
+    ],
+  };
+  const view = feedbackListView(payload, now);
+  assert.deepEqual(view.rows[0].reply, {
+    id: 77, slug: 'recipe-box', title: 'Latest reply from maya_b',
+    excerpt: 'Thanks, I see it too. Does it also happen on wifi?', when: '2h ago',
+  });
+  assert.equal(view.rows[0].href, '#app/recipe-box/dev/issues/41');
+  assert.equal(view.rows[1].reply, null);
+  const html = renderToHtml(createElement(FeedbackSheet, { view }));
+  const main = html.indexOf('data-feedback-report="20"');
+  const edit = html.indexOf('data-feedback-edit="20"');
+  const replyAt = html.indexOf('data-feedback-reply="20"');
+  assert.ok(main > 0 && edit > main && replyAt > edit, 'the reply row follows the main row and its Edit row');
+  assert.match(html, /<a [^>]*href="#app\/recipe-box\/dev\/issues\/41"[^>]*data-feedback-reply="20"/);
+  const replyHtml = html.slice(replyAt - 200, replyAt + 1200);
+  assert.match(replyHtml, /Latest reply from maya_b/);
+  assert.match(replyHtml, /text-violet-700 dark:text-violet-300/);
+  assert.match(replyHtml, /line-clamp-2/);
+  assert.match(replyHtml, /2h ago/);
+  assert.doesNotMatch(html, /data-feedback-reply="30"/, 'no reply row without a reply');
+});
+
+test('a reply row needs a linked request, and a picture-only reply shows its title and time', () => {
+  const { feedbackListView } = loadTsx(STORE);
+  const { FeedbackSheet } = loadTsx('frontend/src/features/profile/feedback-sheet.tsx');
+  const reply = { id: 5, username: 'maya_b', excerpt: '', createdAt: '2026-09-26T11:00:00Z' };
+  const view = feedbackListView({
+    sent: 3, counted: 0, replied: 1,
+    reports: [
+      { ...FEEDBACK.reports[1], reply },
+      { ...FEEDBACK.reports[2], reply },
+      { id: 11, status: 'received', appSlug: 'ok', issueNumber: 9 },
+    ],
+  }, NOW);
+  assert.equal(view.rows[0].reply.title, 'Latest reply from maya_b');
+  assert.equal(view.rows[0].reply.excerpt, null);
+  assert.equal(view.rows[0].reply.when, '1h ago');
+  assert.equal(view.rows[1].reply, null, 'no link, no reply row');
+  assert.equal(view.rows[2].reply, null, 'no reply, no reply row');
+  const html = renderToHtml(createElement(FeedbackSheet, { view }));
+  assert.match(html, /data-feedback-reply="20"/);
+  assert.doesNotMatch(html, /data-feedback-reply="10"/);
+  assert.doesNotMatch(html, /data-feedback-reply="11"/);
+  assert.doesNotMatch(html, /Thanks, I see it too/, 'no excerpt is drawn for a picture-only reply');
+});
+
+test('an older response without reply fields draws today\'s list', () => {
+  const { feedbackListView } = loadTsx(STORE);
+  const { FeedbackSheet } = loadTsx('frontend/src/features/profile/feedback-sheet.tsx');
+  const view = feedbackListView(FEEDBACK, NOW);
+  assert.equal(view.summary, '3 sent · 1 counted');
+  assert.ok(view.rows.every((row) => row.reply === null));
+  const html = renderToHtml(createElement(FeedbackSheet, { view }));
+  assert.doesNotMatch(html, /data-feedback-reply/);
+});
+
+test('a plain reply-row click reveals the reply and closes the sheet; a modified click is the browser\'s', () => {
+  const src = fs.readFileSync(path.join(root, 'frontend/src/features/profile/feedback-sheet.tsx'), 'utf8');
+  const start = src.indexOf('function ReplyRow');
+  const row = src.slice(start, src.indexOf('function EditRow', start));
+  assert.match(row, /as="a"/);
+  assert.match(row, /href=\{row\.href\}/);
+  assert.match(row, /data-feedback-reply=\{row\.key\}/);
+  assert.match(row, /if \(!plainClick\(event\)\) return;/);
+  assert.match(row, /GroupChat[\s\S]*revealInThread\(reply\.slug, reply\.id\)[\s\S]*Profile\._dismissFeedback\(\)/);
 });
 
 test('Me draws the list only once it is asked for', () => {

@@ -58,21 +58,58 @@ test('PostgreSQL: the capture receipt is editable, expires normally and never re
     FROM feedback_reports fr ORDER BY id`)).rows;
   const before = await rows();
   const receipt = before[1];
-  assert.equal(before.length, 2);
+  const newReceipt = before[2];
+  assert.equal(before.length, 3);
   assert.equal(receipt.user_id, 7);
   assert.equal(receipt.app_id, 3);
   assert.match(receipt.title, /^\[staging fixture\]/);
   assert.match(receipt.description, /^\[staging fixture\]/);
   assert.equal(receipt.issue_owner, 'shots-fixture');
   assert.ok(editInfo(receipt));
+  assert.equal(newReceipt.user_id, 7);
+  assert.equal(newReceipt.target, 'app');
+  assert.equal(newReceipt.app_id, 3);
+  assert.equal(newReceipt.issue_number, 9007979);
+  assert.match(newReceipt.title, /^\[staging fixture\]/);
+  assert.match(newReceipt.description, /^\[staging fixture\]/);
+  const requests = (await pool.query(
+    `SELECT title FROM requests WHERE app_id = 3 AND number = 9007979`
+  )).rows;
+  assert.deepEqual(requests.map((r) => r.title), [newReceipt.title], 'the request the receipt names is stored');
+  const replies = (await pool.query(
+    `SELECT cm.app_id, cm.content, cm.thread_type, cm.thread_ref, cm.msg_type, u.username
+       FROM chat_messages cm JOIN users u ON u.id = cm.user_id
+      WHERE cm.app_id = 3 AND cm.thread_type = 'issue' AND cm.thread_ref = 9007979`
+  )).rows;
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].username, 'staging-feedback-helper');
+  assert.equal(replies[0].msg_type, 'message');
+  assert.match(replies[0].content, /Does it also happen on wifi/);
+  assert.ok(new Date(newReceipt.created_at) < new Date(receipt.created_at), 'the existing receipt is later than the new one');
+  const replyAt = (await pool.query(
+    `SELECT created_at FROM chat_messages WHERE app_id = 3 AND thread_ref = 9007979`
+  )).rows[0].created_at;
+  assert.ok(new Date(receipt.created_at) < new Date(replyAt), 'the reply is newer than the existing receipt');
   await pool.query("UPDATE feedback_reports SET created_at = NOW() - INTERVAL '6 minutes' WHERE id = $1", [receipt.id]);
   const expired = (await rows())[1];
+  const countsBefore = (await pool.query(
+    `SELECT (SELECT COUNT(*) FROM feedback_reports) AS reports,
+            (SELECT COUNT(*) FROM requests) AS requests,
+            (SELECT COUNT(*) FROM chat_messages) AS messages`
+  )).rows[0];
   await seedStagingFeedback(pool, config);
   const after = await rows();
+  const countsAfter = (await pool.query(
+    `SELECT (SELECT COUNT(*) FROM feedback_reports) AS reports,
+            (SELECT COUNT(*) FROM requests) AS requests,
+            (SELECT COUNT(*) FROM chat_messages) AS messages`
+  )).rows[0];
+  assert.deepEqual(countsAfter, countsBefore, 'a second run adds no rows');
   const stored = ({ seconds_left, ...row }) => row;
   assert.deepEqual(stored(after[0]), stored(before[0]), 'another member\'s feedback is untouched');
   assert.deepEqual(after[1], expired, 'a restart preserves the original receipt and deadline');
   assert.equal(editInfo(after[1]), null);
+  assert.deepEqual(stored(after[2]), stored(newReceipt), 'the reply fixture is idempotent');
 });
 
 test('the receipt is seeded during migration after the capture identity and self app exist', () => {

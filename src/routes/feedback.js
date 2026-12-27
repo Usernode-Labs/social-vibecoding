@@ -24,6 +24,7 @@ const { parseGitHubRepo, createPlatformIssue, recordFeedbackReport } = require('
 const { GITHUB_ISSUE_BODY_MAX, FEEDBACK_DESCRIPTION_MAX } = require('../services/issue-body-limit');
 const { editInfo, readEditInfo, saveFeedbackEdit } = require('../services/feedback-edit');
 const { pushIssueUpdate } = require('../services/ws');
+const { snippet } = require('../services/app-chat');
 
 const IS_STAGING = process.env.USERNODE_ENV === 'staging';
 
@@ -451,8 +452,11 @@ const MY_FEEDBACK_SQL = `
          GREATEST(0, EXTRACT(EPOCH FROM fr.created_at + INTERVAL '5 minutes' - clock_timestamp())) AS seconds_left,
          a.slug AS app_slug, a.name AS app_name,
          cr.points AS credited_points,
+         rep.id AS reply_id, rep.content AS reply_content,
+         rep.created_at AS reply_created_at, rep.username AS reply_username,
          COUNT(*) OVER () AS total_sent,
-         COUNT(cr.source_key) OVER () AS total_counted
+         COUNT(cr.source_key) OVER () AS total_counted,
+         COUNT(rep.id) OVER () AS total_replied
     FROM feedback_reports fr
     LEFT JOIN apps a ON a.id = fr.app_id
     LEFT JOIN (
@@ -462,8 +466,38 @@ const MY_FEEDBACK_SQL = `
          AND ua.metadata->>'source_key' LIKE 'feedback:%'
        GROUP BY ua.metadata->>'source_key'
     ) cr ON cr.source_key = 'feedback:' || fr.id
+    LEFT JOIN LATERAL (
+      SELECT m.id, m.content, m.created_at, u.username
+        FROM chat_messages m
+        JOIN users u ON u.id = m.user_id
+       WHERE m.app_id = CASE
+               WHEN fr.target = 'platform'
+                AND $4::int IS NOT NULL
+                AND $5::text IS NOT NULL AND $6::text IS NOT NULL
+                AND fr.issue_owner IS NOT NULL AND fr.issue_repo IS NOT NULL
+                AND lower(regexp_replace(fr.issue_owner, '[.]git$', '', 'i')) = lower(regexp_replace($5::text, '[.]git$', '', 'i'))
+                AND lower(regexp_replace(fr.issue_repo, '[.]git$', '', 'i')) = lower(regexp_replace($6::text, '[.]git$', '', 'i'))
+               THEN $4::int
+               ELSE fr.app_id
+             END
+         AND m.app_id = ANY($3::int[])
+         AND m.thread_type = 'issue'
+         AND m.thread_ref = fr.issue_number
+         AND m.msg_type = 'message'
+         AND m.deleted_at IS NULL
+         AND m.moderation_hidden_at IS NULL
+         AND m.user_id IS NOT NULL
+         AND m.user_id <> $1
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks ub
+            WHERE (ub.blocker_id = $1 AND ub.blocked_user_id = m.user_id)
+               OR (ub.blocker_id = m.user_id AND ub.blocked_user_id = $1)
+         )
+       ORDER BY m.id DESC
+       LIMIT 1
+    ) rep ON TRUE
    WHERE fr.user_id = $1
-   ORDER BY fr.created_at DESC, fr.id DESC
+   ORDER BY GREATEST(fr.created_at, rep.created_at) DESC, fr.id DESC
    LIMIT $2
 `;
 
@@ -485,6 +519,12 @@ function shapeMyFeedback(rows, selfApp) {
     const onSelf = platform && !!selfApp && repoMatches(selfApp.repo_url, r.issue_owner, r.issue_repo);
     const n = Number(r.issue_number);
     const counted = r.credited_points != null;
+    const reply = r.reply_id != null ? {
+      id: Number(r.reply_id),
+      username: r.reply_username ? String(r.reply_username) : null,
+      excerpt: snippet(r.reply_content),
+      createdAt: r.reply_created_at ? new Date(r.reply_created_at).toISOString() : null,
+    } : null;
     return {
       id: Number(r.id),
       title: r.title ? String(r.title) : null,
@@ -496,12 +536,14 @@ function shapeMyFeedback(rows, selfApp) {
       status: counted ? 'counted' : 'received',
       points: counted ? Number(r.credited_points) || 0 : null,
       edit: editInfo(r),
+      reply,
     };
   });
   const sent = Number(first.total_sent) || 0;
   return {
     sent,
     counted: Number(first.total_counted) || 0,
+    replied: Number(first.total_replied) || 0,
     reports,
     ...(sent > reports.length ? { truncated: true } : {}),
   };
@@ -514,7 +556,14 @@ function shapeMyFeedback(rows, selfApp) {
 // very request it names; one is counted, so both statuses are on screen.
 // REAL DATA WINS: a staging viewer who filed feedback sees their own rows.
 const DEMO_FEEDBACK = [
-  { issueNumber: 900006, days: 0, points: null, title: '[Mock] Voting buttons need a clearer disabled state' },
+  {
+    issueNumber: 900006, days: 1, points: null,
+    title: '[Mock] Voting buttons need a clearer disabled state',
+    reply: {
+      id: 900006, hours: 2, username: 'maya_b',
+      excerpt: 'Thanks, I see it too. Does it also happen on wifi?',
+    },
+  },
   { issueNumber: 900003, days: 2, points: 180, title: '[Mock] Topic cards overflow on narrow phones' },
   { issueNumber: 900002, days: 9, points: null, title: '[Mock] Add a keyboard shortcut for voting' },
   { issueNumber: 900001, days: 20, points: null, title: '[Mock] Dark mode toggle resets after refresh' },
@@ -533,10 +582,17 @@ function withDemoFeedback(body, selfApp, now = Date.now()) {
     createdAt: new Date(now - d.days * 86400000).toISOString(),
     status: d.points ? 'counted' : 'received',
     points: d.points,
+    reply: d.reply ? {
+      id: d.reply.id,
+      username: d.reply.username,
+      excerpt: d.reply.excerpt,
+      createdAt: new Date(now - d.reply.hours * 3600000).toISOString(),
+    } : null,
   }));
   return {
     sent: reports.length,
     counted: reports.filter((r) => r.status === 'counted').length,
+    replied: reports.filter((r) => r.reply).length,
     reports,
     demo: true,
   };
@@ -1227,16 +1283,64 @@ function feedbackRoutes(config) {
 
   // #3186: the caller's own reports, for "Your feedback" on the Me screen.
   // See MY_FEEDBACK_SQL above for the two statuses and why there are two.
+  // The app whose request thread a report's replies live in: the
+  // self-hosted app for a platform report on its own repo, otherwise the
+  // report's own app.
+  function feedbackThreadAppId(row, selfApp) {
+    if (row.target === 'platform' && selfApp
+        && repoMatches(selfApp.repo_url, row.issue_owner, row.issue_repo)) {
+      return Number(selfApp.id) || null;
+    }
+    return row.app_id != null ? Number(row.app_id) || null : null;
+  }
+
+  // Each report's reply lives in its request's thread, and only in an app
+  // the viewer can still open. Resolve every app the viewer's reports point
+  // at once, check view access once per app, and hand the allowed ids to the
+  // main query so the replies, their count and the order all follow the same
+  // rule. A platform report whose repo does not match the self-hosted app
+  // has no thread app, and so no link and no reply.
   router.get('/api/feedback/mine', async (req, res) => {
     if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
     try {
-      const { rows } = await pool.query(MY_FEEDBACK_SQL, [req.user.id, MY_FEEDBACK_LIMIT]);
-      const demo = IS_STAGING && req.query.demo === '1';
-      let selfApp = null;
-      if (demo || rows.some((r) => r.target === 'platform')) {
-        const { rows: selfRows } = await pool.query(MY_FEEDBACK_SELF_APP_SQL);
-        selfApp = selfRows[0] || null;
+      const { rows: selfRows } = await pool.query(MY_FEEDBACK_SELF_APP_SQL);
+      const selfApp = selfRows[0] || null;
+      const selfRepo = selfApp ? repoRef.ownerRepo(selfApp.repo_url) : null;
+      const selfOwner = selfRepo && selfRepo.owner ? selfRepo.owner : null;
+      const selfRepoName = selfRepo && selfRepo.repo ? selfRepo.repo : null;
+      const selfAppId = selfApp && selfOwner && selfRepoName
+        && Number.isSafeInteger(Number(selfApp.id)) && Number(selfApp.id) > 0
+        ? Number(selfApp.id) : null;
+
+      const { rows: reportApps } = await pool.query(
+        `SELECT DISTINCT target, app_id, issue_owner, issue_repo
+           FROM feedback_reports
+          WHERE user_id = $1`,
+        [req.user.id]
+      );
+      const appIds = new Set();
+      for (const r of reportApps) {
+        const id = feedbackThreadAppId(r, selfApp);
+        if (id != null) appIds.add(id);
       }
+      const allowedAppIds = [];
+      if (appIds.size) {
+        const { rows: appRows } = await pool.query(
+          `SELECT ${appAccess.ACCESS_COLUMNS} FROM apps WHERE id = ANY($1::int[])`,
+          [[...appIds]]
+        );
+        for (const app of appRows) {
+          if (await appAccess.checkAppAccess(pool, app, req.user, 'view')) {
+            allowedAppIds.push(Number(app.id));
+          }
+        }
+        allowedAppIds.sort((a, b) => a - b);
+      }
+
+      const { rows } = await pool.query(MY_FEEDBACK_SQL, [
+        req.user.id, MY_FEEDBACK_LIMIT, allowedAppIds, selfAppId, selfOwner, selfRepoName,
+      ]);
+      const demo = IS_STAGING && req.query.demo === '1';
       let body = shapeMyFeedback(rows, selfApp);
       if (demo) body = withDemoFeedback(body, selfApp);
       res.set('Cache-Control', 'no-store');

@@ -39,6 +39,14 @@ const NOTE_CLASS = 'text-sm text-zinc-500 dark:text-zinc-400';
 // × as a character: this is text, not HTML source.
 const TIMES = '×';
 
+export interface FeedbackReplyView {
+  id: number;
+  slug: string;
+  title: string;
+  excerpt: string | null;
+  when: string | null;
+}
+
 export interface FeedbackRowView {
   key: string;
   title: string;
@@ -48,6 +56,7 @@ export interface FeedbackRowView {
   statusClassName: string;
   href: string | null;
   edit: { reportId: number; version: number; title: string; description: string; secondsLeft: number; expiresAt: number } | null;
+  reply: FeedbackReplyView | null;
 }
 
 export interface FeedbackListView {
@@ -55,6 +64,39 @@ export interface FeedbackListView {
   summary: string | null;
   truncated: boolean;
   rows: FeedbackRowView[];
+}
+
+/** A plain click the row takes for itself; anything modified is the browser's. */
+function plainClick(event: { defaultPrevented: boolean; button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return !(event.defaultPrevented || event.button !== 0
+    || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+}
+
+function ReplyRow({ row }: { row: FeedbackRowView }): ReactNode {
+  if (!row.reply || !row.href) return null;
+  const reply = row.reply;
+  return (
+    <ListRow
+      as="a"
+      href={row.href}
+      data-feedback-reply={row.key}
+      onClick={(event) => {
+        if (!plainClick(event)) return;
+        const groupChat = (window as any).GroupChat;
+        if (typeof groupChat?.revealInThread === 'function') groupChat.revealInThread(reply.slug, reply.id);
+        Profile._dismissFeedback();
+      }}
+      title={reply.title}
+      titleClassName="text-[0.9375rem] font-semibold whitespace-normal line-clamp-2 text-violet-700 dark:text-violet-300"
+      subtitle={reply.excerpt || undefined}
+      subtitleClassName="mt-1 text-[0.8125rem] whitespace-normal line-clamp-2"
+      trailing={reply.when ? (
+        <span className="ui-lrow-m flex shrink-0 flex-col items-end">
+          <span className="whitespace-nowrap text-sm text-zinc-500 dark:text-zinc-400">{reply.when}</span>
+        </span>
+      ) : undefined}
+    />
+  );
 }
 
 function EditRow({ row }: { row: FeedbackRowView }): ReactNode {
@@ -134,6 +176,7 @@ function Rows({ view }: { view: FeedbackListView }): ReactNode {
               chevron={!!row.href}
             />
             {row.edit ? <EditRow row={row} /> : null}
+            {row.reply && row.href ? <ReplyRow row={row} /> : null}
           </Fragment>
         ))}
       </GroupedList>
