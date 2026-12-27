@@ -3481,7 +3481,7 @@ test('the ⋯ asks to be wired when it mounts, because the module wires it befor
   assert.match(WORKSHOP, /onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\}/);
   assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
   // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
-  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
+  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const was = tabRef\.current;\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
   const setTab = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _setWorkshopTab(key, slug) {'));
   const setTabBody = setTab.slice(0, setTab.indexOf('\n  },'));
   assert.match(setTabBody, /localStorage\.setItem\(store, next\)/);
@@ -3808,7 +3808,8 @@ test('the project page opens on the page you last used', () => {
   // ORDER MATTERS: the deep link wins, then what you chose, then the default.
   // A declared check runs against an empty localStorage, so `?ws=` losing to
   // a stored value would make every one of them assert the wrong tab.
-  assert.match(read[1], /const url = AppView\._workshopTabParam\(\);\s*if \(url\) return url;/);
+  assert.match(read[1], /const url = AppView\._workshopTabParam\(\);\s*if \(url && \(!AppView\._workshopTabUrlSlug \|\| AppView\._workshopTabUrlSlug === at\)\) return url;/,
+    'for the project the link opened');
   assert.match(read[1], /const key = AppView\._workshopTabStoreKey\(slug\);\s*const stored = key \? window\.localStorage\.getItem\(key\) : null;/);
   assert.match(read[1], /return 'status';/);
   // And an explicit tap retires the URL override, exactly as the grouping
@@ -3822,7 +3823,7 @@ test('the project page opens on the page you last used', () => {
   assert.match(WORKSHOP, /onNeeds=\{\(\) => openTab\('needs'\)\}/);
   assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
   // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
-  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
+  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const was = tabRef\.current;\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
 });
 
 test('a category card is raised off the pane it sits on', () => {
@@ -4672,7 +4673,7 @@ test('a bare link to a project\'s /workshop opens the Workshop; a door, a switch
     const fn = new Function('AppView', 'location', 'URLSearchParams', 'App', `return (function (slug) {${body}\n})`);
     return fn(AppView, location, URLSearchParams, {})(slug);
   };
-  const loc = (search = '', hash = '#app/garden/workshop') => ({ search, hash, href: `http://localhost/${search}${hash}` });
+  const loc = (search = '', hash = '#app/garden/workshop', pathname = '/') => ({ search, hash, pathname, href: `http://localhost${pathname}${search}${hash}` });
   // 1. A link, with the Hub remembered: the Workshop, remembered from now on.
   const linked = makeAppView({ localStorage: { 'devWorkshopTab:garden': 'status' } });
   assert.equal(arrive(linked, loc()), true);
@@ -4694,8 +4695,21 @@ test('a bare link to a project\'s /workshop opens the Workshop; a door, a switch
   stale._placeDecided.at -= stale.PLACE_DECISION_TTL_MS + 1;
   assert.equal(arrive(stale, loc()), true);
   // 3. ?ws= names its place outright.
-  const named = makeAppView({ localStorage: {} });
-  assert.equal(arrive(named, loc('?ws=needs')), false);
+  for (const [at, place] of [[loc('?ws=needs'), 'needs'], [loc('?ws=needs', '', '/app/garden/workshop'), 'needs'],
+    [loc('', '#app/garden/workshop?ws=needs'), 'needs'], [loc('', '', '/app/garden/dev/hub'), 'status'],
+    [loc('?demo=1', '', '/app/garden/dev/c/onboarding'), 'c:onboarding']]) {
+    const named = makeAppView({ localStorage: {}, location: at });
+    assert.equal(arrive(named, at), false, JSON.stringify(at));
+    assert.equal(named._workshopTab('garden'), place);
+  }
+  // …but not one left from the page the link was pressed on, which is that
+  // page's (27 Dec 2026).
+  for (const from of ['/app/other/workshop', '/app/garden/workshop']) {
+    const at = loc('?ws=settings', undefined, from);
+    const left = makeAppView({ localStorage: {}, location: at });
+    assert.equal(arrive(left, at), true, from);
+    assert.equal(left._workshopTab('garden'), 'all');
+  }
   // 4. Back, Forward or a reload: the entry names its place.
   const traversed = makeAppView({ localStorage: { 'devWorkshopTab:garden': 'status' } });
   traversed._historyWorkshopTab = () => ({ slug: 'garden', tab: 'status' });
@@ -4707,16 +4721,22 @@ test('a bare link to a project\'s /workshop opens the Workshop; a door, a switch
 
 test('the Hub has its own address, #app/<slug>/dev/hub, for links that mean the front door (N03 follow-up)', () => {
   const appSrc = fs.readFileSync(path.join(__dirname, '..', 'public/js/app.js'), 'utf8');
-  const at = appSrc.indexOf('  _placeAddress(parts) {');
-  const body = appSrc.slice(at + '  _placeAddress(parts) {'.length, appSrc.indexOf('\n  },', at));
+  const at = appSrc.indexOf('  _placeAddress(parts, land = true) {');
+  const body = appSrc.slice(at + '  _placeAddress(parts, land = true) {'.length, appSrc.indexOf('\n  },', at));
   const view = makeAppView({ localStorage: { 'devWorkshopTab:garden': 'workshop' } });
   // eslint-disable-next-line no-new-func
-  const placeAddress = new Function('AppView', `return (function (parts) {${body}\n})`)(view);
+  const placeAddress = new Function('AppView', `return (function (parts, land = true) {${body}\n})`)(view);
   const parts = ['app', 'garden', 'dev', 'hub'];
   assert.equal(placeAddress(parts), true);
   assert.deepEqual(parts, ['app', 'garden', 'workshop'], 'rewritten to the page\'s own address');
   assert.equal(view._workshopTab('garden'), 'status', 'on its Hub');
   assert.equal(view._takePlaceDecision('garden'), true, 'a decision the /workshop link rule then honours');
+  // Back and Forward onto it are not a link: the page keeps its scroll, and
+  // the place is the one the entry names (App._routeFromHash).
+  view._setWorkshopTab('needs', 'garden');
+  assert.equal(placeAddress(['app', 'garden', 'dev', 'hub'], false), true);
+  assert.equal(view._workshopTab('garden'), 'needs');
+  assert.match(appSrc, /App\._placeAddress\(parts, !!rawHash \|\| App\._firstRoute\);/);
   // With no project, Home: the communities are Home's (One Home, #6361).
   assert.match(appSrc, /_hubHref\(slug\) \{\s*(?:\/\/[^\n]*\n\s*)*return slug \? `#app\/\$\{encodeURIComponent\(slug\)\}\/dev\/hub` : '\/';/);
   assert.match(read('src/services/homeroom-bot-dm.js'), /id: 'open_community'[^\n]*target: `#app\/\$\{encodeURIComponent\(slug\)\}\/dev\/hub`/);

@@ -4692,8 +4692,9 @@ const App = {
     // it mounts opens on it, and shown to a page already up after it. Shown,
     // never pushed: Back and Forward are not doors. An entry that names no
     // tab (one a door's navigation just made) is given the one it opens on.
-    const pageTab = typeof AppView !== 'undefined' && AppView._historyWorkshopTab
-      ? AppView._historyWorkshopTab() : null;
+    // An entry a navigation or a link made names it in its address instead.
+    const pageTab = (typeof AppView !== 'undefined'
+      && (AppView._historyWorkshopTab?.() || AppView._addressWorkshopTab?.())) || null;
     if (pageTab) AppView._setWorkshopTab(pageTab.tab, pageTab.slug);
     App.restoreFromHash();
     if (pageTab) AppView._showHistoryWorkshopTab(pageTab.slug, pageTab.tab);
@@ -4829,7 +4830,8 @@ const App = {
     const route = String(hash || '').replace(/^#/, '');
     if (!route || route.includes('?')) return '';
     const clean = `/${route}`;
-    return App._appRouteFromPath(clean) ? `${clean}${App._routeSearch(null)}` : '';
+    const parts = App._appRouteFromPath(clean).split('/');
+    return parts[1] ? `${clean}${App._routeSearch(null, parts[1])}` : '';
   },
 
   // Write a project's `#app/<slug>…` address as its clean path in place, for
@@ -4845,21 +4847,59 @@ const App = {
     return true;
   },
 
-  // Preserve every platform query parameter byte-for-byte, except `path`,
-  // which belongs exclusively to the chromeless app route. The inner child
-  // path is encoded as ONE query value so its own `?`, `&`, and `=` survive.
-  _routeSearch(innerPath) {
+  // Query parameters that say something about ONE project's page: the place it
+  // shows (`ws`, and the retired `view`), and its list's search, Yours only
+  // and open cards.
+  _PROJECT_PARAMS: ['ws', 'view', 'q', 'yours', 'cards'],
+
+  // Preserve every platform query parameter byte-for-byte, except:
+  //   - `path`, which belongs exclusively to the chromeless app route. The
+  //     inner child path is encoded as ONE query value so its own `?`, `&`,
+  //     and `=` survive.
+  //   - _PROJECT_PARAMS, when the address on screen is one project's and the
+  //     one written is not (`slug`, the project written, or none). They named
+  //     something on that project's page, and a reload read them as the new
+  //     page's.
+  //   - `ws`, when `place` is given: the place the page written shows, or
+  //     null where its path says it all. A `ws` that names it already stays
+  //     as it is, and the Workshop needs none: a bare address opens it.
+  _routeSearch(innerPath, slug, place) {
     const raw = String(location.search || '').replace(/^\?/, '');
+    const at = /^\/app\/([^/]+)/.exec(location.pathname || '');
+    const left = !!at && at[1] !== slug;
+    let named = false;
     const kept = raw ? raw.split('&').filter((part) => {
-      const key = part.split('=', 1)[0].replace(/\+/g, ' ');
-      try { return decodeURIComponent(key) !== 'path'; } catch (_) { return true; }
+      let key;
+      try { key = decodeURIComponent(part.split('=', 1)[0].replace(/\+/g, ' ')); } catch (_) { return true; }
+      if (key === 'path' || (left && App._PROJECT_PARAMS.includes(key))) return false;
+      if (key !== 'ws' || place === undefined) return true;
+      named = !named && !!place && AppView._placeOf(new URLSearchParams(part).get('ws')) === place;
+      return named;
     }) : [];
+    if (place && place !== 'all' && !named) kept.push(`ws=${encodeURIComponent(place)}`);
     if (innerPath) kept.push(`path=${encodeURIComponent(innerPath)}`);
     return kept.length ? `?${kept.join('&')}` : '';
   },
 
   _rootUrl(hash) {
     return `/${App._routeSearch(null)}${hash || ''}`;
+  },
+
+  // The project whose page `pathname` is, whichever of its places it names
+  // (_appUrl writes them, _placeAddress reads them), or null.
+  _projectPageAt(pathname) {
+    const m = /^\/app\/([^/]+)\/(?:workshop|board|dev(?:\/hub|\/c\/[^/]+)?)$/.exec(String(pathname || ''));
+    return m ? m[1] : null;
+  },
+
+  // Write `url` over the entry on screen. Where it is the same project's page
+  // naming another of its places, it is the same page's entry, and what the
+  // entry's state holds stays with it. True when it was.
+  _replaceAddress(url) {
+    const page = !location.hash && App._projectPageAt(location.pathname);
+    const samePage = !!page && App._projectPageAt(String(url).split('?')[0]) === page;
+    try { history.replaceState(samePage ? history.state : null, '', url); } catch (_) { return false; }
+    return samePage;
   },
 
   // A change's pull request number from an address segment or ref, or null
@@ -4879,6 +4919,12 @@ const App = {
     const safeSlug = encodeURIComponent(String(slug || ''));
     const norm = App._normalizeTab(tab, ref, subTab);
     let suffix = '';
+    // The project page's address names the place it shows: `opts.place`, else
+    // the one the page opens on. The Hub and a topic's channel have addresses
+    // of their own (_placeAddress), the Workshop is `/workshop`, and any
+    // other place is `/workshop?ws=<place>` (dev-board/workshop/places.ts
+    // placeHref writes the same ones).
+    let place = null;
     if (opts.chromeless) {
       suffix = '/full';
     } else if (norm.tab === 'dev') {
@@ -4908,9 +4954,15 @@ const App = {
         // the Workshop's list, and that is where every dev link lands.
         suffix = '/workshop';
       }
+      if (suffix.startsWith('/workshop') && typeof AppView !== 'undefined') {
+        place = AppView._placeOf?.(opts.place || AppView._workshopTab?.(slug)) || null;
+        const own = place === 'status' ? '/dev/hub'
+          : place && place.startsWith('c:') ? `/dev/c/${encodeURIComponent(place.slice(2))}` : null;
+        if (own && suffix === '/workshop') { suffix = own; place = null; }
+      }
     }
     return `/app/${safeSlug}${suffix}${App._routeSearch(
-      opts.chromeless ? opts.innerPath : null
+      opts.chromeless ? opts.innerPath : null, String(slug || ''), place
     )}`;
   },
 
@@ -6075,10 +6127,16 @@ const App = {
         return;
       }
       // #4417: a channel's own address, `dev/discussion` or `dev/c/<handle>`,
-      // is the project page on that place (App._placeAddress).
-      App._placeAddress(parts);
+      // is the project page on that place (App._placeAddress). A link to it is
+      // a door; Back and Forward onto it, which leave the clean path on
+      // screen, are not, and were told their place in _routeFromHash.
+      App._placeAddress(parts, !!rawHash || App._firstRoute);
       if (parts[0] === 'app' && parts[1]) {
         const slug = parts[1];
+        // The place a link names is read here, before the address is
+        // rewritten below: an app's own address keeps no `ws`, and Homeroom's
+        // turns out to be its project page once its record is in.
+        if (typeof AppView !== 'undefined') AppView._workshopTabParam?.(slug);
         // Card-list hashes (#194 revision): app/{slug}/app,
         // app/{slug}/dev (the card list), app/{slug}/dev/chat (general
         // chat), app/{slug}/dev/issues/{n} / dev/proposals/{id} /
@@ -6263,7 +6321,7 @@ const App = {
         });
         const currentAppUrl = `${location.pathname}${location.search}${location.hash}`;
         if (currentAppUrl !== canonicalAppUrl) {
-          try { history.replaceState(null, '', canonicalAppUrl); } catch (_) {}
+          App._replaceAddress(canonicalAppUrl);
         }
         if (App.currentApp !== slug) {
           App.navigateToApp(slug, tab, ref, subTab,
@@ -7223,7 +7281,7 @@ const App = {
     // to /workshop (_linkOpensWorkshop).
     try { AppView?._notePlaceDecided?.(view.slug); } catch (_) { /* the page opens on the Workshop */ }
     try {
-      history.pushState(null, '', `${view.path}${App._routeSearch(null)}`);
+      history.pushState(null, '', `${view.path}${App._routeSearch(null, view.slug)}`);
     } catch (_) {
       return false;
     }
@@ -7545,14 +7603,14 @@ const App = {
    * click of its own (a server's card, the back arrow's href, a new tab),
    * names the Hub here and lands on it the same way.
    */
-  _placeAddress(parts) {
+  _placeAddress(parts, land = true) {
     if (!parts || parts[0] !== 'app' || !parts[1] || parts[2] !== 'dev') return false;
     if (parts[3] !== 'discussion' && parts[3] !== 'hub' && !(parts[3] === 'c' && parts[4])) return false;
     let handle = '';
     try { handle = decodeURIComponent(parts[4] || '').toLowerCase(); } catch (_) { handle = ''; }
     const place = parts[3] === 'hub' ? 'status'
       : parts[3] === 'discussion' || handle === 'general' ? 'discussion' : `c:${handle}`;
-    if (typeof AppView !== 'undefined' && AppView._isWorkshopPlace && AppView._isWorkshopPlace(place)) {
+    if (land && typeof AppView !== 'undefined' && AppView._isWorkshopPlace && AppView._isWorkshopPlace(place)) {
       // The Discussion is the hub's card now (6 Dec 2026): its old address
       // opens the Hub, brought to that card.
       if (place === 'discussion') AppView._landOnDiscussion?.(parts[1], null);
@@ -7576,17 +7634,13 @@ const App = {
    *   - the Communities tab reopening the page you left (resumeWorkshopView);
    *   - Back, Forward and a reload: the entry names its place
    *     (AppView._historyWorkshopTab);
-   *   - `?ws=<place>`, which names one outright.
+   *   - an address that names one outright: `?ws=<place>`, or the Hub's or
+   *     a channel's own (AppView._addressWorkshopTab).
    */
   _linkOpensWorkshop(slug) {
     if (typeof AppView === 'undefined' || !AppView._landOnTab) return false;
     const decided = AppView._takePlaceDecision ? AppView._takePlaceDecision(slug) : false;
-    if (decided) return false;
-    try {
-      if (new URLSearchParams(location.search).has('ws')) return false;
-      const hashQuery = String(location.hash || '').split('?')[1] || '';
-      if (new URLSearchParams(hashQuery).has('ws')) return false;
-    } catch (_) { /* no query to read */ }
+    if (decided || AppView._addressWorkshopTab?.()) return false;
     if (AppView._historyWorkshopTab && AppView._historyWorkshopTab()) return false;
     AppView._landOnTab(slug, 'workshop');
     AppView._takePlaceDecision?.(slug);
@@ -8573,10 +8627,14 @@ const App = {
         const m = /^#(app\/[^/?]+)(\/[^?]*)?$/.exec(href);
         if (m) {
           const rest = m[2] || '';
-          const forms = /^\/(dev|board|workshop|activity|dev\/hub)$/.test(rest)
-            ? ['/workshop', '/board'] : [rest];
-          for (const form of forms) {
-            wanted.push(new URL(`/${m[1]}${form}${App._routeSearch(null)}`, location.origin).href);
+          const slug = m[1].split('/')[1];
+          const page = /^\/(dev|board|workshop|activity|dev\/hub)$/.test(rest);
+          wanted.push(new URL(`/${m[1]}${page ? '/workshop' : rest}${App._routeSearch(null, slug, null)}`, location.origin).href);
+          // Whichever of its places that entry shows.
+          const at = new URL(below.url);
+          if (page && !at.hash && App._projectPageAt(at.pathname) === slug) {
+            const search = at.search.slice(1).split('&').filter((part) => part && !/^ws=/.test(part)).join('&');
+            return wanted.includes(new URL(`/${m[1]}/workshop${search ? `?${search}` : ''}`, at.origin).href);
           }
         }
       } else if (href.startsWith('/')) {
@@ -9114,7 +9172,10 @@ const App = {
     // item's address opens its Workshop, and the panel follows it there.
 
     if (opts.replace || sameScreen) {
-      history.replaceState(null, '', newUrl);
+      // The entry names the place its address does now.
+      if (App._replaceAddress(newUrl) && App.currentTab === 'dev' && typeof AppView !== 'undefined') {
+        AppView._stampWorkshopTab?.(App.currentApp, AppView._workshopTab?.(App.currentApp));
+      }
     } else {
       history.pushState(null, '', newUrl);
       App._historyPushes += 1;

@@ -37,7 +37,7 @@ test('restoreFromHash rewrites the aliases onto the dev vocabulary', () => {
   // Wide enough to reach the `board` branch, which sits last of the three and
   // grew when it became an alias rather than a layout of its own (and again
   // when /full learned to keep the header in an installed app).
-  const fn = body("if (parts[0] === 'app' && parts[1]) {", 5200);
+  const fn = body("if (parts[0] === 'app' && parts[1]) {", 5600);
   // Both aliases are the CARD AREA — `parts[3] = null`, the forum — and each
   // carries the layout the destination is named for.
   assert.match(fn, /tab === 'workshop' \|\| tab === 'activity'.*parts\[3\] = null; boardView = 'workshop'/s,
@@ -75,7 +75,7 @@ test('the route applies the layout, and re-renders when only the layout moved', 
 });
 
 test('the clean serializer names the card area as the Workshop', () => {
-  const fn = body('_appUrl(slug, tab, ref, subTab, options) {', 1800);
+  const fn = body('_appUrl(slug, tab, ref, subTab, options) {', 2100);
   assert.match(fn, /norm\.subTab === 'chat'[\s\S]{0,120}suffix = '\/dev\/chat'/,
     'the general chat writes its own address, not /activity');
   assert.match(fn, /else \{\s*\/\/ 14 Dec 2026: the board's `\/board` address is retired[\s\S]{0,220}suffix = '\/workshop'/,

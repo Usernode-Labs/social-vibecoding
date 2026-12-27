@@ -384,7 +384,12 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   before. A
   bare link to a project's page, `/app/<slug>/workshop` (a cold load, or
   `#app/<slug>/workshop` followed), opens its **Workshop**
-  (`App._linkOpensWorkshop`); `?ws=<place>` names any other place. A door
+  (`App._linkOpensWorkshop`). The Hub is `/app/<slug>/dev/hub`, a topic's
+  channel `/app/<slug>/dev/c/<handle>`, and `?ws=<place>` names any other
+  place. The router writes the address of the place on screen
+  (`App._appUrl`), on arrival and at each press, so a reload or a copied link
+  opens that page; `ws` and the list's own parameters go when the address
+  leaves the project (`App._routeSearch`). A door
   to a project's hub (a link that says so) calls `AppView._landOnHub(slug)`
   first, so it opens on the hub; every door or switch that names its place
   goes through `AppView._landOnTab`, and the router takes that decision

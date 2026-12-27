@@ -49,7 +49,7 @@ const body = (src, start) => {
   const from = src.indexOf(start);
   assert.ok(from > -1, `${start} exists`);
   // A window over the function, wide enough for the whole of _routeFromHash.
-  return src.slice(from, from + 1800);
+  return src.slice(from, from + 2000);
 };
 
 // ─── (a) The leaderboard's bare hash resets to Challenges ────────────────

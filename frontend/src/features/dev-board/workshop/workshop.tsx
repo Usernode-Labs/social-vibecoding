@@ -1545,8 +1545,8 @@ export function DevWorkshop(): ReactNode {
   // another screen) laid it over the new one: the hub again, scrolled under
   // its own strip. A zero is how that memory is told the page is at its top.
   //
-  // #3620: AND A PRESS IS A STEP BACK CAN UNDO. The tabs share the page's
-  // address, so AppView._pushWorkshopTab pushes an entry at it naming the tab,
+  // #3620: AND A PRESS IS A STEP BACK CAN UNDO. The tabs are one page, so
+  // AppView._pushWorkshopTab pushes an entry at the tab's address naming it,
   // after writing the one being left onto the entry it leaves: Back from the
   // Workshop is the hub again, not the screen the project was opened from.
   // Up from All items to the Workshop (its back bar, or the Workshop tab lit
@@ -1556,11 +1556,13 @@ export function DevWorkshop(): ReactNode {
   // below, which outlives the render it was made in.
   const tabRef = useRef<TabKey>(tab);
   tabRef.current = tab;
+  // It is read before anything else: opening Needs you clears the list's
+  // filters, which draws this page again, on Needs you, inside the press.
   const openTab = (asked: TabKey) => {
+    const was = tabRef.current;
     const next = canonicalTab(asked);
     setTab(next);
     callAppView('_setWorkshopTab', next, v.slug);
-    const was = tabRef.current;
     const up = (was === 'all' || was === 'bot') && next === canonicalTab(pageParent(was)) && !!callAppView('_upWorkshopTab', v.slug, next);
     if (!up) callAppView('_pushWorkshopTab', v.slug, was, next);
     callAppView('_saveFeedScroll', v.slug, 0);
