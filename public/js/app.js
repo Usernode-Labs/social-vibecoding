@@ -6206,6 +6206,10 @@ const App = {
         } else {
           tab = 'app';
         }
+        // Homeroom's own project has no App tab, so its bare address is its
+        // page from the start, where this device knows that; else switchTab
+        // turns to it once the record is in, over an empty page until then.
+        if (tab === 'app' && !fullRoute && App._runsNoApp(slug)) { tab = 'dev'; subTab = 'forum'; }
         // An item's address is its project's Workshop with it open beside
         // the list (_leaveTopicForWorkshop): never a page of its own here.
         if (tab === 'dev' && subTab === 'topic' && ref
@@ -6960,6 +6964,12 @@ const App = {
       icon_color: known.iconColor || null,
       self_hosted: !!known.selfHosted,
     };
+  },
+
+  // Whether this device knows `slug` as Homeroom's own project, which runs no
+  // app of its own. False for one it has not seen.
+  _runsNoApp(slug) {
+    try { return !!(AppView.launchRecordFor?.(slug) || App._rememberedAppRecord(slug))?.self_hosted; } catch (_) { return false; }
   },
 
   // ── An app's face (frontend/src/lib/app-face.ts) ──────────────────────
@@ -9272,6 +9282,7 @@ const App = {
       if (left && left.slug === slug) return { page: 'thread', slug, steps: left.ref.kind !== 'gov' };
       const place = AppView._workshopTab(slug);
       if (place === 'status' || place === 'settings') return { page: 'hub', slug };
+      if (String(place).startsWith('c:')) return { page: 'topic', slug, topic: place.slice(2) };
       return place === 'all' || place === 'workshop' ? { page: 'workshop', slug } : null;
     } catch (_) { return null; }
   },
@@ -9330,14 +9341,10 @@ const App = {
     // Commit the destination while the click is still synchronous. App.open
     // may wait on metadata and the iframe may never load; neither is a reason
     // for the address bar to keep naming Home. A cached launcher record lets
-    // the self-app choose Board immediately; an uncached cold visit is safely
-    // normalised with replaceState after metadata arrives.
-    let requestedTab = tab;
-    if (!requestedTab) {
-      let launchRecord = null;
-      try { launchRecord = AppView.launchRecordFor?.(slug) || null; } catch (_) {}
-      requestedTab = launchRecord?.self_hosted ? 'dev' : 'app';
-    }
+    // the self-app choose Board immediately, and so does what this device
+    // remembers of it (Home lists no app for it); an uncached cold visit is
+    // safely normalised with replaceState after metadata arrives.
+    const requestedTab = tab || (App._runsNoApp(slug) ? 'dev' : 'app');
     const initialRoute = App._normalizeTab(requestedTab, ref, subTab);
     // Capture the user's intent before app metadata/token waits. It is only
     // committed after the accessible App tab renders below, so a failed,
@@ -10522,7 +10529,7 @@ App._applyBootScreen = function _applyBootScreen() {
  * that is shown instead takes it off here: called with every root the boot
  * step and the router reveal.
  */
-App._PLACEHOLDER_SCREEN = { messages: 'messages-screen', settings: 'settings-screen' };
+App._PLACEHOLDER_SCREEN = { messages: 'messages-screen', settings: 'settings-screen', communities: 'communities-screen' };
 App._placeholderOver = function _placeholderOver(screen) {
   try {
     const placeholder = typeof window !== 'undefined' ? window.PagePlaceholder : null;

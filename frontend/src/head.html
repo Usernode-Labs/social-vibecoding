@@ -789,6 +789,9 @@
       var BARE = 'data-page-placeholder-bare';
       var APPS = 'data-page-placeholder-apps';
       var ABOUT = 'data-page-placeholder-about';
+      var PINS = 'data-page-placeholder-pins';
+      var JOINED = 'data-page-placeholder-joined';
+      var FIGS = 'data-page-placeholder-figs';
       // A page's own reads are given up after 15 s (lib/read-timeout.ts),
       // and the page then says so. This is the floor under that.
       var LIMIT_MS = 20000;
@@ -809,24 +812,62 @@
         var frag = String(hash || '').replace(/^#/, '');
         var at = frag || String(pathname || '').replace(/^\//, '') + String(search || '');
         var path = at.split('?')[0].replace(/\/+$/, '');
-        if (path === 'messages' || path === 'settings') return { page: path };
+        if (path === 'messages' || path === 'settings' || path === 'communities') return { page: path };
         var hub = path.match(/^apps\/([a-z0-9][a-z0-9-]{0,254})$/);
         if (hub) return { page: 'hub', slug: hub[1] };
         var m = path.match(/^app\/([a-z0-9][a-z0-9-]{0,254})(?:\/(.+))?$/);
         if (!m) return null;
         var rest = m[2] || 'app';
         if (rest === 'app') return { page: 'app', slug: m[1] };
-        if (rest === 'dev/hub') return { page: 'hub', slug: m[1] };
+        // A project's Discussion is on its Hub (App._placeAddress).
+        if (rest === 'dev/hub' || rest === 'dev/discussion') return { page: 'hub', slug: m[1] };
+        var channel = rest.match(/^dev\/c\/([^/]+)$/);
+        if (channel) return channelOf(m[1], channel[1]);
         var item = rest.match(/^dev\/(issues|changes|proposals|shared|governance)\/\d{1,10}(?:\/|$)/);
         if (item) return { page: 'thread', slug: m[1], steps: item[1] !== 'governance' };
         if (rest !== 'workshop' && rest !== 'board' && rest !== 'dev') return null;
         var place = query(at).get('ws') || (tab && tab.slug === m[1] ? tab.tab : '') || 'workshop';
-        if (place === 'status') return { page: 'hub', slug: m[1] };
+        if (place === 'status' || place === 'discussion') return { page: 'hub', slug: m[1] };
+        if (place.slice(0, 2) === 'c:') return channelOf(m[1], place.slice(2));
         return place === 'workshop' || place === 'all' ? { page: 'workshop', slug: m[1] } : null;
+      }
+
+      // One of a project's channels, by its handle: #general is the
+      // Discussion, the others are its topics (dev-board/workshop/places.ts).
+      function channelOf(slug, handle) {
+        var name = handle.toLowerCase();
+        if (name === 'general') return { page: 'hub', slug: slug };
+        return /^[a-z][a-z0-9-]{0,39}$/.test(name) ? { page: 'topic', slug: slug, topic: name } : null;
       }
 
       function read(key) {
         try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+      }
+
+      // What was kept for the session signed in now, and for no other.
+      function mine(key, part) {
+        var kept = read(key);
+        var own = kept && (part ? kept[part] : kept);
+        var session = read('usernode.session.v1');
+        return own && session && own.scope === session.cacheScope ? own : null;
+      }
+
+      // How many cards the Communities page had here last, or a first visit's
+      // (lib/first-paint-reserve.ts, home/home-pins-store.ts).
+      function cards() {
+        var had = mine('usernode.first-paint.v1', 'communities') || { pinned: 2, joined: 2 };
+        root.setAttribute(PINS, Math.min(had.pinned, 12));
+        root.setAttribute(JOINED, Math.min(had.joined, 12));
+      }
+
+      // The room a topic's figures took here last, at this width
+      // (lib/kept-room.ts, dev-board/workshop/topic-figures.tsx).
+      function figures(slug, topic) {
+        var kept = topic && mine('usernode.kept-room.v1');
+        var room = kept && kept.rooms && kept.rooms['topic-figures:' + slug + '/' + topic + '|' + window.outerWidth + '|' + (root.getAttribute('data-text-size') || 'normal')];
+        prop('--page-ph-topic', topic ? quoted(topic) : '');
+        prop('--page-ph-figs', room ? Number(room[0]) + 'px' : '');
+        if (room) root.setAttribute(FIGS, String(room[1]).split(':')[0]); else root.removeAttribute(FIGS);
       }
 
       // What this device already keeps of a project for the person signed
@@ -868,6 +909,9 @@
         if (apps) root.setAttribute(APPS, apps); else root.removeAttribute(APPS);
         prop('--page-ph-about', info.about ? quoted(info.about) : '');
         root.toggleAttribute(ABOUT, !!info.about);
+        // The picture's place has the project's colour only where the project
+        // is known: nothing else here says that it has no picture.
+        prop('--page-ph-pic', k.info && k.bar && HEX.test(k.bar.c) ? k.bar.c : '');
       }
 
       // The project's colour on the desktop's bar, for a page opened from
@@ -921,6 +965,8 @@
         if (!cold) wear(found.slug);
         root.setAttribute(ROOM, roomFor(start));
         listWidth(found.page, roomFor(start));
+        figures(found.slug, found.topic);
+        if (found.page === 'communities') cards();
         root.toggleAttribute(COLD, !!cold);
         root.toggleAttribute('data-page-placeholder-steps', !!found.steps);
         root.setAttribute(ATTR, found.page);
@@ -940,7 +986,7 @@
       }
 
       function strip() {
-        [ATTR, ROOM, COLD, OWN, ALONE, BARE, APPS, ABOUT, 'data-page-placeholder-steps'].forEach(function (a) { root.removeAttribute(a); });
+        [ATTR, ROOM, COLD, OWN, ALONE, BARE, APPS, ABOUT, PINS, JOINED, FIGS, 'data-page-placeholder-steps'].forEach(function (a) { root.removeAttribute(a); });
       }
 
       // Every element of the document is here now, so the sidebar's own width counts.

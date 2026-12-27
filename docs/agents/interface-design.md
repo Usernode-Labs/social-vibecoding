@@ -422,8 +422,9 @@ same applies to any element the kit or `app.css` writes classes to at runtime
   until that page is in.** `window.PagePlaceholder` (`frontend/src/head.html`)
   reads the address and names the page on `<html data-page-placeholder>`;
   `app.css` ("THE LOADING PLACEHOLDER OF THE PAGE A LINK OPENS") draws it from
-  `features/page-placeholder/`: a thread, the Workshop, the Hub, a running
-  app, Settings and Messages. The page takes it off as it draws itself, and
+  `features/page-placeholder/`: a thread, a topic's channel, the Workshop,
+  the Hub, a running app, Settings, Messages and Communities. The page takes
+  it off as it draws itself, and
   App.js when the address turns out to lead somewhere else. A thread opened
   inside Homeroom gets the same shape from its host
   (`features/thread-host/thread-host.tsx`), with the title its row had.
@@ -434,11 +435,19 @@ same applies to any element the kit or `app.css` writes classes to at runtime
   restyles every element about a hundred times, so a shape made of ordinary
   boxes makes the page arrive later. Measure before and after when you add
   to one.
+- **Communities' cards are in the document already**, twelve to a group and
+  hidden, one element each as plain markup, so that React does not walk
+  through them on every page. The head script says how many this session last
+  had (`lib/first-paint-reserve.ts` `saveCommunities`; two of each on a first
+  visit), and the page then draws its own placeholders in their place, box for
+  box (`features/communities/index.tsx`).
 - **It says only what is known before anything has loaded:** the project's
   name, icon and colour, its description, whether its first version is still
   being made and the apps beside it, as this device keeps them for the person
-  signed in (`features/workshop/community-scope.ts` `keptInfo`). Somebody
-  signed out never sees one.
+  signed in (`features/workshop/community-scope.ts` `keptInfo`); a topic's
+  handle, and the room its figures took here last (`lib/kept-room.ts`). The
+  Hub's picture has the project's colour only where that list has the
+  project. Somebody signed out never sees one.
 
 ### The console is React — add a section the same way
 
