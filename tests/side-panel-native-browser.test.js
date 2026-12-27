@@ -577,6 +577,9 @@ test('every link\'s first paint is the page it opens, before any script of the s
         ['/app/alpha/workshop?ws=charter', blocks(2)],
         // Its settings are under the Hub's banner, and that is all of them that is known.
         ['/app/alpha/workshop?ws=settings', ['#page-placeholder .page-ph-hub .apb'], ['#page-placeholder .page-ph-hub-below']],
+        // What a change does has a card of its own beside it from 1280px.
+        ['/?demo=1#needs', ['#workshop-screen', ...blocks(width < 1280 ? 1 : 2)], width < 1280 ? ['#page-placeholder .page-ph-cards > i:nth-child(2)'] : []],
+        ['/app/alpha/workshop?ws=needs', blocks(1)],
       ]) {
         await page.goto('about:blank');
         await page.goto(base + address, { waitUntil: 'commit' });
@@ -593,7 +596,7 @@ test('every link\'s first paint is the page it opens, before any script of the s
   if (skip) t.skip(skip);
 });
 
-test('You, Challenges and one Settings page take their placeholder off as they draw themselves, with nothing faded', { timeout: 120_000 }, async (t) => {
+test('You, Challenges, one Settings page and Needs you take their placeholder off as they draw themselves, with nothing faded', { timeout: 120_000 }, async (t) => {
   if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
   const skip = await linkShell(async ({ base, open }) => {
     const { ctx, page } = await open(1280, 800);
@@ -604,10 +607,10 @@ test('You, Challenges and one Settings page take their placeholder off as they d
       if (start) document.startViewTransition = function (...a) { window.__faded += 1; return start.apply(document, a); };
       new MutationObserver(() => {
         if (window.__at || document.documentElement.hasAttribute('data-page-placeholder')) return;
-        window.__at = [...document.querySelectorAll('#profile-identity-card, #profile-root [role="status"], [data-profile-load-error], #standings-tabs > *, #settings-section-content > *')].some((el) => el.checkVisibility());
+        window.__at = [...document.querySelectorAll('#profile-identity-card, #profile-root [role="status"], [data-profile-load-error], #standings-tabs > *, #settings-section-content > *, #workshop-screen [data-review-flow], #workshop-screen [data-workshop-pane] > *')].some((el) => el.checkVisibility());
       }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-page-placeholder'] });
     });
-    for (const [address, name] of [['#profile', 'profile'], ['#leaderboard', 'leaderboard'], ['#leaderboard/topochain', 'leaderboard'], ['#settings/contact-privacy', 'settings']]) {
+    for (const [address, name] of [['#profile', 'profile'], ['#leaderboard', 'leaderboard'], ['#leaderboard/topochain', 'leaderboard'], ['#settings/contact-privacy', 'settings'], ['#needs', 'needs']]) {
       await page.goto('about:blank');
       await page.goto(`${base}/?demo=1${address}`, { waitUntil: 'commit' });
       await page.waitForFunction((want) => document.documentElement.getAttribute('data-page-placeholder') === want, name, { timeout: 10_000 });
@@ -696,6 +699,31 @@ test('a channel, and Homeroom\'s own bare address, opened inside Homeroom show t
       await page.waitForFunction(() => !document.documentElement.hasAttribute('data-page-placeholder'), null, { timeout: 15_000 });
       await ctx.close();
     }
+  });
+  if (skip) t.skip(skip);
+});
+
+test('a topic\'s channel drawn before its project has loaded is named in the header at once, with no bar of its own over it', { timeout: 120_000 }, async (t) => {
+  if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
+  const skip = await linkShell(async ({ base, open }) => {
+    const { ctx, page } = await open(1280, 800);
+    const link = `${base}/app/alpha/dev/c/onboarding?demo=1`;
+    const channel = '#dev-workshop > .dev-ws[data-ws-tab="c:onboarding"]';
+    // Once, so that this browser has kept the project's channels.
+    await page.goto(link);
+    await page.waitForFunction((sel) => !!document.querySelector(sel) && !!document.querySelector('#platform-header .header-place-name'), channel, { timeout: 30_000 });
+    await page.goto('about:blank');
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route((url) => /^\/api\/apps\/alpha\/(?!community)/.test(url.pathname), async (r) => { await held; await r.continue().catch(() => {}); });
+    await page.goto(link);
+    await page.waitForFunction((sel) => !!document.querySelector(sel)?.checkVisibility(), channel, { timeout: 30_000 });
+    assert.deepEqual(await page.evaluate((sel) => ({
+      bar: document.querySelector(`${sel} > .dev-ws-placebar`).offsetHeight,
+      named: document.querySelector('#platform-header .header-place-name')?.textContent ?? null,
+    }), channel), { bar: 0, named: '#onboarding' });
+    release();
+    await ctx.close();
   });
   if (skip) t.skip(skip);
 });
