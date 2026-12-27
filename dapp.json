@@ -1999,7 +1999,7 @@
     },
     {
       "name": "Hub: For you's Workshop row opens the project's Workshop",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1#app/usernode-2d5619/workshop?ws=status",
       "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"status\"] > .dev-ws-tabbody > .dev-ws-hub-cols > .dev-ws-hub-side > [data-ws-hub-for-you] > .dev-ws-foryou > button[data-ws-workshop-row]",
       "expectText": "Workshop"
     },
@@ -2198,7 +2198,7 @@
     },
     {
       "name": "A project's page opens on its Hub, the place bar naming it, with who is around this week on the hero and the votes you owe as For you's first door",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1#app/usernode-2d5619/workshop?ws=status",
       "expectSelector": ".dev-ws[data-ws-tab=\"status\"]:has(> [data-ws-band][data-place-bar=\"status\"]):has(.dev-ws-hero [data-ws-active-people]) > .dev-ws-tabbody > .dev-ws-hub-cols > .dev-ws-hub-side > [data-ws-hub-for-you] > .dev-ws-foryou > [data-ws-hub-needs-votes] > button[data-ws-hub-needs-open]",
       "expectText": "to vote"
     },
@@ -2254,7 +2254,7 @@
     },
     {
       "name": "Needs you draws the review flow's change card in place in the pane, not over the shell, with no vote-type chips above it: its top row led by its own back, its vote row by the previous-change arrow (#6276; the card redone, Dec 2026); the Communities page's ?ws=needs address lands on it (One Home, #6361; #workshop, the address this check used, is All workshop threads since 11 Dec 2026)",
-      "path": "/?demo=1&ws=needs#communities",
+      "path": "/?demo=1#communities?ws=needs",
       "expectSelector": "body:not(:has(> [data-rf-page])) #workshop-screen:not(.hidden) [data-workshop-pane=\"needs\"]:not(:has([data-needs-vote-chips])) [data-rf-page]:has([data-rf-top] > [data-rf-back]:first-child) [data-rf-vrow] > [data-rf-prev]:first-child"
     },
     {
@@ -2286,13 +2286,13 @@
     },
     {
       "name": "A project's hub ends on what went live lately: the last three changes as pictures that open their pages, with its door to the Workshop, where what landed is listed week by week (#3510)",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1#app/usernode-2d5619/workshop?ws=status",
       "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"status\"] > .dev-ws-tabbody > .dev-ws-hub-cols > .dev-ws-hub-side > [data-ws-hub-recent]:has(button[data-ws-recent-all]) li:nth-child(3) > a.dev-ws-recent-card[href*=\"/dev/changes/\"] > .dev-ws-recent-pic + .dev-ws-recent-title",
       "expectText": "Recently live"
     },
     {
       "name": "A project page's places are Hub, Needs you and Workshop, and nothing after them: no Channels heading and no Discussion row, which is the Hub's card now (6 Dec 2026; #4417)",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1#app/usernode-2d5619/workshop?ws=status",
       "expectSelector": "[data-places=\"usernode-2d5619\"] > nav:not(:has([data-place=\"discussion\"], [data-places-group])) > [data-place=\"status\"][aria-current=\"page\"] + [data-place=\"needs\"] + [data-place=\"workshop\"]:last-child",
       "expectText": "Workshop"
     },
@@ -2304,7 +2304,7 @@
     },
     {
       "name": "The hub's discussion is its Discussion card (#general as posts, with a Start a post box and the sort), beside the thin column on a wide window, For you has no #general row, and the banner's ⋯ holds Suggest an improvement, after the banner's own actions where there are any (#852 review, B8; 26 Nov 2026; Round 2)",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1#app/usernode-2d5619/workshop?ws=status",
       "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"status\"]:has(> .dev-ws-tabbody > .dev-ws-hub-cols[data-ws-hub-cols=\"two\"] > [data-ws-hub-discussion=\"full\"] > form[data-ws-discussion-compose=\"post\"] + [data-ws-discussion-sort]):not(:has([data-ws-hub-for-you] [data-ws-channel])):not(:has([data-ws-start-change])) #dev-plus-menu > [data-plus=\"issue\"]",
       "expectText": "Discussion"
     },
@@ -3166,7 +3166,7 @@
     },
     {
       "name": "Re-pointed: Settings offers the web address to whoever manages the project (#4405)",
-      "path": "/?demo=1&ws=settings#app/staging-demo-custom-domain/workshop",
+      "path": "/?demo=1#app/staging-demo-custom-domain/workshop?ws=settings",
       "expectSelector": "#dev-workshop [data-ws-hub-settings] [data-ws-setting=\"domain\"]"
     },
     {
@@ -3194,7 +3194,7 @@
     },
     {
       "name": "Re-pointed: Settings shows the approver roster on an invited-approvers app (#646)",
-      "path": "/?demo=1&ws=settings#app/staging-demo-invited-approvers/workshop",
+      "path": "/?demo=1#app/staging-demo-invited-approvers/workshop?ws=settings",
       "expectSelector": "#dev-workshop [data-ws-hub-settings] [data-ws-setting=\"members\"]",
       "expectText": "Members & approvals"
     },
@@ -4615,7 +4615,7 @@
     {
       "id": "shelf.part-of",
       "name": "An app added to a community has its own page, which says whose it is, by the name the community set for itself, and has no discussion of its own",
-      "path": "/?ws=status#app/staging-demo-club-news/workshop",
+      "path": "/#app/staging-demo-club-news/workshop?ws=status",
       "expectSelector": "#dev-workshop .dev-ws:not(:has([data-ws-hub-discussion])) .dev-ws-hero a[data-shelf-part-of=\"staging-demo-club\"]",
       "expectText": "Part of [Mock] Riverside Runners",
       "impact": [
@@ -4630,7 +4630,7 @@
     {
       "id": "shelf.goes-well",
       "name": "A template's page offers the apps that go well with it, and ticks none of them",
-      "path": "/?ws=status#app/staging-demo-template/workshop",
+      "path": "/#app/staging-demo-template/workshop?ws=status",
       "expectSelector": "[data-shelf-goes-well=\"staging-demo-template\"]:not(:has(input:checked)) [data-shelf-also=\"staging-demo-goes-website\"] ~ [data-shelf-also=\"staging-demo-goes-news\"] input[type=\"checkbox\"]",
       "expectText": "Goes well with [Mock] Club organizer",
       "impact": [

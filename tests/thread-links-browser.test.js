@@ -502,3 +502,84 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
     });
   });
 }
+
+// ── The address of a project's page names the place on screen ────────────
+//
+// 27 Dec 2026. Every page kept the query of the page before it, so a project
+// opened from another one's Settings (`?ws=settings`) stood on its Hub at an
+// address that said Settings: a reload, or the address in a new tab, opened
+// its Settings. A Hub stood at `/workshop`, which opens the Workshop.
+const JOINED = { apps: ['alpha', 'beta'].map((slug, i) => ({ id: i + 1, slug, name: slug[0].toUpperCase() + slug.slice(1), status: 'running', is_member: true, member_count: 2 })) };
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  const phone = viewport.width < 768;
+  test(`${viewport.width}px: a project opened from another one's Settings is named by its own place in the address, on reload, in a new tab, on Back and Forward`, { timeout: 120_000 }, async (t) => {
+    await withShell(t, async (browser, base) => {
+      const { ctx, page, errors } = await open(browser, viewport);
+      await ctx.route(/\/api\/apps\?scope=joined/, (route) => route.fulfill({ json: JOINED }));
+      const on = async (tab, slug, place, address, what) => {
+        const there = await tab.waitForFunction(([s, k]) => {
+          const el = document.querySelector('#app-view:not(.hidden) #dev-workshop .dev-ws');
+          return !!el && el.getBoundingClientRect().width > 0 && el.dataset.wsSlug === s && el.dataset.wsPlace === k;
+        }, [slug, place], { timeout: 15_000 }).then(() => true, () => false);
+        const at = await tab.evaluate(() => ({ address: `${location.pathname}${location.search}${location.hash}`, place: document.querySelector('#dev-workshop .dev-ws')?.dataset.wsPlace }));
+        assert.ok(there, `${what}: ${slug}'s ${place} is on screen, not ${at.place} at ${at.address}`);
+        assert.equal(at.address, `/app/${slug}/${address}`, what);
+      };
+      const press = (sel) => page.locator(sel).filter({ visible: true }).first().click();
+
+      // The link is Alpha's Settings, and keeps what it asked for.
+      await page.goto(`${base}/app/alpha/workshop?ws=settings`);
+      await on(page, 'alpha', 'settings', 'workshop?ws=settings', 'a link to Settings');
+      // Left before its first load is over, a page writes Home's address late
+      // (App.switchTab), which is not what this is about.
+      await page.waitForLoadState('networkidle');
+
+      // Beta, by the sidebar's row or, on a phone, its card in All communities.
+      if (phone) await page.evaluate(() => { location.hash = '#communities'; });
+      await press(phone ? 'a.cm-card[href*="/app/beta/"]' : '[data-rail-community="beta"]');
+      await on(page, 'beta', 'status', 'dev/hub', 'the other project');
+      const copy = await ctx.newPage();
+      await copy.goto(page.url());
+      await on(copy, 'beta', 'status', 'dev/hub', 'its address in a new tab');
+      await copy.close();
+
+      await page.goBack();
+      if (phone) {
+        await page.waitForSelector('#communities-screen:not(.hidden)');
+        assert.equal(new URL(page.url()).search, '', 'All communities is no project\'s page');
+        await page.goBack();
+      }
+      await on(page, 'alpha', 'settings', 'workshop?ws=settings', 'Back');
+      if (phone) await page.goForward();
+      await page.goForward();
+      await on(page, 'beta', 'status', 'dev/hub', 'Forward');
+      await page.reload();
+      await on(page, 'beta', 'status', 'dev/hub', 'a reload');
+
+      // A press inside the project is named too, and Back undoes it. Needs
+      // you's added no step, so Back left the project.
+      const { count } = await entries(page);
+      await page.evaluate(() => { window.UsernodeReact.places.openPlace('beta', 'needs'); });
+      await on(page, 'beta', 'needs', 'workshop?ws=needs', 'Needs you');
+      assert.equal((await entries(page)).count, count + 1, 'a press is one step');
+      await page.goBack();
+      await on(page, 'beta', 'status', 'dev/hub', 'Back from Needs you');
+      await page.goForward();
+      await on(page, 'beta', 'needs', 'workshop?ws=needs', 'Forward to it');
+
+      // All communities is itself, not the Needs you its `?ws=needs` once asked for.
+      await page.evaluate(() => { location.hash = '#communities'; });
+      await page.waitForSelector('#communities-screen:not(.hidden)');
+      assert.equal(new URL(page.url()).search, '');
+
+      // A link to a Workshop from another project's Needs you is the Workshop, which needs no name.
+      await page.goBack();
+      await on(page, 'beta', 'needs', 'workshop?ws=needs', 'Back to Needs you');
+      await follow(page, 'body', '#app/alpha/workshop');
+      await on(page, 'alpha', 'all', 'workshop', 'a link to the Workshop');
+      assert.deepEqual(errors, [], 'nothing throws');
+      await ctx.close();
+    });
+  });
+}

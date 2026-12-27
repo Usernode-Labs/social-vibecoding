@@ -13940,19 +13940,49 @@ const AppView = {
   // `?ws=` resolved once and cached, mirroring `?group=` above — and for the
   // same reason: a declared check runs against an empty localStorage and
   // would otherwise always land on the default tab and assert nothing.
+  // `slug` is the project the address was opened for, when the router reads
+  // it: the place holds for that project alone (_workshopTab).
   _workshopTabUrlOverride: undefined,
-  _workshopTabParam() {
+  _workshopTabUrlSlug: null,
+  _workshopTabParam(slug) {
     if (AppView._workshopTabUrlOverride !== undefined) return AppView._workshopTabUrlOverride;
-    try {
-      const v = new URLSearchParams(window.location.search).get('ws');
-      // A retired `?view=kanban` asked for the board's columns, which live in
-      // the All items tab. An explicit `?ws=` wins, because that is the
-      // parameter still being offered.
-      AppView._workshopTabUrlOverride = AppView._isWorkshopPlace(v)
-        ? AppView._canonicalPlace(v)
-        : (AppView._retiredBoardLink() ? 'all' : null);
-    } catch { AppView._workshopTabUrlOverride = null; }
+    AppView._workshopTabUrlSlug = slug || null;
+    // A retired `?view=kanban` asked for the board's columns, which live in
+    // the All items tab. An explicit `?ws=` wins, because that is the
+    // parameter still being offered.
+    AppView._workshopTabUrlOverride = AppView._placeOf(AppView._addressPlaceKey())
+      || (AppView._retiredBoardLink() ? 'all' : null);
     return AppView._workshopTabUrlOverride;
+  },
+  // A key as the place it is drawn as, or null when it names none.
+  _placeOf(key) {
+    return AppView._isWorkshopPlace(key) ? AppView._canonicalPlace(key) : null;
+  },
+  // The place the address on screen names, as its key: the Hub's or a
+  // channel's own address (App._placeAddress), else `ws`, in the fragment's
+  // own query or the address's. A link followed from a project's page
+  // (`/app/a/workshop?ws=…` becomes `/app/a/workshop?ws=…#app/b/workshop`)
+  // stands beside that page's query, which says nothing about the page it opens.
+  _addressPlaceKey() {
+    try {
+      const { hash, pathname, search } = window.location;
+      const [route, query] = String(hash || '').replace(/^#/, '').split('?');
+      const own = /^\/?app\/[^/]+\/dev\/(?:(hub|discussion)|c\/([^/]+))$/.exec(route || pathname);
+      if (own) return own[1] || own[2] === 'general' ? 'status' : `c:${decodeURIComponent(own[2]).toLowerCase()}`;
+      const asked = new URLSearchParams(query || '').get('ws');
+      if (asked || (route && /^\/app\//.test(pathname))) return asked;
+      return new URLSearchParams(search).get('ws');
+    } catch { return null; }
+  },
+  // The place the address on screen names on a project's page, as
+  // `{ slug, tab }`, or null.
+  _addressWorkshopTab() {
+    const tab = AppView._addressPlaceKey();
+    if (!AppView._isWorkshopPlace(tab)) return null;
+    const { hash, pathname } = window.location;
+    let slug = String(hash || '').replace(/^#/, '') || String(pathname || '').replace(/^\/+/, '');
+    try { slug = decodeURIComponent(slug.split('?')[0].split('/')[1] || ''); } catch { return null; }
+    return AppView._onProjectPage(slug) ? { slug, tab } : null;
   },
   // The retired Board ROUTE's landing. `#app/<slug>/board` calls this (see
   // app.js's restoreFromHash);
@@ -13961,6 +13991,7 @@ const AppView = {
   _overrideWorkshopTab(tab) {
     if (!AppView._isWorkshopPlace(tab)) return;
     AppView._workshopTabUrlOverride = AppView._canonicalPlace(tab);
+    AppView._workshopTabUrlSlug = null;
   },
   /**
    * Which tab the lander opens on: the deep link, then what you last chose,
@@ -13986,9 +14017,9 @@ const AppView = {
     return at ? `${AppView.WORKSHOP_TAB_KEY}:${at}` : null;
   },
   _workshopTab(slug) {
-    const url = AppView._workshopTabParam();
-    if (url) return url;
     const at = slug || (typeof App !== 'undefined' && App && App.currentApp) || null;
+    const url = AppView._workshopTabParam();
+    if (url && (!AppView._workshopTabUrlSlug || AppView._workshopTabUrlSlug === at)) return url;
     if (at && AppView._settingsUpFor === at) return 'settings';
     try {
       const key = AppView._workshopTabStoreKey(slug);
@@ -14413,18 +14444,22 @@ const AppView = {
   /**
    * #3620: A TAB OF THE PROJECT PAGE IS A PAGE, SO BACK RETURNS TO IT.
    *
-   * Hub, Discussion, Needs you, the Workshop and All items share one address
+   * Hub, Discussion, Needs you, the Workshop and All items were one address
    * (/app/<slug>/workshop): which one is up is the page's own state. So a tab
    * press used to leave history where it was, and Back from the Workshop tab
    * skipped the hub you had just been on and left the project for whatever
    * came before it (Communities, Home).
    *
-   * A press now pushes an entry at the SAME address that names the tab it
-   * shows, after writing the tab being left onto the entry it leaves. Back and
-   * Forward walk those entries, and the router (App._routeFromHash) shows the
-   * tab an entry names without pushing anything. The address is unchanged, so
-   * a link copied from any tab is the same link it always was, and `?ws=`
-   * stays the way to link to one.
+   * A press now pushes an entry that names the tab it shows, after writing
+   * the tab being left onto the entry it leaves. Back and Forward walk those
+   * entries, and the router (App._routeFromHash) shows the tab an entry names
+   * without pushing anything.
+   *
+   * THE ADDRESS NAMES THE TAB TOO (27 Dec 2026), as a link to it would
+   * (App._appUrl): `/dev/hub`, `/workshop`, `/workshop?ws=needs`. It was
+   * `/workshop` for all of them, with whatever `?ws=` a link had brought, in
+   * this project and then in the next one opened, so a reload or a copied
+   * link opened that place and not the page on screen.
    *
    * Only on the project page itself: a door pressed from another screen
    * (_landOnHub before a navigation) changes no history here, because the
@@ -14449,7 +14484,9 @@ const AppView = {
       try { at = decodeURIComponent(segs[1]); } catch { return false; }
       return at === slug;
     }
-    if (segs.length !== 3 || segs[0] !== 'app') return AppView._panelAddressIsUp(slug);
+    // The Hub's and a channel's own addresses (App._placeAddress).
+    const own = segs[2] === 'dev' && ((segs.length === 4 && segs[3] === 'hub') || (segs.length === 5 && segs[3] === 'c'));
+    if ((segs.length !== 3 && !own) || segs[0] !== 'app') return AppView._panelAddressIsUp(slug);
     let at;
     try { at = decodeURIComponent(segs[1]); } catch { return false; }
     return at === slug && (segs[2] === 'workshop' || segs[2] === 'board' || segs[2] === 'dev');
@@ -14561,7 +14598,7 @@ const AppView = {
   _panelStampFits(stamp, here) {
     if (!stamp || typeof stamp !== 'object' || typeof stamp.slug !== 'string' || typeof stamp.from !== 'string') return false;
     const item = /^\/app\/([^/?#]+)\/dev\/(issues|changes|proposals|shared|governance)\/\d+(?:\/\d+)?(?:[?#]|$)/.exec(here);
-    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:\/thread\/\d+)?(?:[?#]|$)/.exec(stamp.from);
+    const page = /^\/app\/([^/?#]+)\/(?:workshop(?:\/thread\/\d+)?|board|dev(?:\/hub|\/c\/[^/?#]+)?)(?:[?#]|$)/.exec(stamp.from);
     return !!item && !!page && item[1] === page[1] && page[1] === encodeURIComponent(stamp.slug);
   },
   // The panel closes, or its item opens as a page: the page's own address
@@ -14642,7 +14679,7 @@ const AppView = {
     const hash = String(window.location.hash || '').replace(/^#/, '');
     const onList = hash
       ? new RegExp(`^app/${enc}/(?:workshop|board)(?:[?]|$)`).test(hash)
-      : new RegExp(`^/app/${enc}/(?:workshop|board|dev)/?$`).test(String(window.location.pathname || ''));
+      : new RegExp(`^/app/${enc}/(?:workshop|board|dev(?:/hub|/c/[^/]+)?)/?$`).test(String(window.location.pathname || ''));
     if (!onList) return false;
     try {
       window.dispatchEvent(new CustomEvent('usernode:workshop-panel-close', { detail: { slug } }));
@@ -14775,9 +14812,13 @@ const AppView = {
     const left = AppView._isWorkshopPlace(from) ? from : null;
     try {
       if (left) AppView._stampWorkshopTab(slug, left);
+      const url = App._appUrl(slug, 'dev', null, 'forum', { boardView: 'workshop', place: to });
       window.history.pushState({
         [AppView.WORKSHOP_TAB_STATE_KEY]: { slug, tab: to, from: left },
-      }, '');
+      }, '', url);
+      // An item open beside the list had made its own address the view the
+      // Workshop tab comes back to (_followPanelAddress); this one is now.
+      App._noteWorkshopView?.(url);
       return true;
     } catch { return false; }
   },

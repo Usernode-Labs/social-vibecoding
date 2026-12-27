@@ -129,7 +129,7 @@ function bootSource() {
     return APP_JS.slice(at, end);
   };
   const heal = between('  _workshopAddressFor(hash, pathname) {', '  // Clean app URLs live in the pathname');
-  const urls = between('  _routeSearch(innerPath) {', '  // A change\'s pull request number');
+  const urls = between('  _PROJECT_PARAMS: [', '  // A change\'s pull request number');
   const bootAt = APP_JS.indexOf('App._bootScreenFor = function');
   assert.ok(bootAt > -1, 'App._bootScreenFor not found');
   const boot = APP_JS.slice(bootAt, APP_JS.indexOf('\n};', bootAt) + 3);
