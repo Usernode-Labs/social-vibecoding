@@ -2261,7 +2261,10 @@ export async function tapBotAction(message: ConversationMessage, action: Homeroo
   }
   if (action.type === 'prompt') {
     const conversationId = state.route.conversationId;
-    if (!conversationId || conversationId !== message.conversationId) return;
+    if (!conversationId || conversationId !== message.conversationId) {
+      await sayFromOutside(message, action);
+      return;
+    }
     // In the chat with Homeroom bot, a button on a message in a request's
     // thread says its words in that thread.
     const rootId = botThreadOf(message);
@@ -2280,6 +2283,28 @@ export async function tapBotAction(message: ConversationMessage, action: Homeroo
   const actionId = message.metadata?.homeroomBot?.actionId;
   if (!actionId) throw new Error('This choice has nothing to decide');
   return api.decideBotAction(actionId, action.id);
+}
+
+/** The key of each tap said from outside the chat that has not been answered yet, by its message and words. */
+const outsideKeys = new Map<string, string>();
+
+/**
+ * 28 Dec 2026: the same tap on a page that is not the chat (the Needs you card
+ * of a question Homeroom bot asked, ../review-flow/ask.ts): its words go to
+ * the same address, into the message's own thread. There is no row to fail on,
+ * so a send that did not go rejects, for the page to say so; the next try of
+ * the same words carries the same key, so they are never posted twice.
+ */
+async function sayFromOutside(message: ConversationMessage, action: HomeroomBotAction): Promise<void> {
+  const held = `${message.id}:${action.label}`;
+  const key = outsideKeys.get(held) || idempotencyKey();
+  outsideKeys.set(held, key);
+  await api.sendMessage(message.conversationId, {
+    content: action.label.slice(0, 8000), idempotencyKey: key,
+    ...(validId(message.threadRootId) ? { threadRootId: message.threadRootId as number } : {}),
+    ...(action.quote ? { replyToId: message.id } : {}),
+  }, { timeoutMs: SEND_TIMEOUT_MS });
+  outsideKeys.delete(held);
 }
 
 function idempotencyKey(): string {

@@ -74,11 +74,16 @@ export interface AiPrivate {
   resultDone?: boolean;
   /**
    * 26 Dec 2026: a plan Homeroom bot wrote in it waits for the viewer's
-   * answer, the one thing a private thread can wait on them for
-   * (src/services/ai-work.js OPEN_PLAN_WHERE). Every other private thread is
-   * In progress's.
+   * answer (src/services/ai-work.js OPEN_PLAN_WHERE). Every private thread
+   * with neither this nor `ask` is In progress's.
    */
   plan?: boolean;
+  /**
+   * 28 Dec 2026: what the bot asked in it last, a question or an offer, waits
+   * for the viewer's answer (src/services/private-asks.js). It stands in front
+   * of a plan from before it.
+   */
+  ask?: boolean;
   /**
    * 14 Nov 2026: how many of its messages are new to the viewer. A thread
    * carries its own count now that no Main Chat counts them for it. Absent
@@ -1192,7 +1197,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
     // 5 Nov 2026: and one filed as a request that has finished: History's.
     // 13 Nov 2026: as is one about a change that is live or closed, which
     // was listed here and, as the change, under Live this week.
-    if (p.resultDone && !p.plan) continue;
+    if (p.resultDone && !p.plan && !p.ask) continue;
     // 1 Nov 2026: a thread about a request or a change is drawn by it, its
     // number before its title as a request's row is ("#18 Dark mode").
     const about = p.about && p.about.number > 0 && p.app ? p.about : null;
@@ -1209,7 +1214,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
           : p.state === 'dropped'
             ? { id: 'messages:ai.row.privatePutAway', values: { project } }
             : null;
-    const task = privateTask(p.head, p.plan === true);
+    const task = privateTask(p.head, p.ask ? 'question' : p.plan ? 'plan' : null);
     rows.push({
       key: `private:${p.rootId}`,
       title: p.title,
@@ -1225,11 +1230,11 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
         : went || (p.app
           ? { id: 'messages:ai.row.privateDraft', values: { project } }
           : { id: 'messages:ai.row.privateIdea' }),
-      pill: p.plan ? { id: NEED_PILLS.plan } : null,
+      pill: p.ask ? { id: NEED_PILLS.question } : p.plan ? { id: NEED_PILLS.plan } : null,
       href: null,
       rootId: p.rootId,
       // Where it stands places it (privateTask): In progress's, though it is
-      // listed here, unless a plan in it waits.
+      // listed here, unless a plan, a question or an offer in it waits.
       task,
       // A private thread is not a `threads` row; its new mark is its own
       // (14 Nov 2026: no Main Chat counts it).
@@ -1591,7 +1596,8 @@ function headTask(c: PrivateHeadLine): TaskFacts {
 
 /**
  * Pure: a private thread's facts. 26 Dec 2026: it waits on the person while a
- * plan in it does (`plan`), and only then: "Review plan", in Needs you. Every
+ * plan in it does, "Review plan" in Needs you, or (28 Dec 2026) a question or
+ * an offer of Homeroom bot's, "Reply" there (`waits`), and only then. Every
  * other one is In progress's, tagged as its head says (AiPrivate.head: "Up for
  * a vote · 1/2", "Bot is building", "Waiting its turn"), or "Only you" with
  * nothing going in it. Until then every open private thread stood under Needs
@@ -1599,8 +1605,8 @@ function headTask(c: PrivateHeadLine): TaskFacts {
  * that runs speaks for the thread, else its first. The rules are
  * task-model.ts's; this only says the facts.
  */
-export function privateTask(head: readonly PrivateHeadLine[] | null | undefined, plan = false): TaskFacts {
-  if (plan) return { stage: 'making', asks: 'plan', waitsFor: 'plan', yours: true };
+export function privateTask(head: readonly PrivateHeadLine[] | null | undefined, waits: 'plan' | 'question' | null = null): TaskFacts {
+  if (waits) return { stage: 'making', asks: waits === 'plan' ? 'plan' : 'other', waitsFor: waits, yours: true };
   const tasks = (head || []).map(headTask);
   return tasks.find(runningOf) || tasks[0] || PRIVATE_IDLE;
 }

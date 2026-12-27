@@ -980,6 +980,11 @@
       "id": "votes-ended-by-no",
       "sha256": "60cfa9bd27aae1a6d19063787e270ee681ab91163b25f2c34b514330d12b37b5",
       "schemaSha256": "685502ef48198137606b3126a597e1e323ae6f4bbd32f768d9dc3b6c79e0df22"
+    },
+    {
+      "id": "private-ask-dismissals",
+      "sha256": "770369eb48b954fde4b894f7c0095eb8d16cdfe439465e21d75d17b66daf7a7e",
+      "schemaSha256": "a6b06a8ef946054aec4cf467e1a3e84d022563c18e4de0ad4fe15e3a19fd4454"
     }
   ]
 }

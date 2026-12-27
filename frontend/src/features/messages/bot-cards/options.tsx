@@ -16,8 +16,10 @@ import { useState } from 'react';
 import { CheckIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
+import { t as translate } from '../../../lib/i18n/runtime';
+import type { ConversationMessage } from '../types';
 import type { BotCardProps } from './index';
-import { decideCard, sayAsMe } from './index';
+import { decideAndSay, sayAsMe } from './index';
 import { CARD_BUTTON, CardLabel, CardShell, CardTitle, cardList, cardText } from './card-ui';
 
 export interface OptionRow {
@@ -49,6 +51,11 @@ export function pickedOf(card: Record<string, unknown>, options: readonly Option
   return options.some((o) => o.key === key) ? key : null;
 }
 
+/** Pick: kept on the card, then said as the person ("B: <title>"). */
+export function pickOption(message: ConversationMessage, option: OptionRow): Promise<void> {
+  return decideAndSay(message, 'pick', option.key, translate('messages:botCards.options.pickSay', { key: option.key, title: option.title }));
+}
+
 export function OptionsCard({ message, card }: BotCardProps) {
   const t = useMessages('messages');
   const [picking, setPicking] = useState<string | null>(null);
@@ -64,8 +71,7 @@ export function OptionsCard({ message, card }: BotCardProps) {
     setPicking(option.key);
     setFailed(false);
     try {
-      const out = await decideCard(message, 'pick', option.key);
-      if (!out?.already) await sayAsMe(message, t('messages:botCards.options.pickSay', { key: option.key, title: option.title }));
+      await pickOption(message, option);
     } catch {
       setPicking(null);
       setFailed(true);

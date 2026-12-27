@@ -163,7 +163,7 @@ export interface CommunityScopeState {
   badgeNeeds: number | null;
   /** Of those, how many are not votes, so a place can say "3 votes" while votes are all there is. */
   badgeOther: number | null;
-  /** What waits on projects that are in no list of yours (a plan for one you left), counted whole. */
+  /** What waits on projects that are in no list of yours (a plan for one you left), and in private chats about no project, counted whole. */
   elsewhere: number;
   /**
    * Whether the tab may draw its quiet count of unread channels. The votes
@@ -773,7 +773,13 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
  * off every number at once, as a saved vote is, and the next read agrees.
  */
 export function noLongerWaits(slug: string, key: string): void {
-  const info = communityScopeStore.get().info[slug];
+  const cur = communityScopeStore.get();
+  // A private chat about no project is on no project's count, only in the sums.
+  if (!slug) {
+    if (cur.list && cur.elsewhere > 0) communityScopeStore.set(sums(cur.list, cur.info, cur.elsewhere - 1));
+    return;
+  }
+  const info = cur.info[slug];
   if (!info?.owed?.includes(key)) return;
   describe(slug, { owedCount: Math.max(0, (Number(info.owedCount) || 0) - 1), owed: info.owed.filter((k) => k !== key) });
 }

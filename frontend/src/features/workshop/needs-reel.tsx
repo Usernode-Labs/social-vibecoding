@@ -24,7 +24,7 @@ import { AppIconContent, AppIconLink, appIconKind } from '../apps/app-card-view'
 import { listText, t as translate } from '../../lib/i18n/runtime';
 import { agoStamp } from '../../lib/timestamp';
 import type { AiNamed, AiThread } from '../ai/model';
-import type { NeedsBox, NeedsFix } from '../review-flow/task';
+import type { NeedsAsk, NeedsBox, NeedsFix } from '../review-flow/task';
 
 /**
  * #6019: a ballot's choices (the server's ballotOf): the changes up for a
@@ -44,14 +44,17 @@ export type NeedsFeedItem = {
    * about their request. Both are decided on the request's page.
    *
    * 26 Dec 2026: and, in the run of cards the Needs you pages read
-   * (`?cards=1`, src/services/needs-cards.js), what else waits on the viewer:
-   * a `thread` (a plan, a hand-back, a fix), a `mention`, and a `plan` in a
-   * private thread of theirs (../review-flow/task.ts).
+   * (`?cards=2`, src/services/needs-cards.js), what else waits on the viewer:
+   * a `thread` (a plan, a hand-back, a fix), a `mention`, a `plan` in a
+   * private thread of theirs, and an `ask`, a question or an offer of
+   * Homeroom bot's in one, which alone may be about no project (`app` null)
+   * (../review-flow/task.ts).
    */
-  kind: 'proposal' | 'governance' | 'ballot' | 'question' | 'thread' | 'mention' | 'plan';
+  kind: 'proposal' | 'governance' | 'ballot' | 'question' | 'thread' | 'mention' | 'plan' | 'ask';
   thread?: AiThread;
   named?: AiNamed;
   plan?: { rootId: number; messageId: number };
+  ask?: NeedsAsk;
   box?: NeedsBox;
   fix?: NeedsFix;
   ballot?: NeedsBallot;

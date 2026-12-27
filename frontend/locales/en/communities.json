@@ -979,6 +979,42 @@
     "text": "This is decided by a vote on its own page.",
     "description": "On Needs you, on a card for something that is not a vote. One sentence under the card's title: a group decision with no description of its own."
   },
+  "review.task.asked": {
+    "text": "Homeroom bot asked you something in a private chat.",
+    "description": "On Needs you, on a card for something that is not a vote. One sentence under the card's title, and its title when the chat has no name: a question the bot asked in a chat only this person sees waits for their answer. Homeroom bot is the platform's builder bot (a name)."
+  },
+  "review.task.offered": {
+    "text": "Homeroom bot offered to do this in a private chat. It waits for your answer.",
+    "description": "On Needs you, on a card for something that is not a vote. One sentence under the card's title: the bot offered to do something (post a plan, make a project) in a chat only this person sees, and does nothing until they answer. The offer itself is in the box below."
+  },
+  "review.task.planToo": {
+    "text": "A plan in the same chat waits for you too.",
+    "description": "On Needs you, on the card of a question or an offer Homeroom bot made in a private chat. One line above the box, when a plan the bot wrote earlier in the same chat also waits for the person's answer; that plan's own card follows once this one is answered or dismissed."
+  },
+  "review.task.ownWords": {
+    "text": "Answer in your own words",
+    "description": "On Needs you, on the card of a question Homeroom bot asked in a private chat. Link under the suggested answers: opens the chat at the question, where the person can type an answer."
+  },
+  "review.task.sent": {
+    "text": "Sent to Homeroom bot",
+    "description": "Short notice after the person answered a question or an offer of Homeroom bot's from its Needs you card. Beside it is a button that opens the chat, where the bot replies."
+  },
+  "review.task.openChat": {
+    "text": "Open chat",
+    "description": "Button in the notice after answering Homeroom bot from a Needs you card: opens the private chat with it, where it replies. A verb."
+  },
+  "review.task.dismissAsk": {
+    "text": "Take it out of Needs you. The chat stays as it is.",
+    "description": "Tooltip of the Dismiss button on the Needs you card of a question or an offer Homeroom bot made in a private chat: what pressing it does. It can still be answered in the chat."
+  },
+  "review.task.dismissed": {
+    "text": "Taken out of Needs you",
+    "description": "Short notice after pressing Dismiss on the Needs you card of a question or an offer Homeroom bot made in a private chat. Beside it is an Undo button."
+  },
+  "review.task.undoFailed": {
+    "text": "Couldn’t bring it back. It is still in the chat.",
+    "description": "Short notice when Undo, after dismissing the Needs you card of a question Homeroom bot asked in a private chat, did not go through."
+  },
   "review.task.box.plan": {
     "text": "Plan",
     "description": "On Needs you, on a card for something that is not a vote. Small heading in its box, over the plan's numbered lines."

@@ -91,6 +91,8 @@ async function setCardState(pool, messageId, patch, { userId = null, ws = null, 
       type: 'conversation_message_updated', conversationId: Number(rows[0].conversation_id), messageId: Number(messageId),
       threadRootId: rows[0].thread_root_id ? Number(rows[0].thread_root_id) : null,
     }, { actorUserId: rows[0].sender_id });
+    // Answered or taken here: it waits on them no more, in Needs you too.
+    if (userId && require('../private-asks').canAsk(bot)) require('../bot-work-changed').noteWorkChanged(userId, { ws: io });
     return true;
   } catch (err) {
     log.warn('homeroom-bot-cards', 'Could not update a card', { messageId, err: err.message });

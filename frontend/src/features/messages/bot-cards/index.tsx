@@ -39,6 +39,24 @@ export function decideCard(message: ConversationMessage, action: string, value?:
   return cardAction(message.id, action, value);
 }
 
+/** What was decided on the server and not yet said, by its message: the next try says it, and decides nothing twice. */
+const unsaid = new Map<number, string>();
+
+/**
+ * A tap that is both: decided on the server, so the card says it on every
+ * device, then said as the person, so the bot reads it. Decided already
+ * somewhere else, nothing is said.
+ */
+export async function decideAndSay(message: ConversationMessage, action: string, value: unknown, words: string): Promise<void> {
+  if (!unsaid.has(message.id)) {
+    const out = await decideCard(message, action, value);
+    if (out?.already) return;
+    unsaid.set(message.id, words);
+  }
+  await sayAsMe(message, unsaid.get(message.id) as string);
+  unsaid.delete(message.id);
+}
+
 export function BotRichCard({ message, conversationId }: { message: ConversationMessage; conversationId: number }) {
   const card = botCardOf(message);
   if (!card) return null;

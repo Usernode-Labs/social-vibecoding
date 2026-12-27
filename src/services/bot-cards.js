@@ -376,6 +376,8 @@ async function retireCounted(db, cards, reason) {
             },
           });
         }
+        // It waits on its person no more (private-asks.js): Needs you reads again.
+        if (Number(card.user_id) > 0) pushes.push({ kind: 'user', routing: { userId: Number(card.user_id) }, data: { type: 'homeroom_bot_work_changed' } });
       }
     }
     log.info('bot-cards', 'A card\'s buttons went: what it is about moved on', { cardId: Number(card.id), kind: card.kind, reason });

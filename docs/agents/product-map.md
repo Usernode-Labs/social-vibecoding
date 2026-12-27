@@ -57,7 +57,8 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   **Both lists are drawn by one component with one set of rules**
   (the rule is in `AGENTS.md`, "Communities own projects").
   Needs you is what stops until you act (a vote you can still cast, a plan,
-  a question, a request handed back to you, a fix, a mention): the same set
+  a question, a request handed back to you, a fix, a mention, and, in a
+  private thread, a plan, a question or an offer of Homeroom bot's): the same set
   as the Needs you page's cards and every number that says it
   (`services/needs-cards.js`, 26 Dec 2026). A request of yours nobody
   started, or a change you left, is in Waiting on someone, and any other
@@ -275,11 +276,15 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   **Needs you** (`#needs`, `features/workshop/index.tsx`, the
   `#workshop-screen` root) is a page under Home, its header's arrow up to
   it: everything that stops until you act, across your projects, as one run
-  of cards, newest first (`GET /api/workshop/needs-feed?cards=1`,
+  of cards, newest first (`GET /api/workshop/needs-feed?cards=2`,
   `services/needs-cards.js`), drawn by the review flow. A vote's card has Yes
   and No; a plan, a request handed back, a change of yours that needs a fix, a
   mention, and a plan in one of your private threads each have one button that
-  opens the page it waits on (`features/review-flow/task.ts`). A request
+  opens the page it waits on (`features/review-flow/task.ts`). What Homeroom
+  bot asked in a private thread, a question or an offer, is answered on its
+  card with the answers the chat offers (`ask.ts`, `ask-box.tsx`; which one
+  waits, and until when: `services/private-asks.js`); its Dismiss leaves the
+  chat as it is and can be undone. A request
   nobody started, a change you left and any other private thread are not in
   it. A project's own Needs you is the same run with that project's cards.
   **Every number that opens this page is this page's number**

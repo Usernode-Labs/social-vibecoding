@@ -4351,9 +4351,9 @@
       "expectText": "New chat"
     },
     {
-      "name": "Homeroom bot: your own change whose checks failed is Needs you's, with Fix it, not Waiting for checks, and the search field is always on the head card (#6398); at its address, #workshop (11 Dec 2026); the loading placeholder is gone (26 Dec 2026)",
+      "name": "Homeroom bot: your own change whose checks failed is Needs you's, with Fix it, not Waiting for checks, and the search field is always on the head card (#6398); at its address, #workshop (11 Dec 2026); the loading placeholder is gone (26 Dec 2026); so are two private threads, one with a plan and one with a question of Homeroom bot's (28 Dec 2026)",
       "path": "/?demo=1#workshop",
-      "expectSelector": "#ai-screen:has([data-ai-sheet=head] input[data-ai-search]):not(:has([data-needs-wait])) [data-ai-sheet=\"open\"] [data-ai-line=\"fix_yours\"] [data-ai-row-end=\"act\"]",
+      "expectSelector": "#ai-screen:has([data-ai-sheet=head] input[data-ai-search]):not(:has([data-needs-wait])) [data-ai-sheet=\"open\"]:has([data-ai-line=\"fix_yours\"] [data-ai-row-end=\"act\"]) [data-ai-row]:has([data-ai-line=\"private\"] [data-ai-row-end=\"act\"]) ~ [data-ai-row] [data-ai-line=\"private\"] [data-ai-row-end=\"act\"]",
       "expectText": "Fix it"
     },
     {

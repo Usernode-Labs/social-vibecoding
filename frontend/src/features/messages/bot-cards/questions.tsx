@@ -18,9 +18,11 @@ import { useState } from 'react';
 import { CheckIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
+import { t as translate } from '../../../lib/i18n/runtime';
+import type { ConversationMessage } from '../types';
 import { AnsweredChoices } from '../bot-plan-view';
 import type { BotCardProps } from './index';
-import { decideCard, sayAsMe } from './index';
+import { decideAndSay } from './index';
 import { CARD_BUTTON, CardLabel, CardShell, CardTitle, cardList, cardText } from './card-ui';
 
 export interface QuestionRow {
@@ -72,6 +74,17 @@ export function chosenAnswers(questions: readonly QuestionRow[], picks: readonly
   return answers.every(Boolean) ? answers : null;
 }
 
+/** Send answers: kept on the card, then said as the person, one numbered line each. */
+export function sendAnswers(message: ConversationMessage, answers: readonly string[]): Promise<void> {
+  return decideAndSay(message, 'answer', answers,
+    answers.map((answer, i) => translate('messages:botCards.questions.answerLine', { number: i + 1, answer })).join('\n'));
+}
+
+/** You decide: the same, leaving the answers to the bot. */
+export function leaveAnswers(message: ConversationMessage): Promise<void> {
+  return decideAndSay(message, 'skip', undefined, translate('messages:botCards.questions.youDecideSay'));
+}
+
 export function QuestionsCard({ message, card }: BotCardProps) {
   const t = useMessages('messages');
   const questions = questionsOf(card);
@@ -92,10 +105,7 @@ export function QuestionsCard({ message, card }: BotCardProps) {
     setSent(ready);
     setFailed(false);
     try {
-      const out = await decideCard(message, 'answer', ready);
-      if (!out?.already) {
-        await sayAsMe(message, ready.map((answer, i) => t('messages:botCards.questions.answerLine', { number: i + 1, answer })).join('\n'));
-      }
+      await sendAnswers(message, ready);
     } catch {
       setSent(null);
       setFailed(true);
@@ -107,8 +117,7 @@ export function QuestionsCard({ message, card }: BotCardProps) {
     setSent('skipped');
     setFailed(false);
     try {
-      const out = await decideCard(message, 'skip');
-      if (!out?.already) await sayAsMe(message, t('messages:botCards.questions.youDecideSay'));
+      await leaveAnswers(message);
     } catch {
       setSent(null);
       setFailed(true);

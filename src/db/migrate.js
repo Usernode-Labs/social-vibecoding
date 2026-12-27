@@ -302,6 +302,9 @@ const STAGING_SEEDS = Object.freeze([
   // Needs you as one run of cards (26 Dec 2026): one project with one of each
   // thing that waits on the capture member. Obviously fake, staging only.
   stagingSeed('seedStagingNeedsRun', async (pool, config) => { return seedStagingNeedsRun(pool); }),
+  // And two private chats of hers about it, where Homeroom bot asked something
+  // (28 Dec 2026): a pair of questions, and an offer. Staging only.
+  stagingSeed('seedStagingNeedsAsks', async (pool, config) => { return seedStagingNeedsAsks(pool); }),
   // #6158: a mix of Waiting rows on the Homeroom bot tab (queued, held for
   // a slot, handed back, never read, an operator task), for its shots.
   stagingSeed('seedStagingBotWaitingRows', async (pool, config) => { await seedStagingBotWaitingRows(pool); }),
@@ -4266,6 +4269,94 @@ async function seedStagingNeedsRun(pool) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging Needs you run seed failed', { message: err.message });
   } finally { tx.release(); }
+}
+
+// 28 Dec 2026: what Homeroom bot asked the shots' member fixture in two private
+// chats about that project, waiting for her answer (services/private-asks.js):
+// two questions, newer than everything else there, so its Needs you opens on
+// them; and an offer to post something, with the buttons and the stored card
+// every offer has. The bot's model never runs on a staging copy, so its words
+// are stored. Obviously fake, and nothing here is a signal the bot decides on.
+// Idempotent by each message's key; a copy kept longer has them moved back
+// before they lapse. Strictly a no-op outside staging.
+async function seedStagingNeedsAsks(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const { rows: people } = await pool.query("SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')");
+    const member = people.find((row) => row.username === 'usernode-capture');
+    const bot = people.find((row) => row.username === 'homeroom_bot');
+    const app = (await pool.query('SELECT id, slug, name FROM apps WHERE slug = $1', [NEEDS_RUN_SLUG])).rows[0];
+    if (!member || !bot || !app) return seedSkipped(`no user usernode-capture, no Homeroom bot or no project ${NEEDS_RUN_SLUG}`);
+    const conversationId = (await require('../services/conversations').ensureAdmittedDirect(pool, bot.id, member.id))?.conversationId;
+    if (!conversationId) return seedSkipped('no chat between usernode-capture and Homeroom bot');
+    const say = async (from, key, content, minutes, { rootId = null, meta = null } = {}) => {
+      await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, metadata, thread_root_id, idempotency_key, created_at)
+         SELECT $1::int, $2::int, $3::text, $4::jsonb, $5::int, $6::text, NOW() - make_interval(mins => $7)
+          WHERE NOT EXISTS (SELECT 1 FROM conversation_messages WHERE conversation_id = $1::int AND sender_id = $2::int AND idempotency_key = $6::text)`,
+        [conversationId, from.id, content, JSON.stringify(meta ? { homeroomBot: meta } : {}), rootId, key, minutes]);
+      return (await pool.query(
+        `UPDATE conversation_messages SET created_at = CASE WHEN created_at < NOW() - INTERVAL '10 days' THEN NOW() - make_interval(mins => $4) ELSE created_at END
+          WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3 RETURNING id`,
+        [conversationId, from.id, key, minutes])).rows[0].id;
+    };
+    const chat = async (key, title, words, minutes) => {
+      const rootId = await say(bot, `${key}-root`, `New thread, about ${app.name}.`, minutes + 6, {
+        meta: { kind: 'opened_thread', appSlug: app.slug, appName: app.name },
+      });
+      await say(member, `${key}-me`, words, minutes + 5, { rootId });
+      await pool.query(
+        `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, title, title_source)
+         VALUES ($1, $2, $3, $4, 'ask', 'open', $5, 'person') ON CONFLICT (root_message_id) DO NOTHING`,
+        [member.id, conversationId, rootId, app.id, title]);
+      return rootId;
+    };
+
+    const weekend = await chat('staging-demo-needs-questions', 'Staging demo: lend a tool for a whole weekend',
+      'Staging demo: people want to keep a tool for a whole weekend.', 20);
+    await say(bot, 'staging-demo-needs-questions-ask', 'Staging demo: two things to settle before I write the plan. My guess is picked; change either.', 20, {
+      rootId: weekend,
+      meta: {
+        kind: 'chat',
+        card: {
+          type: 'questions', v: 1, title: 'Before I write the plan', answered: null,
+          questions: [
+            { question: 'When does a weekend loan start?', answers: ['Friday evening', 'Saturday morning'], guess: 0 },
+            { question: 'What happens when a tool comes back late?', answers: ['A reminder', 'A reminder and a note to its owner', 'Nothing'], guess: 0 },
+          ],
+        },
+      },
+    });
+
+    const parts = await chat('staging-demo-needs-offer', 'Staging demo: which parts go missing',
+      'Staging demo: the drill came back without its charger again.', 200);
+    const offer = 'This chat is private. Want me to post this on the public discussion of request #9305, as you?\n\n'
+      + `**${app.name}** · request #9305:\n\n> Staging demo: the charger of the drill should be on the list too.`;
+    const asked = await say(bot, 'staging-demo-needs-offer-ask', offer, 200, {
+      rootId: parts,
+      meta: {
+        kind: 'confirm', appSlug: app.slug, appName: app.name, status: 'open', mirrors: false,
+        question: `Post this on request #9305 on ${app.name}?`, answers: ['Post it', 'Keep it private'],
+        actions: [
+          { id: 'yes', label: 'Post it', style: 'primary', type: 'server' },
+          { id: 'no', label: 'Keep it private', style: 'secondary', type: 'server' },
+        ],
+      },
+    });
+    await pool.query(
+      `INSERT INTO bot_cards (place, user_id, conversation_id, message_id, app_id, kind, title, details, source_issue_number, created_at)
+       SELECT 'dm', $1, $2, $3::int, $4, 'post_reply', 'dm_comment', 'Staging demo: the charger of the drill should be on the list too.', 9305, NOW() - INTERVAL '200 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM bot_cards WHERE message_id = $3::int)`,
+      [member.id, conversationId, asked, app.id]);
+    await pool.query("UPDATE bot_cards SET expires_at = NOW() + INTERVAL '14 days' WHERE message_id = $1 AND status = 'open' AND expires_at < NOW() + INTERVAL '4 days'", [asked]);
+    await pool.query(
+      `UPDATE conversation_messages m
+          SET metadata = jsonb_set(m.metadata, '{homeroomBot,actionId}', to_jsonb(c.id))
+         FROM bot_cards c
+        WHERE m.id = $1 AND c.message_id = m.id AND m.metadata->'homeroomBot'->'actionId' IS NULL`, [asked]);
+  } catch (err) {
+    log.warn('db', 'Staging Needs you questions seed failed', { message: err.message });
+  }
 }
 
 // #6158: the Homeroom bot tab's Waiting rows now say what each request waits
@@ -24027,6 +24118,7 @@ module.exports = {
   seedStagingSetupHandBack,
   // One of each thing that waits on the shots' member (Needs you, 26 Dec 2026).
   seedStagingNeedsRun,
+  seedStagingNeedsAsks,
   seedStagingCopyingOffApp,
   // A test seam: preview-projects-source-repo.test.js counts what a preview's
   // sample apps leave room for under the limit it runs with.

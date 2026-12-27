@@ -1239,6 +1239,8 @@ async function sendDm(pool, {
     }
     try {
       await pushLive(pool, result, opened.conversationId, { opened: opened.created, threadRootId: root, actorUserId: bot.id });
+      // A question or an offer waits on them from now on: Needs you's.
+      if (require('./private-asks').canAsk(cardId ? { ...stored, actionId: cardId } : stored)) require('./bot-work-changed').noteWorkChanged(userId);
     } catch (err) {
       // The message and its bell row are in; a missed live refresh catches
       // up on the next load.
@@ -2518,6 +2520,8 @@ async function setQuestionState(pool, messageId, patch, { ws = null, conversatio
     // In a request's thread, the open thread reads it again too.
     threadRootId: rows[0].thread_root_id ? Number(rows[0].thread_root_id) : null,
   }, { actorUserId: rows[0].sender_id });
+  // What they were asked is answered, or not asked any more: Needs you's.
+  if (userId && patch.status && require('./private-asks').canAsk(bot)) require('./bot-work-changed').noteWorkChanged(userId, { ws: io });
 }
 
 // News the request's card and the tray above the DM show, and that the

@@ -2,7 +2,7 @@
 
 // NEEDS YOU AS ONE RUN OF CARDS (26 Dec 2026). Everything that waits on one
 // person, across their projects or on one of them, in the order they are
-// shown it: GET /api/workshop/needs-feed?cards=1, which both Needs you pages
+// shown it: GET /api/workshop/needs-feed?cards=2, which both Needs you pages
 // draw (frontend/src/features/review-flow/).
 //
 // Until then a page drew the votes as cards and left the rest to other
@@ -23,12 +23,15 @@
 //   plans      a plan the bot wrote in one of their private threads, not
 //              answered yet (OPEN_PLANS_SQL): theirs alone, so it is read by
 //              their own id and never by anybody else's
+//   asks       a question the bot put, or something it offered to do, in one
+//              of their private threads (private-asks.js), read the same way
 //
 // Not in it: a request of theirs nobody has started, a change of theirs they
 // left, and any other private thread. Nothing waits on them there.
 //
 // One card a thing: a thread the feed already lists has no second card, and a
-// mention gives way to any other card its thread has.
+// mention gives way to any other card its thread has. A private thread has one
+// card: what the bot asked there last, its question before an older plan.
 //
 // THE ORDER is the feed's (decidingFirst): newest first, and a vote that
 // decides nothing after everything else.
@@ -39,6 +42,7 @@
 // them. With nothing stored there is no box.
 
 const aiWork = require('./ai-work');
+const privateAsks = require('./private-asks');
 const log = require('./logger');
 
 // The most of each a card carries; its page has the rest.
@@ -50,6 +54,17 @@ const MESSAGE_MAX = 700;
 const clip = (value, max) => {
   const text = String(value ?? '').replace(/\s+/g, ' ').trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+};
+/** Lines, each on its own, `max` characters of them in all. */
+const cutLines = (lines, max) => {
+  let left = max;
+  const out = [];
+  for (const line of lines) {
+    if (left <= 0) break;
+    out.push(clip(line, left));
+    left -= line.length;
+  }
+  return out.join('\n');
 };
 const iso = (at) => (at ? new Date(at).toISOString() : null);
 
@@ -188,6 +203,22 @@ function inOrder(feed, rest) {
     .map(({ item }) => item);
 }
 
+/**
+ * Pure: a question or an offer in a private thread as its card needs it: where
+ * it was asked, and how it is answered (private-asks.js formOf). `words` are
+ * the bot's own, line by line, a new project's with what it would be; `plan` says a plan
+ * from before it waits in the same thread, behind this card.
+ */
+function askOf(row) {
+  const { form, ...rest } = privateAsks.formOf(row);
+  const lines = `${row.content || ''}\n${form === 'make' ? rest.project?.brief || '' : ''}`.split('\n')
+    .map((line) => clip(line.replace(/^\s*>\s?/, ''), MESSAGE_MAX)).filter(Boolean);
+  return {
+    rootId: Number(row.root_id), messageId: Number(row.message_id), conversationId: Number(row.conversation_id),
+    words: cutLines(lines, MESSAGE_MAX), form, ...rest, ...(row.plan_waits ? { plan: true } : {}),
+  };
+}
+
 /** Pure: the threads and mentions that get a card of their own beside the feed's. */
 function besideFeed(feed, threads, named) {
   const { isOwed } = aiWork.owedBy(feed);
@@ -200,9 +231,10 @@ function besideFeed(feed, threads, named) {
 }
 
 /**
- * What waits on `user`, by its four parts, each thing once: `feed` as
+ * What waits on `user`, by its five parts, each thing once: `feed` as
  * `readFeed` reads it, their threads (`own`), the threads they are named in
- * (`mentions`) and the plans in their private threads (`plans`). The run of
+ * (`mentions`), and the plans (`plans`) and the questions and offers (`asks`)
+ * in their private threads. The run of
  * cards and every number (needsSetFor) are made from this one read, so a
  * number is the page's by construction.
  *
@@ -213,20 +245,26 @@ async function gather(pool, { user, showSelfHosted, deps, readFeed }) {
   const threadMentions = deps.threadMentions || require('./thread-mentions');
   const dm = deps.dm || require('./homeroom-bot-dm');
   const asking = Promise.resolve(deps.bot !== undefined ? deps.bot : dm.botAccount(pool)).then((account) => account || null);
-  const [bot, feed, threads, named, { rows: plans }] = await Promise.all([
+  const [bot, feed, threads, named, { rows: plans }, asks] = await Promise.all([
     asking,
     readFeed(),
     asking.then((account) => aiWork.needsThreadsFor(pool, { user, showSelfHosted, bot: account, deps })),
     asking.then((account) => threadMentions.namedFor(pool, { user, showSelfHosted, bot: account })),
     pool.query(OPEN_PLANS_SQL, [user.id]),
+    privateAsks.openAsks(pool, user.id),
   ]);
-  return { bot, feed, plans, ...besideFeed(feed, threads, named) };
+  const asked = new Set(asks.map((row) => Number(row.root_id)));
+  const behind = new Set(plans.map((p) => Number(p.root_id)).filter((root) => asked.has(root)));
+  return {
+    bot, feed, asks: asks.map((row) => ({ ...row, plan_waits: behind.has(Number(row.root_id)) })),
+    plans: plans.filter((p) => !behind.has(Number(p.root_id))), ...besideFeed(feed, threads, named),
+  };
 }
 
 /**
  * Pure: what a number says a thing is, for the parts the Communities page's
  * Needs you card names: a `vote` (a change, a pick between versions, a group
- * decision), an `answer` (a question of Homeroom bot's, or a plan's choices),
+ * decision), an `answer` (a question or an offer of Homeroom bot's, or a plan's choices),
  * or something to `act` on (the rest).
  */
 function partOf(item, thread = null) {
@@ -242,10 +280,11 @@ function partOf(item, thread = null) {
  * The same things as the run of cards, as the numbers need them:
  * `[{ slug, key, part }]`. `key` is what the client knows a vote by, so one
  * just cast is off every number at once (community-scope.ts owedLessSaved).
+ * `slug` is null for a private thread about no project.
  */
 async function needsSetFor(pool, { user, showSelfHosted = false, deps = {} }) {
   const overview = deps.overview || require('../routes/workshop-overview');
-  const { feed, own, mentions, plans } = await gather(pool, {
+  const { feed, own, mentions, plans, asks } = await gather(pool, {
     user, showSelfHosted, deps, readFeed: () => overview.needsRefsFor(pool, { user, showSelfHosted }),
   });
   const voteKey = (item) => (item.waitingOn?.length ? `fix:${item.id}`
@@ -255,6 +294,7 @@ async function needsSetFor(pool, { user, showSelfHosted = false, deps = {} }) {
     ...own.map(({ thread }) => ({ slug: thread.app.slug, key: `thread:${thread.threadId}`, part: partOf(null, thread) })),
     ...mentions.map((n) => ({ slug: n.app.slug, key: `mention:${n.threadId}`, part: 'act' })),
     ...plans.map((p) => ({ slug: p.slug, key: `plan:${p.id}`, part: 'act' })),
+    ...asks.map((a) => ({ slug: a.slug || null, key: `ask:${a.message_id}`, part: 'answers' })),
   ];
 }
 
@@ -265,6 +305,10 @@ async function needsSetFor(pool, { user, showSelfHosted = false, deps = {} }) {
  *   { kind: 'thread',  id, title, at, app, href, thread, box?, fix? }
  *   { kind: 'mention', id, title, at, app, href, named, box? }
  *   { kind: 'plan',    id, title, at, app, plan: { rootId, messageId }, box? }
+ *   { kind: 'ask',     id, title, at, app, ask }                    (askOf)
+ *
+ * An `ask`'s title is its private thread's name, and its `app` null for a
+ * thread about no project.
  *
  * `thread` and `named` are the rows GET /api/ai/work carries, so a card says
  * and opens what its row on All workshop threads does. `capped` says the
@@ -272,7 +316,7 @@ async function needsSetFor(pool, { user, showSelfHosted = false, deps = {} }) {
  */
 async function needsCardsFor(pool, { user, showSelfHosted = false, shotsPresent = false, deps = {} }) {
   const overview = deps.overview || require('../routes/workshop-overview');
-  const { bot, feed, own, mentions: beside, plans } = await gather(pool, {
+  const { bot, feed, own, mentions: beside, plans, asks } = await gather(pool, {
     user, showSelfHosted, deps, readFeed: () => overview.needsFeedFor(pool, { user, showSelfHosted, shotsPresent }),
   });
 
@@ -282,7 +326,7 @@ async function needsCardsFor(pool, { user, showSelfHosted = false, shotsPresent 
     ...feed.filter((item) => item.waitingOn?.length).map((item) => Number(item.id)),
   ];
   const said = beside.filter((n) => n.messageId);
-  const [requestPlans, fixes, messages] = await Promise.all([
+  const [requestPlans, fixes, messages, chats] = await Promise.all([
     planned.length ? facts('the plans', async () => {
       const { rows } = await pool.query(REQUEST_PLANS_SQL, [planned.map(({ row }) => Number(row.app_id)), planned.map(({ row }) => Number(row.number))]);
       return new Map(rows.map((r) => [`${r.app_id}#${r.number}`, r.plan]));
@@ -306,6 +350,7 @@ async function needsCardsFor(pool, { user, showSelfHosted = false, shotsPresent 
       }
       return by;
     }) : new Map(),
+    asks.length ? facts('the names of private threads', () => aiWork.privateNames(pool, { user, bot, rootIds: asks.map((a) => Number(a.root_id)) })) : new Map(),
   ]);
 
   const shared = (t) => ({
@@ -339,6 +384,10 @@ async function needsCardsFor(pool, { user, showSelfHosted = false, shotsPresent 
           plan: { rootId: Number(p.root_id), messageId: Number(p.message_id) }, ...(box ? { box } : {}),
         };
       }),
+      ...asks.map((a) => ({
+        kind: 'ask', id: Number(a.message_id), title: chats.get(Number(a.root_id))?.title || '', at: iso(a.at), app: aiWork.appOf(a),
+        href: null, number: null, threadId: null, ask: askOf(a),
+      })),
     ],
   );
   return { items, capped: feed.length >= overview.NEEDS_FEED_MAX };
@@ -346,5 +395,5 @@ async function needsCardsFor(pool, { user, showSelfHosted = false, shotsPresent 
 
 module.exports = {
   OPEN_PLANS_SQL, REQUEST_PLANS_SQL, FIX_FACTS_SQL, MENTIONS_SQL,
-  planBox, requestPlanBox, stepsBox, fixOf, inOrder, besideFeed, partOf, needsCardsFor, needsSetFor,
+  planBox, requestPlanBox, stepsBox, fixOf, askOf, inOrder, besideFeed, partOf, needsCardsFor, needsSetFor,
 };

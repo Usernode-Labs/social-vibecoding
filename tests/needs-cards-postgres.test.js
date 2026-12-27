@@ -25,6 +25,12 @@
 //      Communities page's card, All workshop threads and Homeroom bot's answer.
 //   8. The staging project with one of each (migrate.js seedStagingNeedsRun),
 //      which the declared check and the before and after shots open.
+//   9. What Homeroom bot asked in a private thread (services/private-asks.js):
+//      one card a thread, the last thing asked, with the answers the chat
+//      offers; its owner's alone, an admin's no more than anybody's; gone once
+//      it is answered there or here, decided, dismissed, 14 days old, or its
+//      thread is finished; and every number counts it, in a chat about no
+//      project too.
 //
 // Run with: TEST_DATABASE_URL=postgres://… node --test tests/needs-cards-postgres.test.js
 
@@ -162,7 +168,7 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
 
   // A private thread with a plan the bot wrote in it, and one without.
   const conversation = await one(`INSERT INTO conversations (kind) VALUES ('direct') RETURNING id`, []);
-  for (const who of [ada, bot]) await pool.query('INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2)', [conversation.id, who.id]);
+  for (const who of [ada, bot]) await pool.query('INSERT INTO conversation_members (conversation_id, user_id, status) VALUES ($1, $2, \'member\')', [conversation.id, who.id]);
   const dm = (by, content, root = null, metadata = {}) => one(
     `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, metadata) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     [conversation.id, by.id, content, root, metadata]);
@@ -248,6 +254,138 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
     await agree(ada, `with the plan's thread ${state}`);
   }
 
+  // ── 9. What the bot asked in a private thread ──────────────────────────
+  await pool.query("UPDATE private_threads SET state = 'open' WHERE root_message_id = $1", [talk]);
+  const privateAsks = require('../src/services/private-asks');
+  const ws = require('../src/services/ws');
+  const told = [];
+  const pushToUser = ws.pushToUser;
+  ws.pushToUser = (id, data) => { told.push([Number(id), data.type]); return 1; };
+  t.after(() => { ws.pushToUser = pushToUser; });
+  const news = () => told.splice(0).filter(([, type]) => type === 'homeroom_bot_work_changed').map(([id]) => id);
+  const asks = async (who) => (await cards(who)).filter((c) => c.kind === 'ask');
+  const QUESTIONS = {
+    type: 'questions', v: 1, title: 'Before I write it', answered: null,
+    questions: [{ question: 'Which day?', answers: ['Saturday', 'Sunday'], guess: 1 }],
+  };
+  const ask = (root, card, words = 'One thing to settle first.') => dm(bot, words, root, { homeroomBot: { kind: 'chat', card } });
+  const offer = async (root, over = {}, actions = ['yes', 'no']) => {
+    const msg = await dm(bot, `Want me to post this?\n\n**Garden club** · request #15\n> The path is dry.`, root, {
+      homeroomBot: { kind: 'confirm', status: 'open', question: 'Post it?', actions: actions.map((id, i) => ({ id, label: id === 'yes' ? 'Post it' : 'Keep it private', style: i ? 'secondary' : 'primary', type: id === 'fill' ? 'prompt' : 'server' })) },
+    });
+    return one(
+      `INSERT INTO bot_cards (user_id, conversation_id, message_id, app_id, kind, title, place, status, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 'dm_comment', 'dm', $6, NOW() + $7::interval) RETURNING id, message_id`,
+      [ada.id, conversation.id, msg.id, app.id, over.kind || 'post_reply', over.status || 'open', over.lapses || '14 days']);
+  };
+
+  // The question stands in front of the older plan, says so, and has the
+  // chat's own answers.
+  const asked = await ask(talk, QUESTIONS);
+  let [mine] = await asks(ada);
+  assert.deepEqual([mine.id, mine.title, mine.app.slug, mine.ask.form, mine.ask.rootId, mine.ask.words, mine.ask.plan],
+    [asked.id, 'Servings on each recipe?', app.slug, 'questions', talk, 'One thing to settle first.', true]);
+  assert.deepEqual(mine.ask.card.questions, QUESTIONS.questions);
+  assert.deepEqual(await plans(), [], 'one card a thread');
+  await agree(ada, 'with a question in front of a plan');
+  // Theirs alone: not another member's, and not an admin's.
+  await pool.query('UPDATE users SET is_admin = TRUE WHERE id = $1', [cid.id]);
+  for (const who of [bob, cid]) {
+    const seen = (await needsCardsFor(pool, { user: { id: who.id, isAdmin: who === cid }, showSelfHosted: true, deps: { bot } })).items;
+    assert.equal(seen.some((c) => c.kind === 'ask' || c.kind === 'plan'), false, `${who.username} has no card for it`);
+    assert.equal(await privateAsks.dismiss(pool, { userId: who.id, messageId: asked.id }), false, 'nor can dismiss it');
+  }
+  await pool.query('UPDATE users SET is_admin = FALSE WHERE id = $1', [cid.id]);
+
+  // Dismissed, it is gone for good and the plan is back; the chat is as it was.
+  const chatNow = () => one('SELECT content, metadata FROM conversation_messages WHERE id = $1', [asked.id]);
+  const before = await chatNow();
+  assert.equal(await privateAsks.dismiss(pool, { userId: ada.id, messageId: asked.id }), true);
+  assert.deepEqual(news(), [ada.id], 'her other pages read again');
+  assert.deepEqual([(await asks(ada)).length, await plans()], [0, ['plan:Servings, and who eats']]);
+  assert.deepEqual(await chatNow(), before);
+  await agree(ada, 'with the question dismissed');
+  await privateAsks.dismiss(pool, { userId: ada.id, messageId: asked.id, undo: true });
+  assert.equal((await asks(ada)).length, 1, 'and Undo brings it back');
+  // The next question in the same thread is another card.
+  await privateAsks.dismiss(pool, { userId: ada.id, messageId: asked.id });
+  const next = await ask(talk, { type: 'options', v: 1, picked: null, options: [{ key: 'A', title: 'By day' }, { key: 'B', title: 'By week' }] });
+  assert.deepEqual((await asks(ada)).map((c) => [c.id, c.ask.form]), [[next.id, 'options']]);
+
+  // Answered in the chat in her own words, it waits no more, and says so once.
+  news();
+  const wrote = async (words) => {
+    const msg = await dm(ada, words, talk);
+    await privateAsks.wrote(pool, { userId: ada.id, rootId: talk, messageId: msg.id });
+  };
+  await wrote('By week, I think.');
+  assert.deepEqual([(await asks(ada)).length, news()], [0, [ada.id]]);
+  await wrote('Or both.');
+  assert.deepEqual(news(), [], 'what she writes after that answers nothing');
+
+  // Answered on the card: the chat's own way, which every page hears of.
+  const decided = require('../src/services/homeroom-bot-cards');
+  for (const [card, action, value] of [[QUESTIONS, 'answer', ['Sunday']], [QUESTIONS, 'skip', null],
+    [{ type: 'options', v: 1, picked: null, options: [{ key: 'A', title: 'By day' }, { key: 'B', title: 'By week' }] }, 'pick', 'B']]) {
+    const put = await ask(talk, card);
+    assert.equal((await asks(ada)).length, 1);
+    news();
+    assert.deepEqual(await decided.decide(pool, {}, { user: { id: ada.id }, messageId: put.id, action, value }).then((r) => [r.ok, r.error]), [true, undefined]);
+    assert.deepEqual([(await asks(ada)).length, news()], [0, [ada.id]], `${card.type} ${action}`);
+  }
+
+  // An offer waits until it is decided, whatever she writes; its two buttons
+  // are the card's, and one that starts a message is answered in the chat.
+  const posting = await offer(talk);
+  await dm(ada, 'What would it say?', talk);
+  [mine] = await asks(ada);
+  assert.deepEqual([mine.ask.form, mine.ask.actionId, mine.ask.actions.map((a) => a.id)], ['offer', posting.id, ['yes', 'no']]);
+  assert.equal(mine.ask.words, 'Want me to post this?\n**Garden club** · request #15\nThe path is dry.', 'line by line, as it reads in the chat');
+  await agree(ada, 'with an offer');
+  for (const status of ['done', 'declined', 'retired', 'expired']) {
+    await pool.query('UPDATE bot_cards SET status = $2 WHERE id = $1', [posting.id, status]);
+    assert.equal((await asks(ada)).length, 0, `gone once ${status}`);
+  }
+  await offer(talk, {}, ['fill', 'yes', 'no']);
+  assert.deepEqual((await asks(ada)).map((c) => c.ask.form), ['chat']);
+  await offer(talk, { kind: 'invite_friends' });
+  assert.deepEqual((await asks(ada)).map((c) => c.ask.form), ['chat'], 'the reminder to invite friends is not one');
+  await offer(talk, { lapses: '-1 minute' });
+  assert.equal((await asks(ada)).length, 0, 'nor is a lapsed one, nor what was asked before it');
+
+  // A chat about no project: on Needs you and in the total, on no project's.
+  const alone = await thread('An idea about nothing yet');
+  await pool.query('UPDATE private_threads SET app_id = NULL WHERE root_message_id = $1', [alone]);
+  const loose = await ask(alone, QUESTIONS);
+  assert.deepEqual((await asks(ada)).map((c) => [c.id, c.app]), [[loose.id, null]]);
+  await agree(ada, 'with a chat about no project');
+  const { counts } = await overview.countsFor(pool, { user: { id: ada.id }, deps: { bot } });
+  assert.deepEqual(counts[''].owed, [`ask:${loose.id}`]);
+
+  // A tab still open on the build before this one asks for `cards=1`: it does
+  // not know this card, so it gets none.
+  const router = overview.workshopOverviewRoutes({ databaseUrl: 'postgres://stub/stub' });
+  const { handle } = router.stack.find((layer) => layer.route?.path === '/api/workshop/needs-feed').route.stack[0];
+  const answered = async (version) => {
+    let body = null;
+    await handle({ user: { id: ada.id }, query: { cards: version } }, { status() { return this; }, json(value) { body = value; } });
+    return body.items.filter((c) => c.kind === 'ask').length;
+  };
+  assert.deepEqual([await answered('1'), await answered('2')], [0, 1]);
+
+  // Two weeks, as an offer's buttons; and gone with its thread.
+  await pool.query("UPDATE conversation_messages SET created_at = NOW() - INTERVAL '13 days' WHERE id = $1", [loose.id]);
+  assert.equal((await asks(ada)).length, 1);
+  await pool.query("UPDATE conversation_messages SET created_at = NOW() - INTERVAL '15 days' WHERE id = $1", [loose.id]);
+  assert.equal((await asks(ada)).length, 0, 'an old question has no card');
+  await agree(ada, 'with an old question');
+  await pool.query('UPDATE conversation_messages SET created_at = NOW() WHERE id = $1', [loose.id]);
+  for (const state of ['done', 'dropped']) {
+    await pool.query('UPDATE private_threads SET state = $2 WHERE root_message_id = $1', [alone, state]);
+    assert.equal((await asks(ada)).length, 0, `gone with its thread ${state}`);
+    await agree(ada, `with the question's thread ${state}`);
+  }
+
   // ── 6. The short read loses nothing ────────────────────────────────────
   for (const who of [ada, bob, cid]) {
     const ids = (list) => list.map(Number).sort((a, b) => a - b);
@@ -287,6 +425,22 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
   ], 'a plan, a hand-back, a fix, a mention and a vote, once each however often it runs');
   await agree(member, 'on the staging project');
   assert.equal(seeded[1].thread.work.cause, 'operator_work', 'its hand-back is for setup outside the app (#7928)');
+  // And what the bot asked her in two chats about it: the questions first, as
+  // the newest thing there, and an offer with a stored card behind its buttons.
+  const { seedStagingNeedsAsks } = require('../src/db/migrate');
+  await pool.query("INSERT INTO users (username, password, is_synthetic) VALUES ('homeroom_bot', 'x', TRUE) ON CONFLICT (username) DO NOTHING");
+  await seedStagingNeedsAsks(pool);
+  assert.equal((await asks(member)).length, 0, 'nothing outside staging');
+  process.env.USERNODE_ENV = 'staging';
+  await seedStagingNeedsAsks(pool);
+  await seedStagingNeedsAsks(pool);
+  process.env.USERNODE_ENV = 'test';
+  const homeroomBot = await one("SELECT id, username FROM users WHERE username = 'homeroom_bot'");
+  const withAsks = (await needsCardsFor(pool, { user: { id: member.id }, deps: { bot: homeroomBot } })).items;
+  assert.deepEqual(withAsks.map((c) => [c.kind, c.ask?.form || null, c.title.startsWith('Staging demo')]).filter(([kind]) => kind === 'ask'),
+    [['ask', 'questions', true], ['ask', 'offer', true]], 'once each however often it runs');
+  assert.deepEqual([withAsks[0].kind, withAsks.length], ['ask', 7]);
+  assert.equal((await one('SELECT status FROM bot_cards WHERE id = $1', [withAsks.find((c) => c.ask?.form === 'offer').ask.actionId])).status, 'open');
   // The declared checks open the same page as another account.
   assert.deepEqual((await cards(viewer)).map((c) => [c.kind, c.box?.kind || null, c.number]), [['thread', 'plan', 9307], ['proposal', null, 9306]],
     'whose first card there is a plan too, and nothing of the member\'s');

@@ -70,6 +70,7 @@ const { UNBUILT_SQL } = require('./proposal-update');
 const { planRecordSql } = require('./request-specs');
 const { draftSessionSql } = require('./live-drafts');
 const voteTitles = require('./vote-title');
+const privateAsks = require('./private-asks');
 const { threadVoteTitleField, voteTitleTextOf } = voteTitles;
 
 // The most thread rows one read lists of each kind: going live or live this
@@ -438,7 +439,7 @@ const ABOUT_CHANGE_END_SQL = `SELECT ended.at, ended.outcome FROM (
 const OPEN_PLAN_WHERE = (c) => `${c}.user_id = $1 AND ${c}.place = 'dm' AND ${c}.kind = 'file_request'
    AND ${c}.status = 'open' AND ${c}.expires_at > NOW()`;
 
-const PRIVATE_SQL = `
+const privateSql = (only = '') => `
 SELECT m.id AS root_id, m.content, m.created_at, p.kind, p.state, p.result_ref, p.done_at, a.slug, a.name,
        a.icon_emoji, a.icon_image_id, a.repo_url,
        -- #6764 (17 Nov 2026): a short summary written after the bot's first
@@ -474,6 +475,9 @@ SELECT m.id AS root_id, m.content, m.created_at, p.kind, p.state, p.result_ref, 
        -- History's then (services/ai-history.js reads it by the same rule),
        -- not a Needs you row with nothing left to do. Or about a change
        -- that is live or closed (ABOUT_CHANGE_END_SQL), which is History's too.
+       -- 28 Dec 2026: the last thing Homeroom bot asked in it, a question or
+       -- an offer, still waits for them (services/private-asks.js).
+       COALESCE(${privateAsks.ASK_WAITS('p', 'ask')} AND (p.app_id IS NULL OR a.id IS NOT NULL), FALSE) AS open_ask,
        (p.state NOT IN ('done', 'dropped') AND EXISTS (
           SELECT 1 FROM bot_cards oc
             JOIN conversation_messages om ON om.id = oc.message_id AND om.deleted_at IS NULL
@@ -494,7 +498,10 @@ SELECT m.id AS root_id, m.content, m.created_at, p.kind, p.state, p.result_ref, 
   JOIN conversation_messages m ON m.conversation_id = c.id AND m.thread_root_id IS NULL AND m.deleted_at IS NULL
   LEFT JOIN private_threads p ON p.root_message_id = m.id AND p.user_id = $1
   LEFT JOIN apps a ON a.id = p.app_id AND a.moderation_suspended_at IS NULL
+  LEFT JOIN LATERAL (${privateAsks.LAST_ASK('p')}
+  ) ask ON TRUE
  WHERE c.kind = 'direct'
+   ${only}
    AND (p.id IS NOT NULL
         OR (m.sender_id = $1 AND EXISTS (SELECT 1 FROM conversation_messages r
                                           WHERE r.thread_root_id = m.id AND r.deleted_at IS NULL)))
@@ -503,10 +510,13 @@ SELECT m.id AS root_id, m.content, m.created_at, p.kind, p.state, p.result_ref, 
    -- (unless reopened).
    AND (COALESCE(p.state, 'open') <> 'done'
         OR p.done_at >= NOW() - make_interval(days => $4))
- ORDER BY open_plan DESC NULLS LAST,
+ ORDER BY open_ask DESC, open_plan DESC NULLS LAST,
           COALESCE((SELECT MAX(r.created_at) FROM conversation_messages r
                      WHERE r.thread_root_id = m.id AND r.deleted_at IS NULL), m.created_at) DESC
  LIMIT $3`;
+const PRIVATE_SQL = privateSql();
+// $5 the first messages of the ones to name.
+const PRIVATE_NAMES_SQL = privateSql('AND m.id = ANY($5::int[])');
 
 // The project as the Needs you feed names it (routes/workshop-overview.js),
 // so one tile draws both (features/apps/app-card-view.tsx AppIconContent).
@@ -988,8 +998,10 @@ function shapePrivate(row) {
     // Filed as a request that has finished, or about a change that is live
     // or closed: History's, not Needs you's.
     ...(row.result_done === true ? { resultDone: true } : {}),
-    // 26 Dec 2026: a plan in it waits for their answer: Needs you's.
-    ...(row.open_plan === true ? { plan: true } : {}),
+    // 26 Dec 2026: a plan in it waits for their answer: Needs you's. 28 Dec
+    // 2026: so is a question or an offer of the bot's, which stands in front
+    // of a plan from before it.
+    ...(row.open_ask === true ? { ask: true } : row.open_plan === true ? { plan: true } : {}),
   };
 }
 
@@ -1182,6 +1194,13 @@ async function privateFor(pool, { user, heads: withHeads = true, deps = {} }) {
   return privates;
 }
 
+/** The private threads `rootIds` of the viewer's, named as the lists name them, by their first message. */
+async function privateNames(pool, { user, bot, rootIds }) {
+  if (!bot || !rootIds.length) return new Map();
+  const { rows } = await pool.query(PRIVATE_NAMES_SQL, [user.id, bot.id, rootIds.length, LIVE_DAYS, rootIds]);
+  return new Map(rows.map((row) => [Number(row.root_id), shapePrivate(row)]));
+}
+
 /**
  * #6667: marks the thread rows where Homeroom bot made the change, its fix
  * was handed back to a person, and the viewer asked for its request, so
@@ -1366,6 +1385,7 @@ function threadSays(t, slotVotes = 0) {
  * an open one is not posted yet.
  */
 function privateSays(p) {
+  if (p?.ask === true) return 'their private thread with Homeroom bot: a question or an offer of its waits for their answer';
   if (p?.plan === true) return 'their private thread with Homeroom bot: a plan in it waits for them to review it';
   // 4 Dec 2026: where its head stands, when a change is going in it.
   const head = require('./private-thread-changes').headSays(p?.head);
@@ -1449,12 +1469,14 @@ function listsOf(needs, work, { botUsername = null } = {}) {
     const request = threadRequest(t);
     if (t.app && request) listed.add(requestKey(t.app.slug, request));
   }
-  // 26 Dec 2026: a private thread waits on them while a plan in it does
-  // (model.ts privateTask places it the same way), whatever else it holds.
+  // 26 Dec 2026: a private thread waits on them while a plan in it does, or
+  // (28 Dec 2026) a question or an offer of the bot's (model.ts privateTask
+  // places it the same way), whatever else it holds.
   // Every other one of theirs is In progress's: nothing stops until they
   // come back to it.
-  const privates = (work?.private || []).filter((p) => p.plan === true);
-  const privatesMoving = unfiledPrivate(work?.private, listed).filter((p) => p.plan !== true);
+  const asks = (p) => p.plan === true || p.ask === true;
+  const privates = (work?.private || []).filter(asks);
+  const privatesMoving = unfiledPrivate(work?.private, listed).filter((p) => !asks(p));
   // 24 Nov 2026 (mobile 04): the threads somebody named them in with @, one
   // row each, unless the thread already has a Needs you row (a vote it owes
   // them wins); while it stands the thread is in no other list.
@@ -1537,6 +1559,7 @@ module.exports = {
   yoursOf,
   yoursOn,
   PRIVATE_SQL,
+  PRIVATE_NAMES_SQL,
   OPEN_PLAN_WHERE,
   // Spelled out, not shorthand: scripts/check-sql.js follows it into ai-history.js.
   ABOUT_CHANGE_END_SQL: ABOUT_CHANGE_END_SQL,
@@ -1556,6 +1579,7 @@ module.exports = {
   viewerFacts,
   tracksFor,
   privateFor,
+  privateNames,
   workFor,
   needsThreadsFor,
   owedBy,
