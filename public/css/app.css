@@ -28729,13 +28729,51 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     flex-direction: column;
     gap: 1px;
   }
-  /* Until its rows are drawn (the heading is all it holds: the prerender,
-     and a cold load until the list is read), it keeps the height this device
-     last drew it at, so "All 31 communities" under it does not drop 185px as
-     they arrive (#10; `first-paint-reserved`, as Home's areas). */
-  html.first-paint-reserved .platform-rail-communities:has(> .platform-rail-head:last-child) {
-    min-height: var(--reserve-rail-communities);
+  /* THE ROWS ON THEIR WAY. The rows come with the bundle, and until it ran
+     the heading stood over nothing for about two seconds of a cold load. The
+     head script (frontend/src/head.html) counts the rows that are coming in
+     the lists this device keeps, `data-rail-wait` names the groups that have
+     any, and each group is one element here: its tiles and its names are one
+     box each, repeated by its shadow, still, at a row's own 39px (38px and
+     the 1px between two). It goes with the rows' first render. */
+  .platform-rail-wait { display: none; }
+  html[data-rail-wait~="pins"] .platform-rail-wait[data-rail-wait-for="pins"],
+  html[data-rail-wait~="recents"] .platform-rail-wait[data-rail-wait-for="recents"] {
+    --rail-wait-rows: var(--rail-wait-recents);
+    display: block;
+    position: relative;
+    flex: none;
+    height: calc(var(--rail-wait-rows) * 39px - 1px);
+    overflow: hidden;
+    color: color-mix(in srgb, var(--wip-nav-ink) 11%, transparent);
   }
+  html[data-rail-wait] .platform-rail-wait[data-rail-wait-for="pins"] { --rail-wait-rows: var(--rail-wait-pins); }
+  /* The two sections are 2px apart where two rows are 1px. */
+  html[data-rail-wait~="pins"] .platform-rail-wait[data-rail-wait-for="recents"] { margin-top: 1px; }
+  .platform-rail-wait::before,
+  .platform-rail-wait::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    inset-inline-start: 10px;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: currentColor;
+    box-shadow: 0 39px, 0 78px, 0 117px, 0 156px, 0 195px, 0 234px, 0 273px, 0 312px, 0 351px;
+  }
+  .platform-rail-wait::after {
+    top: 14px;
+    inset-inline-start: 44px;
+    width: 112px;
+    height: 10px;
+    border-radius: 4px;
+  }
+  /* Folded to its strip: the tiles alone, each group under the room of the
+     hairline that stands over it there. */
+  .platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-wait::before { inset-inline-start: 11px; }
+  .platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-wait::after { content: none; }
+  html[data-rail-wait~="pins"] .platform-tabs-folded:not(.platform-tabs-peek) .platform-rail-wait[data-rail-wait-for="recents"] { margin-top: 19px; }
   .platform-rail-community {
     position: relative;
     z-index: 1;
@@ -41300,6 +41338,10 @@ html:root[data-page-placeholder="settings"] #settings-root#settings-root > .sett
   html[data-page-placeholder-cold] #platform-tabs { width: 64px !important; overflow: hidden; }
   html[data-page-placeholder-cold] #platform-tabs .platform-tab-label, html[data-page-placeholder-cold] #platform-tabs .platform-rail-head,
   html[data-page-placeholder-cold] #platform-tabs #platform-rail-settings { visibility: hidden; }
+  /* Recents' rows on their way stand where the strip will have them: the heading's room is the hairline's. */
+  html[data-page-placeholder-cold] #platform-tabs .platform-rail-head { height: 17px; margin-top: 0; }
+  html[data-page-placeholder-cold] #platform-tabs .platform-rail-wait::after { content: none; }
+  html[data-page-placeholder-cold][data-rail-wait~="pins"] #platform-tabs .platform-rail-wait[data-rail-wait-for="recents"] { margin-top: 19px; }
 }
 @media (min-width: 768px) and (max-width: 1239.98px) {
   .page-ph-ask { top: calc(50% + 14px - 148px); height: 296px; }
