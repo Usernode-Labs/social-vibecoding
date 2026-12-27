@@ -169,15 +169,19 @@ test('a linked feedback with a reply draws a reply nested under its item that op
   assert.match(replyHtml, /line-clamp-2/);
   assert.match(replyHtml, /2h ago/);
   assert.doesNotMatch(html, /data-feedback-reply="30"/, 'no reply row without a reply');
-  // Nested inside the item's row wrapper, with a guide line indenting it
-  // under the item title.
+  // Indented under the item title behind a subtle guide line.
   const itemAt = html.indexOf('data-feedback-item="20"');
-  assert.ok(itemAt > 0 && itemAt < main && main < replyAt, 'the reply sits inside the item wrapper');
-  assert.ok(html.indexOf('data-feedback-item="30"') > replyAt, 'the next item starts after this item\'s reply');
-  const itemHtml = html.slice(itemAt, html.indexOf('data-feedback-item="30"'));
+  const nextAt = html.indexOf('data-feedback-report="30"');
+  assert.ok(itemAt > edit && itemAt < replyAt && replyAt < nextAt,
+    'the reply wrapper follows the item row and its Edit row');
+  const itemHtml = html.slice(itemAt, nextAt);
   assert.match(itemHtml, /ms-4 border-s-2 border-zinc-200 dark:border-zinc-700/,
     'the reply is indented under the title behind a subtle guide line');
   assert.match(itemHtml, /line-clamp-2/, 'the reply stays readable on a narrow screen');
+  // The status rows stay direct siblings in the list, which Me's own check
+  // matches with `~`; the reply wrapper sits between them, not around them.
+  assert.match(html, /id="profile-feedback-list"[^>]*><a [^>]*data-feedback-report="20"/);
+  assert.match(html, /<\/div><a [^>]*data-feedback-report="30"/);
 });
 
 test('a reply row needs a linked request, and a picture-only reply shows its title and time', () => {
