@@ -165,9 +165,9 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
 
   // ── 5. What each shows ─────────────────────────────────────────────────
   const by = new Map(run.map((c) => [c.title, c]));
-  assert.deepEqual(by.get('Servings on each recipe').box, { kind: 'plan', lines: ['Show servings', 'Ask for them'], more: 0 });
+  assert.deepEqual(by.get('Servings on each recipe').box, { kind: 'plan', lines: [{ n: 1, text: 'Show servings' }, { n: 2, text: 'Ask for them' }], more: 0 });
   assert.deepEqual(by.get('Servings on each recipe').plan, { rootId: talk, messageId: first.message_id }, 'it opens her thread at the plan');
-  assert.deepEqual(by.get('A plan to answer').box, { kind: 'plan', lines: ['Add a reminder', 'Send it'], more: 0 });
+  assert.deepEqual(by.get('A plan to answer').box, { kind: 'plan', lines: [{ n: null, text: 'Add a reminder' }, { n: null, text: 'Send it' }], more: 0 });
   assert.deepEqual(by.get('Setup outside the app').box, { kind: 'said', text: 'It needs an email account.' });
   assert.equal(by.get('Setup outside the app').thread.work.cause, 'operator_work', 'its button is picked by the stored cause');
   assert.equal(by.get('A build that stopped').box, undefined, 'nothing stored to show: no box');
@@ -226,6 +226,7 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
   const env = process.env.USERNODE_ENV;
   t.after(() => { process.env.USERNODE_ENV = env; if (env === undefined) delete process.env.USERNODE_ENV; });
   const member = await user('usernode-capture');
+  const viewer = await user('usernode-capture-admin');
   process.env.USERNODE_ENV = 'production';
   await seedStagingNeedsRun(pool);
   assert.deepEqual(await listed(member), [], 'nothing outside staging');
@@ -248,17 +249,26 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
     ['proposal', null, null],
   ], 'a plan, a hand-back, a fix, a mention and a vote, once each however often it runs');
   assert.equal(seeded[1].thread.work.cause, 'operator_work', 'its hand-back is for setup outside the app (#7928)');
+  // The declared checks open the same page as another account.
+  assert.deepEqual((await cards(viewer)).map((c) => [c.kind, c.box?.kind || null, c.number]), [['thread', 'plan', 9307], ['proposal', null, 9306]],
+    'whose first card there is a plan too, and nothing of the member\'s');
 });
 
 test('the run\'s order and boxes, with no database', () => {
-  const { inOrder, planBox, fixOf } = require('../src/services/needs-cards');
+  const { inOrder, planBox, requestPlanBox, stepsBox, fixOf } = require('../src/services/needs-cards');
   const at = (id, hour, over = {}) => ({ id, at: `2026-12-26T${String(hour).padStart(2, '0')}:00:00Z`, ...over });
   const feed = [at('new vote', 12), at('old vote', 8), at('counts for nothing', 13, { advisory: true })];
   assert.deepEqual(inOrder(feed, [at('plan', 10), at('mention', 14), { id: 'no date', at: null }]).map((i) => i.id),
     ['mention', 'new vote', 'plan', 'old vote', 'no date', 'counts for nothing']);
-  assert.equal(planBox([' ', null]), null, 'a plan with no lines has no box');
-  const long = planBox(Array.from({ length: 9 }, (_, i) => `Line ${i}`));
+  assert.equal(planBox([{ n: 1, text: ' ' }, null]), null, 'a plan with no lines has no box');
+  const long = stepsBox(Array.from({ length: 9 }, (_, i) => `Line ${i}`));
   assert.deepEqual([long.lines.length, long.more], [6, 3], 'its page has the rest');
+  // A line's number is the plan's own, so "change 2" is the same line on the
+  // card and on the plan's page. A note between two steps has none.
+  assert.deepEqual(requestPlanBox({ card: { lines: [{ n: 1, text: 'Add a photo' }, { n: null, text: 'Nobody else sees it' }, { n: 2, text: 'Show it in the list' }] } }).lines,
+    [{ n: 1, text: 'Add a photo' }, { n: null, text: 'Nobody else sees it' }, { n: 2, text: 'Show it in the list' }]);
+  assert.deepEqual(requestPlanBox({ bullets: ['One', 'Two'] }).lines.map((l) => l.n), [null, null], 'an older plan has no numbers on its page either');
+  assert.deepEqual(stepsBox(['One', 'Two']).lines.map((l) => l.n), [1, 2], 'a private thread\'s plan numbers its steps in turn');
   assert.deepEqual(fixOf({ check_state: 'passing', conflict: true, failing: null }), { conflict: true });
   assert.deepEqual(fixOf({ preview_failed: true, why: 'npm install failed' }), { preview: true, box: { kind: 'wrong', text: 'npm install failed' } });
 });

@@ -31,7 +31,7 @@ const HEAD: Record<NeedsBox['kind'], string> = {
 };
 
 /** A numbered or marked line, with a second line under it when there is one. */
-function Line({ mark, text, sub }: { mark: ReactNode; text: string; sub?: string | null }): ReactNode {
+function Line({ mark = null, text, sub }: { mark?: ReactNode; text: string; sub?: string | null }): ReactNode {
   return (
     <li className="rf-box-line">
       {mark}
@@ -57,10 +57,14 @@ export function TaskBox({ box }: { box: NeedsBox }): ReactNode {
     watch?.observe(el);
     return () => watch?.disconnect();
   }, [box]);
-  const n = (i: number) => <b className="rf-box-n" aria-hidden="true">{i + 1}</b>;
+  const number = (n: number) => <b className="rf-box-n" aria-hidden="true">{n}</b>;
   let body: ReactNode;
-  if (box.kind === 'plan' || box.kind === 'choices') {
-    body = <ol>{box.lines.map((line, i) => <Line key={i} mark={n(i)} text={plainSummary(line)} />)}</ol>;
+  if (box.kind === 'plan') {
+    // The numbers are the plan's own, as its page draws them
+    // (../messages/bot-plan-view.tsx): a note among its steps has none.
+    body = <ul>{box.lines.map((line, i) => <Line key={i} mark={line.n ? number(line.n) : null} text={plainSummary(line.text)} />)}</ul>;
+  } else if (box.kind === 'choices') {
+    body = <ol>{box.lines.map((line, i) => <Line key={i} mark={number(i + 1)} text={plainSummary(line)} />)}</ol>;
   } else if (box.kind === 'checks') {
     const mark = <span className="rf-box-x" aria-hidden="true"><XIcon width={11} height={11} strokeWidth="3" /></span>;
     body = <ul>{box.failing.map((c, i) => <Line key={i} mark={mark} text={c.name} sub={c.why} />)}</ul>;

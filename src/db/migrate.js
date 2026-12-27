@@ -4127,7 +4127,8 @@ async function seedStagingNamedInThread(pool) {
 // hers whose checks failed, a message that names her, and somebody's change
 // to vote on. So a fresh staging copy opens its Needs you
 // (/app/staging-demo-tool-library/workshop?ws=needs) on "1 of 5", with every
-// kind of card at most four presses of Skip away. The people are fake and
+// kind of card at most four presses of Skip away. The declared checks' account
+// (usernode-capture-admin) has a plan of its own there. The people are fake and
 // everything says so; nothing here is a signal the bot decides on, and a
 // staging copy never acts on its queue. Only an @ from the last week waits,
 // so a copy kept longer has that message moved back on its next boot.
@@ -4154,47 +4155,50 @@ async function seedStagingNeedsRun(pool) {
       [other.id, NEEDS_RUN_SLUG]);
     const app = (await tx.query('SELECT id, community_id FROM apps WHERE slug = $1', [NEEDS_RUN_SLUG])).rows[0];
     if (!app) { await tx.query('ROLLBACK'); return seedSkipped(`no project ${NEEDS_RUN_SLUG}`); }
-    if (app.community_id) {
+    // The declared checks look as the view-only admin, who gets a plan of
+    // their own to answer: what waits on the member is nobody else's card.
+    const admin = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture-admin' LIMIT 1")).rows[0];
+    for (const person of app.community_id ? [member, admin].filter(Boolean) : []) {
       await tx.query(
         `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
-         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+         ON CONFLICT DO NOTHING`, [app.community_id, person.id]);
     }
     const file = (number, title, by) => tx.query(
       `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
        SELECT $1, $2, $3, 'Staging demo: obviously fake.', $4, NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days'
         WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
       [app.id, number, title, by]);
-    const asked = (number, title) => tx.query(
+    const asked = (number, title, by) => tx.query(
       `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title)
        VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
-      [app.id, number, member.id, title]);
+      [app.id, number, by, title]);
 
-    // A plan that waits for her answer.
-    const planned = 'Staging demo: remind people when a tool is due back';
-    await file(9301, planned, member.id);
-    await asked(9301, planned);
-    await tx.query(
-      `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, plan, awaiting_go_at, created_at)
-       SELECT $1, 9301, 'live', 'ready', $2::jsonb, NOW() - INTERVAL '50 minutes', NOW() - INTERVAL '55 minutes'
-        WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs WHERE app_id = $1 AND issue_number = 9301 AND mode = 'live')`,
-      [app.id, JSON.stringify({
-        complicated: true,
-        questions: [],
-        bullets: ['A reminder the day before a tool is due back.'],
-        card: {
-          summary: 'People get a reminder the day before a tool is due back.',
-          lines: [
-            { n: 1, text: 'Staging demo: a reminder goes out the day before a tool is due back.' },
-            { n: 2, text: 'Staging demo: each loan shows its return date.' },
-            { n: null, text: 'Staging demo: nobody else sees who has a tool late.' },
-          ],
-        },
-      })]);
+    // A plan that waits for its requester's answer.
+    const planned = async (number, title, by, lines) => {
+      await file(number, title, by);
+      await asked(number, title, by);
+      await tx.query(
+        `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, plan, awaiting_go_at, created_at)
+         SELECT $1, $2, 'live', 'ready', $3::jsonb, NOW() - INTERVAL '50 minutes', NOW() - INTERVAL '55 minutes'
+          WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs WHERE app_id = $1 AND issue_number = $2 AND mode = 'live')`,
+        [app.id, number, JSON.stringify({ complicated: true, questions: [], bullets: [lines[0].text], card: { summary: lines[0].text, lines } })]);
+    };
+    await planned(9301, 'Staging demo: remind people when a tool is due back', member.id, [
+      { n: 1, text: 'Staging demo: a reminder goes out the day before a tool is due back.' },
+      { n: 2, text: 'Staging demo: each loan shows its return date.' },
+      { n: null, text: 'Staging demo: nobody else sees who has a tool late.' },
+    ]);
+    if (admin) {
+      await planned(9307, 'Staging demo: put a photo on each tool', admin.id, [
+        { n: 1, text: 'Staging demo: each tool has room for one photo.' },
+        { n: 2, text: 'Staging demo: the list shows it beside the name.' },
+      ]);
+    }
 
     // A request the bot handed back: something outside the app is missing.
     const back = 'Staging demo: take a deposit for the big tools';
     await file(9302, back, member.id);
-    await asked(9302, back);
+    await asked(9302, back, member.id);
     await tx.query(
       `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, reason, go_ahead_blocker, created_at)
        SELECT $1, 9302, 'live', 'person',

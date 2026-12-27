@@ -43,7 +43,7 @@ const thread = (id, title, w, over = {}, box) => ({
 });
 const LONG = 'A line somebody wrote that goes on for long enough to need every row the card can give it, and then goes on some more. ';
 const PLAN = thread(701, 'Remind people when a tool is due back', work('waiting_for_you', { why: 'plan' }), {},
-  { kind: 'plan', lines: Array.from({ length: 6 }, (_, i) => `${i + 1}. ${LONG}`), more: 3 });
+  { kind: 'plan', lines: Array.from({ length: 6 }, (_, i) => ({ n: i + 1, text: `${i + 1}. ${LONG}` })), more: 3 });
 const BACK = thread(702, 'Take a deposit <img src=x onerror="window.ran=1">', work('waiting_for_you', { why: 'decide', cause: 'operator_work' }), {},
   { kind: 'said', text: 'It needs <b>an account</b> <img src=x onerror="window.ran=1">' });
 const FIX = {
@@ -58,7 +58,7 @@ const NAMED = {
 };
 const PRIVATE = {
   kind: 'plan', id: 31, title: 'Servings on each recipe', at: AT, app: ALPHA, href: null, number: null, threadId: null,
-  plan: { rootId: 41, messageId: 42 }, box: { kind: 'plan', lines: ['Show servings'], more: 0 },
+  plan: { rootId: 41, messageId: 42 }, box: { kind: 'plan', lines: [{ n: 1, text: 'Show servings' }], more: 0 },
 };
 const VOTE = {
   kind: 'proposal', id: 5, title: 'Sort the tools by name', summary: 'The tools are in alphabetical order.',

@@ -130,9 +130,16 @@ async function facts(what, read) {
   }
 }
 
-/** Pure: a plan's lines as a card lists them, with how many it leaves to the plan's page; null for none. */
+/**
+ * Pure: a plan's lines (`[{ n, text }]`) as a card lists them, with how many
+ * it leaves to the plan's page; null for none. `n` is the number that page
+ * gives the line, null for a note, which has none: "change 3" has to mean
+ * the same line on both.
+ */
 function planBox(lines) {
-  const all = (Array.isArray(lines) ? lines : []).map((line) => clip(line, LINE_MAX)).filter(Boolean);
+  const all = (Array.isArray(lines) ? lines : [])
+    .map((line) => ({ n: Number(line?.n) > 0 ? Number(line.n) : null, text: clip(line?.text, LINE_MAX) }))
+    .filter((line) => line.text);
   if (!all.length) return null;
   return { kind: 'plan', lines: all.slice(0, PLAN_LINES_MAX), more: Math.max(0, all.length - PLAN_LINES_MAX) };
 }
@@ -144,7 +151,12 @@ function requestPlanBox(plan, { choices = false } = {}) {
     const asked = choicesOf(plan).map((c) => clip(c.question, LINE_MAX));
     if (asked.length) return { kind: 'choices', lines: asked, more: 0 };
   }
-  return planBox(cardOf(plan).lines.map((line) => line.text));
+  return planBox(cardOf(plan).lines);
+}
+
+/** Pure: a private thread's plan, whose card there numbers every step in turn (messages/bot-plan-offer.tsx). */
+function stepsBox(steps) {
+  return planBox((Array.isArray(steps) ? steps : []).map((text, i) => ({ n: i + 1, text })));
 }
 
 /** Pure: what a change waits on, from its row (FIX_FACTS_SQL): `{ checks?, preview?, conflict? }`, and its failed checks. */
@@ -274,7 +286,7 @@ async function needsCardsFor(pool, { user, showSelfHosted = false, shotsPresent 
         return { kind: 'mention', ...shared(n), named: n, ...(list?.length ? { box: { kind: 'messages', messages: list } } : {}) };
       }),
       ...plans.map((p) => {
-        const box = planBox(p.steps);
+        const box = stepsBox(p.steps);
         return {
           kind: 'plan', id: Number(p.id), title: p.title || '', at: iso(p.at), app: aiWork.appOf(p), href: null, number: null, threadId: null,
           plan: { rootId: Number(p.root_id), messageId: Number(p.message_id) }, ...(box ? { box } : {}),
@@ -287,5 +299,5 @@ async function needsCardsFor(pool, { user, showSelfHosted = false, shotsPresent 
 
 module.exports = {
   OPEN_PLANS_SQL, REQUEST_PLANS_SQL, FIX_FACTS_SQL, MENTIONS_SQL,
-  planBox, requestPlanBox, fixOf, inOrder, besideFeed, needsCardsFor,
+  planBox, requestPlanBox, stepsBox, fixOf, inOrder, besideFeed, needsCardsFor,
 };

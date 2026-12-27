@@ -152,11 +152,14 @@ test('everything the read holds is a card: what is not voted on here has one but
 test('what a card is about is drawn as text, and only when there is something stored to show', () => {
   const { TaskBox } = loadTsx('frontend/src/features/review-flow/task-box.tsx');
   const html = (box) => renderToHtml(createElement(TaskBox, { box }));
-  const plan = html({ kind: 'plan', lines: ['**Add** a reminder', '<img src=x onerror=alert(1)>'], more: 2 });
+  const plan = html({ kind: 'plan', lines: [{ n: 1, text: '**Add** a reminder' }, { n: null, text: 'Only you see it' }, { n: 2, text: '<img src=x onerror=alert(1)>' }], more: 2 });
   assert.match(plan, /data-rf-box="plan"/);
   assert.match(plan, />Add a reminder</);
   assert.match(plan, /&lt;img src=x onerror=alert\(1\)/, 'never as markup');
   assert.match(plan, />2 more</);
+  // Numbered as the plan's own page is: the note in the middle has none.
+  assert.match(plan, /rf-box-n" aria-hidden="true">1<[\s\S]*<li class="rf-box-line"><span class="rf-box-words"><span class="rf-box-text" dir="auto">Only you see it<[\s\S]*rf-box-n" aria-hidden="true">2</);
+  assert.equal(plan.match(/rf-box-n/g).length, 2);
   const checks = html({ kind: 'checks', failing: [{ name: 'Upload opens', why: null }], more: 0 });
   assert.match(checks, />Failing checks</);
   assert.doesNotMatch(checks, /rf-box-sub|rf-box-more/, 'no reason stored, none drawn');

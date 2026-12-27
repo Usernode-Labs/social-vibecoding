@@ -27,7 +27,8 @@ export interface Words { id: string; values?: Record<string, string | number> }
 
 /** What the box shows, as the read carried it. */
 export type NeedsBox =
-  | { kind: 'plan' | 'choices'; lines: string[]; more?: number }
+  | { kind: 'plan'; lines: { n: number | null; text: string }[]; more?: number }
+  | { kind: 'choices'; lines: string[]; more?: number }
   | { kind: 'checks'; failing: { name: string; why: string | null }[]; more?: number }
   | { kind: 'said' | 'wrong'; text: string }
   | { kind: 'messages'; messages: { id: number; by?: string | null; bot?: boolean; at: string | null; text: string }[] }
