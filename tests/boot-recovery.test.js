@@ -371,6 +371,37 @@ test('an empty screen under its loading placeholder is waited for, and only a bl
   assert.equal(f.replaced.length, 1, 'still blank a moment later: a shell that never came up');
 });
 
+test('a placeholder that goes while its project is still being read does not end the wait', () => {
+  // The two waits meet on a link's page: its placeholder comes off (its own
+  // limit is 20 s) with the project's reads still running. It is replaced only
+  // when nothing is left to wait for and it is still empty.
+  const { installBootRecovery } = bootModule();
+  let placeholder = true;
+  const f = fixture({
+    screens: [screen({ id: 'app-view' })],
+    doc: { documentElement: { hasAttribute: (name) => name === 'data-page-placeholder' && placeholder } },
+    window: { App: { _appLoad: { slug: 'staging-demo-app' } }, AppView: { _devDataInflight: null } },
+  });
+  installBootRecovery(f.window);
+  let look = 0;
+  const looks = (n) => { for (let i = 0; i < n; i += 1) { f.timers[look].fn(); look += 1; } };
+  looks(3);
+  assert.equal(f.replaced.length, 0, 'the placeholder is up');
+  placeholder = false;
+  looks(3);
+  assert.equal(f.replaced.length, 0, 'the placeholder is off, the project is still being read');
+  f.window.App._appLoad = null;
+  f.window.AppView._devDataInflight = Promise.resolve();
+  looks(3);
+  assert.equal(f.replaced.length, 0, 'its board is still being read');
+  f.window.AppView._devDataInflight = null;
+  looks(1);
+  assert.equal(f.replaced.length, 0, 'everything has ended: blank at the first look');
+  looks(1);
+  assert.equal(f.replaced.length, 1, 'and still blank at the second');
+  assert.equal(JSON.parse(f.storage.values[KEY]).reason, 'empty-screen');
+});
+
 test('a healthy shell is checked and left alone', () => {
   const { installBootRecovery } = bootModule();
   const f = fixture();
