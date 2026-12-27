@@ -133,9 +133,9 @@ test('V05: the board and the panel keep "4 / 3"; the chat\'s row no longer draws
 //     the place the pane then draws them, until the first page is answered;
 //   - the figures' room is held, at the height this device last drew them or
 //     at as many tiles as the topic names figures;
-//   - no placeholder is left up: the first page is read without the chat
-//     socket when that cannot open, a failed read says so, and trying again
-//     waits once more.
+//   - no placeholder is left up: the first page is read beside the chat
+//     socket, not after it (several round trips), a failed read says so, and
+//     trying again waits once more.
 {
   const topicFigures = require('../src/services/topic-figures');
 
@@ -147,13 +147,14 @@ test('V05: the board and the panel keep "4 / 3"; the chat\'s row no longer draws
   function chat() {
     const reads = [];
     const sockets = [];
-    const timers = [];
+    // Whether the channel's pane is on the page.
+    const it = { shown: true };
     const published = [];
     const pane = { scrollHeight: 0, scrollTop: 0, clientHeight: 0, dataset: {}, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
     const document = {
       visibilityState: 'visible', body: { appendChild() {} }, activeElement: null,
       createElement: () => ({ style: {} }), addEventListener() {},
-      getElementById: (id) => (id === 'gc-messages' ? pane : null),
+      getElementById: (id) => (id === 'gc-messages' && it.shown ? pane : null),
       querySelector: () => null, querySelectorAll: () => [],
     };
     const sandbox = {
@@ -163,8 +164,7 @@ test('V05: the board and the panel keep "4 / 3"; the chat\'s row no longer draws
       sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
       App: { user: { id: 1, username: 'alice' } },
       PlatformI18n: englishPlatformI18n(), relTime: () => 'now', addEventListener() {},
-      setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
-      clearTimeout: (id) => { if (id) timers[id - 1].fn = null; },
+      setTimeout: () => 0, clearTimeout() {},
       setInterval: () => 0, clearInterval() {},
       WebSocket: class { constructor() { this.readyState = 0; sockets.push(this); } close() { this.readyState = 3; } send() {} },
       fetch: (url) => new Promise((resolve, reject) => {
@@ -188,7 +188,7 @@ test('V05: the board and the panel keep "4 / 3"; the chat\'s row no longer draws
     vm.runInContext(`${read('public/js/group-chat.js')}\nglobalThis.GroupChat = GroupChat;`, sandbox);
     const GroupChat = sandbox.GroupChat;
     const open = () => GroupChat.mount('demo', { slug: 'demo', name: 'Demo', channel: { type: 'category', ref: 1, handle: 'onboarding', about: '' } });
-    return { GroupChat, open, reads, sockets, timers, last: () => published[published.length - 1] };
+    return Object.assign(it, { GroupChat, open, reads, sockets, last: () => published[published.length - 1] });
   }
   const rowsOf = ({ messages, lead }) => renderComponent('frontend/src/features/group-chat/transcript.tsx', 'TranscriptRows', {
     source: 'main', view: { lead, messages },
@@ -214,13 +214,49 @@ test('V05: the board and the panel keep "4 / 3"; the chat\'s row no longer draws
     assert.ok(!c.last().lead.quiet, 'nor the quiet card, which says nobody has written');
     assert.match(read('public/css/app.css'), /\.gc-channel-waiting ~ #gc-messages \{ display: none; \}/,
       'in the stream\'s place, not above it');
-    c.sockets[0].readyState = 1;
-    c.sockets[0].onopen();
-    assert.equal(c.reads.length, 1);
+    assert.equal(c.reads.length, 1, 'and asked for beside the socket, not after it');
     await c.reads[0].answer([]);
-    assert.equal(c.last().lead.waiting, false);
+    assert.equal(c.last().lead.waiting, false, 'so its answer is drawn before the socket is open');
     assert.match(rowsOf(c.last()), EMPTY);
     assert.doesNotMatch(paneOf(c.last()), LOADING);
+  });
+
+  test('what was sent while the socket was opening is caught up as it opens', async () => {
+    // Opened after the first page landed: one read of what may have come since.
+    const after = chat();
+    after.open();
+    await after.reads[0].answer([]);
+    after.sockets[0].readyState = 1;
+    after.sockets[0].onopen();
+    assert.equal(after.reads.length, 2, 'the newest page, once more');
+    await after.reads[1].answer([]);
+    assert.equal(after.reads.length, 2, 'and only once');
+
+    // Opened while the first page is on the wire: once that has landed.
+    const during = chat();
+    during.open();
+    during.sockets[0].readyState = 1;
+    during.sockets[0].onopen();
+    assert.equal(during.reads.length, 1, 'not two reads at once');
+    await during.reads[0].answer([]);
+    assert.equal(during.last().lead.waiting, false);
+    assert.equal(during.reads.length, 2);
+    await during.reads[1].answer([]);
+    assert.equal(during.reads.length, 2);
+  });
+
+  test('a pane that opens on a socket still opening asks for its page itself', async () => {
+    const c = chat();
+    // A thread opened the socket: no pane on the page, so nothing was read.
+    c.shown = false;
+    c.open();
+    assert.equal(c.reads.length, 0);
+    c.shown = true;
+    c.open();
+    assert.equal(c.sockets.length, 1);
+    assert.equal(c.reads.length, 1);
+    c.open();
+    assert.equal(c.reads.length, 1, 'once');
   });
 
   test('a socket that is refused, or never opens, does not leave the placeholder up', async () => {
@@ -230,17 +266,8 @@ test('V05: the board and the panel keep "4 / 3"; the chat\'s row no longer draws
     assert.equal(refused.reads.length, 1, 'the page is read anyway');
     await refused.reads[0].answer([]);
     assert.equal(refused.last().lead.waiting, false);
-    const count = refused.reads.length;
     refused.sockets[0].onclose({ code: 1006 });
-    assert.equal(refused.reads.length, count, 'and once read, not again for each retry of the socket');
-
-    const silent = chat();
-    silent.open();
-    assert.equal(silent.reads.length, 0);
-    const wait = silent.timers.find((t) => t.fn === silent.GroupChat._readWithoutSocket);
-    assert.ok(wait && wait.ms <= 5000, 'a socket that says nothing is waited for a few seconds');
-    wait.fn();
-    assert.equal(silent.reads.length, 1);
+    assert.equal(refused.reads.length, 1, 'and once read, not again for each retry of the socket');
   });
 
   test('a first page that fails says so, and trying again waits once more', async () => {
@@ -262,7 +289,6 @@ test('V05: the board and the panel keep "4 / 3"; the chat\'s row no longer draws
     const c = chat();
     c.open();
     c.sockets[0].readyState = 1;
-    c.sockets[0].onopen();
     await c.reads[0].answer([]);
     c.GroupChat.mount('demo', { slug: 'demo', name: 'Demo', channel: { type: 'category', ref: 2, handle: 'infra', about: '' } });
     assert.equal(c.last().lead.waiting, true);
