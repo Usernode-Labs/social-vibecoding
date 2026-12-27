@@ -5458,8 +5458,15 @@ function voteRoutes(config) {
       const viewerId = req.user ? req.user.id : null;
       // The change's home decides WHICH thread is this page's, so it and
       // the proposal row go out together; the thread follows the home.
-      const [home, row] = await Promise.all([
-        threadsSvc.requestHome(pool, { appId: gatedApp.id, sessionId, viewerId }).catch(() => null),
+      // `draft` is /threads/change/:id's other answer: the thread an old
+      // draft that was never proposed opens instead (live-drafts.js). With
+      // both here the page does not ask that address as well; left out when
+      // either could not be read, so the page then asks it.
+      let homeRead = true;
+      const missed = () => { homeRead = false; return null; };
+      const [home, draft, row] = await Promise.all([
+        threadsSvc.requestHome(pool, { appId: gatedApp.id, sessionId, viewerId }).catch(missed),
+        require('../services/live-drafts').draftHomeOf(pool, { appId: gatedApp.id, sessionId, viewerId }).catch(missed),
         readProposalRow({ pool, config }, withFailingResults(req), gatedApp, sessionId).catch(() => null),
       ]);
       const request = home ? home.number : null;
@@ -5481,6 +5488,7 @@ function voteRoutes(config) {
       }
       return res.json({
         sessionId, prNumber: number, request, thread,
+        ...(homeRead ? { draft } : {}),
         proposal: row ? row.proposal : null,
         context: row ? row.context : null,
       });

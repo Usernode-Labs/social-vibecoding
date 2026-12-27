@@ -824,6 +824,8 @@ export interface DevWorkshopView {
    * Recently live, the Done column and the start-here banner.
    */
   mergedPending?: boolean;
+  /** While `loading`: the project's own record is in (AppView._workshopView). */
+  recordIn?: boolean;
   /** The open app, which the inline composer posts to. */
   slug?: string;
   /** Whether the viewer may post into a row's thread (collab-gated server-side). */

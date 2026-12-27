@@ -636,7 +636,7 @@ test('the slots page is a page under the Workshop: its address and its way back'
   assert.match(ws, /\{tab === 'bot' && slug \? \(\s*<BotSlotsPage\s+slug=\{slug\}\s+backLabel=\{t\('project:page\.backToWorkshop'\)\}\s+onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}\s+openKey=\{sideKey\}\s+onOpen=\{openItem\}\s+\/>/);
   // Its rows open beside it, as the Workshop's own do.
   assert.match(ws, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/);
-  assert.match(ws, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/);
+  assert.match(ws, /const itemPanel = sideOpen && sideItem \? <TopicSidePanel key=\"item\" item=\{sideItem\} onClose=\{closeSide\} listIn=\{!v\.loading\} \/> : null;/);
   assert.match(ws, /data-ws-side-open=\{sideOpen \? '' : undefined\}/);
   // Its door was in the brand look's Workshop tab, which went with that look (26 Nov 2026).
   const src = read(SLOTS);

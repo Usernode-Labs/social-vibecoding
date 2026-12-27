@@ -62,7 +62,7 @@ import {
 import type { DevKanbanView, DevWorkshopView } from './card/model';import { DevWorkshop, withoutSavedVotes } from './workshop/workshop';
 import { openPrivateRequest } from './workshop/private-request-door';
 import { TopicHead } from './topic/topic-head';
-import { peekChangePage, peekChangeProposal, prefetchChangePage, prefetchThread } from './topic/thread-items';
+import { joinChangePage, peekChangeHome, peekChangePage, peekChangeProposal, prefetchChangePage, prefetchThread, warmProjectIcon } from './topic/thread-items';
 import { prefetchCommunity } from './workshop/community-card';
 import { topicHeadStore, type TopicHeadState } from './topic/topic-store';
 import { publishRequestThread } from './topic/request-model';
@@ -118,6 +118,12 @@ export interface DevBoardBridge {
   peekChangePage(slug: string | null, number: number | null): { sessionId: number; request: number | null; proposal: any; context: any } | null;
   /** #6827: the proposal row that answer carried, by the change's id. */
   peekChangeProposal(slug: string | null, sessionId: number | null): { proposal: any; context: any } | null;
+  /** That read, if it has started: to wait for instead of asking again. */
+  joinChangePage(slug: string | null, number: number | null): Promise<{ sessionId: number } | null> | null;
+  /** Load the project's icon ahead of the thread whose tile shows it. */
+  warmProjectIcon(app: { name: string; icon_url?: string | null; icon_emoji?: string | null } | null): void;
+  /** Where that change lives, from the same answer. */
+  peekChangeHome(slug: string | null, sessionId: number | null): { request: number | null; draft: { threadRootId: number } | null } | null;
   /** #4453: a request's stream, as `GroupChat.renderThread` publishes it — for its spec cards. */
   publishRequestThread(number: number, rows: TranscriptMessage[]): void;
   /**
@@ -211,6 +217,9 @@ export const devBoardBridge: DevBoardBridge = {
   prefetchCommunity,
   peekChangePage,
   peekChangeProposal,
+  peekChangeHome,
+  joinChangePage,
+  warmProjectIcon,
   mountBoard(host, options) {
     // Seed before the first render so a cold `?view=kanban` deep link paints
     // kanban immediately rather than list-then-kanban.

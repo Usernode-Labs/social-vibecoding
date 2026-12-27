@@ -9596,11 +9596,16 @@ const App = {
     if (initialRoute.tab === 'dev') {
       // An item's own address leaves its row for the Workshop it opens in
       // (_leaveTopicForWorkshop), so the item is there and not in the route.
-      // Only a change's is read from there: its page draws from that read. A
-      // request's head comes with the project's lists, and its replies, asked
-      // for first, would hold one of the few connections those need.
+      // A change's is read from there at any width: its page draws from that
+      // read. A request's is on a phone alone, where it opens before the
+      // project's lists (AppView._mountWaitingWorkshop); wider, its head comes
+      // with those lists, and its replies, asked for first, would hold one of
+      // the few connections they need.
       const left = AppView._resumedPanel;
-      const pre = initialRoute.ref || (left && left.slug === slug && left.ref.kind === 'proposal' ? left.ref : null);
+      const phone = window.PlatformLayout?.PHONE_QUERY;
+      const first = left && left.slug === slug
+        && (left.ref.kind === 'proposal' || (!!phone && !!window.matchMedia?.(phone)?.matches));
+      const pre = initialRoute.ref || (first ? left.ref : null);
       try {
         if (pre && pre.kind === 'proposal' && pre.pr) {
           // Its answer names the change's own id, which where the change's page
@@ -9612,7 +9617,7 @@ const App = {
         } else if (pre && pre.kind === 'issue' && pre.id) {
           // The request's own row and its thread, both beside the app's read.
           window.UsernodeReact?.devBoard?.prefetchThread?.(slug, Number(pre.id));
-          AppView._fetchIssueByNumber?.(Number(pre.id));
+          AppView._readIssueEarly?.(slug, Number(pre.id));
         }
       } catch (_) { /* the page reads itself */ }
     }
@@ -10318,7 +10323,12 @@ const App = {
         window.UsernodeReact?.appOpenings?.commit?.(App.currentApp, opening);
       }
     } else {
+      const here = App.currentApp;
       await AppView.renderDevView(App.currentSubTab, ref);
+      // Left while the page was still being drawn (Back, pressed as soon as
+      // an item was on screen): the address is the next screen's, and writing
+      // this one's put the person on Home.
+      if (App.currentApp !== here || App.currentTab !== tab) return;
     }
 
     // Dev console icon: only meaningful when an iframe is on screen. The

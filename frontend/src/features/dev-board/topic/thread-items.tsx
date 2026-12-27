@@ -28,6 +28,7 @@ import type { ReactNode } from 'react';
 
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { shortDate } from '../../../lib/timestamp';
+import { iconViewFor } from '../../apps/app-card.js';
 import { FRESH, watch } from '../../../lib/live-reads';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
@@ -133,6 +134,8 @@ interface ChangePageAnswer {
   prNumber: number;
   request: number | null;
   thread: ThreadPayload | null;
+  /** The thread an unproposed draft opens instead; undefined when the answer did not say. */
+  draft?: { threadRootId: number } | null;
   proposal: any;
   context: any;
 }
@@ -170,6 +173,15 @@ function preloadPicture(row: any): void {
 
 // One URL preloaded once per visit, however many answers name it.
 const preloadedPictures = new Set<string>();
+
+/** Load the project's icon for a thread about to be drawn: its tile shows the
+ *  project's first letter until the picture is there. */
+export function warmProjectIcon(app: { name: string; icon_url?: string | null; icon_emoji?: string | null } | null): void {
+  const icon = app ? iconViewFor(app) : null;
+  if (icon?.kind !== 'image' || !icon.src || preloadedPictures.has(icon.src)) return;
+  preloadedPictures.add(icon.src);
+  try { new Image().src = icon.src; } catch { /* the tile loads it when it mounts */ }
+}
 
 /** Hand a page answer to the reads the page's parts already make, so they
  *  take it instead of asking again. */
@@ -239,6 +251,7 @@ export function prefetchChangePage(slug: string | null, number: number | null): 
         prNumber: Number(json.prNumber) || number,
         request: Number(json.request) > 0 ? Number(json.request) : null,
         thread: json.thread && Array.isArray(json.thread.items) ? json.thread : null,
+        ...('draft' in json ? { draft: json.draft || null } : {}),
         proposal: json.proposal || null,
         context: json.context || null,
       };
@@ -260,6 +273,14 @@ export function peekChangePage(slug: string | null, number: number | null): Chan
   return hit.data;
 }
 
+/** The change page's own read if one has started, on its way or just in;
+ *  null when there is none, and nothing is asked for here. */
+export function joinChangePage(slug: string | null, number: number | null): Promise<ChangePageAnswer | null> | null {
+  if (!slug || !number) return null;
+  const hit = prefetchedChangePages.get(changePagePath(slug, number));
+  return hit && Date.now() - hit.at < PREFETCH_TTL_MS ? hit.promise : null;
+}
+
 /** The proposal row a change page's answer carried, by the change's id, so
  *  `_fetchProposalById` reads nothing when the page already has it. */
 export function peekChangeProposal(slug: string | null, sessionId: number | null): { proposal: any; context: any } | null {
@@ -268,6 +289,21 @@ export function peekChangeProposal(slug: string | null, sessionId: number | null
     if (!hit.settled || !hit.data || Date.now() - hit.at >= PREFETCH_TTL_MS) continue;
     if (hit.data.sessionId === Number(sessionId) && hit.data.proposal) {
       return { proposal: hit.data.proposal, context: hit.data.context };
+    }
+  }
+  return null;
+}
+
+/** Where a change lives, as its page's answer said it: the request its page
+ *  is on, or the thread an unproposed draft opens. Null when no fresh answer
+ *  says both, so `AppView._requestHomeOf` asks. */
+export function peekChangeHome(slug: string | null, sessionId: number | null): { request: number | null; draft: { threadRootId: number } | null } | null {
+  if (!slug || !sessionId) return null;
+  const path = `/api/apps/${encodeURIComponent(slug)}/changes/`;
+  for (const [key, hit] of prefetchedChangePages) {
+    if (!key.startsWith(path) || !hit.settled || !hit.data || Date.now() - hit.at >= PREFETCH_TTL_MS) continue;
+    if (hit.data.sessionId === Number(sessionId) && hit.data.draft !== undefined) {
+      return { request: hit.data.request, draft: hit.data.draft };
     }
   }
   return null;

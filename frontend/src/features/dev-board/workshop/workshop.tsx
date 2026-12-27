@@ -136,7 +136,8 @@ import { TopicSidePanel } from './side-panel';
 import { WeekPage } from './week-pages';
 import { PrivateRequestsPage } from './private-requests';
 import { EarlierWeeks } from './week-pages';
-import { DESKTOP_QUERY, WORKSHOP_WIDE_QUERY } from '../../../lib/layout';
+import { DESKTOP_QUERY, PHONE_QUERY, WORKSHOP_WIDE_QUERY } from '../../../lib/layout';
+import { useMediaMatch } from '../../../lib/use-narrow';
 
 /** ONE HOME (#6361): is this project's app pinned to Home? Home's own rule. */
 function homeAppPinned(slug: string): boolean {
@@ -2339,8 +2340,11 @@ export function DevWorkshop(): ReactNode {
   // stands over the Workshop as the chat does (./list-closed.ts
   // showWsChatOver): the list is put away while it is, and its × or Back
   // (the panel's own claim, above) gives the list back.
+  // A layout effect: over a list still loading, nothing else places the panel
+  // (app.css reads this mark, or the drawn list), so a frame before it would
+  // show the panel out of place.
   const itemOver = sideOpen && !sideWide && pageShown;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!itemOver) return undefined;
     return showWsChatOver(() => setSideItem(null));
   }, [itemOver]);
@@ -2377,8 +2381,24 @@ export function DevWorkshop(): ReactNode {
   }, [channelHere]);
   // The Hub, or its settings, which are drawn on it.
   const hubUp = tab === 'status' || tab === 'settings';
+  // ON A PHONE THE ITEM OPENS WITHOUT WAITING FOR THE LIST. An item's address
+  // opens the Workshop with the item over it, and the item was only drawn once
+  // every one of the list's reads was in and its rows were drawn: about three
+  // seconds of a slow phone's time for a list it then covered. The item's page
+  // reads what it needs itself, once the project's own record is in
+  // (`recordIn`), so it is drawn while the list is still loading. Portalled to <body>, and keyed beside the page in both returns,
+  // so the page arriving under it leaves it as it is. Wider, where the panel
+  // stands follows the list's layout, so it waits for the list as before
+  // (AppView._mountWaitingWorkshop).
+  const onPhone = useMediaMatch(PHONE_QUERY);
+  const itemPanel = sideOpen && sideItem ? <TopicSidePanel key="item" item={sideItem} onClose={closeSide} listIn={!v.loading} /> : null;
   if (pending && (!v.slug || (!hubUp && !channelHere))) {
-    return <div ref={hostRef}><CardSkeleton n={4} label={t('project:page.loading')} /></div>;
+    return (
+      <Fragment>
+        <div key="page" ref={hostRef}><CardSkeleton n={4} label={t('project:page.loading')} /></div>
+        {onPhone && v.recordIn ? itemPanel : null}
+      </Fragment>
+    );
   }
   const nextUp = v.nextUp && v.nextUp.t === 'card' ? v.nextUp : null;
   const slug = v.slug || '';
@@ -2553,7 +2573,9 @@ export function DevWorkshop(): ReactNode {
   const markSeen = v.since ? { any: sinceRows.length > 0, onClear: clearSince } : null;
 
   return (
+    <Fragment>
     <div
+      key="page"
       ref={hostRef}
       className="dev-ws"
       // 16 Dec 2026: SETTINGS ARE DRAWN ON THE HUB (./hub-settings.tsx), so
@@ -2904,8 +2926,7 @@ export function DevWorkshop(): ReactNode {
       ) : null}
       {weekPages && frontPage === PRIVATE_PAGE && slug ? <PrivateRequestsPage slug={slug} onBack={closeFrontPage} /> : null}
 
-      {/* ── The item's page, beside the list (#4457) or the board (#4486) ── ./side-panel.tsx */}
-      {sideOpen && sideItem ? <TopicSidePanel item={sideItem} onClose={closeSide} /> : null}
+      {/* ── The item's page, beside the list (#4457) or the board (#4486) ── ./side-panel.tsx: `itemPanel`, after this page */}
       {/* The list's own place for an item, before one is opened: where its
           page will stand, so opening one moves nothing. Portalled to <body>
           as the panel is, so it goes with the project page as the panel does
@@ -3117,5 +3138,7 @@ export function DevWorkshop(): ReactNode {
 
       </div>
     </div>
+    {itemPanel}
+    </Fragment>
   );
 }
