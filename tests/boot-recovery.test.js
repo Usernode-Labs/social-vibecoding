@@ -344,11 +344,31 @@ test('the two reads the recovery waits for keep their names and are cleared when
   // Read by name from the module: set before the read is waited for, cleared
   // whichever way it ends.
   const app = read('public/js/app.js');
-  assert.match(app, /App\._appLoad = load;\s*try \{[\s\S]*?await load\.promise;\s*\} finally \{\s*if \(App\._appLoad === load\) App\._appLoad = null;/);
+  assert.match(app, /App\._appLoad = load;[\s\S]*?try \{[\s\S]*?await load\.promise;[\s\S]*?\} finally \{\s*if \(App\._appLoad === load\) App\._appLoad = null;/);
   const view = read('public/js/app-view.js');
   assert.match(view, /const clear = \(\) => \{\s*if \(AppView\._devDataInflight === run\) \{\s*AppView\._devDataInflight = null;/);
   assert.match(view, /\(ok\) => \{ clear\(\); return ok; \},\s*\(err\) => \{ clear\(\); throw err; \}/);
   assert.match(view, /AppView\._devDataInflight = run;/);
+});
+
+test('an empty screen under its loading placeholder is waited for, and only a blank one after it is replaced', () => {
+  // A link's page on a slow connection: its first reads take longer than
+  // both looks, and the reload threw away what had arrived.
+  const { installBootRecovery } = bootModule();
+  let placeholder = true;
+  const f = fixture({
+    screens: [screen({ id: 'app-view' })],
+    doc: { documentElement: { hasAttribute: (name) => name === 'data-page-placeholder' && placeholder } },
+  });
+  installBootRecovery(f.window);
+  for (let i = 0; i < 5; i += 1) f.timers[i].fn();
+  assert.equal(f.replaced.length, 0, 'the placeholder is up: still loading');
+  assert.equal(f.timers.length, 6, 'and looked at again each time');
+  placeholder = false;
+  f.timers[5].fn();
+  assert.equal(f.replaced.length, 0, 'off, and blank at the first look');
+  f.timers[6].fn();
+  assert.equal(f.replaced.length, 1, 'still blank a moment later: a shell that never came up');
 });
 
 test('a healthy shell is checked and left alone', () => {
