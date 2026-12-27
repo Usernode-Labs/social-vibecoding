@@ -72,6 +72,7 @@ const METHODS = `({
 ${sliceMethod(appJs, '_hasUnsavedShellInput() {')},
 ${sliceMethod(appJs, '_reloadPrefetchedShellIfSafe(sha, { force = false } = {}) {')},
 ${sliceMethod(appJs, '_ensureShellPrefetch(sha) {')},
+${sliceMethod(appJs, '_shellNeededNow() {')},
 ${sliceMethod(appJs, 'async loadVersion() {')},
 ${sliceMethod(appJs, 'renderPlatformVersionPill(info) {')},
 ${sliceMethod(appJs, 'noteSignInBegun() {')},
@@ -97,6 +98,7 @@ function harness({
 } = {}) {
   const timers = [];
   const posted = [];
+  const needed = [];
   const requests = [];
   const reloads = [];
   const session = new Map();
@@ -138,6 +140,8 @@ function harness({
       serviceWorker: controller ? {
         controller: {
           postMessage: (msg, transfer) => {
+            // Said beside the ask: somebody waits for the build (sw.js pageStarted).
+            if (msg.type === 'shell-needed') { needed.push(msg); return; }
             posted.push(msg);
             if (transfer && transfer[0]) port = transfer[0];
           },
@@ -178,7 +182,7 @@ function harness({
   return {
     App,
     ctx,
-    posted,
+    posted, needed,
     requests,
     reloads,
     session,
@@ -246,6 +250,7 @@ test('a signed-out landing on a stale cached build moves to the live build', asy
   assert.equal(h.posted.length, 1, 'the build is pulled into the shell cache first');
   assert.equal(h.posted[0].type, 'prefetch-shell');
   assert.equal(h.posted[0].sha, LIVE);
+  assert.equal(h.needed.length, 1, 'at once: a page that is starting would otherwise go first');
   assert.equal(h.reloads.length, 0, 'no reload before the cache holds the live build');
 
   h.reply({ ok: true, sha: LIVE });
