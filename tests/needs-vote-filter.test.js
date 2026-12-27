@@ -36,24 +36,20 @@ test('each owed-vote query asks the project\'s take-part rule, and leaves questi
   const rule = region('const CAN_TAKE_PART_SQL = ');
   assert.match(rule, /\$3::boolean OR a\.collab_visibility = 'public' OR me\.user_id IS NOT NULL/);
 
-  const counts = region('const COUNTS_SQL = ');
   const items = region('const ITEMS_SQL = ');
   const feed = region('const needsFeedSql = ');
   const owed = region('const OWED_BY_COMMUNITY_SQL = ');
   for (const [name, sql] of [
-    ['COUNTS_SQL', counts], ['ITEMS_SQL', items],
+    ['ITEMS_SQL', items],
     ['needsFeedSql', feed], ['OWED_BY_COMMUNITY_SQL', owed],
   ]) {
     assert.match(sql, /\$\{CAN_TAKE_PART_SQL\}/, `${name} reads the take-part rule`);
   }
 
   // The bot's questions are the viewer's wherever they are: only the votes
-  // are gated, so the counts never include a vote they cannot cast.
-  const needsExpr = counts.slice(counts.indexOf('SELECT a.slug,'), counts.indexOf('FROM apps a'));
-  assert.equal((needsExpr.match(/CASE WHEN \$\{CAN_TAKE_PART_SQL\}/g) || []).length, 4,
-    'the two vote counts and their two key arrays are gated');
-  assert.ok(needsExpr.includes('COALESCE(oq.n, 0)) AS needs'), 'the question count is not gated');
-  assert.ok(needsExpr.includes("COALESCE(oq.keys, '{}'::text[])) AS owed"), 'nor its keys');
+  // are gated. The counts are the feed's own rows (needsRefsFor), so they
+  // never include a vote the viewer cannot cast.
+  assert.match(SRC, /const NEEDS_REFS_SQL = needsFeedSql\(\{ refs: true \}\);/);
   assert.match(feed, /o\.kind = 'question' OR \$\{CAN_TAKE_PART_SQL\}/);
   assert.match(owed, /o\.kind = 'question' OR \$\{CAN_TAKE_PART_SQL\}/);
   assert.match(items, /it\.kind = 'question'/);

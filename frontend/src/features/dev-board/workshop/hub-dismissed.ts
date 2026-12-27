@@ -16,8 +16,7 @@
  * ── The record ─────────────────────────────────────────────────────────
  *
  * There is no per-person store of closed cards on the server, so this is
- * the device's, kept the way the Needs you counts keep the votes you passed
- * over (../../workshop/needs-seen.ts): localStorage per account
+ * the device's: localStorage per account
  * (`hubDismissed:v1:<user id>`), by project, then by card, with when it was
  * closed. Read in an effect, never during render (the island rule), and a
  * layout effect so the read lands before the hub paints: a closed card is

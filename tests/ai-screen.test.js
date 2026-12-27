@@ -426,7 +426,7 @@ test('the owner\'s open Needs you with two changes arriving reads newest first, 
   const NOW = Date.parse('2026-12-11T17:34:00Z');
   const vote = { stage: 'approval', asks: 'vote' };
   const fix = { stage: 'approval', asks: 'other' };
-  const mine = { stage: 'stalled', yours: true };
+  const mine = { stage: 'answer', yours: true, yourMove: true };
   const row = (key, at, task, extra = {}) => ({ key, at, lastAt: at, task, ...extra });
   const before = [
     row('PR#7708', '2026-12-11T17:19:34Z', vote, { lit: true }),
@@ -1339,7 +1339,7 @@ test('Homeroom bot answers "where do things stand?" from the lists this page dra
     { kind: 'ballot', id: 2, number: 6040, title: 'A or B', app, ballot: { number: 6039, title: 'Night theme' } },
   ];
   const work = {
-    private: [{ rootId: 9, title: 'A calendar idea', app: null }],
+    private: [{ rootId: 9, title: 'A calendar idea', app: null }, { rootId: 10, title: 'Servings', app, plan: true }],
     needs: [thread(1, 6010, 'decide', { group: 'needs', title: 'Points table' }), thread(2, 6038, 'plan', { group: 'needs' })],
     next: [thread(3, 6020, 'building', { group: 'next', by: 'someone', work: { line: { code: 'claimed', by: 'snait' } }, title: 'Sound toggle', app: games })],
     waiting: [thread(4, 6014, 'held', { title: 'Export' }), thread(5, 6039, 'vote', { title: 'Owed already' })],
@@ -1350,14 +1350,15 @@ test('Homeroom bot answers "where do things stand?" from the lists this page dra
     [6038, 'Spell out the rules', 'waits for their vote'],
     [6039, 'Night theme', 'waits for them to pick one of its changes'],
     [6010, 'Points table', 'Waiting for you to decide'],
-    [null, 'A calendar idea', 'their private thread with Homeroom bot, not posted yet'],
+    [null, 'Servings', 'their private thread with Homeroom bot: a plan in it waits for them to review it'],
   ], 'the feed\'s cards by their requests\' numbers, then what the bot handed back; #6038\'s plan is the vote above');
-  assert.deepEqual(lists.inProgress.map((r) => [r.projectName, r.says]), [['Game corner', 'Building · snait is building it']]);
+  assert.deepEqual(lists.inProgress.map((r) => [r.projectName, r.says]),
+    [['Game corner', 'Building · snait is building it'], [null, 'their private thread with Homeroom bot, not posted yet']]);
   assert.deepEqual(lists.waiting.map((r) => r.says),
     ['Ready to build · Waiting for changes up for a vote to be decided; a vote they owe on Homeroom bot\'s changes can free its slot'],
     'the vote owed on #6039 is Needs you\'s alone');
   assert.deepEqual(lists.liveThisWeek.map((r) => r.says), ['Live']);
-  assert.deepEqual(lists.counts, { needsYou: 3, inProgress: 1, waiting: 1, liveThisWeek: 1 }, 'the headings\' counts: a private thread asks nothing');
+  assert.deepEqual(lists.counts, { needsYou: 4, inProgress: 2, waiting: 1, liveThisWeek: 1 }, 'the headings\' counts, each its rows');
   // my_work carries them, and the prompt says to answer from them.
   const mayor = read('src/services/homeroom-bot-mayor.js');
   assert.match(mayor, /onYourPage = await \(deps\.aiWork \|\| require\('\.\/ai-work'\)\)\.pageLists\(pool, \{/);
@@ -1773,7 +1774,7 @@ test('#6160: In progress is a card of its own between Needs you and Done, every 
 // be a vote in Needs you, which opens the request's page, and the thread had
 // no way in. The thread keeps its own "Only you" row now, beside the
 // request's, saying where it went; the request's row may still open it.
-test('#6680: a design thread filed as (or posted on) a request keeps its own row in Needs you, beside the request\'s', () => {
+test('#6680: a design thread filed as (or posted on) a request keeps its own row, beside the request\'s', () => {
   const { needsYou, inProgress, upNext, liveThisWeek, filedKey, shortWords } = loadTsx(MODEL);
   const ear = { slug: 'ear-trainer', name: 'Ear Trainer', icon_url: null, icon_emoji: null };
   const design = (rootId, extra = {}) => ({ rootId, title: 'Can you first render the main screen?', kind: 'design', app: ear, at: null, ...extra });
@@ -1864,12 +1865,12 @@ test('#6680: a design thread filed as (or posted on) a request keeps its own row
   assert.deepEqual(lists.inProgress.map((r) => r.number), [14]);
   assert.equal(lists.counts.needsYou, 0);
   const kept = aiWork.listsOf([], gone, { botUsername: 'homeroom_bot' });
-  assert.deepEqual(kept.needsYou.map((r) => r.says), ['their private thread with Homeroom bot, filed as #9']);
-  assert.equal(kept.counts.needsYou, 0, 'a private thread asks nothing');
-  assert.deepEqual(aiWork.listsOf([], posted, { botUsername: 'homeroom_bot' }).needsYou.map((r) => r.says),
-    ['their private thread with Homeroom bot, posted on #8']);
-  assert.deepEqual(aiWork.listsOf([], putAway, { botUsername: 'homeroom_bot' }).needsYou.map((r) => r.says),
-    ['their private thread with Homeroom bot, put away']);
+  assert.deepEqual(kept.needsYou, [], '26 Dec 2026: nothing in it waits for them');
+  assert.ok(kept.inProgress.some((r) => r.says === 'their private thread with Homeroom bot, filed as #9'));
+  assert.ok(aiWork.listsOf([], posted, { botUsername: 'homeroom_bot' }).inProgress
+    .some((r) => r.says === 'their private thread with Homeroom bot, posted on #8'));
+  assert.ok(aiWork.listsOf([], putAway, { botUsername: 'homeroom_bot' }).inProgress
+    .some((r) => r.says === 'their private thread with Homeroom bot, put away'));
   // And the server says where each went (ai-work.js shapePrivate, PRIVATE_SQL).
   assert.match(aiWork.PRIVATE_SQL, /SELECT m\.id AS root_id, m\.content, m\.created_at, p\.kind, p\.state, p\.result_ref,/);
   const shaped = aiWork.shapePrivate({ root_id: 731, content: 'I opened a design thread.', kind: 'design', design_title: 'Ear Trainer home', state: 'filed', result_ref: 14, slug: 'ear-trainer', name: 'Ear Trainer' });

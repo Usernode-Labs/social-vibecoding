@@ -173,7 +173,7 @@ test('Homeroom bot\'s own lists keep a request\'s number and a change\'s apart t
   assert.equal(lists.counts.waiting, 1);
   // A private thread filed as request #6792 is folded into that request's row, not PR 6792's.
   const filed = { rootId: 77, title: 'Server timing', app: HOMEROOM, state: 'filed', resultRef: 6792 };
-  assert.deepEqual(listsOf([], { ...work, waiting: [work.waiting[0]], private: [filed] }).needsYou.map((r) => r.title),
+  assert.deepEqual(listsOf([], { ...work, waiting: [work.waiting[0]], private: [filed] }).inProgress.map((r) => r.title),
     ['Server timing'], 'PR 6792 is not request #6792');
   assert.deepEqual(unfiledPrivate([filed], new Set(['usernode-2d5619#6792'])), [], 'request #6792\'s row is');
 });

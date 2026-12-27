@@ -79,9 +79,8 @@ import { callAppView } from '../card/fold';
 import { savedVoteKey, type DevCardModel, type DevKanbanView, type DevWorkshopView, type ListRow, type WorkshopTheme } from '../card/model';
 import { CardSkeleton } from '../card/skeleton';
 import { useWorkshopGroup } from './group-mode-store';
-import { communityScopeStore, describe as describeCommunity, describeApps, openSwitcher } from '../../workshop/community-scope';
+import { communityScopeStore, describe as describeCommunity, describeApps, loadCommunities, openSwitcher } from '../../workshop/community-scope';
 import { registerLevel } from '../../workshop/tab-ladder';
-import { firstUnseenIndex, markNeedsSeen, needsRowKey, unseenNeeds, useNeedsSeen } from '../../workshop/needs-seen';
 import {
   CommunityCard, HubCardClose, canLeave, communityPending, leaveCommunity, useCommunity,
 } from './community-card';
@@ -997,13 +996,13 @@ export const PRIVATE_PAGE = '@private';
 
 /**
  * The side a saved vote (#5463, cards-store.ts voteSavedStore) gives this
- * row, or null when none of them is the same vote. It matches the way
- * `needsRowKey` names a row: a vote addressed to a change (`askAbout.kind`
+ * row, or null when none of them is the same vote. It matches a row by the
+ * vote it is: a vote addressed to a change (`askAbout.kind`
  * `'proposal'`, the session id in `ref`) at the epoch its Yes act carries
  * (castVote's third argument), or to a group decision (`'gov'`, #6990) by its
  * id, which has no epoch. A change at a NEWER epoch than the vote never
  * matches: the card moved under the vote and asks again. Where either side
- * has no epoch the id alone decides, as the seen record does (needs-seen.ts).
+ * has no epoch the id alone decides.
  */
 export function savedVoteFor(
   row: {
@@ -2229,38 +2228,37 @@ export function DevWorkshop(): ReactNode {
   // it sets `--community-tint` on the root, and the band and Open app wear
   // that property, so the page works nothing out a second time.
   const own = !!v.slug && app.slug === v.slug;
-  // The votes waiting on you: the band's Needs you count, the hub's row,
-  // and the Communities tab's badge and switcher (features/workshop/
-  // community-scope.ts), which learn it from here while the page is up.
-  //
-  // #3526: LESS THE ONES YOU HAVE SWIPED PAST. `owed` is the band's number,
-  // so it counts only the votes not yet seen (../../workshop/needs-seen.ts,
-  // which this re-renders on). The scope is handed every vote and which ones
-  // rather than this page's answer, and works the same number out itself, so
-  // the tab's badge and the band cannot disagree about a vote seen elsewhere.
-  useNeedsSeen();
-  const owedRows = (v.queue || []).filter((row) => row.kind === 'vote');
-  const owedKeys = owedRows.map(needsRowKey).filter((k): k is string => !!k);
-  // A community with several apps asks for every one of theirs on its own
-  // page: the others' votes are counted by the same store the sidebar reads.
+  // WHAT WAITS ON YOU HERE (26 Dec 2026): the places' Needs you count and the
+  // hub's row, from the store the Communities tab, the switcher and the
+  // sidebar read (features/workshop/community-scope.ts), so none of them can
+  // say something else. It is the number of cards that page has, with the
+  // community's other apps' on its own page; null until it is counted. This
+  // page used to hand the store its own count, of the votes in its queue.
+  // A community with several apps asks for every one of theirs on its own page.
   const besideApps = hasShelf(community?.shelf) && community.shelf.home === v.slug
     ? community.shelf.apps.filter((a) => !a.home).map((a) => a.slug) : [];
   const { info: known } = useStoreState(communityScopeStore);
-  const owed = unseenNeeds(v.slug || '', owedRows.length, owedKeys)
-    + besideApps.reduce((n, a) => n + (Number(known[a]?.needs) || 0), 0);
-  const owedSig = owedKeys.join(' ');
+  const waiting = v.slug && known[v.slug]?.needs != null ? Number(known[v.slug].needs) : null;
+  const owed = waiting || 0;
+  // A vote that opened or closed here moves that number too: it is read again.
+  const votesSig = (v.queue || []).filter((row) => row.kind === 'vote').length;
+  const votesSeen = useRef<{ slug: string | null | undefined; n: number } | null>(null);
+  useEffect(() => {
+    if (!v.slug || v.loading) return;
+    const was = votesSeen.current;
+    votesSeen.current = { slug: v.slug, n: votesSig };
+    if (was && was.slug === v.slug && was.n !== votesSig) void loadCommunities(true);
+  }, [v.slug, v.loading, votesSig]);
   useEffect(() => {
     if (!v.slug || v.loading) return;
     describeCommunity(v.slug, {
-      owedCount: owedRows.length,
-      owed: owedKeys,
       ...(own && app.name ? { name: app.name, communityName: app.communityName || null, iconUrl: app.iconUrl, iconEmoji: app.iconEmoji, iconColor: app.iconColor } : {}),
       ...(community ? { audience: community.audience, memberCount: Number(community.member_count) || 0 } : {}),
       // An app added to a community: the tab and the sidebar are on that.
       home: homeOfAdded(community?.shelf, v.slug)?.slug,
     });
     if (hasShelf(community?.shelf)) describeApps(community.shelf.home, community.shelf.apps);
-  }, [v.slug, v.loading, owedRows.length, owedSig, own, app.name, app.communityName, app.iconUrl, app.iconEmoji, app.iconColor, community]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [v.slug, v.loading, own, app.name, app.communityName, app.iconUrl, app.iconEmoji, app.iconColor, community]); // eslint-disable-line react-hooks/exhaustive-deps
   // The Workshop overview's Homeroom bot line (./bot-slots.tsx), asked for
   // as the page opens so it is in hand when the overview first draws,
   // rather than inserted under its figures after (polish board #13).
@@ -2770,8 +2768,8 @@ export function DevWorkshop(): ReactNode {
                 `order` (app.css). See ./hub-cards.tsx PopularityCard. */}
             <PopularityCard slug={slug} name={community?.name || app.name || slug} data={community} />
             <ForYouCard
-              slug={slug}
               queue={v.queue}
+              waiting={waiting}
               unclaimed={v.dashboard ? v.dashboard.unclaimed : 0}
               mine={v.mine}
               alone={alone}

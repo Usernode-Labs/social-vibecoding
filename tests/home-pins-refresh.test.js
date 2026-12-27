@@ -29,7 +29,6 @@ const ROOT = path.join(__dirname, '..');
 const STORE = 'frontend/src/features/home/home-pins-store.ts';
 const SCOPE = 'frontend/src/features/workshop/community-scope.ts';
 const CARDS = 'frontend/src/features/dev-board/card/cards-store.ts';
-const SEEN = 'frontend/src/features/workshop/needs-seen.ts';
 
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -60,9 +59,10 @@ test.afterEach(() => {
   delete globalThis.fetch;
 });
 
-/** The real store, with the scope it calls replaced (its own test is below). */
+/** The real store, with the scope's read replaced (its own test is below); what a tile counts is the scope's own rule. */
+const { votesWaiting } = loadTsx(SCOPE);
 function loadStore(scope = { loadCommunities: async () => {} }) {
-  return loadTsx(STORE, { stubs: { '../workshop/community-scope': scope } });
+  return loadTsx(STORE, { stubs: { '../workshop/community-scope': { votesWaiting, ...scope } } });
 }
 
 /** `fetch` answering every endpoint, recording the call and its init. */
@@ -111,7 +111,7 @@ test('a refresh during a read queues ONE more, and the tiles end on the newer nu
     for (const c of calls.splice(0)) {
       const body = c.url === '/api/me/home-pins' ? { pins: [] }
         : c.url === '/api/apps?scope=joined' ? { apps: [] }
-          : { counts: { a: { needs } } };
+          : { counts: { a: { needs: needs + 3, votes: needs } } };
       c.resolve({ ok: true, json: async () => body });
     }
   };
@@ -149,7 +149,7 @@ test('the lists are drawn as soon as they are read, and the votes\' numbers join
   assert.equal(drawn.ready, true, 'the counts are still on their way');
   assert.deepEqual([drawn.pins.length, drawn.joined.length, Object.keys(drawn.owed).length], [1, 1, 0]);
   assert.equal(done, false, 'the read ends with the numbers: a refresh waits for them');
-  answer('/api/workshop/counts', { counts: { a: { needs: 2 } } });
+  answer('/api/workshop/counts', { counts: { a: { needs: 5, votes: 2 } } });
   await read;
   assert.equal(store.homePinsStore.get().owed.a, 2);
   assert.equal(store.homePinsStore.get().pins, drawn.pins, 'the lists are not drawn again');
@@ -157,7 +157,7 @@ test('the lists are drawn as soon as they are read, and the votes\' numbers join
   // All three together are one draw.
   draws.length = 0;
   const next = store.loadHomePins();
-  answer('/api/workshop/counts', { counts: { a: { needs: 1 } } });
+  answer('/api/workshop/counts', { counts: { a: { needs: 4, votes: 1 } } });
   await tick();
   answer('/api/me/home-pins', { pins });
   answer('/api/apps?scope=joined', { apps: [] });
@@ -173,7 +173,7 @@ test('a failed counts read keeps the number already on the tiles', async () => {
     if (u === '/api/workshop/counts' && failing) throw new Error('offline');
     const body = u === '/api/me/home-pins' ? { pins: [] }
       : u === '/api/apps?scope=joined' ? { apps: [] }
-        : { counts: { a: { needs: 4 } } };
+        : { counts: { a: { needs: 6, votes: 4 } } };
     return { ok: true, json: async () => body };
   };
   const store = loadStore();
@@ -238,7 +238,6 @@ test('the community scope asks for a fresh counts answer when forced', async () 
   const scope = loadTsx(SCOPE, {
     stubs: {
       '../dev-board/card/cards-store': loadTsx(CARDS),
-      './needs-seen': loadTsx(SEEN),
     },
   });
 

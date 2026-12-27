@@ -21,7 +21,9 @@
 //      moderator hid.
 //   6. The short read (NEEDS_THREADS_SQL) loses no thread the full one finds,
 //      one whose state was never stored among them.
-//   7. The staging project with one of each (migrate.js seedStagingNeedsRun),
+//   7. Every number is the page's: the tab's count and the projects', the
+//      Communities page's card, All workshop threads and Homeroom bot's answer.
+//   8. The staging project with one of each (migrate.js seedStagingNeedsRun),
 //      which the declared check and the before and after shots open.
 //
 // Run with: TEST_DATABASE_URL=postgres://… node --test tests/needs-cards-postgres.test.js
@@ -56,6 +58,10 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
   require('../src/db/pool').getPool = () => pool;
   const aiWork = require('../src/services/ai-work');
   const { needsCardsFor } = require('../src/services/needs-cards');
+  const overview = require('../src/routes/workshop-overview');
+  const { loadTsx } = require('./lib/render-tsx');
+  const tally = loadTsx('frontend/src/features/ai/tally.ts');
+  const { countKey } = loadTsx('frontend/src/features/review-flow/task.ts');
   const notifications = require('../src/services/notifications');
 
   const one = async (sql, params) => (await pool.query(sql, params)).rows[0];
@@ -93,6 +99,32 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
      VALUES ($1, $2, $3, 'issue', $4, $5) RETURNING id, thread_id`, [app.id, by.id, content, issue, ago(hours)]);
   const cards = async (who) => (await needsCardsFor(pool, { user: { id: who.id }, deps: { bot } })).items;
   const listed = async (who) => (await cards(who)).map((c) => `${c.kind}:${c.title}`);
+  // EVERY NUMBER IS THE PAGE'S: the count behind the tab and the projects, the
+  // Communities page's Needs you card (whose parts add up), All workshop
+  // threads' Needs you, and Homeroom bot's answer. Each is worked out here as
+  // its own screen does.
+  const agree = async (who, when) => {
+    const about = { user: { id: who.id }, deps: { bot } };
+    const plain = (v) => JSON.parse(JSON.stringify(v));
+    const [run, counted, feed, work, answer] = await Promise.all([
+      cards(who), overview.countsFor(pool, about), overview.needsFeedFor(pool, about), aiWork.workFor(pool, about), aiWork.pageLists(pool, about)]);
+    const card = tally.needsTally(plain(feed), plain(work));
+    const said = {
+      count: counted.total,
+      projects: Object.values(counted.counts).reduce((n, c) => n + c.needs, 0),
+      owed: Object.values(counted.counts).reduce((n, c) => n + c.owed.length, 0),
+      card: card.count,
+      parts: card.votes + card.answers + card.act,
+      threads: tally.threadsTally(plain(work), plain(feed)).needs,
+      bot: answer.counts.needsYou,
+      botRows: answer.needsYou.length,
+    };
+    for (const [what, n] of Object.entries(said)) assert.equal(n, run.length, `${who.username}, ${when}: ${what}`);
+    assert.equal(Object.values(counted.counts).reduce((n, c) => n + c.votes, 0), card.votes, `${who.username}, ${when}: votes`);
+    // And each thing is known by the same key on both sides, so what is
+    // answered on the page is off the number.
+    assert.deepEqual(run.map(countKey).sort(), Object.values(counted.counts).flatMap((c) => c.owed).sort(), `${who.username}, ${when}: keys`);
+  };
 
   // ── 1, 2. What waits on Ada, and what does not ─────────────────────────
   const vote = await change(501, bob, 'promoted', { hours: 5 });
@@ -163,6 +195,8 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
     'thread:Change 504',
   ], 'one card a thing, newest first; not the request nobody started, the change she left, or the chat');
 
+  for (const who of [ada, bob, cid]) await agree(who, 'with one of each');
+
   // ── 5. What each shows ─────────────────────────────────────────────────
   const by = new Map(run.map((c) => [c.title, c]));
   assert.deepEqual(by.get('Servings on each recipe').box, { kind: 'plan', lines: [{ n: 1, text: 'Show servings' }, { n: 2, text: 'Ask for them' }], more: 0 });
@@ -192,6 +226,8 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
   const waits = (await aiWork.workFor(pool, { user: { id: ada.id }, deps: { bot } })).waiting.find((r) => r.title === 'Setup outside the app');
   assert.deepEqual(waits.work.causeNames, [bob.username], 'she has it under Waiting, which says who');
 
+  for (const who of [ada, bob]) await agree(who, 'with a hand-back somebody else decides');
+
   // ── 4. The private plan ────────────────────────────────────────────────
   for (const who of [bob, cid]) assert.equal((await listed(who)).some((c) => c.startsWith('plan:')), false, 'nobody else has a card for it');
   const plans = async () => (await listed(ada)).filter((c) => c.startsWith('plan:'));
@@ -209,6 +245,7 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
   for (const state of ['done', 'dropped']) {
     await pool.query('UPDATE private_threads SET state = $2 WHERE root_message_id = $1', [talk, state]);
     assert.deepEqual(await plans(), [], `gone with its thread ${state}`);
+    await agree(ada, `with the plan's thread ${state}`);
   }
 
   // ── 6. The short read loses nothing ────────────────────────────────────
@@ -219,7 +256,7 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
     assert.deepEqual(ids(short), ids(full), who.username);
   }
 
-  // ── 7. The staging project with one of each ────────────────────────────
+  // ── 8. The staging project with one of each ────────────────────────────
   // Nothing has read these threads yet, so no state is stored for them: the
   // short read has to find them all the same.
   const { seedStagingNeedsRun } = require('../src/db/migrate');
@@ -248,6 +285,7 @@ test('Needs you as one run of cards, against the full schema', { timeout: 180000
     ['mention', null, 'messages'],
     ['proposal', null, null],
   ], 'a plan, a hand-back, a fix, a mention and a vote, once each however often it runs');
+  await agree(member, 'on the staging project');
   assert.equal(seeded[1].thread.work.cause, 'operator_work', 'its hand-back is for setup outside the app (#7928)');
   // The declared checks open the same page as another account.
   assert.deepEqual((await cards(viewer)).map((c) => [c.kind, c.box?.kind || null, c.number]), [['thread', 'plan', 9307], ['proposal', null, 9306]],

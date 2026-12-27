@@ -96,7 +96,6 @@ import { ThumbRow } from '../../first-session/sketch-card';
 import { openBotTab } from '../../ai/door';
 import { openFirstVersion } from '../../ai/where';
 import type { DevWorkshopView, ListRow as BoardRow } from '../card/model';
-import { isNeedsSeen, needsRowKey, useNeedsSeen } from '../../workshop/needs-seen';
 import { useWorkshopPreview } from '../../staging/preview-observation';
 import { reloadCommunity, type CommunityPayload, type HubFirstVersion } from './community-card';
 import { channelPlace, liveTopics, placeName, type PlaceKey } from './places';
@@ -621,20 +620,19 @@ const OWED_TILE = 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-
 
 /**
  * NEEDS YOU, as the card's first row: the first vote you owe and how many
- * more ("Builder login…, and 3 more"), "4 to vote", opening the queue — one
- * decision per screen, as it always was. The queue also carries requests
- * nobody has claimed, which are the group's to pick up rather than yours to
- * answer, so they are not counted here.
+ * more things wait ("Builder login…, and 3 more"), with how many there are
+ * ("4 to vote" while they are all votes, else "4 waiting"), opening the page
+ * that has a card for each. The queue also carries requests nobody has
+ * claimed, which are the group's to pick up rather than yours to answer, so
+ * they are not counted here.
  *
- * #3526: THE COUNT IS WHAT YOU HAVE NOT SEEN. A vote swiped past in the feed
- * unanswered is left out of it, as the band's count leaves it out
- * (../../workshop/needs-seen.ts), and the first title is the first vote you
- * have not seen. The row stays while any vote is owed, seen or not: with
- * nothing new it says how many skipped ones are still open instead.
+ * `waiting` is that page's own number (../../workshop/community-scope.ts),
+ * null until it is counted: the row then says no number, rather than one
+ * that changes.
  */
-function NeedsRow({ queue, slug, canPost, onOpen, outsider = false }: {
+function NeedsRow({ queue, waiting, canPost, onOpen, outsider = false }: {
   queue: DevWorkshopView['queue'];
-  slug: string;
+  waiting: number | null;
   canPost: boolean;
   onOpen: () => void;
   /**
@@ -645,7 +643,6 @@ function NeedsRow({ queue, slug, canPost, onOpen, outsider = false }: {
   outsider?: boolean;
 }): ReactNode {
   const t = useMessages('project');
-  useNeedsSeen();
   const votes = queue.filter((row) => row.kind === 'vote');
   if (outsider) {
     return (
@@ -669,17 +666,13 @@ function NeedsRow({ queue, slug, canPost, onOpen, outsider = false }: {
       </div>
     );
   }
-  const fresh = votes.filter((row) => !isNeedsSeen(slug, needsRowKey(row)));
-  const skipped = votes.length - fresh.length;
-  const first = fresh.find((row) => row.t === 'card') || null;
-  const count = fresh.length;
+  const first = votes.find((row) => row.t === 'card') || null;
+  const count = waiting || 0;
   const title = first && first.t === 'card' ? first.card.title.text || first.card.title.title : '';
-  const sub = count && title ? (
+  const sub = title ? (
     <span data-ws-hub-needs-first="">
       {count > 1 ? t('project:hub.forYou.needs.firstAndMore', { title, count: count - 1 }) : title}
     </span>
-  ) : !count && skipped ? (
-    <span data-ws-hub-needs-skipped="">{t('project:hub.needs.skipped', { count: skipped })}</span>
   ) : undefined;
   return (
     <div className="dev-ws-foryou-item" data-ws-hub-needs="" data-ws-hub-needs-votes={String(count)}>
@@ -689,12 +682,14 @@ function NeedsRow({ queue, slug, canPost, onOpen, outsider = false }: {
         className="dev-ws-foryou-row"
         data-ws-hub-needs-open=""
         onClick={onOpen}
-        leading={<IconTile size="xs" className={count ? OWED_TILE : undefined}><BallotIcon aria-hidden="true" /></IconTile>}
+        leading={<IconTile size="xs" className={OWED_TILE}><BallotIcon aria-hidden="true" /></IconTile>}
         titleClassName={TITLE_WITH_PILL}
-        title={pillTitle(t('project:hub.needs.title'), count ? <StateTag state="needs">{t('project:hub.needs.toVote', { count })}</StateTag> : null)}
+        title={pillTitle(t('project:hub.needs.title'), count ? (
+          <StateTag state="needs">{t(count > votes.length ? 'project:hub.needs.waiting' : 'project:hub.needs.toVote', { count })}</StateTag>
+        ) : null)}
         subtitle={sub}
       />
-      {count && !canPost ? (
+      {votes.length && !canPost ? (
         <p className="dev-ws-hub-needs-join" data-ws-hub-needs-join="">{t('project:hub.needs.joinToVote')}</p>
       ) : null}
     </div>
@@ -822,10 +817,11 @@ function DiscussionRow({ data, onOpen, outsider = false }: {
  * (`discussionHere`): the room is already on the page.
  */
 export function ForYouCard({
-  slug, queue, unclaimed, mine, alone, data, canPost, onNeeds, onWork, onDiscussion, discussionHere = false,
+  queue, waiting, unclaimed, mine, alone, data, canPost, onNeeds, onWork, onDiscussion, discussionHere = false,
 }: {
-  slug: string;
   queue: DevWorkshopView['queue'];
+  /** How many cards the project's Needs you has for the viewer; null until it is counted. */
+  waiting: number | null;
   /** Open requests nobody has picked up (the view model's
       `dashboard.unclaimed`): Needs you is votes alone, so with no vote
       owed its quiet line names them and opens the Workshop. */
@@ -843,7 +839,9 @@ export function ForYouCard({
 }): ReactNode {
   const t = useMessages('project');
   const headId = useId();
-  const owes = owesVote(queue);
+  // Signed in and not in it: the votes are the group's, the room theirs to read.
+  const outsider = !!data && !data.is_member;
+  const owes = owesVote(queue) || (!outsider && (waiting || 0) > 0);
   const claims = Math.max(0, Number(unclaimed) || 0);
   const needs = owes || !alone || claims > 0;
   // The Workshop's row is for anyone signed in, whose work there may be, or
@@ -852,15 +850,13 @@ export function ForYouCard({
   const talk = !!(data && data.channel);
   // The Discussion card is the room on this page: no row for it as well.
   const room = talk && !discussionHere;
-  // Signed in and not in it: the votes are the group's, the room theirs to read.
-  const outsider = !!data && !data.is_member;
   if (!needs && !work && !room) return null;
   return (
     <section className="dev-ws-hub-section" data-ws-hub-for-you="" aria-labelledby={headId}>
       <SectionHeader id={headId} className={HUB_HEAD}>{t('project:hub.forYou.title')}</SectionHeader>
       <div className="dev-ws-strip dev-ws-foryou">
         {owes
-          ? <NeedsRow queue={queue} slug={slug} canPost={canPost} onOpen={onNeeds} outsider={outsider} />
+          ? <NeedsRow queue={queue} waiting={waiting} canPost={canPost} onOpen={onNeeds} outsider={outsider} />
           : <NothingToVote unclaimed={claims} onOpen={onWork} alone={alone} />}
         {work ? <WorkshopRow onOpen={onWork} /> : null}
         {room ? <DiscussionRow data={data} onOpen={onDiscussion} outsider={outsider} /> : null}

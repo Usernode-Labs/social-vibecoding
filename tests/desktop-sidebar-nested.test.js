@@ -74,7 +74,7 @@ test('the places: the column\'s own list, with no topic rows and no fold', () =>
   assert.match(rail, /const open = sidebarRows && \(onPage === slug \|\| \(inApp && yours\)\);/, 'it opens with the page, or the app of one of yours');
   assert.match(rail, /<NestSlot open=\{open\} className="platform-rail-nest platform-rail-places" rows="\.dev-ws-place, \.dev-ws-places-head">\s*<RailPlaces slug=\{slug\} onPage=\{onPage === slug\} needs=\{needs\} many=\{!!many\} \/>/);
   // Open, its votes are Needs you's count, in its app too (audit N04).
-  assert.match(rail, /const needs = c && !c\.unchosen \? Number\(c\.needs\) \|\| 0 : 0;\s*const votes = open \? 0 : needs;/, 'open, its votes are Needs you\'s count');
+  assert.match(rail, /const needs = asksForYou\(c\) \? Number\(c!\.needs\) \|\| 0 : 0;\s*const votes = open \? 0 : needs;/, 'open, its votes are Needs you\'s count');
   assert.match(rail, /owed=\{here && !many \? place\.owed : needs\}/);
 });
 

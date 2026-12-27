@@ -80,17 +80,22 @@ test('rule 2: Waiting on someone is what waits on another person, its facts each
   assert.deepEqual(facts([]), [], 'a zero says nothing');
 });
 
-test('rule 2b: yours (filed or claimed) and not started, or stalled with the move yours, is Needs you: Take a look', () => {
-  // The real case: your own requests nobody had started sat in Waiting on someone, tagged Not started.
+test('rule 2b: Needs you is what stops until you act: yours alone is not enough, the move has to be yours', () => {
+  // 26 Dec 2026: the set the Needs you page shows. A request of yours nobody
+  // has started, and a change you left, stop nothing: they wait in Waiting
+  // on someone, in their own words, and no number counts them.
   const mine = { stage: 'notStarted', yours: true };
-  assert.equal(r.cardOf(mine), 'needs');
-  assert.equal(say(r.tagOf(mine)), message('messages:ai.pill.needsYou'));
-  assert.equal(r.tagOf(mine).kind, 'act');
-  assert.equal(r.cardOf({ stage: 'stalled', yours: true }), 'needs');
-  assert.equal(r.cardOf({ stage: 'answer', yourMove: true }), 'needs', 'what waits on your answer');
+  assert.equal(r.cardOf(mine), 'others');
+  assert.equal(say(r.tagOf(mine)), 'Not started');
+  assert.equal(r.cardOf({ stage: 'stalled', yours: true }), 'others');
+  assert.equal(say(r.tagOf({ stage: 'stalled', yours: true })), 'Not moving');
+  const asked = { stage: 'answer', yours: true, yourMove: true };
+  assert.equal(r.cardOf(asked), 'needs', 'what waits on your answer');
+  assert.equal(say(r.tagOf(asked)), message('messages:ai.pill.needsYou'));
+  assert.equal(r.tagOf(asked).kind, 'act');
   assert.equal(r.cardOf({ stage: 'answer', yours: true }), 'others', 'yours, but it waits on somebody else');
   assert.equal(r.cardOf({ stage: 'making', yours: true }), 'progress', 'yours and moving: In progress');
-  assert.deepEqual(r.factsOf('needs', [mine, { stage: 'making', asks: 'vote' }]).map((f) => message(f.id, f.values)), ['1 vote', '1 more to look at']);
+  assert.deepEqual(r.factsOf('needs', [asked, { stage: 'making', asks: 'vote' }]).map((f) => message(f.id, f.values)), ['1 vote', '1 more to look at']);
 });
 
 test('rule 3: In progress\'s facts: N running · N waiting', () => {
@@ -191,26 +196,26 @@ test('each list maps its own data into the facts: the tab\'s threads (threadTask
   assert.equal(m.threadTask(t('checking', { work: { line: { code: 'approved_checking' } } })).stage, 'almost', 'approved: almost live');
   assert.equal(m.threadTask(t('reading', { whoYou: true, work: { line: { code: 'waiting' } } })).yours, true);
   // Live case (1 Dec 2026, PR 7335): a change syncing with main that the server
-  // grouped under Waiting is In progress, whatever its group; and the person's
-  // own request that nobody is moving (#6277) is Needs you, Take a look.
+  // grouped under Waiting is In progress, whatever its group. The person's
+  // own request that nobody is moving waits on someone (26 Dec 2026); what is
+  // handed back to them to decide is Needs you, Take a look.
   for (const stage of ['up_for_vote', 'building', 'checking', 'going_live']) {
     assert.equal(r.cardOf(m.threadTask(t(stage, { group: 'waiting', work: { line: { code: 'syncing' } } }))), 'progress', stage);
   }
   for (const th of [
     t('reading', { whoYou: true, group: 'waiting', work: { line: { code: 'waiting' } } }),
     t('stopped', { whoYou: true, group: 'waiting' }),
-    t('waiting_for_you', { whoYou: true, group: 'waiting', work: { why: 'decide' } }),
-  ]) {
-    assert.equal(r.cardOf(m.threadTask(th)), 'needs', th.work.stage);
-    assert.equal(say(r.tagOf(m.threadTask(th))), message('messages:ai.pill.needsYou'));
-  }
+  ]) assert.equal(r.cardOf(m.threadTask(th)), 'others', th.work.stage);
+  const asked = m.threadTask(t('waiting_for_you', { whoYou: true, group: 'waiting', work: { why: 'decide' } }));
+  assert.equal(r.cardOf(asked), 'needs');
+  assert.equal(say(r.tagOf(asked)), message('messages:ai.pill.needsYou'));
 
   const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
   const brief = (extra = {}) => ({ kind: 'request', noun: 'request', n: 9, by: '', mine: false, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'request', at: 0, ago: '', tags: [], vote: null, ...extra });
   const item = (col, b, end = { kind: 'row' }) => ({ key: 'k', entry: { key: 'k', col, row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:9', ref: null }, line: null, end });
   assert.equal(l.entryTask(item('issues', brief())).stage, 'notStarted');
-  assert.equal(r.cardOf(l.entryTask(item('issues', brief({ mine: true })))), 'needs', 'rule 2b, on the Workshop too');
-  assert.equal(r.cardOf(l.entryTask(item('issues', brief({ claimedYou: true })))), 'needs', 'claimed by you');
+  assert.equal(r.cardOf(l.entryTask(item('issues', brief({ mine: true })))), 'others', 'rule 2b, on the Workshop too');
+  assert.equal(r.cardOf(l.entryTask(item('issues', brief({ claimedYou: true })))), 'others', 'claimed by you');
   assert.equal(l.entryTask(item('issues', brief({ unclaimed: false }))).stage, 'making', 'somebody picked it up');
   assert.equal(l.entryTask(item('issues', brief({ waits: { why: 'stopped', who: 'jo' } }))).stage, 'stalled');
   assert.equal(l.entryTask(item('issues', brief({ waits: { why: 'question', who: 'jo' } }))).waitsOn, 'jo');
@@ -241,14 +246,14 @@ test('both lists draw the four cards through the one component, and neither work
   assert.equal((cards.match(/lift="moved"/g) || []).length, 2, 'what moved stays above Show more');
 });
 
-test('the shared cards, rendered: a row of yours nobody has started is in Needs you with Take a look; one you voted on waits in In progress', () => {
+test('the shared cards, rendered: a row that waits on your answer is in Needs you with Take a look; one of yours nobody has started is not; one you voted on waits in In progress', () => {
   const noop = () => {};
   const line = (key, task, title) => ({ key, kind: 'x', app: null, glyph: 'code', number: 1, title, right: 'own words', tooltip: title, why: null, owe: false, open: noop, task, end: { kind: 'state', text: 'own words' }, pic: null });
   const html = renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', {
     rows: [
-      line('a', { stage: 'notStarted', yours: true }, 'Mine, not started'),
+      line('a', { stage: 'answer', yours: true, yourMove: true }, 'Waits on my answer'),
       line('b', { stage: 'approval', vote: { yes: 2, need: 3, mine: 'yes' } }, 'Voted already'),
-      line('c', { stage: 'notStarted' }, 'Somebody else'),
+      line('c', { stage: 'notStarted', yours: true }, 'Mine, not started'),
     ],
     ready: { needs: true, others: true, progress: true },
     reading: () => 'Reading',
@@ -265,8 +270,8 @@ test('the shared cards, rendered: a row of yours nobody has started is in Needs 
   const needs = html.slice(at('needs'), at('others'));
   const others = html.slice(at('others'), at('progress'));
   const progress = html.slice(at('progress'), at('done'));
-  assert.match(needs, /Mine, not started[\s\S]*?data-ai-row-end="act">Take a look</);
-  assert.match(others, /Somebody else[\s\S]*?data-ai-row-end="state">Not started</);
+  assert.match(needs, /Waits on my answer[\s\S]*?data-ai-row-end="act">Take a look</);
+  assert.match(others, /Mine, not started[\s\S]*?data-ai-row-end="state">Not started</);
   assert.match(progress, /Voted already[\s\S]*?data-ai-row-end="state">You said yes · 2\/3</);
   assert.match(needs, /data-board-card-n="">1</);
   assert.match(others, /1 not started/);
@@ -469,12 +474,12 @@ test('rule 17: claimed is not being made: an old claim, an assignee alone or onl
   const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
   const brief = (extra = {}) => ({ kind: 'request', noun: 'request', n: 4678, by: 'evan', mine: false, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'request', at: 0, ago: '', tags: [], vote: null, ...extra });
   const item = (col, b) => ({ key: 'k', entry: { key: 'k', col, row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:4678', ref: null }, line: null, end: { kind: 'row' } });
-  // Yours: Needs you, Take a look. Somebody else's: Waiting on someone, Not started. Either column.
+  // Yours or somebody else's: Waiting on someone, Not started. Either column.
   for (const col of ['issues', 'inprogress']) {
     const mine = l.entryTask(item(col, brief({ mine: true, unclaimed: false, live: false })));
     assert.equal(mine.stage, 'notStarted', col);
-    assert.equal(r.cardOf(mine), 'needs', col);
-    assert.equal(say(r.tagOf(mine)), message('messages:ai.pill.needsYou'));
+    assert.equal(r.cardOf(mine), 'others', col);
+    assert.equal(say(r.tagOf(mine)), 'Not started');
     const theirs = l.entryTask(item(col, brief({ unclaimed: false, live: false })));
     assert.equal(r.cardOf(theirs), 'others', col);
     assert.equal(say(r.tagOf(theirs)), 'Not started');
@@ -484,7 +489,7 @@ test('rule 17: claimed is not being made: an old claim, an assignee alone or onl
   assert.match(read('src/services/work-state.js'), /const CLAIM_DAYS = 7;/);
   const m = loadTsx('frontend/src/features/ai/model.ts');
   const th = { threadId: 1, number: 4678, kind: 'work', title: 'T', app: null, change: null, href: '', group: 'waiting', at: null, whoYou: true, work: { stage: 'reading', line: { code: 'waiting' } }, quietDays: 52 };
-  assert.equal(r.cardOf(m.threadTask(th)), 'needs');
+  assert.equal(r.cardOf(m.threadTask(th)), 'others');
   // A "Not started" word never stands on a row being made.
   assert.match(read('frontend/src/features/dev-board/list/board-list.tsx'), /\(line\.task && line\.task\.stage !== 'notStarted' \? line : \{\s*\.\.\.line, right: notStarted,/);
 });
@@ -506,7 +511,7 @@ test('rule 18: an open change or session with no activity for 7 days is Not movi
   assert.equal(quiet.stage, 'stalled');
   assert.equal(r.cardOf(quiet), 'others', 'somebody else\'s: Waiting on someone');
   assert.equal(say(r.tagOf(quiet)), 'Not moving');
-  assert.equal(r.cardOf(l.entryTask(item({ ...session, mine: true, quiet: true }))), 'needs', 'yours: Needs you, Take a look');
+  assert.equal(r.cardOf(l.entryTask(item({ ...session, mine: true, quiet: true }))), 'others', 'yours: Waiting on someone too, it stops nobody');
   assert.equal(l.entryTask(item(session)).stage, 'making');
 
   // The bot tab: the server's quietDays on a person's open session.
@@ -521,7 +526,7 @@ test('rule 18: an open change or session with no activity for 7 days is Not movi
   const m = loadTsx('frontend/src/features/ai/model.ts');
   const th = (extra) => ({ threadId: 1, number: 3138, kind: 'work', title: 'T', app: null, change: null, href: '', group: 'next', at: null, work: { stage: 'building' }, ...extra });
   assert.equal(m.threadTask(th({ quietDays: 66, by: 'you', whoYou: true })).stage, 'stalled');
-  assert.equal(r.cardOf(m.threadTask(th({ quietDays: 66, by: 'you', whoYou: true }))), 'needs');
+  assert.equal(r.cardOf(m.threadTask(th({ quietDays: 66, by: 'you', whoYou: true }))), 'others');
   assert.equal(m.threadTask(th({ quietDays: 66, by: 'bot' })).stage, 'making');
 
   // "Session #5000 · for #3138" is called by #3138's title.
@@ -845,7 +850,7 @@ test('#7501: a filed request the bot took reads waiting its turn, so the List pu
   assert.equal(mine.stage, 'making');
   assert.equal(r.cardOf(mine), 'progress', 'In progress');
 
-  // The bot will not take it: no queue row, nothing started, so Needs you.
+  // The bot will not take it: no queue row, nothing started, so Waiting on someone.
   const waiting = workState.derive({ enqueued_at: at });
   assert.equal(waiting.stage, 'reading');
   assert.equal(waiting.line.code, 'waiting');
@@ -854,8 +859,8 @@ test('#7501: a filed request the bot took reads waiting its turn, so the List pu
   assert.equal(AppView._issueLiveWork(kept), false);
   const notStarted = l.entryTask(item('issues', brief({ mine: true, live: false })));
   assert.equal(notStarted.stage, 'notStarted');
-  assert.equal(r.cardOf(notStarted), 'needs');
-  assert.equal(say(r.tagOf(notStarted)), message('messages:ai.pill.needsYou'));
+  assert.equal(r.cardOf(notStarted), 'others');
+  assert.equal(say(r.tagOf(notStarted)), 'Not started');
 });
 
 test('#7501: a request whose standing is a change stage is being worked on with no in_progress', () => {

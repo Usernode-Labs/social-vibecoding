@@ -101,7 +101,7 @@ test('counts say what they count aloud, and a zero says nothing', () => {
   // The shell's one cap (lib/count-cap.ts), which the list draws its counts with.
   const { capCount: countText } = loadTsx('frontend/src/lib/count-cap.ts');
   assert.match(read(LIST), /import \{ capCount \} from '\.\.\/\.\.\/\.\.\/lib\/count-cap';/);
-  assert.equal(countPhrase('needs', 29), '29 to vote');
+  assert.equal(countPhrase('needs', 29), '29 waiting on you');
   assert.equal(countPhrase('c:onboarding', 3), '3 unread');
   assert.equal(countPhrase('needs', 0), null);
   assert.equal(countText(120), '99+');
@@ -110,7 +110,7 @@ test('counts say what they count aloud, and a zero says nothing', () => {
   assert.equal(countPhrase('c:x', 150, countText(150)), '99+ unread');
   assert.equal(countPhrase('c:x', 150), '150 unread');
   const html = list({ owed: 29 });
-  assert.match(html, /data-place="needs"[\s\S]*?<span class="dev-ws-place-count" data-place-count="" aria-hidden="true">29<\/span><span class="sr-only"> \(29 to vote\)<\/span><\/a>/);
+  assert.match(html, /data-place="needs"[\s\S]*?<span class="dev-ws-place-count" data-place-count="" aria-hidden="true">29<\/span><span class="sr-only"> \(29 waiting on you\)<\/span><\/a>/);
   // The unread count that sat on the Discussion row went with it (6 Dec 2026).
   const unread = list({ places: { owed: 0, channels: [channel({ kind: 'general', handle: 'general', unread: 2 })] } });
   assert.doesNotMatch(unread, /data-place="discussion"/);
@@ -130,7 +130,7 @@ test('Needs you keeps its own count while lit, and no channel row draws one', ()
   }
   assert.doesNotMatch(list({ places }), /unread/, 'away from it, no row keeps one either');
   const needs = list({ place: 'needs', owed: 29 });
-  assert.match(needs, /data-place="needs" aria-current="page"[\s\S]*?<span class="dev-ws-place-count" data-place-count="" aria-hidden="true">29<\/span><span class="sr-only"> \(29 to vote\)<\/span>/,
+  assert.match(needs, /data-place="needs" aria-current="page"[\s\S]*?<span class="dev-ws-place-count" data-place-count="" aria-hidden="true">29<\/span><span class="sr-only"> \(29 waiting on you\)<\/span>/,
     'Needs you still counts while you are on it');
 });
 

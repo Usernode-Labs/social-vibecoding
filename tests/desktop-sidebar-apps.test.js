@@ -35,6 +35,7 @@ function drawRow(here, { info, list, slug = 'chess', record = null } = {}) {
   const { RailCommunityRow } = loadTsx(RAIL, {
     stubs: {
       '../workshop/community-scope': {
+        asksForYou: (entry) => !!entry && !entry.unchosen,
         communityScopeStore: { get: () => state, subscribe: () => () => {} },
         goToCommunity: () => {},
       },
@@ -164,7 +165,7 @@ test('the source: the part holds App, then the places; the five leave the pins o
   // waiting on you, not the remainder after the rows under it.
   const bar = read('frontend/src/features/nav/tab-bar.tsx');
   assert.match(bar, /const votes = Number\(scope\.badgeNeeds\) \|\| 0;/);
-  assert.match(bar, /\{key === 'workshop' \? <VotesBadge count=\{votes\} \/> : null\}/);
+  assert.match(bar, /\{key === 'workshop' \? <VotesBadge count=\{votes\} other=\{notVotes\} \/> : null\}/);
   assert.doesNotMatch(bar, /votesElsewhere|platform-tab-all-votes/);
 });
 
@@ -195,12 +196,15 @@ test('a part inside a part: the inner one opens with the outer, not after it', (
 });
 
 test('in its app, the row\'s votes move to Needs you under it instead of vanishing (audit N04)', () => {
-  const info = { chess: { ...CHESS.chess, needs: 2 } };
+  const info = { chess: { ...CHESS.chess, needs: 2, votes: 2 } };
   // Folded (another page): the row carries the figure, before its pin (One
   // Home, #6361), and says it in words inside its link.
   const folded = drawRow({ onPage: 'other' }, { info });
   assert.match(folded, /<span class="platform-rail-votes" aria-hidden="true">2<\/span><button type="button" class="platform-rail-pin"[^>]*>[\s\S]*?<\/button><\/div>/);
   assert.match(folded, new RegExp(`<span class="sr-only">${message('core:tabs.votesWaiting', { count: 2 })}</span></a>`));
+  // Said as votes only while votes are all there is.
+  assert.match(drawRow({ onPage: 'other' }, { info: { chess: { ...info.chess, votes: 1 } } }),
+    new RegExp(`<span class="sr-only">${message('core:tabs.needsWaiting', { count: 2 })}</span></a>`));
   // In its app the part opens: the row gives its figure to Needs you.
   const inApp = drawRow({ onApp: 'chess', live: ['chess'] }, { info });
   assert.doesNotMatch(inApp, /platform-rail-votes/);

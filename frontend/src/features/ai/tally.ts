@@ -58,10 +58,11 @@ export interface NeedsBand {
 /**
  * Pure: the one Needs you set every surface counts and lists. `rows` are
  * Needs you's own rows (the feed, Homeroom bot's hand-backs, @ mentions and
- * private threads) that the one set of rules puts in Needs you; `threads` are
- * the open In progress or Waiting threads it puts there too (your own work
- * nobody started, a setup hand-back, a fix of yours). A thread the feed
- * already lists is dropped by the model's own dedupe.
+ * private threads with a plan to answer) that the one set of rules puts in
+ * Needs you; `threads` are the open In progress or Waiting threads it puts
+ * there too. A thread the feed already lists is dropped by the model's own
+ * dedupe. It is the set the Needs you page has cards for
+ * (src/services/needs-cards.js, 26 Dec 2026).
  */
 export function needsBand(needs: NeedItem[] | null, work: AiWork | null): NeedsBand {
   const rows = needsYou(needs, work).filter((row) => cardOf(needTask(row)) === 'needs');
@@ -110,8 +111,8 @@ export function threadListPaths(demo: boolean): { work: string; needs: string } 
  *            the one set of rules calls a vote (task-model.ts askOfKey)
  *   answers  Homeroom bot's questions and a request waiting on your answer
  *   act      everything else waiting on you to act on (a setup hand-back,
- *            a plan, an @ mention, your own change waiting on a fix, an
- *            unfinished private thread), so the parts add up
+ *            a plan, an @ mention, your own change waiting on a fix), so
+ *            the parts add up
  *
  * The parts add up to `count`, which equals threadsTally(...).needs, so the
  * card's bar and the All workshop threads card say the same number.

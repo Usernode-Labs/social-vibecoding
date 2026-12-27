@@ -244,6 +244,16 @@ export function taskOf(item: NeedsFeedItem): TaskCard | null {
   return null;
 }
 
+/**
+ * Pure: what the counts know an item by (src/services/needs-cards.js
+ * needsSetFor): a vote by its approval epoch, so one just cast is off every
+ * number at once (../workshop/community-scope.ts owedLessSaved).
+ */
+export function countKey(item: Pick<NeedsFeedItem, 'kind' | 'id' | 'epoch' | 'waitingOn'>): string {
+  if (item.waitingOn?.length) return `fix:${item.id}`;
+  return item.kind === 'proposal' || item.kind === 'ballot' ? `proposal:${item.id}@${item.epoch}` : `${item.kind}:${item.id}`;
+}
+
 /** Pure: what the run knows an item by. A thread that asks for something else than it did is another card. */
 export function runKey(item: NeedsFeedItem): string {
   if (item.kind === 'thread' && item.thread) {

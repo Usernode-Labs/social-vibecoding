@@ -32,10 +32,10 @@ import { placeName, placeTitleHandle, type PlaceKey } from './places';
 import { livePlace, placeStore, toggleTray } from './place-store';
 import { PHONE_QUERY } from '../../../lib/layout';
 
-/** What waits for you, aloud: "29 to vote, 4 unread", or null for nothing. Pure. */
+/** What waits for you, aloud: "29 waiting on you, 4 unread", or null for nothing. Pure. */
 export function waitingPhrase(owed: number, unread: number): string | null {
   const parts: string[] = [];
-  if (owed > 0) parts.push(translate('project:places.bar.toVote', { count: owed }));
+  if (owed > 0) parts.push(translate('project:places.bar.needsYou', { count: owed }));
   if (unread > 0) parts.push(translate('project:places.bar.unread', { count: unread }));
   return parts.length ? listText(parts) : null;
 }

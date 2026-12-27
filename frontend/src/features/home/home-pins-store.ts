@@ -38,7 +38,7 @@ import { keepCopy, keptCopy, keptLoaded } from '../../lib/kept-copies';
 import { createStore } from '../../lib/plain-store.js';
 import { sharedJson } from '../../lib/shared-read';
 import { keepDevicePins, takeDevicePins } from '../guest/device-pins';
-import { loadCommunities } from '../workshop/community-scope';
+import { loadCommunities, votesWaiting } from '../workshop/community-scope';
 
 export interface HomePin {
   slug: string;
@@ -98,11 +98,11 @@ async function readJson(url: string, init?: RequestInit): Promise<any> {
   return res.json();
 }
 
-/** The tiles' numbers from one counts answer. */
+/** The tiles' numbers from one counts answer: the votes, which is what a tile says ("3 to vote"). */
 function owedFrom(countsBody: any): Record<string, number> {
   const owed: Record<string, number> = {};
   for (const [slug, c] of Object.entries(countsBody?.counts || {}) as Array<[string, any]>) {
-    owed[slug] = c && !c.unchosen ? Math.max(0, Number(c.needs) || 0) : 0;
+    owed[slug] = votesWaiting(c);
   }
   return owed;
 }

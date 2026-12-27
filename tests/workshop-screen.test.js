@@ -87,24 +87,27 @@ test('"working" is the viewer\'s own work, in the lander\'s three shapes', () =>
   assert.match(sql, /COALESCE\(ms\.n, 0\) \+ COALESCE\(mp\.n, 0\) \+ COALESCE\(mg\.n, 0\)\) AS working/);
 });
 
-test('"needs" is the votes owed, on the lander\'s own predicate', () => {
-  const sql = route.COUNTS_SQL;
-  // `_devCardMatches(kind, it, { needsVote: true })`: a proposal needs your
-  // vote when `status === 'promoted' && !my_vote` — NOT 'merging', which is
-  // past the decision.
-  assert.match(sql, /owed_proposals AS \([\s\S]*?cs\.status = 'promoted'/);
-  assert.doesNotMatch(
-    /owed_proposals AS \(([\s\S]*?)\n  \),/.exec(sql)[1],
-    /merging/,
-    'a proposal already merging is not a vote anybody still owes',
-  );
-  // And yours too (11 Nov 2026): proposing a change or opening a decision
-  // is not your yes (governance-rules.ts), so your own is owed your vote
-  // like anyone's, as the lander counts it.
-  assert.doesNotMatch(/owed_proposals AS \(([\s\S]*?)\n  \),/.exec(sql)[1], /cs\.user_id IS DISTINCT FROM \$1/);
-  assert.doesNotMatch(sql, /i\.created_by IS DISTINCT FROM \$1/);
-  // Governance votes live in their own table and carry no epoch.
-  assert.match(sql, /FROM issue_votes iv[\s\S]*?iv\.issue_id = i\.id AND iv\.user_id = \$1/);
+test('"needs" is what Needs you has cards for, and "votes" the votes among them, per project and in its community', () => {
+  // 26 Dec 2026: what waits is not counted by a query of its own. It is the
+  // run of cards (services/needs-cards.js needsSetFor), each by its key.
+  assert.doesNotMatch(route.COUNTS_SQL, /owed|pr_votes|issue_votes/);
+  const set = [
+    { slug: 'garden', key: 'proposal:7@2', part: 'votes' },
+    { slug: 'garden', key: 'thread:40', part: 'act' },
+    { slug: 'seeds', key: 'question:9', part: 'answers' },
+    { slug: 'notes', key: 'plan:3', part: 'act' },
+  ];
+  const counts = route.countsBySlug([{ slug: 'garden', home_slug: null, working: 2 }, { slug: 'quiet', home_slug: null, working: 1 }],
+    new Set(['notes']), set, new Map([['seeds', 'garden']]));
+  assert.deepEqual(counts, {
+    garden: {
+      working: 2, needs: 3, votes: 1, owed: ['proposal:7@2', 'thread:40', 'question:9'],
+      added: { seeds: { needs: 1, owed: ['question:9'] } },
+    },
+    quiet: { working: 1, needs: 0, votes: 0, owed: [] },
+    seeds: { working: 0, needs: 1, votes: 0, owed: ['question:9'] },
+    notes: { working: 0, needs: 1, votes: 0, owed: ['plan:3'], unchosen: true },
+  }, 'an added app counts on its own page and in its community, which says how many are whose');
 });
 
 test('a vote counts as cast only under the proposal\'s current approval epoch', () => {
@@ -117,12 +120,12 @@ test('a vote counts as cast only under the proposal\'s current approval epoch', 
   assert.match(src, /\$\{currentVotePredicateSql\('pv', 'cs'\)\}/);
   const { currentVotePredicateSql } = require('../src/services/pr-vote-revision');
   assert.ok(
-    route.COUNTS_SQL.includes(currentVotePredicateSql('pv', 'cs')),
+    route.NEEDS_FEED_SQL.includes(currentVotePredicateSql('pv', 'cs')),
     'the rendered query carries the shared predicate, whatever it currently says',
   );
 });
 
-test('the two `issues` CTEs read governance proposals, never the request board', () => {
+test('both reads of `issues` take governance proposals, never the request board', () => {
   // `issues` is two populations wearing one table name. Beside the governance
   // proposals it holds a `general` TWIN row per request filed through the
   // platform — the row that remembers who filed it, because GitHub files every
@@ -134,16 +137,14 @@ test('the two `issues` CTEs read governance proposals, never the request board',
   const src = read('src/routes/workshop-overview.js');
   assert.match(src, /require\('\.\.\/services\/governance-kinds'\)/);
   assert.equal((src.match(/\$\{governanceKindsSql\('i'\)\}/g) || []).length, 2,
-    'both `issues` CTEs interpolate the shared predicate rather than spelling the kinds out');
+    'the one in the counts and the one in the feed interpolate the shared predicate rather than spelling the kinds out');
 
   const { GOVERNANCE_KINDS, governanceKindsSql } = require('../src/services/governance-kinds');
-  const cte = (name) => new RegExp(`${name} AS \\(([\\s\\S]*?)\\n  \\)`).exec(route.COUNTS_SQL)[1];
-  for (const name of ['my_governance', 'owed_governance']) {
-    assert.ok(
-      cte(name).includes(governanceKindsSql('i')),
-      `${name} renders the shared predicate, whatever it currently says`,
-    );
+  for (const [name, sql] of [['MY_GOVERNANCE_WHERE', route.MY_GOVERNANCE_WHERE], ['OWED_GOVERNANCE_WHERE', route.OWED_GOVERNANCE_WHERE]]) {
+    assert.ok(sql.includes(governanceKindsSql('i')), `${name} renders the shared predicate, whatever it currently says`);
   }
+  assert.ok(route.COUNTS_SQL.includes(route.MY_GOVERNANCE_WHERE));
+  assert.ok(route.NEEDS_FEED_SQL.includes(route.OWED_GOVERNANCE_WHERE));
   // Named, never negated: a sixth kind added to the table becomes a vote
   // somebody owes only once somebody lists it here, which is the safe
   // direction for a number that asks people to do something.
@@ -183,17 +184,11 @@ test('every hand-written copy of the governance kinds still agrees with the cons
 
 test('every predicate names the viewer, and the route refuses one it has not got', async () => {
   const sql = route.COUNTS_SQL;
-  // Five populations, each gated on $1. Without this the anonymous case is
-  // not a smaller answer, it is the whole platform's. #4538 added a ninth:
-  // MY_PROPOSALS_WHERE's bot-request predicate, also on $1. #6019 added four
-  // in OWED_PROPOSALS_WHERE (a ballot owed once: the viewer's rival, vote,
-  // close and close vote) and one for the bot's questions; 5 Nov 2026, three
-  // there (OWED_QUESTIONS_FROM: the chat's open ones, the stored states that
-  // wait on the viewer's answer, and the chat's again so neither repeats).
-  // 11 Nov 2026 took four away: nothing is owed less for being the
-  // viewer's own (their change, a rival or a close vote of theirs, a
-  // decision they opened), since proposing is not their yes.
-  assert.equal((sql.match(/\$1/g) || []).length, 12,
+  // Three populations, each gated on $1 (#4538's bot-request predicate too).
+  // Without this the anonymous case is not a smaller answer, it is the whole
+  // platform's. What waits on the viewer is read by the feed, whose rows are
+  // the viewer's the same way.
+  assert.equal((sql.match(/\$1/g) || []).length, 5,
     'the viewer appears in every CTE predicate and in the collaborator join');
 
   // The refusal itself, driven rather than grepped: `getPool` is called once
@@ -227,11 +222,7 @@ test('the visibility filter is GET /api/apps\'s, so the two lists cannot disagre
     'the clause this mirrors is still the one /api/apps applies');
   // And only apps with something on them are returned: the client reads a
   // missing slug as two zeroes, so a row per app would be payload for nothing.
-  // #6664: the outer filter reads the same gated votes the counts do, so a
-  // project with only votes this viewer cannot cast drops out.
-  assert.match(sql, /\+ COALESCE\(oq\.n, 0\)\) > 0/);
-  assert.equal((sql.match(/CASE WHEN \(\$3::boolean OR a\.collab_visibility = 'public' OR me\.user_id IS NOT NULL\) THEN COALESCE\(o[pg]\.n, 0\) ELSE 0 END\)/g) || []).length, 4,
-    'two in the counts and two in the outer filter');
+  assert.match(sql, /COALESCE\(mg\.n, 0\)\) > 0/);
 });
 
 test('#5023: the Workshop asks GET /api/apps for joined rows only, not the whole catalog', () => {
@@ -836,20 +827,19 @@ test('the app\'s own Workshop switches communities through Your communities, the
 // against for the counts: a SECOND spelling of the populations that drifts,
 // so a row says "3 votes waiting" over a tab that lists two.
 
-test('#3051: the items query reads the counts\' own five predicates, once each', () => {
+test('#3051: each population is defined once, and every reader interpolates it', () => {
   const src = read('src/routes/workshop-overview.js');
-  // One definition per population, interpolated into both queries.
+  // One definition per population, interpolated into every query that reads it.
   for (const name of ['MY_SESSIONS_WHERE', 'MY_PROPOSALS_WHERE', 'MY_GOVERNANCE_WHERE',
     'OWED_PROPOSALS_WHERE', 'OWED_GOVERNANCE_WHERE', 'OWED_QUESTIONS_WHERE']) {
     assert.equal((src.match(new RegExp(`const ${name} = `, 'g')) || []).length, 1, `${name} is defined once`);
-    // The owed populations are read a third time, by the Needs you feed
-    // (#3270), so the tab's cards and the counts beside it cannot disagree,
-    // and a fourth by the same feed counted per project
-    // (OWED_BY_COMMUNITY_SQL), so a per-project count agrees with that feed
-    // about what is waiting and where.
-    const reads = name.startsWith('OWED_') ? 4 : 2;
-    assert.equal((src.match(new RegExp(`\\$\\{${name}\\}`, 'g')) || []).length, reads,
-      `${name} is read by COUNTS_SQL and ITEMS_SQL alike${reads === 4 ? ', and by NEEDS_FEED_SQL and OWED_BY_COMMUNITY_SQL' : ''}`);
+    // What the viewer has under way is read by the counts and the items; what
+    // they owe by the items, the Needs you feed (#3270), whose rows the counts
+    // are (needsRefsFor), and the same feed counted per project
+    // (OWED_BY_COMMUNITY_SQL).
+    const owed = name.startsWith('OWED_');
+    assert.equal((src.match(new RegExp(`\\$\\{${name}\\}`, 'g')) || []).length, owed ? 3 : 2,
+      `${name} is read by ${owed ? 'ITEMS_SQL, needsFeedSql and OWED_BY_COMMUNITY_SQL' : 'COUNTS_SQL and ITEMS_SQL'}`);
   }
   assert.equal((src.match(/\$\{VISIBLE_APP_WHERE\}/g) || []).length, 5,
     'and all four apply GET /api/apps\'s visibility filter, as does the fifth read beside them, what went live this week (LIVE_FEED_SQL)');

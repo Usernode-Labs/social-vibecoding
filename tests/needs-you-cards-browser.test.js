@@ -20,7 +20,8 @@
 //   - a mention can be dismissed from its details, and waits again when that
 //     could not be sent;
 //   - a read that fails on the way back keeps the cards, and never says that
-//     nothing waits.
+//     nothing waits;
+//   - a notice over a project's page takes its room from the card.
 //
 // Skipped (with the reason) where Chromium cannot launch or the shell has not
 // been built (npm run ensure:shell).
@@ -238,6 +239,65 @@ test('Needs you as one run of cards', { timeout: 170000 }, async (t) => {
       assert.equal(await p.page.locator('[data-needs-empty]').count(), 0);
     } finally { await p.close(); }
   });
+
+  // A notice over a project's page (a release that has not gone live) takes its
+  // room from the card, on a page loaded under it and on one it appears over.
+  // On a phone the page used to end behind the tab bar by the notice's height,
+  // and on a computer one that came later left the card as tall as it was.
+  for (const [name, context] of [['a phone', PHONE], ['a short phone', SMALL], ['a computer', COMPUTER]]) {
+    await t.test(`${name}: a notice over a project's page takes its room from the card, which ends where it did`, async () => {
+      const p = await open(context, { items: [PLAN, VOTE], address: '/app/alpha/workshop?ws=needs' });
+      const put = (heights) => p.page.evaluate((all) => {
+        document.querySelectorAll('.a-notice').forEach((el) => el.remove());
+        for (const height of all) {
+          const el = document.createElement('div');
+          el.className = 'a-notice';
+          el.style.cssText = `flex: none; height: ${height}px`;
+          document.querySelector('#dev-forum-scroll').prepend(el);
+        }
+      }, heights);
+      const look = async () => {
+        // The card is measured again as its room changes, so ask until two frames agree.
+        await p.page.waitForFunction(() => {
+          const el = document.querySelector('.rf-page').getBoundingClientRect();
+          const now = `${el.top},${el.bottom}`;
+          const same = window.stood === now;
+          window.stood = now;
+          return same;
+        }, null, { polling: 100 });
+        return p.page.evaluate(() => {
+          const el = document.querySelector('.rf-page').getBoundingClientRect();
+          const root = document.scrollingElement;
+          return { top: Math.round(el.top), foot: Math.round(el.bottom), scrolls: root.scrollHeight - root.clientHeight };
+        });
+      };
+      try {
+        const bare = await look();
+        for (const notices of [[79], [79, 60], []]) {
+          await put(notices);
+          await p.page.waitForFunction((top) => Math.round(document.querySelector('.rf-page').getBoundingClientRect().top) === top,
+            bare.top + notices.reduce((sum, h) => sum + h, 0));
+          const now = await look();
+          assert.equal(now.foot, bare.foot, `under ${notices.length}: the card ends where it did`);
+          assert.equal(now.scrolls, bare.scrolls, `under ${notices.length}: the page is no taller`);
+        }
+        // After the last card the page may be taller than the screen: its foot
+        // is the last way on, clear of the tab bar.
+        await p.to(VOTE);
+        await p.page.locator('[data-rf-page] [data-rf-skip]').click();
+        await p.page.waitForSelector('.rf-end');
+        await p.page.evaluate(() => window.scrollTo(0, document.scrollingElement.scrollHeight));
+        const { last, bar } = await p.page.evaluate(() => {
+          const tabs = document.getElementById('platform-tabs').getBoundingClientRect();
+          return {
+            last: [...document.querySelectorAll('.wip-caught-doors > *')].at(-1).getBoundingClientRect().bottom,
+            bar: tabs.top > 100 ? tabs.top : window.innerHeight,
+          };
+        });
+        assert.ok(last <= bar, `the last way on ends at ${last}, the tab bar starts at ${bar}`);
+      } finally { await p.close(); }
+    });
+  }
 
   await t.test('a project\'s own page: Back from a card\'s page is its Needs you again, and with nothing left it says so', async () => {
     const p = await open(PHONE, { items: [PLAN, BACK], address: '/app/alpha/workshop?ws=needs' });

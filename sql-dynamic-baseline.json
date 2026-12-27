@@ -1160,6 +1160,13 @@
     {
       "source": "src/routes/workshop-overview.js",
       "kind": "runtime-built-identifier",
+      "fingerprint": "985b81ef8bbe31c7a8d9",
+      "count": 1,
+      "preview": "NEEDS_REFS_SQL"
+    },
+    {
+      "source": "src/routes/workshop-overview.js",
+      "kind": "runtime-built-identifier",
       "fingerprint": "d664a2029343883317f2",
       "count": 1,
       "preview": "ITEMS_SQL"
@@ -1254,6 +1261,13 @@
       "fingerprint": "8222ba675aea28082113",
       "count": 1,
       "preview": "THREADS_SQL"
+    },
+    {
+      "source": "src/services/ai-work.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "93a8f20d727e3315ebae",
+      "count": 1,
+      "preview": "PRIVATE_SQL"
     },
     {
       "source": "src/services/ai-work.js",
@@ -2164,6 +2178,13 @@
       "fingerprint": "18c4dc2179776baa4c0f",
       "count": 1,
       "preview": "`UPDATE native_pulls SET ${sets}, updated_at = NOW() WHERE app_id = $1 AND number = $2 RETURNING ${COLUMNS}`"
+    },
+    {
+      "source": "src/services/needs-cards.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "22a2b548f76b20c39d0b",
+      "count": 1,
+      "preview": "OPEN_PLANS_SQL"
     },
     {
       "source": "src/services/notifications.js",

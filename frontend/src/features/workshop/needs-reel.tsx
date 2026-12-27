@@ -194,10 +194,8 @@ function requestRow(item: NeedsFeedItem): FeedRow {
     summary: ballot ? translate('communities:reel.ballot.choices', { choices }) : null,
     descriptionHtml: '',
     visuals: null,
-    // A ballot is addressed to its oldest change: the row its count keys on
-    // (`proposal:<id>`, the seen record's key, needs-seen.ts needsRowKey). A
-    // question is no vote, so it has no address: never recorded as seen, it
-    // counts until it is answered.
+    // A ballot is addressed to its oldest change, the row its count keys on
+    // (`proposal:<id>`). A question is no vote, so it has no address.
     askAbout: ballot ? { kind: 'proposal', ref: item.id } : null,
     thread: number ? { type: 'issue', ref: number } : null,
     app: item.app,

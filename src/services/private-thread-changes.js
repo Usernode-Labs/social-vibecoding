@@ -475,18 +475,6 @@ async function headsFor(pool, { user, rootIds, deps = {} }) {
   return out;
 }
 
-/**
- * Pure: whether a thread with this head asks the person for something, as
- * the list decides it (model.ts privateTask): it has no change going, or one
- * is their turn, went live (news to read), or was posted and nobody started
- * it (theirs, rule 2b). Else it is under way: building, in line, or waiting
- * on other people's votes.
- */
-function headAsks(head) {
-  if (!Array.isArray(head) || !head.length) return true;
-  return head.some((c) => c.turn === 'you' || c.turn === 'live' || c.turn === 'posted');
-}
-
 // The words each turn is said with to the model (the head's own are the
 // client's: messages.json privateThread.turn.*).
 const TURN_WORDS = Object.freeze({
@@ -548,7 +536,6 @@ module.exports = {
   draftChange,
   headsFor,
   headLine,
-  headAsks,
   headSays,
   HEAD_MAX,
   promptLines,

@@ -12,7 +12,7 @@
 //
 // What this pins:
 //   1. While the only Yes is a non-approver's, the author owes the change:
-//      OWED_BY_COMMUNITY_SQL counts it, COUNTS_SQL names it, and
+//      OWED_BY_COMMUNITY_SQL counts it, countsFor names it, and
 //      needsFeedFor lists it as a Vote.
 //   2. Once an approver's Yes is in, the gate is mergeable and work-state
 //      closes the vote; the change is in neither the count nor the feed.
@@ -84,8 +84,7 @@ test('#6651: the feed lists a change its badge counts while a vote still waits',
     return row ? row.vote_open === true : null;
   };
   const counts = async () => {
-    const row = (await pool.query(overview.COUNTS_SQL, [ada.id, false, false])).rows
-      .find((r) => r.slug === app.slug);
+    const row = (await overview.countsFor(pool, { user: { id: ada.id } })).counts[app.slug];
     return row ? { needs: Number(row.needs), owed: row.owed } : { needs: 0, owed: [] };
   };
   const waiting = async () => {
@@ -108,7 +107,7 @@ test('#6651: the feed lists a change its badge counts while a vote still waits',
   assert.equal(await voteOpen(), true, 'a non-approver\'s Yes does not close an approver project\'s vote');
   const { needs, owed } = await counts();
   assert.equal(await waiting(), 1, 'the badge\'s count still owes the change');
-  assert.equal(needs, 1, 'and COUNTS_SQL\'s needs too');
+  assert.equal(needs, 1, 'and the count too');
   assert.deepEqual(owed, [`proposal:${change.id}@${change.approval_epoch}`],
     'and names it in the keys the client reads');
   const listed = await feed();

@@ -153,7 +153,7 @@ import { openPlace, placeStore } from '../dev-board/workshop/place-store';
 import { ProjectPlaces } from '../dev-board/workshop/project-places';
 import { openCommunitiesSearch } from '../workshop/communities-search';
 import { openAddApp } from '../shelf/open';
-import { communityScopeStore, goToCommunity, homeOf, type CommunityInfo } from '../workshop/community-scope';
+import { asksForYou, communityScopeStore, goToCommunity, homeOf, type CommunityInfo } from '../workshop/community-scope';
 import { pressLitTab } from '../workshop/tab-ladder';
 import { navStore } from './nav-store.js';
 import { isPinned, openPinMenu, togglePin } from './pin-actions';
@@ -662,8 +662,8 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
   const open = sidebarRows && (onPage === slug || (inApp && yours));
   const app = hasAppRow(slug, info, list);
   const running = (many || [slug]).some((a) => live.includes(a));
-  // Open, its votes are Needs you's count under it.
-  const needs = c && !c.unchosen ? Number(c.needs) || 0 : 0;
+  // What waits on you there; open, that is Needs you's count under it.
+  const needs = asksForYou(c) ? Number(c!.needs) || 0 : 0;
   const votes = open ? 0 : needs;
   // An app you made that is still being set up says so under its name. The
   // line is gone the moment the status changes: the scope re-reads the list
@@ -729,7 +729,7 @@ export function RailCommunityRow({ slug, here, record = null, pin }: {
           <AppIconContent app={icon} />
         </span>
         <span className="platform-rail-name">{name}</span>
-        {votes > 0 ? <span className="sr-only">{t('core:tabs.votesWaiting', { count: votes })}</span> : null}
+        {votes > 0 ? <span className="sr-only">{t(votes > (Number(c?.votes) || 0) ? 'core:tabs.needsWaiting' : 'core:tabs.votesWaiting', { count: votes })}</span> : null}
       </a>
       {votes > 0 ? (
         <span className="platform-rail-votes" aria-hidden="true">

@@ -46,7 +46,8 @@ import { flushSync } from 'react-dom';
 import { useStoreState } from '../../lib/use-store-state';
 import { sharedJson } from '../../lib/shared-read';
 import { useVisibilityHiddenClass } from '../../lib/visibility-store';
-import { asksMoved, voteMoved, withoutClosedVote } from '../../lib/work-state';
+import { asksMoved, voteMoved, withoutClosedVote, yoursMoved } from '../../lib/work-state';
+import { onSocketEvent } from '../ai/live';
 import { WORK_CHANGED_EVENT } from '../messages/bot-shared';
 import {
   newlySavedVotes,
@@ -57,7 +58,6 @@ import { communityScopeStore, takeCounts } from './community-scope';
 import type { NeedsFeedItem } from './needs-reel';
 import { ReviewFlow, type Placeholder } from '../review-flow/review-flow';
 import { keepNeedsShape, keptNeedsShape, type NeedsShape } from './needs-shape';
-import { useNeedsSeen } from './needs-seen';
 import { workshopStore } from './workshop-store.js';
 import { withVoteTitles } from '../../lib/vote-title';
 
@@ -102,7 +102,6 @@ export function WorkshopScreen() {
   const screenRef = useRef<HTMLElement | null>(null);
   const state = useStoreState(workshopStore) as WorkshopState;
   useVisibilityHiddenClass(screenRef, 'workshop-screen', false);
-  useNeedsSeen();
   // LOADING UNTIL A READ HAS ANSWERED, and only with nothing to draw: what the
   // last visit left stays up while it is read again. A visit that left the
   // page empty says nothing until this one's read has said the same.
@@ -487,26 +486,28 @@ export const VOTE_NEWS_READ_MS = 400;
 // somebody, as the pushes this page heard said.
 const votesHeard = new Map<number, boolean>();
 const asksHeard = new Map<string, boolean>();
-/** Whether a work_state push moved what waits on people: a change's vote, or a plan, a hand-back or a fix (lib/work-state.ts). */
+/** Whether what the socket said moved what waits on people: a change's vote, a plan, a hand-back or a fix, or something of the viewer's own (lib/work-state.ts). The counts read the same (./community-scope.ts onNeedsNews), so the page and its number move together. */
 export function isNeedsNews(detail: unknown): boolean {
   const vote = voteMoved(detail, votesHeard);
   const ask = asksMoved(detail, asksHeard);
-  return vote || ask;
+  return vote || ask || yoursMoved(detail);
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  window.addEventListener(WORK_CHANGED_EVENT, (event) => {
+  const heard = (detail: unknown) => {
     const state = workshopStore.get();
-    const feed = withoutClosedVote(state.feed, (event as CustomEvent).detail);
+    const feed = withoutClosedVote(state.feed, detail);
     if (feed !== state.feed) workshopStore.set({ feed });
     // Heard every time, so what each item stood at stays current.
-    const news = isNeedsNews((event as CustomEvent).detail);
+    const news = isNeedsNews(detail);
     if (feed === state.feed && !news) return;
     if (!workshopStore.get().open || voteNewsTimer !== null) return;
     voteNewsTimer = setTimeout(() => {
       voteNewsTimer = null;
       void workshopController.refreshNeeds();
     }, VOTE_NEWS_READ_MS);
-  });
+  };
+  window.addEventListener(WORK_CHANGED_EVENT, (event) => heard((event as CustomEvent).detail));
+  onSocketEvent((event) => { if (event?.type === 'notification_new') heard(event); });
 }
 
 // `publishVoteSaved` and `voteSavedStore` are re-exported so the saved-vote

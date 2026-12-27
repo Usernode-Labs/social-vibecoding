@@ -8,7 +8,7 @@
 // What this pins:
 //   1. A promoted change whose checks are pending, deferred, failing, or
 //      which was measured to conflict with main is not in the Needs you feed,
-//      not in COUNTS_SQL's `needs`/`owed`, not in OWED_BY_COMMUNITY_SQL's
+//      not in countsFor's `needs`/`owed`, not in OWED_BY_COMMUNITY_SQL's
 //      waiting count, and not in the vote digest.
 //   2. With passing (or skipped) checks and no recorded conflict, it is in
 //      all four.
@@ -86,8 +86,7 @@ test('a vote is asked only once the checks pass and it merges cleanly', { timeou
     .filter((r) => Number(r.app_id) === Number(app.id) && r.kind === 'proposal')
     .map((r) => Number(r.id));
   const counts = async () => {
-    const row = (await pool.query(overview.COUNTS_SQL, [ada.id, false, false])).rows
-      .find((r) => r.slug === app.slug);
+    const row = (await overview.countsFor(pool, { user: { id: ada.id } })).counts[app.slug];
     return row ? { needs: Number(row.needs), owed: row.owed } : { needs: 0, owed: [] };
   };
   const waiting = async () => {

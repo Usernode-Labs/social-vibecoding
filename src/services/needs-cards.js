@@ -54,9 +54,8 @@ const clip = (value, max) => {
 const iso = (at) => (at ? new Date(at).toISOString() : null);
 
 // $1 viewer. The newest unanswered plan card of each of their private threads
-// with Homeroom bot: the card "Here is what I would build", still open
-// (bot_cards: a newer plan retires it, an answer decides it, and it lapses at
-// `expires_at`). A thread they marked done or put away has none.
+// with Homeroom bot (ai-work.js OPEN_PLAN_WHERE). A thread they marked done or
+// put away has none.
 const OPEN_PLANS_SQL = `
 SELECT DISTINCT ON (COALESCE(m.thread_root_id, m.id))
        c.id, c.title, c.created_at AS at, c.message_id, COALESCE(m.thread_root_id, m.id) AS root_id,
@@ -66,8 +65,7 @@ SELECT DISTINCT ON (COALESCE(m.thread_root_id, m.id))
   JOIN conversation_messages m ON m.id = c.message_id AND m.deleted_at IS NULL
   JOIN private_threads p ON p.root_message_id = COALESCE(m.thread_root_id, m.id) AND p.user_id = $1
   JOIN apps a ON a.id = c.app_id AND a.moderation_suspended_at IS NULL
- WHERE c.user_id = $1 AND c.place = 'dm' AND c.kind = 'file_request'
-   AND c.status = 'open' AND c.expires_at > NOW()
+ WHERE ${aiWork.OPEN_PLAN_WHERE('c')}
    AND p.state NOT IN ('done', 'dropped')
  ORDER BY COALESCE(m.thread_root_id, m.id), c.id DESC`;
 
@@ -202,6 +200,65 @@ function besideFeed(feed, threads, named) {
 }
 
 /**
+ * What waits on `user`, by its four parts, each thing once: `feed` as
+ * `readFeed` reads it, their threads (`own`), the threads they are named in
+ * (`mentions`) and the plans in their private threads (`plans`). The run of
+ * cards and every number (needsSetFor) are made from this one read, so a
+ * number is the page's by construction.
+ *
+ * Side by side, so a page waits for the longest of them, which is the feed;
+ * only the two that name Homeroom bot wait for its account.
+ */
+async function gather(pool, { user, showSelfHosted, deps, readFeed }) {
+  const threadMentions = deps.threadMentions || require('./thread-mentions');
+  const dm = deps.dm || require('./homeroom-bot-dm');
+  const asking = Promise.resolve(deps.bot !== undefined ? deps.bot : dm.botAccount(pool)).then((account) => account || null);
+  const [bot, feed, threads, named, { rows: plans }] = await Promise.all([
+    asking,
+    readFeed(),
+    asking.then((account) => aiWork.needsThreadsFor(pool, { user, showSelfHosted, bot: account, deps })),
+    asking.then((account) => threadMentions.namedFor(pool, { user, showSelfHosted, bot: account })),
+    pool.query(OPEN_PLANS_SQL, [user.id]),
+  ]);
+  return { bot, feed, plans, ...besideFeed(feed, threads, named) };
+}
+
+/**
+ * Pure: what a number says a thing is, for the parts the Communities page's
+ * Needs you card names: a `vote` (a change, a pick between versions, a group
+ * decision), an `answer` (a question of Homeroom bot's, or a plan's choices),
+ * or something to `act` on (the rest).
+ */
+function partOf(item, thread = null) {
+  if (thread) {
+    return thread.work.stage === 'waiting_for_you' && (thread.work.why === 'question' || thread.work.words?.stage?.id === 'core:work.why.question')
+      ? 'answers' : 'act';
+  }
+  if (item?.kind === 'question') return 'answers';
+  return item && !item.waitingOn?.length ? 'votes' : 'act';
+}
+
+/**
+ * The same things as the run of cards, as the numbers need them:
+ * `[{ slug, key, part }]`. `key` is what the client knows a vote by, so one
+ * just cast is off every number at once (community-scope.ts owedLessSaved).
+ */
+async function needsSetFor(pool, { user, showSelfHosted = false, deps = {} }) {
+  const overview = deps.overview || require('../routes/workshop-overview');
+  const { feed, own, mentions, plans } = await gather(pool, {
+    user, showSelfHosted, deps, readFeed: () => overview.needsRefsFor(pool, { user, showSelfHosted }),
+  });
+  const voteKey = (item) => (item.waitingOn?.length ? `fix:${item.id}`
+    : item.kind === 'proposal' || item.kind === 'ballot' ? `proposal:${item.id}@${item.epoch}` : `${item.kind}:${item.id}`);
+  return [
+    ...feed.map((item) => ({ slug: item.app.slug, key: voteKey(item), part: partOf(item) })),
+    ...own.map(({ thread }) => ({ slug: thread.app.slug, key: `thread:${thread.threadId}`, part: partOf(null, thread) })),
+    ...mentions.map((n) => ({ slug: n.app.slug, key: `mention:${n.threadId}`, part: 'act' })),
+    ...plans.map((p) => ({ slug: p.slug, key: `plan:${p.id}`, part: 'act' })),
+  ];
+}
+
+/**
  * The run for `user`, first card first: the feed's items, each as the feed
  * shapes it, and among them
  *
@@ -215,19 +272,9 @@ function besideFeed(feed, threads, named) {
  */
 async function needsCardsFor(pool, { user, showSelfHosted = false, shotsPresent = false, deps = {} }) {
   const overview = deps.overview || require('../routes/workshop-overview');
-  const mentions = deps.threadMentions || require('./thread-mentions');
-  const dm = deps.dm || require('./homeroom-bot-dm');
-  // Side by side, so the page waits for the longest of them, which is the
-  // feed; only the two that name Homeroom bot wait for its account.
-  const asking = Promise.resolve(deps.bot !== undefined ? deps.bot : dm.botAccount(pool)).then((account) => account || null);
-  const [bot, feed, threads, named, { rows: plans }] = await Promise.all([
-    asking,
-    overview.needsFeedFor(pool, { user, showSelfHosted, shotsPresent }),
-    asking.then((account) => aiWork.needsThreadsFor(pool, { user, showSelfHosted, bot: account, deps })),
-    asking.then((account) => mentions.namedFor(pool, { user, showSelfHosted, bot: account })),
-    pool.query(OPEN_PLANS_SQL, [user.id]),
-  ]);
-  const { own, mentions: beside } = besideFeed(feed, threads, named);
+  const { bot, feed, own, mentions: beside, plans } = await gather(pool, {
+    user, showSelfHosted, deps, readFeed: () => overview.needsFeedFor(pool, { user, showSelfHosted, shotsPresent }),
+  });
 
   const planned = own.filter(({ thread, row }) => thread.work.stage === 'waiting_for_you' && thread.work.why === 'plan' && row.number != null);
   const fixing = [
@@ -299,5 +346,5 @@ async function needsCardsFor(pool, { user, showSelfHosted = false, shotsPresent 
 
 module.exports = {
   OPEN_PLANS_SQL, REQUEST_PLANS_SQL, FIX_FACTS_SQL, MENTIONS_SQL,
-  planBox, requestPlanBox, stepsBox, fixOf, inOrder, besideFeed, needsCardsFor,
+  planBox, requestPlanBox, stepsBox, fixOf, inOrder, besideFeed, partOf, needsCardsFor, needsSetFor,
 };
