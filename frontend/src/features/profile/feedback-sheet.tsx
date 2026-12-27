@@ -20,7 +20,7 @@
  * node suite can reach it; this file only turns it into elements.
  */
 
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { GroupedList, ListRow } from '@/components/ui/grouped-list';
@@ -76,26 +76,33 @@ function ReplyRow({ row }: { row: FeedbackRowView }): ReactNode {
   if (!row.reply || !row.href) return null;
   const reply = row.reply;
   return (
-    <ListRow
-      as="a"
-      href={row.href}
-      data-feedback-reply={row.key}
-      onClick={(event) => {
-        if (!plainClick(event)) return;
-        const groupChat = (window as any).GroupChat;
-        if (typeof groupChat?.revealInThread === 'function') groupChat.revealInThread(reply.slug, reply.id);
-        Profile._dismissFeedback();
-      }}
-      title={reply.title}
-      titleClassName="text-[0.9375rem] font-semibold whitespace-normal line-clamp-2 text-violet-700 dark:text-violet-300"
-      subtitle={reply.excerpt || undefined}
-      subtitleClassName="mt-1 text-[0.8125rem] whitespace-normal line-clamp-2"
-      trailing={reply.when ? (
-        <span className="ui-lrow-m flex shrink-0 flex-col items-end">
-          <span className="whitespace-nowrap text-sm text-zinc-500 dark:text-zinc-400">{reply.when}</span>
-        </span>
-      ) : undefined}
-    />
+    // Nested under the item it answers: the guide line sits at the item
+    // title's start edge and the reply text is indented past it, so it reads
+    // as part of that item rather than a separate row.
+    <div className="ms-4 border-s-2 border-zinc-200 dark:border-zinc-700">
+      <ListRow
+        as="a"
+        href={row.href}
+        data-feedback-reply={row.key}
+        inset="none"
+        className="ps-3 pe-4"
+        onClick={(event) => {
+          if (!plainClick(event)) return;
+          const groupChat = (window as any).GroupChat;
+          if (typeof groupChat?.revealInThread === 'function') groupChat.revealInThread(reply.slug, reply.id);
+          Profile._dismissFeedback();
+        }}
+        title={reply.title}
+        titleClassName="text-[0.9375rem] font-semibold whitespace-normal line-clamp-2 text-violet-700 dark:text-violet-300"
+        subtitle={reply.excerpt || undefined}
+        subtitleClassName="mt-1 text-[0.8125rem] whitespace-normal line-clamp-2"
+        trailing={reply.when ? (
+          <span className="ui-lrow-m flex shrink-0 flex-col items-end">
+            <span className="whitespace-nowrap text-sm text-zinc-500 dark:text-zinc-400">{reply.when}</span>
+          </span>
+        ) : undefined}
+      />
+    </div>
   );
 }
 
@@ -116,6 +123,7 @@ function EditRow({ row }: { row: FeedbackRowView }): ReactNode {
   if (!row.edit || secondsLeft <= 0) return null;
   return (
     <ListRow as="button" data-feedback-edit={row.key}
+      inset="none"
       title={t('profile:feedback.edit')} titleClassName="text-violet-700 dark:text-violet-300"
       subtitle={t('profile:feedback.editLeft', { count: Math.ceil(secondsLeft / 60) })} chevron={false}
       onClick={() => {
@@ -152,12 +160,17 @@ function Rows({ view }: { view: FeedbackListView }): ReactNode {
     <>
       <GroupedList id="profile-feedback-list" className="mx-0">
         {view.rows.map((row) => (
-          <Fragment key={row.key}>
+          <div
+            key={row.key}
+            data-feedback-item={row.key}
+            className="relative [&:not(:last-child)]:after:absolute [&:not(:last-child)]:after:bottom-0 [&:not(:last-child)]:after:start-4 [&:not(:last-child)]:after:end-0 [&:not(:last-child)]:after:h-px [&:not(:last-child)]:after:bg-zinc-200 dark:[&:not(:last-child)]:after:bg-zinc-800 [&:not(:last-child)]:after:content-['']"
+          >
             <ListRow
               as={row.href ? 'a' : 'div'}
               href={row.href || undefined}
               data-feedback-report={row.key}
               data-feedback-status={row.status}
+              inset="none"
               // Leaving for the request closes the list first, as the editor's
               // links do; the back record is spent after the navigation lands.
               onClick={row.href ? () => Profile._dismissFeedback() : undefined}
@@ -177,7 +190,7 @@ function Rows({ view }: { view: FeedbackListView }): ReactNode {
             />
             {row.edit ? <EditRow row={row} /> : null}
             {row.reply && row.href ? <ReplyRow row={row} /> : null}
-          </Fragment>
+          </div>
         ))}
       </GroupedList>
       {view.truncated ? (

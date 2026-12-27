@@ -134,7 +134,7 @@ test('the reply count joins the summary only above zero, on Me and in the list',
     'an older response without replied says what it said before');
 });
 
-test('a linked feedback with a reply draws a sibling reply row that opens the same request', () => {
+test('a linked feedback with a reply draws a reply nested under its item that opens the same request', () => {
   const { feedbackListView } = loadTsx(STORE);
   const { FeedbackSheet } = loadTsx('frontend/src/features/profile/feedback-sheet.tsx');
   const now = Date.now();
@@ -169,6 +169,15 @@ test('a linked feedback with a reply draws a sibling reply row that opens the sa
   assert.match(replyHtml, /line-clamp-2/);
   assert.match(replyHtml, /2h ago/);
   assert.doesNotMatch(html, /data-feedback-reply="30"/, 'no reply row without a reply');
+  // Nested inside the item's row wrapper, with a guide line indenting it
+  // under the item title.
+  const itemAt = html.indexOf('data-feedback-item="20"');
+  assert.ok(itemAt > 0 && itemAt < main && main < replyAt, 'the reply sits inside the item wrapper');
+  assert.ok(html.indexOf('data-feedback-item="30"') > replyAt, 'the next item starts after this item\'s reply');
+  const itemHtml = html.slice(itemAt, html.indexOf('data-feedback-item="30"'));
+  assert.match(itemHtml, /ms-4 border-s-2 border-zinc-200 dark:border-zinc-700/,
+    'the reply is indented under the title behind a subtle guide line');
+  assert.match(itemHtml, /line-clamp-2/, 'the reply stays readable on a narrow screen');
 });
 
 test('a reply row needs a linked request, and a picture-only reply shows its title and time', () => {
