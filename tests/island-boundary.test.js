@@ -17,7 +17,8 @@
 // and a Reload button in its place, a part that is not a page one line at the
 // foot of the screen. The second half of this file makes parts of the built
 // shell stop in Chromium and looks (skipped, with the reason, where Chromium
-// or the built shell is missing).
+// or the built shell is missing), and at what Homeroom records of it, which
+// tests/client-errors.test.js covers field by field.
 //
 // Run with: node --test tests/island-boundary.test.js
 
@@ -66,6 +67,25 @@ test('the boundary catches, records which island, and renders the fallback', () 
   assert.equal(inst.render(), null, 'a part that is not a page is simply absent');
   inst.props = { name: 'HeaderMenu', children: 'live', fallback: 'sorry' };
   assert.equal(inst.render(), 'sorry');
+});
+
+test('a stopped part is handed to the usage report, and a report that fails is not a second error', () => {
+  const { Island } = boundary();
+  const inst = new Island({ name: 'HomeScreen', children: 'live' });
+  const had = globalThis.window;
+  const told = [];
+  try {
+    globalThis.window = { UITelemetry: { stoppedPart: (...args) => told.push(args) } };
+    const error = new TypeError('boom');
+    inst.componentDidCatch(error, { componentStack: '' });
+    assert.deepEqual(told, [['HomeScreen', error]]);
+    for (const window of [{}, { UITelemetry: {} }, { UITelemetry: { stoppedPart() { throw new Error('no'); } } }]) {
+      globalThis.window = window;
+      assert.doesNotThrow(() => inst.componentDidCatch(error, { componentStack: '' }));
+    }
+  } finally {
+    if (had === undefined) delete globalThis.window; else globalThis.window = had;
+  }
 });
 
 test('it renders NO DOM of its own, so the prerender and hydration are unchanged', () => {
@@ -210,13 +230,14 @@ test('a page or a part made to stop, in Chromium', { timeout: 150000, concurrenc
   const base = `http://127.0.0.1:${srv.address().port}`;
   t.after(async () => { await browser.close(); wss.close(); srv.close(); });
 
-  /** A page of the shell, with how many documents it has loaded. */
-  async function open(look, hash) {
+  /** A page of the shell, with how many documents it has loaded. `before` prepares its context. */
+  async function open(look, hash, before = null) {
     const phone = look.width < 768;
     const ctx = await browser.newContext({
       viewport: { width: look.width, height: 844 }, isMobile: phone, hasTouch: phone, colorScheme: look.colorScheme, serviceWorkers: 'block',
     });
     ctx.setDefaultTimeout(12000);
+    if (before) await before(ctx);
     const page = await ctx.newPage();
     const seen = { loads: 0, errors: [] };
     page.on('domcontentloaded', () => { seen.loads += 1; });
@@ -382,5 +403,45 @@ test('a page or a part made to stop, in Chromium', { timeout: 150000, concurrenc
     }
   });
 
-  await Promise.all([...looks, hidden, linked, ...projects, line]);
+  // What is sent about it, with the person asked to be recorded or not.
+  const recorded = [true, false].map((eligible) => t.test(`what is recorded of it (${eligible ? 'as for everyone' : 'somebody who asked to be left out'})`, async () => {
+    const sent = [];
+    const { ctx, page } = await open(LOOKS[3], '#app/alpha/dev', async (context) => {
+      await context.route('**/api/auth/me*', async (route) => {
+        const res = await route.fetch();
+        const body = await res.json();
+        await route.fulfill({ response: res, json: { ...body, user: { ...body.user, uiTelemetryEligible: eligible } } });
+      });
+      context.on('request', (req) => {
+        if (req.url().endsWith('/api/ui-telemetry/batch')) sent.push(...JSON.parse(req.postData()).events);
+      });
+      // At start-up: React has drawn the page, and the boot is not read yet.
+      await context.addInitScript(`document.addEventListener('DOMContentLoaded', () => { (${stopIsland})('LeaderboardScreen'); });`);
+    });
+    const flush = () => page.evaluate(() => window.UITelemetry.flush(false));
+    try {
+      await page.locator('#dev-workshop').waitFor({ state: 'visible', timeout: 20000 });
+      // A page, a region of one, and a part that is neither; the last one twice over.
+      for (const part of ['MessagesScreen', 'portal:dev-workshop', 'PlatformHeader']) {
+        assert.equal(await page.evaluate(stopIsland, part), true);
+      }
+      assert.equal(await page.evaluate(() => window.UsernodeReact.islandErrors.length), 4);
+      for (let i = 0; i < 40 && sent.filter((e) => e.part).length < 4; i += 1) {
+        await flush();
+        await page.waitForTimeout(eligible ? 100 : 20);
+      }
+      const errors = sent.filter((e) => e.kind === 'client_error');
+      if (!eligible) { assert.deepEqual(sent, [], 'nothing at all is sent'); return; }
+      assert.deepEqual(errors.map((e) => e.part), ['LeaderboardScreen', 'MessagesScreen', 'portal:dev-workshop', 'PlatformHeader'],
+        'one report each, and none of a script error beside it');
+      assert.equal(errors[0].screen, 'shell_boot');
+      assert.doesNotMatch(JSON.stringify(sent), /made to stop/, 'the message stays in the page');
+      assert.deepEqual([...new Set(errors.map((e) => `${e.errorName}|${e.template}`))], ['Error|']);
+      assert.ok(await page.evaluate(() => window.UsernodeReact.islandErrors.every((e) => e.message.startsWith('made to stop'))));
+    } finally {
+      await ctx.close();
+    }
+  }));
+
+  await Promise.all([...looks, hidden, linked, ...projects, line, ...recorded]);
 });
