@@ -15,7 +15,6 @@
 "tests/android-back-arrow.test.js",
 "tests/android-safe-top.test.js",
 "tests/app-background.test.js",
-"tests/app-css-touch-smoothness.test.js",
 "tests/app-launch-names-itself.test.js",
 "tests/app-menu-challenges.test.js",
 "tests/app-menu-wallet-validator.test.js",
