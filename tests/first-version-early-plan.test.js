@@ -621,6 +621,26 @@ test('Submit agrees to the plan\'s lines too, so the made screen shows them', ()
   assert.match(html, new RegExp('data-first-session-plan="2".*' + message('onboarding:firstSession.made.questions.does') + '.*Add a car.*At most four people per car.*type="checkbox"', 's'));
 });
 
+test('every place that shows a plan shows its five lines and all ten limits', () => {
+  const planning = require('../src/framework2-creation/planning');
+  const { MAX_LIMITS } = require('../src/framework2-creation/limits-question');
+  const { sharedPlan } = require('../src/routes/apps');
+  const { QuickQuestions, askedLines } = loadTsx(MADE);
+  const { normalizeBotMeta } = loadTsx('frontend/src/features/messages/api.ts');
+  const limits = Array.from({ length: MAX_LIMITS }, (_, i) => `At most ${i + 2} of these a day`);
+  const plan = planning.prepare({ audience: 'solo', version: 2 }, {
+    bullets: ['See the kayaks', 'Take a kayak', 'Say where you paddled', 'Report damage', 'See who has which'], questions: [],
+  }, null, limits);
+  assert.equal(plan.bullets.length, 5 + MAX_LIMITS);
+  assert.deepEqual(plan.bullets.slice(5), limits);
+  assert.deepEqual(askedLines({ early: { status: 'ready', ...plan } }), plan.bullets, 'the screen after Make it, before it is filed');
+  assert.deepEqual(askedLines({ plan: { ...plan, actionId: 7 } }), plan.bullets, 'and once it is');
+  const html = renderToHtml(createElement(QuickQuestions, { name: 'Kayaks', questions: plan.questions, lines: askedLines({ plan: { ...plan, actionId: 7 } }), onSubmit() {} }));
+  for (const line of plan.bullets) assert.ok(html.includes(line), line);
+  assert.deepEqual(normalizeBotMeta({ homeroomBot: { kind: 'plan', appName: 'Kayaks', issueNumber: 1, firstVersion: true, plan, actionId: 7, status: 'open' } })?.homeroomBot.plan.bullets, plan.bullets, 'the thread');
+  assert.deepEqual(sharedPlan(plan).bullets, plan.bullets, 'what members read');
+});
+
 test('assigned clarifications rebuild the thread and DM from a single product choice', () => {
   const planning = require('../src/framework2-creation/planning');
   const bot = require('../src/services/homeroom-bot');
