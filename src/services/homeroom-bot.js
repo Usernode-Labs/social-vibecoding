@@ -5642,13 +5642,16 @@ async function runTriage(pool, config, {
   // #4488: a first version is always planned with its creator, never
   // labelled; and a change whose plan its requester was asked about, and
   // asked to change, is planned with them again whatever this look says.
-  // Who sees and changes each kind of a first version's data is asked by
-  // itself (framework2-creation/rules-question.js), never read off this
-  // verdict. With no answer there is nothing its creator could agree to.
+  // Who sees and changes each kind of a first version's data, and what
+  // limits its request gives, are asked by themselves
+  // (framework2-creation/rules-question.js, limits-question.js), never read
+  // off this verdict. With no answer there is nothing its creator could agree to.
   const asksRules = creationContext?.version === creation.VERSION && parsed.verdict === 'ready';
-  const agreed = asksRules ? await look.once('rules', () => require('./first-version-plan').rulesForRead(pool, {
+  const asked = asksRules ? await look.once('rules', () => require('./first-version-plan').rulesForRead(pool, {
     app, changes: planChange?.changes || [], members, deps: { limits, ...(deps.llm ? { llm: deps.llm } : {}) },
   })) : null;
+  // A look begun before the limits were asked kept the agreement alone.
+  const { agreed, limits: requestLimits } = Array.isArray(asked) ? { agreed: asked, limits: [] } : asked || { agreed: null, limits: [] };
   if (asksRules && !agreed) {
     return recordFailure(require('../framework2-creation/rules-question').UNANSWERED, { sessionId: session.id, costUsd, ...usage }, { infra: true, turn: result });
   }
@@ -5656,7 +5659,7 @@ async function runTriage(pool, config, {
   // look's attempts: the caps read the bot's own rows, which this look's run
   // and build add to, so a resumed attempt reads them back as decided.
   const decided = await look.once('verdict', async () => {
-    let v = planning.verdict(creationContext, parsed, agreed);
+    let v = planning.verdict(creationContext, parsed, agreed, requestLimits);
     if (v.complicated && requester?.firstVersion) v = { ...v, complicated: false };
     // #6209 (4 Nov 2026, evan): a request that asks for a plan before
     // building is still built straight away when the change is

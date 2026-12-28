@@ -153,6 +153,7 @@ test('the plan is asked of the configuration\'s triage model through the helper 
   // Who sees and changes its data is asked beside the plan, of its own model.
   const asked = [];
   const rules = (replies) => async (args) => {
+    if (args.system === require('../src/framework2-creation/limits-question').SYSTEM) return { text: '{"limits":[]}' };
     asked.push(args);
     const reply = replies[Math.min(asked.length, replies.length) - 1];
     if (reply instanceof Error) throw reply;
@@ -873,4 +874,83 @@ test('structured access preserves the plan and follow-up, discarding model-suppl
   assert.equal(planning.accepts(prepared.questions, [id, 'Navy']), true);
   assert.equal(planning.accepts(planning.prepare(context, plan).questions, [id]), false);
   assert.equal(planning.accepts([{ ...prepared.questions[0], preset: 'private' }], [id]), false);
+});
+
+test('the limits a request gives are asked by themselves, and stand under a tables project\'s plan', async () => {
+  // 28 Dec 2026, Lake house: five features filled the plan's five lines, and
+  // its creator agreed to a plan that left out how many a room can hold.
+  const limits = require('../src/framework2-creation/limits-question');
+  const { claimsAccess } = require('../src/framework2-creation/access');
+  const five = ['Suggest a weekend', 'Tick the weekends that suit you', 'See how many each suits', 'Add rooms and their beds', 'Take a bed in a room'];
+  const full = 'No more people in a room than beds';
+  const said = (list) => JSON.stringify({ limits: list });
+  assert.deepEqual(limits.read(`Here: ${said([` ${full} `, 'One bed each', 'one bed each.', ' '])}`), [full, 'One bed each'], 'none is said twice');
+  assert.deepEqual(limits.read(said([])), []);
+  assert.ok(!limits.read(said(['Orders close at eleven \u2014 no changes after']))[0].includes('\u2014'));
+  assert.equal(limits.read(said(Array.from({ length: 14 }, (_, i) => `Limit ${i}`))).length, limits.MAX_LIMITS);
+  for (const unusable of ['', 'sorry', '{}', '{"limits":"none"}', '{"limits":[3]}']) assert.equal(limits.read(unusable), null);
+  assert.deepEqual(limits.under(five, [full, 'take a bed in a room.']), [...five, full]);
+  for (const line of [full, 'At most three people per shift', 'You can\'t back out once the week has started', 'One guess per question', 'Orders can\'t be changed after eleven']) {
+    assert.equal(!!claimsAccess(line), false, `${line} is no claim about access`);
+  }
+
+  // Asked twice at most, and a plan is never held back for them.
+  const calls = [];
+  const ask = (...replies) => { calls.length = 0; let paid = 0; return limits.ask({
+    llm: { async askFirstVersionRules(q) { calls.push(q); const r = replies[calls.length - 1]; if (r instanceof Error) throw r; return { text: r }; } },
+    user: 'Lake house', onReply: async () => { paid += 1; },
+  }).then((got) => [got, calls.length, paid]); };
+  assert.deepEqual(await ask(said([full])), [[full], 1, 1]);
+  assert.deepEqual([calls[0].model, calls[0].effort, calls[0].system, calls[0].user], ['claude-opus-5-5', 'low', limits.SYSTEM, 'Lake house']);
+  assert.deepEqual(await ask(new Error('529'), said([full])), [[full], 2, 1]);
+  assert.deepEqual(await ask('sorry', new Error('529')), [[], 2, 1]);
+
+  let sent; let asked;
+  const pool = { async query() { return { rows: [{ username: 'evan', locale: null, user_id: 7, brief: 'A lake house' }] }; } };
+  const reply = { ...REPLY, plan: five };
+  const deps = {
+    llm: {
+      isEnabled: () => true, estimateCostCents: () => 0,
+      async generateFirstVersionPlan(args) { sent = args; return { text: JSON.stringify(reply) }; },
+      async askFirstVersionRules(q) { asked.push(q); return { text: q.system === limits.SYSTEM ? said([full, 'Only you can see your own bed']) : JSON.stringify({ data: [{ what: 'Rooms', who: 'everyone' }] }) }; },
+    },
+    limits: { async recordSpend() {} }, bot: { projectMembers: async () => null, starterOfApp: async () => null },
+    botConfigs: { async currentVersion() { return null; } },
+  };
+  const app = { id: 3, name: 'Lake house' };
+  const make = (context) => { asked = []; return fvPlan.makePlan(pool, { app, user: { id: 7 }, brief: 'A lake house', context, deps }); };
+  const made = await make({ version: 2 });
+  assert.deepEqual(made.plan.bullets, [...five, full], 'and a line about access is left out');
+  assert.equal(asked[0].user, asked[1].user, 'both from the words the plan is written from');
+  assert.deepEqual(fvPlan.planOf({ early_plan: made.plan, creation_contract_version: 2 }).bullets, [...five, full], 'kept as stored');
+  assert.match(sent.system, /Homeroom also lists the limits the description gives/);
+  // Every other project is planned as before.
+  assert.deepEqual((await make(null)).plan.bullets, five);
+  assert.equal(asked.length, 0);
+  assert.doesNotMatch(sent.system, /lists the limits/);
+
+  // The bot's own read of a request asks the same two, of what was changed since too.
+  asked = [];
+  const both = await fvPlan.rulesForRead(pool, { app, changes: ['One bed each'], deps });
+  assert.deepEqual([both.agreed[0].what, both.limits[0], asked.length], ['Rooms', full, 2]);
+  assert.ok(asked.every((q) => /One bed each/.test(q.user)));
+  const bot = require('../src/services/homeroom-bot');
+  const verdict = bot.parseVerdict(JSON.stringify({ verdict: 'ready', plan: five, choices: [], build_note: 'One screen.', assumptions: [] }), { mainAction: true });
+  const { verdict: decide } = require('../src/framework2-creation/planning');
+  assert.deepEqual(decide({ version: 2 }, verdict, both.agreed, both.limits).plan.bullets, [...five, full]);
+  assert.match(read('src/services/homeroom-bot.js'), /planning\.verdict\(creationContext, parsed, agreed, requestLimits\)/);
+});
+
+test('a main action keeps what can be used when its state change is written as a sentence', () => {
+  const { parse, property, guidance } = require('../src/framework2-creation/main-action');
+  const good = { open: 'Add photo', fields: [{ label: 'Title', type: 'text' }], submit: 'Add photo', transition: '', result: '' };
+  const story = 'The form closes and the new photo appears in the list with its title and a button.';
+  for (const extra of [{ transition: story, result: 'Added' }, { result: 'Added' }, { transition: story, result: story }]) {
+    assert.equal(parse({ ...good, ...extra }), null, 'a stored one is read strictly');
+    assert.deepEqual(property({ ...good, ...extra }), { mainAction: good });
+  }
+  const change = { ...good, transition: 'Return', result: 'Returned' };
+  assert.deepEqual(property(change), { mainAction: change });
+  for (const unusable of [null, undefined, 'x', {}, { ...good, submit: '' }, { ...good, fields: [{ label: 'Day', type: 'date' }] }]) assert.deepEqual(property(unusable), {});
+  assert.match(guidance, /never a sentence about what happens/);
 });
