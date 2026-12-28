@@ -64,7 +64,8 @@ test.before(async () => {
       if (url.pathname === '/frame') { res.end(`<!doctype html><iframe id="f" src="/?${url.searchParams.get('q') || ''}" style="width:390px;height:700px"></iframe>`); return; }
       // The rest of the page arrives after the browser has painted: the bar
       // is drawn only once the whole document has been read.
-      res.write(HEAD);
+      // `?v2`: a page of an app made on the new framework.
+      res.write(url.searchParams.has('v2') ? HEAD.replace('<meta charset', '<meta name="usernode-api-version" content="1"><meta charset') : HEAD);
       setTimeout(() => res.end('<p>The end</p></body></html>'), url.searchParams.has('slow') ? 400 : 0);
       return;
     }
@@ -140,6 +141,30 @@ test('in each of its three wordings the bar leaves the app\'s button clear, on p
       assert.equal(m.own, m.window, `${at}: what never reads the variable stays where it is`);
       assert.equal(m.others, '', `${at}: the other three stay unset`);
       assert.deepEqual(errors, [], at);
+    }
+  }
+});
+
+test('on a new-framework app the bar says all of its words, none cut off, and still leaves the button clear', async (t) => {
+  if (skip) { t.skip(skip); return; }
+  const words = { 1: /Make an account to join\.$/, link: /A member can invite you\.$/, look: /Only members can see what's in this app\.$/ };
+  for (const kind of Object.keys(words)) {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 568 }, { width: 1280, height: 800 }]) {
+      const { page, errors } = await open(t, { kind, viewport, url: '/?v2' });
+      const m = await read(page);
+      const at = `${kind} at ${viewport.width}x${viewport.height}`;
+      assert.match(m.words, words[kind], at);
+      const cut = await page.evaluate(() => {
+        const strip = document.getElementById('__un-guest').shadowRoot.querySelector('.strip');
+        const span = strip.querySelector('span');
+        const box = strip.getBoundingClientRect();
+        return span.scrollWidth > span.clientWidth + 1 || span.scrollHeight > span.clientHeight + 1 || box.right > innerWidth || box.top < 0;
+      });
+      assert.equal(cut, false, `${at}: all of it can be read`);
+      assert.ok(m.button <= m.barTop, `${at}: the button ends at ${m.button}, the bar starts at ${m.barTop}`);
+      assert.ok(m.barTop - m.button < 1, `${at}: and no more room is taken than the bar needs`);
+      assert.deepEqual(errors, [], at);
+      if (process.env.STRIP_SHOTS) await page.screenshot({ path: path.join(process.env.STRIP_SHOTS, `${kind}-${viewport.width}.png`) });
     }
   }
 });

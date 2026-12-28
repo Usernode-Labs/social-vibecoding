@@ -7460,6 +7460,12 @@
   // says who can, and offers sign-in alone. A member looking at their app as
   // a visitor ("look") is told so, with Done.
   //
+  // An app made on the new framework shows a visitor nothing: Homeroom keeps
+  // its data, and no kind of table it offers can be read by somebody who is
+  // not a member (src/framework2/tables-only.js). Its lists come back empty,
+  // which looks like an app nobody has used, so there the strip says why, on
+  // as many lines as that takes.
+  //
   // One frame is a guest's too: Homeroom's embed page, where a public app
   // shows inside a post on X (src/services/project-embed.js), marks its frame
   // with `un-embed=1`. Nobody can sign in inside a post, so there the page
@@ -7552,6 +7558,12 @@
       } catch (_) { return null; }
     }
 
+    // Whether only members see what is in this app: every app on the new
+    // framework, whose build stamps its pages with an API version.
+    function membersOnly() {
+      try { return !!document.querySelector('meta[name="usernode-api-version"]'); } catch (_) { return false; }
+    }
+
     // The strip's measures, in px: how far it floats above the device's
     // bottom inset, and its height. Larger text can make it taller.
     var STRIP_GAP = 12;
@@ -7574,6 +7586,8 @@
       ".quiet{background:transparent;color:#52525b;margin-bottom:0}",
       ".strip{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(" + STRIP_GAP + "px + env(safe-area-inset-bottom,0px));min-height:" + STRIP_HEIGHT + "px;z-index:999997;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 76px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));padding:6px 6px 6px 14px;border-radius:999px;background:#18181b;color:#f4f4f5;box-shadow:0 2px 10px rgba(0,0,0,0.3);font:13px/1.3 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}",
       ".strip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".strip.whole{border-radius:20px}",
+      ".strip.whole span{white-space:normal}",
       ".strip a{flex:none;padding:6px 12px;border-radius:999px;background:#7C3AED;color:#fff;font-weight:650;text-decoration:none}",
       ".strip button{flex:none;width:28px;height:28px;padding:0;border:0;border-radius:999px;background:transparent;color:#a1a1aa;font:18px/1 system-ui,sans-serif;cursor:pointer}",
       "@media (prefers-color-scheme: dark){.sheet{background:#18181b;color:#f4f4f5}.text,.quiet{color:#a1a1aa}.secondary{background:#27272a;color:#f4f4f5}}",
@@ -7794,12 +7808,21 @@
       var u = build();
       // Nowhere to draw it: no strip, so no room for one either.
       if (!u) { stripRoom(); return; }
+      var closed = membersOnly();
+      if (closed) {
+        u.strip.className = "strip whole";
+        u.stripText.textContent = "Only members can see what's in this app. Make an account to join.";
+      }
       if (kind === "link") {
-        u.stripText.textContent = "You're looking around. A member can invite you to take part.";
+        u.stripText.textContent = closed
+          ? "Only members can see what's in this app. A member can invite you."
+          : "You're looking around. A member can invite you to take part.";
         u.stripLink.textContent = "Sign in";
         u.stripLink.href = accountHref("signin");
       } else if (kind === "look") {
-        u.stripText.textContent = "This is what a visitor sees.";
+        u.stripText.textContent = closed
+          ? "This is what a visitor sees. Only members can see what's in this app."
+          : "This is what a visitor sees.";
         u.stripLink.textContent = "Done";
         u.stripLink.href = ACCOUNT_PATH + "?look=off&next=" + encodeURIComponent(location.pathname + location.search);
       }

@@ -467,13 +467,14 @@ function makeElement(tag) {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
-async function runBridge(file, { inIframe = false, cookie = '', responses = {}, search = '?x=1', storage = null, title = 'Photo Wall', hostname = 'photo-wall.example.org' } = {}) {
+async function runBridge(file, { inIframe = false, cookie = '', responses = {}, search = '?x=1', storage = null, title = 'Photo Wall', hostname = 'photo-wall.example.org', apiVersion = null } = {}) {
   const body = makeElement('body');
   const listeners = {};
   const document = {
     body, cookie, title, readyState: 'complete',
     createElement: makeElement,
     addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); },
+    querySelector: (q) => (apiVersion && q === 'meta[name="usernode-api-version"]' ? { getAttribute: () => apiVersion } : null),
   };
   const location = { href: `https://photo-wall.example.org/feed${search}`, origin: 'https://photo-wall.example.org', hostname, pathname: '/feed', search };
   // What the bridge says to the page around it (the embed page, in a post).
@@ -608,6 +609,29 @@ test('a member looking as a visitor sees that they are, with a way back', async 
   env.window.usernode.askForAccount();
   const shown = env.parts().all.filter((e) => e.className.startsWith('btn') && !e.hidden).map((e) => e.textContent);
   assert.deepEqual(shown, ['Keep looking around']);
+});
+
+// Such an app answers a visitor's lists with nothing and no error, so the
+// strip is the only place that says why it looks empty.
+test('on an app made on the new framework, every visitor is told that only members see what is in it', async () => {
+  const words = {
+    1: /\|Only members can see what's in this app\. Make an account to join\.\|Sign up\|/,
+    link: /\|Only members can see what's in this app\. A member can invite you\.\|Sign in\|/,
+    look: /\|This is what a visitor sees\. Only members can see what's in this app\.\|Done\|/,
+  };
+  for (const [kind, said] of Object.entries(words)) {
+    const p = (await runBridge(BRIDGE[0], { cookie: `__Host-usernode_guest=${kind}`, apiVersion: '1' })).parts();
+    assert.equal(p.all.find((e) => e.className === 'strip whole').hidden, false, kind);
+    assert.match(p.all.map((e) => e.textContent).join('|'), said, kind);
+  }
+  assert.equal((await runBridge(BRIDGE[0], { apiVersion: '1' })).parts(), null, 'a member is told nothing');
+});
+
+test('what that strip says is true: no kind of table offered there is read by somebody who is not a member', () => {
+  const { TABLE_POLICIES } = require('../src/framework2/tables-only');
+  for (const [name, { read }] of TABLE_POLICIES) {
+    assert.ok(['members', 'owner', 'shared', 'none'].includes(read), `${name} is read by "${read}": the strip's words (membersOnly in the bridge) no longer hold for every app`);
+  }
 });
 
 test('never inside the platform’s frame', async () => {

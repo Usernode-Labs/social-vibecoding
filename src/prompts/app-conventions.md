@@ -3500,8 +3500,9 @@ left of the screen, over your page. (So does a member who opens the app with
 "See it as a visitor", and a visitor with a private app's link; the words
 differ.) While it shows, the bridge sets `--un-safe-inset-bottom` to the
 device's own bottom inset plus the space the bar takes: 53px on a screen with
-no inset, more when the person uses larger text. It does this at every screen
-width. When the bar is closed the property is unset again and `env()` answers.
+no inset, more when the person uses larger text or the words take more than
+one line. It does this at every screen width. When the bar is closed the
+property is unset again and `env()` answers.
 
 - **Nothing to add for an app that uses the `var(..., env(...))` form.** Its
   bottom bars, sheets, toasts and floating buttons sit above the sign-up bar,
