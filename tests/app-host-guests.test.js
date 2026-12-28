@@ -495,7 +495,11 @@ async function runBridge(file, { inIframe = false, cookie = '', responses = {}, 
     parent: { postMessage: (message, target) => posted.push({ message, target }) },
   };
   window.window = window;
-  const sandbox = { window, document, location, URL, Promise, setImmediate };
+  // The page's own clock and presses.
+  let now = 1_000_000;
+  const heard = {};
+  window.addEventListener = (t, fn) => { (heard[t] = heard[t] || []).push(fn); };
+  const sandbox = { window, document, location, URL, Promise, setImmediate, Date: { now: () => now } };
   vm.createContext(sandbox);
   vm.runInContext(`(function (_inIframe, _hasNativeChannel) {\n${guestBlock(file)}\n})(${inIframe}, false);`, sandbox);
   const host = () => body.children.find((c) => c.id === '__un-guest') || null;
@@ -507,7 +511,8 @@ async function runBridge(file, { inIframe = false, cookie = '', responses = {}, 
     return { all, sheet: by('sheet'), strip: by('strip'), title: by('title'), text: by('text') };
   };
   // Plain copies: what the sandbox built has the sandbox's own prototypes.
-  return { window, parts, tick, get posted() { return JSON.parse(JSON.stringify(posted)); } };
+  const press = (type = 'pointerup') => { for (const fn of heard[type] || []) fn({ type }); };
+  return { window, parts, tick, press, wait: (ms) => { now += ms; }, get posted() { return JSON.parse(JSON.stringify(posted)); } };
 }
 
 function memoryStorage() {
@@ -609,6 +614,40 @@ test('a member looking as a visitor sees that they are, with a way back', async 
   const shown = env.parts().all.filter((e) => e.className.startsWith('btn') && !e.hidden).map((e) => e.textContent);
   assert.deepEqual(shown, ['Keep looking around']);
 });
+
+// A screen of such an app may call a server function as it opens. A visitor
+// is refused it, having touched nothing.
+for (const file of BRIDGE) {
+  test(`${file}: on an app made on the new framework, the sheet opens only for what somebody pressed`, async () => {
+    const api = 'https://photo-wall.example.org/_homeroom/v1';
+    const refused = { status: 401, type: 'application/json', body: { error: 'account_required' } };
+    const start = () => runBridge(file, { responses: { [`${api}/f/myTicks`]: refused, [`${api}/f/takeBed`]: refused, [`${api}/tables/beds`]: refused } });
+    const ask = async (env, route, method = 'POST') => {
+      const res = await env.window.fetch(`/_homeroom/v1/${route}`, { method });
+      assert.equal(res.status, 401, 'the app still gets its answer, untouched');
+      for (let i = 0; i < 5; i += 1) await tick();
+      return !!env.parts() && !env.parts().sheet.hidden;
+    };
+    const env = await start();
+    assert.equal(await ask(env, 'f/myTicks'), false, 'as the screen opens');
+    env.press();
+    assert.equal(await ask(env, 'f/myTicks'), false, 'and when the screen reads it again after a press');
+    assert.equal(await ask(env, 'f/takeBed'), true, 'what the press asked for');
+    for (const type of ['click', 'keydown']) {
+      const other = await start();
+      other.press(type);
+      assert.equal(await ask(other, 'f/takeBed'), true, type);
+    }
+    const late = await start();
+    late.press();
+    late.wait(2001);
+    assert.equal(await ask(late, 'f/takeBed'), false, 'a press long before is not its cause');
+    const list = await start();
+    await ask(list, 'tables/beds', 'GET');
+    list.press();
+    assert.equal(await ask(list, 'tables/beds'), true, 'adding to a list the screen read by itself');
+  });
+}
 
 test('never inside the platform’s frame', async () => {
   const env = await runBridge(BRIDGE[0], {
