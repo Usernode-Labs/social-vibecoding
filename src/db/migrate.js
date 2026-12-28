@@ -3717,6 +3717,11 @@ async function seedStagingDiscussion(pool) {
          VALUES ($1, $2, '', $3::timestamptz, NOW()) RETURNING id`,
         [club, people.dev, at(70)])).rows[0].id;
       await say(club, 'ana', 'Thursday works for me.', 65, gone);
+      // A deleted post nobody replied to: the Discussion leaves it out.
+      await tx.query(
+        `INSERT INTO chat_messages (app_id, user_id, content, created_at, deleted_at)
+         VALUES ($1, $2, '', $3::timestamptz, NOW())`,
+        [club, people.marcus, at(68)]);
       for (let i = 0; i < 4; i += 1) {
         await tx.query(
           `INSERT INTO chat_messages (app_id, user_id, content, msg_type, metadata, created_at)
