@@ -7731,6 +7731,29 @@
       return true;
     }
 
+    // On an app made on the new framework, a screen may call a server
+    // function as it opens, or read one again by itself, and a visitor is
+    // refused each one. That is not something they tried to do, so there the
+    // sheet opens only for a request that follows a press. A request the page
+    // has made without one is its own from then on, also just after a press.
+    // `pointerup` and not `pointerdown`: a finger that scrolls ends otherwise.
+    var OWN_API = "/_homeroom/v1/";
+    var PRESS_MS = 2000;
+    var pressedAt = -PRESS_MS;
+    var byItself = {};
+    if (typeof window.addEventListener === "function") {
+      ["pointerup", "click", "keydown"].forEach(function (type) {
+        window.addEventListener(type, function () { pressedAt = Date.now(); }, { capture: true, passive: true });
+      });
+    }
+    function tried(url, method) {
+      var path = new URL(String(url), location.href).pathname;
+      if (path.indexOf(OWN_API) !== 0) return true;
+      var request = String(method || "GET").toUpperCase() + " " + path;
+      if (Date.now() - pressedAt > PRESS_MS) byItself[request] = true;
+      return byItself[request] !== true;
+    }
+
     // Read an answer's body without consuming the app's copy.
     function inspect(status, contentType, readJson, action) {
       if (status !== 401) return;
@@ -7746,7 +7769,7 @@
         var result = origFetch.apply(this, arguments);
         try {
           var url = input && typeof input === "object" && "url" in input ? input.url : input;
-          if (sameOrigin(url) && result && typeof result.then === "function") {
+          if (sameOrigin(url) && result && typeof result.then === "function" && tried(url, (init && init.method) || (input && input.method))) {
             result.then(function (res) {
               if (!res || res.status !== 401) return;
               inspect(res.status, res.headers && res.headers.get && res.headers.get("content-type"),
