@@ -48,8 +48,9 @@ async function browser(config, sessionId, spec, signal) {
   } catch (err) {
     signal?.throwIfAborted();
     // Never persist job arguments, logs, credentials or app content.
-    const failure = /^FAILED (startup|navigation|form|create|reload|transition|result|sharing)$/.exec(String(err?.stdout || '').trim());
-    throw new Error('Draft browser check failed at ' + (failure?.[1] || 'job'));
+    const failure = /^FAILED (startup|navigation|opening|form|create|reload|transition|result|sharing)$/.exec(String(err?.stdout || '').trim());
+    const at = failure?.[1] || 'job';
+    throw Object.assign(new Error('Draft browser check failed at ' + at), { stage: 'check_' + at });
   }
 }
 
@@ -72,7 +73,7 @@ async function verify(config, pool, key, steps, signal) {
     RETURNING d.creator_id, a.slug, l.declarations, l.declarations_hash, r.plan`,
   [appId, runId, sessionId, sha, release, attempt, access.digest(reader)]);
   if (!target) return { skipped: true };
-  let passed = false;
+  let passed = false, why = 'outdated';
   try {
     if (!manager.previewServerConfigured() || manager.previewServerDraining()) throw new Error('Draft server unavailable');
     if (!planning.approved(target.plan, { version: 2 })) throw new Error('Missing draft approval');
@@ -87,14 +88,20 @@ async function verify(config, pool, key, steps, signal) {
       const cleanBinding = await clean(input.draftDb, release, target.declarations_hash, target.declarations);
       steps.fence();
       if (!cleanBinding) throw new Error('Draft database does not match the clean release');
-      return { ...input, attempt, cleanBinding, actionPassed: true, accessible: true, persisted: true, shared: true };
+      return { ...input, attempt, cleanBinding, accessible: true,
+        ...(input.action ? { actionPassed: true, persisted: true, shared: true } : { opened: true }) };
     });
     if (passed) await require('./creator-draft').measure(pool, key, target.slug).catch(() => {});
     return { verified: passed };
+  } catch (err) {
+    why = err?.stage || 'verify';
+    throw err;
   } finally {
+    const last = !passed && !steps.triesLeft && !signal?.aborted;
     await pool.query(`UPDATE first_build_drafts SET probe_writer=NULL, probe_reader=NULL, probe_until=NULL,
         probe_finished_at=now(), retired_at=CASE WHEN $3 AND ready_at IS NULL THEN COALESCE(retired_at,now()) ELSE retired_at END
-      WHERE session_id=$1 AND probe_writer=$2`, [sessionId, attempt, !passed && !steps.triesLeft && !signal?.aborted]);
+      WHERE session_id=$1 AND probe_writer=$2`, [sessionId, attempt, last]);
+    if (last) await require('./journey').draftFailed(pool, key, why);
   }
 }
 
