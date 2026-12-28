@@ -112,6 +112,7 @@ function makeHarness(recordAnswers) {
     setTimeout, clearTimeout, setInterval, clearInterval,
     AbortController,
     addEventListener: () => {},
+    URLSearchParams,
     location: { search: '', hash: '', pathname: '/' },
     localStorage: { getItem: () => null, setItem: () => {} },
     sessionStorage: { getItem: () => null, setItem: () => {} },

@@ -75,7 +75,7 @@ test('every Workshop list route passes its rows through it', () => {
 test('the shell asks for the list form, by one spelling', () => {
   const view = read('public/js/app-view.js');
   assert.match(view, /_withDemo\(query\) \{\s*return `\?\$\{query\}\$\{AppView\._demoQS\(\) \? '&demo=1' : ''\}`;/);
-  assert.match(view, /want\('promoted'\) \? fetch\(`\/api\/apps\/\$\{slug\}\/promoted\$\{AppView\._withDemo\('results=failing'\)\}`\)/);
+  assert.match(view, /want\('promoted'\) \? AppView\._boardFetch\(`\/api\/apps\/\$\{slug\}\/promoted\$\{AppView\._withDemo\('results=failing'\)\}`\)/);
   assert.match(view, /fetch\(`\/api\/apps\/\$\{slug\}\/promoted\?results=failing`\),\s*fetch\(`\/api\/apps\/\$\{slug\}\/merged\?results=failing`\)/,
     'the chat tab\'s vote state');
   assert.match(view, /const params = \['results=failing'\];/, 'every page of /merged');

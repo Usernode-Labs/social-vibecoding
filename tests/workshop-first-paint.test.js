@@ -13,6 +13,9 @@
 // live — and each project's last board is kept in memory for the session,
 // drawn at once on a revisit and replaced by the fresh answer.
 //
+// 28 Dec 2026: and a whole load's reads leave with the project's record, not
+// after it (_startBoardReads), the list's own with them.
+//
 // Run with: node --test tests/workshop-first-paint.test.js
 
 const test = require('node:test');
@@ -36,7 +39,7 @@ function makeAppView(over) {
     App: { user: { id: 1 }, currentApp: 'demo-app', currentSubTab: 'forum' },
     Kudos: { renderButton: () => '', attach: () => {} },
     document: {
-      getElementById: () => null,
+      getElementById: (id) => ((o.body && id === 'dev-body') || (o.workshop && id === 'dev-workshop') ? {} : null),
       querySelector: () => null,
       querySelectorAll: () => ({ forEach: () => {} }),
       addEventListener: () => {},
@@ -47,8 +50,8 @@ function makeAppView(over) {
     alert: () => {},
     setTimeout, clearTimeout, setInterval, clearInterval,
     addEventListener: () => {},
-    localStorage: { getItem: () => null, setItem: () => {} },
-    location: { search: '', hash: '', href: 'http://localhost/' },
+    localStorage: { getItem: () => o.stored || null, setItem: () => {} },
+    location: { search: o.search || '', hash: o.hash || '', href: 'http://localhost/' },
     URLSearchParams,
   };
   sandbox.window = sandbox;
@@ -127,6 +130,132 @@ test('the board draws from everything but the Done list, which fills in after', 
   assert.equal(after.dashboard.everShipped, true);
   assert.equal(doneCol(AppView).pending, false);
   assert.equal(doneCol(AppView).count, 1);
+});
+
+/** A project's page being opened, its record held until the caller lets it go. */
+function opening({ search = '', hash = '#app/demo-app/workshop', place = 'all', stored = null } = {}) {
+  const calls = [];
+  const lists = [];
+  let record;
+  const held = new Promise((resolve) => { record = resolve; });
+  const fetch = async (url) => {
+    calls.push(String(url));
+    if (/^\/api\/apps\/demo-app\?/.test(String(url))) await held;
+    return { ok: true, json: async () => (/^\/api\/apps\/demo-app\?/.test(String(url)) ? { app: { slug: 'demo-app' } } : {}) };
+  };
+  const AppView = makeAppView({ fetch, search, hash, stored, workshop: true });
+  AppView.refreshToken = async () => null;
+  AppView._recordReadInit = () => null;
+  AppView._workshopTab = () => place;
+  AppView._reactDevBoard = () => ({ readLists: () => lists.push('desk') });
+  // What open() does with the record is other suites' business.
+  AppView.startActivityTracking = AppView.startTokenRefresh = () => {};
+  const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setTimeout(r, 0)); };
+  return { AppView, calls, lists, settle, record: () => record() };
+}
+const boardReads = (calls) => calls.filter((url) => !/^\/api\/apps\/demo-app\?|threads\/yours|iframe-token/.test(url));
+
+test('the board\'s reads leave with the project\'s record, and each is asked for once', async () => {
+  for (const search of ['', '?demo=1']) {
+    const { AppView, calls, lists, settle, record } = opening({ search });
+    const opened = AppView.open('demo-app', { needsToken: false });
+    await settle();
+    assert.match(calls[0], /^\/api\/apps\/demo-app\?manifest=summary/, 'the record first');
+    const early = boardReads(calls);
+    assert.equal(early.length, 9, `all nine while the record is on its way${search}`);
+    assert.deepEqual(lists, ['desk'], 'and the list\'s own two');
+    assert.ok(calls.some((url) => /\/threads\/yours/.test(url)), 'and which threads are yours, which a first visit reads');
+
+    record();
+    assert.notEqual(await opened, false);
+    assert.equal(await AppView._loadDevData(), true);
+    assert.deepEqual(boardReads(calls), early, 'the load takes those answers: it asks for nothing again');
+    assert.equal(new Set(early).size, 9);
+
+    await AppView._loadDevData();
+    assert.equal(boardReads(calls).length, 18, 'an answer is spent once: the next load reads the board as it is then');
+  }
+});
+
+test('which threads are yours, back before the board, draws nothing by itself', async () => {
+  const { AppView, settle } = opening();
+  const drawn = [];
+  AppView._rerenderWorkshop = AppView._repaintBoardSurface = () => drawn.push(1);
+  AppView._startBoardReads('demo-app');
+  await settle();
+  assert.ok(AppView._yours, 'the answer is in');
+  assert.deepEqual(drawn, [], 'the loading outline stays as it is');
+  AppView._devCoreReady = true;
+  AppView._loadYours(true, 'demo-app');
+  await settle();
+  assert.deepEqual(drawn, [1], 'later on it draws the rows it moved');
+});
+
+test('a board read before something was written, or too long ago, is asked for again', async () => {
+  const start = () => {
+    const visit = opening();
+    visit.AppView.appData = { slug: 'demo-app' };
+    visit.AppView._startBoardReads('demo-app');
+    assert.equal(boardReads(visit.calls).length, 9);
+    return visit;
+  };
+  const written = start();
+  await written.AppView._loadDevData({ fresh: true });
+  assert.equal(boardReads(written.calls).length, 18, 'a load that reads back a write asks for itself');
+
+  const old = start();
+  old.AppView._earlyReads.at -= old.AppView.EARLY_READ_MS + 1;
+  await old.AppView._loadDevData();
+  assert.equal(boardReads(old.calls).length, 18);
+});
+
+test('nothing is read ahead for a page that draws no board, and the list\'s own only for the list', () => {
+  const item = opening({ hash: '#app/demo-app/dev/issues/12' });
+  item.AppView._startBoardReads('demo-app');
+  assert.deepEqual(item.calls, [], 'an item\'s own page');
+  const visitor = opening();
+  visitor.AppView.App.user = null;
+  visitor.AppView._startBoardReads('demo-app');
+  assert.deepEqual(visitor.calls, [], 'somebody signed out');
+  const drawn = opening();
+  drawn.AppView.appData = { slug: 'demo-app' };
+  drawn.AppView._devDataReady = true;
+  drawn.AppView._startBoardReads('demo-app');
+  assert.deepEqual(drawn.calls, [], 'the project already open');
+  const hub = opening({ place: 'status' });
+  hub.AppView._startBoardReads('demo-app');
+  assert.equal(hub.calls.length, 9);
+  assert.deepEqual(hub.lists, []);
+  // Yours turned off: the list opens on everything, and reads no such list.
+  const all = opening({ stored: JSON.stringify({ yours: false }) });
+  all.AppView._startBoardReads('demo-app');
+  assert.deepEqual(all.calls.filter((url) => /threads\/yours/.test(url)), []);
+
+  assert.match(read('frontend/src/features/dev-board/mount.ts'), /readLists\(\) \{\s+void readDesk\(\);\s+\},/,
+    'the list\'s two are the ones its rows take (../ai/desk.ts keeps them)');
+});
+
+test('a Done list that is in with the rest is drawn with it, once', async () => {
+  const paints = async (fetch, release) => {
+    const AppView = makeAppView({ fetch, body: {} });
+    AppView.appData = { slug: 'demo-app' };
+    const drawn = [];
+    AppView._paintDevBoardEarly = () => drawn.push(AppView._devMergedReady ? 'whole' : 'open work');
+    const load = AppView._loadDevFeed();
+    for (let i = 0; i < 20 && !AppView._devCoreReady; i += 1) await new Promise((r) => setTimeout(r, 0));
+    release?.();
+    await load;
+    return drawn;
+  };
+  const held = gatedMerged();
+  assert.deepEqual(await paints(held.fetch, held.release), ['open work', 'whole'], 'a slow Done list keeps nobody waiting');
+  const quick = async (url) => {
+    if (!String(url).includes('/merged')) await new Promise((r) => setTimeout(r, 5));
+    return { ok: true, json: async () => ({}) };
+  };
+  assert.deepEqual(await paints(quick), ['whole']);
+  const failed = async (url) => (String(url).includes('/merged') ? { ok: false, json: async () => ({}) } : { ok: true, json: async () => ({}) });
+  assert.deepEqual(await paints(failed), ['open work'], 'and one that failed takes nothing off the screen');
 });
 
 test('a failed Done read leaves the rest of the board on screen', async () => {

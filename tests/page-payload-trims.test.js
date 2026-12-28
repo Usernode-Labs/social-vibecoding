@@ -26,7 +26,7 @@ test('the Workshop asks /issues for governance rows only; the route keeps its ol
   assert.match(route, /AND \(\$3::text\[\] IS NULL OR i\.kind = ANY\(\$3::text\[\]\)\)/);
   assert.match(route, /\[appId, req\.user\.id, listedKinds\(req\.query\.kinds\)\]/);
   const view = read('public/js/app-view.js');
-  assert.match(view, /want\('issues'\) \? fetch\(`\/api\/apps\/\$\{slug\}\/issues\$\{AppView\._withDemo\('kinds=governance'\)\}`\)/);
+  assert.match(view, /want\('issues'\) \? AppView\._boardFetch\(`\/api\/apps\/\$\{slug\}\/issues\$\{AppView\._withDemo\('kinds=governance'\)\}`\)/);
   // The client's own filter stays: it is the list the server's constant is
   // checked against (tests/workshop-screen.test.js).
   assert.match(view, /\.filter\(\(i\) => i\.kind === 'secret_change' \|\| i\.kind === 'rename' \|\| i\.kind === 'close_issue'/);
