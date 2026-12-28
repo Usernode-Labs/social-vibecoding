@@ -4,6 +4,7 @@ const creation = require('../framework2-creation/eligibility');
 const planning = require('../framework2-creation/planning');
 const mainAction = require('../framework2-creation/main-action');
 const rulesQuestion = require('../framework2-creation/rules-question');
+const limitsQuestion = require('../framework2-creation/limits-question');
 
 
 /**
@@ -337,12 +338,14 @@ async function makerOf(pool, user) {
 
 /**
  * Who sees and changes each kind of data in a first version
- * (framework2-creation/rules-question.js), from the words the plan is
- * written from. `changes` is what its creator asked to change since.
+ * (framework2-creation/rules-question.js) and the limits its request gives
+ * (limits-question.js), side by side, from the words the plan is written
+ * from. `changes` is what its creator asked to change since. Resolves
+ * { agreed, limits }, or null without the first.
  */
-function askRules({ llm, app, brief, changes = [], maker = null, members = null, onReply, pool }) {
+async function askRules({ llm, app, brief, changes = [], maker = null, members = null, onReply, pool }) {
   const words = String(brief || '').slice(0, BRIEF_MAX);
-  return rulesQuestion.ask({
+  const question = {
     llm, onReply,
     user: planUserPrompt({
       name: app.name || app.slug, maker, members,
@@ -350,7 +353,9 @@ function askRules({ llm, app, brief, changes = [], maker = null, members = null,
         + changes.join('\n').slice(-1400) : words,
     }),
     telemetryContext: { pool, appId: app.id },
-  });
+  };
+  const [agreed, limits] = await Promise.all([rulesQuestion.ask(question), limitsQuestion.ask(question)]);
+  return agreed && { agreed, limits };
 }
 
 /** Records what a reply cost against `user`, whose first version it is. */
@@ -368,8 +373,8 @@ function spendRecorder(pool, { llm, limits, app, user, model }) {
 /**
  * The same question for a first version the bot reads and plans itself
  * (homeroom-bot.js): one with no plan from Make it, or whose creator asked
- * to change theirs (`changes`, oldest first). Resolves the agreement, or
- * null when it was not answered.
+ * to change theirs (`changes`, oldest first). Resolves { agreed, limits },
+ * or null when who sees what was not answered.
  */
 async function rulesForRead(pool, { app, changes = [], members = null, deps = {} }) {
   const llm = deps.llm || require('./llm');
@@ -403,7 +408,7 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
     ]);
     const actions = context?.version === creation.VERSION;
     // Beside the plan, never after it: who sees and changes each kind of
-    // data. Its answer never throws, so a plan that fails leaves it be.
+    // data, and the request's limits. Its answer never throws, so a plan that fails leaves it be.
     const asking = actions ? askRules({ llm, app, brief, maker, members, onReply: recordSpend, pool }) : null;
     const call = llm.generateFirstVersionPlan({
       system: context ? planSystem(context.reactGuide) + '\n' + planning.guidance('plan', actions)
@@ -425,9 +430,9 @@ async function makePlan(pool, { app, user, brief, fromThread = false, context = 
     model = reply.model || model;
     const read = readPlanReply(reply.text);
     // Without it there is no card to agree to: the triage asks both again.
-    const agreed = asking && read.plan ? await within(asking, deps.waitMs ?? PLAN_WAIT_MS) : null;
-    if (asking && read.plan && (!agreed || agreed === TIMED_OUT)) return { plan: null, model, error: rulesQuestion.UNANSWERED };
-    const plan = planning.prepare(context, read.plan, agreed);
+    const asked = asking && read.plan ? await within(asking, deps.waitMs ?? PLAN_WAIT_MS) : null;
+    if (asking && read.plan && (!asked || asked === TIMED_OUT)) return { plan: null, model, error: rulesQuestion.UNANSWERED };
+    const plan = planning.prepare(context, read.plan, asked?.agreed, asked?.limits);
     if (actions && plan) Object.assign(plan, mainAction.property(read.obj?.main_action));
     // A reply it cannot use keeps its shape (never its words) for the row.
     return plan ? { plan, model, error: null }

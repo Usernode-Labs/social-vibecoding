@@ -124,7 +124,7 @@ function guidance(stage, structured = false, agreed = null) {
 const PLAN = [
   'Homeroom decides separately, from the same description, who can see and change each kind of data, and shows that to the creator beside your plan.',
   'So leave access out of plan lines, questions, answers, assumptions and build notes, in every language: never say that something is private, shared, hidden, or only for some people, and never ask about it.',
-  'A limit, a closing time or a turn is not access. When the description gives one, say it in a plan line of its own, in plain words, such as "At most three people per shift". Homeroom enforces it. Never add one the description does not give.',
+  'Homeroom also lists the limits the description gives (how many, how often, until when, whose turn) and shows them right under your plan lines. Leave them out of the lines and never add one: with "at most three people per shift", the line is "Sign up for a shift".',
   'Plan what the app does with the data. Ask at most two product questions, only where they apply.',
 ].join('\n');
 

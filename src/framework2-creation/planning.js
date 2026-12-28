@@ -5,6 +5,7 @@ const { isDeepStrictEqual } = require('node:util');
 const { guidance, conflicts, claimsAccess, asksAccess, POLICY, statement, card, isCard, productChoice } = require('./access');
 
 const { VERSION, priorCard } = require('./eligibility');
+const limitsQuestion = require('./limits-question');
 
 // Only the server creates an access question. Preserve the product choices
 // parsed by the planner without carrying through any model-supplied metadata.
@@ -37,14 +38,15 @@ function followup(context, parsed) {
 
 // `agreed` is who sees and changes each kind of data (rules-question.js),
 // null where nobody asks: a project made from a design, and the demo cards.
-function prepare(context, plan, agreed = null) {
+// `limits` are the request's own (limits-question.js), under the plan's lines.
+function prepare(context, plan, agreed = null, limits = []) {
   if (!context || !plan) return plan;
   const structured = context.version === VERSION;
   // The card says who sees and changes what. A line or a question of the
   // plan's own about it, which the planner still writes at times, would be a
   // second answer beside it.
   const clean = text => !(structured ? claimsAccess(text) : conflicts(text));
-  const bullets = plan.bullets.filter(clean);
+  const bullets = (structured ? limitsQuestion.under(plan.bullets, limits) : plan.bullets).filter(clean);
   const product = structured ? productQuestions(plan.questions).filter(q => !asksAccess(q)) : plan.questions.map(q => productChoice(q.question)).filter(Boolean).slice(0, 1);
   // The first slot is a required decision, outside the model's answer
   // vocabulary. Only a fresh, positive tap sends this revision's identifier.
@@ -63,7 +65,7 @@ function prepare(context, plan, agreed = null) {
   };
 }
 
-function verdict(context, parsed, agreed = null) {
+function verdict(context, parsed, agreed = null, limits = []) {
   if (!context) return parsed;
   if (parsed.verdict === 'question') {
     if (context.version === VERSION) return parsed;
@@ -74,7 +76,7 @@ function verdict(context, parsed, agreed = null) {
   }
   if (parsed.verdict !== 'ready') return parsed;
   const plan = prepare(context, { bullets: parsed.plan?.bullets || parsed.assumptions || [],
-    questions: parsed.plan?.questions || [], buildNote: parsed.buildNote, assumptions: parsed.assumptions }, agreed);
+    questions: parsed.plan?.questions || [], buildNote: parsed.buildNote, assumptions: parsed.assumptions }, agreed, limits);
   if (context.version === VERSION) Object.assign(plan, require('./main-action').property(parsed.plan?.mainAction));
   return { ...parsed, plan, buildNote: plan.buildNote, assumptions: plan.assumptions };
 }
