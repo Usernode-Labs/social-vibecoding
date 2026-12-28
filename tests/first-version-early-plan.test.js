@@ -602,6 +602,22 @@ test('assigned React tables creation keeps product choices but never suggests sh
   assert.match(html, /including ones you already added/);
   assert.match(html, /data-first-session-questions-submit=""[^>]*disabled/);
   assert.doesNotMatch(html, /type="checkbox"[^>]*checked/);
+  assert.doesNotMatch(html, /data-first-session-plan/);
+});
+
+test('Submit agrees to the plan\'s lines too, so the made screen shows them', () => {
+  const planning = require('../src/framework2-creation/planning');
+  const { QuickQuestions, askedLines } = loadTsx(MADE);
+  const lines = ['Add a car', 'At most four people per car'];
+  const plan = planning.prepare({ audience: 'solo', version: 2 }, { bullets: lines, questions: [] });
+  const early = { status: 'ready', ...plan };
+  assert.deepEqual(askedLines({ early }), lines);
+  assert.deepEqual(askedLines({ plan: { ...plan, actionId: 7 } }), lines, 'the plan waiting for Build it');
+  assert.deepEqual(askedLines({ early: { ...early, answered: true } }), []);
+  assert.deepEqual(askedLines({ early: { ...early, questions: [{ question: 'Sort?', answers: ['A', 'B'] }] } }), [], 'other plans as they were');
+  assert.deepEqual(askedLines(null), []);
+  const html = renderToHtml(createElement(QuickQuestions, { name: 'Rides', questions: plan.questions, lines, onSubmit() {} }));
+  assert.match(html, new RegExp('data-first-session-plan="2".*' + message('onboarding:firstSession.made.questions.does') + '.*Add a car.*At most four people per car.*type="checkbox"', 's'));
 });
 
 test('assigned clarifications rebuild the thread and DM from a single product choice', () => {

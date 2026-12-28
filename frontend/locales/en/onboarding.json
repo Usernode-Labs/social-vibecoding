@@ -1743,6 +1743,10 @@
     "text": "Review your choices",
     "description": "Heading for the required sharing decision and any optional product choices before a first build."
   },
+  "firstSession.made.questions.does": {
+    "text": "What the first version does",
+    "description": "On the screen shown right after a person makes a project, the heading over the lines of its plan, which they read before they agree to it with Submit."
+  },
   "firstSession.made.questions.titleOne": {
     "text": "One quick question",
     "description": "Heading on the screen shown right after a person makes a project, over one question the assistant called Homeroom bot asks before it builds the app, with answers to pick from."

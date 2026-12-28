@@ -74,7 +74,7 @@ function rulesGuidance(stage, agreed) {
       'Flag as a blocker a screen whose words say something else about who sees or changes the data, and a screen that offers a change its viewer may not make.'].join('\n');
   }
   const rules = agreedRules.instructions(agreed);
-  const byApp = agreed.filter((d) => d.who === 'app_rules').map((d) => `"${d.what}"`).join(', ');
+  const byApp = agreedRules.byFunctions(agreed).map((d) => `"${d.what}"`).join(', ');
   if (stage === 'spec') {
     return [head, ...rules,
       'Homeroom adds the agreed sentences to the spec itself. Leave claims about who may see or change data out of "User-facing changes", drawings and labels.',
