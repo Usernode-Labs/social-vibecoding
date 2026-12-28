@@ -960,8 +960,8 @@ test('a card with rules says who sees and changes each kind of data, in the sent
   assert.match(open, /<input type="checkbox"/);
   const other = draw({ ...plan, questions: [{ ...plan.questions[0], data: [{ what: 'Films', who: 'other', table: 'films' }] }] });
   const byApp = draw(require('../src/framework2-creation/planning').prepare({ version: 2 }, { bullets: ['Track films'], questions: [] },
-    rules.fromAnswer({ data: [{ what: 'Tips', who: 'other' }] })));
-  for (const [who, sentence] of Object.entries(rules.SENTENCES)) assert.ok(text({ other, app_rules: byApp }[who] || open).includes(': ' + sentence), who);
+    rules.withSeen(rules.fromAnswer({ data: ['Tips', 'Seats', 'Votes'].map((what) => ({ what, who: 'other' })) }), new Map([['Seats', true], ['Votes', false]]))));
+  for (const [who, sentence] of Object.entries(rules.SENTENCES)) assert.ok(text({ other, app_rules: byApp, app_changes: byApp, app_shows: byApp }[who] || open).includes(': ' + sentence), who);
   for (const said of [rules.HEADING, rules.LATER, 'This is right']) assert.ok(text(open).includes(said), said);
   assert.doesNotMatch(open, /Use shared data/);
   // An answer this page has no words for yet: the server's own sentences.

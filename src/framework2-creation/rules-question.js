@@ -42,6 +42,41 @@ Respond with ONLY a JSON object, no prose before or after: {"data": [{"what": "L
 - What the group keeps together is "everyone", unless the description limits it. Never add a limit it does not ask for.
 - Never give an answer that lets somebody see or change more than the description wants. "other" is better than that.`;
 
+// Asked only of the kinds that got "other", and apart, so that the question
+// above stays as it was tested: whether every member may see all of them.
+// Its answer picks the creator's sentence and the table. Without one the
+// table stays hidden, which gives nothing away.
+const SEEN_TRY_MS = 8000;
+const SEEN_SYSTEM = `You decide one thing about the data of a new app on Homeroom, where small groups of people (friends, a
+club, a household) make apps together. Its creator just described what the app should do. For the kinds of data named at the
+end, the app itself checks who may add, change and delete them. You say whether every member of the project may see them.
+Homeroom enforces your answer and shows it to the creator, who confirms it before the app is built.
+
+Respond with ONLY a JSON object, no prose before or after: {"data": [{"what": "Seats", "seen": true}]}
+- data: one entry for each named kind, with its name exactly as given.
+- seen: true when every member may see every entry of that kind, whole, with who added it, from the moment it is added.
+- seen: false when the description keeps anything about it from somebody, even for a while: an entry, a part of it, or
+  who added it. Also when people see it only after a step, a time or somebody's approval, or only as a total.
+- Limits on who adds or changes, on how many, or until when say nothing about seeing. Where the description says nothing
+  about seeing either, the group sees what it does together: true. Where you cannot tell, false.`;
+
+const SEEN_SCHEMA = Object.freeze({
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    data: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { what: { type: 'string' }, seen: { type: 'boolean' } },
+        required: ['what', 'seen'],
+      },
+    },
+  },
+  required: ['data'],
+});
+
 const SCHEMA = Object.freeze({
   type: 'object',
   additionalProperties: false,
@@ -59,12 +94,42 @@ const SCHEMA = Object.freeze({
   required: ['data'],
 });
 
-/** Pure: the reply as an agreement, or null. */
-function read(text) {
+function json(text) {
   const out = String(text || '');
   const first = out.indexOf('{');
   if (first < 0) return null;
-  try { return agreedRules.fromAnswer(JSON.parse(out.slice(first, out.lastIndexOf('}') + 1))); } catch { return null; }
+  try { return JSON.parse(out.slice(first, out.lastIndexOf('}') + 1)); } catch { return null; }
+}
+
+/** Pure: the reply as an agreement, or null. */
+const read = (text) => agreedRules.fromAnswer(json(text));
+
+/** Pure: which of the named kinds every member sees, as a Map. One it does not name, or names twice with two answers, is left out. */
+function readSeen(text, named) {
+  const given = json(text)?.data;
+  const out = new Map();
+  for (const what of named) {
+    const said = new Set((Array.isArray(given) ? given : []).filter((d) => d?.what === what).map((d) => d.seen));
+    if (said.size === 1 && typeof [...said][0] === 'boolean') out.set(what, [...said][0]);
+  }
+  return out;
+}
+
+/** The agreement with the second question answered where it applies. Never throws, and never holds the plan up for long. */
+async function settle(agreed, { llm, user, telemetryContext, onReply }) {
+  const named = agreedRules.unsettled(agreed);
+  if (!named.length) return agreed;
+  try {
+    const reply = await llm.askFirstVersionRules({
+      system: SEEN_SYSTEM, user: `${user}\n\nThe kinds of data to answer for: ${JSON.stringify(named)}`, schema: SEEN_SCHEMA,
+      model: MODEL, effort: EFFORT, maxTokens: MAX_TOKENS, timeoutMs: SEEN_TRY_MS, telemetryContext,
+    });
+    await onReply(reply);
+    return agreedRules.withSeen(agreed, readSeen(reply?.text, named));
+  } catch (err) {
+    log.warn('first-version-rules', 'Whether every member sees it was not answered', { err: err.message });
+    return agreed;
+  }
 }
 
 /**
@@ -83,7 +148,8 @@ async function ask({ llm, user, telemetryContext, onReply = async () => {} }) {
       // eslint-disable-next-line no-await-in-loop
       await onReply(reply);
       const agreed = read(reply?.text);
-      if (agreed) return agreed;
+      // eslint-disable-next-line no-await-in-loop
+      if (agreed) return await settle(agreed, { llm, user, telemetryContext, onReply });
       log.warn('first-version-rules', 'Who sees and changes what came back unreadable', { tried, chars: String(reply?.text || '').length });
     } catch (err) {
       log.warn('first-version-rules', 'Who sees and changes what was not answered', { tried, err: err.message });
@@ -92,4 +158,4 @@ async function ask({ llm, user, telemetryContext, onReply = async () => {} }) {
   return null;
 }
 
-module.exports = { MODEL, EFFORT, SYSTEM, SCHEMA, UNANSWERED: 'access_unanswered', read, ask };
+module.exports = { MODEL, EFFORT, SYSTEM, SCHEMA, SEEN_SYSTEM, SEEN_SCHEMA, UNANSWERED: 'access_unanswered', read, readSeen, ask };

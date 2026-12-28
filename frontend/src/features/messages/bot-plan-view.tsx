@@ -234,6 +234,8 @@ const WHO_SEES: ReadonlyMap<WhoSees, string> = new Map([
   ['author_only', 'messages:bot.plan.who.authorOnly'],
   ['group_only', 'messages:bot.plan.who.groupOnly'],
   ['other', 'messages:bot.plan.who.other'],
+  ['app_changes', 'messages:bot.plan.who.appChanges'],
+  ['app_shows', 'messages:bot.plan.who.appShows'],
   ['app_rules', 'messages:bot.plan.who.appRules'],
 ]);
 

@@ -294,6 +294,18 @@ export function askedQuestions(fv: FirstVersion): HomeroomBotPlanQuestion[] | nu
 }
 
 /**
+ * The plan's own lines, shown over those questions where Submit agrees to
+ * who sees and changes the project's data (contract version 2): a limit the
+ * description asks for is one of them. None for any other plan.
+ */
+export function askedLines(fv: FirstVersion): string[] {
+  const asked = askedQuestions(fv);
+  if (asked?.[0]?.contractVersion !== 2) return [];
+  const lines = waitingPlan(fv)?.bullets ?? fv?.early?.bullets;
+  return Array.isArray(lines) ? lines.filter((line) => typeof line === 'string' && !!line.trim()).slice(0, 5) : [];
+}
+
+/**
  * Run five (13 Oct 2026): Share invite and Invite people later showed from
  * the first second, so a tap on either skipped the questions that came a
  * few seconds later. While the plan from Make it is being written, or
@@ -348,10 +360,12 @@ export function questionsTitle(count: number): string {
  * accent, "Homeroom bot builds <project> from your answers.", then each
  * question on the plane's card (the plan card's own choices,
  * ../messages/bot-plan-view.tsx PlanChoices), its suggested answer chosen.
+ * `lines` are the plan's own, over the questions (askedLines).
  */
-export function QuickQuestions({ name, questions, onChange, busy = false, error = null, onSubmit }: {
+export function QuickQuestions({ name, questions, lines = [], onChange, busy = false, error = null, onSubmit }: {
   name: string;
   questions: HomeroomBotPlanQuestion[];
+  lines?: string[];
   onChange?: () => void;
   busy?: boolean;
   error?: string | null;
@@ -369,7 +383,20 @@ export function QuickQuestions({ name, questions, onChange, busy = false, error 
       <p className="mt-1 text-center text-[15px] leading-5 text-zinc-500 dark:text-zinc-400">{questions[0]?.preset === 'rules' ? t('onboarding:firstSession.made.questions.rules')
         : questions[0]?.accessId ? t('onboarding:firstSession.made.questions.access') : t('onboarding:firstSession.made.questions.line', { project: name })}</p>
       <div className="mt-3 rounded-[20px] bg-white px-4 pb-1.5 text-start shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:bg-zinc-900">
-        <PlanChoices questions={questions} picked={picked} onPick={pick} idBase={uid} top="plain" />
+        {lines.length ? (
+          <div className="pb-4 pt-3 text-[0.9375rem] leading-5 text-zinc-900 dark:text-zinc-100" data-first-session-plan={lines.length}>
+            <p className="font-[650]">{t('onboarding:firstSession.made.questions.does')}</p>
+            <ul className="mt-1.5 flex flex-col gap-1.5">
+              {lines.map((line) => (
+                <li key={line} className="flex items-start gap-2.5">
+                  <span aria-hidden="true" className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-400 dark:bg-zinc-500" />
+                  <span className="min-w-0 flex-1 text-pretty">{line}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <PlanChoices questions={questions} picked={picked} onPick={pick} idBase={uid} top={lines.length ? 'divided' : 'plain'} />
       </div>
       {error ? <p role="alert" className="mt-2 text-center text-[14px] text-red-600 dark:text-red-400">{error}</p> : null}
       <Button
@@ -2441,7 +2468,7 @@ export function MadeScreen({ made, me, onContinue, onOpenChat, onGoHome, entry =
             until they are answered, right under the project while the body
             stands at the top (madeBodyClass), where the checking line was. */}
         {asked && !stalled ? (
-          <QuickQuestions key={asked.map((q) => q.accessId || q.question).join('|')} onChange={() => onOpenChat(made.conversationId)} name={made.name} questions={asked} busy={answering} error={answerError} onSubmit={(answers) => { void submitAnswers(answers); }} />
+          <QuickQuestions key={asked.map((q) => q.accessId || q.question).join('|')} onChange={() => onOpenChat(made.conversationId)} name={made.name} questions={asked} lines={askedLines(fv)} busy={answering} error={answerError} onSubmit={(answers) => { void submitAnswers(answers); }} />
         ) : checking ? (
           // Run five: in place of the invite line and its buttons while the
           // plan may still have questions, so a tap cannot skip them.
