@@ -347,6 +347,54 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1600, height: 900 
   });
 }
 
+// 28 Dec 2026. A topic's channel draws nothing of the list either, and waited
+// for it at every width, with its messages not even asked for.
+test('a topic\'s channel opens before its project\'s lists are read, and stays as they come in', { timeout: 240_000 }, async (t) => {
+  await withShell(t, async (browser, base) => {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1600, height: 900 }]) {
+      const at = `${viewport.width}px`;
+      const { ctx, page, errors } = await open(browser, viewport);
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      const held = [];
+      const asked = [];
+      // The last message's read too: its answer draws the page again.
+      await page.route(/\/api\/apps\/alpha\/(promoted|merged|github-issues|board-order|topic-categories|messages\?limit=1)(\?|&|$)/, async (route) => {
+        held.push(route.request().url());
+        await gate;
+        await route.continue().catch(() => {});
+      });
+      await page.route(/\/api\/apps\/alpha\/community(\?|$)/, (route) => route.fulfill({ json: {
+        slug: 'alpha', name: 'Alpha', member_count: 2, is_member: true, channel: { unread: 0 },
+        places: { owed: 0, channels: [
+          { id: null, kind: 'general', key: null, handle: 'general', aliases: [], name: 'general', about: '', icon: '', state: 'live', merged_into: null, merged_at: null, requests: null, unread: 0 },
+          { id: 7, kind: 'topic', key: 'infra', handle: 'infra', aliases: [], name: 'Infra', about: 'Servers and builds', icon: '', state: 'live', merged_into: null, merged_at: null, requests: 0, unread: 0 },
+        ] },
+      } }));
+      await page.route(/\/api\/apps\/alpha\/messages\?thread_type=category/, (route) => {
+        asked.push(held.length);
+        return route.fulfill({ json: { messages: [{ id: 41, user_id: 9, username: 'ada', content: 'The new server is up', msg_type: 'message', thread_type: 'category', thread_ref: 7, created_at: '2026-12-27T10:00:00Z' }] } });
+      });
+      await page.goto(`${base}/?demo=1#app/alpha/dev/c/infra`);
+      await page.waitForFunction(() => (document.getElementById('gc-messages')?.innerText || '').includes('The new server is up'), null, { timeout: 20_000 });
+      assert.ok(held.length >= 4, `${at}: with the lists still held`);
+      assert.ok(asked.length >= 1, `${at}: its messages were asked for`);
+      const box = () => page.evaluate(() => { const r = document.getElementById('gc-messages').getBoundingClientRect(); return [r.left, r.width, r.bottom].map(Math.round); });
+      await page.waitForTimeout(400);
+      assert.equal(await onTop(page, '#gc-messages'), 'on top', `${at}: the channel is on screen`);
+      const before = await box();
+      await page.evaluate(() => { document.getElementById('gc-messages').__kept = true; });
+      release();
+      await page.waitForFunction(() => window.AppView?._devDataReady === true, null, { timeout: 20_000 });
+      await page.waitForTimeout(400);
+      assert.equal(await page.evaluate(() => document.getElementById('gc-messages')?.__kept === true), true, `${at}: the channel that was open is the one still open`);
+      assert.deepEqual(await box(), before, `${at}: and it has not moved`);
+      assert.deepEqual(errors, [], `${at}: nothing throws`);
+      await ctx.close();
+    }
+  });
+});
+
 test('Back while an item\'s page is still being drawn stays where it leads', { timeout: 120_000 }, async (t) => {
   await withShell(t, async (browser, base) => {
     const { ctx, page, errors } = await open(browser, { width: 390, height: 844 });

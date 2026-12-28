@@ -5250,12 +5250,21 @@ const AppView = {
     // (startNextProject): it is told here that the project's record is in, which
     // an item is read with (`recordIn` in _workshopView).
     const waiting = AppView._resumedPanel?.slug === App.currentApp;
-    if ((!waiting && AppView._nextProjectMounted !== App.currentApp) || AppView._devBoardDrawable()) return;
-    const phone = window.PlatformLayout?.PHONE_QUERY;
-    if (!phone || !window.matchMedia?.(phone)?.matches) return;
+    if (AppView._devBoardDrawable()) return;
+    // A TOPIC'S CHANNEL DRAWS NOTHING OF THE LIST either, at any width: it has
+    // its own waiting state from its first frame (workshop.tsx `channelHere`)
+    // and needs the project's record alone.
+    if (!String(AppView._workshopTab()).startsWith('c:')) {
+      if (!waiting && AppView._nextProjectMounted !== App.currentApp) return;
+      const phone = window.PlatformLayout?.PHONE_QUERY;
+      if (!phone || !window.matchMedia?.(phone)?.matches) return;
+    }
     const react = AppView._reactDevBoard();
     const host = document.getElementById('dev-workshop');
     if (!react || !host) return;
+    // Known from the record, and above the page: said now, it does not push the
+    // page down when the list comes in.
+    AppView._renderCodePauseNotice();
     react.publishWorkshop(AppView._workshopView());
     react.mountWorkshop(host);
   },
