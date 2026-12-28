@@ -417,6 +417,9 @@ export interface HomeroomBotPlanQuestion {
   answers: string[];
 }
 
+/** The most lines a plan shows: five features, and ten limits of the request (src/framework2-creation/limits-question.js). */
+export const PLAN_LINES = 15;
+
 export interface HomeroomBotPlan {
   bullets: string[];
   questions: HomeroomBotPlanQuestion[];

@@ -45,6 +45,7 @@ import type {
   HomeroomBotLooked,
   WhoSees,
 } from './types';
+import { PLAN_LINES } from './types';
 import { t, errorText } from '../../lib/i18n/runtime';
 import { countOf } from './approval-words';
 import { forgetKept, keepCopy, keepRecent, keptCopy } from '../../lib/kept-copies';
@@ -216,7 +217,7 @@ function normalizePlanQuestions(input: unknown): HomeroomBotPlanQuestion[] {
  */
 function normalizePlan(input: unknown): HomeroomBotPlan | null {
   const row = record(input);
-  const bullets = array(pick(row, 'bullets')).filter((b): b is string => typeof b === 'string' && !!b.trim()).slice(0, 15);
+  const bullets = array(pick(row, 'bullets')).filter((b): b is string => typeof b === 'string' && !!b.trim()).slice(0, PLAN_LINES);
   if (!bullets.length) return null;
   const plan: HomeroomBotPlan = { bullets, questions: normalizePlanQuestions(pick(row, 'questions')) };
   if (pick(row, 'complicated') !== true) return plan;

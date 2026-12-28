@@ -155,7 +155,7 @@ import { useSheet } from '../../lib/sheet';
 import { askForPingWhileBotBuilds } from '../dialogs/ping-ask';
 import { ImageViewer } from '../image-viewer/image-viewer';
 import { PlanChoices } from '../messages/bot-plan-view';
-import type { HomeroomBotPlanQuestion } from '../messages/types';
+import { type HomeroomBotPlanQuestion, PLAN_LINES } from '../messages/types';
 
 import { BUILD_LINE_WORDS, type BuildLineState, buildLineAsks, buildLineDone, buildLineOf, buildLineStopped, phaseLine, useNow } from './build-line';
 import { noteBuildStarted } from './build-line-words.js';
@@ -295,14 +295,14 @@ export function askedQuestions(fv: FirstVersion): HomeroomBotPlanQuestion[] | nu
 
 /**
  * The plan's own lines, shown over those questions where Submit agrees to
- * who sees and changes the project's data (contract version 2): a limit the
- * description asks for is one of them. None for any other plan.
+ * who sees and changes the project's data (contract version 2): the limits the
+ * description gives come last. None for any other plan.
  */
 export function askedLines(fv: FirstVersion): string[] {
   const asked = askedQuestions(fv);
   if (asked?.[0]?.contractVersion !== 2) return [];
   const lines = waitingPlan(fv)?.bullets ?? fv?.early?.bullets;
-  return Array.isArray(lines) ? lines.filter((line) => typeof line === 'string' && !!line.trim()).slice(0, 5) : [];
+  return Array.isArray(lines) ? lines.filter((line) => typeof line === 'string' && !!line.trim()).slice(0, PLAN_LINES) : [];
 }
 
 /**
