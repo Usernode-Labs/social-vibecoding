@@ -5,7 +5,7 @@ const release = require('../framework2-platform/release');
 const manager = require('../services/db-manager');
 const workflow = require('../workflow/first-build-draft/machine.ts');
 const planning = require('./planning');
-const mainAction = require('./main-action');
+const journey = require('./journey');
 
 // Called inside the checkpoint transaction. Never adopt historical
 // nominations or infer work from optional journey events.
@@ -51,7 +51,7 @@ async function locked(pool, key, steps, fn) {
       JOIN apps a ON a.id=d.app_id JOIN homeroom_bot_runs r ON r.id=d.run_id
       WHERE d.app_id=$1 AND d.run_id=$2 AND d.session_id=$3 AND d.sha=$4
         AND d.preparation_requested_at IS NOT NULL AND c.current_build AND d.ready_at IS NULL`, args);
-    if (!d || !planning.approved(d.plan, { version: 2 }) || !mainAction.parse(d.plan.mainAction)) throw new Stale();
+    if (!d || !planning.approved(d.plan, { version: 2 }) || drafts.checkOf(d.plan) === undefined) throw new Stale();
     const result = await fn(db, d);
     steps.fence();
     return result;
@@ -110,6 +110,7 @@ async function prepare(config, pool, key, steps, signal) {
       WHERE app_id=$1 AND run_id=$2 AND session_id=$3 AND sha=$4 AND retired_at IS NULL
         AND preparation_requested_at IS NOT NULL AND prepared_at IS NULL AND ready_at IS NULL`, values(key));
     if (err instanceof Stale) return { stale: true };
+    await journey.draftFailed(pool, key, refused ? err.code : 'prepare');
     if (refused) return { refused: err.code };
     throw err;
   }

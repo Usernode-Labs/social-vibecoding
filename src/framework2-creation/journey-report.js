@@ -2,7 +2,7 @@
 
 // Keep the report a projection of narrow facts. In particular, never spread
 // events, workflow inputs, review issues, raw metrics or request bodies here.
-const { KINDS, SHA, UUID, captureTiming } = require('./journey');
+const { KINDS, SHA, UUID, captureTiming, DRAFT_KINDS, draftWhy } = require('./journey');
 const { KINDS: PREVIEW } = require('./preview-journey');
 const { KINDS: DELIVERY } = require('./creator-delivery');
 const vite = require('./vite-builds');
@@ -105,7 +105,7 @@ function project({ app, runs, stages, sessions, turns, moments, facts, checks })
     } else if (KINDS.has(m.kind)) {
       const accessConflict = m.kind === 'failed' && require('./access').diagnostic(m.accessConflict);
       add(m.kind, fact.created_at, run, session, { revision: sha(m.sha), turnId: UUID.test(m.turnId) ? m.turnId : null,
-        ...(accessConflict ? { accessConflict } : {}) });
+        ...(DRAFT_KINDS.has(m.kind) ? { why: draftWhy(m.why) } : {}), ...(accessConflict ? { accessConflict } : {}) });
     }
   }
   for (const item of checks) {

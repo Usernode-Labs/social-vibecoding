@@ -1,6 +1,7 @@
 'use strict';
 
-// The build may nominate one commit. The conductor owns the destination,
+// The build may nominate one commit. Where it nominated none, its first
+// finished build is that commit (finished). The conductor owns the destination,
 // checks the current claim and publishes only that SHA. This is internal
 // evidence from an untrusted worker, never permission to serve the result.
 const fs = require('node:fs');
@@ -26,7 +27,7 @@ function instructions(action, notices) {
   ].join('\n');
 }
 
-async function eligible(pool, { runId, session, action, app }, sha = null) {
+async function eligible(pool, { runId, session, action = null, app, finished = false }, sha = null) {
   // Re-evaluate the claim at receipt time as well as before a push.
   const { rowCount, rows } = await pool.query(`
     WITH claim AS (
@@ -36,7 +37,7 @@ async function eligible(pool, { runId, session, action, app }, sha = null) {
      WHERE r.id = $1 AND r.app_id = $2 AND r.issue_number = f.issue_number AND r.mode = 'live'
        AND r.build_session_id = cs.id AND cs.id = $3 AND cs.app_id = r.app_id AND cs.status = 'active'
        AND cs.branch_name = $6 AND cs.user_id = $7 AND a.repo_url = $8
-       AND r.build_ok IS NULL AND r.proposal_session_id IS NULL AND r.plan->'mainAction' = $4::jsonb
+       AND r.build_ok IS NULL AND r.proposal_session_id IS NULL AND ($10 OR r.plan->'mainAction' = $4::jsonb)
        AND r.plan->>'accessDecision' = r.plan #>> '{questions,0,accessId}'
        AND r.plan #>> '{access,preset}' IN ('members','rules') AND r.plan->'access'->'version' = to_jsonb($9::int)
        AND cs.created_from_issue_number = r.issue_number AND r.go_ahead_at IS NOT NULL
@@ -49,10 +50,11 @@ async function eligible(pool, { runId, session, action, app }, sha = null) {
     ), saved AS (
       UPDATE homeroom_bot_runs r
          SET plan = jsonb_set(r.plan, '{checkpoint}', jsonb_build_object(
-           'runId', r.id, 'sessionId', c.session_id, 'sha', $5::text, 'at', clock_timestamp()))
+           'runId', r.id, 'sessionId', c.session_id, 'sha', $5::text, 'at', clock_timestamp())
+           || CASE WHEN $10 THEN '{"finished":true}'::jsonb ELSE '{}'::jsonb END)
         FROM claim c WHERE c.id = r.id AND $5::text IS NOT NULL
     ) SELECT r.id, c.guidance_version, r.plan->'access' AS access FROM claim c JOIN homeroom_bot_runs r ON r.id = c.id`,
-  [runId, app.id, session.id, action, sha, session.branch_name, session.user_id, app.repo_url, VERSION]);
+  [runId, app.id, session.id, action, sha, session.branch_name, session.user_id, app.repo_url, VERSION, finished]);
   if (rowCount !== 1) return null;
   const [row] = rows || [];
   if (row?.guidance_version !== RECOVERY_GUIDE) return { notices: null };
@@ -61,6 +63,17 @@ async function eligible(pool, { runId, session, action, app }, sha = null) {
   // something to server functions.
   const agreed = access.agreedOf({ access: row.access });
   return { notices: agreed && agreedRules.restricts(agreed) ? [agreedRules.HEADING] : [access.POLICY, agreedRules.HEADING] };
+}
+
+// Give the draft steps this exact commit. Each build session has one.
+async function save(ctx, sha) {
+  const { pool, session, app, steps } = ctx;
+  return require('./drafts').transaction(pool, async db => {
+    if (!await eligible(db, ctx, sha)) return false;
+    steps.fence();
+    await require('./prepare-draft').request(db, { appId: app.id, sessionId: session.id, runId: ctx.runId, sha });
+    return true;
+  });
 }
 
 async function publish(ctx, sha) {
@@ -73,22 +86,35 @@ async function publish(ctx, sha) {
   });
   steps.fence();
   if (pushed?.sha !== sha) return false;
-  const saved = await require('./drafts').transaction(pool, async db => {
-    if (!await eligible(db, ctx, sha)) return false;
-    steps.fence();
-    await require('./prepare-draft').request(db, { appId: app.id, sessionId: session.id, runId: ctx.runId, sha });
-    return true;
-  });
-  if (!saved) return false;
+  if (!await save(ctx, sha)) return false;
   if (measure) await measure(session.id, 'checkpoint_saved', sha);
+  return true;
+}
+
+function canHaveDraft({ app, session, origin }) {
+  return !!assignment(app) && !app.self_hosted && origin?.lane === 'live'
+    && Number.isSafeInteger(origin.runId) && Number.isSafeInteger(session.id)
+    && !!session.branch_name && !!session.user_id && !!app.repo_url;
+}
+
+/**
+ * The first finished build, already pushed, as the draft of a build whose
+ * agent saved no version of its own: with a review still to come, it is what
+ * the creator can try meanwhile. Its plan may have no main action, so it is
+ * only opened, not used, before the creator gets it (verify-draft.js).
+ * Answers whether it was handed over.
+ */
+async function finished({ session, app, origin, mainAction, sha, steps, pool, measure }) {
+  if (typeof sha !== 'string' || !SHA.test(sha) || !canHaveDraft({ app, session, origin })) return false;
+  steps.fence();
+  if (!await save({ pool, session, app, steps, runId: origin.runId, finished: true }, sha.toLowerCase())) return false;
+  if (measure) await measure(session.id, 'draft_from_build', sha, null, { why: parse(mainAction) ? 'not_saved' : 'no_main_action' });
   return true;
 }
 
 async function install({ worker, containerName, session, app, origin, mainAction, steps, pool, measure }) {
   const action = parse(mainAction);
-  if (!action || !assignment(app) || app.self_hosted || origin?.lane !== 'live'
-      || !Number.isSafeInteger(origin.runId) || !Number.isSafeInteger(session.id)
-      || !session.branch_name || !session.user_id || !app.repo_url || !containerName
+  if (!action || !canHaveDraft({ app, session, origin }) || !containerName
       || !worker.runLiveScript || !worker.execPushFromWorker) return null;
   const ctx = { worker, app, session, runId: origin.runId, action, pool, steps, measure };
   const claim = await eligible(pool, ctx);
@@ -114,4 +140,4 @@ async function install({ worker, containerName, session, app, origin, mainAction
   return { prompt: instructions(action, notices), watch, stop() { active = false; } };
 }
 
-module.exports = { install, publish };
+module.exports = { install, publish, finished };

@@ -10,7 +10,7 @@ const { VARIANT } = require('./eligibility');
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const SHA = /^[a-f0-9]{40}$/i;
 const KINDS = new Set(['allocated', 'worker_ready', 'build_dispatched', 'preview_serving', 'starter_ready',
-  'first_source_edit', 'first_feature_edit', 'checkpoint_saved', 'revision_pushed', 'review_phase_ended', 'review_capture', 'vite_build', 'failed', 'proposed']);
+  'first_source_edit', 'first_feature_edit', 'checkpoint_saved', 'draft_from_build', 'draft_failed', 'revision_pushed', 'review_phase_ended', 'review_capture', 'vite_build', 'failed', 'proposed']);
 
 // The same allowlist applies at ingestion and report time. In particular
 // a capture's artifacts, error text and worker job handle never travel here.
@@ -32,6 +32,11 @@ function captureTiming(value) {
     workerMs: !reused && Number.isSafeInteger(value.workerMs) && value.workerMs >= 0 ? value.workerMs : null,
   };
 }
+
+// Why a build had no early version of its own, or why its draft never
+// opened: a word of the platform's, never what an app or a job said.
+const DRAFT_KINDS = new Set(['draft_from_build', 'draft_failed']);
+const draftWhy = value => (typeof value === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(value) ? value : null);
 
 async function begin(db, app, user, receivedAt, submittedAt) {
   if (Number(app.framework) !== 2 || app.tables_starter !== 'react-vite'
@@ -115,6 +120,7 @@ async function forRun(pool, appId, runId) {
       if (kind === 'review_capture' && !capture) return;
       const build = kind === 'vite_build' ? require('./vite-builds').valid(timing) : null;
       if (kind === 'vite_build' && !build) return;
+      const why = DRAFT_KINDS.has(kind) ? draftWhy(timing?.why) : null;
       const accessConflict = kind === 'failed' && timing ? require('./access').diagnostic(timing) : null;
       const detail = capture ? [capture.id || 'reuse', capture.index] : build ? [build.id] : [];
       const key = [runId, sessionId, turnId, kind, sha, ...detail].join(':');
@@ -128,10 +134,16 @@ async function forRun(pool, appId, runId) {
             WHERE e.id = $1 AND s.id = $2 AND e.event_type = 'tables_creation' FOR SHARE OF e
            ON CONFLICT DO NOTHING`,
           [receipt.id, sessionId, JSON.stringify({ key, kind, runId: Number(runId), turnId, sha, ...(capture ? { capture } : {}), ...(build ? { build } : {}),
-            ...(accessConflict ? { accessConflict } : {}) }), new Date()]);
+            ...(why ? { why } : {}), ...(accessConflict ? { accessConflict } : {}) }), new Date()]);
       } catch { seen.delete(key); } // Measurement must never interrupt a build.
     };
   } catch { return null; }
 }
 
-module.exports = { captureTiming, begin, beginFallback, forRun, observeEdits, editKinds, KINDS, SHA, UUID };
+// Only the last try's failure is told. Never throws: a draft is an extra.
+async function draftFailed(pool, { appId, runId, sessionId, sha }, why) {
+  const measure = await forRun(pool, appId, runId);
+  if (measure) await measure(sessionId, 'draft_failed', sha, null, { why });
+}
+
+module.exports = { DRAFT_KINDS, draftWhy, draftFailed, captureTiming, begin, beginFallback, forRun, observeEdits, editKinds, KINDS, SHA, UUID };

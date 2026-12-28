@@ -1740,6 +1740,41 @@ test('only a planned live first build gets the probe and cannot infer completion
   }
 });
 
+test('a first build is handed over as its draft when it lands, and never holds the build up', async t => {
+  const checkpoint = require('../src/framework2-creation/checkpoint');
+  const mainAction = { open: '', fields: [{ label: 'Task', type: 'text' }], submit: 'Add', transition: '', result: '' };
+  const given = [];
+  let answer;
+  t.mock.method(checkpoint, 'finished', async (input) => { given.push(input); return answer(); });
+  const build = async (more = {}) => {
+    given.length = 0;
+    const h = buildHarness({ spec: SPEC });
+    const order = [];
+    const result = await live.buildAndPropose({ ...BUILD_ARGS, memberAccess: true, structuredAccess: true,
+      firstVersion: true, origin: { lane: 'live', runId: 20 }, pool: h.pool, deps: h.deps, onStep: name => order.push([name, given.length]),
+      app: { ...APP, framework: 2, tables_starter: 'react-vite' }, ...more });
+    assert.ok(result.ok, result.error);
+    return { result, order };
+  };
+  answer = () => true;
+  for (const action of [mainAction, null]) {
+    const { result, order } = await build({ mainAction: action });
+    assert.equal(given.length, 1);
+    assert.equal(given[0].sha, result.sha);
+    assert.deepEqual([given[0].mainAction, given[0].origin.runId], [action, 20]);
+    assert.equal(order.find(([name]) => name === 'landed')[1], 0, 'only once it is pushed');
+    assert.equal(order.find(([name]) => name === 'proposed')[1], 1);
+  }
+  answer = () => { throw new Error('database away'); };
+  await build();
+  assert.equal(given.length, 1);
+  // Only a tables project's first version has one.
+  for (const more of [{ firstVersion: false }, { structuredAccess: false }]) {
+    await build(more);
+    assert.equal(given.length, 0);
+  }
+});
+
 // test:changed: when src/framework2-creation/guidance.js (first-version prompt assembly)
 test('React first-version plan and filing preserve the brief and get v1\'s pictures and design text', async () => {
   const { usesReactGuide } = require('../src/framework2-creation/eligibility');

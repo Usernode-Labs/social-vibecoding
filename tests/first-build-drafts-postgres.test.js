@@ -103,6 +103,30 @@ test('first-build draft ownership, revocation and cleanup', { timeout: 180000 },
     assert.equal(await drafts.ready(pool, first, input => ({ ...pass(input), ...mismatch })), false);
     assert.equal(await drafts.verified(pool, first), null);
   }
+  // A finished build is opened, not used. Neither proof stands for the other.
+  const opened = input => {
+    assert.equal(input.action, null);
+    return { ...input, opened: true, accessible: true, cleanBinding: true };
+  };
+  assert.equal(await drafts.ready(pool, first, input => ({ ...input, opened: true, accessible: true, cleanBinding: true })), false);
+  const { rows: [{ plan: early }] } = await pool.query('SELECT plan FROM homeroom_bot_runs WHERE id=$1', [first.runId]);
+  const replan = plan => pool.query('UPDATE homeroom_bot_runs SET plan=$2 WHERE id=$1', [first.runId, plan]);
+  const { mainAction: _none, ...unplanned } = early;
+  await replan(unplanned);
+  assert.equal(await drafts.ready(pool, first, () => assert.fail('nothing to check it by')), false);
+  const landed = { ...unplanned, checkpoint: { ...early.checkpoint, finished: true } };
+  await replan(landed);
+  for (const mismatch of [{ opened: false }, { accessible: false }, { cleanBinding: false }, { sha: 'f'.repeat(40) }]) {
+    assert.equal(await drafts.ready(pool, first, input => ({ ...opened(input), ...mismatch })), false);
+  }
+  assert.equal(await drafts.ready(pool, first, async input => { await replan(early); return opened(input); }), false,
+    'the plan it was checked by changed');
+  // A plan that names a main action changes nothing for a finished build.
+  await replan({ ...landed, mainAction: action });
+  const finished = await drafts.ready(pool, first, async input => { await replan(landed); return opened(input); });
+  assert.equal(finished, false);
+  assert.equal(await drafts.verified(pool, first), null);
+  await replan(early);
   assert.equal(await drafts.ready(pool, first, pass), true);
   assert.equal((await drafts.verified(pool, first)).draft_db, owned.draft_db);
   for (const wrong of [{ appId: 0 }, { creatorId: 0 }, { sessionId: 0 }, { runId: 0 }, { sha: 'b'.repeat(40) }, { release: 2 }]) {

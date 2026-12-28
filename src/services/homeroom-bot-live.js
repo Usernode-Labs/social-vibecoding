@@ -6177,6 +6177,20 @@ async function buildAndPropose({
     ...costsOut(),
   });
 
+  // A tables project's first version whose agent saved no early version of
+  // its own: this build is the draft its creator can try while the review
+  // goes on (framework2-creation/checkpoint.js). Handed over only: nothing
+  // here waits for the draft, and the build goes on without one.
+  if (structuredAccess && creationBuild && !partial) {
+    await steps.once('build_draft', () => require('../framework2-creation/checkpoint').finished({
+      session, app, origin, mainAction, sha: result.sha, steps, pool, measure,
+    }).catch((err) => {
+      durableSteps.rethrowStop(err, 'build draft');
+      log.warn('homeroom-bot', 'Could not hand a first build over as a draft (going on)', { sessionId: session.id, err: err.message });
+      return false;
+    }));
+  }
+
   // A first version under a configuration with a reviewer: its screens are
   // reviewed and fixed before anybody sees it (bot-review.js). It fails
   // open: whatever stops the loop, what is committed goes on as it would
