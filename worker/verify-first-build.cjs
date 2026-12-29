@@ -5,6 +5,8 @@
 // worker to intercept the independent table observations.
 // `hidden` names the tables whose rows only their own people see: the reader,
 // who has nothing to do with the row, must then not get it.
+// With no action, both people only open the app: it shows, what it reads
+// loads, and nothing crashes. Nothing is filled in or pressed.
 async function exercise(browser, { url, action, hidden = [], writer, reader }, stage = () => {}) {
   const marker = 'Check ' + require('node:crypto').randomUUID();
   const origin = new URL(url).origin;
@@ -12,7 +14,7 @@ async function exercise(browser, { url, action, hidden = [], writer, reader }, s
   // we fulfilled instead of waiting for Chromium to drain it a second time.
   const writes = new WeakMap();
   const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-  const TABLES = '/_homeroom/v1/t/', FUNCTIONS = '/_homeroom/v1/f/';
+  const API = '/_homeroom/v1/', TABLES = '/_homeroom/v1/t/', FUNCTIONS = '/_homeroom/v1/f/';
   const nameOf = path => path.slice(TABLES.length).split('/')[0];
   // A server function answers what it likes, so the row it added is found by
   // reading the lists again: `added` stays false until then.
@@ -21,6 +23,7 @@ async function exercise(browser, { url, action, hidden = [], writer, reader }, s
     const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
     try {
       const reads = [], found = [];
+      const seen = { pending: 0, answers: new Map(), crashes: [] };
       await ctx.routeWebSocket('**/*', socket => socket.close());
       await ctx.route('**/*', async route => {
         const req = route.request();
@@ -28,12 +31,17 @@ async function exercise(browser, { url, action, hidden = [], writer, reader }, s
         if (target.origin !== origin || target.username || target.password || target.pathname === '/_homeroom/v1/live') {
           return route.abort();
         }
+        seen.pending++;
+        // What an app cannot do without: its data and its code. A picture, or
+        // an address the page only tries, may be missing.
+        const needed = target.pathname.startsWith(API) || ['script', 'stylesheet'].includes(req.resourceType());
         try {
           // Shared platform assets bypass the gate and require no credential.
           const headers = { ...req.headers() };
           if (!/^\/usernode-(bridge|native|tailwind)\//.test(target.pathname)) headers.authorization = 'DraftProbe ' + token;
           const reply = await route.fetch({ headers,
             maxRedirects: 0, timeout: 10000 });
+          if (needed) seen.answers.set(target.pathname, reply.status());
           if (reply.status() >= 300 && reply.status() < 400) return await route.abort();
           if (req.method() === 'POST' || req.method() === 'PATCH') writes.set(req, reply);
           if (added && req.method() === 'GET' && reply.ok() && target.pathname.startsWith(TABLES)
@@ -44,20 +52,52 @@ async function exercise(browser, { url, action, hidden = [], writer, reader }, s
             else found.push(...rows.filter(holds).map(row => ({ row, table: TABLES + nameOf(target.pathname) })));
           }
           await route.fulfill({ response: reply });
-        } catch { await route.abort().catch(() => {}); }
+        } catch {
+          if (needed) seen.answers.set(target.pathname, 0);
+          await route.abort().catch(() => {});
+        } finally { seen.pending--; }
       });
       const page = await ctx.newPage();
+      page.on('pageerror', () => seen.crashes.push(true));
+      // A screen React gave up on is caught by the router, which shows its own
+      // error there: only the Error in the console tells.
+      page.on('console', msg => {
+        if (msg.type() === 'error') seen.crashes.push(...msg.args().map(a => a.evaluate(v => v instanceof Error).catch(() => false)));
+      });
       page.setDefaultTimeout(8000);
       stage('navigation');
       if (!(await page.goto(url, { waitUntil: 'domcontentloaded' }))?.ok()) throw new Error('Document unavailable');
       const row = page.getByRole('listitem').or(page.getByRole('row')).or(page.getByRole('article')).filter({ hasText: marker });
-      await fn(page, row, reads, found);
+      await fn(page, row, reads, found, seen);
     } finally { await ctx.close(); }
   }
   function holds(r) { return !!r && Object.values(r).includes(marker); }
   const matching = r => holds(r) && r.id === id;
   const changed = r => matching(r) && Object.keys(after).some(k =>
     !['created_at', 'updated_at'].includes(k) && after[k] !== before[k] && after[k] === r[k]);
+  if (!action) {
+    for (const person of [writer, reader]) {
+      await visit(person, async (page, _row, _reads, _found, seen) => {
+        stage('opening');
+        // Settled: a second with nothing on the way. An app that keeps asking
+        // is judged on its latest answers instead.
+        const until = Date.now() + 20000;
+        for (let quiet = 0; quiet < 5 && Date.now() < until;) {
+          await page.waitForTimeout(200);
+          quiet = seen.pending ? 0 : quiet + 1;
+        }
+        if ((await Promise.all(seen.crashes)).includes(true)) throw new Error('The page crashed');
+        for (const [path, status] of seen.answers) {
+          // A server function may refuse, and one row may be gone. A list may
+          // not, nor the app's own code.
+          const answered = path.startsWith(FUNCTIONS) ? status < 500 : status === 404 && /^\/_homeroom\/v1\/t\/[^/]+\/./.test(path);
+          if (!status || (status >= 400 && !answered)) throw new Error('Something did not load');
+        }
+        if (!(await page.locator('body').innerText()).trim()) throw new Error('The page is empty');
+      });
+    }
+    return;
+  }
   await visit(writer, async page => {
     stage('form');
     if (action.open) await button(page, action.open).click();

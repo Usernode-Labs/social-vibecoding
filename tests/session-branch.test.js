@@ -742,6 +742,67 @@ test('the independent browser follows a main action that server functions do', a
   await assert.rejects(run('unlisted'), Error, 'a row no list has is not one to check');
 });
 
+test('a finished build is only opened, as two people, and must show and load', async t => {
+  let chromium;
+  try { ({ chromium } = require('playwright')); } catch {
+    try { ({ chromium } = require('playwright-core')); } catch { return t.skip('Playwright unavailable'); }
+  }
+  if (!fs.existsSync(chromium.executablePath())) return t.skip('Chromium unavailable');
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const { exercise } = require('../worker/verify-first-build.cjs');
+  const list = "fetch('/_homeroom/v1/t/tasks').then(r => r.json())";
+  const PAGES = {
+    works: `<h1>Tasks</h1><script>${list}; fetch('/_homeroom/v1/live').catch(() => {});</script>`,
+    refusal: "<h1>Tasks</h1><script>fetch('/_homeroom/v1/f/taken', { method: 'POST', body: '{}' });</script>",
+    recovers: `<h1>Tasks</h1><script>fetch('/_homeroom/v1/t/flaky').then(() => fetch('/_homeroom/v1/t/flaky'));</script>`,
+    missing: `<h1>Tasks</h1><img src="/nothing.png"><script>fetch('/nothing'); fetch('/_homeroom/v1/t/tasks/9');</script>`,
+    logged: "<h1>Tasks</h1><script>console.error('a word of its own');</script>",
+    empty: '<div id="root"></div>',
+    throws: '<h1>Tasks</h1><script>throw new Error("no");</script>',
+    caught: '<h1>Something went wrong!</h1><script>console.error(new Error("no"));</script>',
+    list: "<h1>Tasks</h1><script>fetch('/_homeroom/v1/t/broken');</script>",
+    late: "<h1>Tasks</h1><script>setTimeout(() => fetch('/_homeroom/v1/t/broken'), 500);</script>",
+    script: '<h1>Tasks</h1><script src="/assets/missing.js"></script>',
+    fn: "<h1>Tasks</h1><script>fetch('/_homeroom/v1/f/broken', { method: 'POST', body: '{}' });</script>",
+    reader: "<h1>Tasks</h1><script>fetch('/_homeroom/v1/t/mine');</script>",
+  };
+  // Each has a server of its own, so they are opened side by side.
+  const open = async (name, stage) => {
+    let flaky = 0;
+    const got = { people: [], writes: 0 };
+    const server = require('node:http').createServer((req, res) => {
+      const who = req.headers.authorization;
+      const send = (code, body = '{}') => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(body); };
+      if (req.url === '/') {
+        got.people.push(who);
+        res.setHeader('Content-Type', 'text/html');
+        return res.end(PAGES[name]);
+      }
+      if (req.method !== 'GET' && !req.url.includes('/f/')) got.writes += 1;
+      if (req.url.endsWith('/tasks')) return send(200, '{"rows":[]}');
+      if (req.url.endsWith('/taken')) return send(409);
+      if (req.url.endsWith('/flaky')) return send(flaky++ % 2 ? 200 : 503);
+      if (req.url.endsWith('/mine')) return send(who === 'DraftProbe second' ? 403 : 200, '{"rows":[]}');
+      return send(req.url.endsWith('/broken') ? 500 : 404);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      await exercise(browser, { url: 'http://127.0.0.1:' + server.address().port + '/', action: null, writer: 'first', reader: 'second' }, stage);
+      return got;
+    } finally { server.close(); }
+  };
+  const stages = [];
+  const [works] = await Promise.all([open('works', stage => stages.push(stage)), open('refusal'), open('recovers'), open('logged'),
+    open('missing')]);
+  assert.deepEqual(stages, ['navigation', 'opening', 'navigation', 'opening']);
+  assert.deepEqual(works, { people: ['DraftProbe first', 'DraftProbe second'], writes: 0 });
+  await Promise.all([['empty', /empty/], ['throws', /crashed/], ['caught', /crashed/], ['list', /did not load/]]
+    .map(([name, why]) => assert.rejects(open(name), why, name)));
+  await Promise.all([['late', /did not load/], ['script', /did not load/], ['fn', /did not load/], ['reader', /did not load/]]
+    .map(([name, why]) => assert.rejects(open(name), why, name)));
+});
+
 test('the second person of the draft check is kept from the rows only their own people see', () => {
   const { checkDeclarations } = require('../src/framework2/declarations');
   const { hiddenTables } = require('../src/framework2-creation/verify-draft');

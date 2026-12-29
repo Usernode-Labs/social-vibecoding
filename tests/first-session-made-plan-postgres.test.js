@@ -138,9 +138,9 @@ test('the made screen reads the waiting plan off the real GET /api/apps/:slug, f
   // The made screen's own read: its URL, and what it takes from the answer.
   // 19 Nov 2026: a filed first version stands where its request's stored
   // work state says, read once the drain has run, as its clock does.
-  const get = async () => {
+  const get = async (slug = app.slug) => {
     await require('./lib/work-states').settleWorkStates(pool);
-    const res = await fetch(`http://127.0.0.1:${listening.address().port}${madeAppUrl(app.slug)}`);
+    const res = await fetch(`http://127.0.0.1:${listening.address().port}${madeAppUrl(slug)}`);
     assert.equal(res.status, 200);
     return res.json();
   };
@@ -218,5 +218,33 @@ test('the made screen reads the waiting plan off the real GET /api/apps/:slug, f
     assert.ok(mine, 'the first version is in progress');
     assert.equal(mine.stage, 'building', 'its build, in the chat as on its page');
     assert.doesNotMatch(String(mine.says), /plan/i);
+  });
+
+  await t.test('the staging project whose plan waits shows all of it, its limits last, to the shots\' member', async () => {
+    const { seedStagingWaitingPlanFirstVersion } = require('../src/db/migrate');
+    const { askedLines, askedQuestions } = loadTsx(MADE);
+    const member = await user('usernode-capture');
+    const before = process.env.USERNODE_ENV;
+    process.env.USERNODE_ENV = 'staging';
+    try {
+      await seedStagingWaitingPlanFirstVersion(pool);
+      await seedStagingWaitingPlanFirstVersion(pool);
+    } finally {
+      if (before === undefined) delete process.env.USERNODE_ENV; else process.env.USERNODE_ENV = before;
+    }
+    viewer = member;
+    try {
+      const { firstVersion } = madeAppOf(await get('staging-demo-tool-shed'));
+      const lines = askedLines(firstVersion);
+      assert.equal(lines.length, 8);
+      assert.deepEqual(lines.slice(5), [
+        'At most two tools per person at a time',
+        'A broken tool can\'t be borrowed until somebody marks it as repaired',
+        'Tools have to be back by Sunday evening',
+      ]);
+      assert.equal(askedQuestions(firstVersion)[0].contractVersion, 2);
+    } finally {
+      viewer = alex;
+    }
   });
 });

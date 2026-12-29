@@ -21,6 +21,8 @@
 // (runtime/wasm/runner/src/bundle.rs, "Functions"). The frontend gets
 // `stub`: a call by the same name, and never the code.
 
+const crypto = require('node:crypto');
+const path = require('node:path');
 const { stripTypeScriptTypes } = require('node:module');
 const acorn = require('acorn');
 const D = require('./declarations');
@@ -178,6 +180,55 @@ function readDeclarations(manifest, paths, read) {
   };
 }
 
+// A relative import, as the runner's bundler resolves it.
+const IMPORT_RE = /(?:\bfrom|\bimport)\s*\(?\s*(['"])(\.{1,2}\/[^'"]+)\1/g;
+const EXTENSIONS = Object.freeze(['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.json', '/index.ts', '/index.js']);
+
+/** What code says, without its comments, its types and how it is laid out; `skip` are ranges left out. */
+function wordsOf(source, skip = []) {
+  const out = [];
+  for (const token of acorn.tokenizer(source, { ecmaVersion: 'latest', sourceType: 'module' })) {
+    if (!skip.some(([from, to]) => token.start >= from && token.end <= to)) out.push(source.slice(token.start, token.end));
+  }
+  return out.join(' ');
+}
+
+/**
+ * Each server function's code as a short hash, by name, so two versions of a
+ * project can be told apart by what a function does. It covers the function,
+ * the rest of its file but the other functions there, and every project file
+ * those import. Who may call it and what it may do (`call`, `allow`) are left
+ * out: they are declarations, compared as such. `files` is function name to
+ * its path (as readDeclarations answers it); `read(path)` answers one's text,
+ * or null.
+ */
+function codeHashes(files, read) {
+  const plain = (file) => {
+    const source = String(read(file));
+    if (!/\.[cm]?ts$/.test(file)) return source;
+    try { return stripTypeScriptTypes(source); } catch { return source; }
+  };
+  const said = (source, skip) => { try { return wordsOf(source, skip); } catch { return source; } };
+  return Object.fromEntries(Object.entries(files).map(([name, own]) => {
+    const seen = new Set([own]);
+    const parts = [];
+    for (const file of seen) {
+      const source = plain(file);
+      const skip = file !== own ? [] : parse(source).body.filter((n) => n.type === 'ExportNamedDeclaration' && n.declaration)
+        .flatMap((n) => (n.declaration.declarations.some((d) => d.id.name === name) ? n.declaration.declarations : [n]))
+        .flatMap((d) => (d.id?.name !== name ? [d] : d.init.arguments[0].properties.filter((p) => ['allow', 'call'].includes(p.key.name ?? p.key.value))))
+        .map((n) => [n.start, n.end + /^\s*,?/.exec(source.slice(n.end))[0].length]);
+      parts.push([file, said(source, skip)]);
+      for (const [, , spec] of source.matchAll(IMPORT_RE)) {
+        const at = path.posix.join(path.posix.dirname(file), spec);
+        const found = EXTENSIONS.map((ext) => at + ext).find((p) => read(p) != null);
+        if (found) seen.add(found);
+      }
+    }
+    return [name, crypto.createHash('sha256').update(JSON.stringify(parts.sort())).digest('hex').slice(0, 16)];
+  }));
+}
+
 /** What the frontend gets in place of a .server.ts file. */
 function stub(path, source) {
   const { functions, problems } = readFile(path, source);
@@ -185,4 +236,4 @@ function stub(path, source) {
   return functions.map(({ name }) => `export const ${name} = (input) => window.homeroom.call(${JSON.stringify(name)}, input);\n`).join('');
 }
 
-module.exports = { MODULE, FILE_RE, filesOf, readFunctions, readDeclarations, stub };
+module.exports = { MODULE, FILE_RE, filesOf, readFunctions, readDeclarations, codeHashes, stub };

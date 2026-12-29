@@ -113,14 +113,16 @@ function liftAppMethod(signature) {
   return APP_JS.slice(start + 1, end + 4);
 }
 
+const PROJECT_PARAMS = /\n  (_PROJECT_PARAMS: \[[^\]]*\]),\n/.exec(APP_JS)[1];
+
 // ── 1. The project page's tabs ─────────────────────────────────────────
 
-test('a tab press pushes an entry at the same address naming its tab, and stamps the one it leaves', () => {
+test('a tab press pushes an entry whose address names its tab, and stamps the one it leaves', () => {
   const win = fakeWindow('/app/garden/workshop?demo=1');
   withWindow(win, () => {
     assert.equal(AppView._pushWorkshopTab('garden', 'status', 'workshop'), true);
     assert.equal(win.entries.length, 2, 'one new entry');
-    assert.equal(win.entries[1].url.href, `${ORIGIN}/app/garden/workshop?demo=1`, 'at the same address');
+    assert.equal(win.entries[1].url.href, `${ORIGIN}/app/garden/workshop?demo=1`, 'the Workshop is what a bare address opens');
     assert.deepEqual(win.entries[0].state[KEY], { slug: 'garden', tab: 'status', from: null },
       'the entry left behind now says it was the hub');
     assert.deepEqual(win.entries[1].state[KEY], { slug: 'garden', tab: 'workshop', from: 'status' });
@@ -130,7 +132,15 @@ test('a tab press pushes an entry at the same address naming its tab, and stamps
     assert.deepEqual(AppView._historyWorkshopTab(), { slug: 'garden', tab: 'status' });
     win.history.forward();
     assert.deepEqual(AppView._historyWorkshopTab(), { slug: 'garden', tab: 'workshop' });
-  });
+
+    // Every place has the address a link to it has, and nothing of the last one's.
+    for (const [from, to, address] of [['workshop', 'needs', '/workshop?demo=1&ws=needs'], ['needs', 'status', '/dev/hub?demo=1'],
+      ['status', 'settings', '/workshop?demo=1&ws=settings'], ['settings', 'c:onboarding', '/dev/c/onboarding?demo=1'], ['c:onboarding', 'all', '/workshop?demo=1']]) {
+      assert.equal(AppView._pushWorkshopTab('garden', from, to), true);
+      assert.equal(win.entries.at(-1).url.href, `${ORIGIN}/app/garden${address}`, `${from} to ${to}`);
+      assert.deepEqual(AppView._addressWorkshopTab(), to === 'all' ? null : { slug: 'garden', tab: to }, `${address} names ${to}`);
+    }
+  }, panelApp(win));
 });
 
 test('a press pushes nothing off the page, onto the same tab, or to a tab that does not exist', () => {
@@ -156,6 +166,9 @@ test('the project page answers to every spelling the router canonicalises', () =
   assert.equal(on('/app/garden/board?ws=all'), true);
   assert.equal(on('/#app/garden/dev'), true);
   assert.equal(on('/#app/garden/workshop'), true);
+  assert.equal(on('/app/garden/dev/hub'), true, 'the Hub\'s own address');
+  assert.equal(on('/app/garden/dev/c/onboarding'), true, 'a channel\'s');
+  assert.equal(on('/app/garden/dev/chat'), false);
   assert.equal(on('/app/garden/dev/issues/4'), false, 'an item is a page of its own');
   assert.equal(on('/app/garden'), false, 'the running app is not the project page');
   assert.equal(on('/app/garden/workshop#settings'), false, 'a fragment outranks the path');
@@ -171,7 +184,7 @@ test('a stamp keeps whatever else the entry carries (a dismissible surface\'s ma
     assert.equal(win.entries[0].state[KEY].tab, 'needs');
     assert.equal(win.entries[1].state.__unDismissId, undefined,
       'the new entry is ours alone: a copied marker would make the back stack skip it');
-  });
+  }, panelApp(win));
 });
 
 test('a stamp only counts on its own project\'s page', () => {
@@ -197,7 +210,7 @@ test('All items\' way back is a step Back when the Workshop is the entry below, 
     // A cold ?ws=all link has nothing of ours below it: the caller pushes.
     const cold = fakeWindow('/app/garden/workshop?ws=all');
     withWindow(cold, () => assert.equal(AppView._upWorkshopTab('garden', 'workshop'), false));
-  });
+  }, panelApp(win));
 });
 
 test('Back or Forward shows the entry\'s tab as a traversal, remembered for the page to mount on', () => {
@@ -329,8 +342,10 @@ function stepBackHarness({ current, below, sameDocument = true, navigationApi = 
     };
   }
   const App = vm.runInContext(`const App = {
-    ${liftAppMethod('_routeSearch(innerPath)')},
+    ${PROJECT_PARAMS},
+    ${liftAppMethod('_routeSearch(innerPath, slug, place)')},
     ${liftAppMethod('_rootUrl(hash)')},
+    ${liftAppMethod('_projectPageAt(pathname)')},
     ${liftAppMethod('_navigationApi()')},
     ${liftAppMethod('_stepBackTo(href)')},
     ${liftAppMethod('_canStepBackTo(href)')} }; App`, ctx);
@@ -344,9 +359,16 @@ test('an up arrow steps back when the entry below is where it points', () => {
 
   // The board a topic or a session was opened from: the router canonicalised
   // its hash to the clean path, and the project page answers to its aliases.
-  for (const href of ['#app/garden/workshop', '#app/garden/board', '#app/garden/dev']) {
-    const topic = stepBackHarness({ current: '/app/garden/dev/issues/4', below: '/app/garden/workshop' });
-    assert.equal(topic.App._stepBackTo(href), true, href);
+  // Whichever of its places that entry shows.
+  for (const href of ['#app/garden/workshop', '#app/garden/board', '#app/garden/dev', '#app/garden/dev/hub']) {
+    for (const below of ['workshop', 'workshop?ws=needs', 'dev/hub', 'dev/c/onboarding']) {
+      const topic = stepBackHarness({ current: '/app/garden/dev/issues/4', below: `/app/garden/${below}` });
+      assert.equal(topic.App._stepBackTo(href), true, `${href} from ${below}`);
+    }
+    for (const below of ['/app/other/dev/hub', '/app/garden/workshop?demo=1', '/app/garden/dev/issues/5']) {
+      const next = stepBackHarness({ current: '/app/garden/dev/issues/4', below });
+      assert.equal(next.App._stepBackTo(href), false, `${href} is not ${below}`);
+    }
   }
   const conversation = stepBackHarness({ current: '/app/garden/dev/issues/4', below: '/#messages/9' });
   assert.equal(conversation.App._stepBackTo('#messages/9'), true);
@@ -461,7 +483,8 @@ const PANEL_KEY = AppView.PANEL_ADDRESS_STATE_KEY;
 function panelApp(win, slug = 'garden') {
   const ctx = vm.createContext({ location: win.location, AppView, encodeURIComponent, decodeURIComponent, URLSearchParams });
   return vm.runInContext(`const App = { currentApp: ${JSON.stringify(slug)}, currentTab: 'dev', currentSubTab: 'forum',
-    ${liftAppMethod('_routeSearch(innerPath)')},
+    ${PROJECT_PARAMS},
+    ${liftAppMethod('_routeSearch(innerPath, slug, place)')},
     ${liftAppMethod('_changeNumber(value)')},
     ${liftAppMethod('_normalizeTab(tab, ref, subTab)')},
     ${liftAppMethod('_appUrl(slug, tab, ref, subTab, options)')} }; App`, ctx);
@@ -495,12 +518,12 @@ test('#6110: the panel writes its item\'s own address in place, and the page\'s 
   withPanel(win, () => {
     assert.equal(AppView._followPanelAddress('issue', 12), true);
     assert.equal(win.entries.length, 1, 'no step for Back');
-    assert.equal(win.entries[0].url.href, `${ORIGIN}/app/garden/dev/issues/12?ws=needs`, 'the request\'s own address, as openTopic writes it');
+    assert.equal(win.entries[0].url.href, `${ORIGIN}/app/garden/dev/issues/12`, 'the request\'s own address, as openTopic writes it');
     assert.deepEqual(win.entries[0].state[KEY], { slug: 'garden', tab: 'needs', from: 'status' }, 'the entry still names its place');
     assert.equal(win.entries[0].state.__unDismissId, 'x:1', 'and keeps whatever else it carried');
     assert.deepEqual(win.entries[0].state[PANEL_KEY], { slug: 'garden', from: '/app/garden/workshop?ws=needs', ref: { kind: 'issue', id: 12 } },
       'the page it replaced, and the row it was opened on');
-    assert.deepEqual(AppView._panelAddress, { slug: 'garden', from: '/app/garden/workshop?ws=needs', to: '/app/garden/dev/issues/12?ws=needs' });
+    assert.deepEqual(AppView._panelAddress, { slug: 'garden', from: '/app/garden/workshop?ws=needs', to: '/app/garden/dev/issues/12' });
 
     // The page is still the page: a place press pushes its entry.
     assert.equal(AppView._onProjectPage('garden'), true, 'the panel\'s address is the page\'s');
@@ -510,7 +533,7 @@ test('#6110: the panel writes its item\'s own address in place, and the page\'s 
     // Another item in the same panel: the page's address is the one kept.
     AppView._topicProposal = { id: 51, pr_number: 77 };
     assert.equal(AppView._followPanelAddress('proposal', 51), true);
-    assert.equal(win.entries[0].url.href, `${ORIGIN}/app/garden/dev/changes/77/51?ws=needs`, '#4367/#6718: a change with a pull request by its number, then its own id');
+    assert.equal(win.entries[0].url.href, `${ORIGIN}/app/garden/dev/changes/77/51`, '#4367/#6718: a change with a pull request by its number, then its own id');
     assert.equal(AppView._panelAddress.from, '/app/garden/workshop?ws=needs');
     assert.equal(win.entries[0].state[PANEL_KEY].from, '/app/garden/workshop?ws=needs');
     assert.deepEqual(win.entries[0].state[PANEL_KEY].ref, { kind: 'proposal', id: 51 }, 'the row now open');
@@ -541,15 +564,16 @@ test('#6110: an address that moved on is not put back, and a place press while t
   withPanel(win, () => {
     AppView._followPanelAddress('proposal', 51);
     assert.equal(win.entries[0].url.pathname, '/app/garden/dev/proposals/51');
-    // A press on Needs you: its entry, on top, at the address on screen;
-    // the entry left behind keeps the panel's stamp with its place.
+    // A press on Needs you: its entry, on top, at its own address; the
+    // entry left behind keeps the panel's stamp with its place.
     assert.equal(AppView._pushWorkshopTab('garden', 'workshop', 'needs'), true);
     assert.equal(win.entries.length, 2);
     assert.deepEqual(win.entries[0].state[KEY], { slug: 'garden', tab: 'workshop', from: null });
     assert.deepEqual(win.entries[0].state[PANEL_KEY], { slug: 'garden', from: '/app/garden/workshop', ref: { kind: 'proposal', id: 51 } });
-    // The panel goes with the tab, and the new entry gets the page's address.
-    assert.equal(AppView._restorePanelAddress(), true);
-    assert.equal(win.entries[1].url.pathname, '/app/garden/workshop');
+    assert.equal(win.entries[1].url.href, `${ORIGIN}/app/garden/workshop?ws=needs`);
+    // The panel goes with the tab, and the new entry's address stays.
+    assert.equal(AppView._restorePanelAddress(), false);
+    assert.equal(win.entries[1].url.href, `${ORIGIN}/app/garden/workshop?ws=needs`);
     assert.deepEqual(win.entries[1].state[KEY], { slug: 'garden', tab: 'needs', from: 'workshop' });
   });
 
@@ -577,7 +601,7 @@ test('#6110: Back onto the entry shows the page it was; a reload is read on the 
     win.history.back();
     assert.equal(AppView._leavePanelAddress(), false, 'the panel is still up here');
     assert.equal(win.entries[0].url.pathname, '/app/garden/dev/issues/12');
-    assert.deepEqual(AppView._panelAddress, { slug: 'garden', from: '/app/garden/workshop?ws=needs', to: '/app/garden/dev/issues/12?ws=needs' });
+    assert.deepEqual(AppView._panelAddress, { slug: 'garden', from: '/app/garden/workshop?ws=needs', to: '/app/garden/dev/issues/12' });
     // Leaving for Messages closes the panel (#6145) and pushes over it.
     win.history.pushState(null, '', '/#messages');
     AppView._restorePanelAddress();
@@ -879,6 +903,8 @@ test('#6110: a write of the page\'s own address waits while the panel holds an i
   const App = vm.runInContext(`const App = { _isRestoring: false, currentApp: 'garden', currentTab: 'dev', currentSubTab: 'forum',
     chromeless: false, _historyPushes: 0,
     _appUrl: () => '/app/garden/workshop?ws=needs', _rootUrl: () => '/', _noteWorkshopView() {},
+    ${liftAppMethod('_projectPageAt(pathname)')},
+    ${liftAppMethod('_replaceAddress(url)')},
     ${liftAppMethod('updateHash(options)')} }; App`, ctx);
   withPanel(win, () => {
     AppView._followPanelAddress('issue', 12);

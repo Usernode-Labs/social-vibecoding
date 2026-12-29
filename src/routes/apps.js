@@ -362,7 +362,8 @@ function stoppedThread(state) {
 /** #4074: the plan as members read it (hubFirstVersion), or null. Pure. */
 function sharedPlan(plan) {
   if (!plan || !Array.isArray(plan.bullets)) return null;
-  const bullets = plan.bullets.filter((b) => typeof b === 'string' && b.trim()).slice(0, 5);
+  // Five features and ten limits (framework2-creation/limits-question.js).
+  const bullets = plan.bullets.filter((b) => typeof b === 'string' && b.trim()).slice(0, 15);
   if (!bullets.length) return null;
   // The decision belongs to the maker. Its first answer is a way to
   // change the request, and the original solo wording may now be stale.

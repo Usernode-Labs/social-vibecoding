@@ -520,8 +520,9 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     const pem = keys.privateKey.export({ type: 'pkcs8', format: 'pem' });
     process.env.WASM_PASS_KEY = process.env.FRONTEND_PASS_KEY = pem;
     const adminCall = dbManager.withAdminClient;
+    let drafted = draft_db, opened = null;
     t.mock.method(dbManager, 'withAdminClient', (db, fn, options) => {
-      assert.equal(db, draft_db);
+      assert.equal(db, drafted);
       assert.equal(options.server, dbManager.PREVIEW_SERVER);
       return adminCall(db, fn);
     });
@@ -548,6 +549,7 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     });
     t.mock.method(require('../src/services/docker'), 'runOneShot', async (_name, options) => {
       const spec = JSON.parse(options.env.DRAFT_PROBE);
+      if (opened) return opened(spec);
       jobs.push(spec);
       if (jobs.length === 1) return { stdout: 'VERIFIED wrong' };
       const host = new URL(spec.url).host;
@@ -621,6 +623,39 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.equal(rejected.prepared_at, null);
     assert.equal((await releases(project)).length, 1);
     assert.equal(created.length, 3);
+
+    // A finished build nobody saved early, of a plan with no main action: it
+    // goes the same way and is only opened. One that does not open is no draft.
+    const files = require('../src/services/app-creator').starterFiles(await appRow(project));
+    delete plan.mainAction;
+    const landed = async (n, check) => {
+      const id = (await pool.query(`INSERT INTO chat_sessions (app_id,user_id,status,branch_name,created_from_issue_number)
+        VALUES ($1,$2,'active',$3,1) RETURNING id`, [appId, owner.id, 'landed' + n])).rows[0].id;
+      const built = { ...key, sessionId: id };
+      plan.checkpoint = { runId, sessionId: id, sha, finished: true };
+      await pool.query('UPDATE homeroom_bot_runs SET plan=$2,build_session_id=$3 WHERE id=$1', [runId, plan, id]);
+      COMMITS.set(sha, files);
+      opened = check;
+      assert.equal(await preparation.request(pool, built), true);
+      const row = async () => (await pool.query('SELECT * FROM first_build_drafts WHERE session_id=$1', [id])).rows[0];
+      const own = await row();
+      drafted = own.draft_db;
+      appDbs.add(own.draft_db);
+      appDbs.add(own.verify_db);
+      await settle();
+      return row();
+    };
+    const actions = [];
+    const broken = await landed(1, spec => {
+      actions.push(spec.action);
+      throw Object.assign(new Error('exit 1'), { stdout: 'FAILED opening' });
+    });
+    assert.ok(broken.prepared_at && broken.retired_at);
+    assert.equal(broken.ready_at, null);
+    const good = await landed(2, spec => { actions.push(spec.action); return { stdout: 'VERIFIED ' + spec.challenge }; });
+    assert.ok(good.ready_at && good.verified_at);
+    assert.ok(actions.length >= 2 && actions.every(a => a === null));
+    assert.equal((await appRow(project)).current_release, null);
     COMMITS.delete(sha);
   });
 
@@ -675,6 +710,18 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     await settle();
     const { rows: [preview] } = await pool.query('SELECT wasm_twin, release_seq FROM chat_sessions WHERE id=$1', [session.id]);
     assert.ok(preview.release_seq > first);
+    // What people read before they vote: the version this change's head was
+    // built into, compared with the one it was made from.
+    const access = require('../src/framework2-platform/change-access');
+    const row = (over) => ({ id: session.id, app_id: project.id, status: 'promoted', reviewed_head_sha: SHA('e'), ...over });
+    const told = await access.forSession(pool, row());
+    assert.deepEqual([told.state, told.first, told.items.map(i => [i.effect, i.kind, i.name])], ['changes', false, [['new', 'list', 'notes']]]);
+    assert.deepEqual(await access.forSession(pool, row({ reviewed_head_sha: SHA('f') })), { state: 'unknown', first: false, items: [] },
+      'a head with no version yet');
+    assert.equal((await access.forSession(pool, row({ reviewed_head_sha: SHA('0') }))).first, true, 'the version the project started with');
+    assert.equal((await access.forSessions(pool, [row(), row({ id: 0, app_id: 0 })])).size, 1, 'a change of no such app says nothing');
+    const recorded = await pool.query('SELECT seq, base_seq, function_code FROM releases WHERE app_id = $1 ORDER BY seq', [project.id]);
+    assert.deepEqual(recorded.rows.map(x => [Number(x.base_seq), x.function_code]), recorded.rows.map((x) => [Number(x.seq) === first ? 0 : first, {}]));
     const twin = preview.wasm_twin.db;
     appDbs.add(twin);
     assert.ok((await columns(twin, 'entries')).includes('color'));
@@ -685,6 +732,7 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.ok((await appRow(project)).current_release > first);
     assert.ok((await columns(db, 'entries')).includes('color'));
     assert.deepEqual(await values(db), ['keep me']);
+    assert.deepEqual(await access.forSession(pool, row({ status: 'merged' })), told, 'the same once it is live');
     const rules = await inDb(db, c => c.query("SELECT qual FROM pg_policies WHERE tablename = 'notes' AND policyname = 'hr_select'"));
     assert.match(rules.rows[0].qual, /owner_id/, 'the private table is live with its rule');
   });

@@ -308,3 +308,56 @@ test('the lines on the screen say that the app changes a table nobody changes di
   const lines = accessLines(declare({ tallies: table('members', { total: { type: 'int' } }, { ...onlyFunctions, anonymous: true }) }), []);
   assert.ok(lines.includes('Tallies: every member can see them. The app changes them by its own rules.'), lines.join('\n'));
 });
+
+test('data with limits is told apart from data the app keeps back', () => {
+  const asked = answer(['Seats', 'other'], ['Points', 'other'], ['Cars', 'author_changes']);
+  assert.deepEqual(agreed.unsettled(asked), ['Seats', 'Points']);
+  const data = agreed.withSeen(asked, new Map([['Seats', true], ['Points', false], ['Cars', true]]));
+  assert.deepEqual(data.map((d) => d.who), ['app_changes', 'app_shows', 'author_changes']);
+  assert.ok(agreed.valid(data));
+  assert.deepEqual(agreed.withSeen(asked, new Map()), asked, 'not answered: as before');
+  assert.match(agreed.statement(data), /Seats: every member can see them\. The app changes them only by.*Points: not every member can see all of them/);
+  const told = agreed.instructions(data);
+  assert.deepEqual(JSON.parse(told[1]).tables, { seats: { preset: 'members', ...onlyFunctions }, points: { preset: 'hidden' }, cars: { preset: 'owner' } });
+  assert.ok(told.some((line) => /screens read it live like any other table/.test(line)));
+  const { guidance } = require('../src/framework2-creation/access');
+  assert.match(guidance('spec', true, data), /The exception is "Seats", "Points":/);
+
+  const car = { car: optional('cars') };
+  const ask = (seats) => problems(data, { cars: table('owner'), points: table('hidden'), seats });
+  assert.deepEqual(ask(table('members', car, onlyFunctions)), []);
+  assert.deepEqual(ask(table('owner', car, onlyFunctions)), [], 'nobody changes that one directly either');
+  for (const wrong of [table('members', car), table('owner', car), table('members', car, { viaFunctions: ['add', 'edit'] }), table('private', car, onlyFunctions), table('hidden', car)]) {
+    assert.match(ask(wrong)[0], /^Use the members preset with "viaFunctions": \["add", "edit", "remove"\] for seats\. The creator agreed on "Seats"/);
+  }
+  assert.match(problems(data, { cars: table('owner'), points: table('hidden') })[0], /^Add the table seats with the members preset with "viaFunctions"/);
+});
+
+test('rows only the app deletes do not go with a row anybody may delete', () => {
+  const data = agreed.withSeen(answer(['Rides', 'everyone'], ['Seats', 'other']), new Map([['Seats', true]]));
+  const ask = (onDelete) => problems(data, { rides: table('members'), seats: table('members', { ride: ref('rides', { onDelete }) }, onlyFunctions) });
+  assert.match(ask('cascade')[0], /^Keep the rows of seats when a row of rides is deleted/);
+  assert.deepEqual(ask('restrict'), []);
+});
+
+test('the second question is asked of those kinds alone, and never costs the plan', async () => {
+  const rules = require('../src/framework2-creation/rules-question');
+  const run = async (first, second) => {
+    const calls = []; let paid = 0;
+    const llm = { askFirstVersionRules: async (q) => { calls.push(q); const text_ = calls.length === 1 ? first : second; if (text_ instanceof Error) throw text_; return { text: JSON.stringify(text_) }; } };
+    return { got: await rules.ask({ llm, user: 'Rides for our club', onReply: async () => { paid += 1; } }), calls, paid: () => paid };
+  };
+  const first = { data: [{ what: 'Seats', who: 'other' }, { what: 'Votes', who: 'other' }, { what: 'Cars', who: 'author_changes' }] };
+  const who = (r) => r.got.map((d) => d.who);
+  const both = await run(first, { data: [{ what: 'Seats', seen: true }, { what: 'Votes', seen: false }] });
+  assert.deepEqual([who(both), both.paid(), both.calls.length], [['app_changes', 'app_shows', 'author_changes'], 2, 2]);
+  assert.match(both.calls[1].user, /^Rides for our club\n\n.*\["Seats","Votes"\]$/s);
+  assert.deepEqual([both.calls[0].system, both.calls[1].system, both.calls[1].model], [rules.SYSTEM, rules.SEEN_SYSTEM, rules.MODEL]);
+  // Unsure in any way: hidden, which gives nothing away.
+  for (const second of [new Error('late'), {}, { data: [{ what: 'Others', seen: true }] }, { data: [{ what: 'Seats', seen: 'yes' }] },
+    { data: [{ what: 'Seats', seen: true }, { what: 'Seats', seen: false }] }]) {
+    assert.deepEqual(who(await run(first, second)), ['app_rules', 'app_rules', 'author_changes']);
+  }
+  const none = await run({ data: [{ what: 'Cars', who: 'author_changes' }] }, new Error('not asked'));
+  assert.deepEqual([who(none), none.calls.length], [['author_changes'], 1]);
+});

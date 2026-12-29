@@ -403,7 +403,7 @@ export interface HomeroomBotWaits {
 }
 
 /** Who sees and changes one kind of a first version's data (src/framework2/agreed-rules.js). */
-export type WhoSees = 'everyone' | 'author_changes' | 'author_only' | 'group_only' | 'other' | 'app_rules';
+export type WhoSees = 'everyone' | 'author_changes' | 'author_only' | 'group_only' | 'other' | 'app_changes' | 'app_shows' | 'app_rules';
 
 /** B6: one of a plan's choices, or one of two questions: the suggested answer first. */
 export interface HomeroomBotPlanQuestion {
@@ -416,6 +416,9 @@ export interface HomeroomBotPlanQuestion {
   question: string;
   answers: string[];
 }
+
+/** The most lines a plan shows: five features, and ten limits of the request (src/framework2-creation/limits-question.js). */
+export const PLAN_LINES = 15;
 
 export interface HomeroomBotPlan {
   bullets: string[];

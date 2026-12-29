@@ -270,11 +270,12 @@ test('stripping a stale auth hash does not take the query with it', () => {
 });
 
 test('_routeSearch keeps return_to, which is what makes that strip safe', () => {
-  // The serializer drops exactly one key, `path`, and keeps everything else.
-  // If that ever narrows to an allowlist, return_to has to be on it.
-  const m = APP_SRC.match(/_routeSearch\(innerPath\) \{[\s\S]*?\n  \},/);
+  // The serializer drops `path`, and what named one project's page, and keeps
+  // everything else. If that ever narrows to an allowlist, return_to has to
+  // be on it.
+  const m = APP_SRC.match(/_PROJECT_PARAMS: \[[\s\S]*?_routeSearch\(innerPath, slug, place\) \{[\s\S]*?\n  \},/);
   assert.ok(m, '_routeSearch is still shaped as expected');
-  assert.match(m[0], /!== 'path'/, 'it excludes `path` by name');
+  assert.match(m[0], /key === 'path'/, 'it excludes `path` by name');
   assert.doesNotMatch(m[0], /return_to/, 'and singles out nothing else');
 });
 

@@ -274,7 +274,7 @@ test('the ladder walks places: a channel, Needs you or the Workshop goes up to t
 
 test('a channel\'s own address opens the page on it, and every old address keeps working', () => {
   const app = read('public/js/app.js');
-  const at = app.indexOf('  _placeAddress(parts) {');
+  const at = app.indexOf('  _placeAddress(parts, land = true) {');
   assert.ok(at > 0);
   const body = app.slice(at, app.indexOf('\n  },\n', at) + 4).replace(/^ {2}_placeAddress/, 'function _placeAddress');
   const landed = [];

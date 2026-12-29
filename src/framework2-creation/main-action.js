@@ -25,7 +25,7 @@ const guidance = [
   'Shape: {"open":"","fields":[{"label":"Name","type":"text"}],"submit":"Add","transition":"","result":""}.',
   'Pick the main action in the plan that remains valid for every offered answer. Do not invent features.',
   'Specify the button that opens the form (empty if already visible), 1-5 fields to fill, first a unique text name shown in the list, then text, date or number fields, and the submit button.',
-  'For a planned state change include the button within that row and the new visible status text in that row after reload. Otherwise leave both empty.',
+  'transition is the name of a button inside the saved row that changes its state, such as "Return", and result is the short status that row then shows, such as "Returned". Both are words on the screen, 1 to 4 of them, never a sentence about what happens. Most apps have no such button on their first entry: then both are "".',
   'For an incompatible workflow use empty fields and empty strings. Leave all other planning rules unchanged.',
 ].join('\n');
 
@@ -46,8 +46,10 @@ function parse(value) {
   return { open, fields, submit, transition, result };
 }
 
+// A planner often describes what happens after saving where the button's name
+// belongs. Opening, filling in and saving is still the plan's main action.
 function property(value) {
-  const mainAction = parse(value);
+  const mainAction = parse(value) || (value && parse({ ...value, transition: '', result: '' }));
   return mainAction ? { mainAction } : {};
 }
 

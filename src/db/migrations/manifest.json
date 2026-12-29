@@ -982,9 +982,14 @@
       "schemaSha256": "685502ef48198137606b3126a597e1e323ae6f4bbd32f768d9dc3b6c79e0df22"
     },
     {
+      "id": "release-comparisons",
+      "sha256": "ca06d3c0f6bffcd05806543156b79ce4916ef0eca75e0e4c969699886832d18d",
+      "schemaSha256": "30bd33994ba28392b3cde4af88aa3dc3130681c89a4b337759b2a9c0f205da31"
+    },
+    {
       "id": "private-ask-dismissals",
       "sha256": "770369eb48b954fde4b894f7c0095eb8d16cdfe439465e21d75d17b66daf7a7e",
-      "schemaSha256": "a6b06a8ef946054aec4cf467e1a3e84d022563c18e4de0ad4fe15e3a19fd4454"
+      "schemaSha256": "1cc0cec50beeed07932ec35306ab0538a935c713ba816f7ceb986e987574f37d"
     }
   ]
 }

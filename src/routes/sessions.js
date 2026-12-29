@@ -2153,6 +2153,9 @@ function sessionRoutes(config) {
           ? await require('../services/shots-view')
             .getForSession(pool, detail, detail.app_slug, { viewer: req.user })
           : null;
+        // What it does to who can see and change the app's data, as the
+        // proposal read carries it (framework2-platform/change-access.js).
+        detail.access = await require('../framework2-platform/change-access').forSession(pool, detail);
         // An update from this version's original, as the proposal read
         // carries it (services/upstream-offers.js changeView); null otherwise.
         detail.upstream = await require('../services/upstream-offers').changeView(pool, session.id);

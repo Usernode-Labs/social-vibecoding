@@ -102,6 +102,12 @@ export type NeedsFeedItem = {
    */
   codeMissing?: boolean;
   /**
+   * What the change does to who can see and change its app's data
+   * (src/framework2-platform/change-access.js), drawn by
+   * ../dev-board/card/access-changes.tsx. Absent for most apps.
+   */
+  access?: unknown;
+  /**
    * #4490: the card's picture, as a project's Needs you draws it: the
    * change's before & after shots run and legacy capture pair (shaped by
    * `AppView._workshopVisuals`, as there), its author's diagram, "What it

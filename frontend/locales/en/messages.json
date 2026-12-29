@@ -39,6 +39,14 @@
     "text": "<0>{{what}}</0>: Homeroom cannot limit this the way you described in a first version yet, so every member can see, add, change and delete them.",
     "description": "On a new project's plan, under \"Who can see and change what\": one kind of data the app keeps, {{what}} (in the creator's own words, such as \"Your feeds\"), and that the rule they asked for is not available yet, so all members share it."
   },
+  "bot.plan.who.appChanges": {
+    "text": "<0>{{what}}</0>: every member can see them. The app changes them only by the rules in the request.",
+    "description": "On a new project's plan, under \"Who can see and change what\": one kind of data the app keeps, {{what}} (in the creator's own words, such as \"Your feeds\"), and that all members see it while the app checks every change against the rules the creator wrote in the request."
+  },
+  "bot.plan.who.appShows": {
+    "text": "<0>{{what}}</0>: not every member can see all of them. The app shows and changes them only by the rules in the request.",
+    "description": "On a new project's plan, under \"Who can see and change what\": one kind of data the app keeps, {{what}} (in the creator's own words, such as \"Your feeds\"), and that something about it is kept from some members, such as who gave a point, following the rules the creator wrote in the request."
+  },
   "bot.plan.who.appRules": {
     "text": "<0>{{what}}</0>: no member can open these directly. The app shows and changes them by the rules in the request.",
     "description": "On a new project's plan, under \"Who can see and change what\": one kind of data the app keeps, {{what}} (in the creator's own words, such as \"Your feeds\"), and that only the app itself reaches it, following the rules the creator wrote in the request."

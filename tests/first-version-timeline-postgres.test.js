@@ -307,6 +307,42 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     const requests = await pool.query("SELECT payload FROM wf_events WHERE machine='first-build-draft'");
     assert.deepEqual(requests.rows, [{ payload: { appId: id, runId, sessionId: session.id, sha } }]);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM first_build_drafts')).rows[0].n, 1);
+
+    // The first finished build becomes the draft only where nothing was saved.
+    const { finished } = require('../src/framework2-creation/checkpoint');
+    const built = 'c'.repeat(40);
+    const saved = async () => (await pool.query('SELECT plan FROM homeroom_bot_runs WHERE id=$1', [runId])).rows[0].plan.checkpoint;
+    let own = session;
+    const land = (more = {}) => finished({ session: own, app: project, origin: ctx.origin, mainAction, sha: built, steps: ctx.steps, pool,
+      measure: ctx.measure, ...more });
+    events.length = 0;
+    assert.equal(await land(), false, 'the agent saved one');
+    assert.equal((await saved()).sha, sha);
+    const another = async (withAction) => {
+      own = (await pool.query(`INSERT INTO chat_sessions (app_id,user_id,branch_name,status,session_title,created_from_issue_number)
+        VALUES ($1,$2,'build','active','Tasks',1) RETURNING *`, [id, other.id])).rows[0];
+      const { checkpoint, mainAction: named, ...rest } = stored;
+      await pool.query('UPDATE homeroom_bot_runs SET plan=$2, build_session_id=$3 WHERE id=$1',
+        [runId, { ...rest, ...(withAction ? { mainAction: named } : {}) }, own.id]);
+    };
+    await another(true);
+    for (const more of [{ sha: null }, { sha: 'not a SHA' }, { origin: { lane: 'bench', runId } }, { app: { ...project, framework: 1 } },
+      { session: { ...own, branch_name: 'other' } }]) {
+      assert.equal(await land(more), false);
+    }
+    assert.equal(await saved(), undefined);
+    assert.deepEqual(events, []);
+    assert.equal(await land(), true);
+    assert.equal(await land({ sha: 'd'.repeat(40) }), false, 'it does not move');
+    assert.deepEqual([(await saved()).sha, (await saved()).finished], [built, true]);
+    const first = own.id;
+    await another(false);
+    assert.equal(await land({ mainAction: null }), true, 'nor does it need a main action');
+    assert.deepEqual(events, [[first, 'draft_from_build', built, null, { why: 'not_saved' }],
+      [own.id, 'draft_from_build', built, null, { why: 'no_main_action' }]]);
+    assert.deepEqual((await pool.query("SELECT payload FROM wf_events WHERE machine='first-build-draft' ORDER BY id")).rows.slice(1)
+      .map(e => e.payload), [first, own.id].map(sessionId => ({ appId: id, runId, sessionId, sha: built })));
+    assert.equal((await pool.query('SELECT 1 FROM first_build_drafts WHERE sha=$1 AND preparation_requested_at IS NOT NULL', [built])).rowCount, 2);
   });
 
   await t.test('measured first builds retain separate retries and revisions until objection', async (t) => {
@@ -344,6 +380,9 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     await observe(second, 'starter_ready', null, turn);
     await observe(second, 'starter_ready', null, crypto.randomUUID());
     await observe(second, 'revision_pushed', sha);
+    await observe(second, 'draft_from_build', sha, null, { why: 'not_saved', raw: 'sensitive' });
+    await journey.draftFailed(pool, { appId: id, runId, sessionId: second, sha }, 'check_opening');
+    await journey.draftFailed(pool, { appId: id, runId, sessionId: first, sha }, 'Sensitive words');
     const capture = {
       id: crypto.randomUUID(), index: 0, purpose: 'initial', outcome: 'captured',
       start: '2026-12-14T10:00:00.000Z', end: '2026-12-14T10:00:02.500Z', workerMs: 1900,
@@ -368,6 +407,9 @@ test('a first version\'s timings are recorded where a run report reads them', { 
     assert.equal(result.events.find(e => e.kind === 'failed').sessionId, first);
     assert.deepEqual(result.events.find(e => e.kind === 'failed').accessConflict, accessConflict);
     assert.equal(result.events.filter(e => e.kind === 'starter_ready').length, 2);
+    const drafted = kind => result.events.filter(e => e.kind === kind).map(e => [e.sessionId, e.revision, e.why]);
+    assert.deepEqual(drafted('draft_from_build'), [[second, sha, 'not_saved']]);
+    assert.deepEqual(drafted('draft_failed'), [[second, sha, 'check_opening'], [first, sha, null]]);
     const captures = result.events.filter(e => e.kind === 'review_capture');
     assert.equal(captures.length, 3);
     const initial = captures.find(e => e.sessionId === second && e.captureIndex === 0);

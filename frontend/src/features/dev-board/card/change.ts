@@ -39,6 +39,8 @@ import type { NeedsFeedItem } from '../../workshop/needs-reel';
 export type ChangeApp = NeedsFeedItem['app'];
 
 export interface ChangeModel {
+  /** What it does to who can see and change its app's data (./access-changes.tsx); null when nothing is said of it. */
+  access: unknown;
   /** A code change (a proposal) or a group decision. */
   kind: 'proposal' | 'governance';
   /** The change's session id, or the decision's id. */
@@ -109,6 +111,7 @@ export function changeFromFeed(item: NeedsFeedItem): ChangeModel {
     advisory: !!item.advisory,
     uncounted: !!item.uncounted,
     codeMissing: !!item.codeMissing,
+    access: item.access ?? null,
   };
 }
 

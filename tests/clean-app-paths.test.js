@@ -186,7 +186,7 @@ test('clean pathname parsing is narrow and legacy hashes remain router inputs', 
   assert.equal(App._appRouteFromPath('/api/apps/notes-9206f8'), '');
   assert.match(appSource, /let hash = rawHash[\s\S]{0,100}: pathRoute;/,
     'restoreFromHash falls back to a clean pathname when there is no fragment');
-  assert.match(appSource, /history\.replaceState\(null, '', canonicalAppUrl\)/,
+  assert.match(appSource, /App\._replaceAddress\(canonicalAppUrl\);/,
     'legacy app hashes normalize without a new history entry');
 });
 

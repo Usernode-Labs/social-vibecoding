@@ -250,7 +250,7 @@ test('For you on a project nobody else is in: Needs you, the Workshop and the Di
   const declared = JSON.parse(read('dapp.json')).tests
     .find((t) => t.name === 'Hub: For you\'s Workshop row opens the project\'s Workshop');
   assert.equal(declared.expectText, 'Workshop');
-  assert.match(declared.path, /#app\/usernode-2d5619\/workshop$/);
+  assert.match(declared.path, /#app\/usernode-2d5619\/workshop\?ws=status$/);
   assert.equal(declared.expectSelector,
     '#dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-ws-hub-cols > .dev-ws-hub-side > [data-ws-hub-for-you] > .dev-ws-foryou > button[data-ws-workshop-row]',
     'For you\'s Workshop row, opening the place on this page');

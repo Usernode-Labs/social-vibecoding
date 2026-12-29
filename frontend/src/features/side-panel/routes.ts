@@ -337,10 +337,14 @@ export function titleFor(route: string | null | undefined, reported?: string | n
  * its own flag (set fresh below), the chromeless app's inner path, a
  * screenshot state and a post-login return target (both belong to the top's
  * load), the forced native presentation (the panel is never the native
- * top frame), and the top's note of what the panel shows (`side`, see
- * ./controller.ts).
+ * top frame), the top's note of what the panel shows (`side`, see
+ * ./controller.ts), and what names the top's own project page (`ws` and the
+ * rest of App._PROJECT_PARAMS): the panel's route names its own.
  */
-const DROPPED_PARAMS = new Set(['panel', 'path', 'shot', 'return_to', 'un-native-webview', 'side']);
+const DROPPED_PARAMS = new Set([
+  'panel', 'path', 'shot', 'return_to', 'un-native-webview', 'side',
+  'ws', 'view', 'q', 'yours', 'cards',
+]);
 
 /**
  * The address the panel's document is loaded at: the platform root with

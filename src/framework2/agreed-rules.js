@@ -2,10 +2,12 @@
 
 // Who may see and change each kind of data in a first version, as its
 // creator agreed to it before the build (framework2-creation/planning.js
-// writes the card). Four answers a table can hold, or `app_rules` for what
-// none of them does: a hidden table, which only the app's server functions
-// reach. The sentences are fixed: nothing a model wrote says what somebody
-// may see. Pure.
+// writes the card). Four answers a table can hold, or one the app's server
+// functions keep: `app_changes` for data every member sees and only functions
+// change, `app_shows` for data the request holds back from somebody, and
+// `app_rules` where nobody said which. The last two are a hidden table, which
+// only functions reach. The sentences are fixed: nothing a model wrote says
+// what somebody may see. Pure.
 //
 // The agreement is a list of { what, who, table }: the kind of data in the
 // creator's words, the answer, and the table Homeroom named for it. A build
@@ -16,10 +18,11 @@ const { isDeepStrictEqual } = require('node:util');
 const { isShared, isPeople } = require('./sharing');
 
 // What a model may answer (rules-question.js), and what is kept of it: its
-// `other` is stored as `app_rules`. An agreement made before first versions
+// `other` is stored as `app_rules`, until the second question says whether
+// every member sees it (withSeen). An agreement made before first versions
 // had server functions may hold `other` itself, which was built as shared data.
 const WHO = Object.freeze(['everyone', 'author_changes', 'author_only', 'group_only', 'other']);
-const KEPT = Object.freeze([...WHO, 'app_rules']);
+const KEPT = Object.freeze([...WHO, 'app_changes', 'app_shows', 'app_rules']);
 const MAX_KINDS = 4;
 const MAX_WHAT = 48;
 const HEADING = 'Who can see and change what';
@@ -32,6 +35,8 @@ const SENTENCES = Object.freeze({
   author_only: 'only the person who added one can see, change or delete it.',
   group_only: 'only the people in the same group can see, change or delete them.',
   other: `Homeroom cannot limit this the way you described in a first version yet, so ${EVERYONE}`,
+  app_changes: 'every member can see them. The app changes them only by the rules in the request.',
+  app_shows: 'not every member can see all of them. The app shows and changes them only by the rules in the request.',
   app_rules: 'no member can open these directly. The app shows and changes them by the rules in the request.',
 });
 
@@ -41,8 +46,17 @@ const AUTHOR = 1;
 const GROUP = 2;
 const PRIVATE = 3;
 const HIDDEN = 4;
-const NEEDED = Object.freeze({ everyone: OPEN, other: OPEN, author_changes: AUTHOR, group_only: GROUP, author_only: PRIVATE, app_rules: HIDDEN });
-const PRESETS = Object.freeze({ everyone: 'members', other: 'members', author_changes: 'owner', group_only: 'shared', author_only: 'private', app_rules: 'hidden' });
+const NEEDED = Object.freeze({ everyone: OPEN, other: OPEN, author_changes: AUTHOR, group_only: GROUP, author_only: PRIVATE, app_changes: AUTHOR, app_shows: HIDDEN, app_rules: HIDDEN });
+const PRESETS = Object.freeze({ everyone: 'members', other: 'members', author_changes: 'owner', group_only: 'shared', author_only: 'private', app_changes: 'members', app_shows: 'hidden', app_rules: 'hidden' });
+
+// Every right people would otherwise use on a table directly.
+const RIGHTS = Object.freeze(['add', 'edit', 'remove']);
+const onlyFunctionsChange = (table) => RIGHTS.every((right) => table.viaFunctions?.includes(right));
+/** The rules of a kind's table, as dapp.json declares them, and in words. */
+const ruleOf = (who) => ({ preset: PRESETS[who], ...(who === 'app_changes' ? { viaFunctions: RIGHTS } : {}) });
+const ruleText = (who) => `${PRESETS[who]} preset${who === 'app_changes' ? ' with "viaFunctions": ["add", "edit", "remove"]' : ''}`;
+/** The kinds the request's own rules decide, which server functions keep. */
+const byFunctions = (data) => data.filter((d) => ['app_changes', 'app_shows', 'app_rules'].includes(d.who));
 
 // The starter's example table, whose rules are fixed, and names that would
 // need quoting in a server function's SQL later.
@@ -81,6 +95,14 @@ function fromAnswer(answer) {
   return out;
 }
 
+/** The kinds that need the second question: whether every member may see all of them. */
+const unsettled = (data) => data.filter((d) => d.who === 'app_rules').map((d) => d.what);
+
+/** The agreement with that answered: `seen` is a Map of a kind's name to true or false. */
+function withSeen(data, seen) {
+  return data.map((d) => (d.who === 'app_rules' && seen.has(d.what) ? { ...d, who: seen.get(d.what) ? 'app_changes' : 'app_shows' } : d));
+}
+
 /** Whether every kind is everyone's, which is the plain shared app. */
 const allShared = (data) => data.every((d) => d.who === 'everyone');
 
@@ -108,13 +130,16 @@ function instructions(data) {
   const groups = data.some((d) => d.who === 'group_only');
   return [
     'Homeroom compares dapp.json with this and refuses a table that is more open. Use exactly these table names and presets, and add the columns:',
-    JSON.stringify({ tables: Object.fromEntries(data.map((d) => [d.table, { preset: PRESETS[d.who] }])) }),
+    JSON.stringify({ tables: Object.fromEntries(data.map((d) => [d.table, ruleOf(d.who)])) }),
     ...data.map((d) => `- \`${d.table}\` holds "${d.what}": ${SENTENCES[d.who]}`),
     'Keep each kind in its own table. Never put it in a column of a table that more people can see or change.',
     'A table you add beside these is at least as closed as the table it points at through a ref. If it points at none, it is as closed as the tables that point at it. If it is linked to none and some data here is not for every member, make it private.'
       + ' A `members` table that leaves "edit" and "remove" to functions counts as closed as an `owner` one.',
     'Leave the starter\'s `entries` table as it is, and unused.',
-    ...(data.some((d) => d.who === 'app_rules') ? [
+    ...(data.some((d) => d.who === 'app_changes') ? [
+      'Where a `members` table above leaves "add", "edit" and "remove" to functions, screens read it live like any other table, and need no server function for that. Every change goes through one, which checks the request\'s rules for whoever calls: whose row it is, how many there may be, until when.',
+    ] : []),
+    ...(data.some((d) => PRESETS[d.who] === 'hidden') ? [
       'Only server functions reach a `hidden` table. The request says who sees and changes what in it: each function checks that for whoever calls, and returns nothing more.',
       'What every member may see of it live, such as a total, goes in a table of its own that only functions write: `members` with "viaFunctions": ["add", "edit", "remove"] and "anonymous": true. Without "anonymous", each row tells every member whose call added it.',
     ] : []),
@@ -165,10 +190,12 @@ function othersDelete(table) {
  * one's own row with what others hung on it stays allowed, and so does a
  * group's row with what is kept in the group (`through`).
  */
-function lostWithOthers(tables) {
+function lostWithOthers(tables, listed) {
+  // The creator agreed that only the app deletes these, by its rules.
+  const kept = (name) => (listed.get(name)?.who === 'app_changes' ? NOBODY : othersDelete(tables[name]));
   return Object.entries(tables).flatMap(([name, table]) => (isPeople(table) ? [] : Object.entries(table.columns)
     .filter(([column, c]) => c.type === 'ref' && c.onDelete === 'cascade' && tables[c.to]
-      && !(isShared(table) && table.shared.through === column) && othersDelete(tables[c.to]) > othersDelete(table))
+      && !(isShared(table) && table.shared.through === column) && othersDelete(tables[c.to]) > kept(name))
     .map(([column, c]) => ({ name, column, to: c.to }))));
 }
 
@@ -267,13 +294,13 @@ function problems(data, declarations, { base = null } = {}) {
     const table = tables[d.table];
     const said = `The creator agreed on "${d.what}": ${SENTENCES[d.who]}`;
     if (!table) {
-      if (NEEDED[d.who] > OPEN) out.push(`Add the table ${d.table} with the ${PRESETS[d.who]} preset. ${said}`);
+      if (NEEDED[d.who] > OPEN) out.push(`Add the table ${d.table} with the ${ruleText(d.who)}. ${said}`);
       continue;
     }
     const level = levelOf(table);
     // A group's own table is shared, whoever else may see it.
-    const fits = isShared(table) ? groups && d.who !== 'author_only' && level >= NEEDED[d.who] : level === NEEDED[d.who] && d.who !== 'group_only';
-    if (!fits) out.push(`Use the ${PRESETS[d.who]} preset for ${d.table}. ${said}`);
+    const fits = d.who === 'app_changes' ? !isShared(table) && table.read === 'members' && onlyFunctionsChange(table) : isShared(table) ? groups && d.who !== 'author_only' && level >= NEEDED[d.who] : level === NEEDED[d.who] && d.who !== 'group_only';
+    if (!fits) out.push(`Use the ${ruleText(d.who)} for ${d.table}. ${said}`);
   }
   for (const [name, table] of Object.entries(tables)) {
     if (listed.has(name) || isPeople(table)) continue;
@@ -286,7 +313,7 @@ function problems(data, declarations, { base = null } = {}) {
     out.push(`${name} is more open than what the creator agreed on "${need.what}". ${USE[least]} `
       + 'If its rows belong to data that more people may see, point a ref at that table.');
   }
-  for (const { name, column, to } of lostWithOthers(tables)) {
+  for (const { name, column, to } of lostWithOthers(tables, listed)) {
     const said = listed.get(name);
     out.push(`Keep the rows of ${name} when a row of ${to} is deleted: people who may not delete them could delete them that way. `
       + `Make ${column} optional with "onDelete": "setNull"${[OPEN, AUTHOR].includes(levelOf(tables[name])) ? ', or use "restrict"' : ''}.`
@@ -322,5 +349,5 @@ function specProblems(data, plan) {
 }
 
 module.exports = {
-  WHO, MAX_KINDS, HEADING, SENTENCES, LATER, fromAnswer, allShared, valid, statement, isStatement, restricts, instructions, problems, specProblems, unreachable,
+  WHO, MAX_KINDS, HEADING, SENTENCES, LATER, fromAnswer, unsettled, withSeen, byFunctions, allShared, valid, statement, isStatement, restricts, instructions, problems, specProblems, unreachable,
 };

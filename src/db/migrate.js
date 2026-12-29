@@ -686,6 +686,10 @@ const STAGING_SEEDS = Object.freeze([
   // summary under it. A fresh copy has no such build, so one is seeded, for
   // the same member.
   stagingSeed('seedStagingCompactPlanFirstVersion', async (pool, config) => { await seedStagingCompactPlanFirstVersion(pool); }),
+  // The shots of the screen after Make it (made.tsx): a tables project whose
+  // plan, limits included, waits for its maker. The screen opens only on a
+  // project just made, so its shots answer Make it with this one.
+  stagingSeed('seedStagingWaitingPlanFirstVersion', async (pool, config) => { await seedStagingWaitingPlanFirstVersion(pool); }),
   // #6816's shots: enough recent threads for the shots' member fixture that
   // Home's card beside Pinned apps cannot list them all, so its last row has
   // a "N more" state to show. Obviously fake, idempotent.
@@ -6710,6 +6714,75 @@ async function seedStagingCompactPlanFirstVersion(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging compact plan first version seeding failed', { message: err.message });
+  }
+}
+
+// The screen after Make it asks its maker to agree to the plan, and shows the
+// plan's lines over its questions: five features, then the limits the request
+// gives (framework2-creation/limits-question.js). The plan is written by a
+// model, which no copy has, so this seeds a project whose plan is ready and
+// not answered (first-version-plan.js planOf). No run and no request row:
+// nothing reads or builds it. Obviously fake; idempotent through the
+// project's fixed id; strictly a no-op outside staging.
+const STAGING_WAITING_PLAN_FIRST_VERSION = Object.freeze({
+  appId: 900159,
+  slug: 'staging-demo-tool-shed',
+  name: 'Staging demo: tool shed',
+  issueNumber: 1,
+});
+
+async function seedStagingWaitingPlanFirstVersion(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const fixture = STAGING_WAITING_PLAN_FIRST_VERSION;
+    const people = await pool.query(`SELECT id FROM users WHERE username = 'usernode-capture'`);
+    const member = people.rows[0];
+    if (!member) return;
+    await pool.query(
+      `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by, framework, tables_starter)
+       VALUES ($1::int, $2::text, $3::text, 'running', 'members', 'private', $4::int, 2, 'react-vite')
+       ON CONFLICT (id) DO NOTHING`,
+      [fixture.appId, fixture.name, fixture.slug, member.id],
+    );
+    const app = await pool.query('SELECT id FROM apps WHERE id = $1 AND slug = $2', [fixture.appId, fixture.slug]);
+    if (!app.rows.length) return;
+    await pool.query(
+      `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+       VALUES ($1::int, $2::int, 'member', NOW())
+       ON CONFLICT (app_id, user_id) DO NOTHING`,
+      [fixture.appId, member.id],
+    );
+    const agreed = require('../framework2/agreed-rules').fromAnswer({ data: [
+      { what: 'Tools', who: 'everyone' }, { what: 'Loans', who: 'author_changes' },
+    ] });
+    const plan = {
+      ...require('../framework2-creation/planning').prepare({ audience: 'solo', version: 2 }, {
+        bullets: [
+          'Staging demo: see which tools are in the shed',
+          'Borrow a tool and bring it back',
+          'See who has which tool',
+          'Report a tool as broken or repaired',
+          'Photos of each tool',
+        ],
+        questions: [{ question: 'How should tools be sorted?', answers: ['By name', 'Free ones first'] }],
+      }, agreed, [
+        'At most two tools per person at a time',
+        'A broken tool can\'t be borrowed until somebody marks it as repaired',
+        'Tools have to be back by Sunday evening',
+      ]),
+      buildNote: '[staging fixture] Obviously fake.',
+    };
+    await pool.query(
+      `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, status, issue_number, filed_at,
+                                                creation_variant, creation_contract_version, guidance_version,
+                                                early_plan, early_plan_status, early_plan_at)
+       VALUES ($1::int, $2::int, 'Staging demo: obviously fake, neighbours borrowing tools from a shared shed.', 'filed', $3::int, NOW(),
+               'v2-access-a3', 2, 2, $4::jsonb, 'ready', NOW())
+       ON CONFLICT (app_id) DO NOTHING`,
+      [fixture.appId, member.id, fixture.issueNumber, JSON.stringify(plan)],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging waiting plan first version seeding failed', { message: err.message });
   }
 }
 
@@ -24098,6 +24171,8 @@ module.exports = {
   // A first version being built, whose plan was answered with Build it.
   seedStagingFirstVersionBuildingThread,
   seedStagingCompactPlanFirstVersion,
+  // A tables project just made, its plan waiting on the screen after Make it.
+  seedStagingWaitingPlanFirstVersion,
   // #6816: more recent threads than Home's card beside Pinned apps can list.
   seedStagingRecentThreads,
   seedStagingPlatformMail, auditDuplicatePrSessions,

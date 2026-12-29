@@ -99,7 +99,7 @@ const BOOT_ORDER = [
   'seedStagingShotsScreens', 'seedStagingRowPictures', 'seedStagingCompetingChanges', 'seedStagingShotsFailed',
   'seedStagingLeaderboardProfile', 'seedStagingGeneralChannel', 'seedStagingMergedVoteRow',
   'seedStagingVoteReasonOnRequest',
-  'seedStagingLiveChangePrivateThread', 'seedStagingOlderFirstVersionThread', 'seedStagingFirstVersionBuildingThread', 'seedStagingCompactPlanFirstVersion',
+  'seedStagingLiveChangePrivateThread', 'seedStagingOlderFirstVersionThread', 'seedStagingFirstVersionBuildingThread', 'seedStagingCompactPlanFirstVersion', 'seedStagingWaitingPlanFirstVersion',
   'seedStagingRecentThreads', 'seedStagingRenamedChange', 'seedStagingScrollTestThread',
   'seedStagingGroupInviteNote', 'seedStagingGroupFacesRows', 'seedStagingFollowUpBubbles', 'seedStagingSharedRenamedChange',
   'seedStagingOwnReviewChange', 'seedStagingGroupChatAttachments', 'seedStagingAppFiles',

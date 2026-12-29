@@ -5,6 +5,13 @@
 const mainAction = require('./main-action');
 const manager = require('../services/db-manager');
 
+// How a draft is checked: by the plan's main action for a version the agent
+// saved, null (only opened) for a finished build, and undefined for neither.
+function checkOf(plan) {
+  if (plan?.checkpoint?.finished === true) return null;
+  return mainAction.parse(plan?.mainAction) || undefined;
+}
+
 async function transaction(pool, fn) {
   const db = await pool.connect();
   try {
@@ -48,7 +55,7 @@ async function verified(pool, { appId, creatorId, runId, sessionId, sha, release
 async function ready(pool, { appId, creatorId, runId, sessionId, sha, release }, probe) {
   const params = [appId, creatorId, runId, sessionId, sha, release];
   const { rows: [target] } = await pool.query(`SELECT d.draft_db, d.verify_db, d.ready_at,
-      r.plan->'mainAction' AS action
+      r.plan->'mainAction' AS action, r.plan #> '{checkpoint,finished}' AS finished
     FROM current_first_build_drafts d JOIN first_build_drafts owned ON owned.session_id=d.session_id
     JOIN homeroom_bot_runs r ON r.id=d.run_id
     JOIN releases l ON l.app_id=d.app_id AND l.commit_sha=d.sha
@@ -57,13 +64,14 @@ async function ready(pool, { appId, creatorId, runId, sessionId, sha, release },
       AND (owned.preparation_requested_at IS NULL OR (owned.prepared_at IS NOT NULL AND owned.prepared_release=l.seq))`, params);
   if (!target) return false;
   if (target.ready_at) return !!await verified(pool, { appId, creatorId, runId, sessionId, sha, release });
-  const action = mainAction.parse(target.action);
-  if (!action || typeof probe !== 'function') return false;
+  const action = checkOf({ mainAction: target.action, checkpoint: { finished: target.finished } });
+  if (action === undefined || typeof probe !== 'function') return false;
   const binding = { appId, creatorId, runId, sessionId, sha, release,
     draftDb: target.draft_db, verifyDb: target.verify_db };
   const report = await probe({ ...binding, action });
   if (!report || !Object.entries(binding).every(([key, value]) => report[key] === value)
-      || report.actionPassed !== true || report.persisted !== true || report.shared !== true
+      || (action ? report.actionPassed !== true || report.persisted !== true || report.shared !== true
+        : report.opened !== true)
       || report.accessible !== true || report.cleanBinding !== true) return false;
 
   return transaction(pool, async db => {
@@ -78,10 +86,11 @@ async function ready(pool, { appId, creatorId, runId, sessionId, sha, release },
       JOIN homeroom_bot_runs r ON r.id=d.run_id
       JOIN releases l ON l.app_id=d.app_id AND l.commit_sha=d.sha
       WHERE d.app_id=$1 AND d.creator_id=$2 AND d.run_id=$3 AND d.session_id=$4 AND d.sha=$5
-        AND l.seq=$6 AND d.current_build AND r.plan->'mainAction'=$7::jsonb AND owned.retired_at IS NULL
+        AND l.seq=$6 AND d.current_build AND r.plan->'mainAction' IS NOT DISTINCT FROM $7::jsonb
+        AND r.plan #> '{checkpoint,finished}' IS NOT DISTINCT FROM $9::jsonb AND owned.retired_at IS NULL
         AND (owned.preparation_requested_at IS NULL OR
           (owned.prepared_release=l.seq AND owned.probe_writer=$8 AND owned.probe_until>clock_timestamp()))`,
-    [...params, target.action, report.attempt || null]);
+    [...params, target.action, report.attempt || null, target.finished]);
     if (!candidate) return false;
     if (candidate.ready_at) return !!candidate.verified_at && candidate.release_seq === release;
     await db.query(`UPDATE first_build_drafts SET retired_at = now()
@@ -138,4 +147,4 @@ async function sweep(pool, dbm = manager) {
   }
 }
 
-module.exports = { transaction, reserve, ready, verified, retire, sweep };
+module.exports = { checkOf, transaction, reserve, ready, verified, retire, sweep };
