@@ -23,6 +23,10 @@
  * The pick is kept while the page is, so the next version of a change opens
  * the way the last one was looked at. Homeroom's own previews
  * (`selfHosted`) have neither control over them, and no disc.
+ *
+ * Neither the disc nor the picture is in the page until a preview needs it:
+ * every page load would carry them otherwise (tests/mount-on-reveal.test.js
+ * counts what the document ships).
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -31,7 +35,6 @@ import { createPortal } from 'react-dom';
 import { BellIcon, CheckIcon, ChevronDownIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
-import { useHiddenClass } from '../../lib/legacy-dom';
 import { useMenu } from '../../lib/menu';
 import { stagingRefs, stagingStore } from './staging-store.js';
 
@@ -89,7 +92,6 @@ export function HomeButtonsControl({ pick, hidden }: { pick: HomeButtons; hidden
   const [place, setPlace] = useState<ReturnType<typeof menuPlace> | null>(null);
   const open = !!place && !hidden;
   const close = () => setPlace(null);
-  useHiddenClass(disc, hidden);
   useEffect(() => { if (hidden) setPlace(null); }, [hidden]);
   const { panelProps } = useMenu(open, {
     trigger: disc,
@@ -98,6 +100,7 @@ export function HomeButtonsControl({ pick, hidden }: { pick: HomeButtons; hidden
     move: true,
     initialFocus: (panel) => panel.querySelector<HTMLElement>('[aria-checked="true"]'),
   });
+  if (hidden) return null;
   const label = pick === 'none'
     ? t('devchat:staging.buttons.label')
     : t('devchat:staging.buttons.labelOn', { choice: t(CHOICES.get(pick)!.title) });
@@ -107,7 +110,7 @@ export function HomeButtonsControl({ pick, hidden }: { pick: HomeButtons; hidden
         id="staging-buttons-btn"
         ref={disc}
         type="button"
-        className="hidden staging-disc"
+        className="staging-disc"
         aria-label={label}
         title={label}
         aria-haspopup="menu"
@@ -155,10 +158,9 @@ export function HomeButtonsControl({ pick, hidden }: { pick: HomeButtons; hidden
 
 /** The bell and the H as they stand over an app on a phone: a picture of them. */
 export function HomePhonePill({ shown }: { shown: boolean }): ReactNode {
-  const pill = useRef<HTMLDivElement>(null);
-  useHiddenClass(pill, !shown);
+  if (!shown) return null;
   return (
-    <div id="staging-home-pill" ref={pill} className="hidden staging-home-pill" aria-hidden="true">
+    <div id="staging-home-pill" className="staging-home-pill" aria-hidden="true">
       <span className="staging-home-pill-bell"><BellIcon className="w-5 h-5" /></span>
       <span className="staging-home-pill-mark">
         <img src={MARK} alt="" draggable="false" width={26} height={26} className="platform-mark-tile w-[26px] h-[26px] rounded-[7px] shrink-0" />

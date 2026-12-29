@@ -54,6 +54,13 @@ test('the header carries the disc, the frame the picture, and Homeroom\'s own pr
   assert.match(src, /<\/iframe>\s*<HomePhonePill shown=\{buttons === 'phone'\} \/>/);
 });
 
+test('nothing of it is in the page until a preview needs it', () => {
+  assert.equal(renderToHtml(createElement(buttons.HomeButtonsControl, { pick: 'none', hidden: true })), '');
+  assert.equal(renderToHtml(createElement(buttons.HomePhonePill, { shown: false })), '');
+  assert.match(renderToHtml(createElement(buttons.HomePhonePill, { shown: true })), /id="staging-home-pill"/);
+  assert.doesNotMatch(read('public/index.html'), /staging-buttons-btn|staging-home-pill/, 'every page load would carry it');
+});
+
 test('the picture stands where the real pill does, at its size', () => {
   const css = read('public/css/app.css');
   const real = css.slice(css.indexOf('#platform-header#platform-header#platform-header {'));
