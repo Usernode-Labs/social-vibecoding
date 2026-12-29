@@ -88,7 +88,8 @@ test('npm, direct test preloads and both images generate the ignored input', () 
   for (const docker of ['Dockerfile', 'Dockerfile.kubernetes']) assert.match(fs.readFileSync(path.join(root, docker), 'utf8'), /^RUN node scripts\/build-schema\.js$/m);
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/kubernetes-database-checks.yml'), 'utf8');
   const generated = workflow.indexOf('run: node scripts/build-schema.js');
-  assert.ok(generated >= 0 && generated < workflow.indexOf('node --test'),
+  const firstSuite = workflow.search(/^ *node .*--test /m);
+  assert.ok(generated >= 0 && firstSuite >= 0 && generated < firstSuite,
     'fresh CI checkouts generate SQL before direct node --test invocations');
 });
 
