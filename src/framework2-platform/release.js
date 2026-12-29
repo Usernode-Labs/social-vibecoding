@@ -12,6 +12,7 @@ const serverFunctions = require('../framework2/server-functions');
 const functionsModule = require('../framework2/functions-module');
 const frontendBuild = require('../framework2/frontend-build');
 const tablesOnly = require('../framework2/tables-only');
+const { openTables } = require('../framework2/sharing');
 
 const { ReleaseRefused, readTree, apiVersionOf } = require('../framework2/project');
 
@@ -213,7 +214,7 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
   const frontendSource = manifest.frontend?.starter === 'react-vite'
     ? await require('./react-release').buildReactAssets(config, app, source.sha, signal, observe)
     : source.files;
-  const built = await frontendBuild.buildFrontend(frontendSource, { appName: app.name, apiVersion, ...(compile ? { compile } : {}) })
+  const built = await frontendBuild.buildFrontend(frontendSource, { appName: app.name, apiVersion, visitors: openTables(declarations).length > 0, ...(compile ? { compile } : {}) })
     .catch((err) => { throw err && /^frontend_/.test(String(err.code || '')) ? new ReleaseRefused(err.code, err.message) : err; });
   const stored = await frontendBuild.storeBuild(pool, app.id, built);
   const insert = db => insertRelease(db, app.id, {

@@ -69,6 +69,15 @@ list, a 404). A change or delete that touched no row is followed by a
 read-only `EXISTS` under the same pass: 403 when the person can read the
 row, 404 when not.
 
+**People outside the project** (`src/visitors.rs`), a guest or a signed-in
+non-member, read the rows of a table whose rule is `anyone` (`"visitors":
+"read"` in dapp.json), and get a stand-in for every person in them:
+`owner_id` and each `user` column. A stand-in is a number that is always the
+same for one person in one app and leads back to nobody without the key,
+which is made from `WASM_RUNNER_TOKEN`: a new token gives new stand-ins. They
+may filter by one (`eq`, `ne`, `in`), which is turned back here; sorting on or
+comparing by a person is 400. A real id finds nobody's rows.
+
 **Values.** `int` and `id` as numbers, `timestamp` as ISO 8601 UTC with
 milliseconds, `date` as `YYYY-MM-DD`, `json` as JSON. In a body: `int`
 within ±2^53−1, `timestamp` ISO 8601 with its offset, `text` within its
@@ -102,8 +111,8 @@ every 15 s, `event: change` (`data: {}`) when the database committed a
 change to an app table, at most once every 100 ms per database (the first
 at once, the rest of a burst as one), closed after 30 minutes or when the
 pass expires. It tells that something changed, not what. At most 10,000
-streams on a replica and 2,000 for one app; past either, 503 with
-`retry-after`.
+streams on a replica and 2,000 for one app, of which visitors take at most
+half; past either, 503 with `retry-after`.
 
 The service keeps one connection to each data-service replica's watch
 port (`DSVC_URLS` looked up every 5 s, `DSVC_WATCH_PORT`), subscribed to

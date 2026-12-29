@@ -22,7 +22,8 @@
 //!
 //! LIMITS: 10,000 streams on a replica of this service and 2,000 for one
 //! app (B7); past either the stream is refused with 503, and the page
-//! tries again later.
+//! tries again later. People outside the project (visitors.rs) get at most
+//! half of an app's, so a link that spreads leaves its members theirs.
 
 use bytes::Bytes;
 use http_body_util::combinators::UnsyncBoxBody;
@@ -65,9 +66,22 @@ impl Default for Config {
     }
 }
 
+struct Stream {
+    id: u64,
+    visitor: bool,
+    to: mpsc::Sender<Bytes>,
+}
+
+/// An app's streams: all of them, and its visitors'.
+#[derive(Default)]
+struct Open {
+    all: usize,
+    visitors: usize,
+}
+
 struct Db {
     app: u64,
-    streams: Vec<(u64, mpsc::Sender<Bytes>)>,
+    streams: Vec<Stream>,
     /// The newest `watch` pass held for it, and when it expires.
     pass: String,
     exp: u64,
@@ -78,7 +92,7 @@ struct Db {
 #[derive(Default)]
 struct Inner {
     dbs: HashMap<String, Db>,
-    per_app: HashMap<u64, usize>,
+    per_app: HashMap<u64, Open>,
     total: usize,
     next: u64,
 }
@@ -118,20 +132,23 @@ impl Live {
     }
 
     /// A stream for `db`, held until its age is up, its pass expires
-    /// (`exp`, seconds), or the page goes.
-    pub fn open(self: &Arc<Self>, app: u64, db: &str, pass: &str, exp: u64, now_s: u64) -> Result<Body, Full> {
+    /// (`exp`, seconds), or the page goes. `visitor`: for somebody outside
+    /// the project.
+    pub fn open(self: &Arc<Self>, app: u64, visitor: bool, db: &str, pass: &str, exp: u64, now_s: u64) -> Result<Body, Full> {
         let (tx, mut rx) = mpsc::channel::<Bytes>(QUEUE);
         let (id, poke) = {
             let mut g = self.inner.lock().unwrap();
             if g.total >= self.cfg.max {
                 return Err(Full::Service);
             }
-            if g.per_app.get(&app).copied().unwrap_or(0) >= self.cfg.per_app {
+            if g.per_app.get(&app).is_some_and(|n| n.all >= self.cfg.per_app || (visitor && n.visitors >= self.cfg.per_app.div_ceil(2))) {
                 return Err(Full::App);
             }
             g.next += 1;
             g.total += 1;
-            *g.per_app.entry(app).or_default() += 1;
+            let open = g.per_app.entry(app).or_default();
+            open.all += 1;
+            open.visitors += usize::from(visitor);
             let id = g.next;
             let mut poke = false;
             let d = g.dbs.entry(db.to_string()).or_insert_with(|| {
@@ -143,7 +160,7 @@ impl Live {
                 d.exp = exp;
                 poke = true;
             }
-            d.streams.push((id, tx.clone()));
+            d.streams.push(Stream { id, visitor, to: tx.clone() });
             (id, poke)
         };
         if poke {
@@ -178,19 +195,17 @@ impl Live {
         let gone_db = {
             let mut g = self.inner.lock().unwrap();
             let Some(d) = g.dbs.get_mut(db) else { return };
-            let before = d.streams.len();
-            d.streams.retain(|(i, _)| *i != id);
-            if d.streams.len() == before {
-                return;
-            }
+            let Some(at) = d.streams.iter().position(|s| s.id == id) else { return };
+            let gone = d.streams.remove(at);
             let (app, empty) = (d.app, d.streams.is_empty());
             if empty {
                 g.dbs.remove(db);
             }
             g.total -= 1;
             if let Some(n) = g.per_app.get_mut(&app) {
-                *n -= 1;
-                if *n == 0 {
+                n.all -= 1;
+                n.visitors -= usize::from(gone.visitor);
+                if n.all == 0 {
                     g.per_app.remove(&app);
                 }
             }
@@ -202,9 +217,9 @@ impl Live {
     }
 
     fn send(d: &Db) {
-        for (_, s) in &d.streams {
+        for s in &d.streams {
             // A page with a full queue has a change waiting already.
-            let _ = s.try_send(Bytes::from_static(CHANGE));
+            let _ = s.to.try_send(Bytes::from_static(CHANGE));
         }
     }
 
@@ -397,8 +412,8 @@ mod tests {
     #[tokio::test]
     async fn a_stream_opens_with_retry_and_hears_its_database_only() {
         let l = live(10, 10);
-        let mut a = l.open(1, "app_a", "P1", NOW + 1800, NOW).unwrap();
-        let mut b = l.open(2, "app_b", "P2", NOW + 1800, NOW).unwrap();
+        let mut a = l.open(1, false, "app_a", "P1", NOW + 1800, NOW).unwrap();
+        let mut b = l.open(2, false, "app_b", "P2", NOW + 1800, NOW).unwrap();
         assert_eq!(next(&mut a).await.as_deref(), Some(&b"retry: 3000\n\n"[..]));
         assert_eq!(next(&mut b).await.as_deref(), Some(&b"retry: 3000\n\n"[..]));
         l.changed("app_a");
@@ -410,7 +425,7 @@ mod tests {
     #[tokio::test]
     async fn a_burst_is_one_change_then_one_more() {
         let l = live(10, 10);
-        let mut a = l.open(1, "app_a", "P", NOW + 1800, NOW).unwrap();
+        let mut a = l.open(1, false, "app_a", "P", NOW + 1800, NOW).unwrap();
         next(&mut a).await;
         let t0 = Instant::now();
         for _ in 0..10 {
@@ -425,7 +440,7 @@ mod tests {
     #[tokio::test]
     async fn heartbeats_then_the_end_at_its_age_or_its_pass() {
         let l = live(10, 10);
-        let mut a = l.open(1, "app_a", "P", NOW + 1800, NOW).unwrap();
+        let mut a = l.open(1, false, "app_a", "P", NOW + 1800, NOW).unwrap();
         next(&mut a).await;
         assert_eq!(next(&mut a).await.as_deref(), Some(HEARTBEAT));
         let t0 = Instant::now();
@@ -435,7 +450,7 @@ mod tests {
         assert_eq!(l.count(), 0);
         assert!(l.wanted().is_empty(), "nothing left to subscribe to");
         // A pass that expires sooner ends it sooner.
-        let mut b = l.open(1, "app_a", "P", NOW, NOW).unwrap();
+        let mut b = l.open(1, false, "app_a", "P", NOW, NOW).unwrap();
         next(&mut b).await;
         assert!(tokio::time::timeout(Duration::from_millis(200), b.frame()).await.ok().flatten().is_none());
     }
@@ -443,23 +458,38 @@ mod tests {
     #[tokio::test]
     async fn the_newest_pass_is_the_one_subscribed_with() {
         let l = live(10, 10);
-        let _a = l.open(1, "app_a", "OLD", NOW + 100, NOW).unwrap();
-        let _b = l.open(1, "app_a", "NEW", NOW + 200, NOW).unwrap();
-        let _c = l.open(1, "app_a", "OLDER", NOW + 50, NOW).unwrap();
+        let _a = l.open(1, false, "app_a", "OLD", NOW + 100, NOW).unwrap();
+        let _b = l.open(1, false, "app_a", "NEW", NOW + 200, NOW).unwrap();
+        let _c = l.open(1, false, "app_a", "OLDER", NOW + 50, NOW).unwrap();
         assert_eq!(l.wanted()["app_a"], ("NEW".to_string(), NOW + 200));
     }
 
     #[tokio::test]
     async fn limits() {
         let l = live(3, 2);
-        let _a1 = l.open(1, "app_a", "P", NOW + 1800, NOW).unwrap();
-        let _a2 = l.open(1, "app_a2", "P", NOW + 1800, NOW).unwrap();
-        assert_eq!(l.open(1, "app_a", "P", NOW + 1800, NOW).unwrap_err(), Full::App, "two for one app");
-        let _b = l.open(2, "app_b", "P", NOW + 1800, NOW).unwrap();
-        assert_eq!(l.open(3, "app_c", "P", NOW + 1800, NOW).unwrap_err(), Full::Service);
+        let _a1 = l.open(1, false, "app_a", "P", NOW + 1800, NOW).unwrap();
+        let _a2 = l.open(1, false, "app_a2", "P", NOW + 1800, NOW).unwrap();
+        assert_eq!(l.open(1, false, "app_a", "P", NOW + 1800, NOW).unwrap_err(), Full::App, "two for one app");
+        let _b = l.open(2, false, "app_b", "P", NOW + 1800, NOW).unwrap();
+        assert_eq!(l.open(3, false, "app_c", "P", NOW + 1800, NOW).unwrap_err(), Full::Service);
         drop(_a1);
         tokio::time::sleep(Duration::from_millis(30)).await;
-        assert!(l.open(3, "app_c", "P", NOW + 1800, NOW).is_ok(), "room again once a page goes");
+        assert!(l.open(3, false, "app_c", "P", NOW + 1800, NOW).is_ok(), "room again once a page goes");
+    }
+
+    #[tokio::test]
+    async fn visitors_leave_half_of_an_app_to_its_members() {
+        let l = live(100, 4);
+        let open = |visitor| l.open(1, visitor, "app_a", "P", NOW + 1800, NOW);
+        let v1 = open(true).unwrap();
+        let _v2 = open(true).unwrap();
+        assert_eq!(open(true).unwrap_err(), Full::App, "half of four");
+        let _m1 = open(false).unwrap();
+        let _m2 = open(false).unwrap();
+        assert_eq!(open(false).unwrap_err(), Full::App, "all four");
+        drop(v1);
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(open(true).is_ok(), "a visitor's place is free again");
     }
 
     /// A stand-in watch port: what was sent to it, and signals sent back.
@@ -473,7 +503,7 @@ mod tests {
         }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let mut a = l.open(1, "app_a", "PA", NOW + 1800, NOW).unwrap();
+        let mut a = l.open(1, false, "app_a", "PA", NOW + 1800, NOW).unwrap();
         next(&mut a).await;
         let watcher = tokio::spawn(l.clone().watch(vec![format!("127.0.0.1:{port}")], port));
         let (mut sock, _) = tokio::time::timeout(Duration::from_secs(3), listener.accept()).await.unwrap().unwrap();
@@ -485,7 +515,7 @@ mod tests {
         frame::write(&mut sock, br#"{"db":"app_a"}"#).await.unwrap();
         assert_eq!(next_event(&mut a).await.as_deref(), Some(CHANGE));
         // A second database's stream subscribes; its end unsubscribes.
-        let b = l.open(2, "app_b", "PB", NOW + 1800, NOW).unwrap();
+        let b = l.open(2, false, "app_b", "PB", NOW + 1800, NOW).unwrap();
         assert_eq!(read(&mut sock).await, json!({ "pass": "PB", "sub": "app_b" }));
         drop(b);
         assert_eq!(read(&mut sock).await, json!({ "unsub": "app_b" }));

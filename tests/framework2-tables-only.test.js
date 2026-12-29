@@ -22,7 +22,7 @@ test('a new table may be shared, owner-edited, private or hidden, and nothing el
   });
   assert.deepEqual(problems(offered), []);
   assert.deepEqual(restrictedTables(offered).sort(), ['ballots', 'notes', 'posts']);
-  for (const rule of [{ preset: 'admin' }, { read: 'anyone', write: 'owner' }]) {
+  for (const rule of [{ preset: 'admin' }, { read: 'anyone', write: 'admin' }]) {
     assert.deepEqual(problems(declare({ x: { ...rule, columns: COLUMNS } })),
       ['Use the members, owner, private, shared or hidden preset for x.'], JSON.stringify(rule));
   }

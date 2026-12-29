@@ -304,9 +304,13 @@ function movable(table) {
 }
 
 const isShared = (table) => table.read === 'shared';
+
+/** Whether people who are not in the project may read the table: "visitors": "read" (declarations.js). */
+const openToVisitors = (table) => table.read === 'anyone';
+const openTables = (declarations) => Object.keys(declarations.tables).filter((name) => openToVisitors(declarations.tables[name]));
 const isPeople = (table) => isShared(table) && table.shared.people === true;
 
 module.exports = {
   RIGHTS, DEFAULT_ROLES, PEOPLE_SUFFIX, PEOPLE_COLUMNS, SHARED_KEYS, OWNER_ROLE,
-  resolve, covers, movable, keyTells, isShared, isPeople,
+  resolve, covers, movable, keyTells, isShared, isPeople, openToVisitors, openTables,
 };

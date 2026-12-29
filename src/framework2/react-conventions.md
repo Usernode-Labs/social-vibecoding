@@ -45,9 +45,28 @@ Use `members` for lists everyone keeps together, `owner` for posts and comments,
 - A `unique` rule on a private table must include `owner_id`.
 - When a private or hidden table refers to a table everyone reads, use an optional `ref` with `"onDelete": "setNull"`. The default deletes its rows along with the row they refer to. It is refused unless that table declares `onOwnerDeleted`, which an existing table cannot add.
 - A table that refers to a private table must say `"private": true`.
-- An existing table keeps its preset. To make part of the data private, add a new table. The one rule you may add to it is `viaFunctions`, and it cannot be taken back.
+- An existing table keeps its preset. To make part of the data private, add a new table. Two things about it may still change: `viaFunctions` can be added, and not taken back, and `visitors` can be added or taken off ([People outside the project](#people-outside-the-project)).
 - When you add an `owner` or `private` table, correct any text that says members share everything, such as the notice in the root layout. The build refuses Homeroom's original notice in that case. A root layout that shows `accessLines` from `.homeroom/access` needs nothing: Homeroom writes those lines from `dapp.json` on every build. An older project can replace its notice with them: `import { accessLines } from '../../.homeroom/access'`, then one paragraph per line.
 - Test it with two people: `as('ana')` adds a row, and `as('ben')` must fail to read or change it.
+
+## People outside the project
+
+A public project, or a private one with a public link, can be opened by people who are not in it: visitors. Homeroom gives them no rows, whatever the preset. Their lists come back empty with no error, and Homeroom's bar at the bottom of the app says why.
+
+**`"visitors": "read"`**, on a `members` or `owner` table in `dapp.json`, opens that table to them. Use it only when the request wants people outside the project to see that data, and on no more tables than that needs. A first version made by Homeroom bot opens none: a later change can.
+
+```json
+"results": { "preset": "owner", "visitors": "read", "columns": { "round": { "type": "text", "required": true, "maxLength": 80 }, "winner": { "type": "user" } } }
+```
+
+- **They only read.** They get every row, the ones added before included, and every column, the ones you add later included. Keep what they should not see in another table, which stays closed.
+- **It can change.** An existing table can be opened, and closed again by taking `visitors` off. No row changes. Opening one needs a second person's Yes on Homeroom.
+- **They never learn who somebody is.** For them `owner_id` and every `user` column hold a number that stands for the person: the same one everywhere in this app, so counting and grouping by person still work. `homeroom.people({ ids })` names each of them `Member`. Sorting or comparing by a person is refused. Homeroom cannot do this for a name in a `text` column or a person's id in an `int` column, so do not keep either in an open table.
+- **A closed table reads as an empty one**, with no sign that rows exist. So a screen that says "No damage reported" from a closed table tells visitors something false. For them leave that part out, or open the table too if the request wants that. The same goes for a row that points at a closed table: they get its number and no row.
+- **Server functions refuse them**, with 401 or 403. A screen meant for them reads tables instead, and shows no error for what only members can do.
+- `homeroom.me()` is null for somebody signed out. A visitor with an account has the role `signed_in`. Show Edit and Delete only to the roles `member` and `admin`. A button to add something may stay: pressing it makes Homeroom ask the visitor to make an account or join.
+- **Look at it as they do:** open the preview with `?role=guest`, and `?role=member` to go back. Fix what is empty, broken or offers something they cannot do.
+- Test it: `guest()` from `homeroom/test` reads the open table, does not get a member's id, and gets no rows from a closed one.
 
 ## Rows shared with chosen people
 
@@ -237,11 +256,11 @@ test('a tool is lent to one person at a time', async () => {
 
 Changing or dropping an existing declaration can leave the running preview serving the previous schema even when fresh tests pass. Restore the previous declarations, add new ones alongside them and check the running screen again. Replace example tests with behavior checks for your own tables. Keep interactive sample data in local React state, separate from shared rows.
 
-A new table's rules can still be corrected until its change is merged. Then they are fixed.
+A new table's rules can still be corrected until its change is merged. Then they are fixed, except `viaFunctions` and `visitors`, as [Who can see and change a table](#who-can-see-and-change-a-table) says.
 
 ## People and their names
 
-`homeroom.people()` answers `{ people: [{ id, username }], more }`, the project's members, for members only. `{ ids }` gives the names of the ids rows hold, such as `owner_id` or a `user` column. `{ search }` keeps names that start with the text, for a picker. `more` is true when `limit` (100, at most 200) left some out. Store a person's id, never their name: names change. In tests, `as('ana')` is a member and so is in the list.
+`homeroom.people()` answers `{ people: [{ id, username }], more }`, the project's members. Somebody outside the project gets an empty list, and `Member` for every name. `{ ids }` gives the names of the ids rows hold, such as `owner_id` or a `user` column. `{ search }` keeps names that start with the text, for a picker. `more` is true when `limit` (100, at most 200) left some out. Store a person's id, never their name: names change. In tests, `as('ana')` is a member and so is in the list.
 
 ## Preview and diagnostics
 

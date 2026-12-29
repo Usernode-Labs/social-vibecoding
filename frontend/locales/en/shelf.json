@@ -335,6 +335,14 @@
     "text": "To answer or post, they need to be a member.",
     "description": "Line under \"They can look around\"."
   },
+  "link.look.lists": {
+    "text": "They see these lists, but not who added what: {{lists}}. To add anything, they need to be a member.",
+    "description": "Line under \"They can look around\" when only some of the app's lists are open to people outside the project. {{lists}} is their names, separated by commas."
+  },
+  "link.look.nothing": {
+    "text": "But this app’s lists are for members only, so they will see it empty. Ask for a change to open one to visitors.",
+    "description": "Line under \"They can look around\" when none of the app's lists are open to people outside the project."
+  },
   "link.closed.title": {
     "text": "Everything else stays closed",
     "description": "Second of two facts about what a public link lets people do."

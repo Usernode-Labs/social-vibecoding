@@ -5,7 +5,7 @@
 // (react-toolchain.js, `.homeroom/access.ts`), so they stay true after a
 // change to the tables. Pure.
 
-const { isShared, isPeople } = require('./sharing');
+const { isShared, isPeople, openToVisitors } = require('./sharing');
 const { SENTENCES, HEADING, LATER } = require('./agreed-rules');
 const { MEMBER_NOTICE, restrictedTables } = require('./tables-only');
 
@@ -14,7 +14,13 @@ const BY_FUNCTIONS = 'The app itself checks some of these changes.';
 // Nobody changes these directly, not even who added one.
 const BY_THE_APP = 'every member can see them. The app changes them by its own rules.';
 
+const VISITORS = 'Visitors can see them, but not who added them.';
+
 function sentence(table) {
+  if (openToVisitors(table)) {
+    const said = sentence({ ...table, read: 'members' });
+    return said && `${said} ${VISITORS}`;
+  }
   const closed = table.viaFunctions?.length ? ` ${BY_FUNCTIONS}` : '';
   if (table.read === 'none') return 'no member can open these directly. The app shows and changes them by its own rules.';
   if (!isShared(table)) {
@@ -30,6 +36,7 @@ function sentence(table) {
   return `every member can see them. ${may}${table.shared.join ? ' Any member can join one.' : ''}${closed}`;
 }
 
+/** A table's name as people read it: `race_results` is "Race results". */
 const words = (name) => {
   const text = name.replace(/_+/g, ' ').trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -51,4 +58,4 @@ function accessLines(declarations, sources) {
   return [HEADING, ...lines, LATER];
 }
 
-module.exports = { accessLines };
+module.exports = { accessLines, words };

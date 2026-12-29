@@ -10,11 +10,11 @@ const { isDeepStrictEqual } = require('node:util');
 const D = require('./declarations');
 const { readFunctions } = require('./server-functions');
 const { problems: agreedProblems } = require('./agreed-rules');
-const { RIGHTS, SHARED_KEYS, isShared, isPeople } = require('./sharing');
+const { RIGHTS, SHARED_KEYS, isShared, isPeople, openToVisitors } = require('./sharing');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const FENCE_RE = /^[ \t]*(```|~~~)[^\n]*\n([\s\S]*?)\n?^[ \t]*\1[ \t]*$/gm;
-const RULE_KEYS = Object.freeze(['preset', 'read', 'write', 'viaFunctions', 'anonymous', ...SHARED_KEYS]);
+const RULE_KEYS = Object.freeze(['preset', 'read', 'write', 'visitors', 'viaFunctions', 'anonymous', ...SHARED_KEYS]);
 
 const LABELS = Object.freeze({ read: 'See', add: 'Add', edit: 'Change', remove: 'Delete' });
 const EVERYONE = 'every project member';
@@ -27,6 +27,11 @@ const PLAIN = new Map([
   ['owner/owner', { read: AUTHOR, add: EVERYONE, edit: AUTHOR, remove: AUTHOR }],
   ['none/none', { read: VIA, add: VIA, edit: VIA, remove: VIA }],
 ]);
+
+// Whoever can open the app without being in the project: with a public link,
+// or anybody when the project is public.
+const visitorsSee = (table, existed) => `Visitors, who can open the app without being in the project, can ${existed ? 'now ' : ''}see the rows${
+  existed ? ', including the ones added before' : ' too'}${table.anonymous ? '' : ', but not who added them'}.`;
 
 const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0]);
 
@@ -58,9 +63,13 @@ function rightWords(right, { any, own }, roles) {
   return `${LABELS[right]}: ${parts.join('; ') || 'nobody'}.`;
 }
 
-/** One table's rules, in a few plain words each. */
-function describe(name, declarations) {
+/** One table's rules, in a few plain words each. `existed`: visitors may see it from now on, and its rows were there before. */
+function describe(name, declarations, { existed = false } = {}) {
   const table = declarations.tables[name];
+  if (openToVisitors(table)) {
+    const members = { ...declarations, tables: { ...declarations.tables, [name]: { ...table, read: 'members' } } };
+    return `${describe(name, members)} ${visitorsSee(table, existed)}`;
+  }
   const closed = table.viaFunctions || [];
   if (!isShared(table)) {
     const holders = PLAIN.get(`${table.read}/${table.write}`);
@@ -103,7 +112,7 @@ function describeFunction(name, declarations) {
 /**
  * What a plan wrote down: every fenced block that is JSON, later blocks over
  * earlier ones. `tables` holds the plan's own object for each table given a
- * preset or `viaFunctions`, `functions` the one for each server function.
+ * preset, `viaFunctions` or `visitors`, `functions` the one for each server function.
  * Two Maps by name, empty when the plan has none.
  */
 function fromPlan(markdown) {
@@ -113,7 +122,7 @@ function fromPlan(markdown) {
     let block;
     try { block = JSON.parse(body); } catch { continue; }
     const entries = (key) => (isObject(block) && isObject(block[key]) ? Object.entries(block[key]).filter(([, v]) => isObject(v)) : []);
-    for (const [name, table] of entries('tables')) if (table.preset || table.viaFunctions) tables.set(name, table);
+    for (const [name, table] of entries('tables')) if (table.preset || table.viaFunctions || table.visitors) tables.set(name, table);
     for (const [name, fn] of entries('functions')) functions.set(name, fn);
   }
   return { tables, functions };
@@ -141,8 +150,8 @@ function differences(plan, manifest, agreed = null) {
   const tables = { ...manifest.tables };
   for (const [name, rules] of plan.tables) {
     if (!built.declarations.tables[name]) { out.push(`The plan has a table ${name}, and the change does not add it.`); continue; }
-    // An existing table is planned by its viaFunctions alone: its other rules stay.
-    const planned = (key) => (rules.preset ? RULE_KEYS.includes(key) : key === 'viaFunctions');
+    // An existing table is planned by what may still change on it: its other rules stay.
+    const planned = (key) => (rules.preset ? RULE_KEYS.includes(key) : ['viaFunctions', 'visitors'].includes(key) && Object.hasOwn(rules, key));
     tables[name] = { ...pick(tables[name], (key) => !planned(key)), ...pick(rules, planned) };
   }
   const functions = { ...manifest.functions };
@@ -184,12 +193,15 @@ function whole(manifest, sources) {
 
 /**
  * What a change's rules are, for people:
- *   tables       [{ name, text }]: the tables it adds, and those it leaves more of to functions
+ *   tables       [{ name, text }]: the tables it adds, those it leaves more of to functions, and
+ *                those it opens to visitors or closes to them, or gives a column visitors will see
  *   functions    [{ name, text, path, source }]: the server functions it adds or gives other
  *                rights, and those with rights of their own whose file it changes
  *   differences  [sentence]: where they left the plan
  *   shares       a table's rows are shared one by one
+ *   visitors     people outside the project can see some of these tables
  *   lends        a function may do more than its caller, or people may do something only through one
+ *   shown        [sentence]: the columns of each table visitors can see
  *   held         [sentence]: which rows of its tables are not deleted while other rows point at them
  * `manifest` and `base` are dapp.json at the change and at main (null when
  * there is none), `sources` and `baseSources` their .server.ts files, a Map
@@ -203,8 +215,15 @@ function report({ manifest, base = null, plan = null, agreed = null, sources = n
   const { tables, functions } = next.declarations;
   const had = before?.declarations ?? { tables: {}, functions: {} };
   const closes = (name) => (tables[name].viaFunctions || []).some((right) => !had.tables[name].viaFunctions?.includes(right));
+  const opened = (name) => openToVisitors(tables[name]) && !(had.tables[name] && openToVisitors(had.tables[name]));
+  const shut = (name) => !openToVisitors(tables[name]) && !!had.tables[name] && openToVisitors(had.tables[name]);
+  const added = (name) => (openToVisitors(tables[name]) && had.tables[name] && !opened(name)
+    ? Object.keys(tables[name].columns).filter((col) => !Object.hasOwn(had.tables[name].columns, col)) : []);
+  const text = (name) => `${describe(name, next.declarations, { existed: opened(name) && !!had.tables[name] })}${
+    shut(name) ? ' Visitors can no longer see the rows.' : ''}${
+    added(name).length ? ` New for visitors to see: ${listed(added(name).map((col) => `\`${col}\``))}.` : ''}`;
   // Homeroom's own people tables are told with the table they belong to.
-  const newTables = Object.keys(tables).filter((name) => !isPeople(tables[name]) && (!had.tables[name] || closes(name)));
+  const newTables = Object.keys(tables).filter((name) => !isPeople(tables[name]) && (!had.tables[name] || closes(name) || opened(name) || shut(name) || added(name).length));
   const newFunctions = Object.keys(functions).filter((name) => {
     const fn = had.functions[name];
     return !fn || !isDeepStrictEqual(rightsOf(fn), rightsOf(functions[name]))
@@ -214,15 +233,25 @@ function report({ manifest, base = null, plan = null, agreed = null, sources = n
   const planned = fromPlan(plan);
   const unplanned = plan == null ? [] : newFunctions.filter((name) => functions[name].allow && !planned.functions.has(name)
     && !isDeepStrictEqual(had.functions[name]?.allow, functions[name].allow));
+  const unasked = plan == null ? [] : newTables.filter((name) => opened(name) && !['preset', 'visitors'].some((key) => planned.tables.get(name)?.[key]));
   return {
     shares: newTables.some((name) => isShared(tables[name])),
+    visitors: newTables.some((name) => openToVisitors(tables[name])),
     lends: newFunctions.some((name) => functions[name].allow) || newTables.some((name) => tables[name].viaFunctions || tables[name].read === 'none'),
-    tables: newTables.map((name) => ({ name, text: describe(name, next.declarations) })),
+    tables: newTables.map((name) => ({ name, text: text(name) })),
     functions: newFunctions.map((name) => ({ name, text: describeFunction(name, next.declarations), path: next.files[name], source: next.sourceOf(name) })),
+    shown: newTables.filter((name) => openToVisitors(tables[name])).map((name) => shownColumns(name, tables[name])),
     held: newTables.flatMap((name) => heldBy(name, tables)),
     differences: [...differences(planned, next.manifest, agreed),
+      ...unasked.map((name) => `The plan says nothing of visitors seeing ${name}.`),
       ...unplanned.map((name) => `The plan says nothing of the server function ${name} and its rights.`)],
   };
+}
+
+/** What of a table's rows visitors get, for the reviewer: people read the rules, not the columns. */
+function shownColumns(name, table) {
+  const columns = Object.entries(table.columns).map(([key, col]) => `${key} (${col.type === 'user' ? 'a person, kept from visitors' : col.type === 'ref' ? `ref to ${col.to}` : col.type})`);
+  return `Visitors can see these columns of \`${name}\`: ${columns.join(', ')}.`;
 }
 
 /** Which tables' rows keep a row of this one from being deleted, whoever may delete it: a sentence, or none. */
@@ -245,14 +274,14 @@ function lines(found) {
 const MAX_CODE_CHARS = 40000;
 
 /**
- * The same for the reviewer, with which rows cannot be deleted and the functions'
- * code: a right they are lent covers every row of a table, so what one person
+ * The same for the reviewer, with the columns visitors see, which rows cannot be
+ * deleted and the functions' code: a right they are lent covers every row of a table, so what one person
  * may do is in their checks.
  */
 function linesWithCode(found) {
   const files = new Map((found?.functions || []).map(({ path, source }) => [path, source]));
   const code = [...files].map(([path, source]) => `==== ${path} ====\n${source}`).join('\n\n');
-  const rules = [lines(found), ...(found?.held || []).map((text) => `- ${text}`)].join('\n');
+  const rules = [lines(found), ...[...(found?.shown || []), ...(found?.held || [])].map((text) => `- ${text}`)].join('\n');
   if (!code) return rules;
   return `${rules}\n\n${code.length > MAX_CODE_CHARS ? `${code.slice(0, MAX_CODE_CHARS)}\n(cut here: the rest was not shown to you)` : code}`;
 }

@@ -49,6 +49,7 @@ const STYLESHEET_CONFIG = 'tailwind.config.js';
 const STYLESHEET_PATH = 'tailwind.css';
 const WORDS_PATH = 'words.json';
 const API_VERSION_META = 'usernode-api-version';
+const VISITORS_META = 'usernode-visitors';
 // Files a frontend may have; each but a page is stored under two names.
 const MAX_FILES = 1000;
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
@@ -196,15 +197,21 @@ function pointAtHashedNames(html, pagePath, aliases) {
   }));
 }
 
-/** A page with the API version stamped right after its <head> tag. */
-function stampApiVersion(html, apiVersion, pagePath) {
-  if (new RegExp(`name\\s*=\\s*["']?${API_VERSION_META}`, 'i').test(html)) {
-    throw refuse('frontend_api_version', `${pagePath} already names ${API_VERSION_META}: the build stamps it`);
+/**
+ * A page with the API version stamped right after its <head> tag, and, when
+ * `visitors`, that a table is open to people outside the project: the bar the
+ * bridge shows them (usernode-bridge.js, `membersOnly`) says otherwise.
+ */
+function stampApiVersion(html, apiVersion, pagePath, visitors = false) {
+  for (const meta of [API_VERSION_META, VISITORS_META]) {
+    if (new RegExp(`name\\s*=\\s*["']?${meta}`, 'i').test(html)) {
+      throw refuse('frontend_api_version', `${pagePath} already names ${meta}: the build stamps it`);
+    }
   }
   let stamped = false;
   const out = outsideComments(html, (part) => (stamped ? part : part.replace(/<head\b[^>]*>/i, (tag) => {
     stamped = true;
-    return `${tag}\n<meta name="${API_VERSION_META}" content="${apiVersion}">`;
+    return `${tag}\n<meta name="${API_VERSION_META}" content="${apiVersion}">${visitors ? `\n<meta name="${VISITORS_META}" content="read">` : ''}`;
   })));
   if (!stamped) throw refuse('frontend_api_version', `${pagePath} has no <head> to stamp the API version in`);
   return out;
@@ -228,7 +235,7 @@ function withinLimits(files) {
  * { made, ms } }, or throws an Error with a `code` saying why the build is
  * refused.
  */
-async function buildFrontend(tree, { appName, apiVersion, compile = compileStylesheet } = {}) {
+async function buildFrontend(tree, { appName, apiVersion, visitors = false, compile = compileStylesheet } = {}) {
   if (typeof appName !== 'string' || !appName.trim()) throw new Error('buildFrontend needs the project\'s name');
   if (!Number.isInteger(apiVersion) || apiVersion < 1 || apiVersion > 2147483647) throw new Error('buildFrontend needs the API version, an integer from 1');
   const byPath = new Map();
@@ -301,7 +308,7 @@ async function buildFrontend(tree, { appName, apiVersion, compile = compileStyle
       out.push({ path: f.path, bytes: f.bytes, type: typeOf(f.path), immutable: false });
       continue;
     }
-    const html = stampApiVersion(pointAtHashedNames(f.bytes.toString('utf8'), f.path, aliases), apiVersion, f.path);
+    const html = stampApiVersion(pointAtHashedNames(f.bytes.toString('utf8'), f.path, aliases), apiVersion, f.path, visitors);
     out.push({ path: f.path, bytes: Buffer.from(html, 'utf8'), type: typeOf(f.path), immutable: false });
   }
   out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -314,7 +321,7 @@ async function storeBuild(pool, appId, build) {
 }
 
 module.exports = {
-  FRONTEND_DIR, STYLESHEET_INPUT, STYLESHEET_CONFIG, STYLESHEET_PATH, API_VERSION_META,
+  FRONTEND_DIR, STYLESHEET_INPUT, STYLESHEET_CONFIG, STYLESHEET_PATH, API_VERSION_META, VISITORS_META,
   MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, NAME_HASH_LEN,
   typeOf, hashedName, stylesheetProblem, starterTailwindConfig, pointAtHashedNames, stampApiVersion,
   compileStylesheet, buildFrontend, storeBuild,

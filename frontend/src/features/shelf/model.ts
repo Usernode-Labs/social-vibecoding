@@ -130,6 +130,8 @@ export interface PublicLinks {
   needed: boolean;
   canAsk: boolean;
   address: string;
+  /** The lists a visitor gets in an app on the new framework; null for any other app. */
+  lists: string[] | null;
   links: Array<{ kind: LinkKind; url: string; since: string; askedBy: string | null; yes: number }>;
   asked: Array<{ kind: LinkKind; issueId: number; href: string; askedBy: string | null }>;
 }

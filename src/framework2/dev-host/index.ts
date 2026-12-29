@@ -39,6 +39,7 @@ const { buildFrontend } = require('../frontend-build');
 const { CODE_RE } = require('../functions-module');
 const { FILE_RE } = require('../server-functions');
 const { notices } = require('../tables-only');
+const { openTables } = require('../sharing');
 
 const PLATFORM_PUBLIC = path.join(import.meta.dirname, '..', '..', '..', 'public');
 const PLATFORM_ASSETS = Object.freeze(['/usernode-bridge/', '/usernode-native/', '/usernode-tailwind/']);
@@ -152,6 +153,7 @@ async function startDevHost({
       return null;
     });
     let built: { files: FrontendAsset[] } | null = null;
+    const visitors = !!project.declarations && openTables(project.declarations).length > 0;
     if (!problems.length && (!previous || previous.appName !== project.appName || !isDeepStrictEqual(previous.frontend, project.frontend) || previous.declHash !== project.declHash)) {
       try {
         if (project.manifest?.frontend?.starter === 'react-vite') {
@@ -167,10 +169,10 @@ async function startDevHost({
             await tooling.frontend(root, { appName: project.appName });
             await tooling.check(root, (line: string) => log('info', line));
             const files: ProjectFile[] = await require('../project').readTree(path.join(root, '.homeroom/dist'));
-            built = await buildFrontend(files.map(f => ({...f, path: 'public/' + f.path})), {appName: project.appName, apiVersion: API_VERSION});
+            built = await buildFrontend(files.map(f => ({...f, path: 'public/' + f.path})), {appName: project.appName, apiVersion: API_VERSION, visitors});
           }
         } else {
-          built = await buildFrontend(project.frontend, { appName: project.appName, apiVersion: API_VERSION });
+          built = await buildFrontend(project.frontend, { appName: project.appName, apiVersion: API_VERSION, visitors });
         }
       } catch (err) {
         problems.push(`frontend: ${err instanceof Error ? err.message : String(err)}`);

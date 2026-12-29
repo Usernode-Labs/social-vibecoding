@@ -13,6 +13,8 @@
 //   visibility   who can see and build the app
 //   platform_env the platform's own settings (the self-hosted app only)
 //   secrets      the app's keys (a declaration PR can carry a value)
+//   data_access  what people outside the project can see (a table opened to
+//                visitors, "visitors": "read"; closing one is no reason)
 //
 // A flagged proposal loses every time-based merge path
 // (services/governance.js applyNoTimerMerge) and, whenever its community has
@@ -30,7 +32,7 @@
 // which loads before app-view.js in the browser and cannot require this file.
 // tests/explicit-approval-vote-panel.test.js holds the two to the same words.
 
-const REASONS = Object.freeze(['admins', 'governance', 'visibility', 'platform_env', 'secrets']);
+const REASONS = Object.freeze(['admins', 'governance', 'visibility', 'platform_env', 'secrets', 'data_access']);
 
 // What each reason is about, in the words a member reads. A noun phrase, so
 // it fits both "Changes to … need a Yes from another member." and
@@ -41,6 +43,7 @@ const REASON_PHRASES = Object.freeze({
   visibility: 'who can see this app',
   platform_env: 'this app’s platform settings',
   secrets: 'this app’s keys',
+  data_access: 'who can reach this app’s data',
 });
 
 function isReason(r) {

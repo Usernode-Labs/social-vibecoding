@@ -116,7 +116,7 @@
 //   "tables": { "<name>": {
 //       "read": "...", "write": "...",          or "preset": "<shorthand>"
 //       "private": true, "onOwnerDeleted": "keep", "was": "<old name>",
-//       "viaFunctions": ["add"], "anonymous": true,
+//       "viaFunctions": ["add"], "anonymous": true, "visitors": "read",
 //       "columns": { "<name>": { "type": "...", ...rules } },
 //       "unique": [["a", "b"]], "index": [["a", "created_at"]] } },
 //   "functions": { "<name>": { "call": "members", "input": {
@@ -132,6 +132,11 @@
 // people, with "roles", "join", "grants", "access" and "through"
 // (sharing.js). Unknown keys are refused, not ignored, so a typo fails at
 // once.
+//
+// "visitors": "read" beside a rule every member reads by (members, owner)
+// opens the table to whoever can open the app: it is the read rule `anyone`,
+// so it is not kept as a key of its own. The table service gives visitors
+// stand-ins for the people in its rows (runtime/wasm/tables/README.md).
 
 const crypto = require('crypto');
 const sharing = require('./sharing');
@@ -198,7 +203,7 @@ const LIMITS = Object.freeze({
 });
 
 // Which keys each place may hold; anything else is refused by name.
-const TABLE_KEYS = new Set(['read', 'write', 'preset', 'private', 'onOwnerDeleted', 'was', 'viaFunctions', 'anonymous', 'columns', 'unique', 'index']);
+const TABLE_KEYS = new Set(['read', 'write', 'preset', 'visitors', 'private', 'onOwnerDeleted', 'was', 'viaFunctions', 'anonymous', 'columns', 'unique', 'index']);
 const SHARED_TABLE_KEYS = new Set([...TABLE_KEYS, ...sharing.SHARED_KEYS]);
 const COLUMN_KEYS_ALL = new Set(['type', 'required', 'was']);
 const COLUMN_KEYS_BY_TYPE = new Map([
@@ -563,6 +568,11 @@ function readTable(r, path, name, src) {
       r.fail(path, `read ${quote(read)} with write ${quote(write)} is not an allowed pair: whoever may change a row must also be able to read it (with read ${quote(read)}, write is one of ${oneOfWords([...ALLOWED_PAIRS.get(read)])})`);
       write = null;
     }
+  }
+  if (has(src, 'visitors')) {
+    if (src.visitors !== 'read') r.fail(`${path}.visitors`, 'can only be "read": visitors never add or change anything. Leave it out to keep them out');
+    else if (read === 'members') read = 'anyone';
+    else if (read && read !== 'anyone') r.fail(`${path}.visitors`, 'is only for a table every member reads: the members or owner preset');
   }
 
   const columns = {};

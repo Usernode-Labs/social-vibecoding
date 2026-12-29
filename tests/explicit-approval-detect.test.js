@@ -354,7 +354,17 @@ test('explicitApprovalBlocks reads each block through the deploy readers', () =>
     { key: 'OK_KEY', required: false, private: true, default: null, staging_default: null },
   ], 'a reserved key is dropped exactly as the deploy drops it');
   const empty = appAdmins.explicitApprovalBlocks('{not json');
-  assert.deepEqual(empty, { admins: [], governance: null, visibility: null, platform_env: [], secrets: [] });
+  assert.deepEqual(empty, { admins: [], governance: null, visibility: null, platform_env: [], secrets: [], data_access: [] });
+});
+
+test('opening a table to visitors is a change that needs a second Yes, and closing it is not', async () => {
+  const results = (more) => json({ tables: { results: { preset: 'owner', ...more, columns: { round: { type: 'text' } } } } });
+  const open = results({ visitors: 'read' });
+  const reasons = (base, head) => withGithub({ base, head }, async () => (await appAdmins.detectExplicitApprovalChange(APP, { headRef: 'x' })).reasons);
+  assert.deepEqual(await reasons(results(), open), ['data_access']);
+  assert.deepEqual(await reasons(json({ name: 'Cup' }), open), ['data_access'], 'a new table that is open from the start');
+  assert.deepEqual(await reasons(open, results()), []);
+  assert.deepEqual(await reasons(open, open), []);
 });
 
 // ── Degradation ───────────────────────────────────────────────────────

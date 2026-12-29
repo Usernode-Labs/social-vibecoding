@@ -105,7 +105,8 @@ test('app members and hidden accounts against the full PostgreSQL schema', { tim
       lookup: (q) => userDirectory.listAppMembers(pool, appId, q.limit, q) });
     assert.deepEqual(await ask('member', '?limit=1'), { status: 200, body: { people: [{ id: jordan, username: 'jordan_t1004' }], more: true } });
     assert.deepEqual((await ask('admin', '?ids=' + sam)).body, { people: [{ id: sam, username: 'sam_t1004' }], more: false });
-    assert.equal((await ask('signed_in')).body.error.code, 'join_required');
+    assert.deepEqual((await ask('signed_in')).body, { people: [], more: false }, 'nobody outside the project gets the list');
+    assert.deepEqual((await ask('guest', '?ids=' + sam)).body.people, [{ id: sam, username: 'Member' }], 'or a name');
   });
 
   await t.test('lookup and search leave the platform accounts out and keep people', async () => {

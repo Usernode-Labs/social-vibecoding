@@ -3634,6 +3634,11 @@ const PLAN_TABLE_RULES_LINES = Object.freeze([
   '  copies it word for word. Start from the request: for each kind of person it names, what they may see, add,',
   '  change and delete, and who lets others in. Use the simplest preset that does it. "User-facing changes" says the',
   '  same in plain words, and every rule the request left open goes under Assumptions.',
+  '- Closed to people outside the project, unless the request asks for the opposite. Visitors can open the app without',
+  '  being in the project, and see no data. If the request wants them to see some, give `"visitors": "read"` to exactly',
+  '  those tables, which must have the `members` or `owner` preset. For an existing table give only that. It also shows',
+  '  the rows already there, but not who added them, so say so in "User-facing changes". Taking it off again is',
+  '  allowed. Visitors can never add or change anything, and server functions refuse them. Say what the screen shows them.',
   ...PLAN_FUNCTION_LINES,
 ]);
 
@@ -3642,7 +3647,7 @@ function specTableRulesLines(spec) {
   const plan = require('../framework2/table-rules').fromPlan(spec);
   return [
     ...(plan.tables.size ? ['Copy the table rules in the SPEC\'s JSON block into dapp.json word for word, and add the columns. Homeroom compares the two.'] : []),
-    ...(plan.tables.size && [...plan.tables.values()].some((t) => !t.preset) ? ['A table there with only `viaFunctions` exists already: add that to it and keep its other rules.'] : []),
+    ...(plan.tables.size && [...plan.tables.values()].some((t) => !t.preset) ? ['A table there with only `viaFunctions` or `visitors` exists already: add that to it and keep its other rules.'] : []),
     ...(plan.functions.size ? [
       'Write each of the block\'s `functions` as a server function in a `.server.ts` file, never in dapp.json: read "Server functions" in the',
       'platform conventions first. Give it exactly the `allow` and `call` the block does, make every check its "does" names, and test each refusal. Homeroom',

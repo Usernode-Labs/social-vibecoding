@@ -314,8 +314,24 @@ test('a community with more than one app', { timeout: 120000 }, async (t) => {
 
   await t.test('a public link: asked once, one address, off at once, replaced with a new code', async () => {
     const app = await homeRow();
+    assert.equal((await appLinks.linksFor(pool, { app, user: theo })).lists, null, 'its own server decides what a visitor sees');
+    // The same app as one on the new framework, with one list open and one not.
+    await pool.query("INSERT INTO frontend_lists (app_id, sha256, files) VALUES ($1, $2, '{}')", [app.id, 'b'.repeat(64)]);
+    const release = async (seq, tables) => {
+      const declarations = require('../src/framework2/declarations').normalizeDeclarations({ tables });
+      await pool.query(`INSERT INTO releases (app_id, seq, commit_sha, frontend_hash, declarations, declarations_hash, api_version, oldest_api_version, spa)
+        VALUES ($1, $2, $3, $4, $5::jsonb, $6, 1, 1, false)`, [app.id, seq, 'a'.repeat(40), 'b'.repeat(64), JSON.stringify(declarations), 'c'.repeat(64)]);
+      await pool.query('UPDATE apps SET current_release = $2 WHERE id = $1', [app.id, seq]);
+      return (await appLinks.linksFor(pool, { app, user: theo })).lists;
+    };
+    const table = (more) => ({ preset: 'members', ...more, columns: { title: { type: 'text' } } });
+    assert.deepEqual(await release(1, { notes: table() }), []);
+    assert.deepEqual(await release(2, { notes: table(), race_results: table({ visitors: 'read' }) }), ['Race results']);
     const asked = await appLinks.ask(pool, { app, user: theo, kind: 'code', deps });
     assert.equal(asked.ok, true);
+    const { description } = await one('SELECT description FROM issues WHERE id = $1', [asked.issueId]);
+    assert.match(description, /They would see these lists, but not who added what: Race results\./, 'the vote says it');
+    await pool.query('UPDATE apps SET current_release = NULL WHERE id = $1', [app.id]);
     assert.equal((await appLinks.ask(pool, { app, user: theo, kind: 'code', deps })).code, 'already_asked');
     assert.equal(await linkRules.linkRefusal(pool, app.id, { linkKind: 'code' }), null);
     await linkRules.turnLinkOn(pool, { appId: app.id, kind: 'code', issueId: asked.issueId, createdBy: theo.id });

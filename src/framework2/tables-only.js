@@ -1,7 +1,7 @@
 'use strict';
 
 const { isDeepStrictEqual } = require('node:util');
-const { isPeople } = require('./sharing');
+const { isPeople, openToVisitors } = require('./sharing');
 const agreedRules = require('./agreed-rules');
 
 // What a bot-made first version uses when its creator agreed that all its
@@ -27,12 +27,15 @@ const TABLE_POLICIES = new Map([
 const MEMBER_NOTICE = 'All current and future community members can read, add, change and delete all entries, including older entries. Filtering changes what you see. Other members retain access.';
 const SCREEN_RE = /^src\/.+\.[jt]sx?$/;
 
-const presetOf = (table) => [...TABLE_POLICIES].find(([, p]) => p.read === table.read && p.write === table.write)?.[0] || null;
+// A table open to visitors is still one of the presets in everything else.
+const readBy = (table) => (openToVisitors(table) ? 'members' : table.read);
+
+const presetOf = (table) => [...TABLE_POLICIES].find(([, p]) => p.read === readBy(table) && p.write === table.write)?.[0] || null;
 
 /** The app's tables not every member may read and change, by name. */
 function restrictedTables(declarations) {
   return Object.entries(declarations.tables)
-    .filter(([, table]) => !isPeople(table) && (presetOf(table) !== 'members' || table.viaFunctions)).map(([name]) => name);
+    .filter(([, table]) => !isPeople(table) && (presetOf(table) !== 'members' || table.viaFunctions || openToVisitors(table))).map(([name]) => name);
 }
 
 /**
@@ -58,7 +61,7 @@ function sourceProblems(files, declarations, { read, firstVersion = false, agree
     if (table.was || Object.values(table.columns).some(c => c.was)) problems.push('Renaming tables and columns is unsupported.');
   }
   if (firstVersion) problems.push(...agreedRules.unreachable(declarations));
-  if (firstVersion && agreed) problems.push(...agreedRules.problems(agreed, declarations, { base }));
+  if (firstVersion) problems.push(...(agreed ? agreedRules.problems(agreed, declarations, { base }) : agreedRules.openedUnasked(declarations)));
   const restricted = restrictedTables(declarations);
   if (restricted.length) {
     for (const file of files.filter(p => SCREEN_RE.test(p) && read(p).includes(MEMBER_NOTICE))) {
@@ -72,7 +75,9 @@ function sourceProblems(files, declarations, { read, firstVersion = false, agree
  * What a change does to the tables of `base` that the framework does not
  * offer. A table's rules are fixed once it is in `published` (the base
  * itself, unless a preview says what its project has published): one that
- * only this change's own preview knows may still get them right.
+ * only this change's own preview knows may still get them right. Whether
+ * visitors may read it can still change, both ways: opening it asks for the
+ * second Yes (services/app-admins.js), and no row changes.
  */
 function changeProblems(base, next, { published = base } = {}) {
   const problems = [];
@@ -84,7 +89,7 @@ function changeProblems(base, next, { published = base } = {}) {
     // Leaving more to functions only takes direct rights away, and no row
     // changes, so a published table may do it. It may not go back.
     const reopened = closed.some((right) => !nowClosed.includes(right));
-    if (published?.tables[name] && (reopened || !isDeepStrictEqual(rules, newRules))) problems.push('Keep the existing rules for ' + name + '.');
+    if (published?.tables[name] && (reopened || !isDeepStrictEqual({ ...rules, read: readBy(before) }, { ...newRules, read: readBy(after) }))) problems.push('Keep the existing rules for ' + name + '.');
     for (const [key, column] of Object.entries(columns)) {
       if (!isDeepStrictEqual(column, newColumns[key])) problems.push('Keep the existing column ' + name + '.' + key + '.');
     }
@@ -98,12 +103,21 @@ function changeProblems(base, next, { published = base } = {}) {
 /**
  * What nothing refuses and an author may have missed, a sentence each: a
  * table people add to only through a function, whose rows they may still
- * edit past whatever that function checked.
+ * edit past whatever that function checked, and tables shown together of
+ * which visitors read one and not the other. One people have to themselves is
+ * empty for other members too, so it is left out.
  */
 function notices(declarations) {
-  return Object.entries(declarations.tables)
+  const { tables } = declarations;
+  const pointing = Object.entries(tables).filter(([, table]) => openToVisitors(table)).flatMap(([name, table]) => Object.entries(table.columns)
+    .filter(([, column]) => column.type === 'ref' && !openToVisitors(tables[column.to]))
+    .map(([key, column]) => 'Visitors can read ' + name + ' but not ' + column.to + ', which ' + name + '.' + key + ' points at: they get its number and no row. Check that the screen makes sense without it, or open ' + column.to + ' too if the request wants that.'));
+  const about = Object.entries(tables).filter(([, table]) => !openToVisitors(table) && !isPeople(table) && !['owner', 'none'].includes(table.read))
+    .flatMap(([name, table]) => [...new Set(Object.values(table.columns).filter((c) => c.type === 'ref' && openToVisitors(tables[c.to])).map((c) => c.to))]
+      .map((to) => 'Visitors can read ' + to + ' but not ' + name + ', whose rows point at it. To them ' + name + ' looks empty, so a screen that says there are none is wrong for them: leave that part out when homeroom.me() is not a member, or open ' + name + ' too if the request wants that.'));
+  return [...Object.entries(tables)
     .filter(([, table]) => table.viaFunctions?.includes('add') && !table.viaFunctions.includes('edit'))
-    .map(([name]) => name + ' is added to only through a function, but people may still edit its rows directly. If a function relies on what a row says, add "edit" to its viaFunctions.');
+    .map(([name]) => name + ' is added to only through a function, but people may still edit its rows directly. If a function relies on what a row says, add "edit" to its viaFunctions.'), ...pointing, ...about];
 }
 
 module.exports = { TABLE_POLICY, TABLE_POLICIES, MEMBER_NOTICE, restrictedTables, sourceProblems, changeProblems, notices };

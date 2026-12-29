@@ -15,7 +15,7 @@
 // its line.
 
 const { isDeepStrictEqual } = require('node:util');
-const { isShared, isPeople } = require('./sharing');
+const { isShared, isPeople, openToVisitors } = require('./sharing');
 
 // What a model may answer (rules-question.js), and what is kept of it: its
 // `other` is stored as `app_rules`, until the second question says whether
@@ -280,16 +280,24 @@ function starterDeclarations() {
   return starter;
 }
 
+/** The tables of a first version that people outside the project could read. Nobody was asked about that, so none may yet. */
+function openedUnasked({ tables }) {
+  return Object.keys(tables).filter((name) => openToVisitors(tables[name]))
+    .map((name) => `Take "visitors" off ${name}: a first version is for the project's members. Once it is live, a change can open the table to visitors.`);
+}
+
 /**
  * Where declarations leave the agreement, a sentence each. `base` is what
  * the project had before the build, the starter's when nothing says: a table
  * it had and the build left alone holds none of the agreed data.
  */
-function problems(data, declarations, { base = null } = {}) {
-  const { tables } = declarations;
+function problems(data, given, { base = null } = {}) {
+  // Whether visitors read a table is refused on its own. The rest is about members.
+  const tables = Object.fromEntries(Object.entries(given.tables).map(([name, t]) => [name, openToVisitors(t) ? { ...t, read: 'members' } : t]));
+  const declarations = { ...given, tables };
   const listed = new Map(data.map((d) => [d.table, d]));
   const groups = data.some((d) => d.who === 'group_only');
-  const out = [];
+  const out = openedUnasked(given);
   for (const d of data) {
     const table = tables[d.table];
     const said = `The creator agreed on "${d.what}": ${SENTENCES[d.who]}`;
@@ -341,13 +349,14 @@ function problems(data, declarations, { base = null } = {}) {
 /** Where the rules a spec wrote down (table-rules.js fromPlan) leave the agreement: it has no columns yet, so only the presets are read. */
 function specProblems(data, plan) {
   const groups = data.some((d) => d.who === 'group_only');
-  return data.flatMap((d) => {
+  const opened = [...plan.tables].filter(([, rules]) => rules.visitors).map(([name]) => `The specification opens ${name} to visitors, and a first version is for the project's members.`);
+  return [...opened, ...data.flatMap((d) => {
     const preset = plan.tables.get(d.table)?.preset;
     if (!preset || preset === PRESETS[d.who] || (groups && preset === 'shared' && d.who !== 'author_only')) return [];
     return [`The specification gives ${d.table} the ${preset} preset, and the creator agreed to ${PRESETS[d.who]}.`];
-  });
+  })];
 }
 
 module.exports = {
-  WHO, MAX_KINDS, HEADING, SENTENCES, LATER, fromAnswer, unsettled, withSeen, byFunctions, allShared, valid, statement, isStatement, restricts, instructions, problems, specProblems, unreachable,
+  WHO, MAX_KINDS, HEADING, SENTENCES, LATER, fromAnswer, unsettled, withSeen, byFunctions, allShared, valid, statement, isStatement, restricts, instructions, openedUnasked, problems, specProblems, unreachable,
 };

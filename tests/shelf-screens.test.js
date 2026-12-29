@@ -125,3 +125,12 @@ test('the public link in Share: off with a switch for a member, on with a new co
   assert.ok(!address.includes('data-share-link-replace'), 'an address has no code to replace');
   assert.match(rows({ asked: [{ kind: 'code', issueId: 9, href: '#app/site/dev/governance/9', askedBy: 'theo' }] }), /data-share-link-asked="code"/);
 });
+
+test('turning the public link on: which lists a visitor gets, where Homeroom decides that', () => {
+  const { MakeLink } = loadTsx(`${FEATURES}/public-link.tsx`);
+  const see = (lists) => draw(MakeLink, { slug: 'cup', name: 'Cup', address: 'https://cup.example.org', lists, onAsked: () => {} })
+    .match(/data-share-see="">([^<]*)</)[1];
+  assert.equal(see(null), 'To answer or post, they need to be a member.', 'an app with its own server');
+  assert.equal(see(['Race results', 'Teams']), 'They see these lists, but not who added what: Race results, Teams. To add anything, they need to be a member.');
+  assert.match(see([]), /they will see it empty\. Ask for a change to open one to visitors\.$/);
+});

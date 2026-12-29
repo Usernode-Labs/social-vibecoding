@@ -29,7 +29,8 @@
 //
 //   2. WHEN A PROPOSAL IS RISKY. detectExplicitApprovalChange diffs
 //      the manifest's protected blocks (admins, governance, visibility,
-//      platform_env, secrets; services/explicit-approval.js) between
+//      platform_env, secrets, and the tables visitors may read;
+//      services/explicit-approval.js) between
 //      the merge base and a proposal's head. A proposal that changes
 //      one is flagged chat_sessions.requires_explicit_approval, with the
 //      primary block in explicit_approval_reason, which (a) switches
@@ -168,14 +169,14 @@ function canonicalRules(value) {
   };
 }
 
-// The five protected blocks of one dapp.json source, each in a canonical
+// The protected blocks of one dapp.json source, each in a canonical
 // form so only a change that MEANS something reads as one: through the
 // same readers the deploy uses (app-manifest.js), with ordering, casing
 // of admin names and documentation-only fields (descriptions, the
 // platform_env display group) left out. What stays in is what decides
 // power or carries a value: the admin roster, the approval rules, both
 // visibility axes, and per variable its key, required, private and its
-// defaults.
+// defaults. `data_access` is the tables people outside the project may read.
 function explicitApprovalBlocks(raw) {
   // eslint-disable-next-line global-require
   const appManifest = require('./app-manifest');
@@ -204,15 +205,29 @@ function explicitApprovalBlocks(raw) {
         default: e.default, staging_default: e.staging_default,
       }))
       .sort(byKey),
+    data_access: openTables(parsed),
   };
 }
 
+// The tables of a new-framework app that visitors may read, by name
+// (framework2/declarations.js). Read off the source alone: a manifest whose
+// declarations are refused opens nothing, and its preview says why.
+function openTables(manifest) {
+  const tables = manifest.tables;
+  if (!tables || typeof tables !== 'object' || Array.isArray(tables)) return [];
+  return Object.keys(tables).filter((name) => {
+    const t = tables[name];
+    return !!t && typeof t === 'object' && (!!t.visitors || t.read === 'anyone' || t.preset === 'public');
+  }).sort();
+}
+
 // Which protected blocks differ between two explicitApprovalBlocks()
-// snapshots, in REASONS order (the first is the primary reason).
+// snapshots, in REASONS order (the first is the primary reason). Taking
+// data away from visitors is no such change; only opening more to them is.
 function changedReasons(from, to) {
-  return explicitApproval.REASONS.filter(
-    (r) => JSON.stringify(from[r]) !== JSON.stringify(to[r])
-  );
+  return explicitApproval.REASONS.filter((r) => (r === 'data_access'
+    ? to[r].some((table) => !from[r].includes(table))
+    : JSON.stringify(from[r]) !== JSON.stringify(to[r])));
 }
 
 function pickBlocks(blocks, reasons) {

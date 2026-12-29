@@ -204,11 +204,12 @@ export function PublicLinkRows({ slug, name, links, reload, onMake, onLeave }: {
 
 const KINDS: readonly LinkKind[] = ['code', 'address'];
 
-export function MakeLink({ slug, name, address, onAsked }: {
+export function MakeLink({ slug, name, address, lists, onAsked }: {
   slug: string;
   name: string;
   /** The app's own address, for the choice that opens it. */
   address: string;
+  lists: PublicLinks['lists'];
   onAsked: (asked: { href: string; decided: boolean }) => void;
 }): ReactNode {
   const t = useMessages('shelf');
@@ -217,6 +218,9 @@ export function MakeLink({ slug, name, address, onAsked }: {
   const [kind, setKind] = useState<LinkKind>('code');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const see = !lists ? t('shelf:link.look.sub')
+    : lists.length ? t('shelf:link.look.lists', { lists: lists.join(', ') })
+      : t('shelf:link.look.nothing');
   const keys = radioGroupKeys(KINDS, kind, setKind);
 
   async function ask() {
@@ -235,7 +239,7 @@ export function MakeLink({ slug, name, address, onAsked }: {
   return (
     <div data-share-make="">
       <GroupedList className="mx-0">
-        <ListRow leading={<IconTile size="xs"><EyeIcon aria-hidden="true" /></IconTile>} title={t('shelf:link.look.title')} subtitle={t('shelf:link.look.sub')} titleClassName={WRAP} subtitleClassName={WRAP} chevron={false} />
+        <ListRow leading={<IconTile size="xs"><EyeIcon aria-hidden="true" /></IconTile>} title={t('shelf:link.look.title')} subtitle={<span data-share-see="">{see}</span>} titleClassName={WRAP} subtitleClassName={WRAP} chevron={false} />
         <ListRow leading={<IconTile size="xs"><LockIcon aria-hidden="true" /></IconTile>} title={t('shelf:link.closed.title')} subtitle={t('shelf:link.closed.sub')} titleClassName={WRAP} subtitleClassName={WRAP} chevron={false} />
       </GroupedList>
       <GroupedList className="mx-0 mt-4" role="radiogroup" aria-label={t('shelf:link.which')} onKeyDown={keys.onKeyDown}>

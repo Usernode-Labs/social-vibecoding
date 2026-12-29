@@ -46,10 +46,20 @@ test('a member lists the project, names stored ids and finds people by the start
   assert.equal(seen.length, asked, 'nobody to name: nothing is asked');
 });
 
-test('only members may read it, and a wrong question is told what is wrong', async (t) => {
+test('a visitor is told nobody\'s name, and nobody is looked up for them', async () => {
+  const lookup = () => assert.fail('somebody was looked up');
+  for (const role of ['guest', 'signed_in', undefined]) {
+    const ask = async (q) => (await people.answer({ role, uri: `/_homeroom/v1/people${q}`, lookup })).body;
+    assert.deepEqual(await ask('?ids=4503599627370495,1'), { people: [{ id: 4503599627370495, username: 'Member' }, { id: 1, username: 'Member' }], more: false });
+    assert.deepEqual(await ask(''), { people: [], more: false });
+    assert.deepEqual(await ask('?search=an'), { people: [], more: false });
+    assert.deepEqual(await ask('?ids=1&search=an'), { people: [], more: false }, 'a search never says who matches');
+  }
+});
+
+test('a wrong question is told what is wrong', async (t) => {
   const { as } = await serve(t);
-  await assert.rejects(as('guest').people(), { status: 401, code: 'account_required' });
-  await assert.rejects(as('signed_in').people(), { status: 403, code: 'join_required' });
+  await assert.rejects(as('guest').people({ limit: 500 }), { status: 400, code: 'bad_request' });
   await assert.rejects(as('member').people({ limit: 500 }), { status: 400, code: 'bad_request' });
   await assert.rejects(as('member').people({ ids: ['ana'] }), { status: 400, code: 'bad_request' });
   await assert.rejects(as('member').people({ ids: Array.from({ length: 201 }, (_, i) => i + 1) }), { status: 400 });
