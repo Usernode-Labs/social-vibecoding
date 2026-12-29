@@ -111,13 +111,17 @@ const FOLLOWING = 4;
  * be folded into a run that starts on the older page; the first still drawn
  * is measured. `after` leaves out the rows above it: a reply thread's older
  * replies are drawn under the message it hangs off, which does not move.
+ * `rows` finds the rows of a transcript that marks them its own way.
+ * `atEnd`: the reader is at the end, so it is the last row in view that stays:
+ * one above it that grew, or went, moves what is above it instead.
  */
-export function keepPlace(scroller: Scroller, after: Marker | null = null): () => void {
+export function keepPlace(scroller: Scroller, after: Marker | null = null, { rows = `[id^="${ROW_PREFIX}"]`, atEnd = false }: { rows?: string; atEnd?: boolean } = {}): () => void {
   const bottomOf = (row: Box) => row.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top;
-  const kept = Array.from(scroller.querySelectorAll(`[id^="${ROW_PREFIX}"]`))
+  const kept = Array.from(scroller.querySelectorAll(rows))
     .filter((row) => !after || !!(after.compareDocumentPosition(row) & FOLLOWING))
     .map((row) => ({ row, bottom: bottomOf(row) }))
     .filter(({ bottom }) => bottom > 0);
+  if (atEnd) kept.reverse();
   return () => {
     const still = kept.find(({ row }) => row.isConnected !== false);
     if (!still) return;

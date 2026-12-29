@@ -348,7 +348,7 @@ test('the topic\'s place mounts #general\'s pane, scoped to the topic, with its 
   // The pane is #general's (AppView.renderGroupChatTab), named for the topic.
   // #5683: the channel carries its name and what it is for, so an empty one
   // can invite the first post (GroupChat.render's `emptyChannel`).
-  assert.match(channel, /view\?\.renderGroupChatTab\?\.\(\{[\s\S]*?channel: \{ type: 'category', ref, markers: markersRef\.current, handle: topic\.handle, about: String\(topic\.about \|\| ''\)\.trim\(\) \},[\s\S]*?placeholder: t\('project:discussion\.topic\.placeholder', \{ handle: topic\.handle \}\),/);
+  assert.match(channel, /view\?\.renderGroupChatTab\?\.\(\{[\s\S]*?channel: \{ type: 'category', ref, markers: markersRef\.current, handle: topic\.handle, about: String\(topic\.about \|\| ''\)\.trim\(\), unread: unreadRef\.current \},[\s\S]*?placeholder: t\('project:discussion\.topic\.placeholder', \{ handle: topic\.handle \}\),/);
   assert.equal(englishPlatformI18n().t('project:discussion.topic.placeholder', { handle: 'ideas' }), 'Message #ideas');
   assert.doesNotMatch(channel, /mountThread/, 'no longer a thread mount: the one thread slot is its reply thread\'s');
   // Held only while the page is the screen on show (one general pane).

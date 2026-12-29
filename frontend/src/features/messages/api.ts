@@ -48,7 +48,7 @@ import type {
 import { PLAN_LINES } from './types';
 import { t, errorText } from '../../lib/i18n/runtime';
 import { countOf } from './approval-words';
-import { forgetKept, keepCopy, keepRecent, keptCopy } from '../../lib/kept-copies';
+import { forgetKept, forgetKeptMessages, hasKept, keepCopy, keepRecent, keptCopy, recentCopy } from '../../lib/kept-copies';
 import { releaseOf } from '../../lib/release-eta';
 import type { HomeroomLink } from './homeroom-links';
 import { botRowPreview, plainText } from './plain-text';
@@ -963,11 +963,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 // `private, no-store`, so the service worker keeps no copy of them. The list,
 // and the newest page and detail of the few conversations opened last, are
 // kept here as the server sent them, and normalized again when drawn, so a
-// copy kept by an older build reads like a fresh answer. The store draws one
-// only when its read had no answer (store.ts loadConversations, loadThread).
+// copy kept by an older build reads like a fresh answer. The store draws the
+// list only when its read had no answer (store.ts loadConversations), and a
+// conversation's messages before the answer too, when their copy is recent
+// and nothing says it is behind (store.ts loadThread, `copyToOpenOn`).
 
 /** The conversations whose copies are kept: the ones opened most recently. */
-const KEPT_CONVERSATIONS = 6;
+const KEPT_CONVERSATIONS = 12;
 /** The newest messages kept of each: a page, not the history. */
 const KEPT_MESSAGES = 50;
 
@@ -995,23 +997,55 @@ export function keptConversations(): ConversationSummary[] | null {
   return data ? conversationsOf(record(data)) : null;
 }
 
+type KeptThread = { detail: ConversationDetail; page: { messages: ConversationMessage[]; nextBefore: number | null } | null };
+
 /**
  * A conversation as this device last read it: its detail, and its newest
  * page when that was kept too (an invitation's never is: it has none).
  */
-export function keptConversation(id: number): { detail: ConversationDetail; page: { messages: ConversationMessage[]; nextBefore: number | null } | null } | null {
-  const raw = keptCopy(`conversation:${id}:detail`);
+export function keptConversation(id: number): KeptThread | null {
+  return conversationIn(id, keptCopy);
+}
+
+/**
+ * The same, to be drawn before the server has answered: kept within the last
+ * day (kept-copies.ts recentCopy), its page with it, and nothing heard of
+ * since that the page lacks (`noteBehind`).
+ */
+export function recentConversation(id: number): (KeptThread & { page: NonNullable<KeptThread['page']> }) | null {
+  if (hasKept(`conversation:${id}:behind`)) return null;
+  const found = conversationIn(id, recentCopy);
+  return found?.page ? { detail: found.detail, page: found.page } : null;
+}
+
+function conversationIn(id: number, read: (name: string) => unknown): KeptThread | null {
+  const raw = read(`conversation:${id}:detail`);
   if (!raw) return null;
   const data = record(raw);
   const detail = normalizeConversation(pick(data, 'conversation') ?? data);
   if (detail.id !== id) return null;
-  const kept = keptCopy(`conversation:${id}:page`);
+  const kept = read(`conversation:${id}:page`);
   const page = kept ? {
     messages: array(pick(record(kept), 'messages')).map((message) => normalizeMessage(message, id)),
     nextBefore: strictId(pick(record(kept), 'nextBefore')),
   } : null;
   return { detail, page };
 }
+
+/**
+ * Something changed in a conversation that is not on screen (an event names
+ * no words): its kept page is behind, so an open waits for the server until
+ * a page has been read again. A message somebody deleted is one such change,
+ * and is not drawn from the copy after it. True when a page is kept at all.
+ */
+export function noteBehind(id: number): boolean {
+  heardOf.set(id, (heardOf.get(id) || 0) + 1);
+  if (!hasKept(`conversation:${id}:page`)) return false;
+  keepCopy(`conversation:${id}:behind`, true);
+  return true;
+}
+/** How many changes were heard of in each conversation: a page asked for before the last one does not hold it. */
+const heardOf = new Map<number, number>();
 
 /**
  * A conversation that is no longer the viewer's (left, or a block that took
@@ -1084,9 +1118,13 @@ export async function leaveConversation(id: number): Promise<void> {
 export async function listMessages(id: number, before?: number | null, options?: ReadOptions): Promise<{ messages: ConversationMessage[]; nextBefore: number | null }> {
   const params = new URLSearchParams({ limit: '50' });
   if (before) params.set('before', String(before));
+  const heard = heardOf.get(id);
   const data = record(await request<unknown>(`/api/conversations/${id}/messages?${params}`, readInit(options)));
-  // The newest page is the one an offline open draws.
-  if (!before) keepConversation(id, 'page', keptPage(data));
+  // The newest page is the one an open draws first, and an offline one draws at all.
+  if (!before) {
+    keepConversation(id, 'page', keptPage(data));
+    if (heardOf.get(id) === heard) forgetKept(`conversation:${id}:behind`);
+  }
   return {
     messages: array(pick(data, 'messages', 'items')).map((message) => normalizeMessage(message, id)),
     nextBefore: strictId(pick(data, 'nextBefore', 'next_before')),
@@ -1907,6 +1945,7 @@ export async function openBotConversation(): Promise<number | null> {
 
 export async function setBlock(userId: number, blocked: boolean): Promise<void> {
   await request<unknown>(`/api/me/blocks/${userId}`, { method: blocked ? 'PUT' : 'DELETE', ...(blocked ? { body: '{}' } : {}) });
+  forgetKeptMessages();
 }
 
 export async function listBlocks(): Promise<ConversationUser[]> {

@@ -50,6 +50,7 @@ import {
   type TranscriptState,
 } from './transcript-store';
 import { attachLineHold, lineTopIn, openingScrollTop } from '../messages/unread-anchor';
+import { keepPlace } from '../messages/read-place';
 import { stopChatEdit } from './edit-store';
 
 /**
@@ -317,6 +318,15 @@ export function openAtUnreadLine(container: HTMLElement | null): { top: number; 
   return at;
 }
 
+/**
+ * Take where the channel's rows in view are, just before the server's answer
+ * replaces the copy they were drawn from (`GroupChat._takeOverCopy`); the
+ * function returned puts them back there (../messages/read-place.ts keepPlace).
+ */
+export function keepChannelPlace(container: HTMLElement, atEnd = false): () => void {
+  return keepPlace(container, null, { rows: '[data-msg-id]', atEnd });
+}
+
 if (typeof window !== 'undefined') {
   const w = window as unknown as { UsernodeReact?: Record<string, unknown> };
   w.UsernodeReact = w.UsernodeReact || {};
@@ -331,6 +341,7 @@ if (typeof window !== 'undefined') {
     unmountGeneralChat,
     publishComposer,
     putInChatComposer,
+    keepChannelPlace,
     openAtUnreadLine,
     // A broadcast of an edit closes the box on that message (./edit-store.ts).
     stopEdit: stopChatEdit,

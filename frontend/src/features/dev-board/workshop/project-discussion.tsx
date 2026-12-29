@@ -267,6 +267,9 @@ function TopicChannel({ slug, name, data, topic, readOnly, onPlace }: {
   })), [data.places, topic]);
   const markersRef = useRef(markers);
   markersRef.current = markers;
+  // What was unread when the pane opened (GroupChat._openOnCopy).
+  const unreadRef = useRef(topic.unread);
+  unreadRef.current = topic.unread;
   const notice = closed
     ? (topic.state === 'merged'
       ? (survivor
@@ -310,7 +313,7 @@ function TopicChannel({ slug, name, data, topic, readOnly, onPlace }: {
         name,
         readOnly: readOnly || closed,
         archived: false,
-        channel: { type: 'category', ref, markers: markersRef.current, handle: topic.handle, about: String(topic.about || '').trim() },
+        channel: { type: 'category', ref, markers: markersRef.current, handle: topic.handle, about: String(topic.about || '').trim(), unread: unreadRef.current },
         placeholder: t('project:discussion.topic.placeholder', { handle: topic.handle }),
         notice,
       });

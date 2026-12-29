@@ -36,6 +36,33 @@ test('same-origin API reads carry a non-credential partition and revalidate the 
   assert.equal(h.calls[1].cache, 'no-store', 'explicit no-store is never weakened');
 });
 
+test('any answer the server gives this session confirms it, until the next boundary; a kept or refused one does not', async () => {
+  const answers = [
+    () => new Response('{}', { headers: { [SCOPE_HEADER]: A, 'sw-cached-at': '1' } }),
+    () => new Response('{}', { status: 401, headers: { [SCOPE_HEADER]: A } }),
+    () => json({ public: true }, null),
+    () => json({ fake: 'A' }),
+  ];
+  const h = page({ fetcher: async () => answers.shift()() });
+  const told = [];
+  h.win.document.dispatchEvent = (event) => { told.push(event.type); };
+  const confirmed = () => h.win.UsernodeReact.apiCache.confirmed();
+  assert.equal(confirmed(), false, 'a page begins with what it remembers');
+  for (const why of ['a saved answer', 'a refusal', 'an answer that names no session']) {
+    await h.win.fetch('/api/private');
+    assert.equal(confirmed(), false, why);
+  }
+  await h.win.fetch('/api/private');
+  assert.equal(confirmed(), true);
+  assert.deepEqual(told, ['usernode:session-confirmed']);
+  h.setCookie(B);
+  assert.equal(confirmed(), false, 'another session in its place');
+  h.setCookie(A);
+  h.win.UsernodeReact.apiCache.setViewer(1);
+  h.win.UsernodeReact.apiCache.setViewer(2);
+  assert.equal(confirmed(), false, 'and after a boundary the server is waited for again');
+});
+
 test('missing/blocked hints, auth, token and cross-origin requests cannot consume a session cache', async () => {
   const h = page({ initial: null });
   await h.win.fetch('/api/private');

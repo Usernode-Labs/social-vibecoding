@@ -86,6 +86,8 @@ import {
   loadNewer,
   loadOlder,
   loadOlderReplies,
+  drawMoreOfCopy,
+  onAnswerOverCopy,
   loadReplyThread,
   messagesController,
   open as openConversation,
@@ -1230,10 +1232,18 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
   // Its settled pin puts back the pan iOS makes on the tap, which otherwise
   // left the composer (lifted by `platform-kb-column`) above the screen.
   useComposerKeyboard(scroller);
+  // OPENED ON THIS DEVICE'S COPY (store.ts copyToOpenOn), the answer corrects
+  // the transcript in place: a reader at its end stays at it, unless the
+  // answer brought messages after the copy. Those go below what is being
+  // read, without moving it: the "New" line and Jump to latest say so, and
+  // nothing follows the end until the reader has reached it (`reached`).
+  const overCopy = snap.copyEnd && snap.copyEnd.conversationId === snap.route.conversationId ? snap.copyEnd : null;
+  const [reached, setReached] = useState<typeof overCopy>(null);
+  const newBelow = !!overCopy && reached !== overCopy;
   // #3757: whether the reader is at the newest line, from where they last
   // scrolled, so a tall reply or a card that grows after it is drawn keeps
   // them there (./stick-to-bottom.ts).
-  const pinned = useStickToBottom(scroller, !snap.nextAfter);
+  const pinned = useStickToBottom(scroller, !snap.nextAfter && !newBelow);
   const previousLast = useRef<number | null>(null);
   // Puts back what was in view before an older page was drawn (older(), below).
   const initialScroll = useRef<(() => void) | null>(null);
@@ -1271,6 +1281,10 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
   const unreadRows = useMemo(() => snap.messages.map((message) => messageRow(message, viewerId)), [snap.messages, viewerId]);
   const lineAt = mark ? firstUnreadId(unreadRows, mark.lastReadId) : null;
   const { hold: holdLine, settle: settleLine } = useLineHold(conversationId);
+  const takenOver = useRef<typeof overCopy>(null);
+  useIsomorphicLayoutEffect(() => onAnswerOverCopy(() => {
+    initialScroll.current = scroller.current ? keepPlace(scroller.current, null, { atEnd: pinned.current }) : null;
+  }), []);
   useIsomorphicLayoutEffect(() => {
     if (!conversationId) return;
     previousLast.current = null; initialScroll.current = null; pinned.current = true; wasWindow.current = false;
@@ -1328,6 +1342,14 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
         return;
       }
     }
+    if (overCopy && takenOver.current !== overCopy) {
+      takenOver.current = overCopy;
+      if (newBelow && previousLast.current !== null) {
+        pinned.current = false;
+        previousLast.current = last;
+        return;
+      }
+    }
     // Unread messages: the conversation opens at the first of them, its
     // "New" line a row or two below the top, instead of at the newest. When
     // everything new fits at the bottom it opens there, following what
@@ -1373,6 +1395,20 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
     if (!settleLine()) putBack?.();
     else if (putBack) maybeLoadOlder();
   }, [snap.messages]);
+  // The reader the answer put new messages under is at the end again: at once
+  // when everything is on screen, else when they have scrolled there.
+  useIsomorphicLayoutEffect(() => {
+    const el = scroller.current;
+    if (!newBelow || !el) return undefined;
+    const atEnd = () => {
+      if (!isNearBottom(el, 1)) return;
+      pinned.current = true;
+      setReached(overCopy);
+    };
+    atEnd();
+    el.addEventListener('scroll', atEnd, { passive: true });
+    return () => el.removeEventListener('scroll', atEnd);
+  }, [newBelow, overCopy]);
 
   // 14 Dec 2026: where this conversation is read, kept in the top window's
   // history entry a moment after the reader stops scrolling, for Back or
@@ -1405,6 +1441,8 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
     rows: unreadRows,
     atPresent: !snap.nextAfter,
     offerBanner: !focusId,
+    // One short message below the fold is still said to be there.
+    ...(newBelow ? { slack: 1 } : {}),
   });
   // At the foot of a linked window (#2387) the latest is not drawn yet.
   const jumpToLatest = () => {
@@ -1426,6 +1464,8 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
     const el = scroller.current;
     if (!el) return;
     const gate = olderGate.current;
+    // Opened on the end of this device's copy: what is above it is at hand.
+    if (gate.loadingThread && isNearTop(el)) drawMoreOfCopy(needsMoreHistory(el));
     if (!gate.nextBefore || gate.loadingOlder || gate.loadingThread || gate.olderFailed) return;
     if (!isNearTop(el)) return;
     void older().then((ok) => { if (!ok) setOlderFailed(true); });
@@ -1586,7 +1626,7 @@ function ConversationThread({ embedded = false }: { embedded?: boolean } = {}) {
     }
   }
   return (
-    <section className={`flex messages-thread-pane platform-kb-column dc-lift dc-lift-session messages-thread-${kind}${embedded ? ' messages-thread-embedded' : ''}`} aria-label={snap.active?.title || t('messages:thread.paneName')} {...drop.handlers}>
+    <section data-from-copy={snap.fromCopy === conversationId ? '' : undefined} className={`flex messages-thread-pane platform-kb-column dc-lift dc-lift-session messages-thread-${kind}${embedded ? ' messages-thread-embedded' : ''}`} aria-label={snap.active?.title || t('messages:thread.paneName')} {...drop.handlers}>
       {embedded ? null : <ThreadHeader />}
       <InvitationBanner />
       {/* What is new, counted over the transcript's top; a tap goes to the

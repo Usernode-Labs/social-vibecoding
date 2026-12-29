@@ -653,8 +653,8 @@ test('nothing unread: no mark, so the conversation opens at its newest as it alw
 test('the store clears the mark wherever a conversation closes, and Mark unread moves it', () => {
   assert.match(STORE, /import \{ markFor \} from '\.\/unread-anchor';/);
   assert.match(STORE, /const unreadMark = state\.unreadMark\?\.conversationId === conversationId\s*\? state\.unreadMark\s*: preserveVisibleThread \? null : markFor\(conversationId, active\);/);
-  assert.match(STORE, /publish\(\{ active, messages, nextBefore: page\.nextBefore, nextAfter: page\.nextAfter, loadingThread: false, online: true, unreadMark \}\);[\s\S]{0,1500}readMainWhenThere\(conversationId\)/,
-    'published with the transcript, before the read');
+  assert.match(STORE, /messages, nextBefore: page\.nextBefore, nextAfter: page\.nextAfter, loadingThread: false, online: true,\s*unreadMark: parts \? null : unreadMark, fromCopy: null,\n[^\n]*\n\s*\}\);[\s\S]{0,1500}readMainWhenThere\(conversationId\)/,
+    'published with the transcript, before the read; over a copy, not where it would part what is on screen');
   assert.match(STORE, /thread: null, nextAfter: null, unreadMark: null,\s*\}\);\s*\}\s*\/\*\*\s*\* #3494/, 'close()');
   assert.match(STORE, /discussionContext: null, discussionError: null, unreadMark: null,\n[\s\S]{0,260}\}\);\s*void loadConversations\(\);\s*void loadThread\(conversationId\);/, 'embed()');
   assert.match(STORE, /nextAfter: null,\s*(?:\/\/[^\n]*\n\s*)*unreadMark: null,/, 'route()');

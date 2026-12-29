@@ -55,6 +55,18 @@ const GroupChat = {
   _threadPlaced: false,
   _savedScrollTop: null,
   _didInitialScroll: false,
+  // The rows on screen that are this device's copy, the server's answer still
+  // on its way (`_openOnCopy`): a Set of the message objects, or null.
+  _copyRows: null,
+  // The copy's older rows, not drawn yet (`_drawMoreOfCopy`).
+  _copyAbove: null,
+  // The answer over such a copy brought messages that lie below what is being
+  // read, which stays where it is (`_takeOverCopy`).
+  _newBelow: false,
+  _keepTimer: null,
+  _keepOnHide: null,
+  // The session the stream was read in (`_keepNow`).
+  _readScope: null,
 
   // Reconnect bookkeeping (#7). The WS connection is the canonical
   // send path for chat messages; if it's down we have to either
@@ -153,7 +165,9 @@ const GroupChat = {
     // invite the first post (render's `emptyChannel`).
     const handle = typeof c.handle === 'string' && c.handle ? c.handle : null;
     const about = typeof c.about === 'string' && c.about ? c.about : null;
-    return { type: 'category', ref, ...(markers ? { markers } : {}), ...(handle ? { handle } : {}), ...(about ? { about } : {}) };
+    // Unread as it opens, by the project's own record (`_openOnCopy`).
+    const unread = Number(c.unread) > 0 ? Number(c.unread) : 0;
+    return { type: 'category', ref, ...(markers ? { markers } : {}), ...(handle ? { handle } : {}), ...(about ? { about } : {}), ...(unread ? { unread } : {}) };
   },
 
   // Is `scope` the stream the general pane shows? A frame's `thread`, or a
@@ -312,7 +326,7 @@ const GroupChat = {
     GroupChat.typingUsers.clear();
     // A quote staged in the pane's composer was about the channel it left.
     if (GroupChat.replyDraft && GroupChat.replyDraftScope !== 'thread') GroupChat.clearQuote();
-    GroupChat.render();
+    if (!GroupChat._openOnCopy()) GroupChat.render();
     GroupChat.attachScrollHandlers();
     void GroupChat.loadHistory();
   },
@@ -359,6 +373,8 @@ const GroupChat = {
     const pane = !!document.getElementById('gc-messages');
     if (pane) {
       GroupChat._react()?.publishTranscript([], 'main', { earlier: false, placeholder: null, waiting: true });
+      // Or with the messages this device has of it.
+      GroupChat._openOnCopy();
     }
     GroupChat._openSocket();
     GroupChat.attachScrollHandlers();
@@ -559,6 +575,9 @@ const GroupChat = {
   // cached page (including topic discussions) before reloading from the
   // filtered API; an in-flight fetch may no longer publish its old result.
   refreshAfterBlock() {
+    // The copies went with the block (lib/kept-copies.ts forgetKeptMessages).
+    clearTimeout(GroupChat._keepTimer);
+    GroupChat._keepTimer = null;
     GroupChat._historyLoad = null;
     GroupChat._resetStreamCatchUp();
     GroupChat.messages = [];
@@ -614,12 +633,20 @@ const GroupChat = {
       const prevScrollTop = container?.scrollTop || 0;
 
       const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        if (GroupChat._historyLoad === load && [401, 403, 404, 410].includes(res.status)) GroupChat._dropCopy();
+        throw new Error(`HTTP ${res.status}`);
+      }
       const body = await res.json();
       const { messages } = body;
       // Disconnect invalidates this request, even if we return to the same app.
       if (GroupChat._historyLoad !== load) return;
       ok = true;
+      // The answer over a copy: its own way in, in place.
+      if (isFirstLoad && GroupChat._copyRows) {
+        GroupChat._takeOverCopy(messages, body, events, GroupChat._fromSavedCopy(res));
+        return;
+      }
       GroupChat._streamLoaded = true;
       GroupChat._historyFailed = false;
       // Where reading stood, from the first page and before markRead below
@@ -636,6 +663,7 @@ const GroupChat = {
       // Flushed: both branches below measure the scroller, and the rows have
       // to be in it first (features/group-chat/mount.ts publishTranscript).
       GroupChat.render({ flush: true });
+      if (isFirstLoad) { GroupChat._readScope = GroupChat._scope(); GroupChat._keepSoon(); }
 
       if (isFirstLoad && !GroupChat._didInitialScroll) {
         GroupChat.scrollToBottom();
@@ -660,6 +688,7 @@ const GroupChat = {
         // A failed earlier page keeps what is on screen — the next scroll to
         // the top asks again.
         if (!ok && isFirstLoad) {
+          GroupChat._drawMoreOfCopy();
           GroupChat._historyFailed = true;
           GroupChat.render();
         }
@@ -669,7 +698,196 @@ const GroupChat = {
     }
   },
 
+  // ── The messages this device kept of a channel ──────────────────────
+  //
+  // 29 Dec 2026: a channel opened before is drawn at once from the copy this
+  // device kept of its newest messages, while the server is asked
+  // (frontend/src/lib/kept-copies.ts, "Drawn first": whose the copies are,
+  // how old one may be, and when they go). The pane is only mounted once the
+  // project's own record has answered, so a project that was taken down or
+  // made private draws nothing.
+  //
+  // It is a copy of what the pane showed last, not of the last read: a
+  // message sent, edited or deleted while it was open is in it as it stands
+  // (`_keepSoon`, from handleIncoming).
+
+  _copyName() {
+    if (!GroupChat.appSlug) return null;
+    const c = GroupChat._channel;
+    return `${GroupChat.appSlug}${c ? `~${c.ref}` : ''}`;
+  },
+  _keptCopies() {
+    return (typeof window !== 'undefined' && window.UsernodeReact && window.UsernodeReact.keptCopies) || null;
+  },
+
+  /**
+   * Draw the channel from its copy; false when it has to wait for the server.
+   * Not with something unread, by the project's own record: the copy is
+   * behind, and what the person came for would come in under them. Nor on
+   * the way to one message (`_pendingReveal`), which the copy may not hold.
+   */
+  _openOnCopy(again = false) {
+    const kept = GroupChat._keptCopies();
+    const name = GroupChat._copyName();
+    if (!kept || !kept.recent || !name || !document.getElementById('gc-messages')) return false;
+    if (GroupChat._pendingReveal || (GroupChat._channel && GroupChat._channel.unread)) return false;
+    const data = kept.recent(`channel:${name}:page`);
+    const rows = data && Array.isArray(data.messages) ? data.messages : [];
+    if (!rows.length) {
+      // A page load can get here before the session is confirmed, or before
+      // the copies have been read off the device: as soon as both are, unless
+      // the channel is answered first.
+      if (!again && kept.recentReady) {
+        void kept.recentReady().then(() => {
+          if (GroupChat._copyName() !== name || GroupChat._streamLoaded || GroupChat.messages.length) return;
+          if (GroupChat._openOnCopy(true)) void GroupChat.loadHistory();
+        });
+      }
+      return false;
+    }
+    GroupChat._copyRows = new Set(rows);
+    GroupChat._newBelow = false;
+    // The end of it, about a phone's screen of rows: drawing all fifty holds
+    // the whole page back. The rest is drawn above with the answer, or as
+    // soon as it is needed (`_drawMoreOfCopy`).
+    GroupChat._copyAbove = rows.slice(0, -GroupChat.COPY_FIRST_ROWS);
+    GroupChat.messages = rows.slice(-GroupChat.COPY_FIRST_ROWS);
+    GroupChat.hasMore = data.more !== false || GroupChat._copyAbove.length > 0;
+    GroupChat.render({ flush: true });
+    GroupChat.scrollToBottom();
+    GroupChat._didInitialScroll = true;
+    const box = document.getElementById('gc-messages');
+    while (box && box.scrollHeight <= box.clientHeight + 50 && GroupChat._copyAbove && GroupChat._copyAbove.length) {
+      GroupChat._drawMoreOfCopy(GroupChat.COPY_FIRST_ROWS);
+    }
+    // Still unanswered after two seconds: all of it, and the connection is
+    // asked about now, so the header says it is saved content and how old.
+    const copy = GroupChat._copyRows;
+    setTimeout(() => {
+      if (GroupChat._copyRows !== copy) return;
+      GroupChat._drawMoreOfCopy();
+      window.Offline?.nudge?.();
+    }, GroupChat.COPY_SLOW_MS);
+    return true;
+  },
+  COPY_FIRST_ROWS: 10,
+  COPY_SLOW_MS: 2000,
+
+  /** More of the copy (all of it, or the next `count` rows), above the rows on screen, which stay where they are. */
+  _drawMoreOfCopy(count = Infinity) {
+    const rest = GroupChat._copyAbove;
+    if (!GroupChat._copyRows || !rest || !rest.length) return;
+    const from = Math.max(0, rest.length - count);
+    const above = rest.slice(from);
+    GroupChat._copyAbove = rest.slice(0, from);
+    const container = document.getElementById('gc-messages');
+    const atEnd = GroupChat._lockedToBottom;
+    const putBack = (container && GroupChat._react()?.keepChannelPlace?.(container, atEnd)) || (() => {});
+    GroupChat.messages = [...above, ...GroupChat.messages];
+    GroupChat.render({ flush: true });
+    if (atEnd) GroupChat.scrollToBottom(); else putBack();
+  },
+
+  /** The server refused the channel: its copy goes, and so do the rows drawn from it. */
+  _dropCopy() {
+    const name = GroupChat._copyName();
+    if (name) GroupChat._keptCopies()?.forget?.(`channel:${name}:`);
+    if (!GroupChat._copyRows) return;
+    GroupChat._copyRows = null;
+    GroupChat._copyAbove = null;
+    GroupChat.messages = [];
+    GroupChat._didInitialScroll = false;
+  },
+
+  /**
+   * The first page, over the copy on screen. The copy's rows go and the
+   * page's take their place (a row that says the same is not drawn again,
+   * mount.ts keepUnchanged), with whatever the socket delivered meanwhile.
+   * Nothing being read moves: a reader at the end stays at it when nothing is
+   * new, and else stays on the row they were on, what is new below it.
+   */
+  _takeOverCopy(messages, body, events, savedCopy) {
+    const container = document.getElementById('gc-messages');
+    const shown = GroupChat._maxId(GroupChat.messages);
+    const atEnd = GroupChat._lockedToBottom;
+    const putBack = (container && GroupChat._react()?.keepChannelPlace?.(container, atEnd)) || (() => {});
+    const copied = GroupChat._copyRows;
+    GroupChat._copyRows = null;
+    GroupChat._copyAbove = null;
+    GroupChat.messages = GroupChat.messages.filter((m) => !copied.has(m));
+    GroupChat._streamLoaded = true;
+    GroupChat._historyFailed = false;
+    if (savedCopy) GroupChat._owe(GroupChat._general, true);
+    GroupChat._takeNewest(GroupChat._general, null, messages, body, events, true);
+    GroupChat._newBelow = GroupChat.messages.some((m) => Number(m.id) > shown);
+    // The "New" line only where it parts nothing already on screen.
+    GroupChat._takeUnreadMark(body && body.read);
+    const mark = GroupChat._unreadMark;
+    if (mark && GroupChat.messages.some((m) => Number(m.id) > mark.lastReadId && Number(m.id) <= shown
+      && Number(m.userId ?? m.user_id) !== Number(App.user?.id))) GroupChat._unreadMark = null;
+    GroupChat._unreadOpened = true;
+    GroupChat.render({ flush: true });
+    if (atEnd && !GroupChat._newBelow) GroupChat.scrollToBottom();
+    else if (container) {
+      putBack();
+      GroupChat._lockedToBottom = container.scrollHeight - container.scrollTop - container.clientHeight <= 1;
+      GroupChat._savedScrollTop = container.scrollTop;
+    }
+    GroupChat._applyPendingReveal();
+    void GroupChat._loadBotCards();
+    void GroupChat.markRead();
+    GroupChat._readScope = GroupChat._scope();
+    GroupChat._keepSoon();
+  },
+
+  // Kept a moment after the pane's messages last changed, and at once when
+  // the pane leaves the channel. Never while something is owed (a page out of
+  // the service worker's own copy, a gap in the socket): what is kept is what
+  // the server is known to have said.
+  KEEP_AFTER_MS: 800,
+  KEPT_MESSAGES: 50,
+  KEPT_CHANNELS: 12,
+  // And only in the session they were read in: another account can sign in
+  // from another tab before a page that shows them has gone.
+  _scope() {
+    return (typeof window !== 'undefined' && window.UsernodeReact?.apiCache?.scope?.()) || null;
+  },
+  _keepSoon() {
+    if (!GroupChat._streamLoaded || !GroupChat._keptCopies()?.keep) return;
+    clearTimeout(GroupChat._keepTimer);
+    GroupChat._keepTimer = setTimeout(GroupChat._keepNow, GroupChat.KEEP_AFTER_MS);
+    // And a page that goes away keeps what its last moments changed.
+    if (!GroupChat._keepOnHide && typeof window.addEventListener === 'function') {
+      GroupChat._keepOnHide = () => GroupChat._keepNow();
+      window.addEventListener('pagehide', GroupChat._keepOnHide);
+    }
+  },
+  _keepNow() {
+    if (!GroupChat._keepTimer) return;
+    clearTimeout(GroupChat._keepTimer);
+    GroupChat._keepTimer = null;
+    const kept = GroupChat._keptCopies();
+    const name = GroupChat._copyName();
+    if (!kept || !kept.keep || !name || !GroupChat._streamLoaded || GroupChat._streamStale) return;
+    if (GroupChat._readScope !== GroupChat._scope()) return;
+    const all = GroupChat.messages;
+    if (!all.length) { kept.forget?.(`channel:${name}:`); return; }
+    kept.keep(`channel:${name}:page`, {
+      // Without the dot on a message a notification is about: whether that is
+      // still unread is the bell's, and today's.
+      messages: all.slice(-GroupChat.KEPT_MESSAGES).map(({ has_unread_notification: _dot, ...m }) => m),
+      more: !!GroupChat.hasMore || all.length > GroupChat.KEPT_MESSAGES,
+    });
+    kept.keepRecent?.('channel', name, GroupChat.KEPT_CHANNELS);
+  },
+
   handleIncoming(msg) {
+    GroupChat._takeIncoming(msg);
+    if (GroupChat.KEPT_FRAMES.has(msg.type)) GroupChat._keepSoon();
+  },
+  // The frames that can change a message the pane holds.
+  KEPT_FRAMES: new Set(['chat', 'reaction', 'chat_message_updated', 'chat_edit', 'chat_delete', 'thread_summary']),
+  _takeIncoming(msg) {
     switch (msg.type) {
       case 'join_required': {
         // Posting here is for the app's members (services/communities.js).
@@ -1678,7 +1896,7 @@ const GroupChat = {
       : null;
     // Nothing is known about the channel until its first page is answered:
     // rows still to come, not an empty sheet and not the quiet card.
-    const waiting = !GroupChat._streamLoaded && !GroupChat._historyFailed;
+    const waiting = !GroupChat._streamLoaded && !GroupChat._historyFailed && !GroupChat._copyRows;
     GroupChat._react()?.publishTranscript(
       GroupChat.messages.map(GroupChat._messageView),
       'main',
@@ -1686,6 +1904,8 @@ const GroupChat = {
         earlier: false,
         placeholder: channel && GroupChat._streamLoaded && !empty ? PlatformI18n.t('chat:group.topicChannel.empty') : null,
         waiting,
+        ...(GroupChat._copyRows ? { fromCopy: true } : {}),
+        ...(GroupChat._newBelow ? { newBelow: true } : {}),
         ...(empty ? { emptyChannel: empty } : {}),
         error: GroupChat._historyFailed ? PlatformI18n.t('chat:group.history.failed') : null,
         ...(channel && channel.markers ? { markers: channel.markers, moreBefore: !!GroupChat.hasMore } : {}),
@@ -1694,7 +1914,7 @@ const GroupChat = {
         // person's message is among the rows, including one that lands live —
         // but "paged back to the beginning", "can this viewer post" and the
         // app's name are this module's to know.
-        quiet: waiting || GroupChat._historyFailed || channel ? null : {
+        quiet: waiting || GroupChat._historyFailed || GroupChat._copyRows || channel ? null : {
           exhausted: !GroupChat.hasMore,
           canPost: !GroupChat._readOnly(),
           // '' when the project has no name yet: the card then says "this app".
@@ -2114,11 +2334,16 @@ const GroupChat = {
   },
 
   _resetStreamCatchUp() {
+    // The stream is about to be another's: a copy waiting to be kept is this one's.
+    GroupChat._keepNow();
     GroupChat._latestLoad = null;
     GroupChat._latestAgain = false;
     GroupChat._streamLoaded = false;
     GroupChat._streamStale = false;
     GroupChat._syncedMax = -Infinity;
+    GroupChat._copyRows = null;
+    GroupChat._copyAbove = null;
+    GroupChat._newBelow = false;
   },
 
   _isOpenThread(type, ref) {
@@ -2389,6 +2614,7 @@ const GroupChat = {
       }
       GroupChat._historyFailed = false;
       GroupChat.render({ flush: true });
+      GroupChat._keepSoon();
       if (GroupChat._lockedToBottom) GroupChat.scrollToBottom();
       // What it brought onto the open channel is read, like a live message.
       void GroupChat.markRead();
@@ -4618,12 +4844,19 @@ const GroupChat = {
         return;
       }
       if (container.scrollTop === 0 && GroupChat.hasMore) {
+        GroupChat._drawMoreOfCopy();
         GroupChat.loadHistory();
       }
       // 50px slack: if the user is within ~one message of the bottom we
       // still treat them as "following the conversation".
       const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 50;
       GroupChat._lockedToBottom = atBottom;
+      // With messages the answer put below a copy (`_takeOverCopy`), only
+      // once the reader has got to them.
+      if (GroupChat._newBelow) {
+        GroupChat._newBelow = container.scrollHeight - container.scrollTop - container.clientHeight > 1;
+        if (GroupChat._newBelow) GroupChat._lockedToBottom = false;
+      }
       GroupChat._savedScrollTop = container.scrollTop;
     });
 
