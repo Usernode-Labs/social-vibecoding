@@ -68,6 +68,7 @@ import { topicHeadStore, type TopicHeadState } from './topic/topic-store';
 import { publishRequestThread } from './topic/request-model';
 import { askVotesInView } from './topic/votes-in-view';
 import { publishThreadRead, threadReadStore, type ThreadFailure } from '../thread-host/read-failure';
+import { readDesk } from '../ai/desk';
 import type { TranscriptMessage } from '../group-chat/transcript-store';
 import { SessionChecks, type SessionChecksProps } from './modals/session-checks';
 import { LlmConsentModal } from './modals/llm-consent-modal';
@@ -99,6 +100,8 @@ export interface DevBoardBridge {
   mountVotingHelp(host: Element | null, props: VotingHelpProps): void;
   mountWorkshop(host: Element | null): void;
   publishWorkshop(view: DevWorkshopView): void;
+  /** The Workshop list's own reads (../ai/desk.ts), kept for its rows to take. */
+  readLists(): void;
   publishKanban(view: DevKanbanView): void;
   mountTopicHead(host: Element | null): void;
   publishTopicHead(state: TopicHeadState): void;
@@ -325,6 +328,9 @@ export const devBoardBridge: DevBoardBridge = {
     mountLegacyPortal(host, createElement(DevWorkshop));
   },
 
+  readLists() {
+    void readDesk();
+  },
   publishWorkshop(view) {
     // #5466: the queue goes through the saved-vote strip at the door, the
     // same rule the store listener in workshop.tsx applies after a vote

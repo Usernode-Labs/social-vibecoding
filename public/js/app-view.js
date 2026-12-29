@@ -897,6 +897,9 @@ const AppView = {
     // is single-flight, so on the eager-launch path this call just joins
     // the mint the launch already started.
     const tokenReady = AppView.refreshToken(slug);
+    // The board's nine reads leave with the record's, right behind it (this
+    // turn's own requests go first: the record, the community's).
+    if (!needsToken) Promise.resolve().then(() => { if (isCurrentOpen()) AppView._startBoardReads(slug); });
     // `manifest=summary`: the one manifest field anything here reads is the
     // description (the About sheet's tagline); the declared tests and platform
     // env are the server's, and the platform's own run to ~280 KB.
@@ -12280,13 +12283,13 @@ const AppView = {
       const [activeRes, sharedRes, allRes] = await Promise.all([
         // ?demo=1 forwarded so the staging mock own-session row (pinned
         // block caption + Make visible button) renders in demo previews.
-        fetch(`/api/me/active-sessions${activeQs}`).catch(() => null),
-        fetch(`/api/apps/${encodeURIComponent(slug)}/shared-sessions${AppView._withDemo('results=failing')}`).catch(() => null),
+        AppView._boardFetch(`/api/me/active-sessions${activeQs}`).catch(() => null),
+        AppView._boardFetch(`/api/apps/${encodeURIComponent(slug)}/shared-sessions${AppView._withDemo('results=failing')}`).catch(() => null),
         // ?demo=1 forwarded here too so the staging mock archived row
         // (the "Show archived" toggle demo anchor) renders in previews.
         // `status=archived`: only those rows are kept below, and the whole
         // list is every change this viewer ever made on the app.
-        fetch(`/api/apps/${encodeURIComponent(slug)}/sessions${AppView._withDemo('status=archived')}`).catch(() => null),
+        AppView._boardFetch(`/api/apps/${encodeURIComponent(slug)}/sessions${AppView._withDemo('status=archived')}`).catch(() => null),
       ]);
       if (activeRes && activeRes.ok) {
         const data = await activeRes.json().catch(() => ({}));
@@ -12517,7 +12520,7 @@ const AppView = {
       `before_id=${encodeURIComponent(cursor.id)}`, `before_type=${encodeURIComponent(cursor.row_type || 'pr')}`);
     if (limit) params.push(`limit=${limit}`);
     const after = params.length ? (qs ? '&' : '?') + params.join('&') : '';
-    const res = await fetch(`/api/apps/${slug}/merged${qs}${after}`);
+    const res = await AppView._boardFetch(`/api/apps/${slug}/merged${qs}${after}`);
     // An HTTP failure is not an empty successful page or the end of history.
     if (!res.ok) throw new Error('Could not load completed history');
     const data = await res.json();
@@ -12634,11 +12637,70 @@ const AppView = {
   // tallies, not the issue list, the board order or the categories. Only a
   // board that has loaded whole once takes a partial load; before that every
   // call is a whole one.
+  // THE BOARD'S READS START WITH THE PROJECT'S RECORD, not after it. They ask
+  // for nothing but the project's name in the address, which is known when the
+  // project is opened; waiting for the record cost every page of a project one
+  // more round trip before its first row. Each answer is spent once, by the
+  // load that asks for the same address (_boardFetch); a load that must read
+  // what was just written (`fresh`) asks for itself.
+  _earlyReads: null,
+  EARLY_READ_MS: 10000,
+  _boardReadUrls(slug) {
+    const app = `/api/apps/${encodeURIComponent(slug)}`;
+    const demo = AppView._demoQS();
+    const failing = AppView._withDemo('results=failing');
+    return [
+      `${app}/merged${demo ? `${demo}&` : '?'}results=failing`,
+      `${app}/github-issues${demo}`,
+      `${app}/issues${AppView._withDemo('kinds=governance')}`,
+      `${app}/promoted${failing}`,
+      `${app}/board-order${demo}`,
+      `/api/me/active-sessions${AppView._withDemo('results=failing&include_imported=1')}`,
+      `${app}/shared-sessions${failing}`,
+      `${app}/sessions${AppView._withDemo('status=archived')}`,
+      `${app}/topic-categories`,
+    ];
+  },
+  _startBoardReads(slug) {
+    AppView._earlyReads = null;
+    if (typeof App === 'undefined' || !App.user || App.embeddedPanel || AppView._routeShowsThread()) return;
+    if (AppView._devDataReady && AppView.appData?.slug === slug) return;
+    const byUrl = new Map();
+    for (const url of AppView._boardReadUrls(slug)) {
+      const read = fetch(url);
+      read.catch(() => {});
+      byUrl.set(url, read);
+    }
+    AppView._earlyReads = { at: Date.now(), byUrl };
+    // The list's own reads (the Homeroom bot tab's two lists, and which
+    // threads are yours) went out once its rows were being drawn, and Needs
+    // you stood empty until they were back.
+    if (AppView._workshopTab(slug) !== 'all') return;
+    AppView._reactDevBoard()?.readLists?.();
+    if (AppView._opensOnYours(slug)) AppView._loadYours(false, slug);
+  },
+  _boardFetch(url) {
+    const early = AppView._earlyReads;
+    const read = early && Date.now() - early.at < AppView.EARLY_READ_MS ? early.byUrl.get(url) : null;
+    if (!read) return fetch(url);
+    early.byUrl.delete(url);
+    return read;
+  },
+  // Whether the list's first draw reads which threads are yours
+  // (_loadKanbanFilters): nothing is stored for the project, or Yours is on.
+  _opensOnYours(slug) {
+    try {
+      const raw = window.localStorage.getItem(`${AppView.KANBAN_FILTERS_KEY}:${slug}`);
+      return !raw || JSON.parse(raw)?.yours === true;
+    } catch { return false; }
+  },
+
   _loadDevData(opts = null) {
     if (!AppView.appData) return Promise.resolve(null);
     const slug = AppView.appData.slug;
     const pager = AppView._mergedPagerFor(slug);
     const fresh = !!(opts && opts.fresh);
+    if (fresh) AppView._earlyReads = null;
     const parts = opts && opts.parts && AppView._devDataReady ? new Set(opts.parts) : null;
     // Join the run already going for this app rather than opening a second
     // set of the same requests beside it — when it covers what this caller
@@ -12718,13 +12780,14 @@ const AppView = {
     // it is only awaited later. Its handler turns a rejection into a value
     // so a failure that lands after an early return, or after the core
     // failed, is never an unhandled one.
+    let mergedIn = false;
     const mergedRun = (want('merged')
       ? AppView._fetchMergedRange(pager)
       : Promise.resolve(KEEP))
-      .then((value) => ({ ok: true, value }), (reason) => ({ ok: false, reason }));
+      .then((value) => { mergedIn = true; return { ok: true, value }; }, (reason) => ({ ok: false, reason }));
     try {
       const results = await Promise.allSettled([
-        want('issues') ? fetch(`/api/apps/${slug}/github-issues${AppView._demoQS()}`) : KEEP,
+        want('issues') ? AppView._boardFetch(`/api/apps/${slug}/github-issues${AppView._demoQS()}`) : KEEP,
         // Forward ?demo=1 here too so the staging mock GOVERNANCE rows
         // (stagingMockGovernance — rename / secret / close-issue cards)
         // actually reach the board. Server-side the append is gated on
@@ -12732,8 +12795,8 @@ const AppView = {
         // `kinds=governance`: only the rows the board draws (the filter over
         // `_govProposals` below). The rest are request twins, which it
         // fetched only to discard — on the platform app, all 325 open rows.
-        want('issues') ? fetch(`/api/apps/${slug}/issues${AppView._withDemo('kinds=governance')}`) : KEEP,
-        want('promoted') ? fetch(`/api/apps/${slug}/promoted${AppView._withDemo('results=failing')}`) : KEEP,
+        want('issues') ? AppView._boardFetch(`/api/apps/${slug}/issues${AppView._withDemo('kinds=governance')}`) : KEEP,
+        want('promoted') ? AppView._boardFetch(`/api/apps/${slug}/promoted${AppView._withDemo('results=failing')}`) : KEEP,
         // The Done-list read is `mergedRun` above: the second phase, awaited
         // after this one publishes. (?demo=1 still reaches it through
         // _fetchMergedPage, so a staging preview's Done column is seeded;
@@ -12743,7 +12806,7 @@ const AppView = {
         // visibly non-default order; a no-op in production. `.catch` keeps a
         // failed order fetch from sinking the whole board load — an absent
         // order just means the default (derived) sort, i.e. today's board.
-        want('order') ? fetch(`/api/apps/${slug}/board-order${AppView._demoQS()}`).catch(() => null) : KEEP,
+        want('order') ? AppView._boardFetch(`/api/apps/${slug}/board-order${AppView._demoQS()}`).catch(() => null) : KEEP,
         // Session caches (own + shared + archived) ride along in the same
         // parallel load; the helper stores them on AppView directly, so
         // there's no destructured slot for it.
@@ -12899,14 +12962,16 @@ const AppView = {
       // The board may now state its counts, its columns and its emptiness
       // as fact; only the parts drawn from finished work wait for the Done
       // list below. Painted here so the Workshop is on screen before the
-      // slow read lands (#6826).
+      // slow read lands (#6826). When that read is in already, its rows are a
+      // moment away and the load's own paint draws both: drawing the Workshop
+      // twice in a row was a quarter of a second on a slow phone.
       if (phased) {
         AppView._devCoreReady = true;
         // #4524: the lists above now belong to `slug` — set in phase one so
         // a topic page that paints from them resolves against this app
         // while the Done list is still on its way.
         AppView._devDataSlug = slug;
-        AppView._paintDevBoardEarly();
+        if (!mergedIn) AppView._paintDevBoardEarly();
       }
 
       // ── Phase two: the Done list, awaited where the earlier code had it
@@ -17077,6 +17142,8 @@ const AppView = {
         for (const n of body.requests || []) mine.requests.add(Number(n));
         for (const n of body.sessions || []) mine.sessions.add(Number(n));
         for (const n of body.decisions || []) mine.decisions.add(Number(n));
+        // Asked for ahead of the board (_startBoardReads): the first draw has it.
+        if (!AppView._devBoardDrawable()) return mine;
         if (AppView._kanbanFilters && AppView._kanbanFilters.yours && App.currentApp === slug) AppView._repaintBoardSurface();
         // The Workshop's path marks the stops where these are (_workshopView's `mine`).
         else if (App.currentApp === slug && typeof document !== 'undefined' && document.getElementById('dev-workshop')) AppView._rerenderWorkshop();
@@ -23777,7 +23844,7 @@ const AppView = {
     const slug = AppView.appData && AppView.appData.slug;
     if (!slug) return;
     try {
-      const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/topic-categories`);
+      const res = await AppView._boardFetch(`/api/apps/${encodeURIComponent(slug)}/topic-categories`);
       if (!res.ok) return;
       const data = await res.json();
       if (pager && !AppView._mergedPagerActive(pager)) return;
