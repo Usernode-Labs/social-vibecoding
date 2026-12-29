@@ -35433,6 +35433,9 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side > :not([data-ws-hub-for-you]) { order: 3; }
 /* Hearts and plays lead the hub's parts at every width, above For you (hub-cards.tsx PopularityCard). */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side > [data-ws-hub-popularity] { order: 0; }
+/* The banner's buttons while the server is asked, under a Hub drawn from this device's copy (hub-copy.ts): the loading placeholder's shape for them. */
+html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-actions > .dev-ws-hub-held-action { flex: 1; min-height: 50px; border-radius: 999px; background: rgb(255 255 255 / .5); }
+html:root.dark #dev-workshop .dev-ws-hero-summary .dev-ws-hero-actions > .dev-ws-hub-held-action { background: rgb(255 255 255 / .14); }
 /* The CHARTER section sits right after For you's parts and before the Discussion (request 7430). */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side > [data-ws-hub-charter] { order: 2; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-cols [data-ws-hub-for-you] > .dev-ws-foryou > * + * { margin-top: 0; }

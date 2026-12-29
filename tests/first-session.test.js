@@ -1200,7 +1200,10 @@ test('onboarding run two: the hub draws once, holding its skeleton while its com
   // A refused read lets the skeleton go too.
   assert.match(card, /\} else if \(!communities\.has\(slug\)\) \{\s+\/\/ [^\n]*\n\s+for \(const listener of \[\.\.\.listeners\]\) listener\(\);/);
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.match(workshop, /const pending = v\.loading \|\| communityPending\(v\.slug \|\| ''\);/);
+  // 29 Dec 2026: unless this device's copy of the hub is drawn meanwhile
+  // (hub-copy.ts), which is no draft: it stands as the finished one does.
+  assert.match(workshop, /const asking = v\.loading \|\| communityPending\(v\.slug \|\| ''\);/);
+  assert.match(workshop, /const pending = asking && !copy;/);
   assert.match(workshop, /<div key=\"page\" ref=\{hostRef\}><CardSkeleton n=\{4\} label=\{t\('project:page\.loading'\)\} \/><\/div>/);
   // Polish board #3: the hub holds its OWN shape, under the page's bar, and
   // draws its cards only once the record and the board are in.

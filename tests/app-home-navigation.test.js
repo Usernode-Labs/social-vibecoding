@@ -201,6 +201,37 @@ test('from one project straight to another, the page moves on at the switch, bef
   assert.equal(h.moves.length, 4, 'the same project is not another one');
 });
 
+// 29 Dec 2026: a Hub is mounted as it is asked for, and asked for first. On a
+// slow phone building it takes a fifth of a second, which every read of it
+// waited out behind it.
+test('a Hub opened from another screen is asked for before its page is built, and built before the answer', async () => {
+  const h = harness();
+  const { AppView } = h.context;
+  const steps = [];
+  for (const [name, step] of [['open', 'asked'], ['startNextProject', 'built'], ['holdForHubFrame', 'held']]) {
+    const real = AppView[name];
+    AppView[name] = (...args) => { steps.push(step); return real?.(...args); };
+  }
+  AppView.opensOnHub = () => true;
+  const going = h.App.navigateToApp('coffee', 'dev');
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(steps, ['held', 'asked', 'built'], 'while the answer is still out');
+  assert.equal(h.visible('app-view'), true);
+  h.finishOpen({ slug: 'coffee', name: 'coffee' });
+  await going;
+  assert.equal(h.moves.length, 1);
+
+  // Left for Home at once: nothing is built over it.
+  h.App.navigateHome();
+  steps.length = 0;
+  const left = h.App.navigateToApp('coffee', 'dev');
+  h.App.navigateHome();
+  h.finishOpen({ slug: 'coffee', name: 'coffee' });
+  await left;
+  assert.deepEqual(steps, ['held', 'asked']);
+});
+
 test('another project whose read gets no answer goes on to say so, since the last one\'s page is gone', async () => {
   const h = harness();
   const first = h.App.navigateToApp('coffee', 'dev');

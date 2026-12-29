@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 
 import { useMessages } from '../../lib/i18n/react';
 import { AppIconContent, appIconKind } from '../apps/app-card-view';
+import { useHubHeld } from '../dev-board/workshop/hub-copy';
 import { useHubDismissed } from '../dev-board/workshop/hub-dismissed';
 import { GuestCover } from '../guest/guest-discover';
 import { openAddApp } from './open';
@@ -84,6 +85,8 @@ function AppCard({ app, pictures }: { app: ShelfApp; pictures: boolean }): React
 
 export function HubShelf({ slug, shelf }: { slug: string; shelf: Shelf | null | undefined }): ReactNode {
   const t = useMessages('shelf');
+  // From this device's copy of the Hub, Add an app waits for the server.
+  const waiting = !!useHubHeld()?.community;
   if (!hasShelf(shelf) || shelf.home !== slug) return null;
   const pictures = shelf.apps.length <= PICTURES_UP_TO;
   return (
@@ -107,7 +110,7 @@ export function HubShelf({ slug, shelf }: { slug: string; shelf: Shelf | null | 
         </a>
       ))}
       {shelf.canAdd ? (
-        <Button variant="unstyled" size="none" ink="none" type="button" className="shelf-tile shelf-tile-add" data-shelf-add="" onClick={() => openAddApp(slug)}>
+        <Button variant="unstyled" size="none" ink="none" type="button" className="shelf-tile shelf-tile-add" data-shelf-add="" disabled={waiting} onClick={() => openAddApp(slug)}>
           <span className="shelf-add-disc"><PlusIcon aria-hidden="true" /></span>
           <span className="shelf-tile-name">{pictures ? t('shelf:add.title') : t('shelf:add.short')}</span>
         </Button>

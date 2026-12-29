@@ -64,12 +64,12 @@ const APP_CONTENT: RoomBox = () => document.getElementById('app-content');
 /** The room the Workshop's card has now. */
 export function workshopSideRoom(box: RoomBox = APP_CONTENT): WorkshopSideRoom {
   if (typeof document === 'undefined') return null;
-  const page = box();
-  return sideRoomFor({
-    wide: matches(WORKSHOP_SIDE_QUERY),
-    desktop: matches(DESKTOP_QUERY),
-    page: page ? page.getBoundingClientRect().width : 0,
-  });
+  const wide = matches(WORKSHOP_SIDE_QUERY);
+  const desktop = matches(DESKTOP_QUERY);
+  // Measured only in a window whose answer turns on it: this is read on every
+  // draw of the page, and measuring lays the whole of it out each time.
+  const page = desktop && !wide ? box() : null;
+  return sideRoomFor({ wide, desktop, page: page ? page.getBoundingClientRect().width : 0 });
 }
 
 function subscribeTo(box: RoomBox, onChange: () => void): () => void {

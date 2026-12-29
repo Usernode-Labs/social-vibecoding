@@ -104,6 +104,9 @@ export function useCommunityHeaderTint(): string | null {
   const held = useRef<string | null>(null);
   if (!inView) held.current = null;
   else if (live) held.current = live;
+  // A Hub drawn from this device's copy, its record on its way: the colour
+  // its bar was last known to have, on a phone too.
+  else if (pending && slug) held.current = knownBarColor(slug) || held.current;
   // The phone's bar: every place of the project, the running app's too.
   const tint = inView ? (live || held.current) : null;
   // The desktop bar's colour: any place of the project, the running app too.

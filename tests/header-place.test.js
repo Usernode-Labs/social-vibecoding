@@ -100,7 +100,7 @@ test('the page publishes what the header\'s button draws and how its tray opens'
   const WS = read(`${DIR}/workshop.tsx`);
   assert.match(WS, /publishPlace\(v\.slug, tab, owed, unreadElsewhere, trayOpen\)/,
     'unread and tray ride with the place');
-  assert.match(WS, /const drawnHere = !v\.loading \|\| isChannelPlace\(tab\);/,
+  assert.match(WS, /const drawnHere = !v\.loading \|\| isChannelPlace\(tab\) \|\| !!copy;/,
     'from the frame the place is drawn in, which for a channel is before the project has loaded');
   assert.match(WS, /\[v\.slug, drawnHere, tab, owed, unreadElsewhere, trayOpen\]/,
     'and every one of them is a dependency');

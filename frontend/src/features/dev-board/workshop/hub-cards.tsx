@@ -100,6 +100,9 @@ import { useWorkshopPreview } from '../../staging/preview-observation';
 import { reloadCommunity, type CommunityPayload, type HubFirstVersion } from './community-card';
 import { channelPlace, liveTopics, placeName, type PlaceKey } from './places';
 import { useHubDismissed, type HubCard } from './hub-dismissed';
+import { useHubHeld, useHubWords, type HubHeldPart } from './hub-copy';
+import { CommunityAsk } from '../../notify-ask/community-ask';
+import { primeAsks } from '../../notify-ask/ask-state';
 import {
   askToFit, goTo, upstreamAction, useUpstream, useVersionsSummary,
   type UpstreamState, type VersionsSummary,
@@ -563,6 +566,8 @@ export function NothingToVote({ unclaimed, onOpen, alone = false }: {
   alone?: boolean;
 }): ReactNode {
   const t = useMessages('project');
+  const held = useHubHeld();
+  if (held?.lists) return <HeldNeeds height={held.copy.held.needs} />;
   // The line is a card of For you's row, shaped as its two neighbours are
   // (a tile, "Needs you", then this sentence under it). The card is always
   // there, so the row keeps its three cards: with nothing waiting it says so.
@@ -643,6 +648,8 @@ function NeedsRow({ queue, waiting, canPost, onOpen, outsider = false }: {
   outsider?: boolean;
 }): ReactNode {
   const t = useMessages('project');
+  const held = useHubHeld();
+  if (held?.lists) return <HeldNeeds height={held.copy.held.needs} />;
   const votes = queue.filter((row) => row.kind === 'vote');
   if (outsider) {
     return (
@@ -878,13 +885,14 @@ export const HUB_TOPICS_SHOWN = 6;
  * the rest wait behind "Show N more", as the sidebar folds them. Drawn at
  * every width since request 6654.
  */
-export function TopicsCard({ data, onOpen }: {
+export function TopicsCard({ data: answered, onOpen }: {
   data: CommunityPayload | null;
   onOpen: (key: PlaceKey) => void;
 }): ReactNode {
   const t = useMessages('project');
   const headId = useId();
   const [all, setAll] = useState(false);
+  const data = useHubWords(answered);
   const topics = liveTopics(data?.places);
   if (!topics.length) return null;
   const shown = all ? topics : topics.slice(0, HUB_TOPICS_SHOWN);
@@ -948,12 +956,13 @@ export function TopicsCard({ data, onOpen }: {
  * charter is written the row says so, so the first one can still be asked
  * for.
  */
-export function CharterCard({ data, onOpen }: {
+export function CharterCard({ data: answered, onOpen }: {
   data: CommunityPayload | null;
   onOpen: (key: PlaceKey) => void;
 }): ReactNode {
   const t = useMessages('project');
   const headId = useId();
+  const data = useHubWords(answered);
   if (!data) return null;
   const text = data.charter?.text || null;
   const firstLine = text ? text.split('\n').find((line) => line.trim()) || null : null;
@@ -1057,6 +1066,8 @@ export function PopularityCard({ slug, name, data }: { slug: string; name: strin
     initial: counts ? { hearted: counts.hearted, hearts: counts.hearts } : null,
     signedIn: true,
   });
+  const held = useHubHeld();
+  if (!data && held?.community) return <HeldCard part="hearts" height={held.copy.held.hearts} />;
   if (!counts || !heart.state) return null;
   return (
     <section className="dev-ws-hub-section" data-ws-hub-popularity="">
@@ -1156,6 +1167,56 @@ export function HubSkeleton({ others }: { others: boolean }): ReactNode {
       </section>
     </>
   );
+}
+
+/*
+ * ── The parts of a Hub that wait for the server, under one drawn from this
+ * device's copy (./hub-copy.ts). Each is its place, at the height it had here
+ * last, so nothing under it moves when it comes, and says nothing.
+ */
+export function HeldCard({ part, height }: { part: 'hearts' | 'discussion'; height: number | undefined }): ReactNode {
+  if (!height) return null;
+  const talk = part === 'discussion';
+  // The part's own name too, which is what places it on the page (app.css).
+  const place = talk ? { 'data-ws-hub-discussion': 'held' } : { 'data-ws-hub-popularity': 'held' };
+  const named: HubHeldPart = part;
+  return (
+    <section className={talk ? 'dev-ws-hub-section dev-ws-hub-discussion' : 'dev-ws-hub-section'} {...place} data-ws-hub-held={named} aria-hidden="true">
+      <div className="dev-ws-strip" style={{ height }} />
+    </section>
+  );
+}
+
+/** For you's row about what waits on the viewer. */
+function HeldNeeds({ height }: { height: number | undefined }): ReactNode {
+  if (!height) return null;
+  return (
+    <div className="dev-ws-foryou-item" data-ws-hub-needs="" data-ws-hub-held="needs" aria-hidden="true" style={{ height }}>
+      <SkeletonRow wide="w-24" />
+    </div>
+  );
+}
+
+/** How long the question's room is held for an answer that does not come. */
+const ASK_WAIT_MS = 2000;
+
+/**
+ * The question about notifications (../../notify-ask/community-ask.tsx): its
+ * room from the first frame, and the question in it once what decides it has
+ * been read. Answered, or not owed after all, its room goes.
+ */
+export function HeldAsk({ height, data, name }: { height: number; data: CommunityPayload | null; name: string }): ReactNode {
+  const [read, setRead] = useState(false);
+  useEffect(() => {
+    if (!data) return undefined;
+    let live = true;
+    const go = () => { if (live) setRead(true); };
+    void primeAsks().then(go);
+    const timer = window.setTimeout(go, ASK_WAIT_MS);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [!data]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!data || !read) return <div data-ws-hub-ask="" data-ws-hub-held="ask" aria-hidden="true" style={{ height }} />;
+  return <div className="empty:hidden" data-ws-hub-ask="" style={{ minHeight: height }}><CommunityAsk data={data} name={name} /></div>;
 }
 
 /* ── Recently live ───────────────────────────────────────────────────── */

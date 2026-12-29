@@ -9411,6 +9411,7 @@ const App = {
     // teardown clears it (#743), and the outgoing page here is the other
     // app's, which the incoming app view covers either way.
     const fromProject = !!App.currentApp && App.currentApp !== slug && App._isScreenVisible('app-view');
+    const sameApp = App.currentApp === slug;
     if (App.currentApp && App.currentApp !== slug) {
       AppView.close();
     }
@@ -9525,10 +9526,17 @@ const App = {
     // The page's shape from the frame the view is shown in, not a blank page
     // until its reads are in (window.PagePlaceholder, frontend/src/head.html).
     // Not on a tab press, which keeps the screen it leaves until then (below).
-    const shape = staleDev && !viaTab ? App._placeholderPage(slug, initialRoute) : null;
+    // A Hub is mounted as it is asked for, in its own loading state, not once
+    // its record is in (AppView.opensOnHub): one this device has a copy of is
+    // drawn from it then, so it needs no shape over it.
+    const onHub = !sameApp && !fromProject && initialRoute.tab === 'dev' && App.currentSubTab === 'forum'
+      && !!AppView.opensOnHub?.(slug);
+    const hubDrawn = onHub && !!window.UsernodeReact?.devBoard?.hasHubCopy?.(slug);
+    const shape = staleDev && !viaTab && !hubDrawn ? App._placeholderPage(slug, initialRoute) : null;
     const enter = () => PlatformUI.transition(() => {
       if (shape) window.PagePlaceholder?.show?.(shape);
       App._setScreenVisible('app-view', true);
+      if (hubDrawn) AppView.hubShown?.();
       // The bar leaves WITH the app arriving, not after it. `after` below
       // runs _showOnlyScreen, which would sync it a transition later — and
       // the kit captures the incoming page from what this callback did, so
@@ -9578,7 +9586,10 @@ const App = {
       if (staleDev) AppView._teardownDevRoots();
       enter();
     };
-    if (!viaTab) reveal();
+    // A tab press waits for a painted page (below); a Hub's copy is one.
+    const atOnce = !viaTab || hubDrawn;
+    AppView.holdForHubFrame?.(hubDrawn);
+    if (atOnce) reveal();
     // Intentionally NOT setting the header to `slug` here (the launcher's
     // record names it above when it has the app; polish board #9). Slugs are
     // generated as `${name}-${randomHex}` (see routes/apps.js), so a
@@ -9648,6 +9659,13 @@ const App = {
         try { window.UsernodeReact?.devBoard?.prefetchCommunity?.(slug); } catch (_) { /* the page asks itself */ }
       }
     }
+    // Asked first, drawn second: building the page takes a slow phone a fifth
+    // of a second, so every one of its reads is out by then (the board's leave
+    // in the turn after AppView.open's own). No frame is painted in between.
+    if (onHub && atOnce) {
+      await Promise.resolve();
+      if (App.currentApp === slug && generation === App._appNavigationGeneration) AppView.startNextProject?.('dev', 'forum');
+    }
     try {
       // A TAB PRESS REVEALS A PAINTED PAGE (#2880). Revealed at once, as an
       // app launch is, #app-view went on screen EMPTY: nothing draws into
@@ -9660,7 +9678,7 @@ const App = {
       // under flushSync), so no frame is painted between them. Bounded: a
       // record that is slow to come is not a reason for the press to seem
       // ignored, and past the bound the view is revealed as it always was.
-      if (viaTab) {
+      if (!atOnce) {
         await Promise.race([
           load.promise,
           new Promise((resolve) => setTimeout(resolve, App._TAB_REVEAL_WAIT_MS)),

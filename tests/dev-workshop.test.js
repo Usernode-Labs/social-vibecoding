@@ -2409,6 +2409,12 @@ test('the board view model is published on every Workshop repaint, before the mo
   // one frame of it.
   assert.ok(call < body.indexOf('react.mountWorkshop('),
     'and published before the mount');
+  // The page is one element, so mounting it where it is draws nothing: it was
+  // drawn whole there, and again by the publish after it.
+  const mount = fs.readFileSync(path.join(__dirname, '../frontend/src/features/dev-board/mount.ts'), 'utf8');
+  assert.match(mount, /\nconst WORKSHOP = createElement\(DevWorkshop\);/);
+  assert.match(mount, /mountLegacyPortal\(host, WORKSHOP\);/);
+  assert.doesNotMatch(mount, /mountLegacyPortal\(host, createElement\(DevWorkshop/);
 });
 
 test('the tabs are no longer additive: the Board view mode retired onto them', () => {

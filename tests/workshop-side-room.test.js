@@ -56,6 +56,23 @@ test('it is measured off the page\'s box beside the rail, and again as that box 
   assert.match(src, /useSyncExternalStore\(subscribe, workshopSideRoom, \(\) => null\)/);
 });
 
+// 29 Dec 2026: read on every draw of the page, it laid the whole page out each
+// time, at widths where the answer cannot turn on it (a phone, a wide window).
+test('the page is measured only in a window whose answer turns on it', (t) => {
+  const { workshopSideRoom } = loadTsx(ROOM);
+  const before = { window: globalThis.window, document: globalThis.document };
+  t.after(() => Object.assign(globalThis, before));
+  let measured = 0;
+  let width = 0;
+  globalThis.window = { matchMedia: (query) => ({ matches: width >= Number(/min-width:\s*(\d+)/.exec(query)[1]) }) };
+  globalThis.document = { getElementById: () => ({ getBoundingClientRect: () => { measured += 1; return { width: width - 64 }; } }) };
+  const at = (px) => { width = px; measured = 0; return [workshopSideRoom(), measured]; };
+  assert.deepEqual(at(390), [null, 0]);
+  assert.deepEqual(at(890), ['compact', 1]);
+  assert.deepEqual(at(768), [null, 1]);
+  assert.deepEqual(at(1280), ['wide', 0]);
+});
+
 test('the Workshop takes the compact room on its List view only; the Board keeps the chat over it', () => {
   assert.match(WORKSHOP, /const sideRoom = useWorkshopSideRoom\(\);/);
   assert.match(WORKSHOP, /const listView = tab === 'all' && group === 'stage';[\s\S]{0,600}const sideWide = sideRoom === 'wide' \|\| \(sideRoom === 'compact' && listView\);/);
