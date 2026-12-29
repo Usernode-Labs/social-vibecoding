@@ -41,13 +41,13 @@ const signUp = (declares = "allow: { seats: ['add'] },", body) => ({ 'src/seats.
 
 test('a first version says who may do what in each of its lists', () => {
   const first = (preset) => told(changes(null, version({ a: list(preset) })))[0].slice(2);
-  assert.deepEqual(first('members'), ['read,add,edit,remove: null > members']);
-  assert.deepEqual(first('owner'), ['read,add: null > members', 'edit: null > author', 'remove: null > admins+author']);
+  assert.deepEqual(first('members'), ['read: null > anyone', 'add,edit,remove: null > members']);
+  assert.deepEqual(first('owner'), ['read: null > anyone', 'add: null > members', 'edit: null > author', 'remove: null > admins+author']);
   assert.deepEqual(first('private'), ['read,edit,remove: null > author', 'add: null > members']);
   assert.deepEqual(first('hidden'), ['read,add,edit,remove: null > nobody']);
   const club = changes(null, version(SHAPES['club chat']));
   assert.deepEqual(club.map((i) => [i.title, i.of]), [['Clubs', undefined], ['Messages', 'Clubs']], 'a list that goes with another comes after it');
-  assert.deepEqual(told(club)[0].slice(2), ['read,add: null > members', 'edit: null > author+role:Leader',
+  assert.deepEqual(told(club)[0].slice(2), ['read: null > anyone', 'add: null > members', 'edit: null > author+role:Leader',
     'remove,give:Leader: null > author', 'give:Member: null > author+role:Leader+self']);
   assert.deepEqual(told(club)[1].slice(2), ['read,add: null > people', 'edit: null > own:people', 'remove: null > owner+role:Leader+own:people']);
   for (const tables of Object.values(SHAPES)) {
@@ -60,9 +60,9 @@ test('a first version says who may do what in each of its lists', () => {
 
 test('opening is told from closing, and comes first', () => {
   const from = (a, b) => told(changes(version({ a: list(a) }), version({ a: list(b) })));
-  assert.deepEqual(from('private', 'members'), [['wider', 'A', 'read,edit,remove: author > members']]);
-  assert.deepEqual(from('members', 'private'), [['narrower', 'A', 'read,edit,remove: members > author']]);
-  assert.deepEqual(from('private', 'owner'), [['wider', 'A', 'read: author > members', 'remove: author > admins+author']]);
+  assert.deepEqual(from('private', 'members'), [['wider', 'A', 'read: author > anyone', 'edit,remove: author > members']]);
+  assert.deepEqual(from('members', 'private'), [['narrower', 'A', 'read: anyone > author', 'edit,remove: members > author']]);
+  assert.deepEqual(from('private', 'owner'), [['wider', 'A', 'read: author > anyone', 'remove: author > admins+author']]);
   const mixed = changes(version({ a: list('private'), gone: list('members'), z: list('members') }),
     version({ a: list('private'), b: list('members'), z: list('private') }, { 'src/a.server.ts': fn('tidy', "allow: { a: ['read'] },") }));
   assert.deepEqual(mixed.map((i) => [i.effect, i.title]), [['wider', 'Tidy'], ['gone', 'Gone'], ['narrower', 'Z'], ['new', 'B']]);
@@ -137,14 +137,14 @@ test('people read it the same way on the card and the page, and what opens is ne
   const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const of = (a, b, first = false) => ({ state: 'changes', first, items: changes(a, b) });
   const wider = draw(of(version({ notes: list('private') }), version({ notes: list('members') })));
-  assert.match(words(wider), /Notes More access This includes what was added before\. See, change and delete Before: whoever added it Now: all members/);
+  assert.match(words(wider), /Notes More access This includes what was added before\. See Before: whoever added it Now: everyone who can open the app Change and delete Before: whoever added it Now: all members/);
   const says = (a, b) => words(draw(of(version({ notes: a }), version({ notes: b })))).includes(message('changes:access.note.earlier'));
   assert.equal(says(list('members'), list('private')), false);
   assert.equal(says(list('members', { viaFunctions: ['add'] }), list('members')), false, 'only new entries');
   assert.equal(says(list('members', { viaFunctions: ['edit'] }), list('members')), true);
-  const previews = (from, to) => words(draw(of(version({ notes: list('members', from) }), version({ notes: list('members', to) }))));
-  assert.match(previews({}, { private: true }), /Notes Changed Its entries are no longer copied into previews of a change\. $/);
-  assert.match(previews({ private: true }, {}), /Notes Changed Its entries are now copied into previews of a change\. $/);
+  const kept = (from, to) => words(draw(of(version({ notes: list('members', from) }), version({ notes: list('members', to) }))));
+  assert.match(kept({}, { private: true }), /Notes Less access See Before: everyone who can open the app Now: all members $/);
+  assert.match(kept({ private: true }, {}), /Notes More access This includes what was added before\. See Before: all members Now: everyone who can open the app $/);
   const lent = words(draw(of(version(SEATS), version(CLOSED, signUp()))));
   assert.ok(lent.indexOf('Seats Less access') < lent.indexOf('Sign up New'));
   assert.match(lent, /Sign up New An action\. It can do this to any entry, whoever uses it\. Use it all members In Seats Add/);

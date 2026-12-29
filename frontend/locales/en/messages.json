@@ -55,6 +55,10 @@
     "text": "Every member includes people who join later.",
     "description": "On a new project's plan, the last line under who can see and change what."
   },
+  "bot.plan.who.visitors": {
+    "text": "If you share the app outside the project, visitors can see what every member can see, but not who added it.",
+    "description": "On a new project's plan, under who can see and change the app's data. Visitors are people who open the app through its public link, or because the project is public, without being members."
+  },
   "bot.plan.who.accept": {
     "text": "This is right",
     "description": "Checkbox under who can see and change what, on a new project's plan: the creator agrees before anything is built."

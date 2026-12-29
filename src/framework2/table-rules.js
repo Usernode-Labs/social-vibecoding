@@ -10,11 +10,11 @@ const { isDeepStrictEqual } = require('node:util');
 const D = require('./declarations');
 const { readFunctions } = require('./server-functions');
 const { problems: agreedProblems } = require('./agreed-rules');
-const { RIGHTS, SHARED_KEYS, isShared, isPeople } = require('./sharing');
+const { RIGHTS, SHARED_KEYS, isShared, isPeople, everyMemberReads, openToVisitors } = require('./sharing');
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const FENCE_RE = /^[ \t]*(```|~~~)[^\n]*\n([\s\S]*?)\n?^[ \t]*\1[ \t]*$/gm;
-const RULE_KEYS = Object.freeze(['preset', 'read', 'write', 'viaFunctions', 'anonymous', ...SHARED_KEYS]);
+const RULE_KEYS = Object.freeze(['preset', 'read', 'write', 'private', 'viaFunctions', 'anonymous', ...SHARED_KEYS]);
 
 const LABELS = Object.freeze({ read: 'See', add: 'Add', edit: 'Change', remove: 'Delete' });
 const EVERYONE = 'every project member';
@@ -58,9 +58,16 @@ function rightWords(right, { any, own }, roles) {
   return `${LABELS[right]}: ${parts.join('; ') || 'nobody'}.`;
 }
 
+// Every member reads it, and it is kept from visitors (sharing.js, openToVisitors).
+const NO_VISITORS = ' Visitors never see it.';
+
 /** One table's rules, in a few plain words each. */
 function describe(name, declarations) {
   const table = declarations.tables[name];
+  return rulesInWords(name, table, declarations) + (everyMemberReads(table) && !openToVisitors(table) ? NO_VISITORS : '');
+}
+
+function rulesInWords(name, table, declarations) {
   const closed = table.viaFunctions || [];
   if (!isShared(table)) {
     const holders = PLAIN.get(`${table.read}/${table.write}`);
@@ -103,7 +110,7 @@ function describeFunction(name, declarations) {
 /**
  * What a plan wrote down: every fenced block that is JSON, later blocks over
  * earlier ones. `tables` holds the plan's own object for each table given a
- * preset or `viaFunctions`, `functions` the one for each server function.
+ * preset, `viaFunctions` or `private`, `functions` the one for each server function.
  * Two Maps by name, empty when the plan has none.
  */
 function fromPlan(markdown) {
@@ -113,7 +120,7 @@ function fromPlan(markdown) {
     let block;
     try { block = JSON.parse(body); } catch { continue; }
     const entries = (key) => (isObject(block) && isObject(block[key]) ? Object.entries(block[key]).filter(([, v]) => isObject(v)) : []);
-    for (const [name, table] of entries('tables')) if (table.preset || table.viaFunctions) tables.set(name, table);
+    for (const [name, table] of entries('tables')) if (table.preset || table.viaFunctions || typeof table.private === 'boolean') tables.set(name, table);
     for (const [name, fn] of entries('functions')) functions.set(name, fn);
   }
   return { tables, functions };
@@ -121,7 +128,7 @@ function fromPlan(markdown) {
 
 const rulesOf = (table) => ({
   read: table.read, write: table.write, access: table.access ?? null, shared: table.shared ?? null, viaFunctions: table.viaFunctions ?? null,
-  anonymous: !!table.anonymous,
+  anonymous: !!table.anonymous, private: !!table.private,
 });
 const rightsOf = (fn) => ({ call: fn.call, allow: fn.allow ?? null });
 const pick = (obj, test) => Object.fromEntries(Object.entries(obj).filter(([key]) => test(key)));
@@ -141,8 +148,8 @@ function differences(plan, manifest, agreed = null) {
   const tables = { ...manifest.tables };
   for (const [name, rules] of plan.tables) {
     if (!built.declarations.tables[name]) { out.push(`The plan has a table ${name}, and the change does not add it.`); continue; }
-    // A table planned by its viaFunctions alone keeps its other rules.
-    const planned = (key) => (rules.preset ? RULE_KEYS.includes(key) : key === 'viaFunctions');
+    // A table planned with no preset keeps the rules the plan does not name.
+    const planned = (key) => (rules.preset ? RULE_KEYS.includes(key) : ['viaFunctions', 'private'].includes(key) && Object.hasOwn(rules, key));
     tables[name] = { ...pick(tables[name], (key) => !planned(key)), ...pick(rules, planned) };
   }
   const functions = { ...manifest.functions };
@@ -189,6 +196,7 @@ function whole(manifest, sources) {
  *                rights, and those with rights of their own whose file it changes
  *   differences  [sentence]: where they left the plan
  *   shares       a table's rows are shared one by one
+ *   visitors     [name]: which of `tables` people outside the project see once the app is shared with them
  *   lends        a function may do more than its caller, or people may do something only through one
  *   held         [sentence]: which rows of its tables are not deleted while other rows point at them
  * `manifest` and `base` are dapp.json at the change and at main (null when
@@ -221,6 +229,7 @@ function report({ manifest, base = null, plan = null, agreed = null, sources = n
     && !isDeepStrictEqual(had.functions[name]?.allow, functions[name].allow));
   return {
     shares: newTables.some((name) => isShared(tables[name])),
+    visitors: newTables.filter((name) => openToVisitors(tables[name])),
     lends: newFunctions.some((name) => functions[name].allow) || newTables.some((name) => tables[name].viaFunctions || tables[name].read === 'none'),
     tables: newTables.map((name) => ({ name, text: describe(name, next.declarations)
       + (altered(name) ? ` This is a change, also for the rows already there. Until now: ${describe(name, had)}` : '') })),
@@ -245,6 +254,7 @@ const HEADING = '**Who can see and change the data** (Homeroom enforces this)';
 function lines(found) {
   if (!found) return '';
   return [HEADING, '', ...found.tables.map(({ name, text }) => `- \`${name}\`: ${text}`),
+    ...(found.visitors.length ? [`- Visitors: if the app is shared outside the project, they see ${listed(found.visitors.map((name) => `\`${name}\``))}, but not who added the rows.`] : []),
     ...found.functions.map(({ name, text }) => `- Server function \`${name}\`: ${text}`),
     ...found.differences.map((text) => `- Not as planned: ${text}`)].join('\n');
 }

@@ -306,7 +306,19 @@ function movable(table) {
 const isShared = (table) => table.read === 'shared';
 const isPeople = (table) => isShared(table) && table.shared.people === true;
 
+/** Whether every member of the project reads every row. */
+const everyMemberReads = (table) => (isShared(table) ? covers(table.access.read.any, 'members') : table.read === 'anyone' || table.read === 'members');
+
+/**
+ * Whether a visitor reads it too: somebody who can open the app without
+ * being in the project, through its public link or because the project is
+ * public. Sharing the app is what lets them in, so what every member sees is
+ * open to them, less a table marked "private". They never write, and the
+ * table service gives them stand-ins for people (runtime/wasm/tables).
+ */
+const openToVisitors = (table) => !table.private && everyMemberReads(table);
+
 module.exports = {
   RIGHTS, DEFAULT_ROLES, PEOPLE_SUFFIX, PEOPLE_COLUMNS, SHARED_KEYS, OWNER_ROLE,
-  resolve, covers, movable, keyTells, isShared, isPeople,
+  resolve, covers, movable, keyTells, isShared, isPeople, everyMemberReads, openToVisitors,
 };

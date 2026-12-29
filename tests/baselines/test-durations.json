@@ -947,6 +947,7 @@
 "tests/framework2-shots-postgres.test.js":[1.3,1],
 "tests/framework2-table-rules.test.js":[1.3,1],
 "tests/framework2-tables-only.test.js":[1.3,1],
+"tests/framework2-visitors.test.js":[1.3,1],
 "tests/fresh-shell-first-session.test.js":[0.9,0.9],
 "tests/friends-postgres.test.js":[7,0.3],
 "tests/friends-service.test.js":[0.4,1.2],

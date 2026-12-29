@@ -283,7 +283,7 @@ function runnerToken() {
  */
 function signPass({
   appId, moduleHash = null, db, userId = null, scope = 'req', env = null,
-  username = null, role = null, declHash = null,
+  username = null, role = null, declHash = null, visitor = false,
 }, { now = Date.now() } = {}) {
   if (!PASS_TTL_S.has(scope)) throw new Error(`Unknown pass scope ${scope}`);
   if ((scope === 'req' || scope === 'setup' || scope === 'fn') && !MODULE_RE.test(String(moduleHash || ''))) {
@@ -291,7 +291,7 @@ function signPass({
   }
   if (!isProductionDb(db)) throw new Error("A production pass names an app's production database");
   const claims = previews.passClaims({
-    appId, ses: 0, moduleHash, db, userId, scope, env, username, role, declHash,
+    appId, ses: 0, moduleHash, db, userId, scope, env, username, role, declHash, visitor,
   }, { now, ttl: PASS_TTL_S });
   const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
   const sig = crypto.sign(null, Buffer.from(body), passKey()).toString('base64url');

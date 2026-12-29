@@ -213,10 +213,11 @@ test('a function is not lent a change to rows other people were told only their 
 });
 
 test('the app says who can see what, from its tables', () => {
-  assert.deepEqual(accessLines(declare({ lists: table('members') }), []), [MEMBER_NOTICE]);
+  const VISITORS = 'If the app is shared outside the project, visitors can see what every member can see, but not who added it.';
+  assert.deepEqual(accessLines(declare({ lists: table('members') }), []), [MEMBER_NOTICE, VISITORS]);
   const lines = accessLines(declare({ my_feeds: table('private'), lists: table('members'), old: table('members'), bands: clubs({ read: ['members'] }), songs: books('band', 'bands'),
     votes: table('owner', { title: text }, { viaFunctions: ['add'] }) }), ["table('lists')"]);
-  assert.deepEqual(lines.map((l) => l.split(':')[0]).sort(), ['Bands', 'Every member includes people who join later.', 'Lists', 'My feeds', 'Songs', 'Votes', 'Who can see and change what']);
+  assert.deepEqual(lines.map((l) => l.split(':')[0]).sort(), ['Bands', 'Every member includes people who join later.', VISITORS, 'Lists', 'My feeds', 'Songs', 'Votes', 'Who can see and change what']);
   const of = (name) => lines.find((l) => l.startsWith(name));
   assert.match(of('My feeds'), /only the person who added one can see/);
   assert.match(of('Songs'), /only the people in the same group/);

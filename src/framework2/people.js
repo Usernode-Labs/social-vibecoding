@@ -10,13 +10,18 @@
 // for the dev host and the first-version check, which have a fixed list
 // (`among`). Dependency-free: the worker ships it with the dev host.
 //
-// Only a member may read the list. The answer is `{ people, more }`: each
+// Only a member may read the list. `visitor`: somebody outside the project the
+// app is shared with. Their rows hold stand-ins instead of people's ids
+// (runtime/wasm/tables/src/visitors.rs), so the same call names each of those
+// "Member", looking nobody up, and finds nobody otherwise. The answer is `{ people, more }`: each
 // `{ id, username }` and nothing else, and `more` true when `limit` cut it
 // (`search` then finds the rest).
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
 const MAX_SEARCH = 32;
+/** What somebody outside the project reads in place of a name. */
+const VISITORS_SEE = 'Member';
 
 const refusal = (status, code, message) => ({ status, body: { error: { code, message } } });
 
@@ -55,11 +60,18 @@ function among(members) {
  * `{ status, body }` for somebody with `role` asking `uri`. `lookup` finds
  * the members: ({ ids, search, limit }) → { members, hasMore }.
  */
-async function answer({ role, uri, lookup }) {
-  if (role === 'guest') return refusal(401, 'account_required', 'Sign in to see who is in this project.');
-  if (role !== 'member' && role !== 'admin') return refusal(403, 'join_required', 'Join this project to see who is in it.');
+async function answer({ role, visitor = false, uri, lookup }) {
+  const member = role === 'member' || role === 'admin';
+  if (!member && !visitor) {
+    return role === 'guest' ? refusal(401, 'account_required', 'Sign in to see who is in this project.')
+      : refusal(403, 'join_required', 'Join this project to see who is in it.');
+  }
   const query = readQuery(uri);
   if (query.problem) return refusal(400, 'bad_request', query.problem);
+  if (!member) {
+    const people = query.search ? [] : (query.ids || []).slice(0, query.limit).map((id) => ({ id, username: VISITORS_SEE }));
+    return { status: 200, body: { people, more: false } };
+  }
   const { members, hasMore } = await lookup(query);
   return { status: 200, body: { people: members, more: hasMore } };
 }

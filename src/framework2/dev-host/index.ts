@@ -220,7 +220,7 @@ async function startDevHost({
     P.meet(who);
     if (kind === 'people') {
       if (req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
-      const { status, body } = await people.answer({ role: who.role, uri: req.url, lookup: people.among(P.people()) });
+      const { status, body } = await people.answer({ role: who.role, visitor: who.visitor, uri: req.url, lookup: people.among(P.people()) });
       return send(res, status, JSON.stringify(body));
     }
     if (kind === 'none') return sendError(res, 404, 'not_found', 'no such path');

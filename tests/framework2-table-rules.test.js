@@ -189,7 +189,7 @@ test('the planner writes the rules down and the builder copies them', () => {
   assert.match(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', firstVersion: true, spec: planned({ seats: { viaFunctions: ['add'] } }, fns) }), write);
   const both = live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned({ seats: { viaFunctions: ['add'] } }, fns) });
   assert.match(both, write);
-  assert.match(both, /only `viaFunctions` exists already/);
+  assert.match(both, /A table there with no `preset` exists already: add what it gives and keep its other rules\./);
   assert.match(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned(undefined, fns) }), write);
   assert.doesNotMatch(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned({ clubs: club }) }), write);
 });

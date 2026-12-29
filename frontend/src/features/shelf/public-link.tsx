@@ -25,6 +25,7 @@ import { Switch } from '@/components/ui/switch';
 
 import { plainErrorText } from '../../lib/error-text';
 import { useMessages } from '../../lib/i18n/react';
+import { listText } from '../../lib/i18n/runtime';
 import { radioGroupKeys } from '../../lib/radio-group';
 import { shortDate } from '../../lib/timestamp';
 import { InlineError } from '../apps/load-error';
@@ -204,11 +205,12 @@ export function PublicLinkRows({ slug, name, links, reload, onMake, onLeave }: {
 
 const KINDS: readonly LinkKind[] = ['code', 'address'];
 
-export function MakeLink({ slug, name, address, onAsked }: {
+export function MakeLink({ slug, name, address, lists, onAsked }: {
   slug: string;
   name: string;
   /** The app's own address, for the choice that opens it. */
   address: string;
+  lists: PublicLinks['lists'];
   onAsked: (asked: { href: string; decided: boolean }) => void;
 }): ReactNode {
   const t = useMessages('shelf');
@@ -218,6 +220,10 @@ export function MakeLink({ slug, name, address, onAsked }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const keys = radioGroupKeys(KINDS, kind, setKind);
+  const see = !lists || (!lists.open.length && !lists.closed.length) ? t('shelf:link.look.sub')
+    : lists.open.length ? t('shelf:link.look.lists', { lists: listText(lists.open) })
+      : t('shelf:link.look.nothing');
+  const shut = lists?.closed.length ? t('shelf:link.closed.lists', { lists: listText(lists.closed) }) : t('shelf:link.closed.sub');
 
   async function ask() {
     if (busy) return;
@@ -235,8 +241,8 @@ export function MakeLink({ slug, name, address, onAsked }: {
   return (
     <div data-share-make="">
       <GroupedList className="mx-0">
-        <ListRow leading={<IconTile size="xs"><EyeIcon aria-hidden="true" /></IconTile>} title={t('shelf:link.look.title')} subtitle={t('shelf:link.look.sub')} titleClassName={WRAP} subtitleClassName={WRAP} chevron={false} />
-        <ListRow leading={<IconTile size="xs"><LockIcon aria-hidden="true" /></IconTile>} title={t('shelf:link.closed.title')} subtitle={t('shelf:link.closed.sub')} titleClassName={WRAP} subtitleClassName={WRAP} chevron={false} />
+        <ListRow leading={<IconTile size="xs"><EyeIcon aria-hidden="true" /></IconTile>} title={t('shelf:link.look.title')} subtitle={<span data-share-see="">{see}</span>} titleClassName={WRAP} subtitleClassName={WRAP} chevron={false} />
+        <ListRow leading={<IconTile size="xs"><LockIcon aria-hidden="true" /></IconTile>} title={t('shelf:link.closed.title')} subtitle={<span data-share-shut="">{shut}</span>} titleClassName={WRAP} subtitleClassName={WRAP} chevron={false} />
       </GroupedList>
       <GroupedList className="mx-0 mt-4" role="radiogroup" aria-label={t('shelf:link.which')} onKeyDown={keys.onKeyDown}>
         {KINDS.map((key) => {

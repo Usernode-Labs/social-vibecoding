@@ -38,8 +38,27 @@ async function addressOf(pool, app) {
 
 const codePath = (code) => `/s/${code}`;
 
+/**
+ * What a visitor gets of an app on the new framework, as { open, closed }:
+ * its lists by the names people read. Null for any other app, whose own
+ * server decides. Turning a link on is what shows them (framework2/sharing.js).
+ */
+async function listsFor(pool, app) {
+  const { rows: [serving] } = await pool.query(
+    `SELECT r.declarations FROM apps a JOIN releases r ON r.app_id = a.id AND r.seq = a.current_release
+      WHERE a.id = $1`, [app.id]);
+  if (!serving) return null;
+  const { isPeople, openToVisitors } = require('../framework2/sharing');
+  const { words } = require('../framework2/access-lines');
+  const lists = { open: [], closed: [] };
+  for (const [name, table] of Object.entries(serving.declarations.tables)) {
+    if (!isPeople(table)) lists[openToVisitors(table) ? 'open' : 'closed'].push(words(name));
+  }
+  return lists;
+}
+
 async function linksFor(pool, { app, user, origin }) {
-  const [{ rows: live }, open, address, member] = await Promise.all([
+  const [{ rows: live }, open, address, member, lists] = await Promise.all([
     pool.query(
       `SELECT l.kind, l.code, l.created_at, l.issue_id, u.username AS asked_by,
               (SELECT COUNT(*)::int FROM issue_votes v WHERE v.issue_id = l.issue_id AND v.vote = 'up') AS yes
@@ -48,12 +67,15 @@ async function linksFor(pool, { app, user, origin }) {
     decisions.openOf(pool, app.id, 'app_link'),
     addressOf(pool, app),
     communities.isMember(pool, app.id, user.id),
+    listsFor(pool, app),
   ]);
+  const canAsk = member || !!user.isAdmin;
   return {
     // A public app is already open to anybody at its own address.
     needed: app.view_visibility === 'private',
-    canAsk: member || !!user.isAdmin,
+    canAsk,
     address: `https://${address}`,
+    lists: canAsk ? lists : null,
     links: live.map((l) => ({
       kind: l.kind,
       url: l.kind === 'code' ? `${origin || `https://${caddy.USERNODE_DOMAIN}`}${codePath(l.code)}` : `https://${address}`,
@@ -72,12 +94,21 @@ const TITLES = {
   address: (name) => `Open ${name}'s own address to anybody`,
 };
 
-function describe(app, kind) {
-  return kind === 'code'
+function visitorsSee(lists) {
+  if (!lists || !(lists.open.length || lists.closed.length)) return '';
+  const closed = lists.closed.length ? ` These stay with its members: ${lists.closed.join(', ')}.` : '';
+  return lists.open.length
+    ? ` They would see everything in these lists, but not who added it: ${lists.open.join(', ')}.${closed}`
+    : ' The app keeps all its lists to members, so they would see it empty.';
+}
+
+function describe(app, kind, lists) {
+  return (kind === 'code'
     ? `Anyone with the link could look at ${app.name} with no account. They can't post or change anything, `
       + 'and everything else in the community stays closed. The link has a code, so it can be replaced.'
     : `Anyone could look at ${app.name} at its own address with no account. They can't post or change anything, `
-      + 'and everything else in the community stays closed. It can be turned off, but the address stays the same.';
+      + 'and everything else in the community stays closed. It can be turned off, but the address stays the same.')
+    + visitorsSee(lists);
 }
 
 async function ask(pool, { app, user, kind, deps }) {
@@ -86,7 +117,7 @@ async function ask(pool, { app, user, kind, deps }) {
   return decisions.ask(pool, {
     app, user, deps, kind: 'app_link',
     title: TITLES[kind](app.name),
-    description: describe(app, kind),
+    description: describe(app, kind, await listsFor(pool, app)),
     payload: { linkKind: kind },
     refuse: async (db, open) => {
       const waiting = open.find((i) => i.payload?.linkKind === kind);

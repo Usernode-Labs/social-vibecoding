@@ -149,6 +149,16 @@ pub fn person_settings(pass: &Pass) -> String {
     format!("{}; SET LOCAL ROLE \"{}\"", person(pass), tbl_role(&pass.db))
 }
 
+/// The settings of a table read. The policies open some tables to the role
+/// `visitor` (src/framework2/schema/model.js), which takes both the pass, where
+/// Homeroom says the app is shared with this person, and the frame, where the
+/// table service says it hides who people are: one that does not reads nothing
+/// for them.
+fn read_settings(pass: &Pass, visitor: bool) -> String {
+    let role = if visitor && pass.visitor { "; SET LOCAL homeroom.role = 'visitor'" } else { "" };
+    format!("{}{role}", person_settings(pass))
+}
+
 /// The person's settings, the function's name and the call role (`fn`).
 /// `name` has passed `is_function_name`, so it holds no quote.
 fn call_settings(pass: &Pass, name: &str) -> String {
@@ -278,7 +288,7 @@ impl Service {
             }
         };
         let out = match &op {
-            None => self.tables_read(&mut h, pass, &sql_text, &q.p, &checked).await,
+            None => self.tables_read(&mut h, pass, q.visitor, &sql_text, &q.p, &checked).await,
             Some(op) => {
                 self.prune_ops(&pass.db);
                 self.tables_write(&mut h, pass, &sql_text, &q.p, &checked, op).await
@@ -290,10 +300,10 @@ impl Service {
         })
     }
 
-    async fn tables_read(&self, h: &mut Held, pass: &Pass, sql_text: &str, params: &[Option<String>], checked: &Checked) -> Result<String, String> {
+    async fn tables_read(&self, h: &mut Held, pass: &Pass, visitor: bool, sql_text: &str, params: &[Option<String>], checked: &Checked) -> Result<String, String> {
         let conn = h.conn();
         let st = prepare(conn, sql_text).await?;
-        let begin = format!("BEGIN READ ONLY; {}", person_settings(pass));
+        let begin = format!("BEGIN READ ONLY; {}", read_settings(pass, visitor));
         conn.in_tx = true;
         conn.start_clock(TX_LIMIT);
         let client = &conn.client;
@@ -859,7 +869,15 @@ mod tests {
         let admin = Pass { db: "app_x".into(), user: Some(-7), role: Some(Role::Admin), scope: Scope::Tables, ..Default::default() };
         assert!(person_settings(&admin).contains("'-7'") && person_settings(&admin).contains("'admin'"));
         assert_eq!(back_to_fn("app_x"), "SET LOCAL ROLE \"app_x_fn\"");
+    }
 
+    #[test]
+    fn a_visitor_takes_both_the_pass_and_the_frame() {
+        let pass = |visitor| Pass { db: "app_x".into(), user: Some(42), role: Some(Role::SignedIn), visitor, scope: Scope::Tables, ..Default::default() };
+        assert_eq!(read_settings(&pass(true), true), format!("{}; SET LOCAL homeroom.role = 'visitor'", person_settings(&pass(true))));
+        for (told, frame) in [(true, false), (false, true), (false, false)] {
+            assert_eq!(read_settings(&pass(told), frame), person_settings(&pass(told)));
+        }
     }
 
     #[test]

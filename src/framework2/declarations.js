@@ -48,9 +48,11 @@
 //           { table, through: 'row', people: true } on `<table>_people`,
 //             which Homeroom adds (columns row, person, role) and an app
 //             never declares
-// @property {boolean} private     its rows stay out of a preview's copy (B11):
-//           always true when not every member reads them; true when declared;
-//           a table with a ref to a private table must declare it.
+// @property {boolean} private     kept to the project's members: visitors never
+//           read it (sharing.js, openToVisitors) and its rows stay out of a
+//           preview's copy (B11). Always true when not every member reads
+//           them; true when declared; a table with a ref to a private table
+//           must declare it.
 // @property {'delete'|'keep'} onOwnerDeleted   what erasing a person does to
 //           their rows (B10). Declared on every table a cascade ref points at;
 //           `delete` elsewhere unless declared.

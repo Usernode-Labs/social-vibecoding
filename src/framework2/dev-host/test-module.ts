@@ -4,7 +4,7 @@
 //
 //   import { as, reset } from 'homeroom/test';
 //   const ana = as('ana');                 // a member named ana
-//   const boss = as('boss', 'admin');      // 'member' | 'admin' | 'signed_in' | 'guest'
+//   const boss = as('boss', 'admin');      // 'member' | 'admin' | 'signed_in' | 'guest' | 'visitor'
 //   await ana.table('notes').create({ body: 'Hi' });
 //   await ana.people();                    // the members: dev, ana, ben, cleo and whoever has asked
 //   const stop = ana.table('notes').live({}, (rows) => { ... });   // ends with the file's tests
@@ -31,20 +31,26 @@ const people = new Map<string, ReturnType<typeof homeroomFor>>();
 export function as(name = 'dev', role: Role = 'member') {
   need();
   if (!ROLES.includes(role)) throw new Error(`role is one of ${ROLES.join(', ')}`);
-  if (role !== 'guest') check(name, role);
-  const key = role === 'guest' ? 'guest' : `${name}:${role}`;
+  const nameless = role === 'guest' || role === 'visitor';
+  if (!nameless) check(name, role);
+  const key = nameless ? role : `${name}:${role}`;
   const cached = people.get(key);
   if (cached) return cached;
 
-  const headers: Record<string, string> = role === 'guest' ? { 'x-homeroom-dev-role': 'guest' } : { 'x-homeroom-dev-as': name, 'x-homeroom-dev-role': role };
+  const headers: Record<string, string> = nameless ? { 'x-homeroom-dev-role': role } : { 'x-homeroom-dev-as': name, 'x-homeroom-dev-role': role };
   const sdk = homeroomFor(url, { headers });
   people.set(key, sdk);
   return sdk;
 }
 
-/** Someone not signed in. */
+/** Someone not signed in, whom the app is not shared with. */
 export function guest() {
   return as(undefined, 'guest');
+}
+
+/** Someone outside the project whom the app is shared with. */
+export function visitor() {
+  return as(undefined, 'visitor');
 }
 
 /** Empties every table of the app (its schema stays). */

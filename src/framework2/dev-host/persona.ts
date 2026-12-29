@@ -5,15 +5,17 @@
 //   a page:   http://127.0.0.1:<port>/?as=ana&role=member   (remembered in a cookie)
 //   a client: x-homeroom-dev-as: ana, x-homeroom-dev-role: admin   (the tests' SDK)
 //
-// role is guest, signed_in, member (the default) or admin. A name is the
-// person's username; their id is a number made from it, the same on every
-// run, so rows keep their owner across restarts. A guest has neither.
+// role is guest, signed_in, member (the default), admin or visitor. A name is
+// the person's username; their id is a number made from it, the same on every
+// run, so rows keep their owner across restarts. A guest has neither. A
+// visitor is a guest the app is shared with, so they read what every member
+// reads; a guest and a signed_in are people it is not shared with.
 
 import crypto from 'node:crypto';
 
 import type { IncomingMessage } from 'node:http';
 
-const ROLES = Object.freeze(['guest', 'signed_in', 'member', 'admin'] as const);
+const ROLES = Object.freeze(['guest', 'signed_in', 'member', 'admin', 'visitor'] as const);
 export type Role = (typeof ROLES)[number];
 export interface Identity { name: string; role: Role }
 export type Caller = ReturnType<typeof persona>;
@@ -32,9 +34,9 @@ function userId(name: string) {
 
 function persona(name: unknown, role: unknown) {
   const r = isRole(role) ? role : DEFAULT.role;
-  if (r === 'guest') return { id: null, username: null, role: 'guest' as const };
+  if (r === 'guest' || r === 'visitor') return { id: null, username: null, role: 'guest' as const, visitor: r === 'visitor' };
   const n = NAME_RE.test(String(name || '')) ? String(name) : DEFAULT.name;
-  return { id: userId(n), username: n, role: r };
+  return { id: userId(n), username: n, role: r, visitor: false };
 }
 
 function check(name?: string | null, role?: string | null) {
@@ -83,7 +85,7 @@ function cookieFromQuery(searchParams: URLSearchParams) {
   if (name == null && role == null) return null;
   check(name || undefined, role || undefined);
   const p = persona(name || DEFAULT.name, role || 'member');
-  return `${COOKIE}=${encodeURIComponent(`${p.username || 'guest'}:${p.role}`)}; Path=/; SameSite=Lax; HttpOnly`;
+  return `${COOKIE}=${encodeURIComponent(`${p.username || 'guest'}:${p.visitor ? 'visitor' : p.role}`)}; Path=/; SameSite=Lax; HttpOnly`;
 }
 
 export { ROLES, DEFAULT, COOKIE, userId, persona, meet, people, fromRequest, cookieFromQuery, check };

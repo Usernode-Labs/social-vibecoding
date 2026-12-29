@@ -15,7 +15,8 @@
 //! references, `in_use`, zones; a list with nulls paged in both directions
 //! and mixed orders (no row skipped or repeated, never more than the limit);
 //! a deep page's plan, which starts from the index; a count past 10,000; a
-//! repeated write; `/me`; and the live stream's signals.
+//! repeated write; `/me`; what a visitor gets instead of people; and the live
+//! stream's signals.
 
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -56,6 +57,8 @@ fn pairs() -> Vec<(&'static str, &'static str)> {
 fn read_expr(r: &str) -> Option<String> {
     match r {
         "anyone" => Some("true".into()),
+        // A table every member reads, as the schema step writes it (model.js).
+        "open" => Some("current_setting('homeroom.role', true) IN ('member', 'admin', 'visitor')".into()),
         "members" => Some(IS_MEMBER.into()),
         "owner" => Some(format!("{IS_MEMBER} AND owner_id = {WHO}")),
         "admin" => Some(IS_ADMIN.into()),
@@ -75,7 +78,7 @@ fn write_expr(w: &str) -> Option<String> {
 /// B3: an admin may delete another's row in an owner-write table members read.
 fn delete_expr(r: &str, w: &str) -> Option<String> {
     let base = write_expr(w)?;
-    Some(if w == "owner" && matches!(r, "anyone" | "members") { format!("({base}) OR {IS_ADMIN}") } else { base })
+    Some(if w == "owner" && matches!(r, "anyone" | "members" | "open") { format!("({base}) OR {IS_ADMIN}") } else { base })
 }
 
 /// One table as the schema step would make it: system columns, `cols`
@@ -182,6 +185,9 @@ fn schema() -> (String, Value) {
     sql += &table_sql("big", "anyone", "members", &[("rank", "double precision")], None);
     sql += "CREATE INDEX big_rank_id ON public.big (rank, id);\n";
     tables.insert("big".into(), decl_table("anyone", "members", json!({ "rank": { "type": "number", "required": false } }), json!([])));
+    // Open to visitors, with people in it besides who added each row.
+    sql += &table_sql("games", "open", "owner", &[("title", "text COLLATE \"und-x-icu\" NOT NULL"), ("host", "bigint")], None);
+    tables.insert("games".into(), decl_table("members", "owner", json!({ "title": { "type": "text", "required": true, "maxLength": 10000 }, "host": { "type": "user", "required": false } }), json!([])));
     // As the platform normalizes: every text column says its sort.
     for t in tables.values_mut() {
         for c in t["columns"].as_object_mut().unwrap().values_mut() {
@@ -223,6 +229,8 @@ struct Env {
     decl: String,
     su: tokio_postgres::Client,
     ops: std::sync::atomic::AtomicU64,
+    /// Whether the app is shared with who is outside the project.
+    shared: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -273,6 +281,7 @@ impl Env {
             user: who.user(),
             username: who.user().map(|u| format!("user{u}")),
             role: Some(who.role()),
+            visitor: scope == Scope::Tables && matches!(who.role(), Role::Guest | Role::SignedIn) && self.shared.load(std::sync::atomic::Ordering::Relaxed),
             decl: (scope == Scope::Tables).then(|| self.decl.clone()),
             scope,
             exp: now_s() + if scope == Scope::Watch { 1800 } else { 60 },
@@ -457,7 +466,7 @@ async fn setup() -> Option<(Env, tokio::process::Child)> {
         live: wasm_tables::live::Config::default(),
     };
     tokio::spawn(wasm_tables::serve(cfg, listener));
-    let env = Env { http: reqwest::Client::new(), base, pk8, decl: hash, su, ops: Default::default() };
+    let env = Env { http: reqwest::Client::new(), base, pk8, decl: hash, su, ops: Default::default(), shared: Default::default() };
     Some((env, child))
 }
 
@@ -531,7 +540,9 @@ async fn presets(env: &Env) {
                 ("none", _) => expect(&a, 403, Some("forbidden"), &what("get")),
                 (_, true) => {
                     expect(&a, 200, None, &what("get"));
-                    assert_eq!((a.body["id"].as_i64(), a.body["owner_id"].as_i64(), a.body["title"].as_str()), (Some(r1), Some(OWNER), Some("owner row")));
+                    assert_eq!((a.body["id"].as_i64(), a.body["title"].as_str()), (Some(r1), Some("owner row")));
+                    let visitor = matches!(who, Who::Guest | Who::SignedIn | Who::Former);
+                    assert_eq!(a.body["owner_id"].as_i64() == Some(OWNER), !visitor, "{}: {}", what("get"), a.body);
                     assert!(a.body["created_at"].as_str().unwrap().ends_with('Z'));
                 }
                 (_, false) => expect(&a, 404, Some("not_found"), &what("get")),
@@ -833,6 +844,80 @@ fn plan_rows(text: &str) -> (u64, u64) {
     (read, removed)
 }
 
+/// Somebody outside the project reads the rows of an open table, never whose they are.
+async fn visitors(env: &Env) {
+    for (owner, title, host) in [(OWNER, "Chess", MEMBER), (OWNER, "Go", OWNER), (MEMBER, "Cards", ADMIN)] {
+        env.su_exec(&format!("INSERT INTO public.games (owner_id, title, host) VALUES ({owner}, '{title}', {host})")).await;
+    }
+    env.su_exec("INSERT INTO public.games (owner_id, title, host) VALUES (NULL, 'Left behind', NULL)").await;
+    let t = "/_homeroom/v1/t/games";
+    let member = env.call(Who::Member, "GET", t, None).await.body;
+    for who in [Who::Guest, Who::SignedIn, Who::Former] {
+        assert_eq!(env.call(who, "GET", t, None).await.body, json!({ "rows": [], "next": null }), "nothing while the app is not shared with them");
+    }
+    env.shared.store(true, std::sync::atomic::Ordering::Relaxed);
+    // What the same people read of a table kept to the members, shared or not.
+    assert_eq!(env.call(Who::Guest, "GET", "/_homeroom/v1/t/p_members_members/count", None).await.body["count"], 0);
+    let guest = env.call(Who::Guest, "GET", t, None).await.body;
+    assert_eq!(guest, env.call(Who::SignedIn, "GET", t, None).await.body, "every visitor gets the same");
+    assert_eq!(guest, env.call(Who::Former, "GET", t, None).await.body, "somebody who left is a visitor");
+    let mut pairs = std::collections::HashMap::new();
+    for (m, g) in member["rows"].as_array().unwrap().iter().zip(guest["rows"].as_array().unwrap()) {
+        assert_eq!((&m["id"], &m["title"], &m["created_at"]), (&g["id"], &g["title"], &g["created_at"]));
+        for col in ["owner_id", "host"] {
+            match m[col].as_i64() {
+                None => assert!(g[col].is_null()),
+                Some(id) => {
+                    let x = g[col].as_i64().unwrap();
+                    assert!(x > 0 && ![OWNER, MEMBER, ADMIN].contains(&x), "{col}: {g}");
+                    assert_eq!(*pairs.entry(id).or_insert(x), x, "one person, one stand-in, in every column");
+                }
+            }
+        }
+    }
+    assert_eq!(pairs.values().collect::<HashSet<_>>().len(), 3, "and nobody else's");
+    // A filter by a stand-in finds that person's rows; by their id, nothing.
+    let x = pairs[&OWNER];
+    let count = |q: String| async move {
+        let a = env.call(Who::Guest, "GET", &format!("{t}/count?{q}"), None).await;
+        assert_eq!(a.status, 200, "{q}: {}", a.body);
+        a.body["count"].as_i64().unwrap()
+    };
+    assert_eq!(count(format!("where=owner_id.eq.{x}")).await, 2);
+    assert_eq!(count(format!("where=owner_id.ne.{x}")).await, 2);
+    assert_eq!(count(format!("where=host.in.%5B{x},{}%5D", pairs[&ADMIN])).await, 2);
+    assert_eq!(count(format!("where=owner_id.eq.{OWNER}")).await, 0);
+    assert_eq!(count(format!("where=owner_id.ne.{OWNER}")).await, 4);
+    assert_eq!(count("where=host.null.true".into()).await, 1);
+    assert_eq!(count("mine=1".into()).await, 0);
+    // One of their own rows, for somebody who left: still not told whose.
+    let mine = env.call(Who::Former, "GET", &format!("{t}?mine=1&select=title,owner_id"), None).await.body;
+    assert_eq!((mine["rows"].as_array().unwrap().len(), mine["rows"][0]["owner_id"].as_i64()), (2, Some(x)));
+    for q in ["order=owner_id", "order=title,-host", "where=owner_id.lt.102", "where=host.gte.1"] {
+        let a = env.call(Who::Guest, "GET", &format!("{t}?{q}"), None).await;
+        expect(&a, 400, Some("bad_request"), q);
+        expect(&env.call(Who::Member, "GET", &format!("{t}?{q}"), None).await, 200, None, q);
+    }
+    // Paging: the cursor says nothing of them either.
+    let mut titles = vec![];
+    let mut cursor = String::new();
+    loop {
+        let a = env.call(Who::Guest, "GET", &format!("{t}?order=title&limit=1{cursor}"), None).await.body;
+        titles.push(a["rows"][0]["title"].as_str().unwrap().to_string());
+        assert!(a["rows"][0]["owner_id"].as_i64() != Some(OWNER));
+        match a["next"].as_str() {
+            Some(c) => cursor = format!("&cursor={c}"),
+            None => break,
+        }
+    }
+    assert_eq!(titles, ["Cards", "Chess", "Go", "Left behind"]);
+    let id = guest["rows"][0]["id"].as_i64().unwrap();
+    let a = env.call(Who::Guest, "GET", &format!("{t}/{id}"), None).await.body;
+    assert_eq!(a["owner_id"].as_i64(), Some(x));
+    env.shared.store(false, std::sync::atomic::Ordering::Relaxed);
+    eprintln!("  visitors: ok");
+}
+
 /// The live stream: headers at once, `retry`, and a change after a write
 /// that changed rows; none after a read or a change that touched no row.
 async fn live(env: &Env) {
@@ -880,6 +965,7 @@ async fn against_postgres() {
     rules(&env).await;
     paging(&env).await;
     deep_page(&env).await;
+    visitors(&env).await;
     live(&env).await;
     let _ = child.kill().await;
 }

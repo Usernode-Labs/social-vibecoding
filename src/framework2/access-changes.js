@@ -24,7 +24,7 @@
 // alike, and who holds them, as { to: [who], via: [function] }. `before` is
 // null for a new list. A right is read, add, edit, remove, `named` (see who
 // added a row) or `give:<role>`. `to` holds
-//   anyone, members, admins   everyone, project members, project admins
+//   anyone, members, admins   whoever can open the app, project members, project admins
 //   author                    whoever added the row
 //   people, owner, role:<R>   the people a shared row is shared with
 //   own:<one of those>        the same, for rows they added themselves
@@ -36,7 +36,7 @@
 // whoever calls it.
 
 const { isDeepStrictEqual } = require('node:util');
-const { RIGHTS, isShared, isPeople } = require('./sharing');
+const { RIGHTS, isShared, isPeople, openToVisitors } = require('./sharing');
 
 const EFFECTS = Object.freeze(['wider', 'changed', 'gone', 'code', 'narrower', 'new']);
 const READ = new Map([
@@ -58,6 +58,7 @@ function titleOf(name) {
 function reach(name, right, tables) {
   const table = tables[name];
   if (table.viaFunctions?.includes(right)) return null;
+  if (right === 'read' && openToVisitors(table)) return { any: ['anyone'], own: [] };
   if (isShared(table)) {
     const { any, own } = table.access[right];
     const follows = !!table.shared.through;
@@ -94,7 +95,7 @@ function holders(name, right, { tables, functions }) {
   }
   const roles = isShared(table) ? tables[table.shared.table].shared.roles : [];
   // Everyone the row is shared with is said in one word.
-  const raw = isShared(table) ? table.access[right] : held;
+  const raw = isShared(table) && !held.any.includes('anyone') ? table.access[right] : held;
   const say = (list, own) => {
     // Rows of their own: whoever may do it to any row may do it to theirs.
     const reached = own && list.length ? [...list, ...raw.any] : list;
@@ -124,13 +125,14 @@ function rightsOf(name, declarations) {
         held: { any: [...givers, ...self], own: ['members'] } });
     }
   }
-  const read = out[0];
+  // A visitor is never told who added a row.
+  const read = openToVisitors(table) ? { who: { to: ['members'], via: [] }, held: { any: ['members'], own: [] } } : out[0];
   if (table.anonymous) out.push({ right: 'named', who: NOBODY, held: null });
   else out.push({ right: 'named', who: read.who, held: read.held, implied: true });
   return out;
 }
 
-// What neither the rows nor `previews` say: which list's people a shared one goes by.
+// What the rows do not say: which list's people a shared one goes by.
 const unsaid = (table) => table.shared?.through ?? null;
 
 /** Rows whose holders are the same before and after are one row with their rights. */
@@ -165,9 +167,7 @@ function listChange(name, was, base, next) {
   for (const [right, before] of had) rows.push({ right, before: before.who, after: NOBODY, more: false });
   if (rows.length) return { ...item, effect: rows.some((r) => r.more) ? 'wider' : 'narrower', rows: grouped(rows) };
   if (unsaid(base.tables[was]) !== unsaid(table)) return { ...item, effect: 'changed', rows: [] };
-  if (!!base.tables[was].private === !!table.private) return null;
-  // Nobody's rights change, only whether a preview has a copy of its rows.
-  return { ...item, effect: 'changed', rows: [], previews: table.private ? 'empty' : 'copied' };
+  return null;
 }
 
 const callers = (fn) => (fn.call === 'admin' ? 'admins' : 'members');

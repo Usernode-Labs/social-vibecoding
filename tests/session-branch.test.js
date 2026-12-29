@@ -888,7 +888,8 @@ test('both React starters type window.homeroom and window.usernode from the gene
   tooling.writeTableTypes(root);
   // Who can see and change what, for the root layout, on every build.
   const shown = () => JSON.parse(fs.readFileSync(path.join(root, '.homeroom/access.ts'), 'utf8').split('string[] = ')[1].replace(/;\n$/, ''));
-  assert.deepEqual(shown(), [require('../src/framework2/tables-only').MEMBER_NOTICE]);
+  assert.deepEqual(shown(), [require('../src/framework2/tables-only').MEMBER_NOTICE,
+    'If the app is shared outside the project, visitors can see what every member can see, but not who added it.']);
   const manifest = path.join(root, 'dapp.json');
   const before = fs.readFileSync(manifest, 'utf8');
   const changed = JSON.parse(before);

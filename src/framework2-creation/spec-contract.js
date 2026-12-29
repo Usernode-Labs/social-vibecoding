@@ -5,12 +5,15 @@ const agreedRules = require('../framework2/agreed-rules');
 const { fromPlan } = require('../framework2/table-rules');
 const { tokenize, MAX_SPEC_HTML_CHARS } = require('../services/spec-html');
 
-const paragraph = access.POLICY + ' Non-members cannot read or write entries.';
+// Whether people outside the project see the entries is up to who shares the
+// app, not to this version.
+const paragraph = access.POLICY + ' Non-members cannot add, change or delete entries.';
+const EARLIER = access.POLICY + ' Non-members cannot read or write entries.';
 // What a first version's documents say of access: the shared paragraph, or
 // the rules its creator agreed to (framework2/agreed-rules.js).
 const paragraphOf = (agreed) => (agreed ? agreedRules.statement(agreed) : paragraph);
 // A paragraph Homeroom wrote, for this version of the rules or an earlier one.
-const isOurs = (line) => [access.POLICY, paragraph].includes(line) || agreedRules.isStatement(line);
+const isOurs = (line) => [access.POLICY, paragraph, EARLIER].includes(line) || agreedRules.isStatement(line);
 
 // Neither a model description nor the free-form part of a plan is a
 // trusted source of permission claims. Use the same terms on every vote.

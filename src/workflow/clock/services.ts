@@ -256,6 +256,13 @@ export const JOBS: readonly Job[] = Object.freeze([
     run: (ctx: WorkContext, { pool }: JobDeps) => legacy('framework2-platform/maintenance').expireKept(pool, stopped(ctx)),
   },
   {
+    // A database's read rules are written by its releases, and one that
+    // changes no table writes none. Nothing to do once every database has
+    // them, except one an older build released during a rollout.
+    name: 'framework2-visitor-reads', everyMs: 24 * HOUR, leaseMs: 30 * MIN, newestOnly: true,
+    run: (ctx: WorkContext, { pool }: JobDeps) => legacy('framework2-platform/maintenance').openToVisitors(pool, stopped(ctx)),
+  },
+  {
     // Wallet links read off the chain (services/chain-poller.js): a run
     // every 4 seconds, backing off to a minute while the explorer is down,
     // its cursor the last run's result.

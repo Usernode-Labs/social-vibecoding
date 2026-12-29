@@ -101,11 +101,13 @@ test('app members and hidden accounts against the full PostgreSQL schema', { tim
     assert.deepEqual(await names({ search: 'jordan_', ids: [jordan, sam] }), ['jordan_t1004']);
     // What a frontend of a new-framework project gets, by who is asking.
     const people = require('../src/framework2/people');
-    const ask = (role, query = '') => people.answer({ role, uri: '/_homeroom/v1/people' + query,
+    const ask = (role, query = '', visitor = false) => people.answer({ role, visitor, uri: '/_homeroom/v1/people' + query,
       lookup: (q) => userDirectory.listAppMembers(pool, appId, q.limit, q) });
     assert.deepEqual(await ask('member', '?limit=1'), { status: 200, body: { people: [{ id: jordan, username: 'jordan_t1004' }], more: true } });
     assert.deepEqual((await ask('admin', '?ids=' + sam)).body, { people: [{ id: sam, username: 'sam_t1004' }], more: false });
     assert.equal((await ask('signed_in')).body.error.code, 'join_required');
+    assert.deepEqual((await ask('signed_in', '', true)).body, { people: [], more: false }, 'nobody outside the project gets the list');
+    assert.deepEqual((await ask('guest', '?ids=' + sam, true)).body.people, [{ id: sam, username: 'Member' }], 'or a name');
   });
 
   await t.test('lookup and search leave the platform accounts out and keep people', async () => {

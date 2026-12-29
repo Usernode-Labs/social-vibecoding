@@ -100,6 +100,8 @@ function everyone({ roles }) {
     outside({ who: 'the owner, who left the project', id: 1, role: 'owner' }),
     ...roles.map((role, i) => outside({ who: `a ${role} who left the project`, id: 10 + i, role })),
     outside({ who: 'a guest', id: null, platform: 'guest' }),
+    outside({ who: 'a visitor', id: null, platform: 'visitor', visitor: true }),
+    outside({ who: 'the owner, who left and visits', id: 1, role: 'owner', platform: 'visitor', visitor: true }),
   ];
 }
 
@@ -455,4 +457,46 @@ test('what a table\'s new rules need of the rest is changed with them, or refuse
   // A rule its rows already break changes nothing.
   await assert.rejects(apply(tables('members', 'setNull', { unique: [['owner_id', 't']] })), (e) => e.name === 'SchemaError');
   assert.equal(await as({ id: 5, platform: 'member' }, 'SELECT id FROM items'), false, 'still private');
+});
+
+test('visitors read what every member reads, whatever else, and "private" opens and closes it', { timeout: 60000 }, async (t) => {
+  const columns = { note: { type: 'text' } };
+  const tables = (notes = {}) => ({
+    notes: { preset: 'members', ...notes, columns }, votes: { preset: 'owner', columns }, kept: { preset: 'members', private: true, columns },
+    diaries: { preset: 'private', columns }, answers: { preset: 'hidden', columns }, lists: { preset: 'shared', columns },
+    clubs: { preset: 'shared', roles: [], access: { read: ['members'] }, columns },
+  });
+  const f = await database(t, tables());
+  if (!f) return;
+  const { q, as } = f;
+  const names = Object.keys(tables());
+  for (const name of names) await q(`INSERT INTO "${name}" (owner_id, note) VALUES (1, 'x')`);
+  const visitor = outside({ id: 1, platform: 'visitor' });
+  const reads = async (who) => {
+    const seen = [];
+    for (const name of names) if (await as(who, `SELECT id FROM "${name}"`)) seen.push(name);
+    return seen;
+  };
+  const open = ['notes', 'votes', 'clubs'];
+  assert.deepEqual(await reads(visitor), open, 'not even their own private rows, once out of the project');
+  assert.deepEqual(await reads(outside({ id: 1 })), [], 'somebody the app is not shared with');
+  for (const name of names) {
+    for (const sql of [`INSERT INTO "${name}" (note) VALUES ('v') RETURNING id`, `UPDATE "${name}" SET note = 'v' RETURNING id`, `DELETE FROM "${name}" RETURNING id`]) {
+      assert.equal(await as(visitor, sql), false, sql);
+    }
+  }
+  await f.apply(tables({ private: true }));
+  assert.deepEqual(await reads(visitor), open.slice(1));
+  assert.equal(await as(member({ id: 2 }), 'SELECT id FROM notes'), true, 'members see it as before');
+  await f.apply(tables());
+  assert.deepEqual(await reads(visitor), open);
+
+  // A database from before visitors: its rules name members alone.
+  const rules = () => q("SELECT tablename::text AS name, policyname::text AS rule, cmd, qual, with_check FROM pg_policies WHERE schemaname = 'public' ORDER BY 1, 2");
+  const now = await rules();
+  for (const name of open) await q(`ALTER POLICY hr_select ON "${name}" USING (pg_catalog.current_setting('homeroom.role', true) = ANY (ARRAY['member', 'admin']))`);
+  assert.deepEqual(await reads(visitor), []);
+  assert.deepEqual((await S.apply.openToVisitors(f.client, { db: f.db })).sort(), [...open].sort());
+  assert.deepEqual(await rules(), now, 'the rules a release writes, and no other rule moved');
+  assert.deepEqual(await S.apply.openToVisitors(f.client, { db: f.db }), [], 'once');
 });

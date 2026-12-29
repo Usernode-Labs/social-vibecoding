@@ -30,6 +30,9 @@ const USER = "NULLIF(pg_catalog.current_setting('homeroom.user', true), '')::big
 const ROLE = "pg_catalog.current_setting('homeroom.role', true)";
 const IS_MEMBER = `(${ROLE} = ANY (ARRAY['member', 'admin']))`;
 const IS_ADMIN = `(${ROLE} = 'admin')`;
+// `visitor` is a read by somebody outside the project whose answer hides who
+// people are: the data service sets it only then (runtime/wasm/dsvc fw.rs).
+const MAY_LOOK = `(${ROLE} = ANY (ARRAY['member', 'admin', 'visitor']))`;
 const IS_OWNER = `("owner_id" = ${USER})`;
 
 const ON_DELETE = Object.freeze({ cascade: 'CASCADE', restrict: 'RESTRICT', setNull: 'SET NULL' });
@@ -317,6 +320,7 @@ function referenceChecks(name, t, tables, lent = null) {
 
 /** The caller's own policies, by command, from the table's preset and its references (B3). */
 function ownPolicies(name, t, tables, functions, lent) {
+  const everyone = sharing.openToVisitors(t) ? MAY_LOOK : null;
   const refChecks = referenceChecks(name, t, tables, lent);
   const withRefs = (base) => [base, ...refChecks].join(' AND ');
   // Both of a person's rights end when they leave: their rows stay, and are
@@ -326,13 +330,13 @@ function ownPolicies(name, t, tables, functions, lent) {
     const rule = sharedRules(name, t, tables, functions);
     const add = rule.add && withRefs(rule.add);
     return [
-      { name: 'hr_select', command: 'SELECT', using: rule.read, check: null },
+      { name: 'hr_select', command: 'SELECT', using: everyone || rule.read, check: null },
       { name: 'hr_insert', command: 'INSERT', using: null, check: add },
       { name: 'hr_update', command: 'UPDATE', using: rule.edit, check: (rule.editCheck || rule.edit) && withRefs(rule.editCheck || rule.edit) },
       { name: 'hr_delete', command: 'DELETE', using: rule.remove, check: null },
     ].filter((p) => p.using || p.check);
   }
-  const read = { anyone: 'true', members: IS_MEMBER, owner: mine, admin: IS_ADMIN }[t.read] || null;
+  const read = { anyone: 'true', members: everyone || IS_MEMBER, owner: mine, admin: IS_ADMIN }[t.read] || null;
   const out = [];
   if (read) out.push({ name: 'hr_select', command: 'SELECT', using: read, check: null });
   if (t.write === 'members' || t.write === 'admin') {
@@ -351,7 +355,6 @@ function ownPolicies(name, t, tables, functions, lent) {
   return out;
 }
 
-const everyMemberReads = (t) => (sharing.isShared(t) ? sharing.covers(t.access.read.any, 'members') : t.read === 'anyone' || t.read === 'members');
 const follows = (t) => sharing.isShared(t) && !!t.shared.through && !t.shared.people;
 
 /** The generator's own guard on a shared table's rules (sharing.js wrote them). */
@@ -406,7 +409,7 @@ function build(decl) {
         const onDelete = col.onDelete || 'restrict';
         if (!ON_DELETE[onDelete]) throw new SchemaError('bad_declarations', `Unknown onDelete ${JSON.stringify(onDelete)}`);
         if (onDelete === 'setNull' && col.required) throw new SchemaError('bad_declarations', `${name}.${colName}: setNull on a required reference`);
-        if (onDelete === 'restrict' && !everyMemberReads(t)) {
+        if (onDelete === 'restrict' && !sharing.everyMemberReads(t)) {
           throw new SchemaError('bad_declarations', `${name}.${colName}: restrict from a table not every member reads`);
         }
         if (target.private && !t.private) throw new SchemaError('bad_declarations', `${name} refers to the private table ${col.to} and must be private too`);

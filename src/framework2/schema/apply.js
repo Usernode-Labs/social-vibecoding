@@ -716,6 +716,38 @@ async function removeExpiredKept(client, { db, now = new Date() } = {}) {
   });
 }
 
+// ── Reads by visitors ───────────────────────────────────────────────────
+
+/** The tables whose read rule was written before visitors could read them (model.js, MAY_LOOK), as [name, rule]. */
+async function closedToVisitors(client) {
+  const { rows: [serving] } = await run(client, `SELECT "declarations" FROM ${N.table(N.SCHEMA)} WHERE "kind" = 'switch' ORDER BY "id" DESC LIMIT 1`);
+  if (!serving) return [];
+  const { rows } = await run(client, `SELECT c.relname AS name FROM pg_catalog.pg_policy p JOIN pg_catalog.pg_class c ON c.oid = p.polrelid
+    WHERE c.relnamespace = 'public'::regnamespace AND p.polname = 'hr_select'
+      AND pg_catalog.pg_get_expr(p.polqual, p.polrelid) NOT LIKE '%''visitor''%'`);
+  const old = new Set(rows.map((r) => r.name));
+  return [...M.build(serving.declarations).tables.values()]
+    .map((t) => [t.name, t.policies.find((p) => p.name === 'hr_select')?.using])
+    .filter(([name, using]) => old.has(name) && using?.includes("'visitor'"));
+}
+
+/**
+ * Opens a database of before to visitors, as its next release would: that
+ * release may change no table, and then it writes no rule. Answers the names
+ * of the tables it opened. The records are locked first, so no release
+ * switches between reading its declarations and writing their rule.
+ */
+async function openToVisitors(client, { db }) {
+  if (!(await closedToVisitors(client)).length) return [];
+  return asOwner(client, db, () => withLockRetry(() => inTransaction(client, async () => {
+    await run(client, `SET LOCAL lock_timeout = '${LOCK_TIMEOUT}'`);
+    await run(client, `LOCK TABLE ${N.table(N.SCHEMA)} IN SHARE MODE`);
+    const tables = await closedToVisitors(client);
+    for (const [name, using] of tables) await run(client, `ALTER POLICY "hr_select" ON ${N.table(name)} USING (${using})`);
+    return tables.map(([name]) => name);
+  })));
+}
+
 // ── The whole apply ─────────────────────────────────────────────────────
 
 /**
@@ -915,6 +947,6 @@ async function contract(client, handle, { now = new Date() } = {}) {
 
 module.exports = {
   LOCK_TIMEOUT, KEEP_DAYS,
-  apply, prepare, switchTo, validateAfterSwitch, contract, removeExpiredKept,
+  apply, prepare, switchTo, validateAfterSwitch, contract, removeExpiredKept, openToVisitors,
   createTableSql, diff, expand, migrate, validate, precheck, switchStatements, checkDatabase, bootstrap, fillZones, asOwner, record,
 };

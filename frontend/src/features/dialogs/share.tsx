@@ -246,6 +246,7 @@ export function ShareDialog() {
               slug={linkApp.slug}
               name={linkApp.name}
               address={links.address}
+              lists={links.lists}
               onAsked={(asked) => {
                 if (!asked.decided) { leaveTo(asked.href); return; }
                 setMaking(false);

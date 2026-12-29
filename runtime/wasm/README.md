@@ -119,6 +119,8 @@ build contract, section 2) and three optional fields:
 - `role` is `guest`, `signed_in`, `member` or `admin`; when it is present,
   `user` is null exactly when it is `guest`. `username` (at most 128 bytes)
   needs a user. `decl` is lowercase SHA-256 hex.
+- `visitor: true`, on a `tables` pass of a `guest` or `signed_in` only: the
+  app is shared with this person, who may read what every member reads.
 - `common`'s `verify` refuses a pass that breaks any of these. An old pass
   reads and signs as before: an absent field is not written.
 - Who takes which: the runner `req`, `setup`, `fn`; the table service
@@ -1090,7 +1092,7 @@ statements is never reached. Verdicts are cached by text (4,096 entries).
 
 **Frames by scope:**
 
-- `tables`: `{pass, r, s, p, op?, ro}`, one statement the table service
+- `tables`: `{pass, r, s, p, op?, ro, visitor?}`, one statement the table service
   built; no batch, client or transaction. A read (`ro: true`) is one SELECT
   with no `op`: `BEGIN READ ONLY`, the settings, the statement and `COMMIT`,
   pipelined. A write is one INSERT, UPDATE or DELETE with its `op`, in B3's
@@ -1101,7 +1103,11 @@ statements is never reached. Verdicts are cached by text (4,096 entries).
   `SET LOCAL ROLE <db>_tbl`; the statement; back to `<db>_fn` and the result
   stored with `user_id` and `stmt` (the statement's SHA-256); `COMMIT`. Two
   repeats of one write at once queue on the lock: one runs, the other gets
-  its stored answer.
+  its stored answer. `visitor: true` on a read whose pass says `visitor` too sets
+  `homeroom.role` to `visitor`, the role the policies open a member-wide
+  table to: the table service sends it because it answers such a read with
+  stand-ins for people (`tables/src/visitors.rs`). Without either, the read
+  finds no rows.
 - `fn`: a function's call, one SERIALIZABLE transaction on a client of its
   own (`c` > 0): `{pass, r, c, tx: "begin", fn, op?}`, then
   `{pass, r, c, s, p}` for each statement, then `{pass, r, c, tx: "commit", a}`

@@ -60,18 +60,26 @@ async function erasePerson(pool, config, appId, userId) {
   }
 }
 
-async function expireKept(pool, shouldStop = () => false) {
+/** `work(client, target)` in every app's database, one that fails holding back no other. */
+async function everywhere(pool, shouldStop, what, work) {
   if (process.env.USERNODE_ENV === 'staging') return;
   const errors = [];
   for (const target of await databases(pool)) {
     if (shouldStop()) break;
     try {
-      await visit(target, (client) => S.apply.removeExpiredKept(client, { db: target.db }));
+      await visit(target, (client) => work(client, target));
     } catch (err) {
       errors.push(err);
     }
   }
-  if (errors.length) throw new AggregateError(errors, `Kept-data cleanup failed for ${errors.length} databases`);
+  if (errors.length) throw new AggregateError(errors, `${what} failed for ${errors.length} databases`);
 }
 
-module.exports = { erasePerson, expireKept };
+const expireKept = (pool, shouldStop = () => false) => everywhere(pool, shouldStop, 'Kept-data cleanup',
+  (client, { db }) => S.apply.removeExpiredKept(client, { db }));
+
+/** Lets visitors read what every member reads, in the databases made before they could (schema/apply.js). */
+const openToVisitors = (pool, shouldStop = () => false) => everywhere(pool, shouldStop, 'Opening to visitors',
+  (client, { db }) => S.apply.openToVisitors(client, { db }));
+
+module.exports = { erasePerson, expireKept, openToVisitors };

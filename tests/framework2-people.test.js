@@ -46,6 +46,18 @@ test('a member lists the project, names stored ids and finds people by the start
   assert.equal(seen.length, asked, 'nobody to name: nothing is asked');
 });
 
+test('somebody the app is shared with is told nobody\'s name, and nobody is looked up for them', async () => {
+  const lookup = () => assert.fail('somebody was looked up');
+  for (const role of ['guest', 'signed_in']) {
+    const ask = async (q) => (await people.answer({ role, visitor: true, uri: `/_homeroom/v1/people${q}`, lookup })).body;
+    assert.deepEqual(await ask('?ids=4503599627370495,1'), { people: [{ id: 4503599627370495, username: 'Member' }, { id: 1, username: 'Member' }], more: false });
+    assert.deepEqual(await ask(''), { people: [], more: false });
+    assert.deepEqual(await ask('?search=an'), { people: [], more: false });
+    assert.deepEqual(await ask('?ids=1&search=an'), { people: [], more: false }, 'a search never says who matches');
+    assert.equal((await people.answer({ role, visitor: true, uri: '/_homeroom/v1/people?limit=500', lookup })).status, 400);
+  }
+});
+
 test('only members may read it, and a wrong question is told what is wrong', async (t) => {
   const { as } = await serve(t);
   await assert.rejects(as('guest').people(), { status: 401, code: 'account_required' });

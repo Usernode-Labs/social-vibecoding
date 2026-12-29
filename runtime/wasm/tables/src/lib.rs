@@ -12,7 +12,8 @@
 //! runners'), `DSVC_URLS` (the data service's replicas), `DSVC_WATCH_PORT`
 //! (3001), `PLATFORM_INTERNAL_URL` (where the declarations are read),
 //! `WASM_RUNNER_TOKEN` (the runners' token: the declarations sit behind the
-//! module fetch's guard, src/routes/wasm-internal.js), `LIVE_MAX` (10000),
+//! module fetch's guard, src/routes/wasm-internal.js; visitors' stand-ins are
+//! keyed by it too, visitors.rs), `LIVE_MAX` (10000),
 //! `LIVE_PER_APP` (2000), `WORKERS` (threads).
 
 // An error answer is built once per failed request and returned at once;
@@ -29,6 +30,7 @@ pub mod query;
 pub mod reply;
 pub mod sql;
 pub mod values;
+pub mod visitors;
 
 use anyhow::Result;
 use serde_json::json;
@@ -49,11 +51,13 @@ pub struct Config {
 /// Serves on `listener` until the process ends; the watch connections run beside it.
 pub async fn serve(cfg: Config, listener: tokio::net::TcpListener) -> Result<()> {
     let live = live::Live::new(cfg.live.clone());
+    let visitors = visitors::Maker::new(cfg.platform_token.as_deref());
     let state = Arc::new(http::State::new(
         cfg.pass_key,
         fetch::DeclStore::new(&cfg.platform_url, cfg.platform_token),
         data::DataClient::new(cfg.dsvc_urls.clone()),
         live.clone(),
+        visitors,
     ));
     tokio::spawn(live.watch(cfg.dsvc_urls.clone(), cfg.watch_port));
     log::info(

@@ -185,7 +185,7 @@ async function startRuntime({ serverUrl, db, log }: { serverUrl: string; db: str
 
     function sign(scope: 'watch' | 'tables' | 'fn', person: Caller, { declHash = null, moduleHash = null }: { declHash?: string | null; moduleHash?: string | null } = {}) {
       const claims = passClaims({ appId: 1, ses: 0, db, scope, declHash, moduleHash,
-        userId: person?.id, username: person?.username, role: person?.role });
+        userId: person?.id, username: person?.username, role: person?.role, visitor: scope === 'tables' && person?.visitor });
       const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
       return body + '.' + crypto.sign(null, Buffer.from(body), privateKey).toString('base64url');
     }

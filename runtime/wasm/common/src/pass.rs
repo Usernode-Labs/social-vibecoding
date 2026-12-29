@@ -42,6 +42,10 @@ pub struct Pass {
     /// Who the person is to the app (B3); required for `tables`, `fn` and `watch`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<Role>,
+    /// `tables`, for somebody outside the project: the app is shared with
+    /// them, so they may read what every member reads.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub visitor: bool,
     /// SHA-256 (lowercase hex) of the release's normalized declarations;
     /// required for `tables`, `fn` and `migrate`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -236,6 +240,7 @@ impl PassKey {
             user: w.user,
             username: w.username,
             role: w.role,
+            visitor: w.visitor,
             decl: w.decl,
             scope: w.scope,
             exp: w.exp,
@@ -260,6 +265,8 @@ struct Wire {
     username: Option<String>,
     #[serde(default)]
     role: Option<Role>,
+    #[serde(default)]
+    visitor: bool,
     #[serde(default)]
     decl: Option<String>,
     scope: Scope,
@@ -295,6 +302,9 @@ fn shape(w: &Wire) -> Result<(), PassError> {
         if (role == Role::Guest) != w.user.is_none() {
             return refuse("user is null exactly when role is guest".into());
         }
+    }
+    if w.visitor && !(w.scope == Scope::Tables && matches!(w.role, Some(Role::Guest | Role::SignedIn))) {
+        return refuse("only a table pass of somebody outside the project is a visitor's".into());
     }
     if let Some(name) = &w.username {
         if w.user.is_none() {
@@ -450,6 +460,10 @@ mod tests {
         assert!(refused(&format!(r#""scope":"tables","decl":"{d}","role":"guest","username":"jo""#)).contains("no username"));
         assert!(refused(&format!(r#""scope":"tables","decl":"{}","role":"member","user":1"#, "A".repeat(64))).contains("decl"));
         assert!(refused(&format!(r#""scope":"tables","decl":"{d}","role":"member","user":1,"username":"""#)).contains("username"));
+        let v = ok(&format!(r#""scope":"tables","decl":"{d}","role":"signed_in","user":7,"visitor":true"#));
+        assert!(v.visitor && !t.visitor && !g.visitor);
+        assert!(refused(&format!(r#""scope":"tables","decl":"{d}","role":"member","user":7,"visitor":true"#)).contains("visitor"));
+        assert!(refused(r#""scope":"watch","role":"guest","visitor":true"#).contains("visitor"));
         // An unknown role or scope is not a pass at all.
         assert_eq!(key.verify(&pass(&format!(r#""scope":"tables","decl":"{d}","role":"owner","user":1"#)), now), Err(PassError::Malformed));
         assert_eq!(key.verify(&pass(r#""scope":"admin""#), now), Err(PassError::Malformed));
@@ -482,11 +496,12 @@ mod tests {
         assert!(refused(r#""scope":"req","user":null"#).contains("names its module"));
         assert!(refused(r#""scope":"setup","user":null"#).contains("names its module"));
 
-        // A new pass signed here reads back the same, and writes no empty module.
+        // A new pass signed here reads back the same, and writes no empty module nor an absent mark.
         let p = Pass { v: 1, app: 9, db: "app_x".into(), user: Some(4), username: Some("jo".into()), role: Some(Role::Admin), decl: Some(d.clone()), scope: Scope::Tables, exp: now + 60, ..Default::default() };
         let tok = sign(&pk8, &p).unwrap();
         assert!(!String::from_utf8(URL_SAFE_NO_PAD.decode(tok.split('.').next().unwrap()).unwrap()).unwrap().contains("\"mod\""));
         assert_eq!(key.verify(&tok, now).unwrap(), p);
+        assert!(!serde_json::to_string(&p).unwrap().contains("visitor"));
     }
 
     #[test]

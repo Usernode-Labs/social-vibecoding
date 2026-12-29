@@ -84,14 +84,21 @@ pub struct Frame<'a> {
     pub params: &'a [Option<String>],
     /// The operation ID of a write (`x-usernode-op`); None for a read.
     pub op: Option<&'a str>,
+    /// The app is shared with the asker, who is outside the project and gets
+    /// stand-ins for people (visitors.rs). Without this the data service reads
+    /// nothing for them.
+    pub visitor: bool,
 }
 
 impl Frame<'_> {
-    /// `{pass, r, s, p, op?, ro}` (contract, section 5): `ro` for a read.
+    /// `{pass, r, s, p, op?, ro, visitor?}` (contract, section 5): `ro` for a read.
     pub fn encode(&self, r: u64) -> Vec<u8> {
         let mut v = json!({ "pass": self.pass, "r": r, "s": self.sql, "p": self.params, "ro": self.op.is_none() });
         if let Some(op) = self.op {
             v["op"] = json!(op);
+        }
+        if self.visitor {
+            v["visitor"] = json!(true);
         }
         v.to_string().into_bytes()
     }
@@ -264,9 +271,11 @@ mod tests {
     #[test]
     fn frames() {
         let p = vec![Some("1".to_string()), None];
-        let read = Frame { pass: "P", sql: "SELECT 1", params: &p, op: None };
+        let read = Frame { pass: "P", sql: "SELECT 1", params: &p, op: None, visitor: false };
         assert_eq!(String::from_utf8(read.encode(7)).unwrap(), r#"{"p":["1",null],"pass":"P","r":7,"ro":true,"s":"SELECT 1"}"#);
-        let write = Frame { pass: "P", sql: "DELETE", params: &[], op: Some("abc") };
+        let visitor = Frame { visitor: true, ..read };
+        assert_eq!(String::from_utf8(visitor.encode(7)).unwrap(), r#"{"p":["1",null],"pass":"P","r":7,"ro":true,"s":"SELECT 1","visitor":true}"#);
+        let write = Frame { pass: "P", sql: "DELETE", params: &[], op: Some("abc"), visitor: false };
         assert_eq!(String::from_utf8(write.encode(8)).unwrap(), r#"{"op":"abc","p":[],"pass":"P","r":8,"ro":false,"s":"DELETE"}"#);
     }
 
