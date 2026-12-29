@@ -783,7 +783,7 @@ test('one breakpoint constant, read through matchMedia, in step with lg:', () =>
     'no matchMedia degrades to the desktop layout, not a phone layout');
   assert.match(html, /id="settings-sidebar-col" class="hidden lg:block lg:w-56/,
     'the sidebar switches at lg — the constant must match it');
-  assert.match(html, /<div class="lg:flex lg:items-start lg:gap-6">[\s\S]{0,400}settings-sidebar-col/,
+  assert.match(html, /<div class="settings-frame-cols lg:flex lg:items-start lg:gap-6">[\s\S]{0,400}settings-sidebar-col/,
     'the shell row switches at lg');
   const css = read('public/css/app.css');
   assert.match(css, /@media \(min-width: 1024px\) \{\s*#settings-sidebar-col \{/,

@@ -452,7 +452,7 @@ test('a notification from Homeroom bot wears the bot\'s own face, or its project
   // Emoji only: the tile holds it; no picture.
   const emojiFace = renderToHtml(createElement(sheet.AvatarChip, { view: aboutApp({ appIconEmoji: '🌱' }) }));
   assert.match(emojiFace, /data-icon="emoji"/);
-  assert.match(emojiFace, /<span class="text-3xl leading-none" aria-hidden="true">🌱<\/span>/);
+  assert.match(emojiFace, /<span class="app-icon-emoji text-3xl leading-none" aria-hidden="true">🌱<\/span>/);
   assert.doesNotMatch(emojiFace, /data-bot-avatar|<img /);
   // Neither: the name's letter, on the plain tile every other project screen draws.
   const letterFace = renderToHtml(createElement(sheet.AvatarChip, { view: aboutApp({}) }));

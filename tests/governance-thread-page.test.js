@@ -104,7 +104,7 @@ test('each kind says what it does in its own words, with its number in the bar',
     // (thread-head.tsx ThreadHeadCard): the kicker and its pill, the title,
     // then ⋯ and ×, and no five steps under it.
     assert.match(bar, /<header class="messages-thread-header">/, `${kind}: the head card's header`);
-    assert.match(bar, /class="min-w-0 flex-1 dev-thread-bar-text"><div class="flex min-w-0 items-center gap-2"><div class="messages-thread-kicker min-w-0" data-gov-kicker="">/, `${kind}: the small line first`);
+    assert.match(bar, /class="min-w-0 flex-1 dev-thread-bar-text"><div class="dev-thread-bar-line flex min-w-0 items-center gap-2"><div class="messages-thread-kicker min-w-0" data-gov-kicker="">/, `${kind}: the small line first`);
     assert.match(bar, new RegExp(`<div class="messages-thread-name line-clamp-2 dev-request-bar-title" data-gov-bar-title="${r.id}">`), `${kind}: then the title`);
     assert.match(bar, /data-thread-exit="close"/, `${kind}: its ×`);
     assert.doesNotMatch(bar, /dev-thread-head-steps/, `${kind}: no five steps`);

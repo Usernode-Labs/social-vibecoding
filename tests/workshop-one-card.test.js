@@ -335,7 +335,8 @@ test('from 768px to 1179px the Workshop\'s column rests its reply box on its car
     'the card\'s foot gap and the 24px the reply box keeps over it (THE FOOT\'S ROOM)');
   assert.equal(value(mid[0], '--foot-over-safe'), 'max(0px, calc(var(--platform-safe-bottom, 0px) - var(--foot-room)))',
     'what the home-indicator strip asks beyond that room');
-  const inside = all.filter((r) => r.selector === `${COL} > *` && inMedia(r) === MID);
+  // Each box by its name, not `> *` (tests/app-css-touch-smoothness.test.js).
+  const inside = all.filter((r) => r.selector.startsWith(`${COL} > :where(`) && inMedia(r) === MID);
   assert.equal(inside.length, 1, 'what is in it, in the same query');
   assert.equal(value(inside[0], '--platform-tabs-h'), '0px', 'no bar under the card');
   assert.equal(value(inside[0], '--platform-safe-bottom'), 'var(--foot-over-safe)');

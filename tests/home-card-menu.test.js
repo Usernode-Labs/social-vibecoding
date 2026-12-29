@@ -2404,7 +2404,7 @@ test('grid tile: Retry sits beside "Error" and the card is not greyed', () => {
   const card = html.match(/<div[^>]*class="(app-card [^"]*)"[^>]*data-slug="broken"/)[1];
   assert.doesNotMatch(card, /grayscale/);
   assert.match(card, /cursor-not-allowed/);
-  assert.match(html, /<div class="relative w-14 h-14 shrink-0 grayscale-\[0\.75\]">/);
+  assert.match(html, /<div class="app-card-icon relative w-14 h-14 shrink-0 grayscale-\[0\.75\]">/);
   assert.match(html, /<div class="app-card-retry flex items-center justify-center gap-1"><p class="app-card-status text-\[color:var\(--state-blocked\)\]" title="Build failed: x">Error<\/p><button type="button" class="retry-btn relative inline-flex/);
   assert.match(html, /aria-label="Retry Broken App">Retry<\/button>/);
   assert.doesNotMatch(html, /top-2 right-2/);

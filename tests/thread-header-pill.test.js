@@ -59,7 +59,7 @@ test('a change\'s bar is the head: the project\'s tile first, "Change #N", its t
     'the list button, then the tile, which links to the project\'s hub (#7685)');
   // 19 Nov 2026: "Change #N" is the small line's; the title is the change's
   // own, its number until it has one.
-  assert.match(html, /<div class="min-w-0 flex-1 dev-thread-bar-text"><div class="flex min-w-0 items-center gap-2"><div class="messages-thread-kicker min-w-0" data-change-kicker="">Change #9200<\/div><\/div>/);
+  assert.match(html, /<div class="min-w-0 flex-1 dev-thread-bar-text"><div class="dev-thread-bar-line flex min-w-0 items-center gap-2"><div class="messages-thread-kicker min-w-0" data-change-kicker="">Change #9200<\/div><\/div>/);
   assert.match(html, /<div class="messages-thread-name min-w-0"><span class="dev-thread-bar-title">Change #9200<\/span><\/div>/);
   assert.match(html, /<div class="messages-thread-sub" data-change-category="">Homeroom · Project workflows<\/div>/,
     'the project, then the topic, which app.css puts on the small line');

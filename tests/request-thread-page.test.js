@@ -103,7 +103,7 @@ test('the stream: "N replies", a GitHub reply in the same row with "· on GitHub
     ],
   };
   const html = renderComponent(TRANSCRIPT, 'RequestRows', { view });
-  assert.match(html, /class="messages-reply-count"[^>]*><span>2 replies<\/span>/);
+  assert.match(html, /class="messages-reply-count"[^>]*><span class="messages-reply-count-words">2 replies<\/span>/);
   assert.match(html, /gc-msg gc-msg-github[\s\S]*?priya[\s\S]*?· on GitHub/);
   assert.match(html, /data-request-event="claim"[\s\S]*?<b>evan<\/b> started working on this/);
   assert.match(html, /data-request-event="spec"[\s\S]*?<b>evan<\/b> posted plan v1[\s\S]*?>Read</);
@@ -741,7 +741,7 @@ test('#6020: Homeroom\'s plan comments leave a request\'s stream where their own
   assert.doesNotMatch(html, /posted a plan for this request/, 'the comment is not drawn under its own line');
   assert.equal((html.match(/data-request-event="spec"/g) || []).length, 2, 'each version keeps its line');
   assert.match(html, /<b>evan<\/b> posted plan v2[\s\S]*?>Read</);
-  assert.match(html, /<span>1 reply<\/span>/, 'only the person counts as a reply');
+  assert.match(html, /<span class="messages-reply-count-words">1 reply<\/span>/, 'only the person counts as a reply');
 });
 
 test('#6020: one person\'s plan line never hides another\'s comment, nor another version\'s', () => {

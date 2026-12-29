@@ -2161,7 +2161,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
     const date = new Date(tryStarts[which - 1]).toLocaleDateString(undefined, inZone({ day: 'numeric', month: 'short' }));
     return (
       <div className="messages-reply-count" data-bot-try={which}>
-        <span>{t('messages:bot.track.tryDivider', { number: String(which), date })}</span>
+        <span className="messages-reply-count-words">{t('messages:bot.track.tryDivider', { number: String(which), date })}</span>
       </div>
     );
   };
@@ -2219,7 +2219,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               answer to the same question, so it waits. */}
           {thread?.error || unasked || (opensWithOwnWords && !counted) ? null : (
             <div className="messages-reply-count" aria-hidden={!merged.length && !reading}>
-              <span>{counted ? t('messages:replies.count', { count: counted }) : knownReplies ? t('messages:replies.count', { count: knownReplies }) : reading ? t('messages:replies.loading') : t('messages:replies.none')}</span>
+              <span className="messages-reply-count-words">{counted ? t('messages:replies.count', { count: counted }) : knownReplies ? t('messages:replies.count', { count: knownReplies }) : reading ? t('messages:replies.loading') : t('messages:replies.none')}</span>
             </div>
           )}
           {/* 26 Dec 2026: shaped as messages, where they will be (they were a
@@ -2750,7 +2750,7 @@ function ChatOpeningLine(): ReactNode {
       >
         <div className="dev-thread-page-post" data-thread-page-post=""><ThreadRootPost as="div" message={false} className="dev-thread-card" attrs={{ 'data-thread-card': '' }}>{null}</ThreadRootPost></div>
         <div className="dev-thread-page-replies" data-thread-page-replies="">
-          <div className="messages-reply-count" role="status"><span>{t('messages:replies.loading')}</span></div>
+          <div className="messages-reply-count" role="status"><span className="messages-reply-count-words">{t('messages:replies.loading')}</span></div>
           <PrivateThreadLoading />
         </div>
       </ThreadPage>

@@ -85,7 +85,7 @@ export function GovernanceBar({ g, shortcut = null }: { g: GovernanceView; short
       lead={<ThreadShowList />}
       tile={<ThreadBarTile />}
       line={(
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="dev-thread-bar-line flex min-w-0 items-center gap-2">
           <div className="messages-thread-kicker min-w-0" data-gov-kicker="">{t(g.kicker.id, g.kicker.values)}</div>
           {pill ? <span className="shrink-0" data-gov-status={pill.key}><ChangeTag s={pill} /></span> : null}
         </div>

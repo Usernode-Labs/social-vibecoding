@@ -310,7 +310,7 @@ function AppCardTile({ app, style, yours, live, editing, rich = false, openedAt 
         (window as any).App?.navigateToApp(app.slug);
       }}
     >
-      <div className={app.showRetry ? 'relative w-14 h-14 shrink-0 grayscale-[0.75]' : 'relative w-14 h-14 shrink-0'}>
+      <div className={app.showRetry ? 'app-card-icon relative w-14 h-14 shrink-0 grayscale-[0.75]' : 'app-card-icon relative w-14 h-14 shrink-0'}>
         {/*
             EDIT MODE (#4669). The remove badge sits on the icon wrapper, not
             the card, so the wiggle's transform on this node and the kit's
@@ -406,7 +406,7 @@ function AppCardTile({ app, style, yours, live, editing, rich = false, openedAt 
           </span>
         ) : null}
       </div>
-      <div className="w-full min-w-0">
+      <div className="app-card-words w-full min-w-0">
         <div className="app-card-title" title={app.name}>{app.name}</div>
         {app.statusLabel && app.showRetry ? (
           <div className="app-card-retry flex items-center justify-center gap-1">

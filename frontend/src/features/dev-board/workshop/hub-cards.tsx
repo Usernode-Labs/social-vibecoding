@@ -853,7 +853,7 @@ export function ForYouCard({
   if (!needs && !work && !room) return null;
   return (
     <section className="dev-ws-hub-section" data-ws-hub-for-you="" aria-labelledby={headId}>
-      <SectionHeader id={headId} className={HUB_HEAD}>{t('project:hub.forYou.title')}</SectionHeader>
+      <SectionHeader id={headId} className={`dev-ws-foryou-head ${HUB_HEAD}`}>{t('project:hub.forYou.title')}</SectionHeader>
       <div className="dev-ws-strip dev-ws-foryou">
         {owes
           ? <NeedsRow queue={queue} waiting={waiting} canPost={canPost} onOpen={onNeeds} outsider={outsider} />

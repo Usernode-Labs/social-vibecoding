@@ -38,7 +38,7 @@ const WIP_HIDES = [
   // The Workshop's door opens the board under the look, so the board has no "‹ All items" line of its own.
   // Under this look alone: the standard look's door opens the overview, and its board keeps the line (20 Nov 2026).
   // For you's label heads the vote line alone on the hub, so it goes when there is no vote line.
-  'html:root #dev-workshop [data-ws-hub-for-you]:not(:has(> .dev-ws-foryou > :is(.dev-ws-week-note, [data-ws-hub-needs]))) > :first-child',
+  'html:root #dev-workshop [data-ws-hub-for-you]:not(:has(> .dev-ws-foryou > :is(.dev-ws-week-note, [data-ws-hub-needs]))) > :where(.dev-ws-foryou-head):first-child',
   // The end of a run shows a picture of the brand's where the little pile, or the tick, was (20 Nov 2026), and Needs you's own page (#needs) draws it the same (2 Dec 2026).
   'html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone > :is(.rf-end-stack, .rf-end-mark)',
   // Needs you does not carry the project's paused-changes notice: voting goes on (20 Nov 2026).
@@ -72,7 +72,7 @@ const WIP_HIDES = [
 const MENU_SCOPE = 'html:root';
 const MENU_HIDES = [
   // With the sidebar open, Homeroom's logo is the panel's brand, so the top bar does not repeat it (asked 19 Nov 2026).
-  'html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #platform-header #header-title > span:has(> span > #header-title-name > svg)',
+  'html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #platform-header #header-title > :where(.header-title-line):is(span):has(> span > #header-title-name > svg)',
   // The sidebar's glass sheet and the top bar's fill: the panel and the page are the ground now.
   'html:root #platform-tabs::before',
   'html:root body #platform-header#platform-header::before',

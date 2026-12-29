@@ -112,6 +112,16 @@ const onTop = (page, sel) => page.evaluate((q) => {
 }, sel);
 
 /**
+ * Past the move between two pages. While its animation runs, a hit test
+ * answers the page's root whatever is drawn, and a page can show its content
+ * well before the animation is over: a fixed 300 ms ended inside it.
+ */
+const settled = async (page) => {
+  await page.waitForTimeout(300);
+  await page.waitForFunction(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2) !== document.documentElement, null, { timeout: 5_000 });
+};
+
+/**
  * The project's Workshop with `shows` open: its page on screen, at the
  * thread's own address, the thread drawn in the Workshop's panel and, where
  * `beside`, its list beside it; All workshop threads' column shut.
@@ -135,7 +145,7 @@ async function onWorkshop(page, slug, shows, beside, at) {
   });
   assert.equal(s.column, false, `${at}: All workshop threads' column has gone with its page`);
   if (beside) assert.equal(s.listBeside, true, `${at}: the project's list is beside the thread`);
-  await page.waitForTimeout(300);
+  await settled(page);
   assert.equal(await onTop(page, '.dev-ws-side .dev-thread-card'), 'on top', `${at}: the thread is on screen`);
 }
 
@@ -174,7 +184,7 @@ test('a link to a thread in a conversation beside All workshop threads opens its
       await conversation();
       const back = await page.evaluate(() => ({ hash: location.hash, side: new URLSearchParams(location.search).get('side') }));
       assert.deepEqual(back, left, `${at}: Back is where the link was followed`);
-      await page.waitForTimeout(300);
+      await settled(page);
       assert.equal(await onTop(page, '#side-panel-frame'), 'on top', `${at}: the conversation is on screen after Back`);
       assert.equal((await entries(page)).at, before.at, `${at}: one press back`);
 
@@ -209,7 +219,7 @@ test('a link in a thread\'s replies to another project\'s thread opens that proj
       await page.goBack();
       await inColumn();
       assert.equal(await page.evaluate(() => location.search + location.hash), left, `${at}: Back is where the link was followed`);
-      await page.waitForTimeout(300);
+      await settled(page);
       assert.equal(await onTop(page, `${COLUMN_PAGE} .dev-thread-card`), 'on top', `${at}: the request is on screen after Back`);
       assert.equal(await page.evaluate(() => document.getElementById('app-view').getBoundingClientRect().width > 0 && !document.getElementById('app-view').classList.contains('hidden')), false, `${at}: the Workshop has gone`);
 

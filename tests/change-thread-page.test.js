@@ -117,7 +117,7 @@ test('ChangeRows: "N replies", then Messages rows and quiet lines in the order t
     ],
   };
   const html = renderComponent(TRANSCRIPT, 'ChangeRows', { view });
-  assert.match(html, /class="messages-reply-count" data-change-replies="1"><span>1 reply<\/span>/);
+  assert.match(html, /class="messages-reply-count" data-change-replies="1"><span class="messages-reply-count-words">1 reply<\/span>/);
   const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
   assert.ok(at('data-change-event="submitted"') < at('data-change-event="preview"'));
   assert.ok(at('data-change-event="preview"') < at('data-change-event="vote"'));
@@ -269,21 +269,21 @@ test('ChangeRows: a change built for a request says the conversation lives on it
   const closed = renderComponent(TRANSCRIPT, 'ChangeRows', {
     view: { lead: { language: 'change', change: { loaded: true, closed: 'Only you can see this change. Its conversation so far is on the request.', issue } }, messages: [] },
   });
-  assert.match(closed, /<div class="messages-reply-count dev-change-issue-pointer" data-change-issue="4856"><span>Conversation lives on <a href="#app\/homeroom\/dev\/issues\/4856" class="dev-change-issue-link" data-issue-ref="4856">#4856<\/a><\/span><\/div>/);
+  assert.match(closed, /<div class="messages-reply-count dev-change-issue-pointer" data-change-issue="4856"><span class="messages-reply-count-words">Conversation lives on <a href="#app\/homeroom\/dev\/issues\/4856" class="dev-change-issue-link" data-issue-ref="4856">#4856<\/a><\/span><\/div>/);
   assert.match(closed, /Its conversation so far is on the request\./);
   assert.doesNotMatch(closed, /No replies yet/);
   // Loaded, no replies of its own: the same pointer row, no closed note.
   const empty = renderComponent(TRANSCRIPT, 'ChangeRows', {
     view: { lead: { language: 'change', change: { loaded: true, closed: null, issue } }, messages: [] },
   });
-  assert.match(empty, /data-change-issue="4856"[^>]*><span>Conversation lives on <a href="#app\/homeroom\/dev\/issues\/4856"/);
+  assert.match(empty, /data-change-issue="4856"[^>]*><span class="messages-reply-count-words">Conversation lives on <a href="#app\/homeroom\/dev\/issues\/4856"/);
   assert.doesNotMatch(empty, /dev-change-closed-note|No replies yet/);
   // Replies of its own too: "More of the conversation" above the usual row.
   const replied = renderComponent(TRANSCRIPT, 'ChangeRows', {
     view: { lead: { language: 'change', change: { loaded: true, closed: null, issue } }, messages: [row({ id: 4, username: 'cilokman' })] },
   });
   assert.match(replied, /<p class="dev-change-issue-pointer" data-change-issue="4856"><span>More of the conversation is on <a href="#app\/homeroom\/dev\/issues\/4856" class="dev-change-issue-link" data-issue-ref="4856">#4856<\/a><\/span><\/p>/);
-  assert.match(replied, /class="messages-reply-count" data-change-replies="1"><span>1 reply<\/span>/);
+  assert.match(replied, /class="messages-reply-count" data-change-replies="1"><span class="messages-reply-count-words">1 reply<\/span>/);
   // While the replies load, the line is "Loading replies…" as before.
   const loading = renderComponent(TRANSCRIPT, 'ChangeRows', {
     view: { lead: { language: 'change', change: { loaded: false, closed: null, issue } }, messages: [] },
@@ -297,7 +297,7 @@ test('ChangeRows: a change built for no request keeps today\'s empty states', ()
   const html = renderComponent(TRANSCRIPT, 'ChangeRows', {
     view: { lead: { language: 'change', change: { loaded: true, closed } }, messages: [] },
   });
-  assert.match(html, /<div class="messages-reply-count" data-change-replies="0"><span>No replies yet<\/span><\/div>/);
+  assert.match(html, /<div class="messages-reply-count" data-change-replies="0"><span class="messages-reply-count-words">No replies yet<\/span><\/div>/);
   assert.match(html, /Share it with the group to start a discussion\./);
   assert.doesNotMatch(html, /dev-change-issue-pointer|Conversation lives on/);
 });
