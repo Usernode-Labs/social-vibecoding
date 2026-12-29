@@ -552,8 +552,8 @@
     "description": "Shown in the \"Your feedback\" sheet when the viewer has never sent feedback."
   },
   "feedback.truncated": {
-    "text": "Showing the 50 you sent most recently.",
-    "description": "Note under the list in the \"Your feedback\" sheet when the viewer has sent more than the 50 shown."
+    "text": "Showing the 50 with the newest activity.",
+    "description": "Note under the list in the \"Your feedback\" sheet when the viewer has sent more than the 50 shown, which are the 50 with the newest replies or feedback."
   },
   "feedback.status.received": {
     "text": "Received",
@@ -587,6 +587,10 @@
     "text": "sent {{when}}",
     "description": "On a row of the \"Your feedback\" sheet: when the feedback was sent. {{when}} is a short age such as \"just now\", \"3h ago\" or \"3d ago\", or, a week or more back, a date such as \"Mar 4\". Lower case."
   },
+  "feedback.latestReply": {
+    "text": "Latest reply from {{name}}",
+    "description": "Title of the row under a piece of feedback in the \"Your feedback\" sheet, naming the person who wrote the newest reply in the request's discussion. It opens that discussion at the reply. {{name}} is their username."
+  },
   "feedback.summary.none": {
     "text": "Nothing sent yet",
     "description": "Summary line of the feedback the viewer has sent, when there is none."
@@ -606,6 +610,14 @@
   "feedback.summary.sentCounted_other": {
     "text": "{{number}} sent · {{counted}} counted",
     "description": "Summary line at the top of the \"Your feedback\" sheet. {{number}} is how many pieces of feedback the viewer has sent, already formatted (\"1,500\"); {{count}} is the same number, for the plural. {{counted}} is how many of them earned points, also formatted."
+  },
+  "feedback.summary.replied_one": {
+    "text": "{{number}} with a reply",
+    "description": "Summary line at the top of the \"Your feedback\" sheet, after the sent and counted figures: one of the viewer's pieces of feedback has a reply. {{number}} is 1; {{count}} is the same number, for the plural."
+  },
+  "feedback.summary.replied_other": {
+    "text": "{{number}} with a reply",
+    "description": "Summary line at the top of the \"Your feedback\" sheet, after the sent and counted figures: how many of the viewer's pieces of feedback have a reply. {{number}} is how many, already formatted (\"1,500\"); {{count}} is the same number, for the plural."
   },
   "friends.title": {
     "text": "Friends",

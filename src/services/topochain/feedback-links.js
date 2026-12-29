@@ -11,7 +11,8 @@ const repoRef = require('../repo-ref');
 // app's own repository, so its requests live on that app's board. Read once
 // per request, and used only when its repo is the one the report went to.
 const SELF_APP_SQL = `
-  SELECT slug, name, repo_url
+  SELECT id, slug, name, repo_url,
+         collab_visibility, view_visibility, moderation_suspended_at
     FROM apps
    WHERE self_hosted = TRUE
    ORDER BY id ASC

@@ -39,6 +39,14 @@ const NOTE_CLASS = 'text-sm text-zinc-500 dark:text-zinc-400';
 // × as a character: this is text, not HTML source.
 const TIMES = '×';
 
+export interface FeedbackReplyView {
+  id: number;
+  slug: string;
+  title: string;
+  excerpt: string | null;
+  when: string | null;
+}
+
 export interface FeedbackRowView {
   key: string;
   title: string;
@@ -48,6 +56,7 @@ export interface FeedbackRowView {
   statusClassName: string;
   href: string | null;
   edit: { reportId: number; version: number; title: string; description: string; secondsLeft: number; expiresAt: number } | null;
+  reply: FeedbackReplyView | null;
 }
 
 export interface FeedbackListView {
@@ -55,6 +64,54 @@ export interface FeedbackListView {
   summary: string | null;
   truncated: boolean;
   rows: FeedbackRowView[];
+}
+
+/** A plain click the row takes for itself; anything modified is the browser's. */
+function plainClick(event: { defaultPrevented: boolean; button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean {
+  return !(event.defaultPrevented || event.button !== 0
+    || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+}
+
+function ReplyRow({ row }: { row: FeedbackRowView }): ReactNode {
+  if (!row.reply || !row.href) return null;
+  const reply = row.reply;
+  return (
+    // Nested under the item it answers: the guide line sits at the item
+    // title's start edge and the reply text is indented past it, so it reads
+    // as part of that item rather than a separate row. The outer div stays a
+    // sibling of the item row so the list's rows keep their sibling order
+    // (the feedback statuses are matched with `~`), and carries the divider
+    // that follows the whole item.
+    <div
+      data-feedback-item={row.key}
+      className="relative [&:not(:last-child)]:after:absolute [&:not(:last-child)]:after:bottom-0 [&:not(:last-child)]:after:start-4 [&:not(:last-child)]:after:end-0 [&:not(:last-child)]:after:h-px [&:not(:last-child)]:after:bg-zinc-200 dark:[&:not(:last-child)]:after:bg-zinc-800 [&:not(:last-child)]:after:content-['']"
+    >
+      <div className="ms-4 border-s-2 border-zinc-200 dark:border-zinc-700">
+        <ListRow
+          as="a"
+          href={row.href}
+          data-feedback-reply={row.key}
+          inset="none"
+          className="ps-3 pe-4"
+          onClick={(event) => {
+            if (!plainClick(event)) return;
+            const groupChat = (window as any).GroupChat;
+            if (typeof groupChat?.revealInThread === 'function') groupChat.revealInThread(reply.slug, reply.id);
+            Profile._dismissFeedback();
+          }}
+          title={reply.title}
+          titleClassName="text-[0.9375rem] font-semibold whitespace-normal line-clamp-2 text-violet-700 dark:text-violet-300"
+          subtitle={reply.excerpt || undefined}
+          subtitleClassName="mt-1 text-[0.8125rem] whitespace-normal line-clamp-2"
+          trailing={reply.when ? (
+            <span className="ui-lrow-m flex shrink-0 flex-col items-end">
+              <span className="whitespace-nowrap text-sm text-zinc-500 dark:text-zinc-400">{reply.when}</span>
+            </span>
+          ) : undefined}
+        />
+      </div>
+    </div>
+  );
 }
 
 function EditRow({ row }: { row: FeedbackRowView }): ReactNode {
@@ -74,6 +131,7 @@ function EditRow({ row }: { row: FeedbackRowView }): ReactNode {
   if (!row.edit || secondsLeft <= 0) return null;
   return (
     <ListRow as="button" data-feedback-edit={row.key}
+      inset={row.reply && row.href ? 'none' : undefined}
       title={t('profile:feedback.edit')} titleClassName="text-violet-700 dark:text-violet-300"
       subtitle={t('profile:feedback.editLeft', { count: Math.ceil(secondsLeft / 60) })} chevron={false}
       onClick={() => {
@@ -109,33 +167,38 @@ function Rows({ view }: { view: FeedbackListView }): ReactNode {
   return (
     <>
       <GroupedList id="profile-feedback-list" className="mx-0">
-        {view.rows.map((row) => (
-          <Fragment key={row.key}>
-            <ListRow
-              as={row.href ? 'a' : 'div'}
-              href={row.href || undefined}
-              data-feedback-report={row.key}
-              data-feedback-status={row.status}
-              // Leaving for the request closes the list first, as the editor's
-              // links do; the back record is spent after the navigation lands.
-              onClick={row.href ? () => Profile._dismissFeedback() : undefined}
-              title={row.title}
-              titleClassName="text-[0.9375rem] font-semibold whitespace-normal line-clamp-2"
-              // The status leads the second line rather than taking the row's
-              // trailing edge: on a phone a chip and a chevron side by side
-              // left the title two words a line.
-              subtitle={(
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className={row.statusClassName}>{row.statusLabel}</span>
-                  <span>{row.meta}</span>
-                </span>
-              )}
-              subtitleClassName="mt-1 text-[0.8125rem] whitespace-normal"
-              chevron={!!row.href}
-            />
-            {row.edit ? <EditRow row={row} /> : null}
-          </Fragment>
-        ))}
+        {view.rows.map((row) => {
+          const hasReply = !!(row.reply && row.href);
+          return (
+            <Fragment key={row.key}>
+              <ListRow
+                as={row.href ? 'a' : 'div'}
+                href={row.href || undefined}
+                data-feedback-report={row.key}
+                data-feedback-status={row.status}
+                inset={hasReply ? 'none' : undefined}
+                // Leaving for the request closes the list first, as the editor's
+                // links do; the back record is spent after the navigation lands.
+                onClick={row.href ? () => Profile._dismissFeedback() : undefined}
+                title={row.title}
+                titleClassName="text-[0.9375rem] font-semibold whitespace-normal line-clamp-2"
+                // The status leads the second line rather than taking the row's
+                // trailing edge: on a phone a chip and a chevron side by side
+                // left the title two words a line.
+                subtitle={(
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className={row.statusClassName}>{row.statusLabel}</span>
+                    <span>{row.meta}</span>
+                  </span>
+                )}
+                subtitleClassName="mt-1 text-[0.8125rem] whitespace-normal"
+                chevron={!!row.href}
+              />
+              {row.edit ? <EditRow row={row} /> : null}
+              {hasReply ? <ReplyRow row={row} /> : null}
+            </Fragment>
+          );
+        })}
       </GroupedList>
       {view.truncated ? (
         <p className={`${NOTE_CLASS} mt-3`}>{t('profile:feedback.truncated')}</p>

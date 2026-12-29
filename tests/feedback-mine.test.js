@@ -52,7 +52,10 @@ test.beforeEach(() => {
   user = { id: 7, username: 'reporter' };
   queries = [];
   rowsFor = () => [];
-  selfRows = [{ slug: 'homeroom', name: 'Homeroom', repo_url: 'https://github.com/Platform/Repo.git' }];
+  selfRows = [{
+    id: 2, slug: 'homeroom', name: 'Homeroom', repo_url: 'https://github.com/Platform/Repo.git',
+    collab_visibility: 'public', view_visibility: 'public', moderation_suspended_at: null,
+  }];
 });
 
 async function mine(query = '') {
@@ -79,8 +82,10 @@ test('the read is scoped to the session user, whatever the query string says', a
   assert.equal(status, 200);
   assert.equal(cache, 'no-store');
   const read = queries.find((q) => /FROM feedback_reports fr/.test(q.sql));
-  assert.deepEqual(read.params, [7, feedback.MY_FEEDBACK_LIMIT]);
+  assert.deepEqual(read.params, [7, feedback.MY_FEEDBACK_LIMIT, [], 2, 'Platform', 'Repo']);
   assert.match(read.sql, /WHERE fr\.user_id = \$1/);
+  const owned = queries.find((q) => /SELECT DISTINCT target/.test(q.sql));
+  assert.deepEqual(owned.params, [7], 'the app lookup reads only the caller\'s reports');
   // The credit join is scoped to the same user, so another person's credit
   // can never mark this person's report as counted.
   assert.match(read.sql, /WHERE ua\.user_id = \$1/);
@@ -97,10 +102,29 @@ test('received until a credit names the report, then counted with its points', (
   assert.equal(body.sent, 2);
   assert.equal(body.counted, 1);
   assert.equal(body.truncated, undefined);
+  assert.equal(body.replied, 0);
   assert.deepEqual(body.reports[1], {
     id: 12, title: 'Board jumps', target: 'app', appSlug: 'demo-app', appName: 'Demo',
     issueNumber: 41, createdAt: '2026-09-20T12:00:00.000Z', status: 'received', points: null, edit: null,
+    reply: null,
   });
+});
+
+test('a report carries its newest reply and the total counts replied reports', () => {
+  const withReply = {
+    ...ROW, reply_id: 99, reply_content: '  Thanks,\nI see it too. ',
+    reply_created_at: new Date('2026-09-21T10:00:00Z'), reply_username: 'maya_b',
+    total_sent: 2, total_replied: 1,
+  };
+  const body = feedback.shapeMyFeedback([withReply, { ...ROW, id: 13, total_sent: 2, total_replied: 1 }], null);
+  assert.equal(body.replied, 1);
+  assert.deepEqual(body.reports[0].reply, {
+    id: 99, username: 'maya_b', excerpt: 'Thanks, I see it too.', createdAt: '2026-09-21T10:00:00.000Z',
+  });
+  assert.equal(body.reports[1].reply, null);
+  const long = feedback.shapeMyFeedback([{ ...withReply, reply_content: 'x'.repeat(200) }], null).reports[0].reply;
+  assert.equal(long.excerpt.length, 140);
+  assert.ok(long.excerpt.endsWith('…'));
 });
 
 test('platform feedback links to the self-hosted app only when the repo is its own', () => {
@@ -139,7 +163,7 @@ test('the totals are over every report, so a capped list says so', () => {
   assert.equal(body.sent, 120);
   assert.equal(body.counted, 9);
   assert.equal(body.truncated, true);
-  assert.deepEqual(feedback.shapeMyFeedback([], null), { sent: 0, counted: 0, reports: [] });
+  assert.deepEqual(feedback.shapeMyFeedback([], null), { sent: 0, counted: 0, replied: 0, reports: [] });
 });
 
 test('the ?demo=1 overlay fills an empty list, and never replaces real rows', () => {
@@ -149,8 +173,13 @@ test('the ?demo=1 overlay fills an empty list, and never replaces real rows', ()
   assert.equal(demo.demo, true);
   assert.equal(demo.sent, feedback.DEMO_FEEDBACK.length);
   assert.equal(demo.counted, 1);
+  assert.equal(demo.replied, 1);
   assert.deepEqual(demo.reports.map((r) => r.status), ['received', 'counted', 'received', 'received']);
   assert.ok(demo.reports.every((r) => r.appSlug === 'homeroom' && r.issueNumber >= 900001));
+  const replied = demo.reports.filter((r) => r.reply);
+  assert.equal(replied.length, 1);
+  assert.equal(replied[0].reply.username, 'maya_b');
+  assert.match(replied[0].reply.excerpt, /Does it also happen on wifi\?/);
   const real = feedback.shapeMyFeedback([ROW], null);
   assert.equal(feedback.withDemoFeedback(real, self, now), real, 'real data wins');
   const none = { sent: 0, counted: 0, reports: [] };
@@ -178,9 +207,20 @@ test('the SQL returns only the caller\'s rows and their own credits (PostgreSQL)
   try {
     await client.query(`CREATE SCHEMA ${namespace}`);
     await client.query(`SET search_path TO ${namespace}`);
-    await client.query('CREATE TABLE users (id INTEGER PRIMARY KEY)');
+    await client.query('CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT)');
     await client.query(`CREATE TABLE apps (id SERIAL PRIMARY KEY, slug TEXT, name TEXT,
-      repo_url TEXT, self_hosted BOOLEAN NOT NULL DEFAULT FALSE)`);
+      repo_url TEXT, self_hosted BOOLEAN NOT NULL DEFAULT FALSE, created_by INTEGER,
+      view_visibility TEXT NOT NULL DEFAULT 'public',
+      collab_visibility TEXT NOT NULL DEFAULT 'public',
+      moderation_suspended_at TIMESTAMPTZ)`);
+    await client.query('CREATE TABLE user_app_blocks (user_id INTEGER, app_id INTEGER)');
+    await client.query('CREATE TABLE app_collaborators (app_id INTEGER, user_id INTEGER, status TEXT)');
+    await client.query(`CREATE TABLE user_blocks (blocker_id INTEGER NOT NULL, blocked_user_id INTEGER NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW(), PRIMARY KEY (blocker_id, blocked_user_id))`);
+    await client.query(`CREATE TABLE chat_messages (
+      id SERIAL PRIMARY KEY, app_id INTEGER, user_id INTEGER, content TEXT NOT NULL,
+      msg_type VARCHAR(32) NOT NULL DEFAULT 'message', created_at TIMESTAMPTZ DEFAULT NOW(),
+      thread_type VARCHAR(16), thread_ref INTEGER, deleted_at TIMESTAMPTZ, moderation_hidden_at TIMESTAMPTZ)`);
     await client.query(`CREATE TABLE user_activities (id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL,
       points NUMERIC(10,2) NOT NULL DEFAULT 0, metadata JSONB)`);
     // The real table, as schema.sql declares it.
@@ -189,10 +229,12 @@ test('the SQL returns only the caller\'s rows and their own credits (PostgreSQL)
     for (const column of ['source', 'body_prefix', 'body_suffix', 'edit_version']) {
       await client.query(schema.match(new RegExp(`ALTER TABLE feedback_reports ADD COLUMN IF NOT EXISTS ${column}[^;]+;`))[0]);
     }
-    await client.query('INSERT INTO users VALUES (7), (8)');
-    await client.query(`INSERT INTO apps (id, slug, name, repo_url, self_hosted) VALUES
-      (1, 'homeroom', 'Homeroom', 'https://github.com/platform/repo', TRUE),
-      (3, 'demo-app', 'Demo', 'https://github.com/owner/demo', FALSE)`);
+    await client.query(`INSERT INTO users (id, username) VALUES
+      (7, 'reporter'), (8, 'another'), (9, 'helper'), (10, 'blocked_one'), (11, 'blocker_two')`);
+    await client.query(`INSERT INTO apps (id, slug, name, repo_url, self_hosted, view_visibility) VALUES
+      (1, 'homeroom', 'Homeroom', 'https://github.com/platform/repo', TRUE, 'public'),
+      (3, 'demo-app', 'Demo', 'https://github.com/owner/demo', FALSE, 'public'),
+      (4, 'secret-app', 'Secret', 'https://github.com/owner/secret', FALSE, 'private')`);
     const insert = (userId, target, appId, repo, n, title, at) => client.query(
       `INSERT INTO feedback_reports (user_id, target, app_id, issue_owner, issue_repo, issue_number, title, description, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'text', $8) RETURNING id`,
@@ -200,6 +242,9 @@ test('the SQL returns only the caller\'s rows and their own credits (PostgreSQL)
     ).then((r) => Number(r.rows[0].id));
     const a = await insert(7, 'app', 3, 'owner/demo', 41, 'Board jumps', '2026-09-20T12:00:00Z');
     const b = await insert(7, 'platform', null, 'platform/repo', 3001, 'Me tab is slow', '2026-09-21T12:00:00Z');
+    const c = await insert(7, 'platform', null, 'platform/other', 3002, 'Other repo request', '2026-09-19T12:00:00Z');
+    const d = await insert(7, 'app', 4, 'owner/secret', 77, 'Private project request', '2026-09-18T12:00:00Z');
+    const e = await insert(7, 'platform', null, 'PLATFORM/REPO.git', 3003, 'Repo with case and suffix', '2026-09-17T12:00:00Z');
     const other = await insert(8, 'app', 3, 'owner/demo', 42, 'Someone else', '2026-09-22T12:00:00Z');
     await client.query(`INSERT INTO user_activities (user_id, points, metadata) VALUES
       (7, 200, $1), (7, 30, $2), (8, 250, $3), (7, 99, $4)`, [
@@ -210,21 +255,52 @@ test('the SQL returns only the caller\'s rows and their own credits (PostgreSQL)
       // This person's credit keyed to somebody else's report: joins nothing.
       JSON.stringify({ source_key: `feedback:${other}` }),
     ]);
+    await client.query(`INSERT INTO chat_messages
+      (id, app_id, user_id, content, msg_type, thread_type, thread_ref, created_at, deleted_at, moderation_hidden_at) VALUES
+      (10, 3, 9,  'Thanks, I see it too.', 'message', 'issue', 41,    '2026-09-22T09:00:00Z', NULL, NULL),
+      (11, 3, 7,  'My own reply',        'message', 'issue', 41,    '2026-09-23T09:00:00Z', NULL, NULL),
+      (12, 3, 9,  'Status update',       'system',  'issue', 41,    '2026-09-23T09:00:00Z', NULL, NULL),
+      (13, 3, 9,  'Deleted words',       'message', 'issue', 41,    '2026-09-23T09:00:00Z', '2026-09-23T10:00:00Z', NULL),
+      (14, 3, 9,  'Hidden words',        'message', 'issue', 41,    '2026-09-23T09:00:00Z', NULL, '2026-09-23T10:00:00Z'),
+      (15, 3, 10, 'Blocked by reporter', 'message', 'issue', 41,    '2026-09-23T09:00:00Z', NULL, NULL),
+      (16, 3, 11, 'Blocked the reporter','message', 'issue', 41,    '2026-09-23T09:00:00Z', NULL, NULL),
+      (20, 1, 9,  'Platform reply',      'message', 'issue', 3001,  '2026-09-21T13:00:00Z', NULL, NULL),
+      (21, 1, 9,  'Mismatched repo reply','message','issue', 3002,  '2026-09-21T14:00:00Z', NULL, NULL),
+      (22, 1, 9,  'Matched case and suffix','message','issue', 3003,'2026-09-17T13:00:00Z', NULL, NULL),
+      (23, 4, 9,  'Secret app reply',    'message', 'issue', 77,    '2026-09-22T09:00:00Z', NULL, NULL),
+      (30, 3, 9,  'Reply on another member request','message','issue', 42, '2026-09-22T13:00:00Z', NULL, NULL)`);
+    await client.query(`INSERT INTO user_blocks (blocker_id, blocked_user_id) VALUES (7, 10), (11, 7)`);
     databaseClient = client;
 
     const { status, body } = await mine();
     assert.equal(status, 200);
     assert.deepEqual(body.reports.map((r) => [r.id, r.status, r.points, r.appSlug, r.issueNumber]), [
-      [b, 'counted', 200, 'homeroom', 3001],
       [a, 'received', null, 'demo-app', 41],
+      [b, 'counted', 200, 'homeroom', 3001],
+      [c, 'received', null, null, 3002],
+      [d, 'received', null, 'secret-app', 77],
+      [e, 'received', null, 'homeroom', 3003],
     ]);
-    assert.equal(body.sent, 2);
+    assert.equal(body.sent, 5);
     assert.equal(body.counted, 1);
+    assert.equal(body.replied, 3);
+    // Newest qualifying reply chosen: own, system, deleted, hidden and
+    // blocked-in-either-direction messages have higher ids and are skipped.
+    assert.deepEqual(body.reports[0].reply, {
+      id: 10, username: 'helper', excerpt: 'Thanks, I see it too.', createdAt: '2026-09-22T09:00:00.000Z',
+    });
+    assert.equal(body.reports[1].reply.id, 20, 'platform feedback matches the self-hosted app repo');
+    assert.equal(body.reports[2].reply, null, 'a platform report in another repo keeps no link or reply');
+    assert.equal(body.reports[3].reply, null, 'a private project the viewer cannot open gives no reply');
+    assert.equal(body.reports[4].reply.id, 22, 'owner and repo match ignoring case and .git');
+    assert.equal(body.replied, 3, 'the unopenable project\'s reply is not counted');
 
     user = { id: 8, username: 'another' };
     const theirs = (await mine()).body;
     assert.deepEqual(theirs.reports.map((r) => [r.id, r.status]), [[other, 'received']],
       'a credit for another person\'s report id never counts it');
+    assert.equal(theirs.reports[0].reply.id, 30);
+    assert.equal(theirs.replied, 1);
 
     // Past the cap: the list stops at the limit and the totals do not.
     await client.query(`INSERT INTO feedback_reports (user_id, target, app_id, title, description, created_at)
@@ -233,9 +309,11 @@ test('the SQL returns only the caller\'s rows and their own credits (PostgreSQL)
     assert.equal(capped.reports.length, feedback.MY_FEEDBACK_LIMIT);
     assert.equal(capped.sent, feedback.MY_FEEDBACK_LIMIT + 1);
     assert.equal(capped.truncated, true);
+    assert.equal(capped.replied, 1, 'the reply count is over every report, not only the 50 returned');
+    assert.ok(capped.reports.every((r) => r.reply === null), 'the replied report fell outside the 50 returned');
 
     user = { id: 9, username: 'nobody' };
-    assert.deepEqual((await mine()).body, { sent: 0, counted: 0, reports: [] });
+    assert.deepEqual((await mine()).body, { sent: 0, counted: 0, replied: 0, reports: [] });
   } finally {
     databaseClient = null;
     await client.query('SET search_path TO public');

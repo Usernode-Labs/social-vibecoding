@@ -502,6 +502,13 @@
     {
       "source": "src/routes/feedback.js",
       "kind": "structural-template",
+      "fingerprint": "4e66f972bf7e752615e6",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS} FROM apps WHERE id = ANY($1::int[])`"
+    },
+    {
+      "source": "src/routes/feedback.js",
+      "kind": "structural-template",
       "fingerprint": "a9b88cbfef4272622fbc",
       "count": 1,
       "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, repo_url FROM apps WHERE slug = $1`"

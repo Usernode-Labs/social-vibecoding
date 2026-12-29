@@ -600,18 +600,26 @@ function friendsLine(friends) {
   return t('profile:more.friends.waiting', { count: incoming, number: incoming.toLocaleString() });
 }
 
-/** "4 sent · 1 counted", from GET /api/feedback/mine (#3186); "4 sent" while
- *  none has counted, since a zero says nothing. Null when the read failed or
- *  has not answered, so the row falls back to saying what is behind it rather
- *  than claiming none were sent. */
+/** "4 sent · 1 counted · 1 with a reply", from GET /api/feedback/mine (#3186);
+ *  "4 sent" while none has counted, and no reply figure while there are none,
+ *  since a zero says nothing. Null when the read failed or has not answered,
+ *  so the row falls back to saying what is behind it rather than claiming none
+ *  were sent. */
 function feedbackLine(feedback) {
   if (!feedback || typeof feedback !== 'object' || !Number.isFinite(Number(feedback.sent))) return null;
   const sent = Number(feedback.sent) || 0;
   if (sent === 0) return t('profile:feedback.summary.none');
   const counted = Number(feedback.counted) || 0;
-  return counted
-    ? t('profile:feedback.summary.sentCounted', { count: sent, number: sent.toLocaleString(), counted: counted.toLocaleString() })
-    : t('profile:feedback.summary.sent', { count: sent, number: sent.toLocaleString() });
+  const parts = [
+    counted
+      ? t('profile:feedback.summary.sentCounted', { count: sent, number: sent.toLocaleString(), counted: counted.toLocaleString() })
+      : t('profile:feedback.summary.sent', { count: sent, number: sent.toLocaleString() }),
+  ];
+  const replied = Number(feedback.replied) || 0;
+  if (replied > 0) {
+    parts.push(t('profile:feedback.summary.replied', { count: replied, number: replied.toLocaleString() }));
+  }
+  return factLine(parts);
 }
 
 /** A report's status as the list says it. Two, not three: see
@@ -653,6 +661,17 @@ export function feedbackListView(feedback, now = Date.now()) {
     const points = Number(r.points);
     const secondsLeft = r.edit ? Math.max(0, Number(r.edit.secondsLeft)
       - Math.max(0, now - (feedback.receivedAt ?? now)) / 1000) : 0;
+    const reply = linked && r.reply && typeof r.reply === 'object'
+      && Number.isSafeInteger(Number(r.reply.id)) && Number(r.reply.id) > 0
+      && r.reply.username
+      ? {
+        id: Number(r.reply.id),
+        slug,
+        title: t('profile:feedback.latestReply', { name: String(r.reply.username) }),
+        excerpt: r.reply.excerpt ? String(r.reply.excerpt) : null,
+        when: relativeDate(r.reply.createdAt, now),
+      }
+      : null;
     return {
       key: String(r.id),
       title: r.title ? String(r.title) : t('profile:feedback.fallbackTitle'),
@@ -664,6 +683,7 @@ export function feedbackListView(feedback, now = Date.now()) {
       statusClassName: FEEDBACK_STATUS[status].className,
       href: linked ? `#app/${encodeURIComponent(slug)}/dev/issues/${issue}` : null,
       edit: secondsLeft > 0 ? { ...r.edit, expiresAt: now + secondsLeft * 1000 } : null,
+      reply,
     };
   });
   return {

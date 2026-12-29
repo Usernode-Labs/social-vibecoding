@@ -55,6 +55,8 @@ async function connectPool() {
       created_by INTEGER REFERENCES users(id),
       slug TEXT, name TEXT,
       view_visibility TEXT NOT NULL DEFAULT 'public',
+      collab_visibility TEXT NOT NULL DEFAULT 'public',
+      moderation_suspended_at TIMESTAMPTZ,
       self_hosted BOOLEAN NOT NULL DEFAULT FALSE,
       repo_url TEXT, manifest_snapshot JSONB);
     CREATE TABLE app_activity (
