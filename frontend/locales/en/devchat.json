@@ -107,6 +107,38 @@
     "text": "Comment",
     "description": "Button in a change's preview header that turns on comment mode, where a click on the preview leaves a comment on the change. A verb."
   },
+  "staging.buttons.label": {
+    "text": "Homeroom's buttons",
+    "description": "Accessible name of the button with Homeroom's mark in a change's preview header, and the heading of the menu it opens. The menu picks which of the buttons Homeroom draws over an app are shown over the preview, to check that they cover nothing."
+  },
+  "staging.buttons.labelOn": {
+    "text": "Homeroom's buttons: {{choice}}",
+    "description": "The same button's accessible name while some of Homeroom's buttons are shown over the preview. {{choice}} is the menu's row that is picked, for example 'Opened by its own link'."
+  },
+  "staging.buttons.none": {
+    "text": "Hidden",
+    "description": "First row of that menu, picked when a preview opens: none of Homeroom's buttons are shown over the app."
+  },
+  "staging.buttons.noneLine": {
+    "text": "The app on its own",
+    "description": "Small line under 'Hidden' in that menu."
+  },
+  "staging.buttons.link": {
+    "text": "Opened by its own link",
+    "description": "Row of that menu: shows the preview with what Homeroom adds when somebody opens the app at its own web address, outside Homeroom."
+  },
+  "staging.buttons.linkLine": {
+    "text": "The Homeroom tab and the footer",
+    "description": "Small line under 'Opened by its own link' in that menu. The tab is a small black tab with Homeroom's mark on the edge of the screen; the footer is at the end of the page."
+  },
+  "staging.buttons.phone": {
+    "text": "In Homeroom on a phone",
+    "description": "Row of that menu: shows the preview with the two buttons that float over an app opened inside Homeroom on a phone."
+  },
+  "staging.buttons.phoneLine": {
+    "text": "Bell and menu, in Advanced mode",
+    "description": "Small line under 'In Homeroom on a phone' in that menu. The bell opens notifications and the menu is Homeroom's own. Advanced mode is the setting of that name under Settings, Experimental."
+  },
   "staging.fullWindow": {
     "text": "Full window",
     "description": "Button in a change's preview header, shown when the preview stands in a column or a side panel: makes the preview fill the whole window."

@@ -2800,6 +2800,17 @@ quietly answered "nobody" would be worse than one that says it couldn't
 ask. Catch it and **degrade open**: accept the handle the user typed and
 carry on. Never block a user's action on a lookup you couldn't perform.
 
+### Homeroom's buttons over your app
+
+Opened at its own address, an app gets a small black Homeroom tab at the top
+of the right edge, which moves below whatever the app pins or lets people tap
+there. So make every control a real `<button>` or link (or show the pointer
+cursor), and do not move a menu, hide the tab or leave a gap for it. On a
+phone in Homeroom's Advanced mode a small pill (bell and menu) floats 8px from
+the app's top and 12px from its right edge, about 100 by 36px, and moves for
+nothing: keep a control that is the only way to something out from under it. The
+H button in a change's preview shows either one over the app.
+
 ### Outside Homeroom: `needs_homeroom`
 
 An app opened at its own address or on a custom domain has no Homeroom

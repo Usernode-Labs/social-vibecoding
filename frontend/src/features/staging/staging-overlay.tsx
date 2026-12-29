@@ -67,6 +67,7 @@ import { useStoreState } from '../../lib/use-store-state';
 import { LiveDraftControls, useDraftForSession, useLiveDraftActs } from '../messages/live-draft-bar';
 import { PreviewPinLayer, togglePreviewPins, usePreviewPins } from './preview-pin';
 import { ShotsViewer } from '../review-flow/shots-viewer';
+import { HomeButtonsControl, HomePhonePill, useHomeButtonsFrame } from './homeroom-buttons';
 
 /** The preview's two views, in the order its switch draws them. */
 const PREVIEW_VIEWS = ['preview', 'shots'] as const;
@@ -232,6 +233,9 @@ export function StagingOverlay(): ReactNode {
   // what switches the column, so the title is a menu whenever the preview is
   // a draft's: in the whole window (a phone) and the panel it holds only that.
   const menuHere = pickHere || !!liveDraft;
+  // 29 Dec 2026: Homeroom's own buttons over the app, when asked for.
+  const buttons = state.selfHosted ? 'none' : state.buttons;
+  useHomeButtonsFrame(buttons === 'link');
 
   return (
     <div
@@ -351,6 +355,7 @@ export function StagingOverlay(): ReactNode {
               Always rendered, so the head's children keep their shape. */}
           <LiveDraftControls draft={liveDraft} acts={draftActs} />
           <div className="staging-tools">
+            <HomeButtonsControl pick={buttons} hidden={!state.open || state.selfHosted || showingShots} />
             <button
               id="staging-comment-btn"
               type="button"
@@ -502,6 +507,7 @@ export function StagingOverlay(): ReactNode {
           allow="clipboard-write"
         >
         </iframe>
+        <HomePhonePill shown={buttons === 'phone'} />
         {/*
             The other side of the switch: the change's before and after, in
             the one viewer every surface draws. Over the frame, which keeps

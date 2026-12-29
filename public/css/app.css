@@ -16123,6 +16123,31 @@ html.un-kb .un-modal {
   background: var(--lit-tint);
   color: var(--lit-ink);
 }
+/* Homeroom's own buttons over the app (features/staging/homeroom-buttons.tsx):
+   the disc is lit while any are shown. */
+#staging-buttons-btn[data-on] { border-color: var(--lit-line); background: var(--lit-tint); color: var(--lit-ink); }
+.staging-buttons-mark { width: 18px; height: 18px; border-radius: 5px; }
+/* Its rows say what each choice shows, so in a longer language they wrap. */
+[data-staging-buttons-menu] .detail-card-row :is(b, small) { white-space: normal; }
+/* The bell and the H over an app on a phone, at the offsets, size and
+   colours of the real pill ("ON A PHONE, A RUNNING APP'S BAR IS THE BELL AND
+   THE H"). The app starts at the frame's top here, so there is no safe area
+   to add. */
+.staging-home-pill {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--brand-tint);
+  color: var(--brand-ink);
+  box-shadow: inset 0 0 0 1px var(--brand-line), 0 2px 8px -2px var(--app-sheet-shadow-near);
+}
+.staging-home-pill-bell { display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; }
+.staging-home-pill-mark { display: inline-flex; height: 28px; align-items: center; gap: 2px; padding-inline-end: 2px; }
 .staging-tile {
   width: 32px;
   height: 32px;

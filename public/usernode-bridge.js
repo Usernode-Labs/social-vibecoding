@@ -9826,6 +9826,19 @@
   //     directly under the deployment's apps domain, as the platform's own
   //     config file says it is (below).
   //
+  // THE ONE EXCEPTION IS A CHANGE'S PREVIEW, WHEN HOMEROOM ASKS (29 Dec 2026).
+  // The button can lie over an app's own controls, and a change that makes
+  // room for it could only be seen once it was voted in and live: the people
+  // voting on it had never seen it. So the preview's header offers "Opened by
+  // its own link" (frontend/src/features/staging/homeroom-buttons.tsx), and
+  // the shell tells the preview's frame, `__usernode_home_buttons`. This
+  // block then draws the same button and footer there, placed by the same
+  // rules, and takes them away again without a reload. Only for a preview's
+  // host (<slug>--s<id>) in a frame, only when the parent asks, and only when
+  // that parent is the platform platform.json names. Every link opens a new
+  // tab, and the footer's suggestion is its link alone: a box there would
+  // file a real request on the live project.
+  //
   // On a CUSTOM DOMAIN (#4405) the platform's answer also carries the
   // domain's two switches (#7876): show_companion false skips the button and
   // its panel, show_footer false skips the page footer. Both stay on unless
@@ -10211,6 +10224,8 @@
       ":host{all:initial}",
       "*{box-sizing:border-box}",
       "[hidden]{display:none!important}",
+      // Put away in a change's preview (startPreview).
+      ":host([hidden]){display:none!important}",
       // z-index one below the QR overlay (999999) so a transaction prompt
       // still covers the button. Safe-area insets keep it clear of the
       // home indicator and rounded corners.
@@ -10437,6 +10452,9 @@
       // line that says what a Homeroom app is.
       var open = el("a", "card");
       open.href = t.openHref;
+      // In a preview this tab is the preview's frame, where Homeroom cannot
+      // open.
+      if (t.preview) newTab(open, t.openHref);
       var tile = el("span", "tile");
       tile.setAttribute("aria-hidden", "true");
       var tileMark = mark(40);
@@ -10846,6 +10864,7 @@
         scrim: scrim, shut: shut,
         need: need, showNeed: showNeed,
         moveTo: moveTo, moved: function () { return !!spot; },
+        fold: function () { setPanel(false); setHeader(false); },
       };
     }
 
@@ -10856,6 +10875,7 @@
     // words end above it.
     var FOOT_CSS = [
       ":host{all:initial;display:block}",
+      ":host([hidden]){display:none!important}",
       "*{box-sizing:border-box}",
       ".pf{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:20px calc(16px + env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px) + var(--un-lift,0px)) calc(16px + env(safe-area-inset-left,0px));background:rgba(0,0,0,0.035);color:#52525b;border-top:1px solid rgba(0,0,0,0.08);font:13px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;text-align:center}",
       ".pf.dark{background:rgba(255,255,255,0.05);color:#a1a1aa;border-top-color:rgba(255,255,255,0.1)}",
@@ -10973,8 +10993,9 @@
       said.appendChild(saidLink);
       box.appendChild(said);
 
-      // null: not asked yet. "asking", then true or false, once.
-      var takes = null;
+      // null: not asked yet. "asking", then true or false, once. A preview
+      // takes none: the project it would be filed on is the live one.
+      var takes = t.preview ? false : null;
       var sending = false;
       function fail(words) {
         err.textContent = words || "";
@@ -11221,14 +11242,24 @@
       };
     }
 
-    // Keeps the button off what the app pins to the top-right corner: a
-    // header, its menu button. Reads where the button would sit, finds the
-    // app's fixed or sticky element there, and moves the button (and its
-    // panel) just below it. Repeated, so a bar pinned under a header is
-    // cleared too. A tall element is the app's page or a backdrop, not a
-    // bar, and is left alone; so is a stack that would carry the button past
-    // the middle of the screen. Once somebody has dragged the button, where
-    // they put it wins.
+    // Keeps the button off what the app has in the top-right corner.
+    //
+    // FIRST, WHAT THE APP PINS THERE: a header. Reads where the button would
+    // sit, finds the app's fixed or sticky element there, and moves the
+    // button (and its panel) just below it. Repeated, so a bar pinned under a
+    // header is cleared too. A tall element is the app's page or a backdrop,
+    // not a bar, and is left alone; so is a stack that would carry the button
+    // past the middle of the screen.
+    //
+    // THEN, A CONTROL IT WOULD COVER (29 Dec 2026), pinned or not. Most apps
+    // put their menu button in a header that is pinned by nothing: it scrolls
+    // with the page, or is the first row of a full-height layout. The button
+    // lay on it, and each app had to move its own menu out of the way. So the
+    // button also moves below any link, button or field it would cover a
+    // quarter of or more (a wide row or field it only touches the end of
+    // stays usable). See clearOfControls.
+    //
+    // Once somebody has dragged the button, where they put it wins.
     var BAR_MAX = 220;
     var GAP = 8;
     function pinnedAt(x, y, host) {
@@ -11260,6 +11291,93 @@
       }
       return null;
     }
+    // What a person taps, and how much of it the tab may lie on.
+    var CONTROL = 'a[href],button,input,select,textarea,summary,'
+      + '[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="switch"],[role="checkbox"],[role="combobox"],'
+      + '[contenteditable=""],[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
+    var COVERED = 0.25;
+    // Finger targets are 24px and up, so a 12px step misses none.
+    var STEP = 12;
+    // The app's element a tap at this point would reach.
+    function topAt(x, y, host) {
+      var found = document.elementsFromPoint(x, y);
+      for (var i = 0; i < found.length; i += 1) {
+        if (found[i] !== host && found[i].id !== "__un-guest") return found[i];
+      }
+      return null;
+    }
+    // The control that element is, or is in: by what it is, else (a plain
+    // element with a click handler) the outermost one that shows the hand.
+    function controlOf(node) {
+      if (!node) return null;
+      var found = typeof node.closest === "function" ? node.closest(CONTROL) : null;
+      if (found) return found;
+      for (; node && node !== document.body && node.nodeType === 1; node = node.parentElement) {
+        if (window.getComputedStyle(node).cursor !== "pointer") break;
+        found = node;
+      }
+      return found;
+    }
+    // Is it in something that is scrolled away from its start?
+    function scrolled(node) {
+      var root = document.scrollingElement || document.documentElement;
+      for (; node && node.nodeType === 1; node = node.parentElement) {
+        if (node.scrollTop > 0) return true;
+        // Pinned to the screen: the page scrolling moves it nowhere.
+        if (window.getComputedStyle(node).position === "fixed") return false;
+      }
+      return !!root && root.scrollTop > 0;
+    }
+    // The foot of the lowest control the tab would cover here, or null. One
+    // in a scrolled page is passing under the tab and can be scrolled out
+    // again, so it does not count.
+    function controlUnder(box, top, host) {
+      var bottom = top + box.height;
+      var lowest = null;
+      var seen = [];
+      for (var y = top + 1; y < bottom; y += STEP) {
+        for (var x = box.left + 1; x < box.right; x += STEP) {
+          var node = controlOf(topAt(x, y, host));
+          if (!node || seen.indexOf(node) !== -1) continue;
+          seen.push(node);
+          var on = node.getBoundingClientRect();
+          var area = on.width * on.height;
+          if (!(area > 0) || on.height > BAR_MAX || scrolled(node)) continue;
+          var wide = Math.min(on.right, box.right) - Math.max(on.left, box.left);
+          var tall = Math.min(on.bottom, bottom) - Math.max(on.top, top);
+          if (wide * tall < area * COVERED) continue;
+          if (lowest === null || on.bottom > lowest) lowest = on.bottom;
+        }
+      }
+      return lowest;
+    }
+    // How far down the tab goes from `start` (clear of the bars) to cover no
+    // control, in the top half of the screen. When there is no such place, as
+    // beside a list whose every row ends in a button, it stops under the
+    // first ones: those are at the top of the page, where no scrolling
+    // uncovers them, while a row can be scrolled past the tab.
+    function clearOfControls(ui, box, home, start) {
+      var limit = window.innerHeight / 2;
+      var next = start;
+      var first = null;
+      for (var pass = 0; pass < 12; pass += 1) {
+        var foot = controlUnder(box, home + next, ui.host);
+        var bar = pinnedUnder(box.left, box.right, home + next, home + next + box.height, ui.host);
+        if (foot === null && !bar) return next;
+        if (!bar && first === null && next > start) first = next;
+        var wanted = Math.max(foot === null ? 0 : foot, bar ? bar.bottom : 0) + GAP - home;
+        if (wanted <= next || wanted > limit) break;
+        next = wanted;
+      }
+      return first === null ? start : first;
+    }
+    // Is the app's page scrolled, where the tab is or would be?
+    function scrolledUnder(ui, box, home, drops) {
+      var x = (box.left + box.right) / 2;
+      return drops.some(function (drop) {
+        return scrolled(topAt(x, home + drop + box.height / 2, ui.host));
+      });
+    }
     function clearOfBars(ui) {
       if (typeof document.elementsFromPoint !== "function"
         || typeof window.getComputedStyle !== "function") return;
@@ -11280,6 +11398,13 @@
         if (wanted <= next || wanted > window.innerHeight / 2) break;
         next = wanted;
       }
+      next = clearOfControls(ui, box, home, next);
+      // Where it stands is decided with the page at its start, and kept while
+      // the page is scrolled: it does not climb back onto the menu button
+      // that will be there again, or follow the rows going by.
+      var rest = ui.rest || 0;
+      if (scrolledUnder(ui, box, home, [0, next, rest])) next = Math.max(next, rest);
+      else ui.rest = next;
       next = Math.round(next);
       if (next === Math.round(drop)) return;
       ui.dock.style.setProperty("--un-drop", next + "px");
@@ -11297,7 +11422,8 @@
     }
     // An app draws its bar after its data, and changes it as people move
     // around: looked at a few times after the first paint, then whenever
-    // the page is tapped or its size changes. Never on a running clock.
+    // the page is tapped, its size changes or a scroll ends. Never on a
+    // running clock. Hands back the look, for a button shown again.
     function keepClear(ui) {
       if (!ui || typeof window.addEventListener !== "function") return;
       function look() {
@@ -11306,11 +11432,19 @@
         try { if (ui.page) ui.page.rename(); } catch (_) { /* it keeps its words */ }
       }
       function soon() { setTimeout(look, 350); }
+      var still = null;
+      function onScroll() {
+        if (still !== null) clearTimeout(still);
+        still = setTimeout(function () { still = null; look(); }, 200);
+      }
       look();
       [300, 1000, 2500, 5000].forEach(function (ms) { setTimeout(look, ms); });
       window.addEventListener("resize", soon);
       window.addEventListener("popstate", soon);
+      // Captured: a scroll inside the app's own scroller does not bubble.
+      window.addEventListener("scroll", onScroll, { passive: true, capture: true });
       document.addEventListener("click", soon, true);
+      return look;
     }
 
     // On the apps domain the hostname says which project this is, not what
@@ -11339,9 +11473,85 @@
       }).catch(function () { /* the page's own words stay */ });
     }
 
+    // The project a change's preview is of (<slug>--s<id>, or the older
+    // <slug>--s<id>--<tag>), when this page is one in a frame; else null.
+    // The phone app puts `window.Usernode` in frames too, so it says nothing.
+    function previewSlug() {
+      if (!_inIframe || window.__usernodePlatformShell) return null;
+      var host = String(location.hostname || "").toLowerCase();
+      var found = /^([a-z0-9-]+?)--s\d+(?:--[0-9a-z]+)?\./.exec(host);
+      return found ? found[1] : null;
+    }
+
+    // A change's preview, shown as somebody opening the app by its own link
+    // would see it, while the preview's header asks for that (the header
+    // comment, THE ONE EXCEPTION).
+    //
+    //   frame  → { __usernode_home_buttons: "get", id }           once, at load
+    //   parent → { __usernode_home_buttons: "response", id, value }
+    //   parent → { __usernode_home_buttons: "changed", value }
+    //
+    // `value` is { link: boolean }. Nothing is read or drawn before the first
+    // yes, so a preview nobody asked about is as it was.
+    function startPreview(slug) {
+      var id = "home-buttons-" + String(Date.now()) + "-" + Math.random().toString(16).slice(2);
+      var wanted = false;
+      var ui = null;
+      var targets = null;
+      function askTargets() {
+        if (targets) return targets;
+        targets = Promise.resolve().then(function () {
+          return window.fetch(CONFIG_SRC, { credentials: "omit", cache: "no-cache" });
+        }).then(function (res) {
+          return res && res.ok ? res.json() : null;
+        }).then(function (config) {
+          var platform = httpsUrl(config && config.platform_origin);
+          if (!platform) return null;
+          var t = linksFor(config, platform, slug);
+          t.preview = true;
+          return { origin: platform.protocol + "//" + platform.host, links: t };
+        }).catch(function () { return null; });
+        // A failed read is tried again the next time it is asked for.
+        targets.then(function (found) { if (!found) targets = null; });
+        return targets;
+      }
+      function put(on) {
+        if (!on) ui.fold();
+        ui.host.hidden = !on;
+        if (ui.page) ui.page.host.hidden = !on;
+        if (on) ui.look();
+      }
+      function apply(from) {
+        if (ui) { put(wanted); return; }
+        if (!wanted) return;
+        askTargets().then(function (found) {
+          // Only Homeroom may ask, and it may have changed its mind.
+          if (!found || found.origin !== from || !wanted || ui) return;
+          ui = draw(found.links);
+          if (!ui) return;
+          ui.page = drawFoot(found.links);
+          ui.look = keepClear(ui);
+          askAbout(found.links, renamer(ui.page));
+        });
+      }
+      window.addEventListener("message", function (e) {
+        if (!e || e.source !== window.parent) return;
+        var data = e.data;
+        var kind = data && data.__usernode_home_buttons;
+        if (kind !== "changed" && !(kind === "response" && data.id === id)) return;
+        wanted = !!(data.value && data.value.link === true);
+        apply(e.origin);
+      });
+      try {
+        window.parent.postMessage({ __usernode_home_buttons: "get", id: id }, "*");
+      } catch (_) { /* parent unreachable */ }
+    }
+
     function start() {
-      if (!pageEligible()) return;
       if (typeof window.fetch !== "function") return;
+      var preview = previewSlug();
+      if (preview) { startPreview(preview); return; }
+      if (!pageEligible()) return;
       var slug = candidateSlug();
       var request;
       try {
