@@ -154,6 +154,7 @@ function stagingDemoNeedsProposal(id, slug) {
     // says nothing on screen changes shows that picture there too.
     ...(card.diagram ? { diagram: card.diagram, diagram_source: card.diagram_source || 'author' } : {}),
     ...(card.touches ? { touches: card.touches } : {}),
+    ...(card.access ? { access: card.access } : {}),
     ...(card.shots_detail ? { shots_detail: card.shots_detail } : {}),
     // #6832: a demo change declared as changing nothing on screen has a shots
     // run that needs none, as a real one does (services/shots-view.js), so
@@ -5647,6 +5648,11 @@ async function readProposalRow(ctx, req, gatedApp, id) {
         pr_touches_sha: row && row.pr_touches_sha, head,
       }]);
     }
+    // What it does to who can see and change the app's data, worked out from
+    // the version up for the vote (framework2-platform/change-access.js);
+    // null for an app of any other kind.
+    proposal.access = await require('../framework2-platform/change-access')
+      .forSession(pool, { ...proposal, app_id: gatedApp.id });
     // An update from this version's original (services/upstream-offers.js):
     // what it brings, what it does here, and where it stands, for the
     // change page's From <original> card. Null for any other change.

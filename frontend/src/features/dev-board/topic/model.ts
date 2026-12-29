@@ -1058,6 +1058,8 @@ export interface TopicBody {
   summaryStale?: boolean;
   /** Who wrote the summary: Homeroom bot or the change's author (AppView._summaryBy). Null when there is none, or the row does not say. */
   summaryBy?: 'bot' | 'author' | null;
+  /** What a change does to who can see and change the app's data (../card/access-changes.tsx). */
+  access?: unknown;
   /**
    * The rest of the summary, folded under `summaryHtml` as "How it’s built":
    * on a change Homeroom bot built, everything from its spec's Design

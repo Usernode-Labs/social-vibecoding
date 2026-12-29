@@ -447,6 +447,15 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   had: its status pill and ⋯ on its line, its summary, a small before and
   after whose Expand opens its viewer, and the sheets its ⋯ opens
   (`features/dev-board/topic/thread-changes.tsx`, `ChangeSheets`).
+  **What a change does to who can see and change the data** (29 Dec 2026)
+  is drawn under its name on its voting card, its own page and its section on
+  a request's page, by one part
+  (`features/dev-board/card/access-changes.tsx`): each list and action, who
+  before and who after, what opens or removes something first. The server
+  works it out from the version up for the vote, compared with the one it was
+  made from (`src/framework2-platform/change-access.js`,
+  `src/framework2/access-changes.js`); no model writes it and no vote reads
+  it. Only projects with declared tables have it.
   Competing changes fold under their ballot, which is the one way to vote
   on them; a change for several requests is on the first one's page and the
   others say where. The request's stream is the thread's one discussion:

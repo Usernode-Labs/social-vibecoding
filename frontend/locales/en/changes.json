@@ -9442,5 +9442,205 @@
   "feed.loadFailedTitle": {
     "text": "Couldn't load the Workshop",
     "description": "Title of the warning block that replaces a project's board when its items could not be read at all."
+  },
+  "access.title": {
+    "text": "Who can see and change what",
+    "description": "Heading of the block on a change's voting card and page that lists how the change alters who can see and change the app's data, list by list."
+  },
+  "access.same": {
+    "text": "Who can see and change what stays the same.",
+    "description": "Quiet line on a change's voting card and page when the change alters nobody's access to the app's data."
+  },
+  "access.none": {
+    "text": "This app keeps no data yet.",
+    "description": "Quiet line on the voting card and page of an app's first version when it has no lists of data at all, so nobody's access is at stake."
+  },
+  "access.unknown": {
+    "text": "How it changes access shows here once its preview is built.",
+    "description": "Quiet line on a change's page and voting card while its version is still being built, so what it does to people's access to the data is not known yet."
+  },
+  "access.before": {
+    "text": "Before:",
+    "description": "Read by screen readers only, ahead of who had access before the change."
+  },
+  "access.now": {
+    "text": "Now:",
+    "description": "Read by screen readers only, ahead of who has access after the change."
+  },
+  "access.more_one": {
+    "text": "Show {{count}} more",
+    "description": "Button under the first few lists in the access block of a voting card: shows the one left out. {{count}} is how many are left out."
+  },
+  "access.more_other": {
+    "text": "Show {{count}} more",
+    "description": "Button under the first few lists in the access block of a voting card: shows the ones left out. {{count}} is how many are left out."
+  },
+  "access.tag.wider": {
+    "text": "More access",
+    "description": "Tag beside the name of a list or an action in the access block of a change. Somebody can do more with the data than before."
+  },
+  "access.tag.changed": {
+    "text": "Changed",
+    "description": "Tag beside the name of a list or an action in the access block of a change. Its rules changed in a way the block cannot spell out."
+  },
+  "access.tag.new": {
+    "text": "New",
+    "description": "Tag beside the name of a list or an action in the access block of a change. The change adds it."
+  },
+  "access.tag.narrower": {
+    "text": "Less access",
+    "description": "Tag beside the name of a list or an action in the access block of a change. Fewer people can do something with the data, or only through an action of the app."
+  },
+  "access.tag.gone": {
+    "text": "Removed",
+    "description": "Tag beside the name of a list or an action in the access block of a change. The change takes it away."
+  },
+  "access.tag.code": {
+    "text": "Code changed",
+    "description": "Tag beside the name of a list or an action in the access block of a change. An action with rights of its own whose code changed, with the same rights."
+  },
+  "access.can.read": {
+    "text": "See",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.add": {
+    "text": "Add",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.edit": {
+    "text": "Change",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.remove": {
+    "text": "Delete",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.readAdd": {
+    "text": "See and add",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.readEdit": {
+    "text": "See and change",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.readRemove": {
+    "text": "See and delete",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.addEdit": {
+    "text": "Add and change",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.addRemove": {
+    "text": "Add and delete",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.editRemove": {
+    "text": "Change and delete",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.readAddEdit": {
+    "text": "See, add and change",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.readAddRemove": {
+    "text": "See, add and delete",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.readEditRemove": {
+    "text": "See, change and delete",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.addEditRemove": {
+    "text": "Add, change and delete",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.all": {
+    "text": "See, add, change and delete",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. The verbs are about the entries of one list of the app's data."
+  },
+  "access.can.nothing": {
+    "text": "Nothing",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. What an action of the app may now do in a list where it could do something before."
+  },
+  "access.can.named": {
+    "text": "See who added it",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. Seeing which person added an entry."
+  },
+  "access.can.give": {
+    "text": "Choose who is {{role}}",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. {{role}} is a role the app defines, such as \"Leader\" or \"Editor\", and stays as written."
+  },
+  "access.can.use": {
+    "text": "Use it",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. About an action of the app, such as \"Sign up\"."
+  },
+  "access.can.inList": {
+    "text": "In {{list}}",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Label ahead of what an action of the app may do in one list, such as \"In Seats: Add and change\". {{list}} is the list's name."
+  },
+  "access.who.anyone": {
+    "text": "everyone, signed in or not",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case."
+  },
+  "access.who.members": {
+    "text": "all members",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case. Every member of the project."
+  },
+  "access.who.admins": {
+    "text": "project admins",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case."
+  },
+  "access.who.author": {
+    "text": "whoever added it",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case. The person who added the entry."
+  },
+  "access.who.people": {
+    "text": "everyone it is shared with",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case. The people the entry has been shared with."
+  },
+  "access.who.owner": {
+    "text": "its owner",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case. The person who added the shared entry this one goes with."
+  },
+  "access.who.self": {
+    "text": "members, for themselves",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case. Any member may take this role themselves."
+  },
+  "access.who.nobody": {
+    "text": "nobody",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case."
+  },
+  "access.who.own": {
+    "text": "{{who}} (only what they added)",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case. {{who}} is one of the other groups; they may do it only to entries they added themselves."
+  },
+  "access.who.functions": {
+    "text": "only through {{names}}",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case. Nobody may do it directly; an action of the app does it. {{names}} is one or more actions, such as \"Sign up\"."
+  },
+  "access.note.listGone": {
+    "text": "Removed with everything in it.",
+    "description": "Small line under a name in the access block of a change's voting card and page. The change deletes this list and all the data in it."
+  },
+  "access.note.action": {
+    "text": "An action. It can do this to any entry, whoever uses it.",
+    "description": "Small line under a name in the access block of a change's voting card and page. It is an action of the app that has rights of its own, listed below, even when the person using it does not have them."
+  },
+  "access.note.of": {
+    "text": "Goes with each entry of {{list}}.",
+    "description": "Small line under a name in the access block of a change's voting card and page. Entries of this list belong to an entry of another list, and are shared with the same people. {{list}} is that other list's name."
+  },
+  "access.note.code": {
+    "text": "Its code changed, so what it checks before it acts may be different.",
+    "description": "Small line under a name in the access block of a change's voting card and page. About an action of the app that has rights of its own."
+  },
+  "access.note.codeMaybe": {
+    "text": "Its code may have changed, and with it what it checks before it acts.",
+    "description": "Small line under a name in the access block of a change's voting card and page. About an action of the app that has rights of its own, when Homeroom has no record of its earlier code to compare with."
+  },
+  "access.note.unsaid": {
+    "text": "Its rules changed in a way that is not shown here. Read the change itself.",
+    "description": "Small line under a name in the access block of a change's voting card and page. Homeroom found a difference it cannot put in words."
   }
 }

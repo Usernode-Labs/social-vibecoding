@@ -980,6 +980,11 @@
       "id": "votes-ended-by-no",
       "sha256": "60cfa9bd27aae1a6d19063787e270ee681ab91163b25f2c34b514330d12b37b5",
       "schemaSha256": "685502ef48198137606b3126a597e1e323ae6f4bbd32f768d9dc3b6c79e0df22"
+    },
+    {
+      "id": "release-comparisons",
+      "sha256": "ca06d3c0f6bffcd05806543156b79ce4916ef0eca75e0e4c969699886832d18d",
+      "schemaSha256": "30bd33994ba28392b3cde4af88aa3dc3130681c89a4b337759b2a9c0f205da31"
     }
   ]
 }
