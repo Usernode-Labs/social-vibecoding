@@ -5,11 +5,6 @@
 // truncated on insert. Drives every composer/edit `maxlength` below.
 const GC_MAX_MESSAGE_LEN = 8000;
 
-// How long a channel's first page waits for the chat socket to open before
-// it is read without it (_readWithoutSocket). Well past an ordinary
-// handshake: a page read early is read again as the socket opens.
-const HISTORY_WAIT_MS = 4000;
-
 const GroupChat = {
   ws: null,
   appSlug: null,
@@ -33,8 +28,6 @@ const GroupChat = {
   oldestMessageId: null,
   hasMore: true,
   _historyLoad: null,
-  // The timer that reads the first page when the socket does not open.
-  _historyWait: null,
   // #6262: the thread this mount already marked read, so one open posts once.
   _threadReadSent: null,
   // The general stream's catch-up state (#4177): `_latestLoad` is the
@@ -275,6 +268,9 @@ const GroupChat = {
     }
     if (GroupChat.appSlug === appSlug && liveWs) {
       GroupChat.render();
+      // A socket a thread opened, still opening: this stream's first page is
+      // read once it is open (resyncLoaded), so the pane asks now (connect).
+      if (GroupChat.ws.readyState === 0 && !GroupChat._streamLoaded) void GroupChat.loadHistory();
       // #4177: a catch-up still owed (the last one failed) runs on the way in;
       // one on the wire already will settle it.
       if (GroupChat._streamStale && !GroupChat._latestLoad) void GroupChat._refreshLatest(null);
@@ -360,15 +356,20 @@ const GroupChat = {
 
     // The pane says its messages are on the way from its first frame. The
     // transcript itself is mounted once there is something to draw (render).
-    if (document.getElementById('gc-messages')) {
+    const pane = !!document.getElementById('gc-messages');
+    if (pane) {
       GroupChat._react()?.publishTranscript([], 'main', { earlier: false, placeholder: null, waiting: true });
     }
-    GroupChat._startHistoryWait();
     GroupChat._openSocket();
     GroupChat.attachScrollHandlers();
     // #4177: the re-reads this socket cannot see for itself (the events
     // socket reconnecting, the tab coming back, the worker's corrections).
     GroupChat._watchLiveReads();
+    // Beside the socket, not after it: opening one takes several round trips,
+    // which were half a second of rows still to come on an ordinary phone
+    // connection. Whatever is sent before the socket is open is caught up by
+    // the read `onopen` makes (resyncLoaded), as after a dropped connection.
+    if (pane) void GroupChat.loadHistory();
     // The Homeroom bot started or finished work for the viewer: their cards
     // under its requests may have moved (botWorkChanged). Listened for once.
     if (!GroupChat._botWorkListener && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -385,22 +386,6 @@ const GroupChat = {
       // A `closed` change's thread is not read at all (see mountThread).
       if (!keep.closed) void GroupChat.loadThreadHistory(keep.type, keep.ref);
     }
-  },
-
-  // The first page is asked for as the socket opens (resyncLoaded), so that
-  // nothing sent between the two is missed. A socket that cannot open must
-  // not hold the page back: it is read anyway once the socket is refused
-  // (ws.onclose) or has not opened by then. The read then brings the
-  // messages, or fails and says so, with Try again.
-  _startHistoryWait() {
-    clearTimeout(GroupChat._historyWait);
-    GroupChat._historyWait = setTimeout(GroupChat._readWithoutSocket, HISTORY_WAIT_MS);
-  },
-  _readWithoutSocket() {
-    clearTimeout(GroupChat._historyWait);
-    GroupChat._historyWait = null;
-    if (!GroupChat.appSlug || GroupChat._streamLoaded || GroupChat._historyFailed) return;
-    if (document.getElementById('gc-messages')) void GroupChat.loadHistory();
   },
 
   // Open (or re-open) the WS for the currently-mounted appSlug.
@@ -460,7 +445,6 @@ const GroupChat = {
       GroupChat._requeueInFlight();
       GroupChat._renderStatusLine();
       GroupChat._scheduleReconnect(ev.code);
-      GroupChat._readWithoutSocket();
     };
 
     // onerror typically fires immediately before onclose; leave
@@ -538,8 +522,6 @@ const GroupChat = {
   },
 
   disconnect() {
-    clearTimeout(GroupChat._historyWait);
-    GroupChat._historyWait = null;
     GroupChat._historyLoad = null;
     GroupChat._resetStreamCatchUp();
     if (GroupChat._botCardsTimer) {
