@@ -1,7 +1,7 @@
 /* Generated into /sw.js by build-shell-release.js; not a page script. */
 'use strict';
 
-function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi, origin, canReplaceDocument }) {
+function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi, origin, canReplaceDocument, pageStarted }) {
   const META = 'usernode-shell-releases-v1';
   const CONTENT = 'usernode-shell-content-v1';
   const PREFIX = '/__usernode-shell/';
@@ -19,6 +19,39 @@ function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi
     writeTail = run.catch(() => {});
     return run;
   }
+  // ── A new build waits for the page to start ──
+  //
+  // The first page opened after a deploy is painted from the build this device
+  // has, and the new one is downloaded behind it. The download began at once:
+  // most deploys change the main bundle, 1.3 MB, and it took the connection
+  // just as the page asked for what it shows. On 10 Mbit/s Home stood on its
+  // placeholders a second longer, for bytes no page was waiting for.
+  //
+  // So while a page this worker serves from the cache is starting
+  // (`pageStarted`, sw.js), a download waits. Three workers' paths ask for
+  // one, all within the first second: the navigation itself, the page's own
+  // prefetch message, and the install of the new /sw.js, which is another
+  // worker and sees none of the page's reads. The Web Lock tells it.
+  const PAGE_START = 'usernode-shell-page-start';
+  const starting = new Set();
+  function holdStart(clientId) {
+    const started = pageStarted(clientId).catch(() => {}).finally(() => starting.delete(started));
+    starting.add(started);
+    worker.navigator?.locks?.request(PAGE_START, { mode: 'shared' }, () => started).catch(() => {});
+  }
+  async function afterStart() {
+    await Promise.all(starting);
+    await worker.navigator?.locks?.request(PAGE_START, () => {});
+  }
+  // What waited is then asked for on connections of its own. Over HTTP/1.1 a
+  // browser opens six to a site, and a server that takes the page's reads and
+  // does not answer holds all six: the build that may mend it could not be
+  // asked for until they end. Requests that carry no session get a set of
+  // connections apart from the page's (its next reads do not queue behind the
+  // download either). These files are the same for everybody, and each is
+  // checked against the manifest; what is refused is asked for once more as
+  // any other request (`asset`).
+  const APART = 'omit';
   const buildKey = value => value.revision === 'dev' ? value.id : value.revision;
   const manifestKey = value => PREFIX + 'release/' + value;
   const assetKey = entry => PREFIX + 'content/' + entry.hash + entry.path;
@@ -84,7 +117,7 @@ function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi
     if (!response.ok || response.redirected) return null;
     return await sha256(await response.clone().arrayBuffer()) === entry.hash ? response : null;
   }
-  async function asset(entry, release) {
+  async function asset(entry, release, credentials = 'same-origin') {
     const cache = await storage.open(CONTENT);
     const key = assetKey(entry);
     const hit = await cache.match(key);
@@ -101,7 +134,7 @@ function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi
     let response = null;
     const signal = AbortSignal.timeout(20000);
     try {
-      response = await verified(await fetcher(url, { redirect: 'error', signal }), entry);
+      response = await verified(await fetcher(url, { redirect: 'error', signal, credentials }), entry);
     } catch (err) {
       // A rejection is an unusable first answer like any other: a redirect
       // the HTTP cache kept rejects under redirect: 'error', and the reload
@@ -126,7 +159,17 @@ function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi
     return (await storage.open(CONTENT)).match(assetKey(release.assets.find(entry => entry.path === '/index.html')));
   }
 
-  async function stage(value) {
+  // Whether `release` needs more than its document downloaded. A deploy that
+  // changed no page file costs one small answer, which waits for nothing.
+  async function needsAssets(release) {
+    const cache = await storage.open(CONTENT);
+    for (const entry of release.assets) {
+      if (entry.precache && entry.path !== '/index.html' && !await cache.match(assetKey(entry))) return true;
+    }
+    return false;
+  }
+
+  async function stage(value, credentials) {
     const release = validate(value);
     if (pending.has(release.id)) return pending.get(release.id);
     const run = withStorageLock(async () => {
@@ -136,7 +179,7 @@ function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi
         // Bound download concurrency; lazy chunks remain on demand.
         let next = 0;
         const results = await Promise.allSettled(Array.from({ length: Math.min(6, entries.length) }, async () => {
-          while (next < entries.length) await asset(entries[next++], release);
+          while (next < entries.length) await asset(entries[next++], release, credentials);
         }));
         const failed = results.find(result => result.status === 'rejected');
         if (failed) throw failed.reason;
@@ -232,7 +275,10 @@ function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi
   async function prefetch(expected) {
     const before = (await current())?.id || null;
     try {
-      const release = await stage(await fetchManifest(expected));
+      const next = await fetchManifest(expected);
+      const waits = !!before && await needsAssets(next);
+      if (waits) await afterStart();
+      const release = await stage(next, waits ? APART : undefined);
       const ok = await promote(release, before);
       if (ok) await cleanup().catch(() => {});
       return { ok, mismatch: !ok };
@@ -252,16 +298,21 @@ function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi
   async function navigate(event) {
     const before = await current();
     const cached = await documentFor(before);
+    if (cached) holdStart(event.resultingClientId);
     let documentArrived;
     const arrived = new Promise(resolve => { documentArrived = resolve; });
     const fresh = (async () => {
       const response = await fetchFresh(event.request);
       if (!response.ok) throw new Error('Shell document unavailable');
-      documentArrived(response.headers.get('x-platform-build-policy') === 'latest');
+      const latest = response.headers.get('x-platform-build-policy') === 'latest';
+      documentArrived(latest);
       const revision = response.headers.get('x-platform-build');
       if (before && revision && revision === before.revision) return { response, release: before };
       if (cached && !canReplaceDocument(cached, response)) return { response: cached, release: before };
-      const release = await stage(await fetchManifest(revision));
+      const next = await fetchManifest(revision);
+      const waits = !!cached && !latest && await needsAssets(next);
+      if (waits) await afterStart();
+      const release = await stage(next, waits ? APART : undefined);
       const won = await promote(release, before?.id || null, true);
       const selected = won ? release : await current();
       return { response: await documentFor(selected), release: selected };
@@ -328,8 +379,11 @@ function createShellReleaseCache({ manifest, storage, fetcher, worker, cryptoApi
   return {
     install: async () => {
       const key = PREFIX + 'install/' + manifest.id;
-      await putJson(key, { previous: (await current())?.id || null });
-      try { return await stage(manifest); }
+      const before = await current();
+      await putJson(key, { previous: before?.id || null });
+      const waits = !!before && await needsAssets(manifest);
+      if (waits) await afterStart();
+      try { return await stage(manifest, waits ? APART : undefined); }
       catch (error) { await (await storage.open(META)).delete(key); throw error; }
     },
     activate: async () => {

@@ -179,6 +179,115 @@ test('production keeps time-to-page: the previous build paints and the new one i
   assert.match(await (await worker.get('/index.html', 'tab-b', true)).text(), new RegExp(b.revision));
 });
 
+// 28 Dec 2026: two deploys in three change the main bundle, and its 1.3 MB came
+// down the line just as the page asked for what it shows: on 10 Mbit/s Home
+// stood on its placeholders a second longer, for a build it was not using.
+test('a new build is downloaded once the page that is opening has read what it shows', async t => {
+  const a = fixture(t, 'a'); const b = fixture(t, 'b');
+  const env = harness(a); const worker = env.worker(a);
+  await worker.install(); await worker.activate();
+  env.serve(b); env.latency(5); env.requests.length = 0;
+  const bundle = `/b/${b.revision}/js/app.js`;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // The three that ask for it: the navigation, the page's message, the new worker's install.
+  const opened = worker.get('/index.html', 'tab-a', true);
+  let answered; const handled = new Promise(resolve => { answered = resolve; });
+  const asked = worker.prefetch(b.revision);
+  const installed = env.worker(b).install();
+  await pause(15);
+  void worker.read('/api/apps', handled);
+  await pause(230); // past the 200 ms a page waits for a new document
+  assert.ok(env.requests.includes('/shell/release.json'), 'what the new build is, is known');
+  assert.ok(!env.requests.includes(bundle), 'its files wait while a read is on its way');
+  answered();
+  assert.match(await (await opened).text(), new RegExp(a.revision), 'the page was painted from the build at hand');
+  assert.deepEqual({ ...await asked }, { ok: true, sha: b.revision, mismatch: false });
+  await installed;
+  assert.equal(env.requests.filter(path => path === bundle).length, 1, 'then they come, once');
+  env.offline(true);
+  assert.match(await (await worker.get('/index.html', 'tab-b', true)).text(), new RegExp(b.revision), 'and the next page has them');
+});
+
+test('a new build does not wait where nothing else needs the line', async t => {
+  const a = fixture(t, 'a'); const b = fixture(t, 'b');
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const busy = async (next, during = async () => {}, client = false) => {
+    const env = harness(a); const worker = env.worker(a);
+    await worker.install(); await worker.activate();
+    if (client) env.clients.push({ id: 'tab-a', url: 'https://app.example/' });
+    env.serve(next); env.requests.length = 0;
+    const opened = worker.get('/index.html', 'tab-a', true);
+    void worker.read('/api/apps', new Promise(() => {}));
+    await during(worker);
+    await pause(60);
+    return { env, worker, opened };
+  };
+  // A server-only deploy: the document alone is new.
+  const c = fixture(t, 'c', { '/js/app.js': a.read('/js/app.js') });
+  const same = await busy(c);
+  assert.ok(same.env.requests.includes('/index.html') && !same.env.requests.some(path => path.endsWith('/js/app.js')));
+  same.env.offline(true);
+  assert.match(await (await same.worker.get('/index.html', 'tab-b', true)).text(), new RegExp(c.revision), 'it is ready at once');
+  // Somebody is waiting for the build itself (a pull, a sign-in).
+  const wanted = await busy(b, async worker => { await pause(10); await worker.needed(); });
+  assert.ok(wanted.env.requests.includes(`/b/${b.revision}/js/app.js`), 'the wait ends when the page says so');
+  // The page is closed: it needs the line no more.
+  const closed = await busy(b, async () => {}, true);
+  assert.ok(!closed.env.requests.includes(`/b/${b.revision}/js/app.js`));
+  closed.env.clients.length = 0;
+  await pause(60);
+  assert.ok(closed.env.requests.includes(`/b/${b.revision}/js/app.js`), 'the wait ends with the page');
+});
+
+// A page's reads can hang: a server that takes them and does not answer. The
+// new build, which may be the one that mends it, is not kept away by that.
+test('reads that are never answered do not keep a new build away, from this page or the next', async t => {
+  const a = fixture(t, 'a'); const b = fixture(t, 'b');
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const env = harness(a); const worker = env.worker(a);
+  await worker.install(); await worker.activate();
+  env.serve(b); env.requests.length = 0;
+  const bundle = `/b/${b.revision}/js/app.js`;
+  const never = () => new Promise(() => {});
+  const opened = worker.get('/index.html', 'tab-a', true);
+  const installed = env.worker(b).install();
+  await pause(15);
+  void worker.read('/api/apps', never());
+  void worker.read('/api/notifications', never());
+  await pause(150);
+  assert.ok(!env.requests.includes(bundle), 'an answer may still come');
+  await Promise.all([opened, installed]);
+  assert.ok(env.requests.includes(bundle), 'a read left without an answer counts for five seconds');
+  // Over HTTP/1.1 the stuck reads hold every connection the page has, so what
+  // waited is asked for on others: those of a request with no session.
+  const asked = build => env.fetches.filter(fetch => fetch.path === `/b/${build.revision}/js/app.js`).map(fetch => fetch.credentials);
+  assert.deepEqual(asked(b), ['omit']);
+  env.offline(true);
+  assert.match(await (await worker.get('/index.html', 'tab-b', true)).text(), new RegExp(b.revision), 'and the next page has the build');
+
+  // The stuck reads belong to a page that is gone: a later deploy waits for the
+  // page that is opening alone.
+  const c = fixture(t, 'c');
+  await pause(100); // the page opened offline just above has started
+  env.offline(false); env.serve(c); env.requests.length = 0;
+  env.refuseApart(true);
+  void worker.read('/api/apps', never());
+  await pause(5);
+  const began = Date.now();
+  await worker.get('/index.html', 'tab-b', true);
+  assert.ok(env.requests.includes(`/b/${c.revision}/js/app.js`));
+  assert.ok(Date.now() - began < 200, 'another page\'s stuck read is not waited for');
+  assert.deepEqual(asked(c), ['omit', 'same-origin'], 'a server that wants the session gets it, once');
+
+  // And a page that asks for something new all the time.
+  const d = fixture(t, 'd');
+  env.serve(d); env.requests.length = 0;
+  const endless = worker.get('/index.html', 'tab-b', true);
+  const asking = setInterval(() => { void worker.read('/api/apps', Promise.resolve()); }, 5);
+  await endless; clearInterval(asking);
+  assert.ok(env.requests.includes(`/b/${d.revision}/js/app.js`), 'twelve seconds at most');
+});
+
 test('a preview document that misses the deadline still paints from cache', async t => {
   const a = fixture(t, 'a'); const b = fixture(t, 'b');
   const env = harness(a); env.policy('latest');

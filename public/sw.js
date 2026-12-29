@@ -1026,8 +1026,52 @@ if (typeof module !== 'undefined' && module.exports) {
   };
 } else {
   const ORIGIN = self.location.origin;
+  // ── Has the page that is opening read what it shows? ─────────────────
+  //
+  // Asked by sw-release.js, which holds a new build's download back until
+  // then. A page reads in rounds, each one round trip or more after the last,
+  // so it has started once no read of its own has been on its way for
+  // PAGE_QUIET_MS. The first can come late on a slow phone (its scripts run
+  // first). Nothing may keep the new build away for good: a read the server
+  // leaves without an answer counts for PAGE_READ_MS, a page that never stops
+  // reading for PAGE_START_MAX_MS, and a page that is closed for nothing.
+  const PAGE_FIRST_READ_MS = 3000;
+  const PAGE_QUIET_MS = 1000;
+  const PAGE_READ_MS = 5000;
+  const PAGE_START_MAX_MS = 12000;
+  const PAGE_LOOK_MS = 250;
+  const pageReads = new Set();
+  let pageReadAt = 0;
+  // Somebody is waiting for the new build itself (the `shell-needed` message).
+  let shellNeededAt = 0;
+  function notePageRead(event) {
+    const read = { at: Date.now() };
+    pageReadAt = read.at;
+    for (const old of pageReads) if (read.at - old.at >= PAGE_READ_MS) pageReads.delete(old);
+    // Without `handled` (older browsers) a read counts from its start alone.
+    if (!event.handled || typeof event.handled.then !== 'function') return;
+    pageReads.add(read);
+    const over = () => { if (pageReads.delete(read)) pageReadAt = Date.now(); };
+    event.handled.then(over, over);
+  }
+  async function pageStarted(clientId) {
+    const began = Date.now();
+    let there = false;
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, PAGE_LOOK_MS));
+      const page = clientId ? await self.clients.get(clientId).catch(() => null) : null;
+      if (there && !page) return;
+      there = there || !!page;
+      const now = Date.now();
+      if (shellNeededAt >= began || now - began >= PAGE_START_MAX_MS) return;
+      const reading = [...pageReads].some((read) => read.at >= began && now - read.at < PAGE_READ_MS);
+      const quiet = pageReadAt > began ? now - pageReadAt >= PAGE_QUIET_MS : now - began >= PAGE_FIRST_READ_MS;
+      if (quiet && !reading) return;
+    }
+  }
   const releaseCache = self.__USERNODE_SHELL_RELEASE__
     ? createShellReleaseCache({
+      pageStarted,
       manifest: self.__USERNODE_SHELL_RELEASE__, storage: caches,
       fetcher: fetch, worker: self, cryptoApi: self.crypto, origin: ORIGIN,
       canReplaceDocument: shouldReplaceShellDocument,
@@ -1990,6 +2034,9 @@ if (typeof module !== 'undefined' && module.exports) {
         if (port) port.postMessage({ done: true });
       })());
     }
+    // The page wants the new build now, not once it has started: it is about
+    // to reload onto it (a pull, a first session, a sign-in).
+    if (type === 'shell-needed') shellNeededAt = Date.now();
     // A pull-to-refresh, or the drawer's reload button, announcing itself
     // before the screen's loader runs. Deliberately fire-and-forget: a
     // refresh must never wait on the worker, and a message that arrives
@@ -2034,6 +2081,7 @@ if (typeof module !== 'undefined' && module.exports) {
     // A refused mutation may retain the same session; retire its label only
     // when an actual different session is observed in apiContext().
     const url = new URL(req.url);
+    if (url.origin === ORIGIN && req.method === 'GET' && url.pathname.startsWith('/api/')) notePageRead(event);
     if (url.origin === ORIGIN && req.method !== 'GET' && req.method !== 'HEAD'
         && url.pathname.startsWith('/api/auth/')) {
       event.waitUntil(clearApiCaches());

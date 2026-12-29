@@ -82,14 +82,25 @@ function harness(initial, caches = memoryCaches()) {
   // Per-request round trip, and the document's X-Platform-Build-Policy.
   let latencyMs = 0;
   let buildPolicy = null;
-  let lockTail = Promise.resolve();
-  const locks = { request: (_name, action) => {
-    const run = lockTail.then(action); lockTail = run.catch(() => {}); return run;
+  let refuseApart = false;
+  // Web Locks: one queue per name, where shared holders run together.
+  const queues = new Map();
+  const locks = { request: (name, options, action) => {
+    if (typeof options === 'function') { action = options; options = {}; }
+    const queue = queues.get(name) || { shared: [], tail: Promise.resolve() };
+    queues.set(name, queue);
+    const shared = options.mode === 'shared';
+    const after = shared ? queue.tail : Promise.all([queue.tail, ...queue.shared.splice(0)]);
+    const run = after.then(() => action({ name }));
+    const over = run.then(() => {}, () => {});
+    if (shared) queue.shared.push(over); else queue.tail = over;
+    return run;
   } };
   const fetcher = async (request, init = {}) => {
     const url = new URL(typeof request === 'string' ? request : request.url, ORIGIN);
     const mode = init.cache || 'default';
-    fetches.push({ path: url.pathname, cache: mode });
+    fetches.push({ path: url.pathname, cache: mode, credentials: init.credentials || 'same-origin' });
+    if (refuseApart && init.credentials === 'omit') return new Response('who are you?', { status: 401 });
     if (rejectFromCache.has(url.pathname) && mode !== 'reload' && mode !== 'no-store') {
       throw rejectFromCache.get(url.pathname);
     }
@@ -113,14 +124,21 @@ function harness(initial, caches = memoryCaches()) {
     try { return new Response(serving.read(pathname), { headers }); }
     catch { return new Response('missing', { status: 404 }); }
   };
+  // How long the worker gives an opening page before it downloads a new build
+  // (sw.js pageStarted), shorter here.
+  const quicker = source => [['PAGE_FIRST_READ_MS = 3000', 60], ['PAGE_QUIET_MS = 1000', 20], ['PAGE_READ_MS = 5000', 300], ['PAGE_START_MAX_MS = 12000', 900], ['PAGE_LOOK_MS = 250', 5]]
+    .reduce((text, [name, ms]) => {
+      if (!text.includes(name)) throw new Error(`the worker no longer says ${name}`);
+      return text.replaceAll(name, name.replace(/\d+/, String(ms)));
+    }, source);
   function worker(release) {
     const handlers = {};
     const lifecycle = [];
-    vm.runInNewContext(release.read('/shell/worker.js').toString(), {
+    vm.runInNewContext(quicker(release.read('/shell/worker.js').toString()), {
       self: { location: { origin: ORIGIN }, crypto: webcrypto, navigator: { locks },
         addEventListener: (name, handler) => { handlers[name] = handler; },
         skipWaiting: async () => { lifecycle.push('skipWaiting'); },
-        clients: { matchAll: async () => clients, claim: async () => { lifecycle.push('claim'); } },
+        clients: { matchAll: async () => clients, get: async id => clients.find(client => client.id === id), claim: async () => { lifecycle.push('claim'); } },
       },
       caches, fetch: fetcher, URL, Headers, Request, Response, AbortSignal: WorkerAbortSignal,
       setTimeout, clearTimeout,
@@ -140,6 +158,12 @@ function harness(initial, caches = memoryCaches()) {
         clientId, resultingClientId: navigate ? clientId : '',
         request: { method: 'GET', url: ORIGIN + pathname, headers: new Headers(), mode: navigate ? 'navigate' : 'cors' },
       }),
+      // One of the page's own reads, on its way until `handled` settles.
+      read: (pathname, handled) => dispatch('fetch', {
+        clientId: 'tab-a', resultingClientId: '', handled,
+        request: new Request(ORIGIN + pathname),
+      }).catch(() => {}),
+      needed: () => dispatch('message', { data: { type: 'shell-needed' } }),
       note: (id, build) => dispatch('message', { source: { id }, data: { type: 'shell-client-build', build } }),
       prefetch: async sha => {
         let reply;
@@ -155,6 +179,7 @@ function harness(initial, caches = memoryCaches()) {
     offline: value => { offline = value; },
     latency: ms => { latencyMs = ms; },
     policy: value => { buildPolicy = value; },
+    refuseApart: value => { refuseApart = value; },
   };
 }
 

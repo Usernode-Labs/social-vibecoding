@@ -102,6 +102,7 @@ const METHODS = `({
 ${sliceMethod(appJs, '_hasUnsavedShellInput() {')},
 ${sliceMethod(appJs, '_reloadPrefetchedShellIfSafe(sha, { force = false } = {}) {')},
 ${sliceMethod(appJs, '_ensureShellPrefetch(sha) {')},
+${sliceMethod(appJs, '_shellNeededNow() {')},
 ${sliceMethod(appJs, 'async loadVersion() {')},
 ${sliceMethod(appJs, 'handlePlatformVersion(data) {')},
 ${sliceMethod(appJs, 'async platformMovedOn() {')},
@@ -774,6 +775,8 @@ test('a pull on a moved-on platform downloads the build BEFORE reloading', async
   // reload must NOT have happened yet — that is the whole point.
   await new Promise((r) => setImmediate(r));
   assert.equal(prefetches(h).length, 1, 'the worker was asked for the new build');
+  assert.equal(h.posted.filter((m) => m.type === 'shell-needed').length, 1,
+    'and told that somebody waits for it, so it does not hold the download back (sw.js pageStarted)');
   assert.equal(h.reloads.length, 0,
     'reloading here is the exact mistake: sw.js would race it and serve the old document back');
 

@@ -35,6 +35,20 @@ so the worker from a reviewer's last visit answers the first open of a rebuilt
 preview. When that document arrives inside the deadline, the worker waits up
 to 4s for the new release instead of showing the previous build.
 
+That first load asks for everything it shows while the new build comes down.
+Two deploys in three change the main bundle (1.3 MB compressed), and on a
+10 Mbit/s connection the two together held Home's content back by a second. So
+a build that changed any precached file is downloaded once the opening page
+has had no read on its way for a second (`pageStarted` in `public/sw.js`). A
+read the server leaves without an answer counts for five seconds, a page that
+never stops reading holds the build back for twelve at most, and closing the
+page ends the wait. What waited is fetched without the session, which puts it on
+connections apart from the page's, so stuck reads cannot hold those either. A
+deploy that changed only the document waits for nothing, nor does a first
+install, a preview (`latest`, above), or a page that is about to reload onto the
+build: it says so with a `shell-needed` message (a pull, a first session, a
+sign-in).
+
 Required checks always include `tests/shell-release.test.js`: generated
 identity, build wiring, warm upgrades, failed downloads, mixed-build responses,
 offline access, cached authentication, old tabs, cleanup, migration, activation

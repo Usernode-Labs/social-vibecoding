@@ -2618,6 +2618,7 @@ const App = {
           && App.shellUpdate.state === 'failed') {
         App.shellUpdate = null;
       }
+      App._shellNeededNow();
       const state = await new Promise((resolve) => {
         App._ensureShellPrefetch(sha).then(resolve, () => resolve('failed'));
         setTimeout(() => resolve('slow'), App.FRESH_SHELL_WAIT_MS);
@@ -2650,6 +2651,13 @@ const App = {
     App._shellReloadStarted = sha;
     location.reload();
     return true;
+  },
+
+  /** The next reload waits for the new build: the worker, which lets a page
+   *  finish starting before it downloads one (public/sw.js pageStarted),
+   *  begins at once. */
+  _shellNeededNow() {
+    try { navigator.serviceWorker?.controller?.postMessage({ type: 'shell-needed' }); } catch { /* no worker: nothing waits */ }
   },
 
   /**
@@ -2874,6 +2882,7 @@ const App = {
       App.platformMovedOn(),
     ]).then(([, movedOnSha]) => {
       if (!movedOnSha) return undefined;
+      App._shellNeededNow();
       return App._ensureShellPrefetch(movedOnSha).then(() => {
         App._reloadPrefetchedShellIfSafe(movedOnSha, { force: true });
         return new Promise(() => {});
