@@ -92,10 +92,11 @@ test('a plan its requester was shown, made again: the read is told its ready ver
 test('the DM chat and the thread replies say where those are set, and that it is not built', () => {
   const mayor = require('../src/services/homeroom-bot-mayor').systemPrompt({ username: 'ann' });
   assert.match(mayor, SHEET);
-  assert.match(mayor, /A request to change them is not built: say where it is changed, and that its creator or admins\n {2}can do it\./);
+  const notBuilt = /A request to change them is not built: say\n {2}where it is changed, and that its creator or admins can do it\./;
+  assert.match(mayor, notBuilt);
   const voice = require('../src/services/homeroom-bot-voice').systemPrompt({ app: { name: 'Maps' }, place: { type: 'issue' }, tools: [] });
   assert.match(voice, SHEET);
-  assert.match(voice, /A request to change them is not built:\n {2}say so, and where\./);
+  assert.match(voice, notBuilt);
 });
 
 test('"it already exists" says where to find it, in the words on screen', () => {
@@ -104,7 +105,7 @@ test('"it already exists" says where to find it, in the words on screen', () => 
   const mayor = require('../src/services/homeroom-bot-mayor').systemPrompt({ username: 'ann' });
   assert.match(mayor, /When something they ask for already exists, say where they find it, in the words they see on screen: the\n {2}screen or tab and the button to tap\./);
   const voice = require('../src/services/homeroom-bot-voice').systemPrompt({ app: { name: 'Maps' }, place: { type: 'issue' }, tools: [] });
-  assert.match(voice, /When something asked for already exists,\n {2}say where people find it, in the words they see on screen/);
+  assert.match(voice, /When something\n {2}asked for already exists, say where people find it, in the words they see on screen/);
 });
 
 test('#4501: a name that is not exactly the project\'s is a guess; case, spaces, punctuation and a slug\'s suffix are not', () => {

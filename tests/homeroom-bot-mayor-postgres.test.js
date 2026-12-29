@@ -424,6 +424,32 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.deepEqual(projects.projects.map((p) => `${p.project}:${p.botBuildsHere}`).sort(), ['note-board:false', 'seed-swap:true']);
     // B27: and who each is for, in the screen's own words.
     for (const p of projects.projects) assert.ok(['just_you', 'private_community', 'public_community'].includes(p.audience), p.project);
+    // 29 Dec 2026: and each app's own web address, to somebody who may open
+    // the app (homeroom-bot-help.js addressesFor).
+    for (const p of projects.projects) assert.match(p.address, new RegExp(`^https://${p.project}\\.`));
+    const found = async (user) => (await require('../src/services/homeroom-bot-help')
+      .addressesFor(pool, { slugs: ['sam-shop'], user })).get('sam-shop') || null;
+    const addressOf = async (user) => (await found(user))?.address || null;
+    const samsAddress = await addressOf(ada);
+    assert.match(samsAddress, /^https:\/\/sam-shop\./, 'a public app\'s is for anyone');
+    await pool.query(`UPDATE apps SET view_visibility = 'private', collab_visibility = 'private' WHERE id = $1`, [samsApp.id]);
+    await pool.query(`INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING`, [samsApp.id, sam.id]);
+    assert.equal(await addressOf(ada), null, 'a private one\'s is not, for somebody outside it');
+    assert.deepEqual(await found(sam), { address: samsAddress, open: false });
+    await pool.query(`INSERT INTO app_public_links (app_id, kind) VALUES ($1, 'address')`, [samsApp.id]);
+    assert.equal((await found(sam)).open, true, 'unless its group opened its address to anybody');
+    await pool.query('DELETE FROM app_public_links WHERE app_id = $1', [samsApp.id]);
+    await pool.query(
+      `INSERT INTO app_domains (app_id, hostname, verification_token, status) VALUES ($1, 'shop.example.com', repeat('a', 32), 'live')`,
+      [samsApp.id]);
+    assert.equal(await addressOf(sam), 'https://shop.example.com', 'its custom domain, once live');
+    await pool.query('INSERT INTO user_app_blocks (user_id, app_id) VALUES ($1, $2)', [sam.id, samsApp.id]);
+    assert.equal(await addressOf(sam), null, 'nor an app they blocked');
+    await pool.query('DELETE FROM user_app_blocks WHERE app_id = $1', [samsApp.id]);
+    await pool.query('DELETE FROM app_domains WHERE app_id = $1', [samsApp.id]);
+    await pool.query(`UPDATE apps SET view_visibility = 'public', collab_visibility = 'public', status = 'error' WHERE id = $1`, [samsApp.id]);
+    assert.equal(await addressOf(sam), null, 'and one that is not running has none to open');
+    await pool.query(`UPDATE apps SET status = 'running' WHERE id = $1`, [samsApp.id]);
 
     // Suspected regression, left failing on purpose (5 Nov 2026,
     // docs/plans/bot-one-model.md step 4): a question asked since then is on
