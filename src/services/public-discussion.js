@@ -116,6 +116,13 @@ async function publicPosts(pool, appId, { before = null } = {}) {
         AND m.thread_type IS NULL
         AND m.msg_type IN ${POST_KINDS}
         AND m.moderation_hidden_at IS NULL
+        AND (m.deleted_at IS NULL OR EXISTS (
+          SELECT 1 FROM chat_messages r
+           WHERE r.app_id = m.app_id
+             AND r.thread_type = 'message' AND r.thread_ref = m.id
+             AND r.msg_type = 'message'
+             AND r.deleted_at IS NULL AND r.moderation_hidden_at IS NULL
+        ))
         AND ($2::int IS NULL OR m.id < $2)
       ORDER BY m.id DESC
       LIMIT $3`,

@@ -219,7 +219,8 @@ export function activityOf(root: Pick<Said, 'at' | 'lastReplyAt'>, replies: Read
  * (a later read of one wins); main-stream messages become posts, replies go
  * under theirs, and, when the history folds, what is from before Discussion
  * (and what answers it) becomes the one Earlier post. A reply whose post was
- * not read is left out: it shows once its post is read.
+ * not read is left out: it shows once its post is read. A deleted post with no
+ * live replies is left out too: the notice stays only while replies remain.
  */
 export function assemble(
   messages: ReadonlyArray<Said>,
@@ -249,12 +250,14 @@ export function assemble(
   const items: DiscussionItem[] = [];
   for (const root of roots.values()) {
     const replies = (repliesOf.get(root.id) || []).filter((r) => !r.deleted).sort((a, b) => a.id - b.id);
+    const replyCount = Math.max(root.replyCount, replies.length);
+    if (root.deleted && replyCount === 0) continue;
     items.push({
       kind: 'post',
       key: `post:${root.id}`,
       root,
       replies,
-      replyCount: Math.max(root.replyCount, replies.length),
+      replyCount,
       activityAt: activityOf(root, replies),
     });
   }

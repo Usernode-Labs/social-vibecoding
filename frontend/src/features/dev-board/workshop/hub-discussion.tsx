@@ -512,11 +512,18 @@ export class DiscussionFeed {
     if (said) this.merge([{ ...said, content: words }]);
   }
 
-  /** Delete your own message: a post stays as "deleted" while it has replies, a reply leaves. */
+  /**
+   * Delete your own message: a post stays as "deleted" while it has replies
+   * and leaves once it has none, a reply leaves. Removing a reply rereads its
+   * thread so the post gets the server's fresh count (a deleted post whose
+   * last reply went leaves with it).
+   */
   async remove(messageId: number): Promise<void> {
     await this.source.remove(messageId);
     const said = this.state.messages.get(messageId);
-    if (said) this.merge([{ ...said, deleted: true, content: '', reactions: [] }]);
+    if (!said) return;
+    this.merge([{ ...said, deleted: true, content: '', reactions: [] }]);
+    if (said.rootId != null) await this.readThread(said.rootId, this.state.opened.has(said.rootId));
   }
 
   /** Toggle the viewer's reaction: drawn at once, then as the room answers. */

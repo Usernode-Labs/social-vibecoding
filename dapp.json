@@ -4281,9 +4281,9 @@
       "expectSelector": "body:has(#messages-screen.hidden):has(#platform-tabs #platform-tab-workshop[aria-current=\"page\"]):has(#platform-header a#back-btn.hidden) #app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"][data-ws-slug=\"staging-demo-app\"] [data-ws-hub-discussion=\"full\"] [data-ws-discussion-posts]"
     },
     {
-      "name": "#2387: a project's posts carry the same hover bar and a post with replies its count, a deleted one its placeholder; #4238: Homeroom bot's first-version post carries its Open button",
+      "name": "#2387: a project's posts carry the same hover bar and a post with replies its count, a deleted post with no replies leaves Discussion; #4238: Homeroom bot's first-version post carries its Open button",
       "path": "/?demo=1#messages/app/staging-demo-app",
-      "expectSelector": "[data-ws-hub-discussion=\"full\"]:has([data-ws-discussion-message=\"9902000\"] .dh-deleted):has([data-ws-discussion-open-app]) [data-ws-discussion-thread=\"post:9902003\"] > article.dh-post > .dh-actions > [aria-label=\"Add reaction\"] ~ .messages-action-more[aria-haspopup=\"menu\"]",
+      "expectSelector": "[data-ws-hub-discussion=\"full\"]:not(:has([data-ws-discussion-message=\"9902000\"])):has([data-ws-discussion-open-app]) [data-ws-discussion-thread=\"post:9902003\"] > article.dh-post > .dh-actions > [aria-label=\"Add reaction\"] ~ .messages-action-more[aria-haspopup=\"menu\"]",
       "expectText": "3 replies"
     },
     {

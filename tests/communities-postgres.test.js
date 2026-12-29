@@ -540,6 +540,24 @@ test('communities against the full PostgreSQL schema', { timeout: 180000 }, asyn
     assert.ok(publicThreadPage && publicThreadPage.messages.length >= 1);
     assert.match(publicThreadPage.messages[0].avatar_url, /^\/avatars\/g\//);
     assert.equal('avatar_id' in publicThreadPage.root, false);
+    // Deleted posts with no live replies are left out of a visitor's page;
+    // one with a live reply stays until that reply is deleted too.
+    const { rows: [goneAlone] } = await pool.query(
+      `INSERT INTO chat_messages (app_id, user_id, content, created_at, deleted_at)
+       VALUES ($1, $2, '', NOW(), NOW()) RETURNING id`, [other.id, owner.id]);
+    const { rows: [goneReplied] } = await pool.query(
+      `INSERT INTO chat_messages (app_id, user_id, content, created_at, deleted_at)
+       VALUES ($1, $2, '', NOW(), NOW()) RETURNING id`, [other.id, owner.id]);
+    const { rows: [liveAnswer] } = await pool.query(
+      `INSERT INTO chat_messages (app_id, user_id, content, thread_type, thread_ref)
+       VALUES ($1, $2, 'still here', 'message', $3) RETURNING id`, [other.id, member.id, goneReplied.id]);
+    let visitorPosts = (await publicDiscussion.publicPosts(pool, other.id)).messages;
+    assert.equal(visitorPosts.some((m) => m.id === goneAlone.id), false, 'deleted with no replies is left out');
+    assert.equal(visitorPosts.some((m) => m.id === goneReplied.id), true, 'deleted with a live reply stays');
+    await pool.query(`UPDATE chat_messages SET deleted_at = NOW(), content = '' WHERE id = $1`, [liveAnswer.id]);
+    visitorPosts = (await publicDiscussion.publicPosts(pool, other.id)).messages;
+    assert.equal(visitorPosts.some((m) => m.id === goneReplied.id), false, 'left out once its reply is deleted');
+    await pool.query('DELETE FROM chat_messages WHERE id = ANY($1::int[])', [[goneAlone.id, goneReplied.id, liveAnswer.id]]);
 
     // Part 2, "Most replies" across the room: the posts busiest first, a
     // page at a time, after the fold's last message; a blocked author's

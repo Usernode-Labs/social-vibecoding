@@ -91,6 +91,22 @@ test('posts are main-stream messages, each with its replies under it, oldest fir
   assert.equal(post.activityAt, said(12).at, 'its last reply is its activity');
 });
 
+test('a deleted post with no live replies is left out; one with replies keeps its notice', () => {
+  const items = feed.assemble([
+    said(10, { deleted: true }),
+    said(20, { deleted: true, replyCount: 1 }),
+    said(21, { rootId: 20 }),
+    said(30, { deleted: true, replyCount: 2 }),
+    said(40, { deleted: true }),
+    said(41, { rootId: 40, deleted: true }),
+    said(50),
+  ], null);
+  assert.deepEqual(items.map((i) => i.root.id), [20, 30, 50],
+    'a deleted post goes with no replies, stays with a loaded reply or a server count');
+  assert.equal(items[0].replies.length, 1);
+  assert.equal(items[1].replyCount, 2, 'counted but not loaded yet: still shown');
+});
+
 test('with the fold, old messages and what is written into it since are the Earlier post\'s replies', () => {
   const fold = { count: 12, from: '2026-10-02T00:00:00Z', to: '2026-11-24T00:00:00Z', lastId: 40, since: SINCE };
   const items = feed.assemble([
@@ -416,6 +432,20 @@ test('the room live: a socket frame is drawn as it lands, a changed room is read
   assert.deepEqual(post.replies.map((r) => r.id), [61], 'a reply taken back leaves its post');
   const fresh = room.items().find((i) => i.key === 'post:60');
   assert.deepEqual([fresh.root.content, fresh.root.reactions[0].emoji], ['new post, edited', '🎉']);
+  // A deleted post with no replies leaves; one with a reply keeps its notice
+  // until its last reply is deleted too, and comes back for a later reply.
+  room.heard({ kind: 'gone', id: 60 });
+  assert.equal(room.items().some((i) => i.key === 'post:60'), false, 'deleted with no replies: gone');
+  room.heard({ kind: 'gone', id: 10 });
+  assert.ok(room.items().some((i) => i.key === 'post:10'), 'deleted with a reply: stays');
+  room.heard({ kind: 'gone', id: 61 });
+  assert.ok(room.items().some((i) => i.key === 'post:10'), 'the count still says one reply');
+  room.heard({ kind: 'thread', rootId: 10, replyCount: 0, lastReplyAt: null });
+  assert.equal(room.items().some((i) => i.key === 'post:10'), false, 'last reply gone: the post leaves');
+  room.heard(feed.liveFromAppFrame({ type: 'chat', id: 62, userId: 2, username: 'dev', content: 'back again', thread: { type: 'message', ref: 10 }, createdAt: SINCE }, me));
+  post = room.items().find((i) => i.key === 'post:10');
+  assert.ok(post && post.root.deleted, 'a later reply brings the deleted post back');
+  assert.deepEqual(post.replies.map((r) => r.id), [62]);
   // A room that only says something changed is read again, once for a burst.
   const before = reads;
   room.heard({ kind: 'stale', messageId: 9, rootId: null });
@@ -429,6 +459,43 @@ test('the room live: a socket frame is drawn as it lands, a changed room is read
   assert.match(read(FEED), /new WebSocket\(`\$\{proto\}\/\/\$\{location\.host\}\/ws\/chat\/\$\{encodeURIComponent\(slug\)\}\$\{qs\}`\)/);
   assert.match(read(FEED), /window\.addEventListener\('usernode:conversation-changed', changed\)/);
   assert.match(read('public/js/app.js'), /window\.UsernodeReact\?\.messages\?\.handleEvent\?\.\(data\);[\s\S]{0,500}window\.dispatchEvent\(new CustomEvent\('usernode:conversation-changed', \{ detail: data \}\)\)/);
+});
+
+test('remove() drops a deleted post with no replies; deleting the last reply rereads the thread and drops its deleted post', async () => {
+  const { DiscussionFeed } = loadTsx(CARD);
+  const removed = [];
+  const threads = [];
+  let threadFails = false;
+  let replyCount = 1;
+  const source = {
+    key: 'remove', streamHoldsReplies: true,
+    async page() { return { messages: [said(10, { deleted: true, replyCount: 1 }), said(11, { rootId: 10 }), said(20)], more: false, readId: 0 }; },
+    async remove(id) { removed.push(id); },
+    async thread(rootId) {
+      threads.push(rootId);
+      if (threadFails) throw new Error('down');
+      return { root: said(rootId, { deleted: true, replyCount }), replies: replyCount ? [said(11, { rootId: 10 })] : [] };
+    },
+    async post() { return null; }, async react() { return null; },
+    async readPosition() { return 0; }, async markRead() {},
+    live() { return () => {}; },
+  };
+  const room = new DiscussionFeed(source, null, { current: 'me' });
+  await room.load();
+  // Removing a post with no replies drops it at once.
+  await room.remove(20);
+  assert.deepEqual(removed, [20]);
+  assert.equal(room.items().some((i) => i.key === 'post:20'), false);
+  // Removing the last reply under a deleted post rereads its thread;
+  // the server's count of 0 drops the post.
+  replyCount = 0;
+  await room.remove(11);
+  assert.deepEqual(threads, [10], 'the thread is read again for the fresh count');
+  assert.equal(room.items().some((i) => i.key === 'post:10'), false);
+  // A failed reread does not reject the delete.
+  threadFails = true;
+  await room.remove(10);
+  assert.deepEqual(removed, [20, 11, 10]);
 });
 
 test('Most replies is the whole room\'s: the server ranks, the card reads the busiest posts in', async () => {
