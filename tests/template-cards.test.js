@@ -5,8 +5,8 @@
 // row `template: true` and says how many communities run a version of it
 // (`communities`) and how much they are all used (`template_plays`).
 //
-//   - its card wears "Template" over the picture, in New's place (a card
-//     wears one tag), and says "38 communities" where another card says its
+//   - its card wears "Template" over the picture, in the place of Joined and
+//     of New (a card wears one tag), and says "38 communities" where another card says its
 //     members; nothing about communities at zero;
 //   - the kind chips gain Templates, first, only when a row is a template,
 //     and it filters on the row's own word, in the browser.
@@ -91,11 +91,14 @@ test('the big card: Template over the picture, "38 communities" where members go
   assert.match(discover, /data-cm-communities="38">38 communities<\/span>/);
 });
 
-test('a card wears one tag: Template takes New\'s place', () => {
+test('a card wears one tag: Template takes the place of Joined and of New', () => {
   const fresh = { created_at: new Date(Date.now() - 2 * DAY).toISOString() };
   const src = read(DISCOVER);
-  // On the signed-in Home, Joined takes the place of both (home-discover-joined.test.js).
-  assert.match(src, /\{joined \? <JoinedTag \/> : isTemplate\(app\) \? <TemplateTag \/> : isNew\(app\) \? <NewTag \/> : null\}/);
+  // On the signed-in Home a template you joined keeps Template, and Joined takes New's place (home-discover-joined.test.js).
+  assert.match(src, /\{isTemplate\(app\) \? <TemplateTag \/> : joined \? <JoinedTag \/> : isNew\(app\) \? <NewTag \/> : null\}/);
+  const mine = renderComponent(DISCOVER, 'Card', { app: { ...ORGANIZER, ...fresh }, joined: true });
+  assert.match(mine, TAG);
+  assert.doesNotMatch(mine, /data-guest-card-joined|>New</);
   const shared = read(SHARED);
   assert.match(shared, /\{isTemplate\(app\) \? <TemplateTag \/> : isNew\(app\) \? <NewTag \/> : null\}/);
   for (const [file, name, props] of [[DISCOVER, 'Card', { onOpen() {} }], [SHARED, 'SharedCard', { phone: false }]]) {

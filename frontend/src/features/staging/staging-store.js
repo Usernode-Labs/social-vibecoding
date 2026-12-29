@@ -42,7 +42,7 @@ import { createStore } from '../../lib/plain-store.js';
  *   vote: PreviewVote | null, shots: { shots: unknown, sessionId: number } | null, view: 'preview' | 'shots',
  *   placement: 'full' | 'column' | 'panel', rect: PreviewRect | null, expanded: boolean, wide: boolean,
  *   beside: 'app' | null, liveSpot: { left: number, top: number } | null, noteSeen: boolean,
- *   sessionId: number | null,
+ *   sessionId: number | null, buttons: 'none' | 'link' | 'phone',
  * }} StagingState
  * @typedef {{ open: boolean, openedAt: number, label: string, bodyHtml: string }} VisualCompareState
  */
@@ -153,6 +153,12 @@ export const stagingStore = createStore(/** @type {StagingState} */ ({
    * proposal's. Nothing in the markup reads it.
    */
   sessionId: null,
+  /**
+   * Which of Homeroom's own buttons are shown over the app
+   * (./homeroom-buttons.tsx). Kept when a preview closes, so the next one
+   * opens the same way; a preview opens with none until somebody picks.
+   */
+  buttons: 'none',
 }));
 
 /**

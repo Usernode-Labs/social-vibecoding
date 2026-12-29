@@ -10,7 +10,8 @@
 //   2. HomeJoin leaves out those and only those, and marks what you joined.
 //      Joining writes a Communities-page pin (home-pins-store.ts `pins`), so
 //      a community pin alone must never take an app out of Discover;
-//   3. the cards say it, quietly, and wear one tag.
+//   3. the cards say it, quietly, and wear one tag. A template you joined
+//      keeps "Template", as its card says signed out (29 Dec 2026).
 //
 // Run with: node --test tests/home-discover-joined.test.js
 
@@ -208,10 +209,34 @@ test('Featured and More apps both mark the joined ones, and only those', () => {
   assert.ok(!guest.includes(TAG));
 });
 
+test('a template you joined says Template in Featured, More apps and what a search finds, as signed out', () => {
+  const { OpenApps } = loadTsx('frontend/src/features/home/open-apps.tsx');
+  const TEMPLATE = 'data-template-tag=""';
+  const apps = [
+    app('starone', { featured: true, featured_order: 1, template: true }),
+    app('startwo', { featured: true, featured_order: 2 }),
+    app('restone', { template: true }), app('resttwo'),
+  ];
+  const draw = (props) => renderToHtml(createElement(OpenApps, { apps, all: apps, query: '', onRetry() {}, ...props }));
+  const everyone = new Set(apps.map((a) => a.slug));
+  const tags = (html, slug) => [cardOf(html, slug).split(TEMPLATE).length - 1, cardOf(html, slug).split(TAG).length - 1];
+  const joined = draw({ joined: everyone });
+  // The search lists Featured's too, from the same list More apps draws.
+  const found = draw({ joined: everyone, query: 'one' });
+  for (const [where, html] of [['the page', joined], ['a search', found]]) {
+    for (const slug of ['starone', 'restone']) assert.deepEqual(tags(html, slug), [1, 0], `${where}: ${slug} says Template, once, and not Joined`);
+  }
+  // Joining one that is not a template still says so.
+  for (const slug of ['startwo', 'resttwo']) assert.deepEqual(tags(joined, slug), [0, 1], `${slug} says Joined`);
+  // The same cards for somebody who is in none of them.
+  const stranger = draw({ joined: new Set() });
+  for (const slug of ['starone', 'restone']) assert.equal(cardOf(joined, slug), cardOf(stranger, slug), `${slug}: the same card, joined or not`);
+});
+
 test('the tag says Joined with a check, quietly, and is the card\'s one tag', () => {
   const fresh = { created_at: new Date(Date.now() - 2 * DAY).toISOString() };
   const draw = (over, joined) => renderComponent(DISCOVER, 'Card', { app: app('gym', over), eager: false, joined });
-  const both = draw({ ...fresh, template: true }, true);
+  const both = draw(fresh, true);
   const tag = both.match(new RegExp(`<span ${TAG} class="([^"]*)">(<svg[\\s\\S]*?</svg>)([^<]*)</span>`));
   assert.ok(tag, 'a check, then the word');
   assert.equal(tag[3], JOINED);
@@ -219,7 +244,7 @@ test('the tag says Joined with a check, quietly, and is the card\'s one tag', ()
   // Settled, so grey on the card's own white: no accent fill.
   assert.match(tag[1], /(^| )bg-white( |$)/);
   assert.match(tag[1], /(^| )text-zinc-600( |$)/);
-  assert.doesNotMatch(both, /data-template-tag|>New</, 'Joined takes the place of the others');
+  assert.doesNotMatch(both, /data-template-tag|>New</, 'Joined takes New\'s place');
   assert.match(draw(fresh, false), />New</);
   assert.ok(!draw(fresh, false).includes(TAG));
 });

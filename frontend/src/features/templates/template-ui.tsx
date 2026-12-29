@@ -7,7 +7,8 @@
  *                   (../guest/guest-discover.tsx Card,
  *                   ../guest/shared-apps.tsx SharedCard) and over the
  *                   picture in its page's banner (../guest/project-card.tsx).
- *                   A card wears one tag: Template takes New's place.
+ *                   A card wears one tag: Template takes the place of
+ *                   Joined and of New.
  *   TemplateUseBar  "Ready when you are", "Your picks come with you" and
  *                   Use as template, under a template while it is open
  *                   (one line on every step of its demo, which the shell

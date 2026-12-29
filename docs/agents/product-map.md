@@ -21,6 +21,14 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   its ✕, with no Quit row. From 768px, and on every phone page that is not a
   running app, the bar and its ✕ stay in both modes.
 
+- **A change's preview can show Homeroom's own buttons over the app.** The H
+  disc in the preview's header
+  (`frontend/src/features/staging/homeroom-buttons.tsx`) picks none, what an
+  app has at its own address (the black H tab and the footer, drawn in the
+  previewed page by `public/usernode-bridge.js`, the same code as there), or
+  the bell and H pill above (a picture of it, `.staging-home-pill`: move or
+  resize the real pill in app.css and do the same to it).
+
 - **The phone's bar is Home · Communities · Messages · You, and the
   desktop sidebar draws the same order, then Recents and You** (one order on
   every layout since the phone review of 23 Nov 2026; One Home, #6361; the
@@ -233,7 +241,8 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   is Home's rows: `features/home/featured-rows.tsx` `FeaturedRows`). Home's leaves out
   only what is in Pinned apps above it: an app you joined and did not pin is
   listed, Featured included, and found by its search, its card marked
-  "Joined" (`features/home/home-join.tsx`). The Communities page's leaves out
+  "Joined" (`features/home/home-join.tsx`; a template's keeps "Template").
+  The Communities page's leaves out
   every community you are in. `#home-communities-section`
   (`HomeCommunityMatches` in `features/home/pinned-communities.tsx`) stays
   mounted to read your pins and is not displayed.
