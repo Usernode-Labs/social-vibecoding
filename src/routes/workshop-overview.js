@@ -1307,13 +1307,14 @@ const DEMO_ITEMS = {
 // counts and items overlays keep, and the demo slug is in no database.
 // What the first demo change does to who can see and change the data, worked
 // out as a real change's is, from two versions' rules: an action reads the
-// ratings each person kept to themselves, and each person's choice of order
-// gets a list of its own.
+// ratings each person kept to themselves, the notes people wrote for
+// themselves open to every member, and each person's choice of order gets a
+// list of its own.
 const DEMO_ACCESS = (() => {
   const { accessChanges } = require('../framework2/access-changes');
   const mine = { read: 'owner', write: 'owner' };
-  const items = accessChanges({ tables: { ratings: mine }, functions: {} }, {
-    tables: { ratings: mine, sort_choices: mine },
+  const items = accessChanges({ tables: { ratings: mine, cooking_notes: mine }, functions: {} }, {
+    tables: { ratings: mine, cooking_notes: { read: 'members', write: 'owner' }, sort_choices: mine },
     functions: { averageRatings: { call: 'members', allow: { ratings: ['read'] } } },
   });
   return { state: 'changes', first: false, items };
