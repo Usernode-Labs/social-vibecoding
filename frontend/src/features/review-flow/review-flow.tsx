@@ -91,6 +91,7 @@ import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import { devWorkshopStore } from '../dev-board/card/cards-store';
 import { callAppView } from '../dev-board/card/fold';
 import { communityScopeStore, describe } from '../workshop/community-scope';
+import { AccessChanges } from '../dev-board/card/access-changes';
 import type { NeedsFeedItem } from '../workshop/needs-reel';
 import { CompareSlider } from './compare';
 import { Illustration } from './illustrations';
@@ -640,6 +641,8 @@ function ChangeBody({ item, seed, arrive, still = null, onView, about = true, op
           <button type="button" className="rf-title-btn" onClick={onToggle} aria-expanded={open} aria-controls="rf-about">{item.title}</button>
         ) : item.title}
       </h2>
+      {/* What it does to who can see and change the data: always here, whichever card shows the summary. */}
+      {item.task || item.access == null ? null : <div className="rf-access"><AccessChanges value={item.access} short /></div>}
       {/* The summary, then (open) who made it and the ways to look closer. The copy Next leaves behind is still. */}
       {about ? (
       <div ref={aboutRef} className="rf-about" id={onToggle ? 'rf-about' : undefined} data-open={open ? '' : undefined}>

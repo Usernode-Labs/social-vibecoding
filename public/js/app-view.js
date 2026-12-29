@@ -8115,6 +8115,9 @@ const AppView = {
     const busy = AppView._changeActions.get(Number(item.id));
     const rows = body.details.ledger;
     body.changeId = item.id;
+    // What it does to who can see and change the app's data (the server's
+    // framework2-platform/change-access.js); null for most apps.
+    body.access = item.access || null;
     body.includedIn = AppView._includedInView(item);
     if (item.preview_placeholder) {
       body.note = PlatformI18n.t('changes:page.sample.note');

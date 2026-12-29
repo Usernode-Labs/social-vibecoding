@@ -1044,6 +1044,18 @@ async function withPictures(pool, rows, { shotsPresent = false, viewer = null } 
 }
 
 /**
+ * What each change does to who can see and change its app's data, for the
+ * voting card (framework2-platform/change-access.js): nothing on a change of
+ * an app of any other kind. Resolves the rows; never throws.
+ */
+async function withAccess(pool, rows) {
+  const proposals = rows.filter((r) => r.kind === 'proposal');
+  const access = await require('../framework2-platform/change-access').forSessions(pool, proposals);
+  for (const r of proposals) r.access = access.get(Number(r.id)) || null;
+  return rows;
+}
+
+/**
  * Mark each change whose code did not come across when Homeroom moved off
  * GitHub (services/code-missing.js): its pull request's branch is not on the
  * git host. One query and one cached branch list per project, as a project's
@@ -1155,6 +1167,8 @@ function shapeNeedsFeed(rows, { inThreads = false } = {}) {
     // Its code did not come across from GitHub (withCodeMissing): the card
     // says so. Only when set, as the two flags above.
     ...(row.kind === 'proposal' && row.code_missing === true ? { codeMissing: true } : {}),
+    // What it does to who can see and change the data (withAccess).
+    ...(row.kind === 'proposal' && row.access ? { access: row.access } : {}),
     // #6531: a conflicting change only a yes can move names the conflict on
     // its Vote row, as the bot tab does.
     ...(row.kind === 'proposal' && row.conflict_on_yes === true ? { conflictOnYes: true } : {}),
@@ -1225,6 +1239,7 @@ async function needsFeedFor(pool, { user, showSelfHosted = false, inThreads = fa
   ]);
   await withCodeMissing(pool, rows);
   await withPictures(pool, rows, { shotsPresent, viewer: user });
+  await withAccess(pool, rows);
   await withViewerDecides(pool, rows, user.id);
   const kept = await stillOwed(pool, rows, user.id);
   const items = decidingFirst(shapeNeedsFeed(kept, { inThreads }));
@@ -1290,6 +1305,20 @@ const DEMO_ITEMS = {
 // vote on one is refused, never cast on a real proposal. They come AFTER
 // the real rows (withDemoNeedsFeed), the same "real rows win" rule the
 // counts and items overlays keep, and the demo slug is in no database.
+// What the first demo change does to who can see and change the data, worked
+// out as a real change's is, from two versions' rules: an action reads the
+// ratings each person kept to themselves, and each person's choice of order
+// gets a list of its own.
+const DEMO_ACCESS = (() => {
+  const { accessChanges } = require('../framework2/access-changes');
+  const mine = { read: 'owner', write: 'owner' };
+  const items = accessChanges({ tables: { ratings: mine }, functions: {} }, {
+    tables: { ratings: mine, sort_choices: mine },
+    functions: { averageRatings: { call: 'members', allow: { ratings: ['read'] } } },
+  });
+  return { state: 'changes', first: false, items };
+})();
+
 const DEMO_NEEDS_FEED = [
   {
     kind: 'proposal', id: -103, title: 'Sort recipes by rating',
@@ -1311,6 +1340,7 @@ const DEMO_NEEDS_FEED = [
       ],
     },
     diagram_source: 'author',
+    access: DEMO_ACCESS,
     app: { slug: 'staging-demo-your-app', name: 'Staging demo app', icon_url: null, icon_emoji: null },
   },
   {
@@ -1372,6 +1402,7 @@ const DEMO_NEEDS_FEED = [
     summary: 'A catch-up that meets an edit changing the same text is caught, explained in plain words and tried again.',
     author: 'staging-demo-partner', number: null, epoch: 0, at: '2026-09-19T11:00:00Z', yes: 1, no: 0,
     staging_url: null,
+    access: { state: 'same', first: false, items: [] },
     shots_detail: { intent: { version: 1, impact: 'none', rationale: 'A message changes; no screen is added.', stories: [] } },
     // PR #6830's own words: the status a stuck change shows, before and after.
     diagram: {

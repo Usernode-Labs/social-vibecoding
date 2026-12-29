@@ -132,14 +132,15 @@ async function currentRelease(pool, appId) {
 
 // One above the app's last; a row another release took meanwhile is tried again.
 async function insertRelease(pool, appId, r) {
-  const values = [appId, r.sha, r.frontendHash, JSON.stringify(r.declarations), r.declHash, r.apiVersion, r.oldest, r.spa, r.module];
+  const values = [appId, r.sha, r.frontendHash, JSON.stringify(r.declarations), r.declHash, r.apiVersion, r.oldest, r.spa, r.module,
+    r.baseSeq, JSON.stringify(r.functionCode)];
   // A draft records the sequence in the same transaction. A collision
   // must leave that transaction usable for the next attempt.
   for (let tries = 0; tries < 6; tries += 1) {
     const { rows: [row] } = await pool.query(
         `INSERT INTO releases (app_id, seq, commit_sha, frontend_hash, declarations, declarations_hash,
-                               api_version, oldest_api_version, spa, module)
-         SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9 FROM releases WHERE app_id = $1
+                               api_version, oldest_api_version, spa, module, base_seq, function_code)
+         SELECT $1, COALESCE(MAX(seq), 0) + 1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11::jsonb FROM releases WHERE app_id = $1
          ON CONFLICT (app_id, seq) DO NOTHING RETURNING seq`,
         values);
     if (row) return Number(row.seq);
@@ -184,7 +185,10 @@ async function buildFunctions(config, pool, { app, files, functions, isProductio
 /**
  * Makes a release from a commit (`source`, readCommit's answer) and records
  * it. Answers { seq, sha, declHash }. Throws a ReleaseRefused for what the
- * change itself gets wrong.
+ * change itself gets wrong. `base` is the release it is compared with, null
+ * for the project's first, and is recorded for the people who read what the
+ * change does to access (./change-access.js); undefined compares it with
+ * nothing and records that nobody did.
  */
 async function buildRelease(config, pool, { app, source, base, isProduction, sessionId = null, signal = null, compile = undefined, rename = false, recordDraft = null }) {
   const manifest = manifestOf(source.files);
@@ -218,6 +222,8 @@ async function buildRelease(config, pool, { app, source, base, isProduction, ses
   const stored = await frontendBuild.storeBuild(pool, app.id, built);
   const insert = db => insertRelease(db, app.id, {
     sha: source.sha, frontendHash: stored.sha256, declarations, declHash, apiVersion, oldest, spa, module,
+    baseSeq: base === undefined ? null : base?.seq ?? 0,
+    functionCode: serverFunctions.codeHashes(functions, p => (texts.has(p) ? String(texts.get(p)) : null)),
   });
   const seq = recordDraft ? await recordDraft(insert) : await insert(pool);
   return { seq, sha: source.sha, declHash };

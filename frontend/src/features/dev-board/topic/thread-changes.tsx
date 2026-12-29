@@ -68,6 +68,7 @@ import { CheckIcon, ChevronDownIcon, ChevronRightIcon, EllipsisHorizontalIcon, X
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
+import { AccessChanges } from '../card/access-changes';
 import { ActionButton, ChangeTag } from '../card/dev-card';
 import type { Standing } from '../../../lib/work-state';
 import type { DevCardModel } from '../card/model';
@@ -801,6 +802,7 @@ function ChangeBody({ item, view, plan = null, ballot = false, request, tail = n
       <AlreadyClosed item={item} />
       <AlsoCloses item={item} request={request} />
       <ClosesOf item={item} requests={threadRequests} />
+      {view ? <AccessChanges value={view.body.access} /> : null}
       {summary ? <div className="dev-thread-change-summary" data-thread-change-summary={item.id}><RequestWords html={summary} /></div> : null}
       {view?.body.summaryStale && summary
         ? <p className="dev-change-stale" role="note" data-thread-change-stale={item.id}>{t('project:topic.change.summaryStale')}</p>

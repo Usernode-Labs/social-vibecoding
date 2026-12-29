@@ -56,6 +56,7 @@ import { CheckIcon, XIcon } from '@/components/ui/icons';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { askToFit, upstreamAction } from '../../versions/upstream';
 import { useInlineImageViewer } from '../../image-viewer/image-viewer';
+import { AccessChanges } from '../card/access-changes';
 import { ActionButton, ChangeTag, TitleContent, TitleEditButton, VoteButton, isVoteSpec, useSavedVote } from '../card/dev-card';
 import { StatusCard, StatusHead, StatusVoteRow, joinButton, useStatusViewer, type StatusButtons } from './status-card';
 import { useActionPlaces } from './action-places';
@@ -1262,6 +1263,7 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
         <h1 className="dev-request-title" data-change-title={id ?? ''}>
           <TitleContent t={card.title} />
         </h1>
+        <AccessChanges value={body.access} />
         <ChangeDiagram value={body.diagram} />
         <RequestWords html={body.summaryHtml || ''} />
         {body.summaryBy ? <WordsBy who={body.summaryBy} name={v.author || null} /> : null}

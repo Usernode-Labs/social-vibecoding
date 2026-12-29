@@ -133,7 +133,7 @@ async function releaseOfCommit(config, pool, appId, sha) {
   let seq = known ? Number(known.seq) : null;
   if (!seq) {
     const source = await release().io.readCommit(config, app, { sha });
-    seq = (await release().buildRelease(config, pool, { app, source, base: null, isProduction: false })).seq;
+    seq = (await release().buildRelease(config, pool, { app, source, base: undefined, isProduction: false })).seq;
   }
   return release().releaseRow(pool, appId, seq);
 }

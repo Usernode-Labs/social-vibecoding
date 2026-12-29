@@ -20854,6 +20854,31 @@ div.dev-card-topic [data-work-note] { font-size: 12.5px; line-height: 1.45; marg
    may be green"): done is good news here, not a state to quieten.
    ═══════════════════════════════════════════════════════════════════════ */
 .dev-change-via { margin-inline-start: -4px; color: var(--text-muted); }
+/* What a change does to who can see and change the data (dev-board/card/
+   access-changes.tsx), the same on the voting card and the change's page:
+   one box, a list or an action a part, and in each who may do what, before
+   and now. Who may now is in the full ink; the rest is quieter. */
+.access { container-type: inline-size; margin: 12px 0; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--app-sheet-line); color: var(--text-primary); }
+.access-title { margin: 0; font-size: 0.8125rem; font-weight: 600; line-height: 1.4; color: var(--text-muted); }
+.access-items { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.access-item + .access-item { padding-top: 12px; border-top: 1px solid var(--app-sheet-line); }
+.access-name { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 0.9375rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.access-note { margin: 2px 0 0; font-size: 0.8125rem; line-height: 1.4; color: var(--text-muted); }
+.access-facts { margin: 4px 0 0; }
+.access-fact { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 0.875rem; line-height: 1.45; }
+.access-fact + .access-fact { margin-top: 2px; }
+.access-fact > dt { flex: none; min-width: 5rem; max-width: 100%; color: var(--text-muted); }
+.access-fact > dd { flex: 1 1 9rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+@container (min-width: 440px) { .access-fact > dt { min-width: 8.5rem; } }
+.access-was, .access-now { display: inline-block; }
+.access-was::first-letter, .access-now::first-letter { text-transform: uppercase; }
+.access-was { color: var(--text-muted); }
+.access-now { font-weight: 600; }
+.access-arrow { display: inline-block; width: 14px; height: 14px; margin-inline: 6px; vertical-align: -2px; color: var(--text-muted); }
+.access-more { margin: 10px 0 0; padding: 0; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: 0.875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.access-quiet { margin: 8px 0 0; font-size: 0.875rem; line-height: 1.45; color: var(--text-muted); }
+.rf-access { flex: none; }
+.rf-access > * { margin-block: 0; }
 .dev-change-stale { margin: 6px 0 0; font-size: 13px; color: var(--text-muted); }
 .dev-change-root .dev-topic-hero-more { margin-top: 6px; }
 .dev-change-root .dev-change-issues { margin-top: 10px; }
