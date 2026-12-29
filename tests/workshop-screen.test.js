@@ -1054,12 +1054,16 @@ test('#4486: a row on All items opens its page beside the board, over it where t
     'and By category’s');
   // 16 Oct 2026: and from the bot's slots page (?ws=bot), one `sideOpen`.
   assert.match(workshopTsx, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/);
-  assert.match(workshopTsx, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/);
+  assert.match(workshopTsx, /const itemPanel = sideOpen && sideItem \? <TopicSidePanel key=\"item\" item=\{sideItem\} onClose=\{closeSide\} listIn=\{!v\.loading\} \/> : null;/);
+  // Drawn after the page, and over the page's own loading state on a phone
+  // alone (tests/thread-links-browser.test.js has both widths).
+  assert.match(workshopTsx, /\{onPhone && v\.recordIn \? itemPanel : null\}/);
+  assert.match(workshopTsx, /<\/div>\s*\{itemPanel\}\s*<\/Fragment>\s*\);\s*\}/);
   assert.match(workshopTsx, /data-ws-side-open=\{sideOpen \? '' : undefined\}/);
   // It closes whenever the tab changes. A window that narrows keeps it, over the list.
   assert.match(workshopTsx, /useEffect\(\(\) => \{\s*setSideItem\(null\);\s*setOpenWeek\(null\);\s*\}, \[tab\]\);/);
   assert.doesNotMatch(workshopTsx, /if \(!sideWide\) setSideItem\(null\);/);
-  assert.match(workshopTsx, /const itemOver = sideOpen && !sideWide && pageShown;\s*useEffect\(\(\) => \{\s*if \(!itemOver\) return undefined;\s*return showWsChatOver\(\(\) => setSideItem\(null\)\);\s*\}, \[itemOver\]\);/);
+  assert.match(workshopTsx, /const itemOver = sideOpen && !sideWide && pageShown;\s*useLayoutEffect\(\(\) => \{\s*if \(!itemOver\) return undefined;\s*return showWsChatOver\(\(\) => setSideItem\(null\)\);\s*\}, \[itemOver\]\);/);
   assert.match(workshopTsx, /const panelShown = sideOpen && pageShown;\s*useEffect\(\(\) => \{\s*if \(panelShown\) dropBootItemOver\(\);\s*\}, \[panelShown\]\);/,
     'once the panel is open, over the list or beside it, the boot step\'s cover of the page comes off (public/js/app.js _bootItemOver)');
   // #6208: the list keeps its reading width at the 24px inset and the panel

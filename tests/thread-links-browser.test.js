@@ -293,6 +293,131 @@ test('from a project\'s Workshop, Back after a link returns to the thread it was
   });
 });
 
+// ── An item's address, before its project's lists are read ────────────────
+//
+// 27 Dec 2026. The item was drawn only once the Workshop's nine reads were in
+// and its list was drawn, a second later than its own answer on a fast phone.
+// On a phone the item covers that list, so it is drawn first. Beside a list
+// (wider) it waits: where the panel stands follows the list's layout, and
+// opened before it the panel would move as the list comes.
+for (const viewport of [{ width: 390, height: 844 }, { width: 1600, height: 900 }]) {
+  const phone = viewport.width < 768;
+  test(`${viewport.width}px: an item's address ${phone ? 'opens the item before the project\'s lists are read, and the list comes in under it' : 'opens the item with the list beside it, never before it'}`, { timeout: 120_000 }, async (t) => {
+    await withShell(t, async (browser, base) => {
+      for (const item of [REQUEST, { route: `app/alpha/${OTHER.href.split('beta/')[1]}`, shows: OTHER.shows }]) {
+        const { ctx, page, errors } = await open(browser, viewport);
+        let release;
+        const gate = new Promise((resolve) => { release = resolve; });
+        let held = 0;
+        await page.route(/\/api\/apps\/alpha\/(promoted|merged|github-issues|board-order|topic-categories)(\?|$)/, async (route) => {
+          held += 1;
+          await gate;
+          await route.continue().catch(() => {});
+        });
+        await page.goto(`${base}/?demo=1#${item.route}`);
+        const card = '.dev-ws-side .dev-thread-card';
+        if (phone) {
+          await page.waitForFunction(([sel, text]) => (document.querySelector(sel)?.closest('.dev-ws-side')?.innerText || '').includes(text), [card, item.shows], { timeout: 20_000 });
+          // Past the move between two pages: during it a hit test answers the root.
+          await page.waitForFunction(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2) !== document.documentElement, null, { timeout: 5_000 });
+          assert.equal(await onTop(page, card), 'on top', `${item.route}: the item is on screen`);
+          assert.equal(await page.locator('#dev-board-list').count(), 0, `${item.route}: with the list still to come`);
+          assert.equal(await page.locator('.dev-ws-side-divider').count(), 0, `${item.route}: and no divider yet, which takes its place from the list`);
+          const box = () => page.evaluate((sel) => { const r = document.querySelector(sel).closest('.dev-ws-side').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }, card);
+          const at = await box();
+          await page.evaluate((sel) => { document.querySelector(sel).__kept = true; }, card);
+          release();
+          await page.waitForSelector('#dev-board-list', { state: 'attached', timeout: 20_000 });
+          await page.waitForTimeout(400);
+          assert.equal(await page.evaluate((sel) => document.querySelector(sel).__kept === true, card), true, `${item.route}: the page that was open is the one still open`);
+          assert.deepEqual(await box(), at, `${item.route}: and it has not moved`);
+          assert.equal(await onTop(page, card), 'on top', `${item.route}: over the list`);
+        } else {
+          await page.waitForFunction(() => document.getElementById('app-view')?.getBoundingClientRect().width > 0, null, { timeout: 20_000 });
+          await page.waitForTimeout(1500);
+          assert.equal(await page.locator('.dev-ws-side').count(), 0, `${item.route}: no panel without the list it stands beside`);
+          release();
+          await onWorkshop(page, 'alpha', item.shows, true, item.route);
+        }
+        assert.ok(held >= 4, `${item.route}: the lists were held`);
+        assert.deepEqual(errors, [], `${item.route}: nothing throws`);
+        await ctx.close();
+      }
+    });
+  });
+}
+
+// 28 Dec 2026. A topic's channel draws nothing of the list either, and waited
+// for it at every width, with its messages not even asked for.
+test('a topic\'s channel opens before its project\'s lists are read, and stays as they come in', { timeout: 240_000 }, async (t) => {
+  await withShell(t, async (browser, base) => {
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1600, height: 900 }]) {
+      const at = `${viewport.width}px`;
+      const { ctx, page, errors } = await open(browser, viewport);
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      const held = [];
+      const asked = [];
+      // The last message's read too: its answer draws the page again.
+      await page.route(/\/api\/apps\/alpha\/(promoted|merged|github-issues|board-order|topic-categories|messages\?limit=1)(\?|&|$)/, async (route) => {
+        held.push(route.request().url());
+        await gate;
+        await route.continue().catch(() => {});
+      });
+      await page.route(/\/api\/apps\/alpha\/community(\?|$)/, (route) => route.fulfill({ json: {
+        slug: 'alpha', name: 'Alpha', member_count: 2, is_member: true, channel: { unread: 0 },
+        places: { owed: 0, channels: [
+          { id: null, kind: 'general', key: null, handle: 'general', aliases: [], name: 'general', about: '', icon: '', state: 'live', merged_into: null, merged_at: null, requests: null, unread: 0 },
+          { id: 7, kind: 'topic', key: 'infra', handle: 'infra', aliases: [], name: 'Infra', about: 'Servers and builds', icon: '', state: 'live', merged_into: null, merged_at: null, requests: 0, unread: 0 },
+        ] },
+      } }));
+      await page.route(/\/api\/apps\/alpha\/messages\?thread_type=category/, (route) => {
+        asked.push(held.length);
+        return route.fulfill({ json: { messages: [{ id: 41, user_id: 9, username: 'ada', content: 'The new server is up', msg_type: 'message', thread_type: 'category', thread_ref: 7, created_at: '2026-12-27T10:00:00Z' }] } });
+      });
+      await page.goto(`${base}/?demo=1#app/alpha/dev/c/infra`);
+      await page.waitForFunction(() => (document.getElementById('gc-messages')?.innerText || '').includes('The new server is up'), null, { timeout: 20_000 });
+      assert.ok(held.length >= 4, `${at}: with the lists still held`);
+      assert.ok(asked.length >= 1, `${at}: its messages were asked for`);
+      const box = () => page.evaluate(() => { const r = document.getElementById('gc-messages').getBoundingClientRect(); return [r.left, r.width, r.bottom].map(Math.round); });
+      await page.waitForTimeout(400);
+      assert.equal(await onTop(page, '#gc-messages'), 'on top', `${at}: the channel is on screen`);
+      const before = await box();
+      await page.evaluate(() => { document.getElementById('gc-messages').__kept = true; });
+      release();
+      await page.waitForFunction(() => window.AppView?._devDataReady === true, null, { timeout: 20_000 });
+      await page.waitForTimeout(400);
+      assert.equal(await page.evaluate(() => document.getElementById('gc-messages')?.__kept === true), true, `${at}: the channel that was open is the one still open`);
+      assert.deepEqual(await box(), before, `${at}: and it has not moved`);
+      assert.deepEqual(errors, [], `${at}: nothing throws`);
+      await ctx.close();
+    }
+  });
+});
+
+test('Back while an item\'s page is still being drawn stays where it leads', { timeout: 120_000 }, async (t) => {
+  await withShell(t, async (browser, base) => {
+    const { ctx, page, errors } = await open(browser, { width: 390, height: 844 });
+    await page.route(/\/api\/apps\/alpha\/(promoted|merged|github-issues|board-order)(\?|$)/, async (route) => {
+      await new Promise((resolve) => { setTimeout(resolve, 600); });
+      await route.continue().catch(() => {});
+    });
+    await page.goto(`${base}/?demo=1#communities`);
+    await page.waitForFunction(() => document.getElementById('communities-screen')?.getBoundingClientRect().height > 0, null, { timeout: 20_000 });
+    for (const wait of [0, 60, 400]) {
+      await page.evaluate((hash) => { location.hash = hash; }, `#${REQUEST.route}`);
+      await page.waitForFunction(() => location.pathname.startsWith('/app/alpha'));
+      await page.waitForTimeout(wait);
+      await page.goBack();
+      await page.waitForTimeout(1500);
+      assert.equal(await page.evaluate(() => location.hash), '#communities', `Back ${wait} ms after the address changed`);
+      assert.equal(await page.evaluate(() => document.getElementById('communities-screen').getBoundingClientRect().height > 0), true, 'and Communities is on screen');
+    }
+    assert.deepEqual(errors, [], 'nothing throws');
+    await ctx.close();
+  });
+});
+
 // ── From one project's Workshop straight to another's ────────────────────
 //
 // Row 27 of the loading survey. The next project's answers are held, so what

@@ -34,6 +34,8 @@ test('S1: one read answers a change page, built from the pieces that already exi
   assert.ok(route, 'the page route exists');
   assert.match(route, /changeSessionIdFor\(gatedApp, req, number\)/, 'by the number in the address');
   assert.match(route, /threadsSvc\.requestHome\(/, 'where it lives');
+  assert.match(route, /draftHomeOf\(pool, \{ appId: gatedApp\.id, sessionId, viewerId \}\)/, 'and whether it is a draft that opens its own thread');
+  assert.match(route, /\.\.\.\(homeRead \? \{ draft \} : \{\}\),/, 'said only when both were read, so the page asks otherwise');
   assert.match(route, /threadsSvc\.threadForNumber\(/, 'its thread');
   assert.match(route, /readProposalRow\(/, 'its proposal row');
   assert.match(route, /sessionId, prNumber: number, request, thread,/, 'the answer the client reads');
@@ -207,9 +209,41 @@ test('C6: the address takes the page\'s answer for the change\'s id, and reads o
   AppView._renderTopicHead = () => {};
   assert.equal(await AppView._sessionIdForChange(42), 7, 'the prefetched answer');
   assert.deepEqual(fetched, [], 'and no /changes read on top of it');
+  // Where it lives is in the same answer: no second round trip before the page is drawn.
+  sandbox.UsernodeReact.devBoard.peekChangeHome = (slug, id) => (slug === 'demo' && id === 7 ? { request: 9, draft: null } : null);
+  assert.equal(await AppView._requestHomeOf(7), 9);
+  assert.equal(await AppView._draftHomeOf(7), null);
+  sandbox.UsernodeReact.devBoard.peekChangeHome = (slug, id) => (id === 8 ? { request: null, draft: { threadRootId: 5 } } : null);
+  assert.equal(await AppView._draftHomeOf(8), 5, 'an unproposed draft opens its own thread');
+  assert.deepEqual(fetched, [], 'and nothing was asked for either');
+  // On its way still: waited for, not asked for again.
   sandbox.UsernodeReact.devBoard.peekChangePage = () => null;
+  sandbox.UsernodeReact.devBoard.joinChangePage = () => Promise.resolve({ sessionId: 7 });
+  assert.equal(await AppView._sessionIdForChange(42), 7);
+  assert.deepEqual(fetched, [], 'the read under way answers');
+  sandbox.UsernodeReact.devBoard.joinChangePage = () => null;
   assert.equal(await AppView._sessionIdForChange(42), 7);
   assert.deepEqual(fetched, ['/api/apps/demo/changes/42'], 'a page with no answer still resolves by its own read');
+  assert.equal(await AppView._requestHomeOf(11), null);
+  assert.deepEqual(fetched.slice(1), ['/api/apps/demo/threads/change/11'], 'and a change no page answered for is asked about');
+});
+
+test('C7: the answer says where the change lives while it is fresh, and an answer without it says nothing', async () => {
+  const { prefetchChangePage, joinChangePage, peekChangeHome } = loadTsx(`${TOPIC}/thread-items.tsx`);
+  await withBrowser((url) => pageAnswer(/changes\/42\//.test(url) ? { request: 9, draft: null } : { sessionId: 8, prNumber: 43 }), async ({ fetched }) => {
+    assert.equal(joinChangePage('demo', 42), null, 'nothing to join, and nothing is asked for');
+    const read = prefetchChangePage('demo', 42);
+    assert.equal(joinChangePage('demo', 42), read, 'the read under way');
+    assert.equal(peekChangeHome('demo', 7), null, 'not before it answers');
+    await read;
+    assert.deepEqual(peekChangeHome('demo', 7), { request: 9, draft: null });
+    assert.equal(peekChangeHome('other', 7), null, 'another project\'s change of the same number');
+    await prefetchChangePage('demo', 43);
+    assert.equal(peekChangeHome('demo', 8), null, 'a server from before it said so');
+    assert.equal(fetched.length, 2);
+    const now = Date.now;
+    try { Date.now = () => now() + 11_000; assert.equal(peekChangeHome('demo', 7), null, 'an old answer is asked again'); } finally { Date.now = now; }
+  });
 });
 
 test('C5: the page\'s own read starts with the route, from a change\'s address', () => {

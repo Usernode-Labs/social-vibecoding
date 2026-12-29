@@ -1019,6 +1019,10 @@ const AppView = {
     // starts when the frame has loaded (or after DEV_PREFETCH_CAP_MS, if it
     // never says so), and on a dev surface — where the board IS the screen —
     // it starts at once, as before.
+    //
+    // An item about to open draws the project's tile at once, before the list
+    // that used to load its icon: that one small picture goes first.
+    if (AppView._resumedPanel?.slug === slug) window.UsernodeReact?.devBoard?.warmProjectIcon?.(appData);
     if (needsToken) AppView._prefetchDevDataAfterFrame(slug);
     else AppView.prefetchDevData(slug);
 
@@ -5233,6 +5237,41 @@ const AppView = {
     });
   },
 
+  // ON A PHONE AN ITEM'S ADDRESS OPENS THE ITEM FIRST. Its row waits for the
+  // Workshop (_leaveRowForWorkshop), and the Workshop was mounted only once the
+  // list's own nine reads were in, though the item is drawn from a read of its
+  // own that was answered long before: a second of a fast phone's time, for a
+  // list the item then covers. So with a row waiting, the Workshop is mounted
+  // now, as its own loading state (as startNextProject mounts it), takes the
+  // row, and the list is drawn under the item when it is in.
+  //
+  // Wider, the item stands beside the list, and where depends on the list's
+  // own layout: opened before it, the panel would stand in the wrong place and
+  // move. There the two still come together.
+  _mountWaitingWorkshop() {
+    // From another project's page the Workshop is up already, and has the row
+    // (startNextProject): it is told here that the project's record is in, which
+    // an item is read with (`recordIn` in _workshopView).
+    const waiting = AppView._resumedPanel?.slug === App.currentApp;
+    if (AppView._devBoardDrawable()) return;
+    // A TOPIC'S CHANNEL DRAWS NOTHING OF THE LIST either, at any width: it has
+    // its own waiting state from its first frame (workshop.tsx `channelHere`)
+    // and needs the project's record alone.
+    if (!String(AppView._workshopTab()).startsWith('c:')) {
+      if (!waiting && AppView._nextProjectMounted !== App.currentApp) return;
+      const phone = window.PlatformLayout?.PHONE_QUERY;
+      if (!phone || !window.matchMedia?.(phone)?.matches) return;
+    }
+    const react = AppView._reactDevBoard();
+    const host = document.getElementById('dev-workshop');
+    if (!react || !host) return;
+    // Known from the record, and above the page: said now, it does not push the
+    // page down when the list comes in.
+    AppView._renderCodePauseNotice();
+    react.publishWorkshop(AppView._workshopView());
+    react.mountWorkshop(host);
+  },
+
   // ANOTHER PROJECT, STRAIGHT FROM THIS ONE (App.navigateToApp). #app-view is
   // on screen already, so nothing is revealed, and the page in it was kept
   // until the next project's reads were in. Its rows, its member count and
@@ -5253,6 +5292,8 @@ const AppView = {
   // the list holds a Back step (lib/back-stack.ts), which is only spent while
   // the address it was opened at still stands.
   _nextProjectFrame: false,
+  // The project whose loading Workshop it put up.
+  _nextProjectMounted: null,
   startNextProject(tab, subTab) {
     const content = document.getElementById('app-content');
     const react = AppView._reactDevBoard();
@@ -5276,6 +5317,7 @@ const AppView = {
     AppView._nextProjectFrame = true;
     if (!pageUp) react.publishWorkshop(AppView._workshopView());
     react.mountWorkshop(document.getElementById('dev-workshop'));
+    AppView._nextProjectMounted = App.currentApp;
     // At its head: the scroller is the last page's, at that page's offset.
     // One this project was left at is put back once its list is in.
     const feed = document.getElementById('dev-forum-scroll');
@@ -5443,6 +5485,7 @@ const AppView = {
         () => { AppView.renderDevView(subTab, ref); });
       return;
     }
+    AppView._mountWaitingWorkshop();
     // NO BACK ARROW HERE ANY MORE (#2718 review). This used to publish a ← to
     // the Workshop screen whenever the app had been opened from it — the one
     // thing standing between a reader and the rest of the platform, on a
@@ -5796,8 +5839,14 @@ const AppView = {
     if (!slug || !Number.isInteger(n) || n <= 0) return null;
     const key = `${slug}:${n}`;
     if (!AppView._changeHomes.has(key)) {
-      const read = fetch(`/api/apps/${encodeURIComponent(slug)}/threads/change/${n}${AppView._demoQS()}`)
-        .then((res) => (res.ok ? res.json() : null))
+      // The change page's own read, a moment old, says it already
+      // (features/dev-board/topic/thread-items.tsx): no second round trip
+      // before the page is drawn.
+      let said = null;
+      try { said = window.UsernodeReact?.devBoard?.peekChangeHome?.(slug, n) || null; } catch (_) { /* the read below answers */ }
+      const read = (said ? Promise.resolve(said)
+        : fetch(`/api/apps/${encodeURIComponent(slug)}/threads/change/${n}${AppView._demoQS()}`)
+          .then((res) => (res.ok ? res.json() : null)))
         .then((data) => {
           if (!data) { AppView._draftHomes.delete(key); return null; }
           const home = Number(data && data.request);
@@ -5955,7 +6004,10 @@ const AppView = {
     // #6827: a change page's own read (started when the route named the
     // change) already answered this, so the address costs no second read.
     try {
-      const page = window.UsernodeReact?.devBoard?.peekChangePage?.(slug, Number(pr));
+      const board = window.UsernodeReact?.devBoard;
+      // On its way still (the Workshop opens beside it): waited for, since
+      // the page draws from it in any case.
+      const page = board?.peekChangePage?.(slug, Number(pr)) || await board?.joinChangePage?.(slug, Number(pr));
       if (page && page.sessionId) return keep(page.sessionId);
     } catch (_) { /* the read below answers */ }
     try {
@@ -6394,7 +6446,10 @@ const AppView = {
     if (running) return AppView._itemReadRow(running, outcome);
     const read = (async () => {
       try {
-        const res = await fetch(`/api/apps/${slug}/github-issues/${number}${AppView._demoQS()}`);
+        const early = AppView._issueEarly;
+        AppView._issueEarly = null;
+        const res = (early && early.key === key && Date.now() - early.at < 10_000 && await early.answer)
+          || await fetch(`/api/apps/${slug}/github-issues/${number}${AppView._demoQS()}`);
         if (res.status >= 500) return { row: null, unanswered: true };
         if (!res.ok) return { row: null };
         const data = await res.json();
@@ -6417,6 +6472,19 @@ const AppView = {
     }
   },
   _issueRowReads: null,
+  // The same read, sent as the route names the request (App.navigateToApp):
+  // the project's record is not here yet, which the row waits for above, and
+  // the list's reads would take the connections first. Handed over once, to
+  // the first `_fetchIssueByNumber` of that request within ten seconds.
+  _issueEarly: null,
+  _readIssueEarly(slug, number) {
+    if (!slug || !number) return;
+    AppView._issueEarly = {
+      key: `${slug}:${number}`,
+      at: Date.now(),
+      answer: fetch(`/api/apps/${slug}/github-issues/${number}${AppView._demoQS()}`).catch(() => null),
+    };
+  },
 
   // ── A LINKED REQUEST THAT IS GONE (1 Dec 2026) ──────────────────────
   //
@@ -15766,7 +15834,7 @@ const AppView = {
     // it draws at once and the fresh answer replaces it. What still waits
     // for the Done list is `mergedPending` below.
     if (!AppView._devBoardDrawable()) {
-      return { loading: true, mergedPending: true, emptyNote: null, ...empty, ...ctx };
+      return { loading: true, recordIn: AppView._hasCurrentAppRecord(), mergedPending: true, emptyNote: null, ...empty, ...ctx };
     }
     const mergedPending = !AppView._devMergedDrawable();
 

@@ -230,7 +230,7 @@ test('the Workshop\'s panel offers the pill its actions while open, and draws a 
     'the panel mounts the thread host, which offers the pill its close');
   const hostSrc = read('frontend/src/features/thread-host/thread-host.tsx');
   assert.match(hostSrc, /const closeRef = useRef\(onClose\);\s+closeRef\.current = onClose;\s+useEffect\(\(\) => claimThreadHost\(\{ close: \(\) => closeRef\.current\(\) \}\), \[\]\);/);
-  assert.match(src, /<SideDivider \/>\s+<div className="dev-ws-side-bar">/, 'the handle is the panel\'s first child');
+  assert.match(src, /\{listIn \? <SideDivider \/> : null\}\s+<div className="dev-ws-side-bar">/, 'the handle is the panel\'s first child');
   const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
   assert.match(divider, /role="separator"[\s\S]{0,80}aria-orientation="vertical"/);
   assert.match(divider, /const LIST_W_KEY = 'homeroom:ws-side-list-w';/, 'the width is kept for the next visit');

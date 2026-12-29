@@ -50,7 +50,7 @@ test('the host draws the Workshop\'s markup when the Workshop mounts it', () => 
 
 test('the Workshop\'s panel is its chrome around the host, and nothing else draws the page beside a list', () => {
   const panel = read(PANEL);
-  assert.match(panel, /<SideDivider \/>\s+<div className="dev-ws-side-bar">[\s\S]*?<\/div>\s+\{\/\*[\s\S]*?\*\/\}\s+<ThreadHost item=\{item\} surface="workshop" className="dev-ws-side-body" pageClassName="dev-ws-side-page" onClose=\{onClose\} \/>\s+<\/aside>/,
+  assert.match(panel, /\{listIn \? <SideDivider \/> : null\}\s+<div className="dev-ws-side-bar">[\s\S]*?<\/div>\s+\{\/\*[\s\S]*?\*\/\}\s+<ThreadHost item=\{item\} surface="workshop" className="dev-ws-side-body" pageClassName="dev-ws-side-page" onClose=\{onClose\} \/>\s+<\/aside>/,
     'divider, bar, then the host, last in the panel as the body was');
   assert.doesNotMatch(panel, /id="dev-topic-thread"|<DetailSlot|openTopicInPanel|addEventListener\('keydown'/,
     'the page, its slot, its open and Escape are the host\'s');

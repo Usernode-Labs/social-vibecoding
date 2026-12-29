@@ -33,7 +33,11 @@ import { useWsPreview } from './list-closed';
 import type { TopicRef } from './work-row';
 
 
-export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () => void }): ReactNode {
+export function TopicSidePanel({ item, onClose, listIn = true }: {
+  item: TopicRef; onClose: () => void;
+  /** Whether the list is drawn: the divider takes its place from it. */
+  listIn?: boolean;
+}): ReactNode {
   const t = useMessages('project');
   // A PREVIEW BESIDE THE PAGE (1 Dec 2026), as on the Homeroom bot tab: the
   // plan, or the change's before and after, the page opened. Where the
@@ -49,7 +53,7 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
   // transforms would make `position: fixed` relative to them.
   return createPortal((
     <aside className="dev-ws-side" data-ws-side={`${item.kind}:${item.id}`} aria-label={t('project:sidePanel.label')}>
-      <SideDivider />
+      {listIn ? <SideDivider /> : null}
       <div className="dev-ws-side-bar">
         {/* The list put away (./list-closed.ts): the way back, first in the
             bar, as the bot tab's panel draws it. A page with its own pill

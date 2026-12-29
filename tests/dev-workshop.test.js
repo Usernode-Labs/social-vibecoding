@@ -1837,7 +1837,7 @@ test('#4457: a row opens its page beside the list on a wide window, and that pag
   // beside it, since an item has no page of its own any more.
   assert.doesNotMatch(WORKSHOP, /if \(!sideWide\) return;\s*event\.preventDefault\(\);/);
   assert.match(WORKSHOP, /event\.preventDefault\(\);\s*setSideItem\(\(cur\) =>/);
-  assert.match(WORKSHOP, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/,
+  assert.match(WORKSHOP, /const itemPanel = sideOpen && sideItem \? <TopicSidePanel key=\"item\" item=\{sideItem\} onClose=\{closeSide\} listIn=\{!v\.loading\} \/> : null;/,
     'from the Workshop tab\u2019s lists, from All items (#4486) and from the bot\u2019s slots page (16 Oct 2026)');
   // The list makes room and keeps its place; the open row is lit.
   assert.match(CSS, /#dev-workshop:has\(> \.dev-ws\[data-ws-side-open\]\) \{/);
@@ -4601,7 +4601,7 @@ test('#6145: the side panel\'s item is cleared when the project page is hidden',
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(workshop, /import \{ useVisibility \} from '\.\.\/\.\.\/\.\.\/lib\/visibility-store';/);
   assert.match(workshop, /const pageShown = useVisibility\('app-view', true\);\n\s+useEffect\(\(\) => \{\n\s+if \(!pageShown\) setSideItem\(null\);\n\s+\}, \[pageShown\]\);/);
-  assert.match(workshop, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/);
+  assert.match(workshop, /const itemPanel = sideOpen && sideItem \? <TopicSidePanel key=\"item\" item=\{sideItem\} onClose=\{closeSide\} listIn=\{!v\.loading\} \/> : null;/);
   assert.match(workshop, /const sideOpen = !!sideItem && /);
 });
 
