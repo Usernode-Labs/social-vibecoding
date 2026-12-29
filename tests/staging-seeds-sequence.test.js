@@ -100,6 +100,7 @@ const BOOT_ORDER = [
   'seedStagingLeaderboardProfile', 'seedStagingGeneralChannel', 'seedStagingMergedVoteRow',
   'seedStagingVoteReasonOnRequest',
   'seedStagingLiveChangePrivateThread', 'seedStagingOlderFirstVersionThread', 'seedStagingFirstVersionBuildingThread', 'seedStagingCompactPlanFirstVersion', 'seedStagingWaitingPlanFirstVersion',
+  'seedStagingOpenListsProject',
   'seedStagingRecentThreads', 'seedStagingRenamedChange', 'seedStagingScrollTestThread',
   'seedStagingGroupInviteNote', 'seedStagingGroupFacesRows', 'seedStagingFollowUpBubbles', 'seedStagingSharedRenamedChange',
   'seedStagingOwnReviewChange', 'seedStagingGroupChatAttachments', 'seedStagingAppFiles',

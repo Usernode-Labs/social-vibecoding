@@ -332,6 +332,18 @@ test('a community with more than one app', { timeout: 120000 }, async (t) => {
     const { description } = await one('SELECT description FROM issues WHERE id = $1', [asked.issueId]);
     assert.match(description, /They would see these lists, but not who added what: Race results\./, 'the vote says it');
     await pool.query('UPDATE apps SET current_release = NULL WHERE id = $1', [app.id]);
+    // The project a staging copy shows it on, seeded twice as a restart would.
+    await one("INSERT INTO users (username, password) VALUES ('usernode-capture', 'x') RETURNING id");
+    const env = process.env.USERNODE_ENV;
+    process.env.USERNODE_ENV = 'staging';
+    try {
+      for (let i = 0; i < 2; i += 1) await require('../src/db/migrate').seedStagingOpenListsProject(pool);
+    } finally {
+      if (env === undefined) delete process.env.USERNODE_ENV; else process.env.USERNODE_ENV = env;
+    }
+    const club = await one("SELECT * FROM apps WHERE slug = 'staging-demo-climbing-club'");
+    const offered = await appLinks.linksFor(pool, { app: club, user: { id: club.created_by } });
+    assert.deepEqual([offered.needed, offered.canAsk, offered.lists], [true, true, ['Climbing events']]);
     assert.equal((await appLinks.ask(pool, { app, user: theo, kind: 'code', deps })).code, 'already_asked');
     assert.equal(await linkRules.linkRefusal(pool, app.id, { linkKind: 'code' }), null);
     await linkRules.turnLinkOn(pool, { appId: app.id, kind: 'code', issueId: asked.issueId, createdBy: theo.id });
