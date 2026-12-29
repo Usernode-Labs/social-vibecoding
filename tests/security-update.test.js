@@ -235,6 +235,29 @@ test('independent daily audits cover every image and publish data without issue-
   assert.match(download.with.pattern, /github\.run_attempt/, 'a retry cannot consume older clean artifacts');
 });
 
+// A suite that drops its own database WITH (FORCE) can reach a connection
+// that is still closing. Without the preload's pool guard that loss fails the
+// file after every case in it passed, and holds the merge (PR 8008, 29 Dec
+// 2026). npm test loads the preload; a workflow that runs node itself has to.
+test('every test command in a workflow loads the harness preload npm test loads', () => {
+  const dir = path.join(__dirname, '../.github/workflows');
+  const bare = [];
+  let commands = 0;
+  for (const file of fs.readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+    for (const job of Object.values(YAML.parse(fs.readFileSync(path.join(dir, file), 'utf8')).jobs || {})) {
+      for (const step of job.steps || []) {
+        for (const line of String(step.run || '').replace(/\\\n/g, ' ').split('\n')) {
+          if (!/\bnode\b.*\s--test(\s|$)/.test(line)) continue;
+          commands += 1;
+          if (!/\bnode --require \.\/tests\/lib\/test-net\.js .*--test(\s|$)/.test(line)) bare.push(`${file}: ${line.trim()}`);
+        }
+      }
+    }
+  }
+  assert.ok(commands > 0, 'no test command found: this reads the workflows wrongly');
+  assert.deepEqual(bare, [], 'add --require ./tests/lib/test-net.js');
+});
+
 test('release requires built images and either an exact-tree pass or successful release database checks', () => {
   const workflow = YAML.parse(fs.readFileSync(path.join(__dirname, '../.github/workflows/build-kubernetes-images.yml'), 'utf8'));
   const pr = YAML.parse(fs.readFileSync(path.join(__dirname, '../.github/workflows/kubernetes-pr-checks.yml'), 'utf8'));

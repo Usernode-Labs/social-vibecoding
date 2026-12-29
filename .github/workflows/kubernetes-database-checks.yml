@@ -96,9 +96,9 @@ jobs:
       - name: Verify workflow and worker behavior
         if: inputs.full_suite
         run: |
-          node --test --test-timeout=60000 tests/workflow-event-authority-postgres.test.js tests/turn-publication-postgres.test.js tests/worker-release-workflow-postgres.test.js
-          node --test --test-timeout=60000 tests/worker-eviction-postgres.test.js
-          node --test --test-timeout=60000 tests/worker-stop-workflow-postgres.test.js tests/platform-preview-startup-postgres.test.js
+          node --require ./tests/lib/test-net.js --test --test-timeout=60000 tests/workflow-event-authority-postgres.test.js tests/turn-publication-postgres.test.js tests/worker-release-workflow-postgres.test.js
+          node --require ./tests/lib/test-net.js --test --test-timeout=60000 tests/worker-eviction-postgres.test.js
+          node --require ./tests/lib/test-net.js --test --test-timeout=60000 tests/worker-stop-workflow-postgres.test.js tests/platform-preview-startup-postgres.test.js
           node --require ./tests/lib/test-net.js --test --test-timeout=180000 tests/platform-signals.test.js tests/platform-signals-postgres.test.js
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres17.ports['5432'] }}/postgres
@@ -128,12 +128,12 @@ jobs:
             chmod +x "$tool_dir/$tool"
           done
           PATH="$tool_dir:$PATH" TMPDIR="$RUNNER_TEMP/database-role-tmp" \
-            node --test --test-timeout=180000 tests/database-role-split-postgres.test.js \
+            node --require ./tests/lib/test-net.js --test --test-timeout=180000 tests/database-role-split-postgres.test.js \
             > "$log_dir/database-role-split.log" 2>&1 &
           role_split=$!
           PATH="$tool_dir:$PATH" TMPDIR="$RUNNER_TEMP/database-policy-tmp" \
             TEST_DATABASE_URL="$DATABASE_POLICY_TEST_URL" TEST_PREVIEW_DATABASE_URL="$DATABASE_POLICY_TEST_PREVIEW_URL" \
-            node --test --test-timeout=180000 tests/platform-preview-data-policy-postgres.test.js \
+            node --require ./tests/lib/test-net.js --test --test-timeout=180000 tests/platform-preview-data-policy-postgres.test.js \
             > "$log_dir/platform-preview-data-policy.log" 2>&1 &
           policy=$!
           failed=''
