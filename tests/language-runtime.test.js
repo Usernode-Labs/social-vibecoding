@@ -101,6 +101,43 @@ test('a plain message follows the language on screen, and English fills what a p
   assert.equal(runtime.t('bye'), 'Goodbye');
 });
 
+// A list is worded again whole at every draw, most of it with the values it
+// had: half the time a project's page took to work out its rows.
+test('a message with a value in it is worded once for the same values, and again when its text or the language changes', async (t) => {
+  const { runtime } = setup(t);
+  let worked = 0;
+  const { translator } = runtime.i18n;
+  const through = translator.resolve;
+  translator.resolve = function resolve(...args) { worked += 1; return through.apply(this, args); };
+  const costs = (read) => { const before = worked; return [read(), worked > before]; };
+
+  assert.deepEqual(costs(() => runtime.t('hello', { name: 'Ana' })), ['Hello Ana', true]);
+  assert.deepEqual(costs(() => runtime.t('hello', { name: 'Ana' })), ['Hello Ana', false]);
+  assert.deepEqual(costs(() => runtime.i18n.getFixedT(null, 'core')('core:hello', { name: 'Ana' }))[0], 'Hello Ana');
+  assert.deepEqual(costs(() => runtime.t('hello', { name: 'Ben' })), ['Hello Ben', true]);
+  assert.equal(runtime.t('items', { count: 1 }), '1 item');
+  assert.equal(runtime.t('items', { count: 2 }), '2 items');
+  assert.equal(runtime.t('items', { count: 1 }), '1 item');
+  // A number and its text are not one value, nor are two that run together.
+  assert.equal(runtime.t('hello', { name: 1 }), 'Hello 1');
+  assert.equal(costs(() => runtime.t('hello', { name: '1' }))[1], true);
+  assert.equal(costs(() => runtime.t('hello', { name: 'a', more: 'b' }))[1], true);
+  assert.equal(costs(() => runtime.t('hello', { name: 'a\nmore string 1 b' }))[0], 'Hello a\nmore string 1 b');
+  // And no more than a page can use are remembered.
+  for (let n = 0; n < 3001; n += 1) runtime.t('hello', { name: `n${n}` });
+  assert.deepEqual(costs(() => runtime.t('hello', { name: 'Ana' })), ['Hello Ana', true], 'let go');
+  assert.deepEqual(costs(() => runtime.t('hello', { name: 'n3000' })), ['Hello n3000', false]);
+  // What i18next takes as an object goes to it every time.
+  assert.equal(costs(() => runtime.t('hello', { interpolation: { prefix: '[[', suffix: ']]' } }))[0], 'Hello {{name}}');
+
+  await runtime.changeLanguage('es');
+  assert.equal(runtime.t('hello', { name: 'Ana' }), 'Hola Ana');
+  runtime.i18n.addResourceBundle('es', 'core', { hello: 'Buenas, {{name}}' }, true, true);
+  assert.equal(runtime.t('hello', { name: 'Ana' }), 'Buenas, Ana', 'a pack that arrives later is read at once');
+  await runtime.changeLanguage('en');
+  assert.equal(runtime.t('hello', { name: 'Ana' }), 'Hello Ana');
+});
+
 test('a language downloads its pack once, and no other language is fetched', async (t) => {
   const { runtime, page } = setup(t);
   assert.equal(await runtime.changeLanguage('es'), true);

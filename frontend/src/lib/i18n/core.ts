@@ -97,6 +97,9 @@ export function bootWantsLive(): boolean {
   return [readStored(DEVICE_KEY), readStored(SHOWN_KEY)].some((tag) => !!tag && !isEnglish(tag));
 }
 
+/** How many worded messages are remembered (`lookUpPlainMessagesDirectly`) before they are let go. */
+const REMEMBERED = 3000;
+
 /** What i18next adds to every read of a namespace's own `t`; none of it changes a plain message. */
 const NEUTRAL_OPTIONS = new Set(['lng', 'lngs', 'ns', 'keyPrefix']);
 
@@ -110,6 +113,11 @@ const NEUTRAL_OPTIONS = new Set(['lng', 'lngs', 'ns', 'keyPrefix']);
  *
  * It reads i18next's own store at every call, so a pack that arrives or a
  * language that changes needs nothing here.
+ *
+ * A message with a number or a name in it does take that path, once: its words
+ * are remembered for the same values, since a list is worded again whole each
+ * time it is drawn (half the time a project's page took to work out its rows).
+ * Text that arrives, and a change of language, forget them all.
  */
 export function lookUpPlainMessagesDirectly(i18n: I18n): void {
   type Translate = (keys: unknown, options?: unknown, lastKey?: unknown) => unknown;
@@ -118,18 +126,44 @@ export function lookUpPlainMessagesDirectly(i18n: I18n): void {
   if (!translator || !data) return;
   const full = translator.translate;
   const first = (value: unknown): unknown => (Array.isArray(value) ? value[0] : value);
+  const worded = new Map<string, unknown>();
+  const forget = () => worded.clear();
+  i18n.store.on('added', forget);
+  i18n.store.on('removed', forget);
+  i18n.on('languageChanged', forget);
   translator.translate = function translate(keys, options, lastKey) {
     if (typeof keys === 'string' && (options === undefined || (typeof options === 'object' && options !== null))) {
       const given = (options || {}) as Record<string, unknown>;
       let plain = true;
-      for (const name in given) if (given[name] !== undefined && !NEUTRAL_OPTIONS.has(name)) { plain = false; break; }
+      // The values it is worded with, each with its kind and length, or null
+      // for one that cannot be told by its text.
+      let values: string | null = '';
+      for (const name in given) {
+        const value = given[name];
+        if (value === undefined || NEUTRAL_OPTIONS.has(name)) continue;
+        plain = false;
+        const kind = typeof value;
+        if (kind !== 'string' && kind !== 'number') { values = null; break; }
+        const text = String(value);
+        values += `\n${name} ${kind} ${text.length} ${text}`;
+      }
+      const cut = keys.indexOf(':');
+      const namespace = cut > 0 ? keys.slice(0, cut) : first(given.ns) || 'core';
       if (plain && !given.keyPrefix && !given.lngs) {
-        const cut = keys.indexOf(':');
-        const namespace = cut > 0 ? keys.slice(0, cut) : first(given.ns) || 'core';
         const bundle = data[String(given.lng || translator.language)]?.[String(namespace)];
         const key = cut > 0 ? keys.slice(cut + 1) : keys;
         const text = bundle && Object.prototype.hasOwnProperty.call(bundle, key) ? bundle[key] : undefined;
         if (typeof text === 'string' && text !== '' && !text.includes('{{') && !text.includes('$t(')) return text;
+      } else if (values && !given.keyPrefix && !given.lngs && lastKey === undefined) {
+        const id = `${String(given.lng || translator.language)} ${String(namespace)} ${keys}${values}`;
+        const known = worded.get(id);
+        if (known !== undefined) return known;
+        const words = full.call(translator, keys, options, lastKey);
+        if (typeof words === 'string') {
+          if (worded.size >= REMEMBERED) worded.clear();
+          worded.set(id, words);
+        }
+        return words;
       }
     }
     return full.call(translator, keys, options, lastKey);
