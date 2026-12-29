@@ -163,7 +163,7 @@ fn open_live(state: &State, req: &Request<hyper::body::Incoming>) -> Result<Res,
     }
     let raw = header(req, "x-usernode-pass").unwrap_or("");
     let p = state.pass(raw, Scope::Watch)?;
-    match state.live.open(p.app, p.role.is_none_or(visitors::is_visitor), &p.db, raw.trim(), p.exp, now_s()) {
+    match state.live.open(p.app, &p.db, raw.trim(), p.exp, now_s()) {
         Ok(body) => Ok(Response::builder()
             .status(200)
             .header("content-type", "text/event-stream; charset=utf-8")

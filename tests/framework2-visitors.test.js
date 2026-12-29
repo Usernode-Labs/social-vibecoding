@@ -67,21 +67,6 @@ test('a first version opens none, whatever its creator agreed about members', ()
   assert.deepEqual(rest, [], 'the rest is judged as members see it');
 });
 
-test('a row that points at a closed table is pointed out', () => {
-  const sets = { sets: { preset: 'members', ...OPEN, columns: { result: { type: 'ref', to: 'results' } } } };
-  const [notice, ...rest] = T.notices(read(source({}, sets)));
-  assert.match(notice, /^Visitors can read sets but not results, which sets\.result points at/);
-  assert.deepEqual(rest, []);
-  assert.deepEqual(T.notices(read(source(OPEN, sets))), []);
-});
-
-test('a closed table about an open one is pointed out: to visitors it looks empty', () => {
-  const about = (preset) => T.notices(read(source(OPEN, { faults: { preset, columns: { result: { type: 'ref', to: 'results', onDelete: 'setNull' } } } })));
-  const [notice, ...rest] = about('owner');
-  assert.match(notice, /^Visitors can read results but not faults, whose rows point at it\. To them faults looks empty/);
-  assert.deepEqual([rest, about('private')], [[], []], 'what people keep to themselves is empty for other members too');
-});
-
 test('the foot of the app says so', () => {
   assert.ok(accessLines(read(source(OPEN)), []).some((l) => l.startsWith('Results: ') && l.endsWith('Visitors can see them, but not who added them.')));
   assert.equal(accessLines(read(source()), []).join(' ').includes('Visitors'), false);

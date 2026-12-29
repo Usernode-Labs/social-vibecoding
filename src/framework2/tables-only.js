@@ -103,21 +103,12 @@ function changeProblems(base, next, { published = base } = {}) {
 /**
  * What nothing refuses and an author may have missed, a sentence each: a
  * table people add to only through a function, whose rows they may still
- * edit past whatever that function checked, and tables shown together of
- * which visitors read one and not the other. One people have to themselves is
- * empty for other members too, so it is left out.
+ * edit past whatever that function checked.
  */
 function notices(declarations) {
-  const { tables } = declarations;
-  const pointing = Object.entries(tables).filter(([, table]) => openToVisitors(table)).flatMap(([name, table]) => Object.entries(table.columns)
-    .filter(([, column]) => column.type === 'ref' && !openToVisitors(tables[column.to]))
-    .map(([key, column]) => 'Visitors can read ' + name + ' but not ' + column.to + ', which ' + name + '.' + key + ' points at: they get its number and no row. Check that the screen makes sense without it, or open ' + column.to + ' too if the request wants that.'));
-  const about = Object.entries(tables).filter(([, table]) => !openToVisitors(table) && !isPeople(table) && !['owner', 'none'].includes(table.read))
-    .flatMap(([name, table]) => [...new Set(Object.values(table.columns).filter((c) => c.type === 'ref' && openToVisitors(tables[c.to])).map((c) => c.to))]
-      .map((to) => 'Visitors can read ' + to + ' but not ' + name + ', whose rows point at it. To them ' + name + ' looks empty, so a screen that says there are none is wrong for them: leave that part out when homeroom.me() is not a member, or open ' + name + ' too if the request wants that.'));
-  return [...Object.entries(tables)
+  return Object.entries(declarations.tables)
     .filter(([, table]) => table.viaFunctions?.includes('add') && !table.viaFunctions.includes('edit'))
-    .map(([name]) => name + ' is added to only through a function, but people may still edit its rows directly. If a function relies on what a row says, add "edit" to its viaFunctions.'), ...pointing, ...about];
+    .map(([name]) => name + ' is added to only through a function, but people may still edit its rows directly. If a function relies on what a row says, add "edit" to its viaFunctions.');
 }
 
 module.exports = { TABLE_POLICY, TABLE_POLICIES, MEMBER_NOTICE, restrictedTables, sourceProblems, changeProblems, notices };

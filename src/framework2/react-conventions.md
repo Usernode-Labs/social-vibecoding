@@ -51,22 +51,17 @@ Use `members` for lists everyone keeps together, `owner` for posts and comments,
 
 ## People outside the project
 
-A public project, or a private one with a public link, can be opened by people who are not in it: visitors. Homeroom gives them no rows, whatever the preset. Their lists come back empty with no error, and Homeroom's bar at the bottom of the app says why.
+Visitors are people who open the app without being in its project. Every table is closed to them, and reads as an empty list with no error.
 
-**`"visitors": "read"`**, on a `members` or `owner` table in `dapp.json`, opens that table to them. Use it only when the request wants people outside the project to see that data, and on no more tables than that needs. A first version made by Homeroom bot opens none: a later change can.
+**`"visitors": "read"`** on a `members` or `owner` table lets them read all of it. Use it only when the request wants people outside the project to see that data, and never in a first version. An existing table can be opened this way, and closed again.
 
 ```json
 "results": { "preset": "owner", "visitors": "read", "columns": { "round": { "type": "text", "required": true, "maxLength": 80 }, "winner": { "type": "user" } } }
 ```
 
-- **They only read.** They get every row, the ones added before included, and every column, the ones you add later included. Keep what they should not see in another table, which stays closed.
-- **It can change.** An existing table can be opened, and closed again by taking `visitors` off. No row changes. Opening one needs a second person's Yes on Homeroom.
-- **They never learn who somebody is.** For them `owner_id` and every `user` column hold a number that stands for the person: the same one everywhere in this app, so counting and grouping by person still work. `homeroom.people({ ids })` names each of them `Member`. Sorting or comparing by a person is refused. Homeroom cannot do this for a name in a `text` column or a person's id in an `int` column, so do not keep either in an open table.
-- **A closed table reads as an empty one**, with no sign that rows exist. So a screen that says "No damage reported" from a closed table tells visitors something false. For them leave that part out, or open the table too if the request wants that. The same goes for a row that points at a closed table: they get its number and no row.
-- **Server functions refuse them**, with 401 or 403. A screen meant for them reads tables instead, and shows no error for what only members can do.
-- `homeroom.me()` is null for somebody signed out. A visitor with an account has the role `signed_in`. Show Edit and Delete only to the roles `member` and `admin`. A button to add something may stay: pressing it makes Homeroom ask the visitor to make an account or join.
-- **Look at it as they do:** open the preview with `?role=guest`, and `?role=member` to go back. Fix what is empty, broken or offers something they cannot do.
-- Test it: `guest()` from `homeroom/test` reads the open table, does not get a member's id, and gets no rows from a closed one.
+- They never add or change anything, and server functions refuse them.
+- They never learn who somebody is. `owner_id` and `user` columns hold a number that stands for the person, so counting by person works and sorting by one does not. `homeroom.people()` calls each one `Member`. Homeroom cannot hide a name or a contact detail in a text column.
+- Look at the screen as they do, with `?role=guest` on the preview. It should offer nothing they cannot do, and not say "none yet" about a table that is only closed to them.
 
 ## Rows shared with chosen people
 

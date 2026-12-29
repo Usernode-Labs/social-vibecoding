@@ -111,8 +111,8 @@ every 15 s, `event: change` (`data: {}`) when the database committed a
 change to an app table, at most once every 100 ms per database (the first
 at once, the rest of a burst as one), closed after 30 minutes or when the
 pass expires. It tells that something changed, not what. At most 10,000
-streams on a replica and 2,000 for one app, of which visitors take at most
-half; past either, 503 with `retry-after`.
+streams on a replica and 2,000 for one app; past either, 503 with
+`retry-after`.
 
 The service keeps one connection to each data-service replica's watch
 port (`DSVC_URLS` looked up every 5 s, `DSVC_WATCH_PORT`), subscribed to
