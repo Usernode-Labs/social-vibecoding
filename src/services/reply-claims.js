@@ -1681,7 +1681,7 @@ function repairNote(problems, { tools = null } = {}) {
     ? ` Look the project up${projectTools.length ? ` (${projectTools.join(', ')})` : ''} and write its name as the tool returns it; never guess or abbreviate a name. Drop the sentence naming any other project.`
     : '';
   const promised = kinds.has('promised') || kinds.has('report_back')
-    ? ' Never promise to look into something or come back to it later: say what you cannot do from here, and what they can do (leave it, vote No on the proposal, comment on the request, or use Send feedback)'
+    ? ' Never promise to look into something or come back to it later: say what you cannot do from here, and what they can do (leave it, vote No on the proposal, comment on the request, or use Suggest an improvement)'
       + (offered('report_problem') ? ', or offer report_problem.' : '.')
     : '';
   // #4605, #6307: a draft promised with no offer behind it. The second pass

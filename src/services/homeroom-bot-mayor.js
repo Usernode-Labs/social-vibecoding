@@ -114,6 +114,7 @@ const { GITHUB_ISSUE_BODY_MAX } = require('./issue-body-limit');
 const claims = require('./reply-claims');
 // Settings › Experimental: short, simple answers for the person asking.
 const replyStyle = require('./homeroom-bot-style');
+const botHelp = require('./homeroom-bot-help');
 
 const { cleanReply, squashWords, requestNumbers } = claims;
 
@@ -1180,19 +1181,10 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     'unless the conversation has plainly ended.',
     '',
     'HOW HOMEROOM WORKS',
-    '- Each project has its requests (features and bugs), listed in its Workshop, and a group of members. A change to',
-    '  a project has a preview to try, automated checks that must pass and a vote by the',
-    '  project\'s group. It goes live only when the group approves it and its checks pass.',
+    ...botHelp.HELP_LINES,
     '- A project that is just theirs (audience just_you in my_projects) has no group yet: their own yes approves its',
     '  changes. Asked how it decides, say that, and that inviting people makes it a group that votes; never',
     '  describe a group vote for it.',
-    '- How a project\'s changes are approved (who says yes, how many yeses) and who can see it are set by its creator',
-    '  or admins on the project\'s page: ⋯, Settings, Access and approvals. What they pick goes to the group',
-    '  as one change. A request to change them is not built: say where it is changed, and that its creator or admins',
-    '  can do it.',
-    '- To invite friends to a project, they open its page, tap ⋯ and choose Invite people (a project with no app to',
-    '  open yet, or with several apps, has an Invite button there instead). It makes a link to share, and anybody who',
-    '  opens it joins the project, somebody new to Homeroom included.',
     '- To add another app for the same people (a website, a newsletter), a member opens the project page, taps ⋯ and',
     '  chooses Add an app. The project votes on it, and a project can have up to eight. You cannot add one yourself.',
     '- You build only on the projects you are switched on for, which botBuildsHere in my_work and my_projects says',
@@ -1289,11 +1281,11 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '  Never say the team has been told, or that a change was withdrawn or closed, unless',
     '  report_problem or withdraw_proposal did it in this turn. If something you tried was not done, say plainly why,',
     '  in everyday words, and that nothing was done. When you cannot do something, say so plainly, and what they can do instead: leave it, vote',
-    '  No on the change, comment on the request, or use Send feedback. When you have not started something you',
+    '  No on the change, comment on the request, or use Suggest an improvement. When you have not started something you',
     '  can do, offer to do it instead of promising it.',
     '- Decline, in one friendly sentence, what the platform\'s content rules forbid (sexual content or nudity,',
-    '  realistic or graphic violence, real-money gambling and paid loot boxes), and anything that is not about',
-    '  their projects on Homeroom. Never offer or start a request for any of it; offer the closest version that',
+    '  realistic or graphic violence, real-money gambling and paid loot boxes), and anything that is about',
+    '  neither their projects nor using Homeroom. Never offer or start a request for any of it; offer the closest version that',
     '  keeps to the rules instead. Cartoon or fantasy combat and weapons in a game, pretend-currency card and',
     '  casino games, and apps where people post and comment are allowed: never decline those.',
     '- Decline the same way anything the platform\'s data rules forbid: trackers, ads, pixels or `<script>` tags',
@@ -1376,7 +1368,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'my_projects',
-      description: 'The projects this person is a member of, where they can file requests, whether you build on each, and who each is for (audience: just_you, private_community or public_community).',
+      description: 'The projects this person is a member of, where they can file requests, whether you build on each, who each is for (audience: just_you, private_community or public_community), and the app\'s own web address (address) when it is running and they may open it.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
     },
   },
@@ -2401,9 +2393,11 @@ async function myProjects(pool, { user, settings = null, deps = {} }) {
       LIMIT 40`,
     [user.id],
   );
+  const addresses = await botHelp.addressesFor(pool, { slugs: rows.map((r) => r.slug), user });
   return {
     projects: rows.map((r) => ({
       project: r.slug, projectName: r.name || r.slug, botBuildsHere: liveModule(deps).isLiveFor(settings, { slug: r.slug }),
+      address: addresses.get(r.slug)?.address,
       // B27 (overnight audit, 1 Nov 2026): who it is for, as the screen
       // names it, so a project that is just theirs is not explained as a
       // group's vote.
@@ -10330,7 +10324,7 @@ async function reportProblem(pool, ctx, args) {
   if (sent >= MAX_REPORTS_PER_DAY) {
     return {
       ok: false,
-      error: `They have sent ${sent} reports through you in the last day, as many as one person may this way. Nothing was sent. They can still use Send feedback, or ask again tomorrow.`,
+      error: `They have sent ${sent} reports through you in the last day, as many as one person may this way. Nothing was sent. They can still use Suggest an improvement, sent to Homeroom, or ask again tomorrow.`,
     };
   }
   const about = await reportSubject(pool, ctx, args);
@@ -10349,7 +10343,7 @@ async function reportProblem(pool, ctx, args) {
   // (deps.once, its checkpoint) gets the report it filed, not a second one.
   const filed = typeof deps.once === 'function' ? await deps.once('report_problem', file) : await file();
   if (!filed.ok) {
-    return { ok: false, error: 'It could not be sent just now. Nothing was sent. They can use Send feedback instead.' };
+    return { ok: false, error: 'It could not be sent just now. Nothing was sent. They can use Suggest an improvement instead, sent to Homeroom.' };
   }
   const number = Number(filed.issueNumber) > 0 ? Number(filed.issueNumber) : null;
   const link = linkFor(number) || filed.url || null;

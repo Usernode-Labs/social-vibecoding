@@ -68,7 +68,9 @@ test('the prompt keeps the model to the tools, plain words and Homeroom\'s conte
   assert.doesNotMatch(own, /—/, 'no em dash in what this module writes');
   // How Homeroom works, and the platform rules the agent-session Mayor reads,
   // less the sections about its own change lifecycle.
-  assert.match(prompt, /HOW HOMEROOM WORKS\n- Each project has its requests \(features and bugs\), listed in its Workshop/);
+  // The lines both prompts share are homeroom-bot-help.js's.
+  assert.match(prompt, /HOW HOMEROOM WORKS\n- To make an account: /);
+  assert.match(flat, /somebody asks for it as a request \([^)]*\), listed in the project's Workshop\./);
   // B27: "board" is not a word people see, and a Just-you project has no group vote.
   assert.doesNotMatch(prompt.slice(0, prompt.indexOf('PLATFORM RULES')), /\bboard of requests\b|project's board/);
   assert.match(prompt, /- A project that is just theirs \(audience just_you in my_projects\) has no group yet: their own yes approves its\n  changes\./);
@@ -77,7 +79,7 @@ test('the prompt keeps the model to the tools, plain words and Homeroom\'s conte
   // The welcome and the maker's hello both offer "How do I invite friends?".
   // Round 2 of the app pages (15 Dec 2026): Invite people is the first row
   // of the project page's ⋯; with no app to open, Invite is its main button.
-  assert.match(prompt, /- To invite friends to a project, they open its page, tap ⋯ and choose Invite people \(a project with no app to\n  open yet, or with several apps, has an Invite button there instead\)\. It makes a link to share, and anybody who\n  opens it joins the project, somebody new to Homeroom included\./);
+  assert.match(flat, /- To invite people: ⋯, Invite people on the project's page \(a project with no app to open yet, or with several apps, has an Invite button there instead\)\. It makes a link, and whoever opens it can join, new to Homeroom or not\./);
   assert.match(prompt, /- To add another app for the same people \(a website, a newsletter\), a member opens the project page, taps ⋯ and\n  chooses Add an app\. The project votes on it, and a project can have up to eight\./);
   const card = read('frontend/src/features/dev-board/workshop/community-card.tsx');
   // The hub's Invite leads with its glyph.
@@ -460,7 +462,7 @@ test('#3734, #3740: the prompt never lets the bot promise what no tool started, 
   assert.match(prompt, /- Never say you will do something \(revise, change, build, post, file, withdraw, report, look at it again\)\n  unless a tool you called in this turn started it and its result says so, or progress or my_work shows it\n  under way\./);
   assert.match(prompt, /Never promise to follow up, look into, sort out, investigate or get back to them later: nothing\n  brings you back to it, except what tell_me_when stored this turn \(say its promise and nothing more\)\./);
   assert.match(prompt, /Never say the team has been told, or that a change was withdrawn or closed, unless\n  report_problem or withdraw_proposal did it in this turn\./);
-  assert.match(prompt, /When you cannot do something, say so plainly, and what they can do instead: leave it, vote\n  No on the change, comment on the request, or use Send feedback\./);
+  assert.match(prompt, /When you cannot do something, say so plainly, and what they can do instead: leave it, vote\n  No on the change, comment on the request, or use Suggest an improvement\./);
   assert.match(prompt, /If something you tried was not done, say plainly why,\n  in everyday words, and that nothing was done\./);
   assert.match(prompt, /When you have not started something you\n  can do, offer to do it instead of promising it\./);
   assert.match(prompt, /or change anybody else's\n  change\. Changes come from requests, and your own changes are updated through\n  revise_proposal\./);
@@ -778,7 +780,7 @@ test('#11 (WP3): a promise to come back later, "the team was told" and "I withdr
   const note = mayor.checkNote([{ kind: 'promised', said: 'promises to come back to something later' }]);
   assert.match(note, /^\[Homeroom check, not from them: your reply promises to come back to something later\./);
   assert.match(note, /withdraw_proposal withdraws one of your proposals, report_problem tells the Homeroom team/);
-  assert.match(note, /Never promise to look into something or come back to it later: say what you cannot do from here, and what they can do \(leave it, vote No on the proposal, comment on the request, or use Send feedback\), or offer report_problem\. Then call reply again\.\]$/);
+  assert.match(note, /Never promise to look into something or come back to it later: say what you cannot do from here, and what they can do \(leave it, vote No on the proposal, comment on the request, or use Suggest an improvement\), or offer report_problem\. Then call reply again\.\]$/);
   for (const text of [note, ...['promised', 'reported', 'withdrew'].map((k) => mayor.stripClaims('x', [{ kind: k, proof: k === 'promised' ? 'turn' : 'records' }]))]) {
     assert.doesNotMatch(text, /—/);
   }
