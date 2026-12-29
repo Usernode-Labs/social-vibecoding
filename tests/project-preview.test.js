@@ -518,7 +518,7 @@ test('GET /app/<slug>/…: every address inside a public project carries its car
 
 test('mounted after sign-in is read and before the catch-all; Share copies the page for a public project', () => {
   const server = read('server.js');
-  const at = server.indexOf('app.use(projectPreviewRoutes(config));');
+  const at = server.indexOf('app.use(projectPreviews);');
   assert.ok(at > server.indexOf('app.use(authMiddleware(config));'));
   assert.ok(at < server.indexOf("app.get('*', (req, res)"));
   const { publicPageUrl } = loadTsx('frontend/src/features/dialogs/share.tsx');
