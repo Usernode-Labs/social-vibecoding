@@ -1,4 +1,4 @@
-import { createInstance, type TOptions } from 'i18next';
+import { createInstance, type TOptions, type i18n as I18n } from 'i18next';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { dateLocale, matchLanguage, resolveLanguage, type Catalogs } from './locale';
 import { directionFor } from './direction';
@@ -97,6 +97,45 @@ export function bootWantsLive(): boolean {
   return [readStored(DEVICE_KEY), readStored(SHOWN_KEY)].some((tag) => !!tag && !isEnglish(tag));
 }
 
+/** What i18next adds to every read of a namespace's own `t`; none of it changes a plain message. */
+const NEUTRAL_OPTIONS = new Set(['lng', 'lngs', 'ns', 'keyPrefix']);
+
+/**
+ * Most messages are plain: one text, no parameter, no count. i18next reads
+ * each through its whole path (options copied three times, plural and context
+ * keys, a fallback chain, interpolation), about ten times the work of looking
+ * the text up, and a page reads thousands as it opens: 0.2 to 0.6 s of a slow
+ * phone's start. So a plain message in the language on screen is looked up
+ * here; anything else, a missing one included, goes to i18next as it did.
+ *
+ * It reads i18next's own store at every call, so a pack that arrives or a
+ * language that changes needs nothing here.
+ */
+export function lookUpPlainMessagesDirectly(i18n: I18n): void {
+  type Translate = (keys: unknown, options?: unknown, lastKey?: unknown) => unknown;
+  const translator = (i18n as unknown as { translator?: { language?: string; translate: Translate } }).translator;
+  const data = (i18n as unknown as { store?: { data?: Record<string, Record<string, Record<string, unknown>>> } }).store?.data;
+  if (!translator || !data) return;
+  const full = translator.translate;
+  const first = (value: unknown): unknown => (Array.isArray(value) ? value[0] : value);
+  translator.translate = function translate(keys, options, lastKey) {
+    if (typeof keys === 'string' && (options === undefined || (typeof options === 'object' && options !== null))) {
+      const given = (options || {}) as Record<string, unknown>;
+      let plain = true;
+      for (const name in given) if (given[name] !== undefined && !NEUTRAL_OPTIONS.has(name)) { plain = false; break; }
+      if (plain && !given.keyPrefix && !given.lngs) {
+        const cut = keys.indexOf(':');
+        const namespace = cut > 0 ? keys.slice(0, cut) : first(given.ns) || 'core';
+        const bundle = data[String(given.lng || translator.language)]?.[String(namespace)];
+        const key = cut > 0 ? keys.slice(cut + 1) : keys;
+        const text = bundle && Object.prototype.hasOwnProperty.call(bundle, key) ? bundle[key] : undefined;
+        if (typeof text === 'string' && text !== '' && !text.includes('{{') && !text.includes('$t(')) return text;
+      }
+    }
+    return full.call(translator, keys, options, lastKey);
+  };
+}
+
 export function createLanguageRuntime(catalogs: Catalogs) {
   // What is offered: the build's catalogs, until the server's translation
   // cache says what it has now (setLiveCatalogs).
@@ -131,6 +170,7 @@ export function createLanguageRuntime(catalogs: Catalogs) {
     interpolation: { escapeValue: false },
     react: { useSuspense: false, bindI18n: 'languageChanged loaded', bindI18nStore: 'added' },
   });
+  lookUpPlainMessagesDirectly(i18n);
 
   const requests = new Map<string, Promise<void>>();
   const requestedNamespaces = new Set<string>(['core']);
