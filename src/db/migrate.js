@@ -14304,6 +14304,12 @@ async function seedStagingClubApps(pool) {
         repo_url: `https://github.com/staging-demo/${template.slug}`,
         template_block: JSON.stringify({ enabled: true, options: [], asks: { getIn: true, approval: true } }) });
     }
+    // The shots' member has joined the newsletter and not pinned it, so their
+    // Home has the card of a template they are in: it says Template there too.
+    await tx.query(
+      `INSERT INTO community_members (community_id, user_id, source)
+       SELECT community_id, $1, 'joined' FROM apps WHERE slug = 'staging-demo-goes-news' AND community_id IS NOT NULL
+       ON CONFLICT DO NOTHING`, [member.id]);
     await tx.query(
       `UPDATE apps SET manifest_snapshot = COALESCE(manifest_snapshot, '{}'::jsonb) || $1::jsonb
         WHERE slug = 'staging-demo-template'`,

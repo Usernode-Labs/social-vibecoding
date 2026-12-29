@@ -176,9 +176,10 @@ export const CARD_MOTION = 'cm-card group transition-[transform,box-shadow] dura
  * A card: the community card (../communities/card.tsx). Its name is its one
  * link, stretched over the whole card, so the picture, the words and the
  * gaps between them all open the project's page, and nothing is a link
- * inside a link. Over the picture: "Joined" for one the viewer is in, else
- * "Template" for a template, else "New" for a community made lately (a card
- * wears one tag), the
+ * inside a link. Over the picture: "Template" for a template, whether or
+ * not the viewer is in it, so its card says the same signed in and signed
+ * out (29 Dec 2026), else "Joined" for one the viewer is in, else "New" for
+ * a community made lately (a card wears one tag), the
  * arrow a pointer or the keyboard brings in, and a preview loop where its
  * group made one (./card-preview.tsx), only over a picture that is shown:
  * the loop starts from the picture, so a band with no picture, or one whose
@@ -200,7 +201,8 @@ export function NewTag() {
 
 /**
  * "Joined", over the picture of a community the viewer is already in, on the
- * signed-in Home (../home/home-join.tsx). It is settled, so it is said
+ * signed-in Home (../home/home-join.tsx). A template they are in keeps
+ * "Template" instead (Card). It is settled, so it is said
  * quietly: grey ink and a check on the tag's own white, never a fill.
  */
 export function JoinedTag() {
@@ -229,7 +231,7 @@ export function Card({ app, eager, featured = false, lead = false, joined = fals
   app: GuestApp;
   eager: boolean;
   featured?: boolean;
-  /** The viewer is in this community: the card says so. */
+  /** The viewer is in this community: the card says so, unless it is a template. */
   joined?: boolean;
   /** In one of Featured's larger rows. */
   lead?: boolean;
@@ -253,7 +255,7 @@ export function Card({ app, eager, featured = false, lead = false, joined = fals
         picture={(shown) => (
           <>
             {shown && app.preview_url ? <CardPreview src={app.preview_url} /> : null}
-            {joined ? <JoinedTag /> : isTemplate(app) ? <TemplateTag /> : isNew(app) ? <NewTag /> : null}
+            {isTemplate(app) ? <TemplateTag /> : joined ? <JoinedTag /> : isNew(app) ? <NewTag /> : null}
             <CardArrow />
           </>
         )}

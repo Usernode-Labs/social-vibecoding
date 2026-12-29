@@ -233,7 +233,8 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   is Home's rows: `features/home/featured-rows.tsx` `FeaturedRows`). Home's leaves out
   only what is in Pinned apps above it: an app you joined and did not pin is
   listed, Featured included, and found by its search, its card marked
-  "Joined" (`features/home/home-join.tsx`). The Communities page's leaves out
+  "Joined" (`features/home/home-join.tsx`; a template's keeps "Template").
+  The Communities page's leaves out
   every community you are in. `#home-communities-section`
   (`HomeCommunityMatches` in `features/home/pinned-communities.tsx`) stays
   mounted to read your pins and is not displayed.
