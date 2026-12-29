@@ -19,10 +19,10 @@ Use `members` for shared lists, `owner` for posts and comments, and `private` fo
 - `owner_id` is set from the signed-in person. Compare it with `homeroom.me()` to show Edit and Delete only where they work. A refused change is 403 `forbidden`, or 404 `not_found` for a row the person cannot see.
 - Someone who leaves the project loses access to their rows. They get them back by rejoining.
 - A `unique` rule on a private table must include `owner_id`.
-- When a private table refers to a shared one, use an optional `ref` with `"onDelete": "setNull"`. The default deletes people's private rows along with the shared row. It is refused unless the shared table declares `onOwnerDeleted`, which an existing table cannot add.
+- When a private table refers to a shared one, use an optional `ref` with `"onDelete": "setNull"`. The default deletes people's private rows along with the shared row. It is refused unless the shared table declares `onOwnerDeleted`.
 - A table that refers to a private table must say `"private": true`.
-- An existing table keeps its preset. To make part of the data private, add a new table.
-- When you add an `owner` or `private` table, correct any text that says members share everything, such as the notice in the root layout. The build refuses Homeroom's original notice in that case.
+- An existing table's rules can change too, its preset included, when the request asks for that. The rows already in it stay and follow the new rules. So opening a `private` table shows what people wrote as private. If only new rows should be open, or only part of the data private, add a new table instead.
+- When you add an `owner` or `private` table, or change a table's rules, correct any text on a screen that says otherwise, such as a notice that members share everything. The build refuses Homeroom's original notice in that case.
 - Test it with two people: `as('ana')` adds a row, and `as('ben')` must fail to read or change it.
 
 Include the platform bridge from /usernode-bridge/v1/bridge.js. It supplies window.homeroom. Use textContent for member-entered text.

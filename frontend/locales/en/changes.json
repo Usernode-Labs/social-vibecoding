@@ -9627,6 +9627,18 @@
     "text": "An action. It can do this to any entry, whoever uses it.",
     "description": "Small line under a name in the access block of a change's voting card and page. It is an action of the app that has rights of its own, listed below, even when the person using it does not have them."
   },
+  "access.note.earlier": {
+    "text": "This includes what was added before.",
+    "description": "Small line under a list's name in the access block of a change's voting card and page. The change lets more people see, change or delete the entries of this list, and that goes for the entries already in it too, not only for new ones."
+  },
+  "access.note.previewsEmpty": {
+    "text": "Its entries are no longer copied into previews of a change.",
+    "description": "Small line under a list's name in the access block of a change's voting card and page. Nobody's access changes. A preview, the copy of the app where people try a change before it is live, now starts with this list empty."
+  },
+  "access.note.previewsCopied": {
+    "text": "Its entries are now copied into previews of a change.",
+    "description": "Small line under a list's name in the access block of a change's voting card and page. Nobody's access changes. A preview, the copy of the app where people try a change before it is live, now starts with a copy of this list's entries."
+  },
   "access.note.of": {
     "text": "Goes with each entry of {{list}}.",
     "description": "Small line under a name in the access block of a change's voting card and page. Entries of this list belong to an entry of another list, and are shared with the same people. {{list}} is that other list's name."

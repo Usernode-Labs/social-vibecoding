@@ -137,7 +137,14 @@ test('people read it the same way on the card and the page, and what opens is ne
   const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const of = (a, b, first = false) => ({ state: 'changes', first, items: changes(a, b) });
   const wider = draw(of(version({ notes: list('private') }), version({ notes: list('members') })));
-  assert.match(words(wider), /Notes More access See, change and delete Before: whoever added it Now: all members/);
+  assert.match(words(wider), /Notes More access This includes what was added before\. See, change and delete Before: whoever added it Now: all members/);
+  const says = (a, b) => words(draw(of(version({ notes: a }), version({ notes: b })))).includes(message('changes:access.note.earlier'));
+  assert.equal(says(list('members'), list('private')), false);
+  assert.equal(says(list('members', { viaFunctions: ['add'] }), list('members')), false, 'only new entries');
+  assert.equal(says(list('members', { viaFunctions: ['edit'] }), list('members')), true);
+  const previews = (from, to) => words(draw(of(version({ notes: list('members', from) }), version({ notes: list('members', to) }))));
+  assert.match(previews({}, { private: true }), /Notes Changed Its entries are no longer copied into previews of a change\. $/);
+  assert.match(previews({ private: true }, {}), /Notes Changed Its entries are now copied into previews of a change\. $/);
   const lent = words(draw(of(version(SEATS), version(CLOSED, signUp()))));
   assert.ok(lent.indexOf('Seats Less access') < lent.indexOf('Sign up New'));
   assert.match(lent, /Sign up New An action\. It can do this to any entry, whoever uses it\. Use it all members In Seats Add/);

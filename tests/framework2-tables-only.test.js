@@ -48,20 +48,36 @@ test('the notice that everything is shared cannot outlive a restricted table', (
   assert.deepEqual(problems(restricted, { files: { 'src/routes/__root.tsx': '<footer>Notes are private.</footer>' } }), []);
 });
 
-test('an existing table keeps its rule', () => {
-  const before = declare({ lists: { preset: 'members', columns: COLUMNS } });
-  const after = declare({ lists: { preset: 'private', columns: COLUMNS }, notes: { preset: 'private', columns: COLUMNS } });
-  assert.deepEqual(changeProblems(before, after), ['Keep the existing rules for lists.']);
+test('an existing table may be given other rules, and keeps its columns', () => {
+  const rules = [{ preset: 'members' }, { preset: 'owner' }, { preset: 'private' }, { preset: 'hidden' }, { preset: 'shared' }, { preset: 'members', viaFunctions: ['add'], anonymous: true }];
+  for (const from of rules) for (const to of rules) {
+    const [before, after] = [from, to].map((rule) => declare({ lists: { ...rule, columns: COLUMNS } }));
+    assert.deepEqual(changeProblems(before, after), [], JSON.stringify([from, to]));
+    assert.deepEqual([D.compareDeclarations(before, after).refusals, D.compareDeclarations(before, after).breaking], [[], []], JSON.stringify([from, to]));
+  }
+  const members = (columns) => declare({ lists: { preset: 'members', columns } });
+  assert.deepEqual(changeProblems(members(COLUMNS), members({ name: { type: 'text' } })), ['Keep the existing column lists.title.']);
+  assert.deepEqual(changeProblems(members(COLUMNS), declare({})), ['Keep the existing table lists.']);
+  const pointing = (onDelete) => declare({ lists: { preset: 'members', columns: COLUMNS },
+    items: { preset: 'members', columns: { list: { type: 'ref', to: 'lists', ...(onDelete ? { onDelete } : {}) } } } });
+  assert.deepEqual(changeProblems(pointing('restrict'), pointing('setNull')), [], 'what a private table may have to change');
 });
 
-test('leaving a right to functions is offered to changes, and is never taken back on a live table', () => {
+test('the people of a table that is no longer shared go with its rule, and nobody takes their name', () => {
+  const shared = declare({ lists: { preset: 'shared', columns: COLUMNS } });
+  assert.deepEqual(D.compareDeclarations(shared, declare({ lists: { preset: 'private', columns: COLUMNS } })).drops.tables, ['lists_people']);
+  const taken = declare({ lists: { preset: 'private', columns: COLUMNS }, lists_people: { preset: 'members', columns: COLUMNS } });
+  assert.match(D.compareDeclarations(shared, taken).refusals[0].message, /held the people of "lists": give this table another name/);
+});
+
+test('leaving a right to functions is offered to changes, and may be taken back', () => {
   const lists = (viaFunctions) => declare({ lists: { preset: 'members', viaFunctions, columns: COLUMNS } });
   assert.deepEqual(problems(lists(['add'])), []);
   assert.deepEqual(problems(lists([])), []);
   assert.deepEqual(restrictedTables(lists(['add'])), ['lists'], 'not every member may change every row any more');
   assert.deepEqual(changeProblems(lists([]), lists(['add'])), []);
   assert.deepEqual(changeProblems(lists(['add']), lists(['add', 'edit'])), []);
-  assert.deepEqual(changeProblems(lists(['add']), lists(['edit'])), ['Keep the existing rules for lists.']);
+  assert.deepEqual(changeProblems(lists(['add']), lists(['edit'])), []);
 });
 
 test('a first version its creator agreed is shared may leave a right to functions', () => {

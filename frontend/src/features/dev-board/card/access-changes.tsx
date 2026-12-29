@@ -36,6 +36,8 @@ export interface AccessItem {
   /** The list whose rows this one's go with. */
   of?: string;
   code?: 'changed' | 'maybe' | null;
+  /** Set when all that changes is whether previews hold a copy of its rows. */
+  previews?: 'empty' | 'copied';
 }
 export interface ChangeAccess {
   state: 'changes' | 'same' | 'unknown';
@@ -165,10 +167,17 @@ function rowFacts(row: AccessRow, t: Say): { what: string; before: string | null
   return ('use' in row ? [t('changes:access.can.use')] : rightLines(row.rights, t)).map((what) => ({ what, before, after }));
 }
 
+/** Whether somebody can now see, change or delete what was in a list before the change. Pure. */
+export function opensEarlier(item: AccessItem): boolean {
+  return item.kind === 'list' && item.effect === 'wider'
+    && item.rows.some((row) => 'rights' in row && !!row.more && row.rights.some((r) => r === 'read' || r === 'edit' || r === 'remove'));
+}
+
 /** What an item is, under its name, where the name alone does not say. */
 function note(item: AccessItem, t: Say): string | null {
   if (item.effect === 'gone') return item.kind === 'list' ? t('changes:access.note.listGone') : null;
   if (item.kind === 'function' && item.effect !== 'code') return t('changes:access.note.action');
+  if (item.previews) return t(item.previews === 'empty' ? 'changes:access.note.previewsEmpty' : 'changes:access.note.previewsCopied');
   if (item.of) return t('changes:access.note.of', { list: item.of });
   return null;
 }
@@ -185,9 +194,10 @@ function Item({ item, first }: { item: AccessItem; first: boolean }): ReactNode 
         {tag && !(first && item.effect === 'new') ? <StateTag state={item.effect === 'wider' ? 'needs' : 'plain'}>{t(tag)}</StateTag> : null}
       </p>
       {said ? <p className="access-note">{said}</p> : null}
+      {opensEarlier(item) ? <p className="access-note">{t('changes:access.note.earlier')}</p> : null}
       {facts.length ? <dl className="access-facts">{facts.map((f) => <Fact key={f.what} {...f} />)}</dl> : null}
       {item.code ? <p className="access-note">{t(item.code === 'changed' ? 'changes:access.note.code' : 'changes:access.note.codeMaybe')}</p> : null}
-      {item.effect === 'changed' ? <p className="access-note">{t('changes:access.note.unsaid')}</p> : null}
+      {item.effect === 'changed' && !item.previews ? <p className="access-note">{t('changes:access.note.unsaid')}</p> : null}
     </li>
   );
 }

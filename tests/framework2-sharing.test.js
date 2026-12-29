@@ -102,7 +102,7 @@ test('refused: the table Homeroom makes, and a duplicate that would tell', () =>
   refused({ clubs: clubs(), messages: messages({ access: till, unique: [['club', 'created_at']] }) }, /or "club" where everyone who may add or edit reads every row/);
 });
 
-test('a tables project may use it for new tables, and keeps the rules it has', () => {
+test('a tables project may use it for new tables and for those it has', () => {
   const shared = D.normalizeDeclarations({ tables: { clubs: clubs(), messages: messages() } });
   const none = { read: () => '' };
   assert.deepEqual(sourceProblems([], shared, none), []);
@@ -110,9 +110,10 @@ test('a tables project may use it for new tables, and keeps the rules it has', (
   assert.equal(sourceProblems([], shared, { ...none, firstVersion: true }).length, 2);
   assert.deepEqual(changeProblems(null, shared), []);
   const members = D.normalizeDeclarations({ tables: { clubs: { preset: 'members', columns: { name: text } } } });
-  assert.deepEqual(changeProblems(members, shared), ['Keep the existing rules for clubs.']);
+  assert.deepEqual(changeProblems(members, shared), []);
+  assert.deepEqual(changeProblems(shared, members), ['Keep the existing table messages.']);
   const wider = D.normalizeDeclarations({ tables: { clubs: clubs({ join: 'viewer', access: { read: ['members'] } }), messages: messages() } });
-  assert.ok(changeProblems(shared, wider).includes('Keep the existing rules for clubs.'));
+  assert.deepEqual(changeProblems(shared, wider), []);
   assert.deepEqual(D.compareDeclarations(shared, wider).reasons, ['data_access', 'data_previews'], 'any change of who asks for the second Yes');
   assert.deepEqual(D.compareDeclarations(shared, shared).secondYes, []);
 });

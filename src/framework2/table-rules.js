@@ -141,7 +141,7 @@ function differences(plan, manifest, agreed = null) {
   const tables = { ...manifest.tables };
   for (const [name, rules] of plan.tables) {
     if (!built.declarations.tables[name]) { out.push(`The plan has a table ${name}, and the change does not add it.`); continue; }
-    // An existing table is planned by its viaFunctions alone: its other rules stay.
+    // A table planned by its viaFunctions alone keeps its other rules.
     const planned = (key) => (rules.preset ? RULE_KEYS.includes(key) : key === 'viaFunctions');
     tables[name] = { ...pick(tables[name], (key) => !planned(key)), ...pick(rules, planned) };
   }
@@ -184,7 +184,7 @@ function whole(manifest, sources) {
 
 /**
  * What a change's rules are, for people:
- *   tables       [{ name, text }]: the tables it adds, and those it leaves more of to functions
+ *   tables       [{ name, text }]: the tables it adds, and those whose rules it changes
  *   functions    [{ name, text, path, source }]: the server functions it adds or gives other
  *                rights, and those with rights of their own whose file it changes
  *   differences  [sentence]: where they left the plan
@@ -202,9 +202,12 @@ function report({ manifest, base = null, plan = null, agreed = null, sources = n
   const before = base ? whole(base, baseSources) : null;
   const { tables, functions } = next.declarations;
   const had = before?.declarations ?? { tables: {}, functions: {} };
-  const closes = (name) => (tables[name].viaFunctions || []).some((right) => !had.tables[name].viaFunctions?.includes(right));
+  const altered = (name) => !!had.tables[name] && !isDeepStrictEqual(rulesOf(had.tables[name]), rulesOf(tables[name]));
+  // Leaving more of a table to functions takes rights away, and goes with the function that has them.
+  const onlyCloses = (name) => isDeepStrictEqual(rulesOf({ ...had.tables[name], viaFunctions: tables[name].viaFunctions }), rulesOf(tables[name]))
+    && (had.tables[name].viaFunctions || []).every((right) => tables[name].viaFunctions?.includes(right));
   // Homeroom's own people tables are told with the table they belong to.
-  const newTables = Object.keys(tables).filter((name) => !isPeople(tables[name]) && (!had.tables[name] || closes(name)));
+  const newTables = Object.keys(tables).filter((name) => !isPeople(tables[name]) && (!had.tables[name] || altered(name)));
   const newFunctions = Object.keys(functions).filter((name) => {
     const fn = had.functions[name];
     return !fn || !isDeepStrictEqual(rightsOf(fn), rightsOf(functions[name]))
@@ -212,15 +215,19 @@ function report({ manifest, base = null, plan = null, agreed = null, sources = n
   });
   if (!newTables.length && !newFunctions.length) return null;
   const planned = fromPlan(plan);
+  // Rows people wrote under other rules: a change nobody planned is not one they agreed to.
+  const unplannedRules = plan == null ? [] : newTables.filter((name) => altered(name) && !onlyCloses(name) && !planned.tables.has(name));
   const unplanned = plan == null ? [] : newFunctions.filter((name) => functions[name].allow && !planned.functions.has(name)
     && !isDeepStrictEqual(had.functions[name]?.allow, functions[name].allow));
   return {
     shares: newTables.some((name) => isShared(tables[name])),
     lends: newFunctions.some((name) => functions[name].allow) || newTables.some((name) => tables[name].viaFunctions || tables[name].read === 'none'),
-    tables: newTables.map((name) => ({ name, text: describe(name, next.declarations) })),
+    tables: newTables.map((name) => ({ name, text: describe(name, next.declarations)
+      + (altered(name) ? ` This is a change, also for the rows already there. Until now: ${describe(name, had)}` : '') })),
     functions: newFunctions.map((name) => ({ name, text: describeFunction(name, next.declarations), path: next.files[name], source: next.sourceOf(name) })),
     held: newTables.flatMap((name) => heldBy(name, tables)),
     differences: [...differences(planned, next.manifest, agreed),
+      ...unplannedRules.map((name) => `The plan says nothing of other rules for the existing table ${name}.`),
       ...unplanned.map((name) => `The plan says nothing of the server function ${name} and its rights.`)],
   };
 }
