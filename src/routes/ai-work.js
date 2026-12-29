@@ -60,6 +60,9 @@ function demoWork() {
       { rootId: -9106, title: 'Staging demo: a private idea about Homeroom', kind: 'ask', app: homeroom, at: at(1) },
       { rootId: -9107, title: 'Staging demo: a private thread about Homeroom, marked done', kind: 'idea', app: homeroom, at: at(3), state: 'done', doneAt: at(3) },
       { rootId: -9101, title: 'Staging demo idea: a calendar for the garden', kind: 'idea', app: null, at: at(2) },
+      // 28 Dec 2026: with a question of Homeroom bot's in it, so it is Needs
+      // you's too (Reply), and about no project.
+      { rootId: -9108, title: 'Staging demo idea: a rota for watering', kind: 'idea', app: null, at: at(6), ask: true },
       // 26 Dec 2026: with a plan in it that waits for an answer, so it is Needs
       // you's (Review plan); the others are In progress's.
       { rootId: -9102, title: 'Staging demo draft: sort by date', kind: 'draft_request', app, at: at(5), plan: true },

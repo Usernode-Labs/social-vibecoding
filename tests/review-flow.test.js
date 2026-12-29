@@ -107,8 +107,13 @@ test('everything the read holds is a card: what is not voted on here has one but
     card('mention', { id: 67, number: 31, named: { threadId: 67, number: 31, kind: 'work', title: 'Route', app: thread().app, change: null, href: '#app/homeroom/dev/issues/31', at: null, by: 'maria', messageId: 90 } }),
     card('plan', { id: 3, number: null, plan: { rootId: 41, messageId: 43 } }),
     card('governance', { id: 30, title: 'No project here', app: null }),
+    // 28 Dec 2026: what the bot asked in a private chat, which may be about no project.
+    card('ask', { id: 71, title: 'A garden rota', number: null, app: null, ask: { rootId: 70, messageId: 71, conversationId: 5, words: 'Which **day**?', form: 'questions', plan: true } }),
+    card('ask', { id: 73, title: 'Tell the others', number: null, ask: { rootId: 72, messageId: 73, conversationId: 5, words: 'Want me to post it?', form: 'offer', actionId: 4, actions: [] } }),
+    card('ask', { id: 75, title: 'Four projects', number: null, ask: { rootId: 74, messageId: 75, conversationId: 5, words: 'File it on all?', form: 'chat' } }),
     // Nothing says what this one asks: no card, and never one with Yes and No.
     card('thread', { id: 68, title: 'With no thread on it' }),
+    card('something newer than this build', { id: 69, title: 'Unknown' }),
   ];
   const items = model.toReviewItems(read, () => null);
   const seen = items.map((it) => [it.key, it.task ? message(it.task.action) : 'its vote', it.task ? it.task.href : null]);
@@ -128,6 +133,9 @@ test('everything the read holds is a card: what is not voted on here has one but
     ['fix:41', 'Fix it', '#app/homeroom/dev/changes/77'],
     ['mention:67', 'Reply', '#app/homeroom/dev/issues/31'],
     ['plan:3', 'Review plan', '#workshop/thread/41/m/43'],
+    ['ask:71', 'Reply', '#workshop/thread/70/m/71'],
+    ['ask:73', 'Reply', '#workshop/thread/72/m/73'],
+    ['ask:75', 'Reply', '#workshop/thread/74/m/75'],
   ], 'in the order of the read, and none without a project or a thing to do');
   const by = new Map(items.map((it) => [it.key, it]));
   const says = (key) => { const { id, values } = by.get(key).task.summary; return message(id, values); };
@@ -135,8 +143,20 @@ test('everything the read holds is a card: what is not voted on here has one but
   assert.equal(says('fix:41'), "Your change is approved, but it can't go live: it conflicts with main.");
   assert.equal(says('mention:67'), 'maria mentioned you.');
   assert.equal(by.get('mention:67').task.reveal, 90, 'its page opens at the message');
-  assert.equal(by.get('mention:67').task.dismiss, 67, 'and it can be waved off');
-  assert.equal(items.filter((it) => it.task && it.task.dismiss).length, 1, 'nothing else can');
+  assert.deepEqual({ ...by.get('mention:67').task.dismiss }, { on: 'mention', id: 67 }, 'and it can be waved off');
+  assert.deepEqual(items.filter((it) => it.task && it.task.dismiss).map((it) => [it.key, it.task.dismiss.on]),
+    [['mention:67', 'mention'], ['ask:71', 'ask'], ['ask:73', 'ask'], ['ask:75', 'ask']], 'as what the bot asked can; nothing else');
+  // Its own words lead the card over its answers; an offer's are the box, with
+  // its buttons under it; anything else is answered in the chat.
+  assert.deepEqual(['ask:71', 'ask:73', 'ask:75'].map((key) => [by.get(key).summary, by.get(key).task.box?.text || null, !!by.get(key).task.ask, by.get(key).task.also?.id || null]), [
+    ['Which day?', null, true, 'communities:review.task.planToo'],
+    ['', 'Want me to post it?', true, null],
+    ['', 'File it on all?', false, null],
+  ]);
+  // The plan behind the first has no card while it stands there, and is taken
+  // in by a run that holds the question; another chat's plan is not.
+  const planOf = (rootId) => model.toReviewItems([card('plan', { id: rootId, number: null, plan: { rootId, messageId: 1 } })], () => null)[0];
+  assert.deepEqual([70, 41].map((root) => model.stoodBehind(planOf(root), items)), [true, false]);
   assert.equal(by.get('question:15').title, 'A sign-up sheet', 'a question is called by its request');
   assert.deepEqual(by.get('question:15').task.box, { kind: 'said', text: 'Who is it for?' }, 'and is said in its box');
   assert.equal(by.get('ballot:12').title, 'Which sign-in screen should go live?');
@@ -167,7 +187,7 @@ test('what a card is about is drawn as text, and only when there is something st
   assert.equal(said.match(/data-named=""/g).length, 1, 'the last message is the one that names them');
   assert.match(said, /data-named=""[\s\S]*Homeroom bot/);
   const flow = read('frontend/src/features/review-flow/review-flow.tsx');
-  assert.match(flow, /item\.picture\.kind === 'none' \? \(item\.task\?\.box \? <TaskBox box=\{item\.task\.box\} \/> : null\) : \(/);
+  assert.match(flow, /item\.picture\.kind === 'none' \? \(item\.task\?\.box \? <TaskBox box=\{item\.task\.box\} \/>\s+: item\.task\?\.ask \? <AskBox [^>]*\/> : null\) : \(/);
   const css = read('public/css/app.css');
   assert.match(css, /\.rf-box-room \{ flex: 1 1 0; min-height: 140px;/, 'the room a picture would have');
   assert.match(css, /\.rf-box \{ flex: 0 1 auto; min-height: 0;[^}]*overflow: hidden;/, 'as tall as what it holds, never taller than that');
@@ -499,7 +519,7 @@ test('the card\'s top row: back out of Needs you, the project and where it stand
   assert.match(src, /const backName = t\('communities:review\.back\.label', \{\s*place: header === 'project' && item && item\.app \? item\.app\.name : t\('core:tabs\.home'\),\s*\}\);/, 'its name says where it goes');
   assert.equal(message('communities:review.back.label', { place: 'Home' }), 'Back to Home');
   assert.match(top, /<AppIconContent app=\{item\.app as never\} \/>/, 'the project\'s icon tile');
-  assert.match(top, /<span className="rf-top-name">\{item\.app\.name\}<\/span>/, 'and its name');
+  assert.match(top, /<span className="rf-top-name">\{item\.app \? item\.app\.name : t\('messages:ai\.named\.bot'\)\}<\/span>/, 'and its name, or the bot\'s for a private chat about no project');
   assert.match(top, /t\('communities:review\.top\.position', \{ n: position, total: run\.length \}\)/, 'where this change is in the run');
   assert.match(top, /className="rf-round rf-bar-toggle"\s+aria-expanded=\{desc\}\s+aria-controls="rf-about"/);
   assert.ok(top.indexOf('<CardBack') < top.indexOf('rf-top-name') && top.indexOf('rf-top-name') < top.indexOf('rf-bar-toggle'), 'in that order');
@@ -1190,7 +1210,7 @@ test('a downward swipe on a change moves on: Skip before a vote, Next after one,
   assert.match(src, /if \(e\.pointerType !== 'touch' && e\.pointerType !== 'pen'\) return;/);
   assert.match(src, /const stage = stageRef\.current;\s*if \(!item \|\| !stage \|\| stage\.scrollTop > 0 \|\| sheetOpen\(sheet\) \|\| panelOpen\(sheet\) \|\| desc \|\| busy\.current\) return;/);
   // The picture keeps its own gestures, and controls their taps.
-  assert.match(src, /el\?\.closest\('\[data-rf-picture\], \.rf-sheet, \.rf-desc-wrap, button, a, input, textarea'\)/);
+  assert.match(src, /el\?\.closest\('\[data-rf-picture\], \[data-rf-box="ask"\], \.rf-sheet, \.rf-desc-wrap, button, a, input, textarea'\)/);
   // On release: down, and clearly down rather than sideways.
   assert.match(src, /if \(dy >= 72 && dy > 2 \* Math\.abs\(dx\)\) \{/);
   assert.match(src, /onPointerMove=\{swipeMove\}/);

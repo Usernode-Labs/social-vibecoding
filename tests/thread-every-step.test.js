@@ -822,7 +822,9 @@ test('a private thread waits on its person while a plan in it does, and is In pr
     assert.deepEqual(plain(tagOf(privateTask(none))), { kind: 'state', id: 'messages:ai.short.private' });
   }
   // A plan in it that waits for their answer does, whatever else goes on.
-  assert.deepEqual([cardOf(privateTask(undefined, true)), privateTask([line('building')], true).asks], ['needs', 'plan']);
+  assert.deepEqual([cardOf(privateTask(undefined, 'plan')), privateTask([line('building')], 'plan').asks], ['needs', 'plan']);
+  // 28 Dec 2026: and what the bot asked in it, which is an answer to give.
+  assert.deepEqual([cardOf(privateTask([line('building')], 'question')), privateTask(undefined, 'question').waitsFor], ['needs', 'question']);
   // A change that is their turn has a row of its own that asks for it.
   for (const turn of ['you', 'live', 'posted']) {
     const f = privateTask([line(turn)]);

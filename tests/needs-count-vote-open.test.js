@@ -194,7 +194,7 @@ test('a project\'s Needs you reads again on a push about it, quietly, and stops 
   const stop = flow.watchProjectFeed('garden', { items: (list) => got.push(list.map((it) => it.id)), failed: () => { failures += 1; } });
   await settle();
   assert.equal(asked.length, 1, 'read as it opens');
-  assert.equal(asked[0].url, '/api/workshop/needs-feed?cards=1', 'everything that waits, as one run');
+  assert.equal(asked[0].url, '/api/workshop/needs-feed?cards=2', 'everything that waits, as one run');
   assert.deepEqual(asked[0].init, { cache: 'no-cache', credentials: 'same-origin' }, 'the current answer, not a saved copy');
   assert.deepEqual(got, [[]], 'nothing is waiting yet');
 
@@ -299,7 +299,7 @@ test('only a project\'s own run grows, once it holds something', () => {
   assert.match(FLOW_SRC, /header = 'communities', project, grows = false \}/, 'Needs you\'s own run stays what its first read held');
   // …unless it held nothing to vote on: a page that says nothing waits takes
   // in the vote a later read finds, wherever it is drawn (26 Dec 2026).
-  assert.match(FLOW_SRC, /if \(!grows && list\.length\) return;\s+const took = takeRead\(\{ list, index, done, votes, skipped \}, shaped\);\s+if \(took\.list === list\) return;\s+setList\(took\.list\);/);
+  assert.match(FLOW_SRC, /const read = grows \|\| !list\.length \? shaped : shaped\.filter\(\(it\) => stoodBehind\(it, list\)\);\s+if \(!read\.length && list\.length\) return;\s+const took = takeRead\(\{ list, index, done, votes, skipped: passed \}, read\);\s+if \(took\.list === list\) return;\s+setList\(took\.list\);/);
   assert.match(FLOW_SRC, /if \(took\.open == null\) return;\s+setSheet\('ask'\);\s+setIndex\(took\.open\);\s+setDone\(false\);/);
 });
 

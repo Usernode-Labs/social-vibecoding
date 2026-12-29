@@ -21,7 +21,12 @@
 //     could not be sent;
 //   - a read that fails on the way back keeps the cards, and never says that
 //     nothing waits;
-//   - a notice over a project's page takes its room from the card.
+//   - a notice over a project's page takes its room from the card;
+//   - what Homeroom bot asked in a private chat (28 Dec 2026) is answered on
+//     its card with the answers the chat offers, at the chat's own addresses;
+//     one that did not go waits again, and the next press posts nothing
+//     twice; dismissed, it can be brought back, and a plan that stood behind
+//     it has its card at once.
 //
 // Skipped (with the reason) where Chromium cannot launch or the shell has not
 // been built (npm run ensure:shell).
@@ -66,6 +71,28 @@ const VOTE = {
   author: 'sample', number: 505, epoch: 1, at: AT, yes: 1, no: 0, app: ALPHA,
 };
 const RUN = [PLAN, BACK, FIX, NAMED, PRIVATE, VOTE];
+const ask = (id, title, over, app = ALPHA) => ({
+  kind: 'ask', id, title, at: AT, app, href: null, number: null, threadId: null,
+  ask: { rootId: 41, messageId: id, conversationId: 6, words: 'Two things to settle first. <img src=x onerror="window.ran=1">', ...over },
+});
+const QUESTIONS = ask(901, 'Lend a tool for a weekend', {
+  form: 'questions',
+  card: {
+    type: 'questions', v: 1, title: 'Before I write the plan', answered: null,
+    questions: [
+      { question: 'When does it start?', answers: ['Friday evening', 'Saturday morning'], guess: 0 },
+      { question: 'What if it comes back late?', answers: ['A reminder', 'A reminder and a note to its owner', 'Nothing'] },
+    ],
+  },
+});
+const OFFER = ask(902, 'Which parts go missing', {
+  form: 'offer', actionId: 77,
+  actions: [{ id: 'yes', label: 'Post it', style: 'primary', type: 'server' }, { id: 'no', label: 'Keep it private', style: 'secondary', type: 'server' }],
+});
+const OPTIONS = ask(903, 'Ways to group them', {
+  form: 'options', card: { type: 'options', v: 1, picked: null, options: [{ key: 'A', title: 'By day', detail: LONG.repeat(3) }, { key: 'B', title: 'By week', detail: LONG.repeat(3) }] },
+}, null);
+const IN_CHAT = ask(904, 'Several projects at once', { form: 'chat' }, null);
 
 const position = (n, total) => message('communities:review.top.position').replace('{{n}}', n).replace('{{total}}', total);
 
@@ -147,7 +174,7 @@ test('Needs you as one run of cards', { timeout: 170000 }, async (t) => {
     await t.test(`${name}: every card is in the count, says what it does, and nothing on it moves`, async () => {
       const p = await open(context);
       try {
-        assert.match(p.state.asked[0], /[?&]cards=1/);
+        assert.match(p.state.asked[0], /[?&]cards=2/);
         const seen = [];
         for (const item of RUN) seen.push(await p.to(item));
         assert.deepEqual(seen.map((c) => c.at), RUN.map((_, i) => position(i + 1, RUN.length)));
@@ -237,6 +264,127 @@ test('Needs you as one run of cards', { timeout: 170000 }, async (t) => {
       const now = await p.read();
       assert.equal(now.page, true, JSON.stringify(now));
       assert.equal(await p.page.locator('[data-needs-empty]').count(), 0);
+    } finally { await p.close(); }
+  });
+
+  // ── What Homeroom bot asked in a private chat ──────────────────────────
+  // The chat's own addresses, as this page posts to them.
+  async function chat(p) {
+    const posted = [];
+    const refuse = new Set();
+    await p.page.route(/\/api\/conversations\/(homeroom-bot|6)\//, (route) => {
+      const request = route.request();
+      if (request.method() !== 'POST') return route.fallback();
+      const path = new URL(request.url()).pathname.replace('/api/conversations/', '');
+      posted.push([path, request.postDataJSON()]);
+      if (refuse.has(path)) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"no"}' });
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify(path === '6/messages' ? { message: { id: 990, sender: { id: 1, username: 'you' }, content: 'x', createdAt: AT } } : { ok: true }) });
+    });
+    const press = (name) => p.page.locator('[data-rf-page] [data-rf-vrow]').getByRole('button', { name, exact: true }).click();
+    return { posted, refuse, press };
+  }
+  const answersOn = (p) => p.page.locator('[data-rf-answer]').allTextContents();
+
+  for (const [name, context] of [['a phone', PHONE], ['a short phone', SMALL], ['a computer', COMPUTER]]) {
+    await t.test(`${name}: a question in a private chat has the chat's answers on its card, every one in reach`, async () => {
+      const items = [QUESTIONS, OFFER, OPTIONS, IN_CHAT, VOTE];
+      const p = await open(context, { items });
+      try {
+        const seen = [];
+        for (const item of items) {
+          seen.push({ ...await p.to(item), answers: await answersOn(p) });
+          // The last answer can be brought on screen, inside the card.
+          const last = p.page.locator('[data-rf-page] [data-rf-box="ask"] [role="radio"]').last();
+          if (await last.count()) {
+            await last.click();
+            assert.equal(await last.getAttribute('aria-checked'), 'true', item.title);
+          }
+        }
+        assert.deepEqual(seen.map((c) => c.at), items.map((_, i) => position(i + 1, items.length)));
+        assert.deepEqual(seen.map((c) => c.answers), [
+          [message('messages:botCards.questions.send'), message('messages:botCards.questions.youDecide')],
+          ['Post it', 'Keep it private'], [message('messages:botCards.options.pick')], [], [],
+        ]);
+        assert.deepEqual(seen.map((c) => c.box), ['ask', 'said', 'ask', 'said', null]);
+        assert.match(seen[3].opens, /\/thread\/41\/m\/904$/, 'anything else is answered in the chat, at the message');
+        for (const c of seen) assert.deepEqual([c.cardAt, c.rowAt, c.scrolls], [seen[0].cardAt, seen[0].rowAt, false], c.title);
+        assert.equal(await p.page.evaluate(() => window.ran), undefined, 'the bot\'s words are text');
+      } finally { await p.close(); }
+    });
+  }
+
+  await t.test('answers go the chat\'s own way, and one that did not go waits again and is never posted twice', async () => {
+    const p = await open(PHONE, { items: [QUESTIONS, OFFER, OPTIONS, VOTE] });
+    try {
+      const { posted, refuse, press } = await chat(p);
+      await p.until(QUESTIONS.title);
+      const send = message('messages:botCards.questions.send');
+      const sendButton = p.page.getByRole('button', { name: send });
+      assert.equal(await sendButton.isDisabled(), true, 'one question has no guess, and no answer yet');
+      await p.page.getByRole('radio', { name: 'Nothing' }).click();
+      // Decided, but the words did not go: the card is back, and says so.
+      refuse.add('6/messages');
+      await press(send);
+      await p.page.getByText(message('messages:botCards.failed')).first().waitFor();
+      await p.until(OFFER.title);
+      await p.page.locator('[data-rf-prev]').click();
+      await p.until(QUESTIONS.title);
+      assert.equal(await p.page.getByRole('radio', { name: 'Nothing' }).getAttribute('aria-checked'), 'true', 'its answers are still picked');
+      refuse.clear();
+      await press(send);
+      await p.until(OFFER.title);
+      await p.page.getByText(message('communities:review.task.sent')).first().waitFor();
+      assert.deepEqual(posted.map(([path]) => path), ['homeroom-bot/cards/901', '6/messages', '6/messages'], 'decided once');
+      assert.deepEqual(posted[0][1], { action: 'answer', value: ['Friday evening', 'Nothing'] });
+      assert.deepEqual([posted[2][1].content, posted[2][1].thread_root_id], ['1. Friday evening\n2. Nothing', 41]);
+      assert.equal(posted[1][1].idempotency_key, posted[2][1].idempotency_key, 'the same message, so it is posted once');
+
+      posted.length = 0;
+      await press('Keep it private');
+      await p.until(OPTIONS.title);
+      assert.deepEqual(posted, [['homeroom-bot/actions/77', { choice: 'no' }]]);
+
+      posted.length = 0;
+      await p.page.getByRole('radio', { name: /By week/ }).click();
+      await press(message('messages:botCards.options.pick'));
+      await p.until(VOTE.title);
+      assert.deepEqual(posted.map(([path, body]) => [path, body.value || body.content]), [['homeroom-bot/cards/903', 'B'], ['6/messages', 'B: By week']]);
+      assert.equal(await p.page.locator('[data-rf-prev]').isDisabled(), true, 'nothing answered is gone back to');
+    } finally { await p.close(); }
+  });
+
+  await t.test('a dismissed question can be brought back, and the plan behind it has its card at once', async () => {
+    const waits = { ...QUESTIONS, ask: { ...QUESTIONS.ask, plan: true } };
+    const p = await open(PHONE, { items: [waits, VOTE] });
+    try {
+      const { posted, press } = await chat(p);
+      await p.until(QUESTIONS.title);
+      assert.equal(await p.page.locator('[data-rf-also]').textContent(), message('communities:review.task.planToo'));
+      const dismiss = async () => {
+        await p.page.locator('[data-rf-page] [data-rf-desc-toggle]').click();
+        await p.page.getByRole('button', { name: message('messages:ai.named.dismiss') }).click();
+      };
+      p.state.items = [PRIVATE, VOTE];
+      await dismiss();
+      assert.equal((await p.until(VOTE.title)).votes.length, 2);
+      // The notice is over the card's buttons, not on them.
+      const undo = p.page.getByRole('button', { name: message('communities:review.said.undo') });
+      const [notice, row] = [await undo.boundingBox(), await p.page.locator('[data-rf-vrow]').boundingBox()];
+      assert.ok(notice.y + notice.height <= row.y, `${JSON.stringify(notice)} ${JSON.stringify(row)}`);
+      await p.page.waitForFunction((words) => document.querySelector('.rf-top-pos')?.textContent.includes(words), position(2, 3));
+      p.state.items = [waits, VOTE];
+      await undo.click();
+      const back = await p.until(QUESTIONS.title);
+      assert.equal(back.at, position(1, 3));
+      assert.deepEqual(posted, [['homeroom-bot/asks/901/dismiss', {}], ['homeroom-bot/asks/901/dismiss', { undo: true }]]);
+      p.state.items = [PRIVATE, VOTE];
+      posted.length = 0;
+      await press(message('messages:botCards.questions.youDecide'));
+      await p.until(VOTE.title);
+      assert.deepEqual(posted.map(([path, body]) => [path, body.action || body.content]),
+        [['homeroom-bot/cards/901', 'skip'], ['6/messages', message('messages:botCards.questions.youDecideSay')]]);
+      await p.page.locator('[data-rf-page] [data-rf-skip]').click();
+      assert.equal((await p.until(PRIVATE.title)).act, message('messages:ai.pill.buildIt'));
     } finally { await p.close(); }
   });
 

@@ -317,6 +317,27 @@ function conversationRoutes(config, { pool = getPool(config) } = {}) {
     }
   });
 
+  // 28 Dec 2026: Dismiss on the Needs you card of a question or an offer of
+  // Homeroom bot's in a private chat, and its Undo
+  // (services/private-asks.js). It leaves the chat as it is. A message that
+  // is not the bot's in a private chat of the viewer's is a 404.
+  //
+  //   POST /api/conversations/homeroom-bot/asks/:messageId/dismiss  { undo? }
+  //   → 200 { ok } | 404
+  router.post('/api/conversations/homeroom-bot/asks/:messageId/dismiss', conversationActionLimiter, sameOriginBrowserOnly, async (req, res) => {
+    try {
+      const messageId = conversations.strictId(req.params.messageId);
+      if (!messageId) return res.status(404).json({ error: 'No such question' });
+      if (!req.user?.id || req.user.isSynthetic) return res.status(403).json({ error: 'forbidden' });
+      const ok = await require('../services/private-asks').dismiss(pool, { userId: req.user.id, messageId, undo: req.body?.undo === true });
+      if (!ok) return res.status(404).json({ error: 'No such question' });
+      return res.json({ ok: true });
+    } catch (err) {
+      log.error('conversations', 'dismissing a question failed', { err: err.message, userId: req.user?.id });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   // Homeroom bot parity, P8: a picture Homeroom bot made in a chat
   // (services/bot-pictures.js), from the media store, for that chat's
   // members only. A gallery card's thumbnails and the image viewer read it.
@@ -1057,6 +1078,7 @@ function conversationRoutes(config, { pool = getPool(config) } = {}) {
             threadRootId: result.message.threadRootId,
           }, { actorUserId: req.user.id });
         });
+        void require('../services/private-asks').wrote(pool, { userId: req.user.id, rootId: result.message.threadRootId, messageId: result.message.id });
       }
       return res.status(result.duplicate ? 200 : 201).json({ message: result.message, duplicate: result.duplicate });
     } catch (err) {

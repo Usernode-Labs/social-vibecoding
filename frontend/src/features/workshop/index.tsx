@@ -23,7 +23,7 @@
  *
  * ── The feed ────────────────────────────────────────────────────────────
  *
- * GET /api/workshop/needs-feed?cards=1 (src/services/needs-cards.js): every
+ * GET /api/workshop/needs-feed?cards=2 (src/services/needs-cards.js): every
  * vote and answer owed by you, and every plan, hand-back, fix and mention
  * that waits on you, newest first, drawn by the review flow (../review-flow/)
  * as one card each. GET /api/workshop/counts is read beside it for the
@@ -263,7 +263,7 @@ function takeCountsBody(data: any): void {
  * cards in order (src/services/needs-cards.js), in one read.
  */
 function runPath(demo: string): string {
-  return `/api/workshop/needs-feed${demo ? `${demo}&` : '?'}cards=1`;
+  return `/api/workshop/needs-feed${demo ? `${demo}&` : '?'}cards=2`;
 }
 
 /** The feed read, or null when it failed. */

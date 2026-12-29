@@ -5,7 +5,7 @@
  * ── The run ─────────────────────────────────────────────────────────────
  * Needs you opens straight on the first thing waiting on you, across your
  * communities, in the feed's own order (GET
- * /api/workshop/needs-feed?cards=1, src/services/needs-cards.js): newest
+ * /api/workshop/needs-feed?cards=2, src/services/needs-cards.js): newest
  * first, a vote that decides nothing last. There is no list to pick from and
  * nothing to narrow it by. The page sits in the tab, below the shell's
  * header, above or beside its tab bar, as one card, and the card's own back
@@ -90,21 +90,26 @@ import { WORK_CHANGED_EVENT } from '../messages/bot-shared';
 import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import { devWorkshopStore } from '../dev-board/card/cards-store';
 import { callAppView } from '../dev-board/card/fold';
-import { communityScopeStore, describe } from '../workshop/community-scope';
+import { communityScopeStore, describe, noLongerWaits } from '../workshop/community-scope';
 import { AccessChanges } from '../dev-board/card/access-changes';
 import type { NeedsFeedItem } from '../workshop/needs-reel';
 import { CompareSlider } from './compare';
 import { Illustration } from './illustrations';
 import { readInks, useInks } from './ink';
 import {
-  backInRun, composeSheet, glyphBars, groundInMode, itemHref, nextIndex, openPlace, orderForReview, pictoMarks, screenLine, takeRead, toReviewItems, trailIndex, voteTarget, votesHere,
+  backInRun, composeSheet, glyphBars, groundInMode, itemHref, nextIndex, openPlace, orderForReview, pictoMarks, screenLine, takeRead, stoodBehind, toReviewItems, trailIndex, voteTarget, votesHere,
   type AreaKind, type BenefitKind, type DecisionKind, type GlyphBar, type Ink, type Placement, type ReviewItem, type SheetPlate, type VoteTarget,
 } from './model';
 import { dropPlace, EVERY_PROJECT, keepPlace, keptPlace } from './run-place';
 import { countKey } from './task';
 import { TaskBox } from './task-box';
-import { postMentionDismiss } from '../ai/mention-dismiss';
-import { VoteSheet, panelOpen, sheetOpen, type SheetState, type Vote } from './vote-sheet';
+import { allPicked, answerAsk, firstPicks, notSentLine, type Answer, type Picks } from './ask';
+import { AskBox } from './ask-box';
+import { postAskDismiss, postMentionDismiss } from '../ai/mention-dismiss';
+import { goBotAddress } from '../ai/door';
+import { MakeSheet } from '../messages/bot-make';
+import { draftAnswerLabel } from '../messages/bot-words';
+import { VoteSheet, panelOpen, sheetOpen, type AnswerButton, type SheetState, type Vote } from './vote-sheet';
 import { dirSign } from '../../lib/i18n/direction';
 import { isDesktopWidth } from '../../lib/layout';
 import { withVoteTitles } from '../../lib/vote-title';
@@ -354,6 +359,8 @@ const SHEET_VIEW: View = { shot: null, phase: 'sheet' };
 type PictureBox = { w: number; h: number };
 /** How long the summary takes to grow into the whole description, and back. */
 const GROW_MS = 300;
+/** How long Undo stays up, as it does after archiving. */
+const UNDO_MS = 8000;
 
 /** One way to look closer, in the open details: a chip, or a link drawn as one. */
 function HelpChip({ icon: Icon, label, href, onClick, ...data }: {
@@ -387,11 +394,15 @@ function HelpRow({ icon: Icon, label, opens = true, onClick, ...data }: {
   );
 }
 
+/** What Dismiss does, on hover: a mention's replies to nobody, and a question of the bot's stays in its chat. */
+const dismissTitle = (task: NonNullable<ReviewItem['task']>) => (task.dismiss?.on === 'ask' ? 'communities:review.task.dismissAsk' : 'messages:ai.named.dismissTitle');
+
 /**
  * Under the summary once the card is open in full: who made it, or which
  * request or change it is about, then the ways to look closer as chips (Try
  * it, Discussion, Ask privately, and its own page). Each but the last opens
- * its sheet over the card. A mention can be taken out of Needs you here.
+ * its sheet over the card. A mention, or what Homeroom bot asked in a private
+ * chat, can be taken out of Needs you here.
  */
 function Details({ item, onHelp, onDismiss }: { item: ReviewItem; onHelp?: (to: SheetState) => void; onDismiss?: () => void }): ReactNode {
   const t = useMessages('communities');
@@ -413,15 +424,18 @@ function Details({ item, onHelp, onDismiss }: { item: ReviewItem; onHelp?: (to: 
         {item.request || task ? null : <HelpChip data-rf-help="try" icon={PlayIcon} label={t('communities:review.help.try')} onClick={help('try')} />}
         {talks ? <HelpChip data-rf-help="talk" icon={ChatIcon} label={t('communities:review.help.talk')} onClick={help('talk')} /> : null}
         {talks ? <HelpChip data-rf-help="askq" icon={SparklesIcon} label={t('communities:review.help.ask')} onClick={help('askq')} /> : null}
-        {item.app ? <HelpChip data-rf-help="open" icon={ArrowTopRightOnSquareIcon} label={t(task ? task.open : item.request ? 'communities:review.help.openRequest' : 'communities:review.help.open')} href={task ? task.href : itemHref(item)} /> : null}
-        {task?.dismiss ? <HelpChip data-rf-dismiss="" icon={XIcon} label={t('messages:ai.named.dismiss')} title={t('messages:ai.named.dismissTitle')} onClick={onDismiss} /> : null}
+        {item.app || task ? <HelpChip data-rf-help="open" icon={ArrowTopRightOnSquareIcon} label={t(task ? task.open : item.request ? 'communities:review.help.openRequest' : 'communities:review.help.open')} href={task ? task.href : itemHref(item)} /> : null}
+        {task?.dismiss ? <HelpChip data-rf-dismiss="" icon={XIcon} label={t('messages:ai.named.dismiss')} title={t(dismissTitle(task))} onClick={onDismiss} /> : null}
       </nav>
     </div>
   );
 }
 
-function ChangeBody({ item, seed, arrive, still = null, onView, about = true, open = false, onToggle, onHelp, onDismiss, onSize }: {
+function ChangeBody({ item, seed, arrive, still = null, onView, about = true, open = false, onToggle, onHelp, onDismiss, onSize, picks, onPicks }: {
   item: ReviewItem;
+  /** What is picked on the card of a question Homeroom bot asked (./ask.ts). */
+  picks?: Picks;
+  onPicks?: (picks: Picks) => void;
   /**
    * The picture's last known box, so a change that arrives is drawn at once
    * at the size it will have; its own box, read as it is laid out, wins.
@@ -657,7 +671,9 @@ function ChangeBody({ item, seed, arrive, still = null, onView, about = true, op
         {open ? <Details item={item} onHelp={onHelp} onDismiss={onDismiss} /> : null}
       </div>
       ) : null}
-      {item.picture.kind === 'none' ? (item.task?.box ? <TaskBox box={item.task.box} /> : null) : (
+      {item.task?.also ? <p className="rf-also" data-rf-also="">{t(item.task.also.id, item.task.also.values)}</p> : null}
+      {item.picture.kind === 'none' ? (item.task?.box ? <TaskBox box={item.task.box} />
+        : item.task?.ask ? <AskBox ask={item.task.ask} picks={picks || firstPicks(item.task.ask)} onPicks={onPicks} href={item.task.href} /> : null) : (
       <div ref={pictureRef} className="rf-picture" style={{ background: item.ground }} data-rf-picture="">
         {item.screens.length ? (
           <>
@@ -772,7 +788,7 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
    * copy of the feed and reads again.
    */
   onSettled?: (target: VoteTarget) => void;
-  /** A mention was taken out of Needs you without an answer. */
+  /** A mention, or what Homeroom bot asked, was taken out of Needs you or answered on its card. */
   onDismissed?: () => void;
 }) {
   const t = useMessages('communities');
@@ -805,8 +821,12 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
   const [done, setDone] = useState(false);
   const [votes, setVotes] = useState<Record<string, Vote>>({});
   const [skipped, setSkipped] = useState<Record<string, true>>({});
-  // Mentions taken out of Needs you from their card.
+  // Mentions, and what Homeroom bot asked, taken out of Needs you from their card, and what was answered on it.
   const [dismissed, setDismissed] = useState<Record<string, true>>({});
+  // What is picked on the questions' cards, by card: a card gone back to has it still.
+  const [picks, setPicks] = useState<Record<string, Picks>>({});
+  // The sheet that makes a project the bot offered.
+  const [making, setMaking] = useState(false);
   const [sheet, setSheet] = useState<SheetState>('ask');
   // Which Needs you this is, and where the person was in it if they left it
   // by a card's button. Used once: the next visit starts at the top.
@@ -861,8 +881,11 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
     // arrived. A run that held nothing takes it in wherever it is drawn: a
     // page must not go on saying nothing waits once a read has found
     // something.
-    if (!grows && list.length) return;
-    const took = takeRead({ list, index, done, votes, skipped }, shaped);
+    // A run that does not grow takes in one thing: the plan that stood behind
+    // a question of the bot's in the same chat, once that is out of the way.
+    const read = grows || !list.length ? shaped : shaped.filter((it) => stoodBehind(it, list));
+    if (!read.length && list.length) return;
+    const took = takeRead({ list, index, done, votes, skipped: passed }, read);
     if (took.list === list) return;
     setList(took.list);
     if (took.open == null) return;
@@ -1011,7 +1034,7 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
     const stage = stageRef.current;
     if (!item || !stage || stage.scrollTop > 0 || sheetOpen(sheet) || panelOpen(sheet) || desc || busy.current) return;
     const el = e.target as Element | null;
-    if (el?.closest('[data-rf-picture], .rf-sheet, .rf-desc-wrap, button, a, input, textarea')) return;
+    if (el?.closest('[data-rf-picture], [data-rf-box="ask"], .rf-sheet, .rf-desc-wrap, button, a, input, textarea')) return;
     swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
   };
   const swipeMove = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -1115,20 +1138,93 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
       (window as unknown as { GroupChat?: { revealInThread?: (slug: string, id: number) => void } }).GroupChat?.revealInThread?.(item.app.slug, item.task.reveal);
     }
   };
-  // Dismiss takes the mention out at once and goes on. If the server did not
-  // take it, it waits again, and a line says so.
-  const dismiss = () => {
-    const thread = item?.task?.dismiss;
-    if (!item || !thread || busy.current) return;
-    const key = item.key;
+  // A notice stands over the card's buttons, not on them: the next card's are
+  // pressed while it is still up.
+  const toast = (text: string, opts?: { action: { label: string; handler: () => void }; duration?: number }) => {
+    const said = (window as unknown as { PlatformUI?: { toast?: (text: string, opts?: unknown) => { el?: HTMLElement } | null } }).PlatformUI?.toast?.(text, opts);
+    const top = pageRef.current?.querySelector('[data-rf-vrow]')?.getBoundingClientRect().top || 0;
+    if (said?.el && top > window.innerHeight / 2) said.el.style.setProperty('--un-toast-inset-bottom', `${Math.round(window.innerHeight - top)}px`);
+  };
+  const waitsAgain = (key: string) => setDismissed((cur) => { const copy = { ...cur }; delete copy[key]; return copy; });
+  // The card on show again, from wherever the run is by then.
+  const show = useRef<(key: string) => void>(() => {});
+  show.current = (key) => {
+    const at = run.findIndex((it) => it.key === key);
+    waitsAgain(key);
+    if (at < 0) return;
+    stop();
+    setDone(false);
+    setIndex(at);
+  };
+  // Dismissed, or answered on the card: out at once, and on to the next. If
+  // the server did not take it, it waits again, and a line says so.
+  const takeOut = (send: Promise<unknown>, taken: () => void, failed: (error: unknown) => string) => {
+    if (!item) return;
+    const { key } = item;
     setDismissed((cur) => ({ ...cur, [key]: true }));
     goTo(nextIndex(run, index, { ...passed, [key]: true }));
-    void postMentionDismiss(item.app.slug, thread).then((ok) => {
-      if (ok) { onDismissed?.(); return; }
-      setDismissed((cur) => { const copy = { ...cur }; delete copy[key]; return copy; });
-      (window as unknown as { PlatformUI?: { toast?: (text: string) => void } }).PlatformUI?.toast?.(t('messages:ai.named.dismissFailed'));
+    void send.then(() => { taken(); onDismissed?.(); }, (error: unknown) => {
+      waitsAgain(key);
+      toast(t(failed(error)));
+      // Refused because it is decided already, or lapsed: the next read says so.
+      onDismissed?.();
     });
   };
+  const dismiss = () => {
+    const what = item?.task?.dismiss;
+    if (!item || !what || busy.current) return;
+    const { key } = item;
+    const slug = item.app?.slug || '';
+    const kept = (ok: boolean) => { if (!ok) throw new Error('not dismissed'); };
+    const undo = () => {
+      show.current(key);
+      void postAskDismiss(slug, what.id, true).then((ok) => { if (!ok) toast(t('communities:review.task.undoFailed')); onDismissed?.(); });
+    };
+    takeOut(
+      (what.on === 'ask' ? postAskDismiss(slug, what.id) : postMentionDismiss(slug, what.id)).then(kept),
+      () => { if (what.on === 'ask') toast(t('communities:review.task.dismissed'), { action: { label: t('communities:review.said.undo'), handler: undo }, duration: UNDO_MS }); },
+      () => 'messages:ai.named.dismissFailed',
+    );
+  };
+  // What Homeroom bot asked in a private chat, answered on its card, the
+  // chat's own way (./ask.ts). The bot's reply comes in the chat.
+  const asked = item?.task?.ask || null;
+  const picked = item && asked ? picks[item.key] || firstPicks(asked) : null;
+  const answer = (how: Answer) => {
+    if (!item || !asked || !picked || busy.current) return;
+    const { href } = item.task!;
+    const slug = item.app?.slug || '';
+    takeOut(
+      answerAsk(asked, how, picked),
+      () => {
+        noLongerWaits(slug, `ask:${asked.messageId}`);
+        toast(t('communities:review.task.sent'), { action: { label: t('communities:review.task.openChat'), handler: () => goBotAddress(href) } });
+      },
+      (error) => notSentLine(how, error),
+    );
+  };
+  // The project the bot offered is made: the server settled the offer with it.
+  const projectMade = (made: { slug: string; name: string }) => {
+    if (!item || !asked) return;
+    const slug = item.app?.slug || '';
+    takeOut(Promise.resolve(), () => {
+      noLongerWaits(slug, `ask:${asked.messageId}`);
+      toast(t('messages:bot.make.making'), {
+        action: {
+          label: t('messages:bot.make.open', { project: made.name || made.slug }),
+          handler: () => { window.location.hash = `#app/${encodeURIComponent(made.slug)}`; },
+        },
+      });
+    }, () => 'messages:bot.make.error');
+  };
+  const answers: AnswerButton[] | null = !asked || !picked ? null
+    : asked.form === 'offer' ? (asked.actions || []).map((a) => ({ key: a.id, label: draftAnswerLabel(a), main: a.style === 'primary', onPress: () => answer(a) }))
+      : asked.form === 'make' ? [{ key: 'make', label: t('messages:bot.make.cardSubmit'), main: true, onPress: () => setMaking(true) }]
+        : asked.form === 'options' ? [{ key: 'send', label: t('messages:botCards.options.pick'), main: true, waits: !allPicked(asked, picked), onPress: () => answer('send') }]
+          : [
+            { key: 'send', label: t('messages:botCards.questions.send'), main: true, waits: !allPicked(asked, picked), onPress: () => answer('send') },
+            { key: 'leave', label: t('messages:botCards.questions.youDecide'), main: false, onPress: () => answer('leave') },
+          ];
 
   /* ── Votes ── */
   const vote = async (v: Vote, reason?: string): Promise<boolean> => {
@@ -1338,8 +1434,8 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
                 <AppIconContent app={item.app as never} />
               </span>
             ) : null}
-            {/* Name text, not interface text: the project as its people named it. */}
-            {item.app ? <span className="rf-top-name">{item.app.name}</span> : null}
+            {/* Name text, not interface text: the project as its people named it. A private chat about no project says whose it is. */}
+            <span className="rf-top-name">{item.app ? item.app.name : t('messages:ai.named.bot')}</span>
             <span className="rf-top-pos" data-rf-pos={position}>
               <span aria-hidden="true">{'· '}</span>
               {t('communities:review.top.position', { n: position, total: run.length })}
@@ -1376,12 +1472,12 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
                   <a className="rf-desc-go" href={itemHref(item)}>{t(item.request ? 'communities:review.help.openRequest' : 'communities:review.more.open')}</a>
                 ) : null}
               </div>
-              {item.task && !item.task.talk ? null : (
+              {item.task && !item.task.talk && !item.task.dismiss ? null : (
                 <nav className="rf-desc-help" aria-label={t('communities:review.help.label')} data-rf-desc-help="">
-                  <HelpRow data-rf-help="askq" icon={SparklesIcon} label={t('communities:review.help.ask')} onClick={() => help('askq')} />
-                  <HelpRow data-rf-help="talk" icon={ChatIcon} label={t('communities:review.help.talk')} onClick={() => help('talk')} />
+                  {item.task && !item.task.talk ? null : <HelpRow data-rf-help="askq" icon={SparklesIcon} label={t('communities:review.help.ask')} onClick={() => help('askq')} />}
+                  {item.task && !item.task.talk ? null : <HelpRow data-rf-help="talk" icon={ChatIcon} label={t('communities:review.help.talk')} onClick={() => help('talk')} />}
                   {item.request || item.task ? null : <HelpRow data-rf-help="try" icon={PlayIcon} label={t('communities:review.help.try')} onClick={() => help('try')} />}
-                  {item.task?.dismiss ? <HelpRow data-rf-dismiss="" icon={XIcon} label={t('messages:ai.named.dismiss')} title={t('messages:ai.named.dismissTitle')} opens={false} onClick={dismiss} /> : null}
+                  {item.task?.dismiss ? <HelpRow data-rf-dismiss="" icon={XIcon} label={t('messages:ai.named.dismiss')} title={t(dismissTitle(item.task))} opens={false} onClick={dismiss} /> : null}
                 </nav>
               )}
             </div>
@@ -1390,7 +1486,7 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
         <div ref={stageRef} className="rf-stage" data-open={desc ? '' : undefined}>
           {leaving && from ? (
             <div className="rf-stage-layer rf-stage-leaving" data-rf-leaving="" aria-hidden="true" inert>
-              <ChangeBody item={leaving} seed={seed} arrive="still" still={from.view} about={!beside} />
+              <ChangeBody item={leaving} seed={seed} arrive="still" still={from.view} about={!beside} picks={picks[leaving.key]} />
             </div>
           ) : null}
           <div className={leaving ? 'rf-stage-layer rf-stage-arriving' : 'rf-stage-layer'} data-rf-arriving="">
@@ -1404,6 +1500,8 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
               onToggle={toggleDesc}
               onHelp={help}
               onDismiss={dismiss}
+              picks={picked || undefined}
+              onPicks={(next) => setPicks((cur) => ({ ...cur, [item.key]: next }))}
               onView={(v) => { views.current[item.key] = v; }}
               onSize={(b) => { pictureBox.current = b; }}
             />
@@ -1424,7 +1522,11 @@ export function ReviewFlow({ items, error, onRetry, capped, onDone, doneLabel, o
           onSkip={skip}
           onPrev={goBack}
           hasPrev={hasPrev}
+          answers={answers}
         />
+        {making && asked?.project ? (
+          <MakeSheet project={asked.project} onClose={() => setMaking(false)} onMade={(made) => { setMaking(false); projectMade(made); }} />
+        ) : null}
       </div>
     </div>
   ) : null;
@@ -1483,7 +1585,7 @@ export function watchProjectFeed(slug: string, sink: ProjectFeedSink, beside: re
   try { demo = new URLSearchParams(location.search).get('demo') === '1' ? '?demo=1' : ''; } catch { /* no query */ }
   const read = () => {
     const mine = ++asked;
-    fetch(`/api/workshop/needs-feed${demo ? `${demo}&cards=1` : '?cards=1'}`, { cache: 'no-cache', credentials: 'same-origin' })
+    fetch(`/api/workshop/needs-feed${demo ? `${demo}&cards=2` : '?cards=2'}`, { cache: 'no-cache', credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((data) => {
         if (!live || mine !== asked) return;

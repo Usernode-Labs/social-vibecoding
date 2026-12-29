@@ -8,6 +8,9 @@
  * in place of Yes and No, and what it is about in a box where the picture
  * would be (./task-box.tsx).
  *
+ * 28 Dec 2026: one is answered on the card itself, a question or an offer of
+ * Homeroom bot's in a private chat, whose answers are the chat's (./ask.ts).
+ *
  * The button says and opens what the same thing's row does on All workshop
  * threads (../ai/model.ts needsYou, ../ai/verbs.ts verbOf), so a card and its
  * row cannot disagree. Everything a card shows is a stored fact the read
@@ -16,6 +19,7 @@
  * Pure; no React, no catalog: words are message ids and their values.
  */
 
+import type { HomeroomBotAction, HomeroomBotCard, HomeroomBotMeta } from '../messages/types';
 import type { NeedsFeedItem } from '../workshop/needs-reel';
 import { withFixFlag } from '../../lib/fix-flag';
 import type { WorkState } from '../../lib/work-state';
@@ -37,6 +41,25 @@ export type NeedsBox =
 /** What a change waits on its author to fix (needs-cards.js fixOf). */
 export interface NeedsFix { checks?: { failed: number; total: number }; preview?: boolean; conflict?: boolean }
 
+/**
+ * What Homeroom bot asked in a private chat, as the read carries it
+ * (needs-cards.js askOf): where, in its own words, and how it is answered. A
+ * `form` of `chat` is answered there; every other is on the card (./ask.ts).
+ */
+export interface NeedsAsk {
+  rootId: number;
+  messageId: number;
+  conversationId: number;
+  words: string;
+  form: 'questions' | 'options' | 'offer' | 'make' | 'chat';
+  card?: HomeroomBotCard;
+  actionId?: number;
+  actions?: HomeroomBotAction[];
+  project?: NonNullable<HomeroomBotMeta['makeProject']>;
+  /** A plan from before it waits in the same chat: its card is back once this one is answered or dismissed. */
+  plan?: boolean;
+}
+
 /** Where a card's talk is: the thread its Discussion shows and Ask privately is about. */
 export interface TaskTalk { type: 'issue' | 'session' | 'governance'; ref: number; number: number | null }
 
@@ -56,13 +79,19 @@ export interface TaskCard {
   /** The details' plain link to the same page, by what the page is. */
   open: string;
   talk: TaskTalk | null;
-  /** A mention may be waved off: the thread it is in. */
-  dismiss: number | null;
+  /** What may be taken out of Needs you unanswered: a mention, by the thread it is in, or what the bot asked in a private chat, by its message. */
+  dismiss: { on: 'mention' | 'ask'; id: number } | null;
+  /** What Homeroom bot asked, when it is answered on the card (./ask.ts). */
+  ask: NeedsAsk | null;
+  /** What else waits in the same place, in a line over the box. */
+  also: Words | null;
+  /** The private chat it is in, by its first message: a plan's, or what the bot asked. */
+  chat: { id: number; on: 'plan' | 'ask' } | null;
 }
 
-/** The items that are never a vote cast on their card: with no task (`taskOf`) they have no card at all. */
+/** The items that are never a vote cast on their card, one this build does not know among them: with no task (`taskOf`) they have no card at all. */
 export function isTaskKind(kind: string): boolean {
-  return kind === 'thread' || kind === 'mention' || kind === 'plan' || kind === 'question' || kind === 'ballot';
+  return kind !== 'proposal' && kind !== 'governance';
 }
 
 const page = (slug: string, rest: string) => `#app/${encodeURIComponent(slug)}/${rest}`;
@@ -135,7 +164,7 @@ function talkOf(t: Pick<AiThread, 'kind' | 'number' | 'change'>): TaskTalk | nul
   return t.change ? { type: 'session', ref: t.change.id, number: t.change.number } : null;
 }
 
-const NONE = { untitled: null, reveal: null, box: null, about: null, talk: null, dismiss: null };
+const NONE = { untitled: null, reveal: null, box: null, about: null, talk: null, dismiss: null, ask: null, also: null, chat: null };
 
 /** Pure: an item of the run as a card that is not a vote, or null for one whose vote is cast on its card. */
 export function taskOf(item: NeedsFeedItem): TaskCard | null {
@@ -169,7 +198,7 @@ export function taskOf(item: NeedsFeedItem): TaskCard | null {
       about: aboutThread(n),
       open: 'communities:review.task.openThread',
       talk: talkOf(n),
-      dismiss: n.threadId,
+      dismiss: { on: 'mention', id: n.threadId },
     };
   }
   if (item.kind === 'plan' && item.plan) {
@@ -181,6 +210,28 @@ export function taskOf(item: NeedsFeedItem): TaskCard | null {
       box,
       about: { id: 'communities:review.task.onlyYou' },
       open: 'communities:review.task.openThread',
+      chat: { id: item.plan.rootId, on: 'plan' },
+    };
+  }
+  if (item.kind === 'ask' && item.ask) {
+    const { ask } = item;
+    const here = ask.form !== 'chat';
+    // A question's own words lead the card, over its answers. An offer's are
+    // the box: they say what a tap on its buttons does.
+    const asks = here && (ask.form === 'questions' || ask.form === 'options');
+    return {
+      ...NONE,
+      action: 'messages:ai.pill.reply',
+      untitled: { id: 'communities:review.task.asked' },
+      href: botTabAddress({ threadRootId: ask.rootId, focusMessageId: ask.messageId }),
+      summary: { id: asks ? 'communities:review.task.asked' : 'communities:review.task.offered' },
+      box: asks || !ask.words ? null : { kind: 'said', text: ask.words },
+      about: { id: 'communities:review.task.onlyYou' },
+      open: 'communities:review.task.openThread',
+      dismiss: { on: 'ask', id: ask.messageId },
+      ask: here ? ask : null,
+      also: ask.plan ? { id: 'communities:review.task.planToo' } : null,
+      chat: { id: ask.rootId, on: 'ask' },
     };
   }
   if (!slug) return null;

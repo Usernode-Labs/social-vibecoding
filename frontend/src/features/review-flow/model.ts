@@ -284,7 +284,8 @@ export function toReviewItems(
   // were left out, and listed only once no vote was left to show.
   // One with no project has no page to open, and no card; nor has one this
   // build does not know what to ask for, which must not be drawn as a vote.
-  const known = items.filter((item) => item.app?.slug).map((item) => ({ item, task: taskOf(item) }))
+  // A private chat may be about no project: what the bot asked there opens the chat.
+  const known = items.filter((item) => item.app?.slug || item.kind === 'ask').map((item) => ({ item, task: taskOf(item) }))
     .filter(({ item, task }) => !!task || !isTaskKind(item.kind));
   return known.map(({ item, task }) => {
     if (task && item.kind !== 'governance') return taskItem(item, task);
@@ -363,7 +364,8 @@ function taskItem(item: NeedsFeedItem, task: TaskCard): ReviewItem {
   return {
     ...changeFromFeed(item),
     title: cleanTitle(named || ''),
-    summary: '',
+    // What the bot said over the answers it offers, in its own words.
+    summary: task.ask && !task.box ? plainSummary(task.ask.words) : '',
     author: null,
     key: runKey(item),
     stagingUrl: null,
@@ -604,6 +606,16 @@ export function takeRead(run: RunStanding, read: ReviewItem[]): { list: ReviewIt
   if (!run.done && !!here) return { list, open: null };
   const first = list.findIndex((it) => !run.votes[it.key] && !run.skipped[it.key]);
   return { list, open: first >= 0 ? first : null };
+}
+
+/**
+ * Pure: whether `item` is the plan of a private chat whose question the run
+ * holds. It had no card while the question stood in front of it (task.ts
+ * `also`), so a run that takes in nothing else takes it in once it has one.
+ */
+export function stoodBehind(item: ReviewItem, run: readonly ReviewItem[]): boolean {
+  const chat = item.task?.chat;
+  return chat?.on === 'plan' && run.some((it) => it.task?.chat?.on === 'ask' && it.task.chat.id === chat.id);
 }
 
 /** Where the person was in a run when they opened a card's page from it. */

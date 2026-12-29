@@ -31,7 +31,9 @@
  * change, or Done on the last one, with how many still wait.
  *
  * A card with one thing to do (./task.ts) has the same row with one link in
- * the place of Yes and No: it opens the page the thing waits on.
+ * the place of Yes and No: it opens the page the thing waits on. What
+ * Homeroom bot asked in a private chat (./ask.ts) has its answers there, one
+ * button or two (`answers`), which send what is picked on the card.
  *
  * Skip is not an answer: it turns the page. The next change slides in at
  * once, nothing is recorded, and the change keeps waiting in Needs you.
@@ -125,8 +127,13 @@ const Icon = {
 
 type AskMsg = { who: 'you' | 'ai'; text: string; pending?: boolean };
 
-export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext, hasNext, maxHeight, left = 0, onSkip, onPrev, hasPrev = false }: {
+/** A button that answers what Homeroom bot asked, on its card. */
+export interface AnswerButton { key: string; label: string; main: boolean; /** Not yet: an answer is still to pick. */ waits?: boolean; onPress: () => void }
+
+export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext, hasNext, maxHeight, left = 0, onSkip, onPrev, hasPrev = false, answers = null }: {
   item: ReviewItem;
+  /** In place of the one link: the answers to what the bot asked. */
+  answers?: AnswerButton[] | null;
   vote: Vote | null;
   state: SheetState;
   setState: (s: SheetState) => void;
@@ -411,7 +418,15 @@ export function VoteSheet({ item, vote, state, setState, onVote, onUndo, onNext,
         {why ? <div className="rf-why">{why}</div> : null}
         <div className="rf-vrow" data-rf-vrow="">
           {back}
-          {item.task ? (
+          {answers?.length ? (
+            <div className="rf-choice" role="group" aria-label={t('communities:review.task.label')} data-rf-one={answers.length === 1 ? '' : undefined} data-rf-answers="">
+              {answers.map((a) => (
+                <button key={a.key} type="button" className={`rf-vote-btn ${a.main ? 'rf-vote-yes' : 'rf-vote-no'}`} data-rf-answer={a.key} disabled={a.waits} onClick={a.onPress}>
+                  <span>{a.label}</span>
+                </button>
+              ))}
+            </div>
+          ) : item.task ? (
             // Not a vote: one main button, a link to the page it is answered on.
             <div className="rf-choice" data-rf-one="">
               <a className="rf-vote-btn rf-vote-yes" href={item.task.href} data-rf-act=""><span>{t(item.task.action)}</span></a>

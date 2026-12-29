@@ -1251,6 +1251,13 @@
     {
       "source": "src/services/ai-work.js",
       "kind": "runtime-built-identifier",
+      "fingerprint": "47981ce358c2d17b656c",
+      "count": 1,
+      "preview": "PRIVATE_NAMES_SQL"
+    },
+    {
+      "source": "src/services/ai-work.js",
+      "kind": "runtime-built-identifier",
       "fingerprint": "5cba66f03ec8afc736c5",
       "count": 1,
       "preview": "NEEDS_THREADS_SQL"
@@ -2311,6 +2318,20 @@
       "fingerprint": "7a84e8339fccdb37db17",
       "count": 1,
       "preview": "`UPDATE chat_sessions cs SET staging_asleep_at = now(), staging_asleep_db_bytes = NULL WHERE cs.id = $1 AND cs.staging_asleep_at IS NULL AND cs.staging_url IS N"
+    },
+    {
+      "source": "src/services/private-asks.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "1463b3d2e9fdedfc9c8f",
+      "count": 1,
+      "preview": "OPEN_ASKS_SQL"
+    },
+    {
+      "source": "src/services/private-asks.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "ea3a21af9c2606277801",
+      "count": 1,
+      "preview": "ANSWERS_SQL"
     },
     {
       "source": "src/services/private-threads.js",

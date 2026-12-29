@@ -94,7 +94,7 @@ export function TaskBox({ box }: { box: NeedsBox }): ReactNode {
       );
     });
   } else {
-    body = <p className="rf-box-said" dir="auto">{plainSummary((box as { text: string }).text)}</p>;
+    body = (box as { text: string }).text.split('\n').map((line, i) => <p key={i} className="rf-box-said" dir="auto">{plainSummary(line)}</p>);
   }
   const more = 'more' in box ? Number(box.more) || 0 : 0;
   return (

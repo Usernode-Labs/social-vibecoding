@@ -1567,7 +1567,10 @@ function countsBySlug(rows, unchosen = new Set(), set = [], homes = new Map()) {
     for (const slug of [row.slug, row.home_slug].filter(Boolean)) at(slug).working += Number(row.working) || 0;
     if (row.home_slug) (at(row.home_slug).added ||= {})[row.slug] ||= { needs: 0, owed: [] };
   }
-  for (const { slug, key, part } of set) {
+  for (const { slug: project, key, part } of set) {
+    // A private chat about no project is under no name: it is in `total` and
+    // the tab's number, and on no project's.
+    const slug = project || '';
     const home = homes.get(slug) || null;
     for (const c of [at(slug), ...(home ? [at(home), (at(home).added ||= {})[slug] ||= { needs: 0, owed: [] }] : [])]) {
       c.needs += 1;
@@ -1599,7 +1602,7 @@ async function countsFor(pool, { user, showSelfHosted = false, deps = {} }) {
     }),
     (deps.needsSetFor || require('../services/needs-cards').needsSetFor)(pool, { user, showSelfHosted, deps }),
   ]);
-  const slugs = [...new Set(set.map((item) => item.slug))];
+  const slugs = [...new Set(set.map((item) => item.slug).filter(Boolean))];
   const homes = slugs.length ? (await pool.query(HOMES_SQL, [slugs])).rows : [];
   return { counts: countsBySlug(rows, unchosen, set, new Map(homes.map((h) => [h.slug, h.home_slug]))), total: set.length };
 }
@@ -1675,12 +1678,16 @@ function workshopOverviewRoutes(config) {
       // run of cards (services/needs-cards.js), which both Needs you pages
       // draw. Without it the answer is the votes, decisions and questions
       // alone, as every other reader of this address counts them.
-      if (req.query.cards === '1' && !(IS_STAGING && req.query.demo === '1')) {
+      // 28 Dec 2026: `?cards=2` is a page that knows the card of what Homeroom
+      // bot asked in a private chat. A tab still open on the build before it
+      // asks for 1, and gets none: it would draw one as a vote.
+      if ((req.query.cards === '1' || req.query.cards === '2') && !(IS_STAGING && req.query.demo === '1')) {
         const run = await require('../services/needs-cards').needsCardsFor(pool, {
           user: req.user,
           showSelfHosted: !!req.user.isAdmin || !!config.selfAppPublicVoting,
           shotsPresent: !!config.shots?.present,
         });
+        if (req.query.cards === '1') run.items = run.items.filter((item) => item.kind !== 'ask');
         return res.json({ ...run, max: NEEDS_FEED_MAX });
       }
       const items = await needsFeedFor(pool, {
