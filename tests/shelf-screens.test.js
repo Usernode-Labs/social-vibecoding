@@ -125,3 +125,19 @@ test('the public link in Share: off with a switch for a member, on with a new co
   assert.ok(!address.includes('data-share-link-replace'), 'an address has no code to replace');
   assert.match(rows({ asked: [{ kind: 'code', issueId: 9, href: '#app/site/dev/governance/9', askedBy: 'theo' }] }), /data-share-link-asked="code"/);
 });
+
+test('turning the public link on: which lists a visitor gets, where Homeroom decides that', () => {
+  const { MakeLink } = loadTsx(`${FEATURES}/public-link.tsx`);
+  const says = (lists) => {
+    const html = draw(MakeLink, { slug: 'cup', name: 'Cup', address: 'https://cup.example.org', lists, onAsked: () => {} });
+    return ['see', 'shut'].map((part) => html.match(new RegExp(`data-share-${part}="">([^<]*)<`))[1]);
+  };
+  const rest = 'he discussion, the votes, the code and the community’s other apps.';
+  const own = ['To answer or post, they need to be a member.', `T${rest}`];
+  assert.deepEqual(says(null), own, 'an app with its own server');
+  assert.deepEqual(says({ open: [], closed: [] }), own, 'an app that keeps no lists');
+  assert.deepEqual(says({ open: ['Race results', 'Teams'], closed: [] }),
+    ['They see everything in these lists, but not who added it: Race results, Teams. To add anything, they need to be a member.', `T${rest}`]);
+  assert.deepEqual(says({ open: [], closed: ['Diaries'] }),
+    ['This app keeps all its lists to members, so they will see it empty.', `These lists: Diaries. Also t${rest}`]);
+});

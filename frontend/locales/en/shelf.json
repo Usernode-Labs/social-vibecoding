@@ -335,6 +335,14 @@
     "text": "To answer or post, they need to be a member.",
     "description": "Line under \"They can look around\"."
   },
+  "link.look.lists": {
+    "text": "They see everything in these lists, but not who added it: {{lists}}. To add anything, they need to be a member.",
+    "description": "Line under \"They can look around\" in the window that turns on an app's public link, before it is on. {{lists}} is the names of the app's lists of data that visitors will see, separated by commas."
+  },
+  "link.look.nothing": {
+    "text": "This app keeps all its lists to members, so they will see it empty.",
+    "description": "Line under \"They can look around\" in the window that turns on an app's public link, when no list of the app's data is open to visitors."
+  },
   "link.closed.title": {
     "text": "Everything else stays closed",
     "description": "Second of two facts about what a public link lets people do."
@@ -342,6 +350,10 @@
   "link.closed.sub": {
     "text": "The discussion, the votes, the code and the community’s other apps.",
     "description": "Line under \"Everything else stays closed\"."
+  },
+  "link.closed.lists": {
+    "text": "These lists: {{lists}}. Also the discussion, the votes, the code and the community’s other apps.",
+    "description": "Line under \"Everything else stays closed\" when some of the app's own lists of data stay closed to visitors. {{lists}} is their names, separated by commas."
   },
   "link.which": {
     "text": "Which kind of link",

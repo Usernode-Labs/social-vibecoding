@@ -278,7 +278,9 @@ test('before and after copies of a new-framework app', { timeout: 120000 }, asyn
     for (const name of [visuals.CAPTURE_USERNAME, visuals.CAPTURE_ADMIN_USERNAME, fixtures.FULL_ADMIN_USERNAME]) assert.ok(text.includes(name), name);
     assert.ok(!text.includes(owner.username));
     await pool.query(`UPDATE apps SET view_visibility = 'public' WHERE id = $1`, [app.id]);
-    assert.equal(pass(await ask(hosts.head, read)).role, 'guest');
+    const outside = pass(await ask(hosts.head, read));
+    assert.deepEqual([outside.role, outside.visitor], ['guest', true], 'a public app is shared with them');
+    assert.equal('visitor' in pass(await ask(hosts.head, read, { token: tokens.member })), false);
     await pool.query(`UPDATE apps SET view_visibility = 'private' WHERE id = $1`, [app.id]);
   });
 

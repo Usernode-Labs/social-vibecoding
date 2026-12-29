@@ -103,6 +103,11 @@ pub struct Req {
     /// `tables`: a read, in a read-only transaction.
     #[serde(default)]
     pub ro: bool,
+    /// `tables`: somebody outside the project whom the app is shared with
+    /// asks, and the table service answers them with stand-ins for people
+    /// (tables/src/visitors.rs).
+    #[serde(default)]
+    pub visitor: bool,
     /// `fn`, `erase`: `begin`, `commit` or `rollback` on a client.
     #[serde(default)]
     pub tx: Option<String>,

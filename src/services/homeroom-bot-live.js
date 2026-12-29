@@ -3603,11 +3603,14 @@ const PLAN_FUNCTION_LINES = Object.freeze([
   '  checks and does, in order } }`, with `"call": "admin"` if only project admins may call it. A function has its caller\'s',
   '  rights. `allow` adds to them, on every row of that table whoever calls, so give only what the caller lacks, and have',
   '  "does" check what this person may do.',
+  '- Clear about visitors. If the app is shared outside the project, people without an account see every table all',
+  '  members see, but not who added a row. Where the request keeps something to the members, or a table holds contact',
+  '  details, add `"private": true` to its rules: then visitors never see it. Taking that off again shows them the rows.',
   '- Closed to ways round. A check in a function is worth nothing while people can still make the same change to the',
   '  table directly: list what only functions may do in the table\'s `"viaFunctions"`, any of "add", "edit" and "remove".',
   '  Moving or changing a row can break a limit as well as adding one. So can changing what the function reads, such as',
   '  the limit itself, a counter or "closed": say who may change each. For an existing table whose other rules stay,',
-  '  give only `viaFunctions`. If no table rule or function can hold what the request asks, that is the BLOCKED case below.',
+  '  give only `viaFunctions` or `private`. If no table rule or function can hold what the request asks, that is the BLOCKED case below.',
   '- Silent about who did what, where the request is. A row a function adds names its caller to everybody who sees the',
   '  row. For a table that only shows results, such as totals of rows people may not see, use `"preset": "members"` with',
   '  `"viaFunctions": ["add", "edit", "remove"]` and `"anonymous": true`: then nobody is recorded.',
@@ -3643,7 +3646,7 @@ function specTableRulesLines(spec) {
   const plan = require('../framework2/table-rules').fromPlan(spec);
   return [
     ...(plan.tables.size ? ['Copy the table rules in the SPEC\'s JSON block into dapp.json word for word, and add the columns. Homeroom compares the two.'] : []),
-    ...(plan.tables.size && [...plan.tables.values()].some((t) => !t.preset) ? ['A table there with only `viaFunctions` exists already: add that to it and keep its other rules.'] : []),
+    ...(plan.tables.size && [...plan.tables.values()].some((t) => !t.preset) ? ['A table there with no `preset` exists already: add what it gives and keep its other rules.'] : []),
     ...(plan.functions.size ? [
       'Write each of the block\'s `functions` as a server function in a `.server.ts` file, never in dapp.json: read "Server functions" in the',
       'platform conventions first. Give it exactly the `allow` and `call` the block does, make every check its "does" names, and test each refusal. Homeroom',

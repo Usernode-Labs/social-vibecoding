@@ -690,6 +690,9 @@ const STAGING_SEEDS = Object.freeze([
   // plan, limits included, waits for its maker. The screen opens only on a
   // project just made, so its shots answer Make it with this one.
   stagingSeed('seedStagingWaitingPlanFirstVersion', async (pool, config) => { await seedStagingWaitingPlanFirstVersion(pool); }),
+  // The shots of a public link's window for a tables project: it names the
+  // lists visitors get, and no copy has a tables project with a release.
+  stagingSeed('seedStagingOpenListsProject', async (pool, config) => { await seedStagingOpenListsProject(pool); }),
   // #6816's shots: enough recent threads for the shots' member fixture that
   // Home's card beside Pinned apps cannot list them all, so its last row has
   // a "N more" state to show. Obviously fake, idempotent.
@@ -6788,6 +6791,64 @@ async function seedStagingWaitingPlanFirstVersion(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging waiting plan first version seeding failed', { message: err.message });
+  }
+}
+
+// Turning on a tables project's public link says which of its lists visitors
+// will see (services/app-links.js listsFor), read from the release it
+// serves. No copy builds a release, so this seeds a private project with one:
+// members see both its lists, and one is kept from visitors. It has no files
+// and no database, so the app itself does not open. Obviously fake;
+// idempotent through the project's fixed id; strictly a no-op outside staging.
+const STAGING_OPEN_LISTS_PROJECT = Object.freeze({
+  appId: 900162,
+  slug: 'staging-demo-climbing-club',
+  name: 'Staging demo: climbing club',
+});
+
+async function seedStagingOpenListsProject(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const fixture = STAGING_OPEN_LISTS_PROJECT;
+    const people = await pool.query(`SELECT id FROM users WHERE username = 'usernode-capture'`);
+    const member = people.rows[0];
+    if (!member) return;
+    await pool.query(
+      `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by, framework, tables_starter)
+       VALUES ($1::int, $2::text, $3::text, 'running', 'members', 'private', $4::int, 2, 'react-vite')
+       ON CONFLICT (id) DO NOTHING`,
+      [fixture.appId, fixture.name, fixture.slug, member.id],
+    );
+    const app = await pool.query('SELECT id FROM apps WHERE id = $1 AND slug = $2', [fixture.appId, fixture.slug]);
+    if (!app.rows.length) return;
+    await pool.query(
+      `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+       VALUES ($1::int, $2::int, 'member', NOW())
+       ON CONFLICT (app_id, user_id) DO NOTHING`,
+      [fixture.appId, member.id],
+    );
+    const title = { type: 'text', required: true };
+    const declarations = require('../framework2/declarations').normalizeDeclarations({
+      tables: {
+        climbing_events: { preset: 'owner', columns: { title } },
+        guest_list: { preset: 'members', private: true, columns: { name: title } },
+      },
+    });
+    const none = '0'.repeat(64);
+    await pool.query(
+      `INSERT INTO frontend_lists (app_id, sha256, files) VALUES ($1::int, $2::text, '{}'::jsonb)
+       ON CONFLICT (app_id, sha256) DO NOTHING`,
+      [fixture.appId, none],
+    );
+    await pool.query(
+      `INSERT INTO releases (app_id, seq, commit_sha, frontend_hash, declarations, declarations_hash, api_version, oldest_api_version)
+       VALUES ($1::int, 1, $2::text, $3::text, $4::jsonb, $3::text, 1, 1)
+       ON CONFLICT (app_id, seq) DO NOTHING`,
+      [fixture.appId, '0'.repeat(40), none, JSON.stringify(declarations)],
+    );
+    await pool.query('UPDATE apps SET current_release = 1 WHERE id = $1 AND current_release IS NULL', [fixture.appId]);
+  } catch (err) {
+    log.warn('db', 'Staging open lists project seeding failed', { message: err.message });
   }
 }
 
@@ -24184,6 +24245,8 @@ module.exports = {
   seedStagingCompactPlanFirstVersion,
   // A tables project just made, its plan waiting on the screen after Make it.
   seedStagingWaitingPlanFirstVersion,
+  // A private tables project with one list visitors would see and one kept from them.
+  seedStagingOpenListsProject,
   // #6816: more recent threads than Home's card beside Pinned apps can list.
   seedStagingRecentThreads,
   seedStagingPlatformMail, auditDuplicatePrSessions,

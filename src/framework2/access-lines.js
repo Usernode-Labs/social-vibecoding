@@ -5,7 +5,7 @@
 // (react-toolchain.js, `.homeroom/access.ts`), so they stay true after a
 // change to the tables. Pure.
 
-const { isShared, isPeople } = require('./sharing');
+const { isShared, isPeople, everyMemberReads, openToVisitors } = require('./sharing');
 const { SENTENCES, HEADING, LATER } = require('./agreed-rules');
 const { MEMBER_NOTICE, restrictedTables } = require('./tables-only');
 
@@ -13,6 +13,10 @@ const BY_FUNCTIONS = 'The app itself checks some of these changes.';
 
 // Nobody changes these directly, not even who added one.
 const BY_THE_APP = 'every member can see them. The app changes them by its own rules.';
+
+// Last, where there is something a visitor would see (sharing.js, openToVisitors).
+const VISITORS = 'If the app is shared outside the project, visitors can see what every member can see, but not who added it.';
+const NO_VISITORS = 'Visitors never see them.';
 
 function sentence(table) {
   const closed = table.viaFunctions?.length ? ` ${BY_FUNCTIONS}` : '';
@@ -35,20 +39,27 @@ const words = (name) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
+// Members see it all, and nobody else ever does: "private" on a list of theirs.
+const membersOnly = (table) => everyMemberReads(table) && !openToVisitors(table);
+
 /**
  * `sources` is the text of the project's own files. A table every member
  * shares that no file names, such as the starter's example, is left out.
  */
 function accessLines(declarations, sources) {
-  if (!restrictedTables(declarations).length) return [MEMBER_NOTICE];
-  const lines = Object.entries(declarations.tables).flatMap(([name, table]) => {
-    if (isPeople(table)) return [];
+  const tables = Object.values(declarations.tables);
+  const visitors = (shown) => (shown.some(openToVisitors) ? [VISITORS] : []);
+  if (!restrictedTables(declarations).length && !tables.some(membersOnly)) return [MEMBER_NOTICE, ...visitors(tables)];
+  const shown = Object.entries(declarations.tables).filter(([name, table]) => {
+    if (isPeople(table)) return false;
     const open = table.read === 'members' && table.write === 'members' && !table.viaFunctions;
-    if (open && !sources.some((text) => new RegExp(`\\b${name}\\b`).test(text))) return [];
-    const said = sentence(table);
-    return said ? [`${words(name)}: ${said}`] : [];
+    return !open || sources.some((text) => new RegExp(`\\b${name}\\b`).test(text));
   });
-  return [HEADING, ...lines, LATER];
+  const lines = shown.flatMap(([name, table]) => {
+    const said = sentence(table);
+    return said ? [`${words(name)}: ${said}${membersOnly(table) ? ` ${NO_VISITORS}` : ''}`] : [];
+  });
+  return [HEADING, ...lines, LATER, ...visitors(shown.map(([, table]) => table))];
 }
 
-module.exports = { accessLines };
+module.exports = { accessLines, words };

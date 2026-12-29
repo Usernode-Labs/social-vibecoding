@@ -35,11 +35,13 @@ const SHA256_RE = /^[0-9a-f]{64}$/;
  * only), db, user, username, role, decl, scope, exp, env: `role` for
  * `tables`, `fn` and `watch`, with `user` null exactly for a guest and no
  * username for one; `decl`, the SHA-256 of the release's declarations,
- * required for `tables`, `fn` and `migrate`.
+ * required for `tables`, `fn` and `migrate`. `visitor` (`tables` only) says
+ * the app is shared with this person, who is not in the project: they may
+ * read what every member reads (framework2/sharing.js, openToVisitors).
  */
 function passClaims({
   appId, ses, moduleHash = null, db, userId = null, scope = 'req', env = null,
-  username = null, role = null, declHash = null,
+  username = null, role = null, declHash = null, visitor = false,
 }, { now = Date.now(), ttl = PASS_TTL_S } = {}) {
   if (!ttl.has(scope)) throw new Error(`Unknown pass scope ${scope}`);
   if (MODULE_SCOPES.has(scope)) {
@@ -67,6 +69,7 @@ function passClaims({
   } else if (role != null || username != null) {
     throw new Error(`A ${scope} pass carries no role or username`);
   }
+  if (visitor && (scope !== 'tables' || !['guest', 'signed_in'].includes(role))) throw new Error("Only a table pass of somebody outside the project is a visitor's");
   if (username != null && (typeof username !== 'string' || !username)) throw new Error('A pass\'s username is a string');
   if (declHash != null || DECL_REQUIRED.has(scope)) {
     if (!DECL_ALLOWED.has(scope)) throw new Error(`A ${scope} pass names no declarations`);
@@ -78,6 +81,7 @@ function passClaims({
     db, user,
     ...(username != null ? { username } : {}),
     ...(role != null ? { role } : {}),
+    ...(visitor ? { visitor: true } : {}),
     ...(declHash != null ? { decl: declHash } : {}),
     scope, exp, ...tail,
   };

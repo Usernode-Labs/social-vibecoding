@@ -238,6 +238,8 @@ const WHO_SEES: ReadonlyMap<WhoSees, string> = new Map([
   ['app_shows', 'messages:bot.plan.who.appShows'],
   ['app_rules', 'messages:bot.plan.who.appRules'],
 ]);
+// Every member sees all of these, and so does whoever the app is shared with.
+const SEEN_BY_ALL: ReadonlySet<WhoSees> = new Set(['everyone', 'author_changes', 'other', 'app_changes']);
 
 /** Who can see and change each kind of data, for its creator to agree to. */
 function AccessRules({ question, id }: { question: HomeroomBotPlanQuestion; id?: string }) {
@@ -258,6 +260,7 @@ function AccessRules({ question, id }: { question: HomeroomBotPlanQuestion; id?:
         ))}
       </ul>
       <p className="mt-1.5">{t('messages:bot.plan.who.later')}</p>
+      {rows.some((row) => SEEN_BY_ALL.has(row.who)) ? <p className="mt-1.5" data-bot-plan-visitors="">{t('messages:bot.plan.who.visitors')}</p> : null}
     </div>
   );
 }
@@ -284,6 +287,7 @@ export function PlanChoices({ questions, picked, onPick, idBase, top = 'divided'
           {q.preset === 'rules' ? <AccessRules question={q} id={`${idBase}-access`} /> : (
             <p id={`${idBase}-access`} className="text-[0.9375rem] leading-5">
               {q.solo ? t('messages:bot.plan.soloAccess') : t('messages:bot.plan.sharedAccess')}
+              <span className="mt-1 block" data-bot-plan-visitors="">{t('messages:bot.plan.who.visitors')}</span>
               {q.contractVersion === 2 && <span className="mt-1 block">{t('messages:bot.plan.fixedAccess')}</span>}
             </p>
           )}

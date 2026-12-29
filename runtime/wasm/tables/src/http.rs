@@ -13,7 +13,8 @@
 //! (query.rs), the preset's rule for the asker's role applied first, so a
 //! guest or a non-member asked to sign in or join rather than told no, one
 //! statement built (sql.rs) and sent to the database's data-service replica
-//! (data.rs), and its rows shaped (values.rs). A write carries the gate's
+//! (data.rs), and its rows shaped (values.rs), with stand-ins for people when
+//! the asker is outside the project (visitors.rs). A write carries the gate's
 //! `x-usernode-op`. A change or delete that touched no row is followed by a
 //! read-only `EXISTS` under the same pass: 403 when the person can read the
 //! row, 404 when not (B2).
@@ -26,6 +27,7 @@ use crate::query::{self, Call};
 use crate::reply::{self, ApiError, Kind};
 use crate::sql::{self, Statement};
 use crate::values;
+use crate::visitors::{self, StandIns};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{Method, Request, Response};
@@ -49,14 +51,15 @@ pub struct State {
     pub decls: DeclStore,
     pub data: DataClient,
     pub live: Arc<Live>,
+    visitors: visitors::Maker,
     checked: Mutex<HashMap<String, Pass>>,
     pub requests: AtomicU64,
     pub failures: AtomicU64,
 }
 
 impl State {
-    pub fn new(passes: PassKey, decls: DeclStore, data: DataClient, live: Arc<Live>) -> Self {
-        State { passes, decls, data, live, checked: Mutex::new(HashMap::new()), requests: AtomicU64::new(0), failures: AtomicU64::new(0) }
+    pub fn new(passes: PassKey, decls: DeclStore, data: DataClient, live: Arc<Live>, visitors: visitors::Maker) -> Self {
+        State { passes, decls, data, live, visitors, checked: Mutex::new(HashMap::new()), requests: AtomicU64::new(0), failures: AtomicU64::new(0) }
     }
 
     /// The pass's claims, remembered until it expires; refused unless its
@@ -225,8 +228,14 @@ async fn table(state: &State, req: Request<hyper::body::Incoming>, rest: &str) -
         }
         Err(_) => return Err(ApiError::bad_request("the body could not be read", None)),
     };
-    let call = query::parse(&method, t, &target, &query, &body)?;
+    let mut call = query::parse(&method, t, &target, &query, &body)?;
     may(t, &call, role)?;
+    // A visitor's writes have all been refused, so these two reads are all
+    // that can answer one with a row.
+    let shield = visitors::is_visitor(role).then(|| state.visitors.for_app(p.app));
+    if let Some(s) = &shield {
+        s.read(&mut call)?;
+    }
     let op = if call.is_write() {
         match op {
             Some(o) if valid_op(&o) => Some(o),
@@ -235,7 +244,7 @@ async fn table(state: &State, req: Request<hyper::body::Incoming>, rest: &str) -
     } else {
         None
     };
-    let cx = Cx { state, pass: &raw, db: &p.db, t, op: op.as_deref() };
+    let cx = Cx { state, pass: &raw, db: &p.db, t, op: op.as_deref(), visitor: p.visitor };
     match call {
         Call::List { mut q } => {
             if let Some(pos) = q.after.as_mut().filter(|p| p.values.is_empty() && !q.order.keys.is_empty()) {
@@ -254,7 +263,7 @@ async fn table(state: &State, req: Request<hyper::body::Incoming>, rest: &str) -
                 if i > 0 {
                     o.push(',');
                 }
-                write_row(&mut o, t, fields, r, Some(&keep));
+                write_row(&mut o, t, fields, r, Some(&keep), shield.as_ref());
             }
             o.push_str("],\"next\":");
             match page.last().filter(|_| more) {
@@ -273,7 +282,7 @@ async fn table(state: &State, req: Request<hyper::body::Incoming>, rest: &str) -
             let a = cx.send(&sql::get(t, id, select.as_deref()), Kind::Read, &[]).await?;
             let Some(r) = a.rows.first() else { return Err(ApiError::not_found("no such row")) };
             let mut o = String::new();
-            write_row(&mut o, t, &a.f, r, None);
+            write_row(&mut o, t, &a.f, r, None, shield.as_ref());
             Ok(json_res(200, o))
         }
         Call::Count { filters, mine } => {
@@ -294,12 +303,12 @@ async fn table(state: &State, req: Request<hyper::body::Incoming>, rest: &str) -
                     if i > 0 {
                         o.push(',');
                     }
-                    write_row(&mut o, t, fields, r, None);
+                    write_row(&mut o, t, fields, r, None, None);
                 }
                 o.push_str("]}");
             } else {
                 let r = out.first().ok_or_else(ApiError::internal)?;
-                write_row(&mut o, t, fields, r, None);
+                write_row(&mut o, t, fields, r, None, None);
             }
             Ok(json_res(201, o))
         }
@@ -309,7 +318,7 @@ async fn table(state: &State, req: Request<hyper::body::Incoming>, rest: &str) -
             match a.rows.first() {
                 Some(r) => {
                     let mut o = String::new();
-                    write_row(&mut o, t, &a.f, r, None);
+                    write_row(&mut o, t, &a.f, r, None, None);
                     Ok(json_res(200, o))
                 }
                 None => Err(cx.none_changed(id).await),
@@ -332,6 +341,7 @@ struct Cx<'a> {
     db: &'a str,
     t: &'a Table,
     op: Option<&'a str>,
+    visitor: bool,
 }
 
 impl Cx<'_> {
@@ -341,7 +351,7 @@ impl Cx<'_> {
     }
 
     async fn exchange(&self, st: &Statement, op: Option<&str>, kind: Kind, written: &[&str]) -> Result<Answer, ApiError> {
-        let f = Frame { pass: self.pass, sql: &st.sql, params: &st.params, op };
+        let f = Frame { pass: self.pass, sql: &st.sql, params: &st.params, op, visitor: self.visitor };
         let a = match self.state.data.call(self.db, &f).await {
             Ok(a) => a,
             Err(e) => {
@@ -391,8 +401,9 @@ fn int_of(v: &Value) -> Option<i64> {
 }
 
 /// One row as JSON: the answered columns (`keep`, or all but the hidden
-/// cursor columns), each shaped for its column's type.
-fn write_row(o: &mut String, t: &Table, fields: &[String], row: &[Value], keep: Option<&[String]>) {
+/// cursor columns), each shaped for its column's type. With `shield`, every
+/// person in it is a stand-in.
+fn write_row(o: &mut String, t: &Table, fields: &[String], row: &[Value], keep: Option<&[String]>, shield: Option<&StandIns>) {
     o.push('{');
     let mut first = true;
     for (i, f) in fields.iter().enumerate() {
@@ -406,7 +417,11 @@ fn write_row(o: &mut String, t: &Table, fields: &[String], row: &[Value], keep: 
         first = false;
         o.push_str(&serde_json::to_string(f).unwrap_or_default());
         o.push(':');
-        values::write_out(o, ty, row.get(i).unwrap_or(&Value::Null));
+        let v = row.get(i).unwrap_or(&Value::Null);
+        match shield.filter(|_| ty == ColType::User) {
+            Some(s) => values::write_out(o, ty, &int_of(v).and_then(|id| s.of(id)).map_or(Value::Null, Value::from)),
+            None => values::write_out(o, ty, v),
+        }
     }
     o.push('}');
 }
@@ -467,10 +482,26 @@ mod tests {
         let fields: Vec<String> = ["id", "title", "due", "_k0"].iter().map(|s| s.to_string()).collect();
         let row = vec![json!("7"), json!("Milk"), json!(1_765_274_400_123i64), json!("2025-12-09 10:00:00.123456+00")];
         let mut o = String::new();
-        write_row(&mut o, t, &fields, &row, Some(&["id".to_string(), "title".to_string()]));
+        write_row(&mut o, t, &fields, &row, Some(&["id".to_string(), "title".to_string()]), None);
         assert_eq!(o, r#"{"id":7,"title":"Milk"}"#);
         let mut o = String::new();
-        write_row(&mut o, t, &fields, &row, None);
+        write_row(&mut o, t, &fields, &row, None, None);
         assert_eq!(o, r#"{"id":7,"title":"Milk","due":"2025-12-09T10:00:00.123Z"}"#);
+    }
+
+    #[test]
+    fn a_visitor_gets_a_stand_in_for_every_person() {
+        let d = sample();
+        let t = &d.tables["items"];
+        let s = crate::visitors::Maker::new(Some("k")).for_app(1);
+        let fields: Vec<String> = ["id", "owner_id", "size", "who"].iter().map(|s| s.to_string()).collect();
+        let row = |who: Value| vec![json!("7"), json!("42"), json!("2"), who];
+        let mut o = String::new();
+        write_row(&mut o, t, &fields, &row(json!("42")), None, Some(&s));
+        let x = s.of(42).unwrap();
+        assert_eq!(o, format!(r#"{{"id":7,"owner_id":{x},"size":2,"who":{x}}}"#));
+        let mut o = String::new();
+        write_row(&mut o, t, &fields, &row(Value::Null), None, Some(&s));
+        assert_eq!(o, format!(r#"{{"id":7,"owner_id":{x},"size":2,"who":null}}"#));
     }
 }

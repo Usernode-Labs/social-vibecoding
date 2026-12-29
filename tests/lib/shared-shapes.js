@@ -63,12 +63,15 @@ function followersOf(tables) {
 /**
  * Whether a person may do `right` on a row of `tables[name]`. `person` is
  * { inProject, role }: `role` is `owner`, a role, or null when they are not on
- * the shared row; `mine`: whether they added the row themselves.
+ * the shared row; `mine`: whether they added the row themselves. A `visitor`
+ * is outside the project with the app shared with them: they see what every
+ * member sees, unless the table is private.
  */
 function allowed(tables, name, right, person, mine) {
-  if (!person.inProject) return false;
   const table = tables[name];
   const rule = { ...(table.through ? FOLLOWING_DEFAULTS : ROOT_DEFAULTS), ...(table.access ?? {}) }[right];
+  if (person.visitor) return right === 'read' && !table.private && (Array.isArray(rule) ? rule : rule.any ?? []).includes('members');
+  if (!person.inProject) return false;
   const is = (list = []) => list.some((who) => who === 'members' || (person.role != null && (who === 'people' || who === person.role)));
   return Array.isArray(rule) ? is(rule) : is(rule.any) || (mine && is(rule.own));
 }

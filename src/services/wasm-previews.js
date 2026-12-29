@@ -169,11 +169,11 @@ function passKey() {
  */
 function signPass({
   appId, sessionId, moduleHash = null, db, userId = null, scope = 'req', env = null,
-  username = null, role = null, declHash = null,
+  username = null, role = null, declHash = null, visitor = false,
 }, { now = Date.now() } = {}) {
   if (!isTwinDb(db)) throw new Error('A pass names a twin database');
   const claims = passClaims({
-    appId, ses: Number(sessionId), moduleHash, db, userId, scope, env, username, role, declHash,
+    appId, ses: Number(sessionId), moduleHash, db, userId, scope, env, username, role, declHash, visitor,
   }, { now });
   const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
   const sig = crypto.sign(null, Buffer.from(body), passKey()).toString('base64url');

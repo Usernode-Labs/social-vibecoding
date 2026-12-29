@@ -200,6 +200,8 @@ function sendJson(res, status, body) {
   return res.status(status).type('application/json').send(JSON.stringify(body));
 }
 
+const outside = (role) => role !== 'member' && role !== 'admin';
+
 /**
  * The pass for an API kind, signed by the side the address is on: a
  * preview's with the previews' key (wasm-previews.js), production's with
@@ -207,11 +209,14 @@ function sendJson(res, status, body) {
  */
 function apiPass({ kind, appId, sessionId, release, who }) {
   const scope = kind === 'live' ? 'watch' : kind;
+  // Whoever the decision let in without being in the project: the app is shared with them.
+  const visitor = kind === 'tables' && outside(who.role);
   const claims = {
     appId, db: release.db, scope, role: who.role, userId: who.user,
     ...(who.username ? { username: who.username } : {}),
     ...(kind === 'live' ? {} : { declHash: release.declarationsHash }),
     ...(kind === 'fn' ? { moduleHash: release.module } : {}),
+    ...(visitor ? { visitor } : {}),
   };
   return sessionId == null
     ? require('../services/wasm-production').signPass(claims)
@@ -308,7 +313,7 @@ async function serve(pool, res, { vis, slug, kind, uri, sessionId, release, who,
   if (kind === 'people') {
     const people = require('../framework2/people');
     const { status, body } = await people.answer({
-      role: who.role, uri,
+      role: who.role, visitor: outside(who.role), uri,
       lookup: members ? people.among(members)
         : (q) => require('../services/user-directory').listAppMembers(pool, vis.appId, q.limit, q),
     });

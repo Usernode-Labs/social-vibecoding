@@ -44,10 +44,12 @@ Use `members` for lists everyone keeps together, `owner` for posts and comments,
 - `"unique": [["poll", "owner_id"]]` on an `owner` table lets each person add one row per poll. No server function is needed for that.
 - A `unique` rule on a private table must include `owner_id`.
 - When a private or hidden table refers to a table everyone reads, use an optional `ref` with `"onDelete": "setNull"`. The default deletes its rows along with the row they refer to. It is refused unless that table declares `onOwnerDeleted`.
-- A table that refers to a private table must say `"private": true`.
+- A table that refers to a private table must say `"private": true`, which also keeps it from visitors.
 - An existing table's rules can change too, its preset included, when the request asks for that: change them in `dapp.json`. The rows already in it stay and follow the new rules. So opening a `private` table shows what people wrote as private. If only new rows should be open, or only part of the data private, add a new table instead.
 - When you add an `owner` or `private` table, or change a table's rules, correct any text on a screen that says otherwise, such as a notice that members share everything. The build refuses Homeroom's original notice in that case. A root layout that shows `accessLines` from `.homeroom/access` needs nothing: Homeroom writes those lines from `dapp.json` on every build. An older project can replace its notice with them: `import { accessLines } from '../../.homeroom/access'`, then one paragraph per line.
 - Test it with two people: `as('ana')` adds a row, and `as('ben')` must fail to read or change it.
+
+**Visitors** are people who open a shared app without being in its project. They read every table all members read, and never change anything. They get a stand-in number for each person, which `homeroom.people()` names `Member`, so they cannot see who added a row. What a text column says, they do see: keep phone numbers and other contact details in a table of their own with `"private": true`, which only members read. Look at the screen with `?role=visitor` on the preview: it should offer nothing a visitor cannot do. In tests, `visitor()` is one, while `guest()` and `as('zed', 'signed_in')` are people the app is not shared with, who see no rows.
 
 ## Rows shared with chosen people
 
@@ -239,7 +241,7 @@ Keep existing tables and columns as they are: dropping, renaming or altering one
 
 ## People and their names
 
-`homeroom.people()` answers `{ people: [{ id, username }], more }`, the project's members, for members only. `{ ids }` gives the names of the ids rows hold, such as `owner_id` or a `user` column. `{ search }` keeps names that start with the text, for a picker. `more` is true when `limit` (100, at most 200) left some out. Store a person's id, never their name: names change. In tests, `as('ana')` is a member and so is in the list.
+`homeroom.people()` answers `{ people: [{ id, username }], more }`, the project's members. A visitor gets an empty list. `{ ids }` gives the names of the ids rows hold, such as `owner_id` or a `user` column. `{ search }` keeps names that start with the text, for a picker. `more` is true when `limit` (100, at most 200) left some out. Store a person's id, never their name: names change. In tests, `as('ana')` is a member and so is in the list.
 
 ## Preview and diagnostics
 

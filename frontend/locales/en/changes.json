@@ -9580,8 +9580,8 @@
     "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Label ahead of what an action of the app may do in one list, such as \"In Seats: Add and change\". {{list}} is the list's name."
   },
   "access.who.anyone": {
-    "text": "everyone, signed in or not",
-    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case."
+    "text": "everyone who can open the app",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Who may do something, possibly in a list of several (\"project admins and whoever added it\"), so it starts in lower case. Includes people outside the project, once it is shared with them."
   },
   "access.who.members": {
     "text": "all members",
@@ -9630,14 +9630,6 @@
   "access.note.earlier": {
     "text": "This includes what was added before.",
     "description": "Small line under a list's name in the access block of a change's voting card and page. The change lets more people see, change or delete the entries of this list, and that goes for the entries already in it too, not only for new ones."
-  },
-  "access.note.previewsEmpty": {
-    "text": "Its entries are no longer copied into previews of a change.",
-    "description": "Small line under a list's name in the access block of a change's voting card and page. Nobody's access changes. A preview, the copy of the app where people try a change before it is live, now starts with this list empty."
-  },
-  "access.note.previewsCopied": {
-    "text": "Its entries are now copied into previews of a change.",
-    "description": "Small line under a list's name in the access block of a change's voting card and page. Nobody's access changes. A preview, the copy of the app where people try a change before it is live, now starts with a copy of this list's entries."
   },
   "access.note.of": {
     "text": "Goes with each entry of {{list}}.",

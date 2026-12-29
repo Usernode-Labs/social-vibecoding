@@ -36,8 +36,6 @@ export interface AccessItem {
   /** The list whose rows this one's go with. */
   of?: string;
   code?: 'changed' | 'maybe' | null;
-  /** Set when all that changes is whether previews hold a copy of its rows. */
-  previews?: 'empty' | 'copied';
 }
 export interface ChangeAccess {
   state: 'changes' | 'same' | 'unknown';
@@ -177,7 +175,6 @@ export function opensEarlier(item: AccessItem): boolean {
 function note(item: AccessItem, t: Say): string | null {
   if (item.effect === 'gone') return item.kind === 'list' ? t('changes:access.note.listGone') : null;
   if (item.kind === 'function' && item.effect !== 'code') return t('changes:access.note.action');
-  if (item.previews) return t(item.previews === 'empty' ? 'changes:access.note.previewsEmpty' : 'changes:access.note.previewsCopied');
   if (item.of) return t('changes:access.note.of', { list: item.of });
   return null;
 }
@@ -197,7 +194,7 @@ function Item({ item, first }: { item: AccessItem; first: boolean }): ReactNode 
       {opensEarlier(item) ? <p className="access-note">{t('changes:access.note.earlier')}</p> : null}
       {facts.length ? <dl className="access-facts">{facts.map((f) => <Fact key={f.what} {...f} />)}</dl> : null}
       {item.code ? <p className="access-note">{t(item.code === 'changed' ? 'changes:access.note.code' : 'changes:access.note.codeMaybe')}</p> : null}
-      {item.effect === 'changed' && !item.previews ? <p className="access-note">{t('changes:access.note.unsaid')}</p> : null}
+      {item.effect === 'changed' ? <p className="access-note">{t('changes:access.note.unsaid')}</p> : null}
     </li>
   );
 }
