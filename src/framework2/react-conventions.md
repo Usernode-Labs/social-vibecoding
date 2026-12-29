@@ -235,7 +235,7 @@ test('a tool is lent to one person at a time', async () => {
 
 ## Changing the starter safely
 
-Keep existing tables and columns as they are: dropping, renaming or altering one is refused, and can leave the running preview serving the previous schema even when fresh tests pass. Restore it, add new ones alongside and check the running screen again. A table's rules may change. Replace example tests with behavior checks for your own tables. Keep interactive sample data in local React state, separate from shared rows.
+Keep existing tables and columns as they are: dropping, renaming or altering one is refused, and can leave the running preview serving the previous schema even when fresh tests pass. Restore the previous declarations, add new ones alongside them and check the running screen again. A table's rules may change. Replace example tests with behavior checks for your own tables. Keep interactive sample data in local React state, separate from shared rows.
 
 ## People and their names
 
