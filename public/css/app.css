@@ -24937,6 +24937,12 @@ html[dir="rtl"] .dev-ws-figs-tiles > .dev-ws-fig { box-shadow: 1px -1px 0 0 var(
 /* A channel's stream gives its place to the rows still to come while its
    first page is read (features/group-chat/general-chat.tsx). */
 .gc-channel-waiting ~ #gc-messages { display: none; }
+/* Messages drawn from this device's copy while the server is asked
+   (lib/kept-copies.ts, "Drawn first"): a shared card's state and what
+   Homeroom bot offers keep their room, and are drawn with the answer. */
+.messages-thread-pane[data-from-copy] .messages-object-card { pointer-events: none; }
+.messages-thread-pane[data-from-copy] .messages-object-card > *,
+.gc-channel-from-copy ~ #gc-messages :is([data-gc-bot-offer], [data-gc-bot-offer-foot], [data-gc-bot-offer-status], [data-gc-bot-suggest]) { visibility: hidden; }
 /* THE CHANNEL'S SHEET BEFORE ITS PANE (project-discussion.tsx): the same
    white sheet with the rows still to come, in the host's place while the host
    is empty. The pane fills the host in one step, and takes its place. */

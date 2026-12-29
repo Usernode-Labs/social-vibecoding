@@ -603,6 +603,14 @@ export interface TranscriptLead {
    */
   waiting?: boolean;
   /**
+   * The general pane only: the rows are this device's copy, and the server
+   * has not answered yet (GroupChat._openOnCopy). What must be current keeps
+   * its room and is not drawn (app.css `.gc-channel-from-copy`).
+   */
+  fromCopy?: boolean;
+  /** And its answer brought messages that lie below what is being read. */
+  newBelow?: boolean;
+  /**
    * #5683: a topic's channel that has loaded with nothing in it — the facts
    * its centred invitation is drawn from (the channel's name, what it is for,
    * and whether this viewer has a composer). Null or absent elsewhere.

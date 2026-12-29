@@ -60,11 +60,11 @@ export const GENERAL_FOLLOW_PX = 50;
 const NO_ROWS: readonly UnreadRow[] = [];
 
 /** The general stream's rows, as the unread pieces read them. */
-function useChannelRows(): { rows: readonly UnreadRow[]; unread: { lastReadId: number; count: number } | null } {
+function useChannelRows(): { rows: readonly UnreadRow[]; unread: { lastReadId: number; count: number } | null; newBelow: boolean } {
   const main = useStoreState(transcriptStore).byKey.main;
   const messages = main ? main.messages : null;
   const rows = useMemo(() => (messages ? messages.map(transcriptRow) : NO_ROWS), [messages]);
-  return { rows, unread: main?.lead.unread || null };
+  return { rows, unread: main?.lead.unread || null, newBelow: !!main?.lead.newBelow };
 }
 
 /**
@@ -106,8 +106,9 @@ function ChannelUnreadBanner({ scroller }: { scroller: RefObject<HTMLElement | n
 
 /** Jump to latest over the stream's foot, with a dot for what arrived while the reader was up it. */
 function ChannelJumpToLatest({ scroller }: { scroller: RefObject<HTMLElement | null> }) {
-  const { rows } = useChannelRows();
-  return <JumpToLatest scroller={scroller} slack={GENERAL_FOLLOW_PX} rows={rows} />;
+  const { rows, newBelow } = useChannelRows();
+  // One short message below the fold is still said to be there.
+  return <JumpToLatest scroller={scroller} slack={newBelow ? 1 : GENERAL_FOLLOW_PX} rows={rows} />;
 }
 
 /**
@@ -118,6 +119,9 @@ function ChannelJumpToLatest({ scroller }: { scroller: RefObject<HTMLElement | n
  */
 function ChannelWaiting() {
   const main = useStoreState(transcriptStore).byKey.main;
+  // Opened on this device's copy: a mark for the stylesheet, which keeps the
+  // room of what must be current without drawing it.
+  if (main?.lead.fromCopy) return <span hidden className="gc-channel-from-copy" />;
   if (!main?.lead.waiting) return null;
   return <div className="gc-channel-waiting min-h-0 flex-1 overflow-hidden pt-2 pb-3"><TranscriptLoading /></div>;
 }

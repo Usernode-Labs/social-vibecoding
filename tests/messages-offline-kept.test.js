@@ -114,11 +114,68 @@ test('a copy is read back only for the session it was kept for, and goes when th
   assert.equal(globalThis.window.UsernodeReact.keptCopies.clear, kept.forgetKeptCopies, 'the bridge app.js clears it through');
   globalThis.window.UsernodeReact.keptCopies.clear();
   assert.deepEqual(b.keys(), [], 'a sign-out forgets everything kept');
+  // A session that ended elsewhere still has its cookie until the page reloads.
+  kept.keepCopy('channel:alpha~7:page', { messages: [] });
+  assert.deepEqual(b.keys(), [], 'and a write that was waiting keeps nothing for it again');
+  b.signIn(ADA);
+  kept.keepCopy('ai:work', { next: [] });
+  assert.deepEqual(kept.keptCopy('ai:work'), { next: [] }, 'another session keeps its own');
+  globalThis.window.UsernodeReact.keptCopies.clear();
   // App._dropCachedSession: the sign-out, a session that ended, another tab's.
   const drop = read('public/js/app.js');
   // Found by name, not by its whole signature: its options grow.
   const body = drop.slice(drop.indexOf('  _dropCachedSession('), drop.indexOf('  _sessionFromSnapshot: false,'));
   assert.match(body, /window\.UsernodeReact\?\.keptCopies\?\.clear\?\.\(\);/);
+});
+
+test('a copy is drawn before the server has answered only when it is at most a day old and the session is confirmed', async (t) => {
+  browser(t);
+  const kept = loadTsx(KEPT);
+  kept.keepCopy('conversation:42:page', { messages: [] });
+  const DAY = 24 * 60 * 60 * 1000;
+  assert.equal(kept.COPY_FIRST_MAX_AGE_MS, DAY);
+  const { window: win } = globalThis;
+  const page = () => kept.recentCopy('conversation:42:page');
+  assert.equal(page(), null, 'nobody signed in to this page yet');
+  // A page load starts from what it remembers of the session (app.js _sessionFromSnapshot).
+  win.App = { user: { id: 7 }, _sessionFromSnapshot: true };
+  assert.equal(page(), null, 'nor before the server has said whose session it is');
+  let ready = 0;
+  const heard = [];
+  globalThis.document.addEventListener = (name, run) => { heard.push([name, run]); };
+  globalThis.document.removeEventListener = (name, run) => { heard.splice(heard.findIndex((h) => h[1] === run), 1); };
+  void kept.recentReady().then(() => { ready += 1; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ready, 0);
+  assert.deepEqual(heard.map((h) => h[0]), ['sv:session', 'usernode:session-confirmed']);
+  heard[0][1]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ready, 0, 'the remembered session\'s own event is not the server\'s word');
+  // Any answer the server gave this session is, before /api/auth/me has its turn.
+  let confirmed = false;
+  win.UsernodeReact.apiCache = { confirmed: () => confirmed };
+  assert.equal(page(), null);
+  confirmed = true;
+  heard[1][1]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(ready, 1);
+  assert.equal(heard.length, 0);
+  assert.deepEqual(page(), { messages: [] });
+  confirmed = false;
+  win.App._sessionFromSnapshot = false;
+  assert.deepEqual(page(), { messages: [] }, 'as is the check of the session itself');
+
+  assert.deepEqual(kept.recentCopy('conversation:42:page', Date.now() + DAY - 1000), { messages: [] });
+  assert.equal(kept.recentCopy('conversation:42:page', Date.now() + DAY + 1000), null, 'a day old: the read is waited for');
+  assert.deepEqual(kept.keptCopy('conversation:42:page', Date.now() + DAY + 1000), { messages: [] }, 'and the copy is still there for an open with no answer');
+
+  // Somebody blocked: which messages may be read changed, in every conversation and channel.
+  kept.keepCopy('channel:alpha~7:page', { messages: [] });
+  kept.keepCopy('conversations', { conversations: [] });
+  kept.forgetKeptMessages();
+  assert.equal(kept.keptCopy('conversation:42:page'), null);
+  assert.equal(kept.keptCopy('channel:alpha~7:page'), null);
+  assert.ok(kept.keptCopy('conversations'), 'the list is not messages');
 });
 
 test('only the conversations opened last are kept', (t) => {
@@ -174,7 +231,7 @@ test('past the budget, the conversations opened longest ago go first, never the 
 
   // The one being kept is never evicted to make room for itself: its
   // second part does not fit beside the rest, so it is not kept.
-  kept.forgetKeptCopies();
+  b.signIn(BEA);
   const alone = kept;
   for (const name of ['big1', 'big2', 'big3']) alone.keepCopy(name, big);
   alone.keepCopy('conversation:7:page', big);
@@ -242,11 +299,50 @@ test('the inbox and a conversation\'s newest page are kept as sent, and drawn ag
   assert.equal(api.keptConversation(42), null);
   assert.deepEqual(api.keptConversations().map((item) => item.id), [43]);
 
-  // At most six conversations.
+  // At most twelve conversations.
   globalThis.fetch = answering([['/api/conversations/', { conversation: dm }]]);
-  for (const id of [101, 102, 103, 104, 105, 106, 107]) await api.getConversation(id);
-  const keptIds = [101, 102, 103, 104, 105, 106, 107].filter((id) => globalThis.localStorage.getItem(`usernode:kept:conversation:${id}:detail`));
-  assert.deepEqual(keptIds, [102, 103, 104, 105, 106, 107]);
+  const opened = Array.from({ length: 13 }, (_, i) => 101 + i);
+  for (const id of opened) await api.getConversation(id);
+  const keptIds = opened.filter((id) => globalThis.localStorage.getItem(`usernode:kept:conversation:${id}:detail`));
+  assert.deepEqual(keptIds, opened.slice(1));
+});
+
+test('a page kept before a change was heard of is behind it, until one asked for after it is in', async (t) => {
+  browser(t);
+  globalThis.window.App = { user: { id: 7 } };
+  const ana = { id: 9, username: 'ana', status: 'member' };
+  const dm = { id: 42, kind: 'direct', title: '', membership_status: 'member', members: [ana], peer: ana };
+  let land = null;
+  const answers = answering([
+    ['/api/conversations/42/messages', { messages: [serverMessage(1)], next_before: null }],
+    ['/api/conversations/42', { conversation: dm }],
+    ['/api/me/blocks', {}],
+  ]);
+  globalThis.fetch = async (url, init) => { if (land && String(url).includes('/messages')) await land; return answers(url, init); };
+  const api = loadTsx(API);
+  assert.equal(api.noteBehind(42), false, 'nothing kept, nothing to read again');
+  await api.getConversation(42);
+  await api.listMessages(42);
+  assert.equal(api.recentConversation(42).page.messages.length, 1);
+  assert.equal(api.noteBehind(42), true);
+  assert.equal(api.recentConversation(42), null, 'a message deleted meanwhile is not drawn from it');
+  assert.equal(api.keptConversation(42).page.messages.length, 1, 'offline it is still what there is');
+
+  // A page already on its way when the change is heard of may be from before it.
+  let go;
+  land = new Promise((resolve) => { go = resolve; });
+  const early = api.listMessages(42);
+  api.noteBehind(42);
+  go();
+  await early;
+  assert.equal(api.recentConversation(42), null);
+  land = null;
+  await api.listMessages(42);
+  assert.equal(api.recentConversation(42).page.messages.length, 1, 'read again, it is current');
+
+  await api.setBlock(9, true);
+  assert.equal(api.recentConversation(42), null, 'and a block forgets every page');
+  assert.equal(api.keptConversation(42), null);
 });
 
 test('signed out, nothing is kept', async (t) => {
@@ -305,6 +401,8 @@ function storeHarness(t, overrides = {}) {
     markRead: async () => {},
     keptConversations: () => null,
     keptConversation: () => null,
+    recentConversation: () => null,
+    noteBehind: () => false,
     forgetKeptConversation: () => {},
     ...overrides,
   };
@@ -408,6 +506,169 @@ test('a conversation with no answer draws what this device kept of it, and nothi
   assert.equal(snap.nextBefore, 1, 'older messages are there to read once online');
   assert.equal(snap.unreadMark, null, 'no "New" line from a copy');
   assert.equal(marked, 0, 'and nothing marked read from it');
+});
+
+// ── The copy first, the answer over it (29 Dec 2026) ─────────────────────
+
+const said = (id, more = {}) => ({
+  id, conversationId: 42, sender: { id: 9, username: 'ana' }, content: `m${id}`, createdAt: '2026-12-29T12:00:00Z',
+  reactions: [], attachments: [], objects: [], ...more,
+});
+/** A store whose conversation 42 has a recent copy of `rows`, its answers held until `answer()`. */
+function overCopy(t, rows, { list = null, detail = {} } = {}) {
+  const held = [];
+  const wait = () => new Promise((resolve, reject) => { held.push({ resolve, reject }); });
+  const h = storeHarness(t);
+  Object.assign(h.dm, { lastReadMessageId: 0, ...detail });
+  h.api.recentConversation = (id) => (id === 42 ? { detail: h.dm, page: { messages: rows, nextBefore: null } } : null);
+  h.api.listConversations = async () => (list ? list(h.dm) : [h.dm]);
+  h.api.getConversation = wait;
+  h.api.listMessages = wait;
+  h.answer = async (value) => { held.shift().resolve(value); await h.flush(); };
+  h.refuse = async (error) => { held.shift().reject(error); await h.flush(); };
+  h.open = async () => { h.store.messagesController.route(42); await h.flush(); };
+  // An open left unanswered asks the probe after KEPT_DRAW_MS, past its test.
+  t.after(() => h.store.messagesController.close());
+  return h;
+}
+
+test('an open draws this device\'s copy with the tap, and an answer that says the same changes no row', async (t) => {
+  const h = overCopy(t, [1, 2, 3].map((id) => said(id)));
+  h.store.messagesController.route(42);
+  // Within the same turn: nothing is waited for.
+  assert.deepEqual(h.state().messages.map((item) => item.id), [1, 2, 3]);
+  assert.equal(h.state().fromCopy, 42);
+  assert.equal(h.state().loadingThread, true, 'and the server is being asked');
+  const drawn = h.state().messages;
+  await h.answer(h.dm);
+  await h.answer({ messages: [1, 2, 3].map((id) => said(id)), nextBefore: null });
+  assert.equal(h.state().messages, drawn, 'the very same rows');
+  assert.equal(h.state().fromCopy, null);
+  assert.equal(h.state().copyEnd, null, 'nothing new under them: the end is followed as ever');
+
+  // One edited, one deleted: those two rows are new, the others are not.
+  const e = overCopy(t, [1, 2, 3, 4].map((id) => said(id)));
+  await e.open();
+  const before = e.state().messages;
+  let measured = 0;
+  const stop = e.store.onAnswerOverCopy(() => { measured += 1; assert.equal(e.state().messages, before, 'measured before the answer is drawn'); });
+  await e.answer(e.dm);
+  await e.answer({ messages: [said(1), said(2, { content: 'put right' }), said(3, { deleted: true, content: '' }), said(4)], nextBefore: null });
+  stop();
+  const after = e.state().messages;
+  assert.deepEqual([0, 1, 2, 3].map((i) => after[i] === before[i]), [true, false, false, true]);
+  assert.equal(after[2].content, '');
+  assert.equal(measured, 1);
+});
+
+test('a long copy is drawn from its end, the rest as soon as it is needed', async (t) => {
+  const h = overCopy(t, Array.from({ length: 50 }, (_, i) => said(i + 1)));
+  await h.open();
+  const first = h.state().messages;
+  assert.ok(first.length >= 8 && first.length <= 16, `a phone's screen of rows with the tap, ${first.length}`);
+  assert.equal(first.at(-1).id, 50);
+  h.store.drawMoreOfCopy(true);
+  assert.equal(h.state().messages.length, first.length * 2, 'the next few while the screen has room');
+  assert.equal(h.state().messages.at(-1), first.at(-1), 'the rows drawn already are kept');
+  h.store.drawMoreOfCopy();
+  assert.equal(h.state().messages.length, 50, 'all of it for a reader who scrolls up');
+  h.store.drawMoreOfCopy();
+  assert.equal(h.state().messages.length, 50);
+});
+
+test('no copy is drawn first of a conversation that is behind, gone from the list, not joined, or Homeroom bot\'s', async (t) => {
+  const cases = {
+    'the list names a newer message': { list: (dm) => [{ ...dm, unreadCount: 1, latestMessage: said(4) }] },
+    'the list no longer has it': { list: () => [] },
+    'an invitation': { detail: { membershipStatus: 'invited' } },
+    'the chat with Homeroom bot': { detail: { homeroomBot: true } },
+  };
+  for (const [why, options] of Object.entries(cases)) {
+    const h = overCopy(t, [1, 2, 3].map((id) => said(id)), options);
+    await h.store.loadConversations(true);
+    h.store.messagesController.route(42);
+    assert.deepEqual(h.state().messages, [], why);
+    assert.equal(h.state().fromCopy, null, why);
+  }
+  const card = overCopy(t, [said(1), said(2, { metadata: { homeroomBot: { kind: 'ready' } } })]);
+  card.store.messagesController.route(42);
+  assert.deepEqual(card.state().messages, [], 'a card of Homeroom bot\'s waits for the server');
+});
+
+test('an unread conversation whose copy was read again opens at its new messages, and one mark is one line', async (t) => {
+  const list = (dm) => [{ ...dm, unreadCount: 2, lastReadMessageId: 2, latestMessage: said(4) }];
+  const h = overCopy(t, [1, 2, 3, 4].map((id) => said(id)), { list });
+  await h.store.loadConversations(true);
+  h.store.messagesController.route(42);
+  const mark = h.state().unreadMark;
+  assert.deepEqual(mark, { conversationId: 42, lastReadId: 2, count: 2 }, 'where the list says reading stopped');
+  await h.answer({ ...h.dm, unreadCount: 2, lastReadMessageId: 2 });
+  await h.answer({ messages: [1, 2, 3, 4].map((id) => said(id)), nextBefore: null });
+  assert.equal(h.state().unreadMark, mark, 'the line drawn stays the line');
+
+  // Not known until the answer: a line only above what the answer brought.
+  const among = overCopy(t, [1, 2, 3].map((id) => said(id)));
+  await among.open();
+  await among.answer({ ...among.dm, unreadCount: 3, lastReadMessageId: 1 });
+  await among.answer({ messages: [1, 2, 3, 4].map((id) => said(id)), nextBefore: null });
+  assert.equal(among.state().unreadMark, null, 'it would part rows already on screen');
+  assert.deepEqual(among.state().copyEnd, { conversationId: 42, messageId: 3 });
+  // A refresh of what is on screen leaves that as it is, for a reader who has not got there yet.
+  const end = among.state().copyEnd;
+  void among.store.loadThread(42, true);
+  await among.flush();
+  await among.answer({ ...among.dm });
+  await among.answer({ messages: [1, 2, 3, 4, 5].map((id) => said(id)), nextBefore: null });
+  assert.equal(among.state().copyEnd, end);
+  const below = overCopy(t, [1, 2, 3].map((id) => said(id)));
+  await below.open();
+  await below.answer({ ...below.dm, unreadCount: 1, lastReadMessageId: 3 });
+  await below.answer({ messages: [1, 2, 3, 4].map((id) => said(id)), nextBefore: null });
+  assert.equal(below.state().unreadMark?.lastReadId, 3);
+});
+
+test('a refusal takes the copy off the screen and the device; a server that is down leaves it', async (t) => {
+  for (const status of [401, 403, 404]) {
+    const h = overCopy(t, [said(1)]);
+    const forgot = [];
+    h.api.forgetKeptConversation = (id) => forgot.push(id);
+    await h.open();
+    assert.equal(h.state().messages.length, 1);
+    await h.refuse(new h.MessagesApiError(status, 'Not for you.'));
+    assert.deepEqual(h.state().messages, [], String(status));
+    assert.deepEqual(forgot, [42], String(status));
+  }
+  const h = overCopy(t, [said(1)]);
+  h.api.keptConversation = h.api.recentConversation;
+  await h.open();
+  await h.refuse(new h.MessagesApiError(503, 'Resting.'));
+  assert.equal(h.state().messages.length, 1);
+  assert.equal(h.state().threadError, null);
+});
+
+test('a change heard of in a conversation that is not on screen reads its page again, once for a burst', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const behind = [];
+  const read = [];
+  const h = storeHarness(t, {
+    noteBehind: (id) => { behind.push(id); return id === 42; },
+    listMessages: async (id) => { read.push(id); return { messages: [], nextBefore: null }; },
+  });
+  const doc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  t.after(() => { if (doc) Object.defineProperty(globalThis, 'document', doc); else delete globalThis.document; });
+  globalThis.document = { visibilityState: 'visible', cookie: '', addEventListener() {}, removeEventListener() {} };
+  const heard = (type, id) => h.store.handleEvent({ type, conversationId: id, messageId: 5 });
+  heard('conversation_message_created', 42);
+  heard('conversation_message_updated', 42);
+  heard('conversation_reaction_updated', 42);
+  heard('conversation_message_updated', 43);
+  assert.deepEqual(behind, [42, 42, 42, 43]);
+  t.mock.timers.tick(5000);
+  assert.deepEqual(read, [42], 'the one that is kept, once');
+  globalThis.document.visibilityState = 'hidden';
+  heard('conversation_message_created', 42);
+  t.mock.timers.tick(5000);
+  assert.deepEqual(read, [42], 'and not while nobody is there');
 });
 
 test('a read still unanswered after KEPT_DRAW_MS draws the kept copy, and its answer replaces it', async (t) => {

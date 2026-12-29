@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { t } from '../../lib/i18n/runtime';
 import { ACTION_OUTBOX_EVENT, actionOutbox, type ActionOutcome } from '../../lib/action-outbox';
 import { communityFace, communityNameOf, onAppFace, patchFace } from '../../lib/app-face';
-import { KEPT_DRAW_MS, keptLoaded } from '../../lib/kept-copies';
+import { forgetKeptMessages, KEPT_DRAW_MS, keptLoaded, recentReady } from '../../lib/kept-copies';
 import { isOffline, probe } from '../../lib/offline';
 import { startThreadAbout } from '../../lib/thread-about';
 import { botNewAddress, botOldAddress, botTabFromMessages, goBotAddress, knownBotConversation, noteBotConversation, openBotTab } from '../ai/door';
@@ -159,6 +159,8 @@ let state: InternalState = {
   showMoreChannels: false,
   unreadMark: null,
   returnPlace: null,
+  fromCopy: null,
+  copyEnd: null,
 };
 
 /*
@@ -858,6 +860,12 @@ export async function loadThread(conversationId: number, force = false): Promise
   // The inbox row is already a full summary (ConversationDetail adds nothing
   // to it), so it stands in until the detail replaces it.
   const listed = preserveVisibleThread ? null : state.conversations.find((item) => item.id === conversationId) || null;
+  // AND WITH ITS MESSAGES, WHEN THIS DEVICE HAS THEM (29 Dec 2026): the copy
+  // it kept of them is drawn with the open, and the reads below, asked in the
+  // same moment, correct it in place. Not for a place in the conversation (a
+  // message link, a return): the copy is its newest page.
+  const opens = !preserveVisibleThread && !focus && !returning;
+  const copy = opens ? copyToOpenOn(conversationId) : null;
   publish({
     loadingThread: true,
     threadError: null,
@@ -867,7 +875,20 @@ export async function loadThread(conversationId: number, force = false): Promise
     messages: preserveVisibleThread ? state.messages : [],
     nextBefore: preserveVisibleThread ? state.nextBefore : null,
     nextAfter: preserveVisibleThread ? state.nextAfter : null,
+    fromCopy: preserveVisibleThread ? state.fromCopy : null,
+    copyEnd: preserveVisibleThread ? state.copyEnd : null,
+    ...copy,
   });
+  // A page load gets here before the session is confirmed, or before the
+  // copies have been read off the device: drawn as soon as both are, unless
+  // the answer is there first.
+  if (opens && !copy) {
+    void recentReady().then(() => {
+      if (request !== threadRequest || !state.loadingThread || state.messages.length) return;
+      const late = copyToOpenOn(conversationId);
+      if (late) publish(late);
+    });
+  }
   // A FORCED READ RE-READS WHAT IS ON SCREEN BECAUSE SOMETHING CHANGED — a
   // realtime event, a send, a reconnect — so it goes to the server, past the
   // service worker's offline copy (#3705, #3706; api.ts ReadOptions). That
@@ -876,9 +897,11 @@ export async function loadThread(conversationId: number, force = false): Promise
   // AN OPEN GOES TO THE SERVER TOO WHILE THE BROWSER IS ONLINE (#4243). Its
   // offline copy is the last visit's transcript: on a read slower than the
   // worker's second it was drawn, and the newest messages snapped in under
-  // the reader when the worker's correction came. The skeleton stays a beat
-  // longer instead. An open that gets no answer draws the copy this device
-  // kept: two seconds in (`early`, below), or when it fails (the catch).
+  // the reader when the worker's correction came. A copy known to be behind
+  // is still not drawn for that reason (copyToOpenOn), and what an answer
+  // adds after one that was goes below what is being read (`copyEnd`). An
+  // open that gets no answer draws the copy whatever is known of it: two
+  // seconds in (`early`, below), or when it fails (the catch).
   const fresh = force || !browserOffline();
   const read = { fresh };
   // An open with nothing drawn and no answer yet draws the copy this device
@@ -886,7 +909,10 @@ export async function loadThread(conversationId: number, force = false): Promise
   // replaces it. Not a refresh of what is on screen, and not a message
   // link's open: the copy is the newest page, not the window the link asks for.
   const early = preserveVisibleThread || focus || returning ? null : setTimeout(() => {
-    if (request !== threadRequest || !state.loadingThread || state.messages.length) return;
+    if (request !== threadRequest || !state.loadingThread) return;
+    // Opened on its copy, and still unanswered: the header says so and how
+    // old it is (slowRead).
+    if (state.messages.length) { if (state.fromCopy === conversationId) { drawMoreOfCopy(); slowRead(); } return; }
     if (drawKeptThread(conversationId)) slowRead();
   }, KEPT_DRAW_MS);
   try {
@@ -939,7 +965,12 @@ export async function loadThread(conversationId: number, force = false): Promise
       openAddress(`#messages/${conversationId}/m/${page.focusMessageId}`);
       return;
     }
-    const messages = withLocalRows(conversationId, [...page.messages].sort((a, b) => a.id - b.id), member && !page.nextAfter);
+    const answered = withLocalRows(conversationId, [...page.messages].sort((a, b) => a.id - b.id), member && !page.nextAfter);
+    // Over a copy: a row the answer says the same of is the row on screen, so
+    // it is not drawn again, and an answer that changes nothing draws nothing.
+    const copied = state.fromCopy === conversationId ? state.messages : null;
+    const copyNewest = copied ? newestServerId(copied) : 0;
+    const messages = copied ? keepSameRows(copied, answered) : answered;
     if (focus) focusLoaded = focus;
     // WHERE READING HAD STOPPED, taken from this read of the conversation
     // and before anything below reads it (readMainWhenThere), so the
@@ -950,7 +981,19 @@ export async function loadThread(conversationId: number, force = false): Promise
     const unreadMark = state.unreadMark?.conversationId === conversationId
       ? state.unreadMark
       : preserveVisibleThread ? null : markFor(conversationId, active);
-    publish({ active, messages, nextBefore: page.nextBefore, nextAfter: page.nextAfter, loadingThread: false, online: true, unreadMark });
+    // Over a copy, a line is drawn only above what the answer brought after
+    // it: put in among messages already on screen, it would push them apart.
+    const parts = !!copied && !!unreadMark && unreadMark !== state.unreadMark
+      && unreadUpTo(messages, unreadMark.lastReadId, copyNewest);
+    if (copied && messages !== copied) for (const measure of [...beforeAnswer]) measure();
+    const brought = !!copied && messages.some((item) => item.id > copyNewest && !item.clientKey);
+    copyInHand = null;
+    publish({
+      active: copied && state.active && sameData(state.active, active) ? state.active : active,
+      messages, nextBefore: page.nextBefore, nextAfter: page.nextAfter, loadingThread: false, online: true,
+      unreadMark: parts ? null : unreadMark, fromCopy: null,
+      copyEnd: brought ? { conversationId, messageId: copyNewest } : preserveVisibleThread ? state.copyEnd : null,
+    });
     noAnswerLooked = false;
     upsertConversation(active);
     // #6674: in the chat with Homeroom bot, ask what it is doing in the place
@@ -980,8 +1023,15 @@ export async function loadThread(conversationId: number, force = false): Promise
     if (!answered && !preserveVisibleThread) await keptLoaded();
     if (request !== threadRequest) return;
     if (!answered && !preserveVisibleThread && drawKeptThread(conversationId)) return;
+    // The server says it is not this viewer's to read (left or removed on
+    // another device, blocked, deleted): its copies go, and what an open drew
+    // from one goes off the screen with them.
+    const copied = answered && state.fromCopy === conversationId;
+    if (error instanceof api.MessagesApiError && [401, 403, 404, 410].includes(error.status)) api.forgetKeptConversation?.(conversationId);
     const noAnswer = unreachable(error);
     publish({
+      ...(copied ? { messages: [], nextBefore: null, unreadMark: null } : {}),
+      fromCopy: answered ? null : state.fromCopy,
       // A failed open says so on its own, with no composer under it
       // (index.tsx). With no answer at all, the conversation is still named
       // in the header, as the inbox (or its kept copy) knows it: the reader
@@ -1098,8 +1148,137 @@ function drawKeptThread(conversationId: number): boolean {
     threadErrorStatus: null,
     threadGone: null,
     unreadMark: null,
+    fromCopy: null,
   });
   return true;
+}
+
+/**
+ * What an open draws before the server has answered: the conversation as this
+ * device kept it within the last day (api.ts recentConversation), or null to
+ * wait for the answer, as every open did. Null for anything the copy cannot
+ * be trusted to show:
+ *
+ *   - it is behind: the inbox row, kept current by events, names a newer
+ *     message, or something changed since that no page has been read for. The
+ *     newest messages used to snap in under the reader (#4243);
+ *   - the inbox no longer lists it, or it is not joined;
+ *   - Homeroom bot wrote in it: its cards carry offers and states that must
+ *     be current. Its chat is its tab's, and #general its community's page's.
+ */
+function copyToOpenOn(conversationId: number): Partial<InternalState> | null {
+  if (state.route.conversationId !== conversationId) return null;
+  const listed = state.conversations.find((item) => item.id === conversationId) || null;
+  if (state.listLoaded && !listed) return null;
+  const kept = api.recentConversation?.(conversationId);
+  if (!kept || !kept.page.messages.length) return null;
+  const { detail, page } = kept;
+  if (detail.homeroomBot || page.messages.some((item) => item.metadata?.homeroomBot)) return null;
+  if (detail.kind === 'channel' && state.route.open && !state.route.embedded) return null;
+  if (detail.membershipStatus !== 'member' || (listed && listed.membershipStatus !== 'member')) return null;
+  const rows = [...page.messages].sort((a, b) => a.id - b.id);
+  const newest = newestServerId(rows);
+  if (listed && (listed.latestMessage?.id || 0) > newest) return null;
+  // Unread, and the inbox does not say up to where: the answer will.
+  const mark = markFor(conversationId, listed);
+  if (listed?.unreadCount && (!mark || !listed.latestMessage?.id)) return null;
+  copyInHand = { conversationId, rows, nextBefore: page.nextBefore };
+  // Unread messages open the conversation at the first of them, which can be
+  // any number of rows up: the whole page is drawn then.
+  const drawn = mark ? rows : rows.slice(-COPY_FIRST_ROWS);
+  return {
+    active: listed || detail,
+    messages: withLocalRows(conversationId, drawn, true),
+    nextBefore: drawn.length < rows.length ? drawn[0].id : page.nextBefore,
+    unreadMark: mark,
+    fromCopy: conversationId,
+  };
+}
+
+/**
+ * How many of the copy's newest rows the open draws: about a phone's screen of
+ * them. The tap draws the conversation's screen in the same task, and a page
+ * of fifty rows held it back by a quarter of a second on a fast phone; the
+ * rows above are drawn with the answer, or as soon as they are needed.
+ */
+const COPY_FIRST_ROWS = 10;
+let copyInHand: { conversationId: number; rows: ConversationMessage[]; nextBefore: number | null } | null = null;
+
+/**
+ * More of the copy an open drew the end of, above it: the next few rows while
+ * the screen has room (`fill`), else all of them, because its reader scrolls
+ * up or the server is taking its time. Where they are reading stays where it
+ * is (`beforeAnswer`).
+ */
+export function drawMoreOfCopy(fill = false): void {
+  const copy = copyInHand;
+  if (!copy || state.fromCopy !== copy.conversationId) return;
+  const drawn = state.messages.filter((item) => item.id > 0).length;
+  const rows = fill ? copy.rows.slice(-(drawn + COPY_FIRST_ROWS)) : copy.rows;
+  const whole = rows.length === copy.rows.length;
+  if (whole) copyInHand = null;
+  if (rows.length <= drawn) return;
+  for (const measure of [...beforeAnswer]) measure();
+  publish({
+    messages: keepSameRows(state.messages, withLocalRows(copy.conversationId, rows, true)),
+    nextBefore: whole ? copy.nextBefore : rows[0].id,
+  });
+}
+
+function sameData(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * `next`, with each row that says the same as the one `shown` keeps in its
+ * place, and `shown` itself when none differs: the memo()'d rows then have
+ * nothing to draw (./message-row.tsx MessageRow).
+ */
+export function keepSameRows(shown: ConversationMessage[], next: ConversationMessage[]): ConversationMessage[] {
+  const byId = new Map(shown.map((item) => [item.id, item]));
+  const rows = next.map((item) => {
+    const drawn = byId.get(item.id);
+    return drawn && sameData(drawn, item) ? drawn : item;
+  });
+  return rows.length === shown.length && rows.every((item, i) => item === shown[i]) ? shown : rows;
+}
+
+/** Whether somebody else's message after `lastReadId` is one of those up to `newest`. */
+function unreadUpTo(rows: ConversationMessage[], lastReadId: number, newest: number): boolean {
+  const me = currentUser().id;
+  return rows.some((item) => item.id > lastReadId && item.id <= newest && item.sender.id !== me);
+}
+
+/**
+ * What measures the transcript on screen just before an answer replaces the
+ * copy it shows, so that what is being read can be put back where it was
+ * (index.tsx ConversationThread). Returns the removal.
+ */
+const beforeAnswer = new Set<() => void>();
+export function onAnswerOverCopy(measure: () => void): () => void {
+  beforeAnswer.add(measure);
+  return () => { beforeAnswer.delete(measure); };
+}
+
+/**
+ * A conversation that is not on screen changed: its copy is behind (api.ts
+ * noteBehind). Its page is read again in a moment, once for a burst, so that
+ * the next open has it: an unread conversation then opens on its new messages
+ * too. Only for one of the few that are kept, and only while somebody is
+ * there; otherwise its next open waits for the server.
+ */
+const BEHIND_READ_MS = 1500;
+const behindReads = new Map<number, ReturnType<typeof setTimeout>>();
+function copyIsBehind(conversationId: number): void {
+  if (!api.noteBehind?.(conversationId) || behindReads.has(conversationId)) return;
+  behindReads.set(conversationId, setTimeout(() => {
+    behindReads.delete(conversationId);
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (isOffline() || onScreen(conversationId)) return;
+    api.listMessages(conversationId, null, { fresh: true }).catch((error) => {
+      if (error instanceof api.MessagesApiError && [403, 404, 410].includes(error.status)) api.forgetKeptConversation(conversationId);
+    });
+  }, BEHIND_READ_MS));
 }
 
 /**
@@ -2019,6 +2198,9 @@ export async function setUserBlocked(userId: number, blocked: boolean): Promise<
 
 async function refreshBlockedView(userId: number, blocked: boolean): Promise<void> {
   void loadAppDiscussions();
+  // Which messages this viewer may read changed, in any conversation or
+  // channel: no copy of them is drawn again.
+  forgetKeptMessages();
   (window as any).GroupChat?.refreshAfterBlock?.();
   const active = state.active;
   if (blocked && active?.kind === 'direct'
@@ -2028,7 +2210,7 @@ async function refreshBlockedView(userId: number, blocked: boolean): Promise<voi
     return;
   }
   const conversationId = state.route.conversationId;
-  if (blocked) publish({ messages: [] });
+  if (blocked) publish({ messages: [], fromCopy: null });
   await Promise.all([
     loadConversations(true),
     ...(conversationId ? [loadThread(conversationId, true)] : []),
@@ -3281,7 +3463,7 @@ export function handleEvent(raw: ConversationEvent): void {
           };
           void Promise.all([load, threadLoad]).then(landed, landed);
         }
-      }
+      } else copyIsBehind(conversationId);
       void loadConversations(true);
       break;
     }
@@ -3298,7 +3480,7 @@ export function handleEvent(raw: ConversationEvent): void {
             && (thread.rootId === messageId || thread.messages.some((item) => item.id === messageId))) {
           void loadReplyThread(conversationId, thread.rootId, true);
         }
-      }
+      } else copyIsBehind(conversationId);
       break;
     }
     case 'conversation_drafts_changed':

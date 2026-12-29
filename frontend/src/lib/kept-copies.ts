@@ -31,7 +31,9 @@
  * A screen draws a kept copy when its own read had no answer it could use,
  * and, with nothing on screen yet, once that read has gone KEPT_DRAW_MS
  * unanswered, never in place of an answer: the read carries on, and its
- * answer replaces the copy when it lands. A copy older than KEPT_MAX_AGE_MS is not drawn, and
+ * answer replaces the copy when it lands. The messages of a conversation and
+ * of a topic's channel are drawn from a copy sooner than that: with the open
+ * itself, beside the read (`recentCopy`, "Drawn first", below). A copy older than KEPT_MAX_AGE_MS is not drawn, and
  * one larger than the budget's per-copy limit is not kept. Drawing one tells
  * the screen's freshness when it was saved (./freshness.ts), so the header
  * can say "Updated 12:41"; keeping a new one says it is current again.
@@ -67,8 +69,31 @@
  * offline view.
  */
 
-import { readApiCacheScope } from './api-cache-identity';
+import { readApiCacheScope, SESSION_CONFIRMED_EVENT } from './api-cache-identity';
 import { noteFresh, noteSaved } from './freshness';
+
+/*
+ * ── Drawn first (29 Dec 2026) ─────────────────────────────────────────
+ *
+ * A list of messages this device drew before is drawn at once from its copy
+ * while the server is asked, and the answer corrects it in place. What a
+ * screen that does this keeps to:
+ *
+ *   - only once the server has confirmed the session to this page. A page
+ *     load draws the shell from what it remembers of the session (app.js
+ *     `_sessionFromSnapshot`), before any answer; no copy is, or a session
+ *     that ended elsewhere, or an account that is gone, would flash its
+ *     messages (`recentReady` waits for it). Any answer to this session
+ *     confirms it (./api-cache-identity.ts `confirmed`);
+ *   - only a copy at most COPY_FIRST_MAX_AGE_MS old (`recentCopy`); an older
+ *     one waits for the read, as every copy did, and is still there offline;
+ *   - not a copy something already says is behind: unread messages, or a
+ *     change heard of since it was kept;
+ *   - the read goes out in the same moment, and the answer never moves what
+ *     is being read;
+ *   - what must be current (a shared card's state, a button Homeroom bot
+ *     offers) is not drawn from it: its room is kept until the answer.
+ */
 
 const PREFIX = 'usernode:kept:';
 /** Which partition the copies belong to. Starts with PREFIX, so a clear takes it too. */
@@ -76,6 +101,8 @@ const OWNER_KEY = `${PREFIX}owner`;
 
 /** Two weeks, the service worker's own limit for its offline copies. */
 export const KEPT_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+/** How old a copy may be to be drawn before the server has answered: a day. */
+export const COPY_FIRST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 /**
  * A copy longer than this (in UTF-16 units, as localStorage counts) is not
  * kept. A page of 50 messages drawn from the server's shape
@@ -330,7 +357,7 @@ function forViewer(): { store: KeptStore; scope: string } | null {
   const store = storage();
   const owner = local() || store;
   const scope = typeof document === 'undefined' ? null : readApiCacheScope(document);
-  if (!store || !owner || !scope) return null;
+  if (!store || !owner || !scope || scope === endedScope) return null;
   try {
     if (owner.getItem(OWNER_KEY) !== scope) {
       if (store instanceof MirrorStore) store.clear();
@@ -343,6 +370,14 @@ function forViewer(): { store: KeptStore; scope: string } | null {
   }
   return { store, scope };
 }
+
+/**
+ * The session whose copies were forgotten because it is over. Its cookie can
+ * still be there (it ended elsewhere, and this page is about to reload), and
+ * nothing is kept for it again, by a write already waiting to be made least
+ * of all.
+ */
+let endedScope: string | null = null;
 
 /** Every copy's size, keys and values, by key. */
 function sizes(store: KeptStore): Map<string, number> {
@@ -417,8 +452,50 @@ export function keepCopy(name: string, data: unknown): void {
   }
 }
 
-/** The copy called `name`, kept for the person signed in and recent enough to draw; else null. */
-export function keptCopy<T = unknown>(name: string, now: number = Date.now()): T | null {
+/** Whether the server has confirmed, to this page, the session the copies are kept for. */
+function sessionConfirmed(): boolean {
+  if (typeof window === 'undefined') return false;
+  const { App: app, UsernodeReact: bridge } = window as unknown as {
+    App?: { user?: unknown; _sessionFromSnapshot?: boolean };
+    UsernodeReact?: { apiCache?: { confirmed?: () => boolean } };
+  };
+  return !!app?.user && (app._sessionFromSnapshot !== true || bridge?.apiCache?.confirmed?.() === true);
+}
+
+/**
+ * The copy called `name`, when it may be drawn before the server has answered
+ * (see "Drawn first" above); else null. One that is too old for that is left
+ * where it is: it is still what an open with no answer draws.
+ */
+export function recentCopy<T = unknown>(name: string, now: number = Date.now()): T | null {
+  return sessionConfirmed() ? keptCopy<T>(name, now, COPY_FIRST_MAX_AGE_MS) : null;
+}
+
+/**
+ * Resolves once a copy may be drawn before its answer: the copies are off the
+ * device and the session is confirmed. At once, or never for a session that
+ * has ended: that page reloads.
+ */
+export function recentReady(): Promise<void> {
+  const confirmed = sessionConfirmed() || typeof document === 'undefined' || typeof document.addEventListener !== 'function'
+    ? null
+    : new Promise<void>((resolve) => {
+      const told = ['sv:session', SESSION_CONFIRMED_EVENT];
+      const heard = () => {
+        if (!sessionConfirmed()) return;
+        for (const name of told) document.removeEventListener(name, heard);
+        resolve();
+      };
+      for (const name of told) document.addEventListener(name, heard);
+    });
+  return confirmed ? Promise.all([confirmed, keptLoaded()]).then(() => {}) : keptLoaded();
+}
+
+/**
+ * The copy called `name`, kept for the person signed in and recent enough to
+ * draw (at most `maxAge` old); else null.
+ */
+export function keptCopy<T = unknown>(name: string, now: number = Date.now(), maxAge: number = KEPT_MAX_AGE_MS): T | null {
   const viewer = forViewer();
   if (!viewer) return null;
   const key = keyOf(name);
@@ -428,6 +505,7 @@ export function keptCopy<T = unknown>(name: string, now: number = Date.now()): T
     const entry = JSON.parse(raw);
     if (entry && entry.scope === viewer.scope && typeof entry.at === 'number'
       && entry.at <= now && now - entry.at < KEPT_MAX_AGE_MS && entry.data != null) {
+      if (now - entry.at >= maxAge) return null;
       noteSaved(`kept:${name}`, entry.at);
       return entry.data as T;
     }
@@ -438,10 +516,26 @@ export function keptCopy<T = unknown>(name: string, now: number = Date.now()): T
   return null;
 }
 
+/** Whether a copy called `name` is kept for the person signed in. Nothing is drawn, so no screen is told its age. */
+export function hasKept(name: string): boolean {
+  const viewer = forViewer();
+  if (!viewer) return false;
+  try { return viewer.store.getItem(keyOf(name)) !== null; } catch { return false; }
+}
+
 /** Forget every copy whose name starts with `start` (a conversation's, `conversation:42:`). */
 export function forgetKept(start: string): void {
   const store = storage();
   if (store) removeStarting(store, keyOf(start));
+}
+
+/**
+ * Forget the messages kept of every conversation and channel: blocking
+ * somebody changes which of them this viewer may read, in any of them.
+ */
+export function forgetKeptMessages(): void {
+  forgetKept('conversation:');
+  forgetKept('channel:');
 }
 
 /**
@@ -467,6 +561,7 @@ export function keepRecent(family: string, id: string | number, max: number): vo
 /** Forget everything kept, for everyone: a session that is over (App._dropCachedSession). */
 export function forgetKeptCopies(): void {
   const store = storage();
+  try { endedScope = (local() || store)?.getItem(OWNER_KEY) ?? endedScope; } catch { /* nothing was kept */ }
   if (store instanceof MirrorStore) store.clear();
   else if (store) removeStarting(store, PREFIX);
   const ls = local();
@@ -477,8 +572,12 @@ if (typeof window !== 'undefined') {
   const host = window as unknown as { UsernodeReact?: Record<string, unknown> };
   const bridge = (host.UsernodeReact ||= {});
   // `keep` and `read` for the classic scripts (app-view.js keeps the session
-  // a change number names, so a change opens offline).
-  bridge.keptCopies = { clear: forgetKeptCopies, keep: keepCopy, read: keptCopy };
+  // a change number names, so a change opens offline); the rest for the
+  // channel's messages (group-chat.js, "The copy this device kept").
+  bridge.keptCopies = {
+    clear: forgetKeptCopies, keep: keepCopy, read: keptCopy,
+    recent: recentCopy, recentReady, keepRecent, forget: forgetKept,
+  };
   // Load the mirror now, well before a read can fail.
   storage();
 }

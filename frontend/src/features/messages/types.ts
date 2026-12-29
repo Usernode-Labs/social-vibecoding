@@ -1184,6 +1184,20 @@ export interface MessagesSnapshot {
    */
   thread: ReplyThreadState | null;
   /**
+   * The conversation whose messages on screen are this device's copy, the
+   * server's answer still on its way (store.ts loadThread, `copyToOpenOn`):
+   * what must be current keeps its room and is not drawn (app.css
+   * `[data-from-copy]`).
+   * Null as soon as the answer is in, or there is none to wait for.
+   */
+  fromCopy?: number | null;
+  /**
+   * The newest message such a copy held, when the answer that replaced it
+   * brought newer ones: they go below what is being read, without moving it
+   * (index.tsx). One object per open; null when nothing newer came.
+   */
+  copyEnd?: { conversationId: number; messageId: number } | null;
+  /**
    * #2387: a message link opened the transcript part-way back, so there are
    * newer messages than the ones drawn; the cursor to fetch them. Null when
    * the transcript ends at the present.

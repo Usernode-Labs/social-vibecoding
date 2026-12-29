@@ -416,7 +416,7 @@ test('useStickToBottom follows the scroller React draws, and the present with it
 
 test('the conversation follows a reader who was at the bottom before the message arrived', () => {
   assert.match(THREAD, /import \{ centreInScroller, isNearBottom, isNearStart, isNearTop, LOAD_NEWER_SLACK_PX, needsMoreHistory, useStickToBottom \} from '\.\/stick-to-bottom';/);
-  assert.match(THREAD, /const pinned = useStickToBottom\(scroller, !snap\.nextAfter\);/,
+  assert.match(THREAD, /const pinned = useStickToBottom\(scroller, !snap\.nextAfter && !newBelow\);/,
     'the thread scroller is watched, and a linked window is not the present');
   assert.match(THREAD, /if \(previousLast\.current === null \|\| sentNow \|\| pinned\.current\) \{\s*(?:\/\/[^\n]*\n\s*)*pinned\.current = sentNow \|\| !snap\.nextAfter;\s*el\.scrollTop = el\.scrollHeight;/,
     'the first draw, a send from a linked window, or a reader who was at the bottom');

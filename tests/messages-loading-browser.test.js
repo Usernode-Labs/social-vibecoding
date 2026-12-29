@@ -6,6 +6,8 @@
 // test:changed: when frontend/src/features/messages/store.ts (loadingThread, thread)
 // test:changed: when frontend/src/features/ai/index.tsx (the row that opens a private thread)
 // test:changed: when public/css/app.css (where a message row's parts stand)
+// test:changed: when frontend/src/lib/kept-copies.ts (the copies messages are drawn from first)
+// test:changed: when public/js/group-chat.js (a channel's copy)
 
 // WHAT MESSAGES DRAWS WHILE IT READS (26 Dec 2026; the survey of loading
 // placeholders, rows 9, 12 and 19), in Chromium.
@@ -22,6 +24,12 @@
 // Each case holds the answers back, checks what stands in their place, lets
 // them go and checks that nothing moved. The conversations are made up here
 // and answered by tests/lib/fixture-shell.js.
+//
+// AND WHAT IT DRAWS INSTEAD, OF MESSAGES READ BEFORE (29 Dec 2026): the copy
+// this device kept of them, at once, the server asked in the same moment. The
+// answer corrects it in place: what is being read, half-typed or about to be
+// tapped does not move. The last cases hold the answers back over such a copy
+// of a conversation and of a topic's channel, and say when there is none.
 //
 // Skipped (with the reason) where Chromium cannot launch or the shell has
 // not been built (npm run ensure:shell).
@@ -161,7 +169,7 @@ const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}
  * the reads (a pattern on the path) that wait until it is cleared;
  * `gate.fails` the ones answered 500.
  */
-async function atBothSizes(t, each) {
+async function atBothSizes(t, each, { session = null } = {}) {
   if (!shellBuilt()) { t.skip('the shell is not built (npm run ensure:shell)'); return; }
   const { browser, skip } = await launch();
   if (skip) { t.skip(skip); return; }
@@ -169,6 +177,7 @@ async function atBothSizes(t, each) {
   const { srv, wss } = server(ANSWERS, sockets, []);
   await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${srv.address().port}/?demo=1`;
+  let over = false;
   try {
     await Promise.all(SIZES.map(async (viewport) => {
       const ctx = await browser.newContext({ viewport, timezoneId: 'UTC', locale: 'en-US', serviceWorkers: 'block' });
@@ -176,20 +185,27 @@ async function atBothSizes(t, each) {
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.addInitScript(keepWords);
-      const gate = { holds: null, fails: null };
-      await page.route((url) => url.pathname.startsWith('/api/conversations'), async (route) => {
+      const gate = { holds: null, fails: null, says: null, asked: [] };
+      // Whose session this browser holds: what a copy is kept under (kept-copies.ts).
+      const signIn = (scope) => ctx.addCookies([{ name: 'usernode_api_scope', value: scope.repeat(64), url: base }]);
+      if (session) await signIn(session);
+      const read = (url) => url.pathname.startsWith('/api/conversations') || !!session && /^\/api\/(apps\/alpha\/(messages|community)|auth\/me)$/.test(url.pathname);
+      await page.route(read, async (route) => {
         const { pathname } = new URL(route.request().url());
-        while (gate.holds && gate.holds.test(pathname)) await new Promise((resolve) => setTimeout(resolve, 20));
+        gate.asked.push(pathname);
+        while (!over && gate.holds && gate.holds.test(pathname)) await new Promise((resolve) => setTimeout(resolve, 20));
         // Which chat is the bot's, which the server is asked with a POST.
         if (pathname === '/api/conversations/homeroom-bot') await route.fulfill({ contentType: 'application/json', body: `{"conversationId":${BOT.id}}` }).catch(() => {});
         else if (gate.fails && gate.fails.test(pathname)) await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Not now"}' }).catch(() => {});
+        else if (gate.says && gate.says(route.request())) await route.fulfill(gate.says(route.request())).catch(() => {});
         else await route.continue().catch(() => {});
       });
-      await each({ page, base, gate, phone: viewport.width < 768, where: `${viewport.width}px` });
+      await each({ page, base, gate, signIn, phone: viewport.width < 768, where: `${viewport.width}px` });
       assert.deepEqual(errors, [], `${viewport.width}px: nothing throws`);
       await ctx.close();
     }));
   } finally {
+    over = true;
     await browser.close();
     for (const s of sockets) s.ws.terminate();
     wss.close();
@@ -338,4 +354,316 @@ test('a private thread is called what its row is called from the start, and neve
     assert.deepEqual(names, ['(a bar)'], `${where}: a bar while it is read`);
     assert.equal(after.name, NAMES[LINKED], `${where}: then its own name`);
   });
+});
+
+// ── Messages read before: this device's copy first ──────────────────────
+
+const CARD = { type: 'proposal', id: 900, available: true, title: 'Topic cards overflow', subtitle: 'Alpha', state: 'In voting', author: 'ada', href: '#app/alpha/dev/changes/900' };
+const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+/** The conversation's reads, answered from `room`: { list, messages, status }. */
+const saysRoom = (room) => (request) => {
+  const { pathname } = new URL(request.url());
+  if (request.method() !== 'GET') return null;
+  if (pathname === '/api/conversations') return json({ conversations: room.list });
+  if (room.status && pathname.startsWith(`/api/conversations/${CHAT}`)) return json({ error: 'Not found' }, room.status);
+  if (pathname === `/api/conversations/${CHAT}`) return json({ conversation: room.list[0] || GROUP });
+  if (pathname === `/api/conversations/${CHAT}/messages`) return json({ messages: room.messages, nextBefore: null });
+  return null;
+};
+const said = () => Array.from({ length: 40 }, (_, i) => ({ ...line(50001 + i), ...(i === 36 ? { objects: [CARD] } : {}) }));
+const room = () => ({ list: [GROUP], messages: said() });
+const row = (id) => `.messages-thread-pane [id="messages-message-${id}"]`;
+const onScreen = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].some((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; }), sel);
+/** Where the rows on screen stand, by id; marks each node, so that a row drawn anew is told apart. */
+const place = (page, sel) => page.evaluate((s) => Object.fromEntries([...document.querySelectorAll(s)].filter((el) => { const r = el.getBoundingClientRect(); return r.height > 0 && r.bottom > 0 && r.top < innerHeight; })
+  .map((el) => { el.__kept = el.__kept || true; const r = el.getBoundingClientRect(); return [el.dataset.msgId || el.id, Math.round(r.bottom)]; })), sel);
+const sameNodes = (page, sel, ids) => page.evaluate(([s, want]) => want.every((id) => [...document.querySelectorAll(s)].some((el) => (el.dataset.msgId || el.id) === id && el.__kept)), [sel, ids]);
+/** Every address an answer is still owed on the copy: how the page says it is one. */
+const COPY = '.messages-thread-pane[data-from-copy]';
+/** Open the conversation, wait for its answer and for the copy to be on the device. */
+async function readOnce(page, base) {
+  await page.goto(`${base}#messages/${CHAT}`);
+  await page.waitForSelector(row(ANSWERED), { timeout: 30_000 });
+  await page.waitForFunction((s) => !document.querySelector(s), COPY);
+  await settled(page);
+}
+const allRows = '.messages-thread-pane [id^="messages-message-"]';
+
+test('a conversation read before is drawn from this device\'s copy while the server is asked, and an answer that says the same draws and moves nothing', { timeout: 120_000 }, async (t) => {
+  await atBothSizes(t, async ({ page, base, gate, where }) => {
+    gate.says = saysRoom(room());
+    await readOnce(page, base);
+    gate.holds = /^\/api\/conversations/;
+    gate.asked.length = 0;
+    await page.reload();
+    await page.waitForSelector(row(ANSWERED), { timeout: 30_000 });
+    assert.ok(gate.asked.includes(`/api/conversations/${CHAT}`), `${where}: the server is asked meanwhile`);
+    assert.equal(await onScreen(page, row(ANSWERED)), true, `${where}: at its newest message`);
+    assert.equal(await page.locator('[data-messages-loading]:visible').count(), 0, `${where}: with nothing standing for messages`);
+    // The card's place is there, and what it says is not: it must be current.
+    const card = `${row(50037)} .messages-object-card`;
+    const box = await page.locator(card).boundingBox();
+    assert.ok(box && box.height > 30, `${where}: the card has its room`);
+    assert.equal(await page.locator(`${card} >> text=${CARD.title}`).isVisible(), false, `${where}: and says nothing yet`);
+    // Half a message, and a reader at the end.
+    const input = page.locator('.messages-thread-pane textarea').first();
+    await input.click();
+    await input.pressSequentially('half a thou');
+    await settled(page);
+    const before = await place(page, allRows);
+
+    gate.holds = null;
+    await page.waitForFunction((s) => !document.querySelector(s), COPY, { timeout: 30_000 });
+    await settled(page);
+    assert.deepEqual(await place(page, allRows), before, `${where}: nothing moves`);
+    assert.equal(await sameNodes(page, allRows, Object.keys(before)), true, `${where}: and no row is drawn anew`);
+    assert.equal(await page.locator(`${card} >> text=${CARD.title}`).isVisible(), true, `${where}: the card says what the server says`);
+    assert.equal(await input.inputValue(), 'half a thou', `${where}: the half-typed message stays`);
+    assert.equal(await input.evaluate((el) => document.activeElement === el), true, `${where}: with the caret in it`);
+    assert.equal(await page.locator(allRows).count(), 40, `${where}: with the older messages above`);
+  }, { session: 'a' });
+});
+
+test('an answer that differs corrects a conversation in place: new messages go below what is being read, a deleted one goes', { timeout: 120_000 }, async (t) => {
+  await atBothSizes(t, async ({ page, base, gate, where }) => {
+    const now = room();
+    gate.says = saysRoom(now);
+    await readOnce(page, base);
+    gate.holds = /^\/api\/conversations/;
+    await page.reload();
+    await page.waitForSelector(row(ANSWERED), { timeout: 30_000 });
+    await settled(page);
+    const before = await place(page, allRows);
+    now.messages = said().map((m) => (m.id === 50039 ? { ...m, content: 'Line 39, put right.', editedAt: at(55) }
+      : m.id === 50012 ? { ...m, deleted: true, content: '' } : m));
+    now.messages.push({ ...line(50041), sender: ada }, { ...line(50042), sender: ada });
+    now.list = [{ ...GROUP, unreadCount: 2, latestMessage: now.messages.at(-1) }];
+    gate.holds = null;
+    await page.waitForFunction((s) => !document.querySelector(s), COPY, { timeout: 30_000 });
+    await settled(page);
+    const after = await place(page, allRows);
+    // The edited message is a line taller; the one under it, at the end, is where it was.
+    for (const id of [50039, 50040].map((n) => `messages-message-${n}`)) near(before[id], after[id], 1, `${where}: ${id} stays where it was`);
+    assert.match(await page.locator(row(50039)).innerText(), /put right/, `${where}: the edit is in`);
+    assert.doesNotMatch(await page.locator(row(50012)).innerText(), /Line 12/, `${where}: the deleted words are gone`);
+    assert.equal(await page.locator(`.messages-thread-pane [data-unread-line]`).count(), 1, `${where}: what is new has its line`);
+    // Below the fold, and said to be there.
+    const jump = page.locator('.messages-thread-pane [data-jump-latest]').first();
+    if (!(await onScreen(page, row(50042)))) {
+      await jump.click();
+      await page.waitForTimeout(700);
+    }
+    assert.equal(await onScreen(page, row(50042)), true, `${where}: and is a tap away`);
+  }, { session: 'a' });
+});
+
+test('no copy is drawn of a conversation known to be behind, nor one older than a day, nor somebody else\'s, and a refusal takes it away', { timeout: 180_000 }, async (t) => {
+  await atBothSizes(t, async ({ page, base, gate, signIn, where }) => {
+    const now = room();
+    gate.says = saysRoom(now);
+    await readOnce(page, base);
+    const waits = async (why) => {
+      await page.waitForSelector('[data-messages-loading="conversation"]', { timeout: 30_000 });
+      await settled(page);
+      assert.equal(await page.locator(allRows).count(), 0, `${where}: ${why}: the shapes, as before`);
+    };
+    // The list names a newer message than the copy holds.
+    now.list = [{ ...GROUP, unreadCount: 1, latestMessage: { ...line(50041), sender: ada } }];
+    await page.goto(`${base}#messages`);
+    await page.reload();
+    const inbox = page.locator(`a[href="#messages/${CHAT}"]`).first();
+    await inbox.waitFor({ timeout: 30_000 });
+    await settled(page);
+    gate.holds = /\/4242/;
+    await inbox.click();
+    await waits('something new');
+    gate.holds = null;
+    await page.waitForSelector(row(ANSWERED), { timeout: 30_000 });
+    now.list = [GROUP];
+    await readOnce(page, base);
+
+    // More than a day old.
+    await page.evaluate(() => new Promise((resolve, reject) => {
+      const open = indexedDB.open('usernode-kept');
+      open.onerror = reject;
+      open.onsuccess = () => {
+        const store = open.result.transaction('copies', 'readwrite').objectStore('copies');
+        const all = store.getAllKeys();
+        all.onsuccess = () => {
+          for (const key of all.result.filter((k) => /conversation:\d+:/.test(k))) {
+            const got = store.get(key);
+            got.onsuccess = () => { const entry = JSON.parse(got.result); entry.at -= 25 * 60 * 60 * 1000; store.put(JSON.stringify(entry), key); };
+          }
+          store.transaction.oncomplete = resolve;
+        };
+      };
+    }));
+    gate.holds = /\/4242/;
+    await page.reload();
+    await waits('a day old');
+    gate.holds = null;
+    await page.waitForSelector(row(ANSWERED), { timeout: 30_000 });
+    await settled(page);
+
+    // Left or removed on another device: the server's word takes it off the screen, and the copy with it.
+    gate.holds = /\/4242/;
+    await page.reload();
+    await page.waitForSelector(row(ANSWERED), { timeout: 30_000 });
+    now.status = 404;
+    gate.holds = null;
+    await page.waitForFunction((s) => !document.querySelector(s), allRows, { timeout: 30_000 });
+    gate.holds = /\/4242/;
+    await page.reload();
+    await waits('no longer theirs');
+    now.status = null;
+    gate.holds = null;
+    await page.waitForSelector(row(ANSWERED), { timeout: 30_000 });
+    await settled(page);
+
+    // Another account signs in on this device.
+    await signIn('b');
+    gate.holds = /\/4242/;
+    await page.reload();
+    await waits('another account');
+    const left = await page.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open('usernode-kept');
+      open.onsuccess = () => { const all = open.result.transaction('copies').objectStore('copies').getAll(); all.onsuccess = () => resolve(all.result.filter((entry) => entry.includes('a'.repeat(64)))); };
+    }));
+    assert.deepEqual(left, [], `${where}: and nothing kept for the first one is left on it`);
+    gate.holds = null;
+  }, { session: 'a' });
+});
+
+test('a session that ended elsewhere, or an account that is gone, draws nothing from its copy, not even until the server says so', { timeout: 120_000 }, async (t) => {
+  await atBothSizes(t, async ({ page, base, gate, where }) => {
+    const now = room();
+    let ended = false;
+    gate.says = (request) => (ended && new URL(request.url()).pathname === '/api/auth/me' ? json({ error: 'Not signed in' }, 401) : saysRoom(now)(request));
+    await page.addInitScript(() => {
+      new MutationObserver(() => { if (document.querySelector('[id^="messages-message-"]')) sessionStorage.setItem('drew', '1'); })
+        .observe(document, { childList: true, subtree: true });
+    });
+    await readOnce(page, base);
+    // The next load starts from what the device remembers of the session, before the server has answered.
+    await page.evaluate(() => sessionStorage.removeItem('drew'));
+    ended = true;
+    gate.holds = /\/(4242|auth\/me)/;
+    await page.reload();
+    await page.waitForSelector('[data-messages-loading="conversation"]', { timeout: 30_000 });
+    await settled(page);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('drew')), null, `${where}: nothing before the server has said whose session it is`);
+    gate.holds = /\/4242/;
+    await page.waitForFunction(() => !!document.querySelector('#auth-screen:not(.hidden), #landing-screen:not(.hidden), [data-landing]') || !window.App?.user, null, { timeout: 30_000 });
+    await settled(page);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('drew')), null, `${where}: nor after`);
+    const left = await page.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open('usernode-kept');
+      open.onsuccess = () => { const all = open.result.transaction('copies').objectStore('copies').getAllKeys(); all.onsuccess = () => resolve(all.result.filter((key) => /conversation/.test(key))); };
+    }));
+    assert.deepEqual(left, [], `${where}: and the copies are gone from the device`);
+  }, { session: 'a' });
+});
+
+// A topic's channel of the recorded project, with the project's record and its messages answered here.
+const TOPIC = { id: 7, kind: 'topic', key: 'infra', handle: 'infra', aliases: [], name: 'Infra', about: 'Servers and builds', icon: '', state: 'live', merged_into: null, merged_at: null, requests: 0, unread: 0 };
+const post = (id) => ({ id, user_id: id % 3 ? 2 : 7, username: id % 3 ? 'ada' : 'tester', content: `Post ${id}.`, msg_type: 'message', thread_type: 'category', thread_ref: 7, created_at: at(id) });
+const saysChannel = (chan) => (request) => {
+  const url = new URL(request.url());
+  if (request.method() !== 'GET') return null;
+  if (url.pathname === '/api/apps/alpha/community') {
+    return json({ slug: 'alpha', name: 'Alpha', member_count: 2, is_member: true, channel: { unread: 0 },
+      places: { owed: 0, channels: [{ id: null, kind: 'general', key: null, handle: 'general', aliases: [], name: 'general', about: '', icon: '', state: 'live', merged_into: null, merged_at: null, requests: null, unread: 0 }, { ...TOPIC, unread: chan.unread || 0 }] } });
+  }
+  if (url.pathname === '/api/apps/alpha/messages' && url.searchParams.get('thread_type') === 'category') {
+    return chan.status ? json({ error: 'Not found' }, chan.status) : json({ messages: chan.messages, has_more_before: false });
+  }
+  return null;
+};
+const OFFER = 38;
+const posts = () => Array.from({ length: 40 }, (_, i) => post(i + 1)).map((m) => (m.id === OFFER
+  ? { ...m, user_id: 99, username: 'homeroom_bot', metadata: { homeroomBotSuggest: { status: 'open', audience: 'all', actions: [{ id: 'a', label: 'Yes please' }] } } } : m));
+const chat = (id) => `#gc-messages [data-msg-id="${id}"]`;
+const chatRows = '#gc-messages [data-msg-id]';
+
+test('a topic\'s channel read before is drawn from this device\'s copy, corrected in place, and holds what the socket said last', { timeout: 180_000 }, async (t) => {
+  await atBothSizes(t, async ({ page, base, gate, signIn, where }) => {
+    const chan = { messages: posts() };
+    gate.says = saysChannel(chan);
+    const open = async () => {
+      await page.waitForSelector(chat(40), { timeout: 30_000 });
+      assert.equal(await onScreen(page, chat(40)), true, `${where}: at its newest message`);
+    };
+    const link = `${base}#app/alpha/dev/c/infra`;
+    await page.goto(link);
+    await open();
+    await page.waitForTimeout(1200);
+
+    // Asked at once, before a socket is up, and drawn before the answer.
+    gate.holds = /\/alpha\/messages$/;
+    gate.asked.length = 0;
+    await page.goto('about:blank');
+    await page.goto(link);
+    await open();
+    assert.ok(gate.asked.includes('/api/apps/alpha/messages'), `${where}: the server is asked meanwhile`);
+    assert.equal(await page.locator('.gc-channel-from-copy').count(), 1, `${where}: it is the copy`);
+    await settled(page);
+    const before = await place(page, chatRows);
+    chan.messages = [...posts().filter((m) => m.id !== 11).map((m) => (m.id === 39 ? { ...m, content: 'Post 39, put right.', edited_at: at(55) } : m)), { ...post(41), user_id: 2, username: 'ada' }];
+    gate.holds = null;
+    await page.waitForFunction(() => !document.querySelector('.gc-channel-from-copy'), null, { timeout: 30_000 });
+    await settled(page);
+    const after = await place(page, chatRows);
+    for (const id of [39, 40]) near(before[id], after[id], 1, `${where}: post ${id} stays where it was`);
+    assert.match(await page.locator(chat(39)).innerText(), /put right/, `${where}: the edit is in`);
+    assert.equal(await page.locator(chat(11)).count(), 0, `${where}: a post the server no longer gives is gone`);
+    assert.equal(await page.locator(chat(41)).count(), 1, `${where}: and the new one is there`);
+
+    // What the socket says while it is open is in the copy: a deleted post does not come back from it.
+    // Handed to this page as its socket hands it on: the socket's own server is shared with the other size.
+    await page.evaluate(() => { GroupChat.handleIncoming({ type: 'chat_delete', id: 40 }); }); // eslint-disable-line no-undef
+    await page.waitForFunction((s) => !document.querySelector(s)?.innerText.includes('Post 40.'), chat(40), { timeout: 10_000 });
+    await page.waitForTimeout(1200);
+    gate.holds = /\/alpha\/messages$/;
+    await page.goto('about:blank');
+    await page.goto(link);
+    await open();
+    assert.doesNotMatch(await page.locator(chat(40)).innerText(), /Post 40\./, `${where}: deleted while it was open, deleted in the copy`);
+    gate.holds = null;
+    await page.waitForFunction(() => !document.querySelector('.gc-channel-from-copy'), null, { timeout: 30_000 });
+    await page.waitForTimeout(1200);
+
+    // Something unread, by the project's own record: as before.
+    chan.unread = 2;
+    gate.holds = /\/alpha\/messages$/;
+    await page.goto('about:blank');
+    await page.goto(link);
+    await page.waitForSelector('.gc-channel-waiting', { timeout: 30_000 });
+    await settled(page);
+    assert.equal(await page.locator(chatRows).count(), 0, `${where}: something unread waits for the server`);
+    gate.holds = null;
+    await page.waitForSelector(chat(41), { timeout: 30_000 });
+    await page.waitForTimeout(1200);
+
+    // Another account signs in from another tab while a write of this one's messages waits: they are not kept as the other's.
+    await page.evaluate(() => { GroupChat.handleIncoming({ type: 'chat_edit', id: 39, content: 'Only for the first', editedAt: null }); }); // eslint-disable-line no-undef
+    await signIn('b');
+    await page.waitForTimeout(1200);
+    const names = await page.evaluate(() => { const kept = window.UsernodeReact.keptCopies; kept.keep('probe', 1); return [kept.read('probe'), kept.read('channel:alpha~7:page')]; });
+    assert.deepEqual(names, [1, null], `${where}: nothing of the first account's is kept for the second`);
+    await signIn('a');
+    await page.goto('about:blank');
+    await page.goto(link);
+    await page.waitForSelector(chat(41), { timeout: 30_000 });
+    await page.waitForTimeout(1200);
+
+    // Refused: gone from the screen, and from the device.
+    chan.unread = 0;
+    gate.holds = /\/alpha\/messages$/;
+    await page.goto('about:blank');
+    await page.goto(link);
+    await open();
+    chan.status = 403;
+    gate.holds = null;
+    await page.waitForFunction((s) => !document.querySelector(s), chatRows, { timeout: 30_000 });
+  }, { session: 'a' });
 });

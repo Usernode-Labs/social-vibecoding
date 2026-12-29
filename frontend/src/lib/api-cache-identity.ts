@@ -6,6 +6,10 @@ const DEV_API_SCOPE_COOKIE = 'usernode_api_scope';
 export const API_SCOPE_HEADER = 'X-Usernode-Cache-Scope';
 const EXPIRY_HEADER = 'X-Usernode-Cache-Expires';
 const BOUNDARY_KEY = 'usernode.api-identity-boundary';
+/** On an answer the service worker kept (public/sw.js CACHED_AT_HEADER): not the server's word of now. */
+const SAVED_ANSWER_HEADER = 'sw-cached-at';
+/** Told to the document when the server first confirms the session this page holds (`apiCache.confirmed`). */
+export const SESSION_CONFIRMED_EVENT = 'usernode:session-confirmed';
 
 /**
  * Auth writes that never start, end or switch a session: none writes or
@@ -266,6 +270,10 @@ export function installApiCacheIdentity(win: any = typeof window !== 'undefined'
   let observedScope = scope();
   let observedNativeEpoch = renewal().epoch;
   let verifiedNativeEpoch = observedNativeEpoch;
+  // The partition the server has named in an answer of its own to this page
+  // (src/services/browser-api-cache.js stampApiIdentity writes it only for a
+  // session it has just found live), since the last boundary.
+  let confirmedScope: string | null = null;
   let viewer: string | null | undefined;
   let nativeVerification: { epoch: number; boundary: number; pending: Promise<void> } | null = null;
 
@@ -336,6 +344,7 @@ export function installApiCacheIdentity(win: any = typeof window !== 'undefined'
     if (!(unlessAnonymous && anonymous())) bumped('epoch');
     // Whoever reads next is asked about again, whoever that is now.
     forgetSharedReads();
+    confirmedScope = null;
     observedScope = scope();
     observedNativeEpoch = renewal().epoch;
     if (broadcast) broadcastBoundary();
@@ -646,6 +655,11 @@ export function installApiCacheIdentity(win: any = typeof window !== 'undefined'
       ? res.headers.get(API_SCOPE_HEADER) : null;
     let context = before;
     const now = observe();
+    if (res.ok && !res.redirected && responseScope !== null && responseScope === now.scope && now.epoch === before.epoch
+        && confirmedScope !== responseScope && !res.headers.get(SAVED_ANSWER_HEADER)) {
+      confirmedScope = responseScope;
+      try { win.document?.dispatchEvent?.(new Event(SESSION_CONFIRMED_EVENT)); } catch { /* nobody waits for it */ }
+    }
     const unchanged = now.epoch === before.epoch && now.nativeEpoch === before.nativeEpoch && now.scope === before.scope;
     if (confirmsNative && res.ok && responseScope) {
       context = await adoptNativeIdentity(res, before, boundaryBefore, expectedViewer);
@@ -672,6 +686,12 @@ export function installApiCacheIdentity(win: any = typeof window !== 'undefined'
   bridge.apiCache = {
     scope,
     reset: (options: { broadcast?: boolean } = {}) => reset({ ...options, unlessAnonymous: true }),
+    /**
+     * Whether the server has answered this page for the session it holds now:
+     * sooner than /api/auth/me does, which waits its turn behind the reads a
+     * page load starts with. It names the session, not the person.
+     */
+    confirmed: () => confirmedScope !== null && confirmedScope === scope(),
     /** Drop every shared read: the next reader of each asks the server. */
     forget: forgetSharedReads,
     setViewer(id: number | string | null, verified = true) {

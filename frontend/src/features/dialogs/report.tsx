@@ -5,6 +5,7 @@ import { GroupedList, ListRow, SectionHeader } from '@/components/ui/grouped-lis
 import { CheckIcon } from '@/components/ui/icons';
 import { InlineError } from '../apps/load-error';
 import { plainErrorText } from '../../lib/error-text';
+import { forgetKeptMessages } from '../../lib/kept-copies';
 import { arrowStep } from '../../lib/i18n/direction';
 import { useMessages } from '../../lib/i18n/react';
 import { useDialog } from './use-dialog';
@@ -142,6 +143,7 @@ export function ReportDialog() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || t('dialogs:report.error.block'));
       setBlocked(true);
+      if (blockAction.userId) forgetKeptMessages();
       if (blockAction.appSlug) {
         window.dispatchEvent(new CustomEvent('app-blocks-changed', { detail: data }));
         const app = (window as any).App;

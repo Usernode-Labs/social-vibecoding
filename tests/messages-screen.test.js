@@ -249,7 +249,7 @@ test('#6148: a linked window loads newer messages as the reader scrolls to its f
   // scrolls or pins. useStickToBottom's atPresent keeps the reader's own
   // scrolls from pinning until nextAfter goes, and then it follows again.
   assert.doesNotMatch(loader, /pinned\.current|scrollTop/);
-  assert.match(thread, /const pinned = useStickToBottom\(scroller, !snap\.nextAfter\);/);
+  assert.match(thread, /const pinned = useStickToBottom\(scroller, !snap\.nextAfter && !newBelow\);/);
   // From the same listener as the top's, attached once per scroller.
   assert.match(thread, /const onScroll = \(\) => \{ maybeLoadOlder\(\); maybeLoadNewer\(\); \};\s*el\.addEventListener\('scroll', onScroll, \{ passive: true \}\);\s*return \(\) => el\.removeEventListener\('scroll', onScroll\);/);
   assert.match(thread, /useIsomorphicLayoutEffect\(\(\) => \{ setNewerFailed\(false\); \}, \[conversationId, snap\.nextAfter\]\);/,
