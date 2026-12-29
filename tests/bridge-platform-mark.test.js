@@ -115,12 +115,27 @@ const CONFIG_HOSTED = {
 // A phone screen, 390 by 844, where the app pins `bars` ({ top, bottom, left,
 // right, position }) and the button sits 12px in from the top-right corner,
 // lower by whatever drop it has been given; once dragged (`moved`), at its
-// --un-y, and at its inline left while a drag is under way.
+// --un-y, and at its inline left while a drag is under way. A bar with
+// `control` is something people tap: `true` is a real control (`closest`
+// finds it), 'hand' a plain element that only shows the hand. `by` is how far
+// the page is scrolled, which `window.scrolledTo` changes.
 function layOut({ window, document, body, bars }) {
-  const nodes = bars.map((b) => ({
-    id: '', nodeType: 1, parentElement: body, position: b.position || 'fixed',
-    getBoundingClientRect: () => ({ left: 0, right: 390, ...b, height: b.bottom - b.top }),
-  }));
+  document.documentElement = { nodeType: 1, scrollTop: 0, parentElement: null };
+  body.nodeType = 1;
+  body.parentElement = document.documentElement;
+  const nodes = bars.map((b) => {
+    const node = {
+      id: '', nodeType: 1, parentElement: body, position: b.position || (b.control ? 'static' : 'fixed'),
+      cursor: b.control === 'hand' ? 'pointer' : 'auto',
+      getBoundingClientRect: () => {
+        const by = node.position === 'static' ? document.documentElement.scrollTop : 0;
+        const box = { left: 0, right: 390, ...b, top: b.top - by, bottom: b.bottom - by };
+        return { ...box, height: box.bottom - box.top, width: box.right - box.left };
+      },
+    };
+    node.closest = () => (b.control === true ? node : null);
+    return node;
+  }).reverse(); // the later one is on top, as on a page
   const create = document.createElement;
   document.createElement = (tag) => {
     const el = create(tag);
@@ -143,8 +158,13 @@ function layOut({ window, document, body, bars }) {
   window.innerWidth = 390;
   // Kept, so a test can turn the phone or resize the window (`r.resize`).
   window.resizers = [];
-  window.addEventListener = (type, fn) => { if (type === 'resize') window.resizers.push(fn); };
-  window.getComputedStyle = (node) => ({ position: node.position || 'static' });
+  // And what looks again when a scroll ends (`r.scroll`).
+  window.scrollers = [];
+  window.addEventListener = (type, fn) => {
+    if (type === 'resize') window.resizers.push(fn);
+    if (type === 'scroll') window.scrollers.push(fn);
+  };
+  window.getComputedStyle = (node) => ({ position: node.position || 'static', cursor: node.cursor || 'auto' });
   document.elementsFromPoint = (x, y) => nodes.filter((n) => {
     const r = n.getBoundingClientRect();
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
@@ -181,6 +201,7 @@ async function render(block, {
   metaDescription,
   suggest,
   about,
+  framed = false,
 } = {}) {
   const origin = `https://${host}`;
   const head = makeElement('head');
@@ -266,6 +287,23 @@ async function render(block, {
   window.window = window;
 
   if (bars) layOut({ window, document, body, bars });
+  // `framed`: the page is in a frame, and `r.fromParent` / `r.fromOther` are
+  // messages from the page around it or from any other window. `r.asked` is
+  // what it posted to its parent.
+  const asked = [];
+  const messages = [];
+  if (framed) {
+    window.parent = { postMessage: (msg) => asked.push(msg) };
+    const listen = window.addEventListener;
+    window.addEventListener = (type, fn) => {
+      if (type === 'message') messages.push(fn);
+      else if (listen) listen(type, fn);
+    };
+  }
+  const deliver = async (source, data, from) => {
+    for (const fn of messages) fn({ source, data, origin: from });
+    for (let i = 0; i < 5; i += 1) await tick();
+  };
   // `width`: the window's, where a test needs the wide layout (the fake
   // phone screen `bars` lays out is 390px).
   if (width) window.innerWidth = width;
@@ -282,7 +320,11 @@ async function render(block, {
   const navigator = { userActivation: { isActive: tapping } };
   const registered = [];
   const sandbox = {
-    window, document, location: window.location, URL, console, Promise, setTimeout: () => 0, navigator,
+    window, document, location: window.location, URL, console, Promise, navigator,
+    // The looks at a later moment are not waited for; the one a scroll asks
+    // for (200ms after it ends) runs when `r.scroll` says so.
+    setTimeout: (fn, ms) => { if (ms === 200) window.settled = fn; return 0; },
+    clearTimeout: () => {},
     __register: (fn) => { registered.push(fn); },
   };
   vm.createContext(sandbox);
@@ -324,7 +366,21 @@ async function render(block, {
     host: hostEl, shadow, all, byClass, rows, menu, foot, footLinks, body, head, document, listeners, fetched, window,
     // The window becomes `width` wide and says so (needs `bars`).
     resize(width) { window.innerWidth = width; for (const fn of window.resizers || []) fn(); },
-    location: window.location, navigator, registered,
+    // The page is scrolled to `y`, and stops there (needs `bars`).
+    scroll(y) {
+      document.documentElement.scrollTop = y;
+      for (const fn of window.scrollers) fn();
+      if (window.settled) window.settled();
+    },
+    location: window.location, navigator, registered, asked,
+    fromParent: (data, from = 'https://app.onhomeroom.com') => deliver(window.parent, data, from),
+    fromOther: (data) => deliver({}, data, 'https://app.onhomeroom.com'),
+    // What the page holds now, for a button drawn after the first look.
+    now() {
+      const host = document.getElementById('__un-platform-link');
+      const tree = host ? host._shadow.children.flatMap((c) => [c, ...descendants(c)]) : [];
+      return { host, tree, one: (cls) => tree.find((el) => el.className === cls) || null, foot: pageFoot({ document }) };
+    },
     notice: registered[registered.length - 1] || null, need: byClass('need'),
     fab: byClass('fab'), panel: all.find((el) => /^panel\b/.test(el.className)) || null, bar: byClass('bar'),
     grip: byClass('grip'), dock: all.find((el) => /^dock\b/.test(el.className)) || null,
@@ -1330,6 +1386,47 @@ test('the button starts top-right and moves below what the app pins there, and o
     'the top of the right edge');
 });
 
+// 29 Dec 2026: an app's menu button in a header that scrolls with the page is
+// pinned by nothing, so the tab lay on it and the app had to move its menu.
+test('the button moves below a control it would cover, pinned or not', async () => {
+  const drop = async (bars) => {
+    const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars });
+    return parseFloat(r.dock.style.getPropertyValue('--un-drop')) || 0;
+  };
+  const menu = { top: 12, bottom: 56, left: 334, right: 378, control: true };
+  assert.equal(await drop([menu]), 52, 'the menu button of a header that scrolls with the page');
+  assert.equal(await drop([{ ...menu, control: 'hand' }]), 52, 'or a plain element with a click handler');
+  assert.equal(await drop([{ ...menu, left: 280, right: 324 }]), 0, 'one beside the tab is not under it');
+  assert.equal(await drop([menu, { top: 64, bottom: 108, left: 334, right: 378, control: true }]), 104,
+    'and below the next one down');
+  assert.equal(await drop([{ top: 0, bottom: 56 }, { top: 60, bottom: 100, left: 334, right: 378, control: true }]), 96,
+    'a control under a pinned header is cleared after the header');
+  assert.equal(await drop([{ top: 12, bottom: 56, left: 12, right: 378, control: true }]), 0,
+    'a full-width field it touches the end of is still usable');
+  assert.equal(await drop([{ top: 0, bottom: 844, left: 200, right: 390, control: true }]), 0, 'a tall panel is not a control');
+});
+
+test('beside a list whose every row ends in a button it stops under the first', async () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ({ top: 10 + i * 60, bottom: 50 + i * 60, left: 338, right: 378, control: true }));
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: rows });
+  assert.equal(parseFloat(r.dock.style.getPropertyValue('--un-drop')), 46,
+    'the first row cannot be scrolled out from under it; the others can');
+});
+
+test('a scrolled page does not move the button: it stays clear of what is at the top', async () => {
+  const menu = { top: 12, bottom: 56, left: 334, right: 378, control: true };
+  const passing = { top: 600, bottom: 640, left: 334, right: 378, control: true };
+  const r = await render(platformLinkBlock(versioned), { ...SHARED_APP, bars: [{ top: 0, bottom: 4000, position: 'static' }, menu, passing] });
+  const at = () => parseFloat(r.dock.style.getPropertyValue('--un-drop')) || 0;
+  assert.equal(at(), 52);
+  r.scroll(300);
+  assert.equal(at(), 52, 'the menu has gone by: it does not climb back over its place');
+  r.scroll(530);
+  assert.equal(at(), 52, 'nor follow a row passing under it');
+  r.scroll(0);
+  assert.equal(at(), 52);
+});
+
 // One tab on the edge (18 Dec 2026): the pill of dots and the floating tile
 // were two objects; the handle and the H now share one black tab, flush
 // against the screen's edge.
@@ -1551,6 +1648,76 @@ test('only a production app host qualifies', async () => {
   assert.ok(!(await drawn('localhost:3000')), 'plain local dev');
   assert.ok(!(await drawn('bread-bot.localhost:3000')), 'a single-label dev host');
   assert.ok(!(await drawn('a.b.onhomeroom.com')), 'deeper than one label under the apps domain');
+});
+
+// ── A change's preview, when Homeroom asks (29 Dec 2026) ─────────────────
+
+const PREVIEW = { host: 'bread-bot-3e3f5c--s42.preview.example', inIframe: true, framed: true };
+const SHOW = { __usernode_home_buttons: 'changed', value: { link: true } };
+const HIDE = { __usernode_home_buttons: 'changed', value: { link: false } };
+
+test('a preview asks once and draws nothing, reading nothing, until Homeroom says so', async () => {
+  const r = await render(platformLinkBlock(versioned), PREVIEW);
+  assert.equal(r.asked.length, 1);
+  assert.equal(r.asked[0].__usernode_home_buttons, 'get');
+  assert.equal(r.host, null);
+  assert.deepEqual(r.fetched, [], 'not even platform.json');
+  await r.fromParent({ __usernode_home_buttons: 'response', id: r.asked[0].id, value: { link: false } });
+  await r.fromParent({ __usernode_home_buttons: 'response', id: 'another', value: { link: true } });
+  await r.fromOther(SHOW);
+  assert.equal(r.now().host, null, 'a no, an answer to another question, and any other window');
+  assert.deepEqual(r.fetched, []);
+  await r.fromParent({ __usernode_home_buttons: 'response', id: r.asked[0].id, value: { link: true } });
+  assert.ok(r.now().host, 'and then the button');
+});
+
+test('only the platform may ask: another site around the preview gets nothing', async () => {
+  const r = await render(platformLinkBlock(versioned), PREVIEW);
+  await r.fromParent(SHOW, 'https://elsewhere.example');
+  assert.equal(r.now().host, null);
+  for (const host of ['bread-bot-3e3f5c.onhomeroom.com', 'bread-bot.preview.example', '--s42.preview.example']) {
+    const other = await render(platformLinkBlock(versioned), { ...PREVIEW, host });
+    assert.deepEqual(other.asked, [], `${host} is not a preview, so it does not ask`);
+  }
+  const alone = await render(platformLinkBlock(versioned), { ...PREVIEW, inIframe: false });
+  assert.deepEqual(alone.asked, [], 'nor does a preview opened on its own');
+  assert.equal(alone.host, null);
+});
+
+test('it is the same button and footer, put away and shown again without drawing twice', async () => {
+  const r = await render(platformLinkBlock(versioned), {
+    ...PREVIEW, host: 'bread-bot-3e3f5c--s42--ab12.preview.example', bars: [{ top: 0, bottom: 56 }],
+  });
+  await r.fromParent(SHOW);
+  const { host, foot, tree } = r.now();
+  const dock = tree.find((el) => /^dock\b/.test(el.className));
+  assert.equal(dock.style.getPropertyValue('--un-drop'), '52px', 'kept clear of the app as on its own address');
+  assert.ok(foot.host, 'with the footer');
+  assert.ok(!host.hidden);
+  await r.fromParent(HIDE);
+  assert.equal(host.hidden, true);
+  assert.equal(foot.host.hidden, true);
+  await r.fromParent(SHOW);
+  assert.equal(r.now().host, host, 'the same one');
+  assert.equal(host.hidden, false);
+  assert.equal(foot.host.hidden, false);
+  const css = platformLinkBlock(versioned);
+  assert.equal(css.split(':host([hidden]){display:none!important}').length - 1, 2, 'and hidden beats :host{all:initial}');
+});
+
+test('nothing in a preview leaves the frame or files anything: every link is a new tab', async () => {
+  const r = await render(platformLinkBlock(versioned), { ...PREVIEW, pathname: '/list', search: '?token=secret', suggest: { open: true } });
+  await r.fromParent(SHOW);
+  const { tree, one, foot } = r.now();
+  one('fab').click();
+  const links = [...tree, ...foot.all].filter((el) => el.tagName === 'A' && el.href);
+  assert.ok(links.length > 5);
+  for (const link of links) {
+    assert.equal(link.target, '_blank', `${said(link)} opens a new tab`);
+    assert.ok(!/token|secret|--s42/.test(link.href), `${link.href} carries nothing of the preview`);
+  }
+  assert.ok(links.some((link) => link.href === 'https://app.onhomeroom.com/#app/bread-bot-3e3f5c'), 'for the project the preview is of');
+  assert.ok(!r.fetched.some((f) => String(f.url).includes('/suggestions')), 'its suggestion box is never opened');
 });
 
 // ── Custom domains (#4405) ───────────────────────────────────────────────

@@ -553,6 +553,8 @@ const ADDED_IDS = {
   'staging-view-shots': 'The Before & after side of that switch: the change\'s shots viewer (AppView.shotsHtml), drawn over the preview frame, which keeps running.',
   'staging-vote-btn': 'The platform\'s Vote button in the change preview\'s header (See the vote once voted), opening the change\'s Votes card as the chat\'s vote card does.',
   'staging-comment-btn': 'Comment in the change preview\'s header: turns on comment mode over the preview; pins there go to the change\'s thread by default.',
+  'staging-buttons-btn': 'Homeroom\'s buttons, in the change preview\'s header: picks which of the controls Homeroom draws over an app are shown over the preview (features/staging/homeroom-buttons.tsx). Prerendered hidden, as every preview control that waits on state is.',
+  'staging-home-pill': 'The picture of the bell and the H over the previewed app, as they stand on a phone in Advanced mode: shown when that menu says so.',
   'staging-size-btn': 'Full window, and back beside the page, for a change preview standing in a column or the side panel (features/staging/placement.ts).',
   'staging-context': 'The one optional line under the change preview\'s header: the first-visit note, How to test and the shown-at moment.',
   'staging-note': 'The first-visit note in that line (the preview keeps its own data), with Got it, which puts it away on the device.',
