@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { Client } from './postgres.ts';
-import { publishedDeclarations, type Project } from './project.ts';
+import { type Project } from './project.ts';
 
 const require = createRequire(import.meta.url);
 const S = require('../schema');
@@ -57,7 +57,7 @@ class ReleaseRefused extends Error {
 /**
  * Makes `db` if needed with the data service's login password and
  * applies the project's additive declarations as a release. Answers {
- * release, secondYes: [message], breaking: [message], applied:
+ * release, breaking: [message], applied:
  * report }. `breaking` is what pages of the last release may still call
  * (A4): on Homeroom such a change must raise dapp.json's apiVersion.
  */
@@ -72,8 +72,8 @@ async function applyProject({ serverUrl, db, project, password }: Database & { p
     const client = await connect(db);
     const cur = await S.catalog.read(client);
     const last = S.catalog.lastSwitch(cur.records);
-    const cmp: { refusals: SchemaMessage[]; secondYes: SchemaMessage[]; breaking: SchemaMessage[] } = D.compareDeclarations(last?.declarations, project.declarations);
-    for (const message of require('../tables-only').changeProblems(last?.declarations, project.declarations, { published: publishedDeclarations(project.dir) ?? last?.declarations })) {
+    const cmp: { refusals: SchemaMessage[]; breaking: SchemaMessage[] } = D.compareDeclarations(last?.declarations, project.declarations);
+    for (const message of require('../tables-only').changeProblems(last?.declarations, project.declarations)) {
       cmp.refusals.push({ message });
     }
     if (cmp.refusals.length) throw new ReleaseRefused(cmp.refusals);
@@ -84,7 +84,7 @@ async function applyProject({ serverUrl, db, project, password }: Database & { p
       declHash: project.declHash,
       release,
     });
-    return { release, secondYes: cmp.secondYes.map((s) => s.message), breaking: cmp.breaking.map((b) => b.message), applied: report };
+    return { release, breaking: cmp.breaking.map((b) => b.message), applied: report };
   } finally {
     for (const c of clients) await c.end().catch(() => {});
     await admin.end().catch(() => {});

@@ -1038,7 +1038,16 @@ function compareDeclarations(base, next, opts = {}) {
     for (const [from, to] of pairs) renamed.set(from, to);
 
     for (const t of sortedKeys(base.tables)) {
-      if (renamed.has(t)) continue;
+      if (renamed.has(t)) {
+        if (sharing.isPeople(base.tables[t]) && !sharing.isPeople(next.tables[renamed.get(t)])) r.fail(`tables.${renamed.get(t)}`, `${quote(t)} held the people of ${quote(base.tables[t].shared.table)}: give this table another name`);
+        continue;
+      }
+      // Homeroom's own table of a shared one's people goes when that one is
+      // no longer shared by roles. It is part of the rule, not the author's.
+      if (sharing.isPeople(base.tables[t]) && renamed.has(base.tables[t].shared.table)) {
+        out.drops.tables.push(t);
+        continue;
+      }
       if (next.drop.tables.includes(t)) {
         out.drops.tables.push(t);
         breaking('table_removed', `tables.${t}`, `the table ${quote(t)} is dropped`);

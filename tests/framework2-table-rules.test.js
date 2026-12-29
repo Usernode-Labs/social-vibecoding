@@ -9,15 +9,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 
 process.env.DATABASE_URL ||= 'postgres://usernode:test@db.example.test:5432/usernode';
 
 const D = require('../src/framework2/declarations');
 const rules = require('../src/framework2/table-rules');
-const { changeProblems } = require('../src/framework2/tables-only');
 const live = require('../src/services/homeroom-bot-live');
 const review = require('../src/services/bot-review');
 const { readDeclarations } = require('../src/framework2/server-functions');
@@ -258,24 +255,16 @@ test('a branch\'s rules are read off its dapp.json, and a failed read stops noth
   assert.equal(rows[0].proposalDescription, description);
 });
 
-test('a preview lets a new table\'s rules be corrected, never a published one\'s', async (t) => {
-  const next = D.normalizeDeclarations(built({ messages: { access: { ...messages.access, remove: ['owner'] } } }));
-  const last = D.normalizeDeclarations(built());
-  assert.deepEqual(changeProblems(last, next), ['Keep the existing rules for messages.']);
-  assert.deepEqual(changeProblems(last, next, { published: D.emptyDeclarations() }), []);
-  assert.deepEqual(changeProblems(last, next, { published: last }), ['Keep the existing rules for messages.']);
-
-  const { publishedDeclarations } = await import('../src/framework2/dev-host/project.ts');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'table-rules-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { stdio: 'ignore' });
-  assert.equal(publishedDeclarations(dir), null, 'no repository to ask');
-  git('init', '-q');
-  fs.writeFileSync(path.join(dir, 'dapp.json'), JSON.stringify({ tables: { notes: { preset: 'members', columns: { t: text } } } }));
-  git('add', '.'); git('commit', '-qm', 'one'); git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  fs.writeFileSync(path.join(dir, 'dapp.json'), JSON.stringify(built()));
-  git('commit', '-qam', 'two');
-  assert.deepEqual(Object.keys(publishedDeclarations(dir).tables), ['notes']);
+test('other rules for a table that is already there are told, with those it had, and are the plan\'s to make', () => {
+  const next = built({ messages: { access: { ...messages.access, remove: ['owner'] } } });
+  const found = (plan) => rules.report({ manifest: next, base: built(), plan });
+  const { tables, differences } = found('# Plan');
+  assert.deepEqual(tables.map((x) => x.name), ['messages']);
+  assert.match(tables[0].text, /This is a change, also for the rows already there\. Until now: In each row of `clubs`\./);
+  assert.deepEqual(differences, ['The plan says nothing of other rules for the existing table messages.']);
+  assert.deepEqual(found(planned({ messages: { ...messages, access: { ...messages.access, remove: ['owner'] } } }, {})).differences, []);
+  assert.deepEqual(found(null).differences, [], 'nobody planned it');
+  assert.equal(rules.report({ manifest: built(), base: built(), plan: '# Plan' }), null);
 });
 
 test('the reviewer reads which rows cannot be deleted, and people do not', () => {

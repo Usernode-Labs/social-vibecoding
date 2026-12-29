@@ -58,7 +58,7 @@ const Z = require('./zones');
 const catalog = require('./catalog');
 const { splitStatements } = require('./split');
 const { run } = require('./run');
-const { OWNER_ROLE } = require('../sharing');
+const { OWNER_ROLE, isPeople } = require('../sharing');
 
 // The trigger that puts a shared row's owner on its people (platform.js).
 const OWNER_TRIGGER = 'hr_people_owner';
@@ -196,11 +196,17 @@ function diff(model, cur) {
   const abandonedColumn = (table, column) => additions.find((r) =>
     r.detail.columns.some(([t, c]) => t === table && c === column));
   const mapped = new Set([...curName.values()].filter(Boolean));
+  // The people of a table that is no longer shared by roles go with its rule
+  // (compareDeclarations says so too).
+  const leftBehind = (name) => {
+    const was = last?.declarations?.tables[name];
+    return !!was && isPeople(was) && mapped.has(was.shared.table);
+  };
   for (const name of cur.tables.keys()) {
     if (mapped.has(name)) continue;
     const pending = abandonedTable(name);
     if (pending) plan.pendingTables[name] = pending;
-    if (!(drop.tables || []).includes(name) && !pending) {
+    if (!(drop.tables || []).includes(name) && !pending && !leftBehind(name)) {
       throw new SchemaError('undeclared_removal', `The table ${name} is gone from the declarations but not listed under drop`, { table: name });
     }
     plan.dropTables.push(name);
@@ -561,7 +567,7 @@ function switchStatements(db, model, plan, cur) {
     const q = N.table(t.name);
     if (t.cur) {
       const defaults = t.columns.map((c) => `ALTER COLUMN ${N.ident(c.name)} ${c.default ? `SET DEFAULT ${c.default}` : 'DROP DEFAULT'}`);
-      // A preview's own table may still become anonymous, or stop being it.
+      // A table may become anonymous, or stop being it.
       if (t.anonymous === !!cur.tables.get(t.cur).columns.get('owner_id')?.default) {
         defaults.push(`ALTER COLUMN "owner_id" ${t.anonymous ? 'DROP DEFAULT' : `SET DEFAULT ${M.USER}`}`);
       }

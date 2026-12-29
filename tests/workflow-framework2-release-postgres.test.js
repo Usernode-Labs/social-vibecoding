@@ -669,14 +669,14 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     const changed = files.map(f => f.path === 'dapp.json' ? { ...f, content: JSON.stringify(manifest) } : f);
     COMMITS.set(SHA('0'), files);
     COMMITS.set(SHA('e'), changed);
-    t.after(() => { COMMITS.delete(SHA('0')); COMMITS.delete(SHA('e')); });
+    t.after(() => { for (const c of ['0', 'e', '7', '9']) COMMITS.delete(SHA(c)); });
 
     // This suite owns PostgreSQL and the workflow. Its disposable-worker boundary
     // returns the same browser assets a Vite build supplies to the frontend store.
     const worker = require('../src/framework2-platform/react-release');
     t.mock.method(worker, 'buildReactAssets', async (_config, app, sha) => {
       assert.equal(app.id, project.id);
-      assert.ok([SHA('0'), SHA('e')].includes(sha));
+      assert.ok(['0', 'e', '7', '9'].map(SHA).includes(sha));
       return [{ path: 'public/index.html', content: Buffer.from(page('<div id="root"></div>')) }];
     });
     await deploy(project, SHA('0'));
@@ -735,6 +735,34 @@ test('framework2-release against the full PostgreSQL schema', { timeout: 240000 
     assert.deepEqual(await access.forSession(pool, row({ status: 'merged' })), told, 'the same once it is live');
     const rules = await inDb(db, c => c.query("SELECT qual FROM pg_policies WHERE tablename = 'notes' AND policyname = 'hr_select'"));
     assert.match(rules.rows[0].qual, /owner_id/, 'the private table is live with its rule');
+
+    // A later change gives both live tables other rules, and another gives them back.
+    const opened = JSON.parse(JSON.stringify(manifest));
+    opened.tables.notes.preset = 'members';
+    opened.tables.entries.preset = 'private';
+    COMMITS.set(SHA('7'), changed.map(f => f.path === 'dapp.json' ? { ...f, content: JSON.stringify(opened) } : f));
+    COMMITS.set(SHA('9'), changed);
+    await inDb(db, c => c.query("INSERT INTO notes (text, owner_id) VALUES ('mine', 1)"));
+    const seen = () => inDb(db, async (c) => {
+      const as = async (id) => {
+        await c.query('BEGIN');
+        try {
+          await c.query("SELECT set_config('homeroom.user', $1, true), set_config('homeroom.role', 'member', true)", [String(id)]);
+          await c.query(`SET LOCAL ROLE "${S.roles(db).tbl}"`);
+          return (await c.query('SELECT (SELECT count(*)::int FROM entries) AS entries, (SELECT count(*)::int FROM notes) AS notes')).rows[0];
+        } finally { await c.query('ROLLBACK'); }
+      };
+      return [await as(1), await as(2)];
+    });
+    const one = { entries: 1, notes: 1 };
+    assert.deepEqual(await seen(), [one, { entries: 1, notes: 0 }]);
+    for (const [sha, other] of [[SHA('7'), { entries: 0, notes: 1 }], [SHA('9'), { entries: 1, notes: 0 }]]) {
+      const was = (await appRow(project)).current_release;
+      await deploy(project, sha);
+      assert.ok((await appRow(project)).current_release > was, 'the release is live');
+      assert.deepEqual(await seen(), [one, other]);
+      assert.deepEqual(await values(db), ['keep me']);
+    }
   });
 
   await t.test('deleting the app drops its database with its roles', async () => {

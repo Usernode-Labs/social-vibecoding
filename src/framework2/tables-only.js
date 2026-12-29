@@ -68,25 +68,26 @@ function sourceProblems(files, declarations, { read, firstVersion = false, agree
   return problems;
 }
 
+// A reference's onDelete is a rule about rows, not part of the column: a
+// table that becomes private may have to change it.
+const shapeOf = ({ onDelete, ...column }) => column;
+
 /**
  * What a change does to the tables of `base` that the framework does not
- * offer. A table's rules are fixed once it is in `published` (the base
- * itself, unless a preview says what its project has published): one that
- * only this change's own preview knows may still get them right.
+ * offer: a table or a column that goes or becomes another. A table's rules
+ * may change, any of them and either way. Its rows stay as they are, and
+ * the switch to the release writes every rule again (schema/apply.js).
  */
-function changeProblems(base, next, { published = base } = {}) {
+function changeProblems(base, next) {
   const problems = [];
   for (const [name, before] of Object.entries(base?.tables || {})) {
+    if (isPeople(before)) continue; // Comes and goes with the table it belongs to.
     const after = next.tables[name];
     if (!after) { problems.push('Keep the existing table ' + name + '.'); continue; }
-    const { columns, viaFunctions: closed = [], ...rules } = before;
-    const { columns: newColumns, viaFunctions: nowClosed = [], ...newRules } = after;
-    // Leaving more to functions only takes direct rights away, and no row
-    // changes, so a published table may do it. It may not go back.
-    const reopened = closed.some((right) => !nowClosed.includes(right));
-    if (published?.tables[name] && (reopened || !isDeepStrictEqual(rules, newRules))) problems.push('Keep the existing rules for ' + name + '.');
+    const { columns } = before;
+    const { columns: newColumns } = after;
     for (const [key, column] of Object.entries(columns)) {
-      if (!isDeepStrictEqual(column, newColumns[key])) problems.push('Keep the existing column ' + name + '.' + key + '.');
+      if (!newColumns[key] || !isDeepStrictEqual(shapeOf(column), shapeOf(newColumns[key]))) problems.push('Keep the existing column ' + name + '.' + key + '.');
     }
     for (const [key, column] of Object.entries(newColumns)) {
       if (!columns[key] && column.required && column.default == null) problems.push('Give the new required column ' + name + '.' + key + ' a default.');

@@ -130,9 +130,8 @@ function rightsOf(name, declarations) {
   return out;
 }
 
-// What the rows cannot say: which list's people a shared one goes by, and
-// whether its rows stay out of previews.
-const unsaid = (table) => [table.shared?.through ?? null, !!table.private];
+// What neither the rows nor `previews` say: which list's people a shared one goes by.
+const unsaid = (table) => table.shared?.through ?? null;
 
 /** Rows whose holders are the same before and after are one row with their rights. */
 function grouped(rows) {
@@ -165,7 +164,10 @@ function listChange(name, was, base, next) {
   }
   for (const [right, before] of had) rows.push({ right, before: before.who, after: NOBODY, more: false });
   if (rows.length) return { ...item, effect: rows.some((r) => r.more) ? 'wider' : 'narrower', rows: grouped(rows) };
-  return isDeepStrictEqual(unsaid(base.tables[was]), unsaid(table)) ? null : { ...item, effect: 'changed', rows: [] };
+  if (unsaid(base.tables[was]) !== unsaid(table)) return { ...item, effect: 'changed', rows: [] };
+  if (!!base.tables[was].private === !!table.private) return null;
+  // Nobody's rights change, only whether a preview has a copy of its rows.
+  return { ...item, effect: 'changed', rows: [], previews: table.private ? 'empty' : 'copied' };
 }
 
 const callers = (fn) => (fn.call === 'admin' ? 'admins' : 'members');

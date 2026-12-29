@@ -181,7 +181,6 @@ async function startDevHost({
       try {
         const applied = await applyProject({ serverUrl: pg.url, db: dbName, project, password: runtime.password });
         for (const notice of notices(project.declarations)) log('warn', notice);
-        for (const m of applied.secondYes) log('info', `On Homeroom this change needs a second person's Yes: ${m}`);
         if (applied.breaking.length) {
           const v = project.manifest?.apiVersion;
           const version = Number.isSafeInteger(v) ? v : 1;

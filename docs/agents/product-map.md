@@ -451,7 +451,8 @@ are in `AGENTS.md` ("Communities own projects"), which every session loads.
   is drawn under its name on its voting card, its own page and its section on
   a request's page, by one part
   (`features/dev-board/card/access-changes.tsx`): each list and action, who
-  before and who after, what opens or removes something first. The server
+  before and who after, what opens or removes something first, and whether
+  that includes what was added before. The server
   works it out from the version up for the vote, compared with the one it was
   made from (`src/framework2-platform/change-access.js`,
   `src/framework2/access-changes.js`); no model writes it and no vote reads

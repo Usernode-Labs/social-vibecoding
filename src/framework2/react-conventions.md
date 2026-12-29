@@ -27,7 +27,7 @@ Declare tables and columns in `dapp.json`. The CLI generates types from those de
 
 ## Who can see and change a table
 
-Pick one preset per new table: the first one that fits. Homeroom enforces it on every read, write, count and live list, so write no permission checks of your own.
+Pick one preset per table: the first one that fits. Homeroom enforces it on every read, write, count and live list, so write no permission checks of your own.
 
 | Preset | Who reads a row | Who changes it |
 | --- | --- | --- |
@@ -43,10 +43,10 @@ Use `members` for lists everyone keeps together, `owner` for posts and comments,
 - Someone who leaves the project loses access to their rows. They get them back by rejoining.
 - `"unique": [["poll", "owner_id"]]` on an `owner` table lets each person add one row per poll. No server function is needed for that.
 - A `unique` rule on a private table must include `owner_id`.
-- When a private or hidden table refers to a table everyone reads, use an optional `ref` with `"onDelete": "setNull"`. The default deletes its rows along with the row they refer to. It is refused unless that table declares `onOwnerDeleted`, which an existing table cannot add.
+- When a private or hidden table refers to a table everyone reads, use an optional `ref` with `"onDelete": "setNull"`. The default deletes its rows along with the row they refer to. It is refused unless that table declares `onOwnerDeleted`.
 - A table that refers to a private table must say `"private": true`.
-- An existing table keeps its preset. To make part of the data private, add a new table. The one rule you may add to it is `viaFunctions`, and it cannot be taken back.
-- When you add an `owner` or `private` table, correct any text that says members share everything, such as the notice in the root layout. The build refuses Homeroom's original notice in that case. A root layout that shows `accessLines` from `.homeroom/access` needs nothing: Homeroom writes those lines from `dapp.json` on every build. An older project can replace its notice with them: `import { accessLines } from '../../.homeroom/access'`, then one paragraph per line.
+- An existing table's rules can change too, its preset included, when the request asks for that: change them in `dapp.json`. The rows already in it stay and follow the new rules. So opening a `private` table shows what people wrote as private. If only new rows should be open, or only part of the data private, add a new table instead.
+- When you add an `owner` or `private` table, or change a table's rules, correct any text on a screen that says otherwise, such as a notice that members share everything. The build refuses Homeroom's original notice in that case. A root layout that shows `accessLines` from `.homeroom/access` needs nothing: Homeroom writes those lines from `dapp.json` on every build. An older project can replace its notice with them: `import { accessLines } from '../../.homeroom/access'`, then one paragraph per line.
 - Test it with two people: `as('ana')` adds a row, and `as('ben')` must fail to read or change it.
 
 ## Rows shared with chosen people
@@ -191,14 +191,14 @@ export function BorrowButton({ tool }: { tool: number }) {
 - **Input.** It is checked against `input` before your code runs.
 - **Live lists.** Rows it changes show up in everyone's live lists. What it returns is not live: to show a total that updates by itself, keep it in a table the function writes. When it comes from rows people may not see, make that table `anonymous` (below).
 
-**`viaFunctions`**, on a table in `dapp.json`, closes the direct way in. It lists any of `add`, `edit` and `remove`: only functions that are allowed to may do those, whoever asks. Without it people can still write to the table directly, past whatever your function checks. It works with every preset, and may be added to an existing table.
+**`viaFunctions`**, on a table in `dapp.json`, closes the direct way in. It lists any of `add`, `edit` and `remove`: only functions that are allowed to may do those, whoever asks. Without it people can still write to the table directly, past whatever your function checks. It works with every preset.
 
 **Look for the way round.** Before you finish, ask what else could change the answer to each check:
 
 - Closing `add` alone is seldom enough. While `edit` is open, people can move their own row onto a full event. Close it too, unless nothing a function checks is in those rows.
 - What the check reads counts as well: a limit, a counter, a "closed" mark. If somebody may edit that row, they can change the answer. Close `edit` there too and change it in a function, unless the request lets that person change it.
 
-**`"anonymous": true`**, on a table in `dapp.json`, records nobody as who added a row: `owner_id` is null. It is for rows the app keeps, such as totals of secret votes: otherwise the first voter's id is on the total. The table has the `members` preset and `"add"` in `viaFunctions`. To name somebody there on purpose, add a `user` column.
+**`"anonymous": true`**, on a table in `dapp.json`, records nobody as who added a row: `owner_id` is null. It is for rows the app keeps, such as totals of secret votes: otherwise the first voter's id is on the total. The table has the `members` preset and `"add"` in `viaFunctions`. To name somebody there on purpose, add a `user` column. Set on an existing table, it leaves the names already recorded.
 
 ```json
 "totals": { "preset": "members", "viaFunctions": ["add", "edit", "remove"], "anonymous": true, "columns": { "votes": { "type": "int", "required": true, "default": 0 } } }
@@ -235,9 +235,7 @@ test('a tool is lent to one person at a time', async () => {
 
 ## Changing the starter safely
 
-Changing or dropping an existing declaration can leave the running preview serving the previous schema even when fresh tests pass. Restore the previous declarations, add new ones alongside them and check the running screen again. Replace example tests with behavior checks for your own tables. Keep interactive sample data in local React state, separate from shared rows.
-
-A new table's rules can still be corrected until its change is merged. Then they are fixed.
+Keep existing tables and columns as they are: dropping, renaming or altering one is refused, and can leave the running preview serving the previous schema even when fresh tests pass. Restore it, add new ones alongside and check the running screen again. A table's rules may change. Replace example tests with behavior checks for your own tables. Keep interactive sample data in local React state, separate from shared rows.
 
 ## People and their names
 

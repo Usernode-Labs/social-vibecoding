@@ -3606,8 +3606,8 @@ const PLAN_FUNCTION_LINES = Object.freeze([
   '- Closed to ways round. A check in a function is worth nothing while people can still make the same change to the',
   '  table directly: list what only functions may do in the table\'s `"viaFunctions"`, any of "add", "edit" and "remove".',
   '  Moving or changing a row can break a limit as well as adding one. So can changing what the function reads, such as',
-  '  the limit itself, a counter or "closed": say who may change each. For an existing table give only `viaFunctions`;',
-  '  its other rules stay. If no table rule or function can hold what the request asks, that is the BLOCKED case below.',
+  '  the limit itself, a counter or "closed": say who may change each. For an existing table whose other rules stay,',
+  '  give only `viaFunctions`. If no table rule or function can hold what the request asks, that is the BLOCKED case below.',
   '- Silent about who did what, where the request is. A row a function adds names its caller to everybody who sees the',
   '  row. For a table that only shows results, such as totals of rows people may not see, use `"preset": "members"` with',
   '  `"viaFunctions": ["add", "edit", "remove"]` and `"anonymous": true`: then nobody is recorded.',
@@ -3629,6 +3629,7 @@ const FIRST_VERSION_FUNCTION_LINES = Object.freeze([
 // block and compares the two).
 const PLAN_TABLE_RULES_LINES = Object.freeze([
   '- Exact about who can see and change data. For each new table that not every member may read and change alike,',
+  '  and each existing one whose rules the request changes (its rows stay and follow the new rules),',
   '  "Technical implementation" gives its rules as they will stand in dapp.json, in one JSON code block:',
   '  `{ "tables": { "<name>": { "preset": ... } } }` with the preset and its sharing keys only, no columns. The build',
   '  copies it word for word. Start from the request: for each kind of person it names, what they may see, add,',

@@ -16,6 +16,7 @@ process.env.DATABASE_URL ||= 'postgres://usernode:test@db.example.test:5432/user
 
 const S = require('../src/framework2/schema');
 const D = require('../src/framework2/declarations');
+const { changeProblems } = require('../src/framework2/tables-only');
 const { SHAPES, rootOf, followersOf, allowed, mayGive, movable } = require('./lib/shared-shapes');
 
 const BASE = process.env.TEST_DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
@@ -354,4 +355,104 @@ test('rows already there get their owner\'s entry once, and an owner already on 
   const again = await apply({ groups });
   assert.equal(again.switch.filter((sql) => /INSERT INTO public\."groups_people"/.test(sql)).length, 0);
   assert.equal((await rows()).length, 3);
+});
+
+// What a person may do to a row under each preset, written by hand.
+const MAY = {
+  members: () => ({ read: true, edit: true, remove: true }),
+  owner: ({ mine, admin }) => ({ read: true, edit: mine, remove: mine || admin }),
+  private: ({ mine }) => ({ read: mine, edit: mine, remove: mine }),
+  shared: ({ mine }) => ({ read: mine, edit: mine, remove: mine }),
+  hidden: () => ({ read: false, edit: false, remove: false }),
+};
+
+test('a table with rows takes any other rules, and gives them back, without touching a row', { timeout: 120000 }, async (t) => {
+  const tables = (preset, more = {}) => ({ notes: { preset, columns: { t: { type: 'text' } }, ...more } });
+  const f = await database(t, tables('members'));
+  if (!f) return;
+  const { q, as, apply } = f;
+  await q("INSERT INTO notes (owner_id, t) VALUES (1, 'one'), (2, 'two'), (NULL, 'nobody''s')");
+  const rows = () => q('SELECT * FROM notes ORDER BY id');
+  const before = await rows();
+  const people = [
+    { who: 'the author', id: 1, platform: 'member' }, { who: 'another member', id: 5, platform: 'member' },
+    { who: 'an admin', id: 6, platform: 'admin' }, { who: 'the author, who left', id: 1, platform: 'signed_in' },
+  ];
+  const wrong = [];
+  let last = declare(tables('members'));
+  const change = async (next, what) => {
+    const cmp = D.compareDeclarations(last, declare(next));
+    assert.deepEqual([changeProblems(last, declare(next)), cmp.refusals, cmp.breaking], [[], [], []], what);
+    last = declare(next);
+    return apply(next);
+  };
+  const names = Object.keys(MAY);
+  for (const from of names) for (const to of names) {
+    if (from === to) continue;
+    await change(tables(from), `to ${from}`);
+    await change(tables(to), `${from} to ${to}`);
+    assert.deepEqual(await rows(), before, `${from} to ${to} keeps every row`);
+    for (const p of people) for (const [id, owner] of [[1, 1], [2, 2], [3, null]]) {
+      const inProject = p.platform !== 'signed_in';
+      const may = MAY[to]({ mine: p.id === owner, admin: p.platform === 'admin' });
+      for (const [right, sql] of [['read', 'SELECT id FROM notes WHERE id = $'], ['edit', "UPDATE notes SET t = 'x' WHERE id = $ RETURNING id"], ['remove', 'DELETE FROM notes WHERE id = $ RETURNING id']]) {
+        const got = await as(p, sql.replace('$', id));
+        if (got !== (inProject && may[right])) wrong.push(`${from} to ${to}: ${p.who} ${got ? 'may' : 'may not'} ${right} row ${id}`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+
+  // Left to functions, with nobody recorded, and taken back.
+  await change(tables('members', { viaFunctions: ['add', 'edit', 'remove'], anonymous: true }), 'closed');
+  const ana = people[0];
+  assert.equal(await as(ana, "INSERT INTO notes (t) VALUES ('n')"), false);
+  assert.equal(await as(ana, 'DELETE FROM notes WHERE id = 1'), false);
+  assert.deepEqual(await rows(), before, 'the names already recorded stay');
+  await change(tables('owner'), 'open again');
+  assert.equal(await as(ana, "INSERT INTO notes (t) VALUES ('mine')", { keep: true }), true);
+  assert.equal(String((await q("SELECT owner_id FROM notes WHERE t = 'mine'"))[0].owner_id), '1');
+});
+
+test('a shared table made private leaves its rows and lets go of its people, and can be shared again', { timeout: 60000 }, async (t) => {
+  const lists = (rule) => ({ lists: { ...rule, columns: { name: { type: 'text' } } } });
+  const shared = lists({ preset: 'shared' });
+  const f = await database(t, shared);
+  if (!f) return;
+  const { q, as, apply } = f;
+  await q("INSERT INTO lists (owner_id, name) VALUES (1, 'a')");
+  await q('INSERT INTO lists_people (owner_id, "row", person, role) VALUES (1, 1, 5, \'viewer\')');
+  const ben = { id: 5, platform: 'member' };
+  const sees = () => as(ben, 'SELECT id FROM lists WHERE id = 1');
+  assert.equal(await sees(), true);
+  await apply(lists({ preset: 'private' }));
+  assert.equal(await sees(), false);
+  const [kept] = await q("SELECT name, detail FROM _homeroom_schema WHERE kind = 'kept'");
+  assert.equal(kept.detail.table, 'lists_people');
+  assert.equal((await q(`SELECT person::int FROM "${kept.name}" WHERE role = 'viewer'`))[0].person, 5, 'kept for a while, as anything removed');
+  await apply(shared);
+  assert.equal(await sees(), false, 'nobody is let in again by the way back');
+  assert.deepEqual(await q('SELECT person::int, role FROM lists_people'), [{ person: 1, role: 'owner' }]);
+  // Without roles there is nobody but the owner to share with.
+  await apply(lists({ preset: 'shared', roles: [], access: { read: ['members'] } }));
+  assert.equal(await sees(), true);
+});
+
+test('what a table\'s new rules need of the rest is changed with them, or refused before anything is', { timeout: 60000 }, async (t) => {
+  const tables = (preset, onDelete, more = {}) => ({
+    lists: { preset: 'members', columns: { name: { type: 'text' } }, onOwnerDeleted: 'keep' },
+    items: { preset, ...more, columns: { list: { type: 'ref', to: 'lists', onDelete }, t: { type: 'text' } } },
+  });
+  const f = await database(t, tables('members', 'restrict'));
+  if (!f) return;
+  const { q, as, apply } = f;
+  await q("INSERT INTO lists (owner_id, name) VALUES (1, 'a')");
+  await q("INSERT INTO items (owner_id, list, t) VALUES (1, 1, 'x'), (1, 1, 'x')");
+  assert.throws(() => declare(tables('private', 'restrict')), /never "restrict"/);
+  await apply(tables('private', 'setNull'));
+  assert.equal(await as({ id: 5, platform: 'member' }, 'DELETE FROM lists WHERE id = 1', { keep: true }), true);
+  assert.deepEqual((await q('SELECT list, t FROM items')), [{ list: null, t: 'x' }, { list: null, t: 'x' }]);
+  // A rule its rows already break changes nothing.
+  await assert.rejects(apply(tables('members', 'setNull', { unique: [['owner_id', 't']] })), (e) => e.name === 'SchemaError');
+  assert.equal(await as({ id: 5, platform: 'member' }, 'SELECT id FROM items'), false, 'still private');
 });
