@@ -508,6 +508,11 @@ departures from the plan above, each for a reason found while building:
   several times a day. Both in-app engines use a stale copy of a file with
   no network (measured for WebKit; Blink marks every subresource request
   for it).
+  Since 30 Dec 2026 the bridge and the native kit carry the app's build in
+  their address (`un-v`), as the app's own files do. A kept copy may run
+  once more before the new one is used, and an app's new build can be the
+  first to need a function that copy lacks: the first open after an app's
+  first room went live failed with "window.homeroom.room is not a function".
 - **No deploy-time check for which apps' pages load without a token.** The
   shell learns it on each device instead: a frame at the new address whose
   bridge never says it opened (a page that answered 401, or an app with no

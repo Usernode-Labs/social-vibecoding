@@ -116,6 +116,9 @@
       u.hash = "";
       return u.toString();
     }
+    function unversioned(u) {
+      return u.replace(/([?&])un-v=[^&]*(&|$)/, function (_, lead, end) { return end ? lead : ""; });
+    }
     function readFiles() {
       try {
         var list = JSON.parse(localStorage.getItem(FILES_KEY));
@@ -129,7 +132,10 @@
         if (k && add.indexOf(k) === -1) add.push(k);
       }
       if (!add.length) return;
-      var list = add.concat(readFiles().filter(function (u) { return add.indexOf(u) === -1; }));
+      // One address per file: an older build's (another `un-v`) is never
+      // loaded again, and a refresh would fetch every one of them.
+      var bare = add.map(unversioned);
+      var list = add.concat(readFiles().filter(function (u) { return bare.indexOf(unversioned(u)) === -1; }));
       try { localStorage.setItem(FILES_KEY, JSON.stringify(list.slice(0, MAX_FILES))); } catch (_) { /* full: kept as far as it goes */ }
     }
     try {
