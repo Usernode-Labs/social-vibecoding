@@ -193,6 +193,15 @@ function towardPair(value, from, to) {
   if (typeof value !== 'string') return value;
   return value === from.origin || value.startsWith(`${from.origin}/`) ? `${to.origin}${value.slice(from.origin.length)}` : value;
 }
+// The copy's real address for a request to its private one, which its headers name from here on.
+function towardCopy(target, headers) {
+  const address = pairUpstream(target);
+  headers.host = address.host;
+  for (const name of ['origin', 'referer']) {
+    if (headers[name] !== undefined) headers[name] = towardPair(headers[name], target, address);
+  }
+  return address;
+}
 // A legacy child app still on the Tailwind CDN script renders with it in
 // staging and production. It is an ordinary public host now; its use is
 // still counted, since apps are meant to move off it.
@@ -535,13 +544,7 @@ function forward(persona, req, res, target, side, vetted) {
   if (isDocument) diagnostic({ kind: 'document_request', documentOrdinal: ordinal, side,
     ...(persona ? { identityAttached: !!token } : {}) });
   let address = target;
-  if (pairHttps && origins.has(target.origin)) {
-    address = pairUpstream(target);
-    headers.host = address.host;
-    for (const name of ['origin', 'referer']) {
-      if (headers[name] !== undefined) headers[name] = towardPair(headers[name], target, address);
-    }
-  }
+  if (pairHttps && origins.has(target.origin)) address = towardCopy(target, headers);
   const transport = address.protocol === 'https:' ? https : http;
   // Pin a public destination to the address that was checked, so a second
   // lookup cannot answer with an internal one.
@@ -617,15 +620,47 @@ async function connectTunnel(req, client, head, onUpstream) {
   return undefined;
 }
 
+// A WebSocket of the pair's (a room of an app made on the new framework,
+// src/framework2/routes.js), signed in as every other request of its page is.
+function forwardSocket(persona, req, client, head) {
+  const asked = new URL(req.url, `http://${client.pairAuthority.replace(/:80$/, '')}`);
+  const headers = { ...req.headers };
+  const target = withRealToken(persona, asked, headers);
+  const token = identityToken(persona, target, headers);
+  if (token) headers['x-usernode-token'] = token;
+  const address = towardCopy(target, headers);
+  const upstream = https.request(address, { headers });
+  const lines = (res) => `HTTP/1.1 ${res.statusCode} ${res.statusMessage}\r\n${
+    Object.entries(res.headers).flatMap(([name, value]) => [].concat(value).map((v) => `${name}: ${v}\r\n`)).join('')}`;
+  upstream.on('upgrade', (res, socket, first) => {
+    client.write(`${lines(res)}\r\n`);
+    if (first.length) client.write(first);
+    if (head?.length) socket.write(head);
+    socket.on('error', () => client.destroy());
+    socket.on('close', () => client.destroy());
+    client.on('close', () => socket.destroy());
+    socket.pipe(client);
+    client.pipe(socket);
+  });
+  // Refused: the page asks again over plain HTTP for the reason.
+  upstream.on('response', (res) => { res.resume(); reject(client, res.statusCode); });
+  upstream.on('error', () => reject(client, 502));
+  client.on('close', () => upstream.destroy());
+  upstream.end();
+}
+
 // Playwright's own requests (the sign-in's, session-bootstrap.js) open a
 // tunnel even to an http address. Of a pair served over https, nothing need
 // answer at that port, so the tunnel ends here and its requests go on as any
-// other of the pair's do.
+// other of the pair's do. A browser opens one for a WebSocket too.
 function pairTunnel(persona) {
   const handle = handleRequest(persona);
   const inner = http.createServer((req, res) => {
     req.url = `http://${req.socket.pairAuthority.replace(/:80$/, '')}${req.url.startsWith('/') ? req.url : '/'}`;
     return handle(req, res);
+  });
+  inner.on('upgrade', (req, client, head) => {
+    try { forwardSocket(persona, req, client, head); } catch { client.destroy(); }
   });
   return (client, authority, head) => {
     client.pairAuthority = authority;

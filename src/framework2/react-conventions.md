@@ -1,7 +1,7 @@
 # Building a React tables project
 
 <!-- work-order:begin -->
-Workshop opens the prepared React, strict TypeScript and Vite 8 project. Edit src/routes/index.tsx for the first screen. Add a screen with a file such as src/routes/settings.tsx and createFileRoute('/settings'). Build with Homeroom's design kit (src/styles.css imports it) and follow the look CLAUDE.md records under "## Design". For data, copy src/routes/example.tsx: declare tables in dapp.json and use table() and useLiveRows() from src/tables.ts. Give each new table the first preset that fits: members (everyone in the project reads and changes every row), owner (everyone reads, only the member who added a row changes it) or private (only the member who added a row reads or changes it). Use shared only when what someone may do depends on being added to a row, such as a club or a project board: read the section Rows shared with chosen people first. When a rule depends on other rows, such as a limit or "not after it is closed", or several changes belong together, write a server function: read the section Server functions first. Homeroom enforces it. A filter or hidden button does not. Use homeroom.people() for the project's members and their names. The hook gets the initial rows, refreshes after committed writes, and unsubscribes on unmount. Preview data is isolated from the published project. Keep frontend.starter set to react-vite. Schema changes are additive even on the first build. Keep existing tables (including entries), columns, types and permissions. Remove the example route and its link if unused, keep its declaration, and add separate tables for real data. New columns on existing tables must be optional or have a default. Never reset data, add migrations or create an app server. Use the managed preview during hosted build and fix turns. Workshop starts social-vibecoding app dev for Fast Refresh and writes file/line diagnostics to .homeroom/preview.log. Start the same command in a local checkout. Run social-vibecoding app test for type, React lint, and two-user behavior checks. Copy tests/project.test.js. This project supports browser code, declared table operations and server functions.
+Workshop opens the prepared React, strict TypeScript and Vite 8 project. Edit src/routes/index.tsx for the first screen. Add a screen with a file such as src/routes/settings.tsx and createFileRoute('/settings'). Build with Homeroom's design kit (src/styles.css imports it) and follow the look CLAUDE.md records under "## Design". For data, copy src/routes/example.tsx: declare tables in dapp.json and use table() and useLiveRows() from src/tables.ts. Give each new table the first preset that fits: members (everyone in the project reads and changes every row), owner (everyone reads, only the member who added a row changes it) or private (only the member who added a row reads or changes it). Use shared only when what someone may do depends on being added to a row, such as a club or a project board: read the section Rows shared with chosen people first. When a rule depends on other rows, such as a limit or "not after it is closed", or several changes belong together, write a server function: read the section Server functions first. When people need to see what is not worth keeping (cursors, who is here), many changes a second, or a clock that runs while they watch, use a room: read the section Rooms first. Homeroom enforces it. A filter or hidden button does not. Use homeroom.people() for the project's members and their names. The hook gets the initial rows, refreshes after committed writes, and unsubscribes on unmount. Preview data is isolated from the published project. Keep frontend.starter set to react-vite. Schema changes are additive even on the first build. Keep existing tables (including entries), columns, types and permissions. Remove the example route and its link if unused, keep its declaration, and add separate tables for real data. New columns on existing tables must be optional or have a default. Never reset data, add migrations or create an app server. Use the managed preview during hosted build and fix turns. Workshop starts social-vibecoding app dev for Fast Refresh and writes file/line diagnostics to .homeroom/preview.log. Start the same command in a local checkout. Run social-vibecoding app test for type, React lint, and two-user behavior checks. Copy tests/project.test.js. This project supports browser code, declared table operations, server functions and rooms.
 <!-- work-order:end -->
 
 ## Screens and shared styles
@@ -234,6 +234,144 @@ test('a tool is lent to one person at a time', async () => {
   await as('ana').call('borrow', { tool: drill.id });
 });
 ```
+
+## Rooms
+
+A room is live, shared memory for the people looking at one row right now: a match, a map, a lesson. Homeroom connects people, checks who they are, saves the room and brings it back after a restart. You write its rules, in one file.
+
+### Does it need one?
+
+- It can wait half a second, and every change is worth keeping: **no room.** Use a list, with a server function if there are rules. Most games where people take turns fit here.
+- People need to see something not worth keeping (a cursor, who is here, "is typing"), or many changes a second, or a clock that runs while they watch: **a room.**
+
+A room sleeps when the last person leaves, and its clock stops. Nothing happens in it until somebody comes back.
+
+### One room for each row
+
+`on` names a table. Each of its rows has its own room.
+
+- **Who may watch:** whoever may see the row. When the app is shared outside the project, that includes visitors, who never take part.
+- **Who may take part** (send live values and call actions): every member. On a `shared` table, whoever may add rows to a table that follows it. To say otherwise, `act: ['owner', 'editor']`: roles of a shared table, or `owner`, `people`, `members`. For a rule about one person, check in the code.
+- It goes away with its row.
+
+### Three kinds of change
+
+| | For | Kept |
+| --- | --- | --- |
+| **Action** | a move, joining a side, starting a match | Saved first. Then the person is answered and everyone sees it. All of it or nothing |
+| **Live value** | a cursor, keys held down, "is typing" | Never. Gone when the person leaves |
+| **Tick** (optional) | movement, a countdown | About once a second. After a restart it may go back that far |
+
+**What should last goes in a table:** final scores, messages, finished work. An action can write to tables. The room's state is only for what is going on now, at most 64 KB. Use nothing else to remember things: a variable outside the state is lost at any moment.
+
+### Example
+
+A small space game. Everyone in the project sees the matches and flies in them. Points of a finished match are kept.
+
+```json
+{ "tables": {
+  "matches": { "preset": "owner", "columns": { "name": { "type": "text", "required": true, "maxLength": 80 } } },
+  "results": { "preset": "owner", "viaFunctions": ["add", "edit", "remove"],
+    "columns": { "match": { "type": "ref", "to": "matches", "required": true }, "points": { "type": "int", "required": true } } }
+} }
+```
+
+```ts
+// src/match.room.ts
+import { room } from 'homeroom/server';
+
+interface Ship { x: number; y: number; angle: number; points: number }
+interface Match { ships: Record<string, Ship>; left: number; claimed: string[] }
+
+export const match = room({
+  on: 'matches',
+  ticksPerSecond: 20,
+  live: { turn: { type: 'int', min: -1, max: 1 }, thrust: { type: 'bool' } },
+  start: (): Match => ({ ships: {}, left: 120, claimed: [] }),
+  tick(state, { players, seconds }) {
+    if (state.left <= 0) return;
+    state.left = Math.max(0, state.left - seconds);
+    for (const p of players) {
+      const ship = (state.ships[p.key] ??= { x: 0, y: 0, angle: 0, points: 0 });
+      ship.angle += (p.live.turn ?? 0) * 4 * seconds;
+      if (p.live.thrust) {
+        ship.x += Math.cos(ship.angle) * 90 * seconds;
+        ship.y += Math.sin(ship.angle) * 90 * seconds;
+      }
+    }
+  },
+  actions: {
+    // Each screen calls this once the clock is at zero.
+    keepPoints: {
+      allow: { results: ['add'] },
+      async run(state, { player, row, db, fail }) {
+        const ship = state.ships[player.key];
+        if (state.left > 0) return fail('not_over', 'This match is still going.');
+        if (!ship || state.claimed.includes(player.key)) return fail('nothing', 'There is nothing to keep.');
+        state.claimed.push(player.key);
+        await db.query('INSERT INTO results (match, points) VALUES ($1, $2)', [row.id, ship.points]);
+      },
+    },
+  },
+});
+```
+
+```tsx
+import { useRoom } from 'homeroom/client';
+import { match } from './match.room';
+
+const game = useRoom(match, matchId); // { state, players, me, live, act, connected, error }
+game.live({ thrust: true });          // sent often. What you leave out stays as it was
+await game.act.keepPoints();          // answered once it is saved
+```
+
+- `state` is null until the room has opened. `players` is who takes part: `{ key, username, live }`.
+- `me` is this person's key, or null while they only watch. Show the controls only when it is not null.
+- `useRoom(match, null)` joins none, for a screen with no row chosen yet.
+- `connected` is false while the connection is away: say so, and keep showing the last state. Homeroom reconnects by itself and sends unanswered actions again, once each. `error` (`{ code, message }`) is set when the person may not be here or the row is gone.
+- A refused action throws a `HomeroomError`, as a function's does.
+
+Everyone's pointer on a map, whole server side. The pins on it are ordinary rows of a table:
+
+```ts
+export const map = room({ on: 'maps', live: { x: { type: 'number' }, y: { type: 'number' } } });
+```
+
+### The pieces
+
+- `live`: values each person sends, written like a function's `input`. Homeroom refuses wrong ones. `null` clears one. **Everyone in the room sees everyone's live values**, so nothing secret goes there. Only `tick` reads them.
+- `start({ row })`: the first state, plain JSON. Write its type, as above. Left out, it is `{}`.
+- `tick(state, { players, seconds, now })`, with `ticksPerSecond` from 1 to 20: changes the state. It must be quick, and it has no `db`: when something it finds should last, let an action keep it. Never trust a screen to say what the score is: work it out here.
+- `actions`: each has `input` and `allow`, as a server function's, and `run(state, { input, row, player, user, db, now, fail })`. It changes the state in place. `db`, `user`, `now` and `fail` are a server function's. `fail`, or an error, undoes the state and the rows together. What it returns goes to that person alone.
+- `player.key`: who somebody is in this room, for the state. The screen gets names for keys from `players`. It is not their id. To know the row's owner in an action, compare `row.owner_id` with `user.id`. To name a person in a table later, keep their `user.id` in the state.
+- `view(state, { me })`: what one person gets, `me` being their key, or null for somebody who only watches. **Without it, everybody in the room gets the whole state, even what no screen shows.** Give it whenever the state holds something somebody may not know: a hand of cards, for example. It is also how to keep what is sent under 16 KB a person, the most there is.
+- An action with the same rights as a function needs the same care: close the direct way with `viaFunctions`, which covers actions too.
+
+`on`, `ticksPerSecond`, `live`, `act`, `input` and `allow` are written out in plain values. A `.room.ts` file exports only rooms. Server functions stay in `.server.ts` files. A room cannot reach the internet, use npm packages, or do anything while nobody is in it.
+
+**Limits:** 50 people taking part and 200 connected in one room, 50 actions a second in one room, 2 milliseconds for a tick on average. A project has at most 20 rooms, each with at most 30 actions.
+
+**Changing a room later.** People may be in it when a change goes live, with a state the old code wrote. When the shape of the state changes, raise `version` (a whole number, 1 when left out) and give `upgrade(old)`, which returns today's state from what any earlier version saved.
+
+**Test it** with two people, and move the clock yourself: in tests it stands still.
+
+```js
+test('points are kept once the match is over', async () => {
+  const ana = as('ana');
+  const row = await ana.table('matches').create({ name: 'One' });
+  const a = await ana.room('match', row.id);
+  const b = await as('ben').room('match', row.id);
+  a.live({ thrust: true });
+  await b.until((r) => r.players.find((p) => p.key === a.me)?.live.thrust); // it has arrived
+  await assert.rejects(a.act.keepPoints(), (e) => e.code === 'not_over');
+  await a.advance(121); // seconds
+  await a.act.keepPoints();
+  await a.restart();    // a room that stops without warning: what was answered is still there
+  await assert.rejects(a.act.keepPoints(), (e) => e.code === 'nothing');
+});
+```
+
+`room()` answers `{ state, players, me, connected, error, live, act, until, advance, cut, restart, leave }`. `cut()` loses the connection and waits until it is back.
 
 ## Changing the starter safely
 

@@ -66,6 +66,11 @@
 //   /_homeroom/v1/live       the table service, as one long request on a
 //                   connection of its own, never from the shared pool
 //   /_homeroom/v1/f/<name>   the app's runner, as a Wasm twin's request is
+//   /_homeroom/v1/r/<room>/<row>   the room's runner, as a WebSocket: every
+//                   connection to one room goes to one runner. While it is
+//                   open the platform is asked about it again every
+//                   ROOM_RENEW_MS: the new pass goes to that runner beside
+//                   the socket, and a refusal ends the socket
 //
 // Every write carries `x-usernode-op = sha256(app, the SDK's X-Homeroom-Op,
 // method, path, sha256(body))`, and X-Homeroom-Op is never passed on. An
@@ -132,7 +137,12 @@ const GATE_HEADERS = ['x-usernode-draft', 'x-usernode-draft-start', 'x-usernode-
 // out of GATE_HEADERS, so an old app receives a request exactly as before;
 // the platform is never asked with them.
 const NEW_APP_HEADERS = ['x-usernode-framework', 'x-usernode-kind', 'x-usernode-release', 'x-usernode-api-oldest',
-  'x-usernode-spa', 'x-usernode-frontend-pass', 'x-homeroom-op'];
+  'x-usernode-spa', 'x-usernode-frontend-pass', 'x-homeroom-op',
+  // What this gate names a room's connection by.
+  'x-usernode-conn'];
+// How often the platform is asked again about somebody in a room. Their pass
+// lasts four times that (pass-claims.js), so one missed answer ends nothing.
+const ROOM_RENEW_MS = 30_000;
 // A new-framework app's services: how long a connection may take, and how
 // long the table service may take to begin its answer (its statements stop
 // at 30 s) or a live stream its headers (it sends them at once).
@@ -382,6 +392,7 @@ function createGate({
   newApiConnectMs = NEW_API_CONNECT_MS,
   tablesAnswerMs = TABLES_ANSWER_MS,
   liveAnswerMs = LIVE_ANSWER_MS,
+  roomRenewMs = ROOM_RENEW_MS,
   wakeWaitMs = 45_000,
   wakePollMs = 1000,
   activity = createActivity(),
@@ -956,7 +967,7 @@ function createGate({
       log.warn?.('[app-gate] a new app\'s decision named another kind of path', kind, decision.headers['x-usernode-kind']);
       return sendText(res, 502, '502 Bad Gateway');
     }
-    if (framework2.tooOld(req.headers['x-usernode-api-version'], decision.headers['x-usernode-api-oldest'])) {
+    if (framework2.tooOld(framework2.versionOf(req), decision.headers['x-usernode-api-oldest'])) {
       forgetHost(String(req.headers.host || '').toLowerCase());
       return sendJson(res, 426, UPGRADE_REQUIRED);
     }
@@ -969,6 +980,8 @@ function createGate({
     const upstream = String(decision.headers['x-usernode-upstream'] || '');
     if (!SERVICE_NAME_RE.test(upstream)) return sendText(res, 502, '502 Bad Gateway');
     if (kind === 'live') return proxyLive(req, res, decision, upstream);
+    // Without a socket a room only says whether this person may join it.
+    if (kind === 'room' && req.method !== 'GET') return sendJson(res, 405, { error: { code: 'method_not_allowed', message: 'A room is opened with GET.' } }, { allow: 'GET' });
     return proxyNewApi(req, res, decision, upstream, kind);
   }
 
@@ -1109,6 +1122,12 @@ function createGate({
     return headers;
   }
 
+  // What a runner is chosen by: the app's database, and for a room the room too.
+  function newRouteKey(req, pass, kind) {
+    const key = routeKey(pass, String(req.headers.host || '').toLowerCase().replace(/:\d+$/, ''));
+    return kind === 'room' ? framework2.roomKey(key, req.url) : key;
+  }
+
   // A table call or a function call (B5): held whole within B2's limits,
   // named when it writes, and sent once more, on a new connection (to
   // another runner, for a function), when the service fails before it
@@ -1138,13 +1157,14 @@ function createGate({
       }
       headers['content-length'] = String(body.length);
       const service = upstreamTarget(upstream);
-      const key = routeKey(pass, String(req.headers.host || '').toLowerCase().replace(/:\d+$/, ''));
+      const key = newRouteKey(req, pass, kind);
+      const runner = kind === 'fn' || kind === 'room';
       const answerMs = kind === 'fn' ? wasmAnswerMs : tablesAnswerMs;
-      const connectMs = kind === 'fn' ? wasmConnectMs : newApiConnectMs;
+      const connectMs = runner ? wasmConnectMs : newApiConnectMs;
       const send = async (attempt, avoid) => {
         // A function goes to its app's runner, chosen as a twin's request is;
         // a table call to the table service's address.
-        const addr = kind === 'fn' ? await pickRunner(upstream, avoid, key).catch(() => null) : null;
+        const addr = runner ? await pickRunner(upstream, avoid, key).catch(() => null) : null;
         const target = addr ? { host: addr, port: service.port } : service;
         const sendHeaders = attempt === 1 ? headers : { ...headers, 'x-usernode-resend': '1' };
         const proxied = http.request({
@@ -1304,9 +1324,16 @@ function createGate({
       return;
     }
     if (socket.destroyed) return;
-    // A new-framework app has no WebSocket (its updates are /live); the
-    // platform refuses one, and an answer that says otherwise is not used.
+    // A new-framework app's one WebSocket is a room's (its lists' updates are
+    // /live); the platform refuses any other, and an answer that says
+    // otherwise is not used.
     if (isNewFramework(decision)) {
+      const upstream = String(decision.headers['x-usernode-upstream'] || '');
+      if (framework2.kindOf(req.url) === 'room' && decision.headers['x-usernode-kind'] === 'room'
+        && req.method === 'GET' && SERVICE_NAME_RE.test(upstream)) {
+        await proxyRoom(req, socket, head, decision, upstream);
+        return;
+      }
       socket.end('HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-length: 0\r\n\r\n');
       return;
     }
@@ -1334,6 +1361,88 @@ function createGate({
     up.on('error', () => { endActivity(); socket.destroy(); });
     up.once('close', endActivity);
     socket.on('close', () => { endActivity(); up.destroy(); });
+  }
+
+  function endSocket(socket, status, body = '', extra = '') {
+    socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status] || 'Error'}\r\n${body ? 'content-type: application/json; charset=utf-8\r\n' : ''}${extra}`
+      + `connection: close\r\ncontent-length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  }
+
+  // One person's connection to a room. A browser is told nothing about a
+  // socket that did not open, so the SDK then asks the same path plainly.
+  async function proxyRoom(req, socket, head, decision, upstream) {
+    if (framework2.tooOld(framework2.versionOf(req), decision.headers['x-usernode-api-oldest'])) {
+      forgetHost(String(req.headers.host || '').toLowerCase());
+      endSocket(socket, 426, UPGRADE_REQUIRED);
+      return;
+    }
+    const pass = String(decision.headers['x-usernode-pass'] || '');
+    const conn = crypto.randomUUID();
+    const headers = { ...newApiHeaders(req, pass), 'x-usernode-conn': conn, connection: 'Upgrade', upgrade: 'websocket' };
+    const service = upstreamTarget(upstream);
+    const key = newRouteKey(req, pass, 'room');
+    let avoid = null;
+    let up = null;
+    for (let attempt = 1; attempt <= 2 && !up; attempt++) {
+      const addr = await pickRunner(upstream, avoid, key).catch(() => null);
+      up = await new Promise((resolve) => {
+        const s = net.connect(service.port, addr || service.host);
+        s.setTimeout(wasmConnectMs, () => s.destroy(new Error('the runner did not accept the connection in time')));
+        s.once('connect', () => { s.setTimeout(0); s.removeAllListeners('error'); resolve(s); });
+        s.once('error', () => { s.destroy(); resolve(null); });
+      });
+      if (!up && addr) {
+        avoid = addr;
+        passedOver.set(addr, Date.now() + WASM_PASS_OVER_MS);
+        recheckRunners(upstream);
+      }
+    }
+    if (!up) { endSocket(socket, 503, '', 'retry-after: 1\r\n'); return; }
+    // The page left meanwhile.
+    if (socket.destroyed) { up.destroy(); return; }
+    const host = up.remoteAddress;
+    let renewing = false;
+    const renew = setInterval(async () => {
+      if (renewing) return;
+      renewing = true;
+      try {
+        const next = await askOnce(req);
+        const allowed = next.status >= 200 && next.status < 300 && next.headers['x-usernode-kind'] === 'room';
+        // The platform's own trouble says nothing about this person.
+        if (!allowed && next.status >= 500) return;
+        if (!allowed || !await renewRoom(host, service.port, req, conn, String(next.headers['x-usernode-pass'] || ''))) socket.destroy();
+      } catch { /* Asked again at the next turn; the pass it has runs out. */ }
+      finally { renewing = false; }
+    }, roomRenewMs);
+    const done = () => { clearInterval(renew); socket.destroy(); up.destroy(); };
+    up.on('error', done);
+    up.once('close', done);
+    socket.once('close', done);
+    up.setNoDelay(true);
+    socket.setNoDelay?.(true);
+    // The path alone: the address carries the frame's token, which stops here.
+    const lines = [`GET ${framework2.pathOf(req.url)} HTTP/1.1`];
+    for (const [name, value] of Object.entries(headers)) for (const v of [].concat(value)) lines.push(`${name}: ${v}`);
+    up.write(lines.join('\r\n') + '\r\n\r\n');
+    if (head && head.length) up.write(head);
+    up.pipe(socket);
+    socket.pipe(up);
+  }
+
+  // The new pass of a connection, told to the runner that holds it. False
+  // when it holds no such connection.
+  function renewRoom(host, port, req, conn, pass) {
+    return new Promise((resolve, reject) => {
+      const ask = http.request({ hostname: host, port, path: framework2.pathOf(req.url), method: 'POST', agent: false, timeout: wasmConnectMs * 2,
+        headers: { host: String(req.headers.host || ''), 'x-usernode-pass': pass, 'x-usernode-conn': conn, 'content-length': '0' } }, (res) => {
+        res.resume();
+        res.on('end', () => (res.statusCode >= 500 ? reject(new Error(`the runner answered ${res.statusCode}`)) : resolve(res.statusCode === 200)));
+        res.on('error', reject);
+      });
+      ask.on('timeout', () => ask.destroy(new Error('the runner did not answer in time')));
+      ask.on('error', reject);
+      ask.end();
+    });
   }
 
   const server = http.createServer((req, res) => {

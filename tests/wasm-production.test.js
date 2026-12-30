@@ -893,9 +893,30 @@ test("production has its own runners and data service: each holds only productio
   assert.deepEqual(apart.labelSelector.matchLabels, { 'social.usernode.io/runtime-name': production.RUNNER_NAME });
   assert.deepEqual(prodRunner.spec.selector.matchLabels, { 'social.usernode.io/runtime-name': production.RUNNER_NAME });
 
+  // Its rooms runners are production's runner over again, let in wherever it
+  // is, and told apart from it by their runtime name alone.
+  const { wasmRoomsManifest } = kubernetes._wasmManifestsForTest;
+  const rooms = wasmRoomsManifest({ namespace: 'social-apps', cfg, image: 'r@sha256:9', platformUrl: 'http://platform' });
+  assert.equal(rooms.metadata.name, production.ROOMS_NAME);
+  assert.equal(rooms.spec.replicas, 2);
+  assert.equal(rooms.spec.template.spec.containers[0].image, 'r@sha256:9');
+  assert.equal(rooms.spec.template.metadata.labels['app.kubernetes.io/name'], production.RUNNER_NAME);
+  for (const labels of [rooms.spec.selector.matchLabels, rooms.spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].labelSelector.matchLabels]) {
+    assert.deepEqual(labels, { 'social.usernode.io/runtime-name': production.ROOMS_NAME });
+  }
+  const own = envOf(rooms);
+  assert.equal(own.get('WASM_APP_MAX_REQUESTS').value, '200');
+  own.delete('WASM_APP_MAX_REQUESTS');
+  assert.deepEqual(own, r, 'its keys, services and limits are the same');
+
   const names = (production_) => wasmServiceManifests('social-apps', { production: production_ }).map((s) => s.metadata.name);
   assert.deepEqual(names(true).filter((n) => !names(false).includes(n)),
     [production.RUNNER_NAME, production.DATA_NAME, `${production.RUNNER_NAME}-pods`, `${production.DATA_NAME}-pods`]);
+  const served = wasmServiceManifests('social-apps', { production: true, tables: true });
+  for (const [name, clusterIP] of [[production.ROOMS_NAME, undefined], [`${production.ROOMS_NAME}-pods`, 'None']]) {
+    const found = served.find((x) => x.metadata.name === name);
+    assert.deepEqual([found.spec.selector, found.spec.clusterIP], [{ 'social.usernode.io/runtime-name': production.ROOMS_NAME }, clusterIP]);
+  }
 }));
 
 // An app verifies a guest's token with USERNODE_GUEST_JWT_PUBLIC_KEY, which

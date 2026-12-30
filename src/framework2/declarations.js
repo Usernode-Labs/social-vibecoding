@@ -27,6 +27,8 @@
 // @property {1} v                 this shape's version
 // @property {Object<string, NormalizedTable>} tables       by table name
 // @property {Object<string, NormalizedFunction>} functions by function name
+// @property {Object<string, NormalizedRoom>} [rooms] by room name; present only
+//           when there is one
 // @property {NormalizedDrop} drop what this change removes (B8); kept in the
 //           release so the schema step knows a removal was meant. An entry
 //           that names nothing the base release has is a leftover and means
@@ -95,6 +97,18 @@
 //           may do there beyond what its caller may, on any row: some of
 //           'read', 'add', 'edit' and 'remove', in that order; present only
 //           when it lends something. Its SQL runs with its caller's rights.
+//
+// @typedef {Object} NormalizedRoom   what happens live on one row (rooms.js):
+// @property {string} on           the table whose rows have this room, one each
+// @property {string[]} act        who may take part: 'members' alone, or
+//           'owner' and roles of the shared table, of those who see the row
+// @property {number} ticksPerSecond   0 for a room with no clock
+// @property {number} version      of its saved state, 1 unless set
+// @property {boolean} view        it says what each person is sent
+// @property {boolean} upgrade     it takes a state saved by a lower version
+// @property {Object<string, NormalizedParam>} live   what a person sends often
+//           and nobody saves
+// @property {Object<string, {input, allow?}>} actions  as a function's
 //
 // @typedef {Object} NormalizedParam   a column's rules without `default`,
 //           `sort`, `onDelete` and `was`:
@@ -180,6 +194,9 @@ const NOT_EVERY_MEMBER_READS = Object.freeze(new Set(['owner', 'admin', 'none'])
 
 const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
 const FUNCTION_NAME_RE = /^[a-z][A-Za-z0-9]{0,63}$/;
+// A room's name and an action's: joined by a dot, they are how the database
+// knows whose rights a call has (schema/model.js), so each is short.
+const ROOM_NAME_RE = /^[a-z][A-Za-z0-9]{0,30}$/;
 const PARAM_NAME_RE = /^[a-z][A-Za-z0-9_]{0,63}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const MIGRATION_PATH_RE = /^migrations\/[^/]+\.sql$/;
@@ -192,6 +209,9 @@ const LIMITS = Object.freeze({
   tables: 100,
   columns: 100,
   functions: 100,
+  rooms: 20,
+  actions: 30, // in one room
+  ticksPerSecond: 20,
   params: 50,
   keys: 16, // unique keys, and indexes, per table
   keyColumns: 8,
@@ -230,6 +250,8 @@ const PARAM_KEYS_BY_TYPE = new Map([
   ['zone', new Set()],
 ]);
 const FUNCTION_KEYS = new Set(['call', 'input', 'allow']);
+const ACTION_KEYS = new Set(['input', 'allow']);
+const ROOM_KEYS = new Set(['on', 'act', 'ticksPerSecond', 'version', 'view', 'upgrade', 'tick', 'live', 'actions']);
 const DROP_KEYS = new Set(['tables', 'columns']);
 // What a function may be allowed on a table, and what a table may leave to
 // functions (reading is the preset's: `hidden` is read by functions only).
@@ -670,33 +692,107 @@ function readFunction(r, path, name, src) {
   r.unknownKeys(path, src, FUNCTION_KEYS, 'a function');
   const out = { call: 'members', input: {} };
   if (has(src, 'call')) out.call = r.word(`${path}.call`, src.call, CALL_RULES) ?? 'members';
-  if (has(src, 'input')) {
-    if (!isObject(src.input)) r.fail(`${path}.input`, 'is an object of parameters by name');
-    else {
-      const names = Object.keys(src.input);
-      if (names.length > LIMITS.params) r.fail(`${path}.input`, `a function has at most ${LIMITS.params} parameters`);
-      const input = {};
-      for (const raw of names) {
-        const { name: p, param } = readParam(r, `${path}.input.${raw}`, raw, src.input[raw]);
-        if (!param) continue;
-        if (has(input, p)) r.fail(`${path}.input.${raw}`, `the parameter ${quote(p)} is declared twice`);
-        else input[p] = param;
-      }
-      for (const p of sortedKeys(input)) out.input[p] = input[p];
-    }
+  readInputAndAllow(r, path, src, out);
+  return out;
+}
+
+function readParams(r, path, src) {
+  const input = {};
+  if (!isObject(src)) { r.fail(path, 'is an object of parameters by name'); return input; }
+  const names = Object.keys(src);
+  if (names.length > LIMITS.params) r.fail(path, `has at most ${LIMITS.params} parameters`);
+  for (const raw of names) {
+    const { name: p, param } = readParam(r, `${path}.${raw}`, raw, src[raw]);
+    if (!param) continue;
+    if (has(input, p)) r.fail(`${path}.${raw}`, `the parameter ${quote(p)} is declared twice`);
+    else input[p] = param;
   }
-  if (has(src, 'allow')) {
-    if (!isObject(src.allow)) r.fail(`${path}.allow`, `is an object of tables, each with a list of ${oneOfWords(FUNCTION_RIGHTS)}`);
+  return sortObject(input);
+}
+
+// What a function and a room's action both say: their input, and what they may do beyond their caller.
+function readInputAndAllow(r, path, src, out) {
+  if (has(src, 'input')) out.input = readParams(r, `${path}.input`, src.input);
+  if (!has(src, 'allow')) return;
+  if (!isObject(src.allow)) { r.fail(`${path}.allow`, `is an object of tables, each with a list of ${oneOfWords(FUNCTION_RIGHTS)}`); return; }
+  const allow = {};
+  for (const t of sortedKeys(src.allow)) {
+    const rights = readRights(r, `${path}.allow.${t}`, src.allow[t], FUNCTION_RIGHTS);
+    if (rights?.length) allow[t] = rights;
+  }
+  if (Object.keys(allow).length) out.allow = allow;
+}
+
+function readRoom(r, path, name, src) {
+  const named = (what, value) => {
+    if (!ROOM_NAME_RE.test(value)) r.fail(path, `${quote(value)} is not ${what} name (a lowercase letter, then letters and digits, at most 31)`);
+  };
+  named('a room', name);
+  if (!isObject(src)) return r.fail(path, 'a room is an object ({ "on": "<table>", … })');
+  r.unknownKeys(path, src, ROOM_KEYS, 'a room');
+  const out = { act: null, actions: {}, live: {}, on: null, ticksPerSecond: 0, upgrade: src.upgrade === true, version: 1, view: src.view === true };
+  if (typeof src.on !== 'string') r.fail(`${path}.on`, 'names the table whose rows have this room, one each');
+  else out.on = src.on;
+  if (has(src, 'ticksPerSecond')) {
+    const n = src.ticksPerSecond;
+    if (Number.isInteger(n) && n >= 1 && n <= LIMITS.ticksPerSecond) out.ticksPerSecond = n;
+    else r.fail(`${path}.ticksPerSecond`, `${quote(n)} is not a whole number from 1 to ${LIMITS.ticksPerSecond}, the most a room may have`);
+  }
+  if ((src.tick === true) !== has(src, 'ticksPerSecond')) r.fail(path, 'needs both tick and ticksPerSecond, or neither');
+  if (has(src, 'version')) {
+    if (Number.isInteger(src.version) && src.version >= 1 && src.version <= 1000000) out.version = src.version;
+    else r.fail(`${path}.version`, `${quote(src.version)} is not a whole number from 1`);
+  }
+  if (out.version > 1 && !out.upgrade) r.fail(`${path}.version`, `${out.version} needs upgrade(old), which turns a state saved by an earlier version into today's`);
+  if (has(src, 'act')) {
+    if (Array.isArray(src.act) && src.act.length && src.act.every((w) => typeof w === 'string')) out.act = [...new Set(src.act)];
+    else r.fail(`${path}.act`, 'is a list of who may take part, such as ["owner", "editor"]; leave it out for the usual people');
+  }
+  if (has(src, 'live')) out.live = readParams(r, `${path}.live`, src.live);
+  if (has(src, 'actions')) {
+    if (!isObject(src.actions)) r.fail(`${path}.actions`, 'is an object of actions by name');
     else {
-      const allow = {};
-      for (const t of sortedKeys(src.allow)) {
-        const rights = readRights(r, `${path}.allow.${t}`, src.allow[t], FUNCTION_RIGHTS);
-        if (rights?.length) allow[t] = rights;
+      const names = sortedKeys(src.actions);
+      if (names.length > LIMITS.actions) r.fail(`${path}.actions`, `a room has at most ${LIMITS.actions} actions`);
+      for (const action of names) {
+        const at = `${path}.actions.${action}`;
+        named('an action', action);
+        if (!isObject(src.actions[action])) { r.fail(at, 'an action is an object ({ "input": { … } })'); continue; }
+        r.unknownKeys(at, src.actions[action], ACTION_KEYS, 'an action');
+        out.actions[action] = { input: {} };
+        readInputAndAllow(r, at, src.actions[action], out.actions[action]);
       }
-      if (Object.keys(allow).length) out.allow = allow;
     }
   }
   return out;
+}
+
+/** The shared table's own row a row belongs to: { root, roles }, or null when its table is not shared. */
+function sharedBy(tables, table) {
+  if (!sharing.isShared(table)) return null;
+  const root = table.shared && has(tables, table.shared.table) ? tables[table.shared.table] : null;
+  return root?.shared ? { roles: root.shared.roles } : { roles: [] };
+}
+
+// A room's `on` and `act`, once the tables are read; `act` is written out.
+function settleRoom(r, path, room, tables) {
+  if (room.on == null) return;
+  const table = has(tables, room.on) ? tables[room.on] : null;
+  if (!table || sharing.isPeople(table)) { r.fail(`${path}.on`, `${quote(room.on)} is not a declared table`); return; }
+  if (table.read === 'none') r.fail(`${path}.on`, `nobody sees the rows of ${quote(room.on)}, so nobody could join`);
+  const shared = sharedBy(tables, table);
+  const roles = shared ? shared.roles : [];
+  const known = ['owner', ...(shared ? ['people', ...roles] : []), 'members'];
+  for (const who of room.act || []) if (!known.includes(who)) r.fail(`${path}.act`, `${quote(who)} is not one of ${oneOfWords(known)}`);
+  let act = room.act;
+  if (!act) {
+    // Whoever may add to a list that follows this row; else who edits what is on it.
+    const adders = shared ? Object.values(tables).filter((t) => t.shared?.through && !t.shared.people && t.access
+      && t.shared.table === table.shared?.table).flatMap((t) => t.access.add.any) : [];
+    act = !shared ? ['members'] : adders.length ? adders : roles.includes('editor') ? ['owner', 'editor'] : ['people'];
+  }
+  if (act.includes('people')) act = ['owner', ...roles, ...act];
+  room.act = act.includes('members') ? ['members'] : ['owner', ...roles].filter((w) => act.includes(w));
 }
 
 function sortObject(obj) {
@@ -760,7 +856,7 @@ const everyMemberReads = (table) => (sharing.isShared(table)
 
 // The checks that read across tables: what a ref points at, private tables,
 // onDelete, onOwnerDeleted (B3, B10, B11).
-function crossTable(r, tables, declaredOnOwnerDeleted, functions) {
+function crossTable(r, tables, declaredOnOwnerDeleted, functions, rooms) {
   const wasOf = new Map();
   for (const t of sortedKeys(tables)) {
     const w = tables[t].was;
@@ -805,14 +901,24 @@ function crossTable(r, tables, declaredOnOwnerDeleted, functions) {
       r.fail(`tables.${t}.onOwnerDeleted`, `${from} deletes its rows with a row of ${quote(t)}, so ${quote(t)} must say what erasing a person does to their rows: "onOwnerDeleted": "keep" (usual for a shared parent: their rows stay, with no owner) or "delete" (others' rows hanging off them go too)`);
     }
   }
-  for (const f of sortedKeys(functions)) {
-    for (const p of sortedKeys(functions[f].input)) {
-      const param = functions[f].input[p];
+  const checkInput = (path, input) => {
+    for (const p of sortedKeys(input)) {
+      const param = input[p];
       if (param.type === 'ref' && param.to != null && !has(tables, param.to)) {
-        r.fail(`functions.${f}.input.${p}.to`, `${quote(param.to)} is not a declared table`);
+        r.fail(`${path}.${p}.to`, `${quote(param.to)} is not a declared table`);
       }
     }
-    for (const [t, rights] of Object.entries(functions[f].allow || {})) checkAllowed(r, `functions.${f}.allow.${t}`, functions[f], has(tables, t) ? tables[t] : null, t, rights);
+  };
+  const checkCall = (path, call) => {
+    checkInput(`${path}.input`, call.input);
+    for (const [t, rights] of Object.entries(call.allow || {})) checkAllowed(r, `${path}.allow.${t}`, call, has(tables, t) ? tables[t] : null, t, rights);
+  };
+  for (const f of sortedKeys(functions)) checkCall(`functions.${f}`, functions[f]);
+  for (const name of sortedKeys(rooms)) {
+    const path = `rooms.${name}`;
+    settleRoom(r, path, rooms[name], tables);
+    checkInput(`${path}.live`, rooms[name].live);
+    for (const [action, call] of Object.entries(rooms[name].actions)) checkCall(`${path}.actions.${action}`, call);
   }
 }
 
@@ -880,13 +986,26 @@ function checkDeclarations(manifest) {
       }
     }
   }
+  const rooms = {};
+  if (has(manifest, 'rooms')) {
+    if (!isObject(manifest.rooms)) r.fail('rooms', 'is an object of rooms by name');
+    else {
+      const names = Object.keys(manifest.rooms);
+      if (names.length > LIMITS.rooms) r.fail('rooms', `an app declares at most ${LIMITS.rooms} rooms`);
+      for (const name of names) {
+        const room = readRoom(r, `rooms.${name}`, name, manifest.rooms[name]);
+        if (room) rooms[name] = room;
+      }
+    }
+  }
   if (shared.size) sharing.resolve(r, tables, shared);
-  crossTable(r, tables, declaredOnOwnerDeleted, functions);
+  crossTable(r, tables, declaredOnOwnerDeleted, functions, rooms);
   const drop = readDrop(r, manifest.drop, tables);
   if (r.errors.length) return { ok: false, errors: r.errors };
   const declarations = {
     drop: { columns: sortObject(drop.columns), tables: drop.tables },
     functions: sortObject(functions),
+    ...(Object.keys(rooms).length ? { rooms: sortObject(rooms) } : {}),
     tables: {},
     v: FORMAT_VERSION,
   };
@@ -1095,36 +1214,30 @@ function compareDeclarations(base, next, opts = {}) {
       if (!after) { breaking('function_removed', path, `the function ${quote(f)} is removed`); continue; }
       const gained = widened(functionAccess(before.call), functionAccess(after.call));
       if (gained.length) second('data_access', `${path}.call`, `call ${quote(before.call)} becomes ${quote(after.call)}: now ${gained.map((g) => AUDIENCE_WORDS.get(g.audience)).join(', ')} may call it`);
-      for (const p of sortedKeys(before.input)) {
-        const was = before.input[p];
-        const now = has(after.input, p) ? after.input[p] : null;
-        const pp = `${path}.input.${p}`;
-        if (!now) { breaking('param_removed', pp, `the parameter ${quote(p)} is removed`); continue; }
-        if (!was.required && now.required) breaking('param_made_required', pp, `the parameter ${quote(p)} is now required`);
-        if (was.type !== now.type && !INT_TO_NUMBER(was.type, now.type)) {
-          breaking('param_type_changed', pp, `the parameter ${quote(p)} changes from ${was.type} to ${now.type}`);
-        } else if (was.type === 'ref' && now.type === 'ref' && now.to !== (renamed.get(was.to) ?? null)) {
-          breaking('param_type_changed', pp, `the parameter ${quote(p)} now names a row of ${quote(now.to)}`);
-        }
-      }
-      for (const p of sortedKeys(after.input)) {
-        if (!has(before.input, p) && after.input[p].required) {
-          breaking('param_required_added', `${path}.input.${p}`, `a new required parameter ${quote(p)}`);
-        }
-      }
+      compareParams(`${path}.input`, before.input, after.input, renamed, breaking);
     }
+    compareRooms(r, base, next, renamed, breaking, second);
   }
 
   // What a function is lent on rows people already have. On a table this
   // release adds there is nothing yet to open.
   if (base && next) {
     const oldName = new Map([...renamed].map(([from, to]) => [to, from]));
-    for (const f of sortedKeys(next.functions)) {
-      const had = (has(base.functions, f) && base.functions[f].allow) || {};
-      for (const [t, rights] of Object.entries(next.functions[f].allow || {})) {
+    const lent = (path, what, had, allow, callers) => {
+      for (const [t, rights] of Object.entries(allow || {})) {
         if (!oldName.has(t)) continue;
-        const more = rights.filter((right) => !(had[oldName.get(t)] || []).includes(right));
-        if (more.length) second('data_access', `functions.${f}.allow.${t}`, `the function ${quote(f)} may now ${more.join(', ')} any row of ${quote(t)}, for whoever may call it (${next.functions[f].call === 'admin' ? 'admins' : 'any member'})`);
+        const more = rights.filter((right) => !(had?.[oldName.get(t)] || []).includes(right));
+        if (more.length) second('data_access', `${path}.allow.${t}`, `${what} may now ${more.join(', ')} any row of ${quote(t)}, for whoever may ${callers}`);
+      }
+    };
+    for (const f of sortedKeys(next.functions)) {
+      const had = has(base.functions, f) ? base.functions[f].allow : null;
+      lent(`functions.${f}`, `the function ${quote(f)}`, had, next.functions[f].allow, `call it (${next.functions[f].call === 'admin' ? 'admins' : 'any member'})`);
+    }
+    for (const [name, room] of Object.entries(next.rooms || {})) {
+      for (const [action, { allow }] of Object.entries(room.actions)) {
+        const had = base.rooms?.[name]?.actions[action]?.allow;
+        lent(`rooms.${name}.actions.${action}`, `the action ${quote(action)} of the room ${quote(name)}`, had, allow, `take part (${room.act.join(', ')})`);
       }
     }
   }
@@ -1138,6 +1251,44 @@ function compareDeclarations(base, next, opts = {}) {
   const seen = new Set(out.secondYes.map((s) => s.reason));
   out.reasons = REASONS.filter((reason) => seen.has(reason));
   return out;
+}
+
+function compareParams(path, before, after, renamed, breaking) {
+  for (const p of sortedKeys(before)) {
+    const was = before[p];
+    const now = has(after, p) ? after[p] : null;
+    const pp = `${path}.${p}`;
+    if (!now) { breaking('param_removed', pp, `the parameter ${quote(p)} is removed`); continue; }
+    if (!was.required && now.required) breaking('param_made_required', pp, `the parameter ${quote(p)} is now required`);
+    if (was.type !== now.type && !INT_TO_NUMBER(was.type, now.type)) {
+      breaking('param_type_changed', pp, `the parameter ${quote(p)} changes from ${was.type} to ${now.type}`);
+    } else if (was.type === 'ref' && now.type === 'ref' && now.to !== (renamed.get(was.to) ?? null)) {
+      breaking('param_type_changed', pp, `the parameter ${quote(p)} now names a row of ${quote(now.to)}`);
+    }
+  }
+  for (const p of sortedKeys(after)) {
+    if (!has(before, p) && after[p].required) breaking('param_required_added', `${path}.${p}`, `a new required parameter ${quote(p)}`);
+  }
+}
+
+// A room's saved states outlive the release that saved them, by its name.
+function compareRooms(r, base, next, renamed, breaking, second) {
+  for (const [name, before] of Object.entries(base.rooms || {})) {
+    const path = `rooms.${name}`;
+    const after = next.rooms && has(next.rooms, name) ? next.rooms[name] : null;
+    if (!after) { breaking('room_removed', path, `the room ${quote(name)} is removed`); continue; }
+    if (after.on !== (renamed.get(before.on) ?? null)) r.fail(`${path}.on`, `the room was on ${quote(before.on)} and is now on ${quote(after.on)}: its saved states belong to those rows, so give this one another name`);
+    if (after.version < before.version) r.fail(`${path}.version`, `goes from ${before.version} to ${after.version}: it never goes down`);
+    const covered = (who) => before.act.includes('members') || before.act.includes(who);
+    const more = after.act.filter((who) => !covered(who));
+    if (more.length) second('data_access', `${path}.act`, `${more.join(', ')} may now take part`);
+    compareParams(`${path}.live`, before.live, after.live, renamed, breaking);
+    for (const [action, was] of Object.entries(before.actions)) {
+      const at = `${path}.actions.${action}`;
+      if (!has(after.actions, action)) breaking('action_removed', at, `the action ${quote(action)} is removed`);
+      else compareParams(`${at}.input`, was.input, after.actions[action].input, renamed, breaking);
+    }
+  }
 }
 
 function compareColumns(r, base, next, from, to, renamed, out, breaking, second) {
@@ -1242,6 +1393,7 @@ module.exports = {
   functionAccess,
   widened,
   compareDeclarations,
+  ROOM_NAME_RE,
   migrationChanges,
   isMigrationPath,
 };

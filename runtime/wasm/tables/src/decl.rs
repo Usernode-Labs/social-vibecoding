@@ -8,7 +8,8 @@
 //! columns' `type`, `required`, `default`, `maxLength`, `min`, `max`,
 //! `oneOf` and `to`, and its `unique` lists (to name a conflict's columns).
 //! The runner reads them here too, for each function's `call` and `input`
-//! (`call.rs`). Other keys (`index`, `private`, `onOwnerDeleted`, a function's
+//! (`call.rs`), and each room: who may take part, its live values and its
+//! actions' `input` (`room.rs`). Other keys (`index`, `private`, `onOwnerDeleted`, a function's
 //! `allow`, `drop`, a column's `was` or `sort`, and who may do what on a
 //! `shared` table, which the row policies alone decide) are left to the
 //! platform. Names are checked again here, so a name that reaches SQL is
@@ -210,8 +211,31 @@ pub struct Function {
     pub input: Vec<Column>,
 }
 
+/// Something live on one row of a table (`src/framework2/declarations.js`, NormalizedRoom).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Room {
+    pub name: String,
+    /// The table whose rows have it.
+    pub on: String,
+    /// Who may take part: `members` alone, or some of `owner` and the roles
+    /// of the people the row is shared with.
+    pub act: Vec<String>,
+    /// The column that names the shared row this table's rows go with, and
+    /// the shared table; none for a table that is not shared.
+    pub shared: Option<(Option<String>, String)>,
+    /// Ticks a second; 0 for a room with no clock.
+    pub ticks: u32,
+    /// Its code says what each person gets.
+    pub view: bool,
+    pub version: i32,
+    /// Its live values, each one that may be left out or cleared.
+    pub live: Vec<Column>,
+    pub actions: BTreeMap<String, Function>,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Decls {
+    pub rooms: BTreeMap<String, Room>,
     pub tables: BTreeMap<String, Table>,
     pub functions: BTreeMap<String, Function>,
 }
@@ -224,6 +248,32 @@ struct RawDecls {
     tables: BTreeMap<String, RawTable>,
     #[serde(default)]
     functions: BTreeMap<String, RawFunction>,
+    #[serde(default)]
+    rooms: BTreeMap<String, RawRoom>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRoom {
+    on: String,
+    act: Vec<String>,
+    #[serde(default)]
+    ticks_per_second: u32,
+    #[serde(default)]
+    view: bool,
+    #[serde(default)]
+    version: i32,
+    #[serde(default)]
+    live: BTreeMap<String, RawColumn>,
+    #[serde(default)]
+    actions: BTreeMap<String, RawFunction>,
+}
+
+#[derive(Deserialize)]
+struct RawShared {
+    table: String,
+    #[serde(default)]
+    through: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -244,6 +294,8 @@ struct RawTable {
     columns: BTreeMap<String, RawColumn>,
     #[serde(default)]
     unique: Vec<Vec<String>>,
+    #[serde(default)]
+    shared: Option<RawShared>,
 }
 
 #[derive(Deserialize)]
@@ -359,7 +411,32 @@ pub fn parse(json: &[u8]) -> Result<Decls, String> {
         let input = f.input.iter().map(|(p, c)| read_column(&format!("function {name}: parameter"), p, c, &raw.tables)).collect::<Result<_, _>>()?;
         functions.insert(name.clone(), Function { call, input });
     }
-    Ok(Decls { tables, functions })
+    let mut rooms = BTreeMap::new();
+    for (name, r) in &raw.rooms {
+        if !valid_function_name(name) {
+            return Err(format!("room name {name:?} is not allowed"));
+        }
+        let on = raw.tables.get(&r.on).ok_or_else(|| format!("room {name}: on {:?} names no table", r.on))?;
+        let shared = match &on.shared {
+            Some(s) if !valid_name(&s.table) || s.through.as_ref().is_some_and(|t| !valid_name(t)) => return Err(format!("room {name}: its table's people are unreadable")),
+            Some(s) => Some((s.through.clone(), s.table.clone())),
+            None => None,
+        };
+        let live = r.live.iter().map(|(p, c)| {
+            let c = read_column(&format!("room {name}: live value"), p, c, &raw.tables)?;
+            Ok::<_, String>(Column { required: false, nullable: true, ..c })
+        }).collect::<Result<_, _>>()?;
+        let mut actions = BTreeMap::new();
+        for (action, a) in &r.actions {
+            if !valid_function_name(action) {
+                return Err(format!("room {name}: action name {action:?} is not allowed"));
+            }
+            let input = a.input.iter().map(|(p, c)| read_column(&format!("room {name}: action {action}: parameter"), p, c, &raw.tables)).collect::<Result<_, _>>()?;
+            actions.insert(action.clone(), Function { call: Caller::Members, input });
+        }
+        rooms.insert(name.clone(), Room { name: name.clone(), on: r.on.clone(), act: r.act.clone(), shared, ticks: r.ticks_per_second, view: r.view, version: r.version, live, actions });
+    }
+    Ok(Decls { tables, functions, rooms })
 }
 
 /// The canonical JSON the platform hashes (contract, section 3): keys

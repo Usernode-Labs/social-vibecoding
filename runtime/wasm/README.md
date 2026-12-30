@@ -112,6 +112,7 @@ build contract, section 2) and three optional fields:
 | `req`, `setup` | an old app's twin or switched production app, unchanged | required | | | 300 s |
 | `tables` | one table read or write, from the table service | absent | required | required | 60 s |
 | `fn` | a function's statements, from the runner | required | required | required | 300 s |
+| `room` | a person's connection to a live room, renewed every 30 s | required | required | required | 120 s |
 | `watch` | a page's live stream | absent | | required | 1,800 s |
 | `erase` | erasing a person's rows, from the platform | absent | | | 300 s |
 | `migrate` | a release's data migrations, from the platform | absent | required | | 600 s |
@@ -119,13 +120,16 @@ build contract, section 2) and three optional fields:
 - `role` is `guest`, `signed_in`, `member` or `admin`; when it is present,
   `user` is null exactly when it is `guest`. `username` (at most 128 bytes)
   needs a user. `decl` is lowercase SHA-256 hex.
-- `visitor: true`, on a `tables` pass of a `guest` or `signed_in` only: the
+- `rel`, on a `room` pass and only there: the release's number, so a room
+  knows a newer one from an older.
+- `visitor: true`, on a `tables` or `room` pass of a `guest` or `signed_in` only: the
   app is shared with this person, who may read what every member reads.
 - `common`'s `verify` refuses a pass that breaks any of these. An old pass
   reads and signs as before: an absent field is not written.
-- Who takes which: the runner `req`, `setup`, `fn`; the table service
+- Who takes which: the runner `req`, `setup`, `fn`, `room`; the table service
   `tables` and `watch`; the data service's frame port `req`, `setup`,
-  `tables`, `fn`, `erase`, `migrate`, and its watch port `watch` and `fn`.
+  `tables`, `fn`, `room`, `erase`, `migrate`, and its watch port `watch`, `fn`
+  and `room`.
 
 ## Runner (`runner/`, port 3000)
 
@@ -455,6 +459,44 @@ and run functions on this same runner (`src/framework2/dev-host/runtime.ts`).
 A hosted worker's image carries it with its engines. In a source checkout,
 `HOMEROOM_WASM_BIN_DIR` names a directory laid out as that image's
 `/opt/homeroom/bin`.
+
+### Rooms (the new framework)
+
+A room is memory shared by the people looking at one row: a file
+`src/**/*.room.ts` exports it. How one is written is in
+`src/framework2/react-conventions.md`, "Rooms". What holds it is
+`runner/src/rooms.rs`, whose header gives every frame.
+
+**The way in.** A page opens one WebSocket a room,
+`/_homeroom/v1/r/<room>/<row>`. The gate asks the platform for a `room` pass,
+picks the runner by the room's name, so that everybody who looks at one row
+arrives at the same one, and asks again every 30 s for as long as it is open:
+a new pass, or the end of the connection. Production's rooms are on runners
+of their own (`usernode-wasm-prod-rooms`, two copies of production's runner),
+so that a busy game never slows an app's functions. A preview's are on the
+previews' runners.
+
+**One owner.** The runner that opens a room takes it in the database
+(`_homeroom_rooms`, a number that only goes up). Every save, and every
+action's commit, holds only while that number is still its own. A runner that
+froze, or a gate with an older list, can make two runners believe they have
+one room; only the later one can save or confirm anything. The other hears it
+at its next save or its check every 2 s, and sends its people on.
+
+**What is kept.** An action is one transaction: the rows it changed, the
+state after it and its answer. The person is answered after the commit. One
+sent again under its ID gets the first's answer. Movement is saved about once
+a second, so a runner that is killed loses about that much. Live values are
+never saved. When the last person leaves, the room is saved and closed 5 s
+later. On SIGTERM and on a new release every room is saved and its people
+reconnect.
+
+**Its limits**: 64 KB of state, 16 KB to a person at once, 20 ticks a
+second of 2 ms on average, 50 people taking part and 200 connected, 50
+actions a second.
+
+`WASM_ROOMS_BY_HAND=1` (`social-vibecoding app test` alone) stops the clock:
+a test moves it, and may stop a room without a save.
 
 ### Env
 
@@ -1132,6 +1174,10 @@ statements is never reached. Verdicts are cached by text (4,096 entries).
   `begin` is answered `{"a": <the answer>}`. Of copies running at once one
   commits, and the others' ends are answered with its `a`, however they
   failed.
+- `room`: a runner's own frames for a live room (`dsvc/src/room.rs`: take,
+  save, check, a person's key), reads as the person, and an action, which is a
+  function's call whose commit also carries the room's state. An app's code
+  reaches neither of the two tables behind it.
 - `erase`: statement and client frames (no batch, no `op`), as `<db>_fn`,
   every statement checked (no MERGE). The platform sends B10's statements
   in one client, between `tx: "begin"` and `tx: "commit"`, under its own
@@ -1397,6 +1443,10 @@ image.
   refused, one without `<db>_call` still served; production mode's login. It also builds the base commit's data service (`BASE`, `WORK`
   keeps it) and checks that an old twin's answers are the same, byte for
   byte.
+- `test/rooms-check.js` (Linux; a Postgres and `HOMEROOM_WASM_BIN_DIR`): live
+  rooms whole, from the page's SDK through two gates and two runners, while
+  runners are killed, replaced and frozen, the gates disagree and new releases
+  arrive. It counts every action somebody was told is saved.
 - `test/e2e.sh` (Docker and node on the host; `SKIP_BUILD=1` reuses the
   images, `KEEP=1` leaves them up): Postgres 17, the data service, three
   runners, a stand-in module endpoint (`test/module-server.js`: it serves

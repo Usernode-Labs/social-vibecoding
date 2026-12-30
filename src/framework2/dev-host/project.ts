@@ -76,7 +76,7 @@ function readProject(dir: string, { appName = null }: { appName?: string | null 
     appName: name,
     manifest,
     declarations,
-    /** Each server function's file, by name. */
+    /** Each server function's and room's file, by name. */
     functions,
     /** What the functions' module is built from; none without a function. */
     code: Object.keys(functions).length ? files.filter((p) => CODE_RE.test(p)).map((p): ProjectFile => ({ path: p, content: read(p) })) : [],

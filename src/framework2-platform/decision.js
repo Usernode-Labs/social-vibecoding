@@ -19,13 +19,14 @@
 //                         the gate uses it for that kind only
 //   X-Usernode-Upstream   the service for that kind: the frontend server
 //                         (the gate reaches it by GATE_FRONTEND_URL), the
-//                         table service, or the runners. Absent for `people`,
+//                         table service, or the runners (a room's: its own
+//                         group of them in production). Absent for `people`,
 //                         which this answers itself (framework2/people.js): the list is
 //                         this answer's body, and the gate hands it on
 //   X-Usernode-Pass       ONLY the pass for that kind: a frontend pass
 //                         (frontend-pass.js) for a file, `tables` for a
 //                         table call and /me, `watch` for /live, `fn` for a
-//                         function. The gate never holds a pass it does not
+//                         function, `room` for a room. The gate never holds a pass it does not
 //                         need (B14).
 //   X-Usernode-Release    the release's seq (production: apps.current_release;
 //                         a preview: chat_sessions.release_seq)
@@ -210,12 +211,13 @@ const outside = (role) => role !== 'member' && role !== 'admin';
 function apiPass({ kind, appId, sessionId, release, who }) {
   const scope = kind === 'live' ? 'watch' : kind;
   // Whoever the decision let in without being in the project: the app is shared with them.
-  const visitor = kind === 'tables' && outside(who.role);
+  const visitor = (kind === 'tables' || kind === 'room') && outside(who.role);
   const claims = {
     appId, db: release.db, scope, role: who.role, userId: who.user,
     ...(who.username ? { username: who.username } : {}),
     ...(kind === 'live' ? {} : { declHash: release.declarationsHash }),
-    ...(kind === 'fn' ? { moduleHash: release.module } : {}),
+    ...(kind === 'fn' || kind === 'room' ? { moduleHash: release.module } : {}),
+    ...(kind === 'room' ? { release: release.seq } : {}),
     ...(visitor ? { visitor } : {}),
   };
   return sessionId == null
@@ -229,9 +231,9 @@ function apiPass({ kind, appId, sessionId, release, who }) {
  */
 async function answer(pool, res, { vis, slug, label, isProduction, uri, ws = false, person = null, cacheApp = true, visit = null, visitor = false }) {
   const routes = require('../framework2/routes');
-  // A new app has no WebSocket: it has /live (B7).
-  if (ws) return res.status(404).send('Not found');
   const kind = routes.kindOf(uri);
+  // A new app's one WebSocket is a room's; its lists have /live (B7).
+  if (ws && kind !== 'room') return res.status(404).send('Not found');
   if (kind === 'none') return sendJson(res, 404, NOT_FOUND);
 
   let sessionId = null;
@@ -319,7 +321,9 @@ async function serve(pool, res, { vis, slug, kind, uri, sessionId, release, who,
     });
     return sendJson(res.set('Cache-Control', 'no-store'), status, body);
   }
-  if (kind === 'fn' && !release.module) return sendJson(res, 404, { error: { code: 'not_found', message: 'This app has no functions.' } });
+  if ((kind === 'fn' || kind === 'room') && !release.module) {
+    return sendJson(res, 404, { error: { code: 'not_found', message: `This app has no ${kind === 'fn' ? 'functions' : 'rooms'}.` } });
+  }
   const previews = require('../services/wasm-previews');
   const production = require('../services/wasm-production');
   if (sessionId == null) {
@@ -332,7 +336,8 @@ async function serve(pool, res, { vis, slug, kind, uri, sessionId, release, who,
     return sendJson(res, 503, { error: { code: 'unavailable', message: 'This app is starting. Try again shortly.' } });
   }
   const side = sessionId == null ? 'production' : 'preview';
-  res.set('X-Usernode-Upstream', kind === 'fn' ? (sessionId == null ? production : previews).RUNNER_NAME : TABLES_UPSTREAM[side]);
+  res.set('X-Usernode-Upstream', kind === 'room' && sessionId == null ? production.ROOMS_NAME
+    : kind === 'fn' || kind === 'room' ? (sessionId == null ? production : previews).RUNNER_NAME : TABLES_UPSTREAM[side]);
   res.set('X-Usernode-Pass', apiPass({ kind, appId: vis.appId, sessionId, release, who }));
   return res.status(200).send('ok');
 }

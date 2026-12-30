@@ -86,7 +86,7 @@ function launch(file: string, env: NodeJS.ProcessEnv, readyMessage: string, chil
   });
 }
 
-async function startRuntime({ serverUrl, db, log }: { serverUrl: string; db: string; log: Log }) {
+async function startRuntime({ serverUrl, db, log, roomsByHand = false }: { serverUrl: string; db: string; log: Log; roomsByHand?: boolean }) {
   const pg = new Client({ connectionString: serverUrl }).connectionParameters;
   if (pg.ssl) throw new Error('The Rust data service uses a local PostgreSQL connection without TLS. Use the worker database, local PostgreSQL or the CLI’s Docker database.');
   const [dataFile, tablesFile] = await binaries(['wasm-data', 'wasm-tables'], log);
@@ -143,8 +143,9 @@ async function startRuntime({ serverUrl, db, log }: { serverUrl: string; db: str
     }, 'data service listening', children, log);
     if (typeof data.port !== 'number' || typeof data.watch_port !== 'number') throw new Error('Missing data service ports');
     const dataAddr = `${LOOPBACK}:${data.port}`;
+    const watchPort = String(data.watch_port);
     const platform = { PLATFORM_INTERNAL_URL: `http://${LOOPBACK}:${(control.address() as AddressInfo).port}`, WASM_RUNNER_TOKEN: token };
-    const tables = await launch(tablesFile, { ...shared, ...platform, DSVC_URLS: dataAddr, DSVC_WATCH_PORT: String(data.watch_port) }, 'table service listening', children, log);
+    const tables = await launch(tablesFile, { ...shared, ...platform, DSVC_URLS: dataAddr, DSVC_WATCH_PORT: watchPort }, 'table service listening', children, log);
     if (!tables.addr) throw new Error('Missing table service address');
 
     // The functions' runner, started with a project's first function.
@@ -159,7 +160,7 @@ async function startRuntime({ serverUrl, db, log }: { serverUrl: string; db: str
         WASM_MODULE_URL: platform.PLATFORM_INTERNAL_URL + '/internal/wasm/modules', WASM_ERROR_DETAILS: '1',
         WASM_GUEST_DIR: at('guest'), WASM_PLUGIN: at('plugin.wasm'), WASM_PLUGIN_INTL: at('plugin-intl.wasm'), WASM_ESBUILD: at('esbuild'),
         WASM_BUILD_CONCURRENCY: '1', WASM_APPS_MAX: '1', WASM_SPARES: '1', WASM_APP_CPU_SHARE: '0', WASM_WARM_BUDGET_MB: '128', WASM_STATE_BUDGET_MB: '16',
-        WASM_LOG_BATCH_MS: '0',
+        WASM_LOG_BATCH_MS: '0', WASM_DATA_WATCH_PORT: watchPort, ...(roomsByHand && { WASM_ROOMS_BY_HAND: '1' }),
       }, 'runner listening', children, log);
       if (!started.port) throw new Error('Missing runner port');
       return `http://${LOOPBACK}:${started.port}`;
@@ -183,9 +184,9 @@ async function startRuntime({ serverUrl, db, log }: { serverUrl: string; db: str
       return made;
     }
 
-    function sign(scope: 'watch' | 'tables' | 'fn', person: Caller, { declHash = null, moduleHash = null }: { declHash?: string | null; moduleHash?: string | null } = {}) {
-      const claims = passClaims({ appId: 1, ses: 0, db, scope, declHash, moduleHash,
-        userId: person?.id, username: person?.username, role: person?.role, visitor: scope === 'tables' && person?.visitor });
+    function sign(scope: 'watch' | 'tables' | 'fn' | 'room', person: Caller, { declHash = null, moduleHash = null, release = null }: { declHash?: string | null; moduleHash?: string | null; release?: number | null } = {}) {
+      const claims = passClaims({ appId: 1, ses: 0, db, scope, declHash, moduleHash, release,
+        userId: person?.id, username: person?.username, role: person?.role, visitor: (scope === 'tables' || scope === 'room') && person?.visitor });
       const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
       return body + '.' + crypto.sign(null, Buffer.from(body), privateKey).toString('base64url');
     }

@@ -147,7 +147,7 @@ test('an HTML plan carries its rules through to the build', () => {
 
 test('the guide\'s example is valid and says what its text says', () => {
   const guide = getConventions(null, { tables_starter: 'react-vite' });
-  const { tools, loans, ...tables } = Object.fromEntries(rules.fromPlan(guide).tables);
+  const { tools, loans, matches, results, ...tables } = Object.fromEntries(rules.fromPlan(guide).tables);
   assert.deepEqual(Object.keys(tables), ['clubs', 'picks']);
   const got = D.checkDeclarations({ tables });
   assert.equal(got.ok, true, JSON.stringify(got.errors));
@@ -157,6 +157,10 @@ test('the guide\'s example is valid and says what its text says', () => {
   const lent = readDeclarations({ tables: { tools, loans } }, ['src/loans.server.ts'], () => code);
   assert.equal(lent.ok, true, JSON.stringify(lent.problems));
   assert.deepEqual(lent.declarations.functions.borrow.allow, { loans: ['add'] });
+  const [, game] = /```ts\n(\/\/ src\/match\.room\.ts\n[\s\S]*?)```/.exec(guide);
+  const live = readDeclarations({ tables: { matches, results } }, ['src/match.room.ts'], () => game);
+  assert.equal(live.ok, true, JSON.stringify(live.problems));
+  assert.deepEqual([live.declarations.rooms.match.on, live.declarations.rooms.match.actions.keepPoints.allow], ['matches', { results: ['add'] }]);
   assert.equal(D.checkDeclarations({ tables: { polls: EVENTS, votes: { preset: 'owner', unique: [['poll', 'owner_id']], columns: { poll: { type: 'ref', to: 'polls' } } } } }).ok, true);
   const order = ['members', 'owner', 'private', 'shared', 'hidden'].map((preset) => guide.indexOf(`| \`${preset}\` |`));
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'the simple presets come first');
@@ -181,6 +185,15 @@ test('the planner writes the rules down and the builder copies them', () => {
   const copy = /Copy the table rules in the SPEC/;
   assert.match(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned({ clubs: club }) }), copy);
   assert.doesNotMatch(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: '# Clubs' }), copy);
+  // Rooms, for a later change only: a first version has none.
+  assert.match(live.specPrompt({ ...REACT, seed, buildNote: '- clubs' }), /Clear about whether it needs a room/);
+  const first = live.specPrompt({ ...REACT, seed, buildNote: '- clubs', firstVersion: true });
+  assert.doesNotMatch(first, /Clear about whether it needs a room/);
+  assert.match(first, /a first version has none/);
+  const rooms = /Write each of the block's `rooms` as a room in a `\.room\.ts` file/;
+  const plan = `# Clubs\n\n\`\`\`json\n${JSON.stringify({ rooms: { table: { on: 'clubs', actions: { join: { does: 'joins' } } } } })}\n\`\`\``;
+  assert.match(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: plan }), rooms);
+  assert.doesNotMatch(live.buildPrompt({ ...REACT, seed, buildNote: '- clubs', spec: planned({ clubs: club }) }), rooms);
   // The same for server functions, in a first version too.
   const write = /Write each of the block's `functions` as a server function/;
   const fns = { take: { why: 'a limit', allow: { seats: ['add'] }, does: 'counts' } };

@@ -25,6 +25,9 @@ const SYSTEM_COLUMNS = Object.freeze(['id', 'owner_id', 'created_at', 'updated_a
 const OPS = '_ops';
 const SCHEMA = '_homeroom_schema';
 const ZONES = '_homeroom_zones';
+// What happens live on a row: each room's saved state, and who its players are.
+const ROOMS = '_homeroom_rooms';
+const ROOM_PEOPLE = '_homeroom_room_people';
 const KEPT_PREFIX = '_dropped_';
 const NATURAL = 'homeroom_natural';
 // A shared table's functions (model.js, rowsFunction).
@@ -89,6 +92,6 @@ function sha256(value) {
 
 module.exports = {
   DB_RE, DECLARED_RE, IDENT_RE, ROLE_SUFFIXES, SYSTEM_COLUMNS,
-  OPS, SCHEMA, ZONES, KEPT_PREFIX, NATURAL, ROWS_FN_PREFIX,
+  OPS, SCHEMA, ZONES, ROOMS, ROOM_PEOPLE, KEPT_PREFIX, NATURAL, ROWS_FN_PREFIX,
   roles, servingRoles, ident, table, declared, text, number, hash, sha256,
 };

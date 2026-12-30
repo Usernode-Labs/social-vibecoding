@@ -12,6 +12,7 @@
 //   /_homeroom/v1/live         the same service’s live stream
 //   /_homeroom/v1/f/<name>     the production Wasm runner, with the project's
 //                              server functions built as a release builds them
+//   /_homeroom/v1/r/<room>/<row>  the same runner, as a WebSocket: a live room
 //
 // The database is made with the platform's schema step (database.ts) on a
 // local PostgreSQL (postgres.ts) and used through the production data
@@ -20,6 +21,7 @@
 // additive declaration edits use the release schema step.
 
 import { createRequire } from 'node:module';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -60,6 +62,7 @@ interface DevHostOptions {
   persona?: P.Identity;
   strict?: boolean;
   allowReset?: boolean;
+  roomsByHand?: boolean;
   log?: Log;
 }
 interface FrontendAsset { path: string; type: string; bytes: Buffer; immutable: boolean }
@@ -74,6 +77,8 @@ interface HostState {
   files: Map<string, FrontendAsset>;
   spa: boolean;
   functions: FunctionsModule | null;
+  /** Counts what was served since the start: a room opens again on newer code. */
+  release: number;
   vite?: PreviewServer;
   checker?: ChildProcess;
 }
@@ -123,23 +128,23 @@ function problemPage(problems: string[]) {
  * Starts the dev host. Options: dir (the project), port (0 for any), host,
  * databaseUrl (else Docker), postgresVersion, db (a database name), appName,
  * watch (reload on edits), persona (the default { name, role }), allowReset
- * (POST /__homeroom_dev/reset empties the tables in a temporary preview or test database), log(level,
- * text). Answers { url, db, serverUrl, project, reload(), reset(), close() }.
+ * (POST /__homeroom_dev/reset empties the tables in a temporary preview or test database),
+ * roomsByHand (a room's clock stands still until a test moves it), log(level, text). Answers { url, db, serverUrl, project, reload(), reset(), close() }.
  * Throws ProjectProblems when the project cannot be served at all and
  * `strict` is set (tests and temporary previews); otherwise serves a page that lists them.
  */
 async function startDevHost({
   dir, port = 0, host = '127.0.0.1', databaseUrl = null, postgresVersion = '17', db = null, appName = null,
-  watch = false, persona = P.DEFAULT, strict = false, allowReset = false, log = () => {},
+  watch = false, persona = P.DEFAULT, strict = false, allowReset = false, roomsByHand = false, log = () => {},
 }: DevHostOptions) {
   const root = path.resolve(dir);
   const state: HostState = {
-    project: null, problems: [], rejected: [], files: new Map(), spa: false, functions: null,
+    project: null, problems: [], rejected: [], files: new Map(), spa: false, functions: null, release: 0,
   };
   const tooling = require('../react-toolchain');
   const pg = await ensurePostgres({ databaseUrl, version: postgresVersion, log: (t) => log('info', t) });
   const dbName = db || databaseName(root);
-  const runtime = await startRuntime({ serverUrl: pg.url, db: dbName, log });
+  const runtime = await startRuntime({ serverUrl: pg.url, db: dbName, log, roomsByHand });
 
   async function load() {
     const project = readProject(root, { appName });
@@ -206,7 +211,10 @@ async function startDevHost({
     }
     const changed = !previous || previous.appName !== project.appName || previous.declHash !== project.declHash
       || state.functions?.hash !== functions?.hash || !isDeepStrictEqual([previous.manifest, previous.frontend], [project.manifest, project.frontend]);
-    if (!previous || previous.declHash !== project.declHash || state.functions?.hash !== functions?.hash) runtime.publish(project, functions);
+    if (!previous || previous.declHash !== project.declHash || state.functions?.hash !== functions?.hash) {
+      runtime.publish(project, functions);
+      state.release += 1;
+    }
     state.functions = functions;
     if (built) state.files = new Map(built.files.map((f) => [f.path, f]));
     state.spa = !!(project.manifest && project.manifest.frontend && project.manifest.frontend.spa === true);
@@ -215,7 +223,7 @@ async function startDevHost({
     return changed;
   }
 
-  async function api(req: http.IncomingMessage, res: http.ServerResponse, kind: 'tables' | 'people' | 'fn' | 'live' | 'none') {
+  async function api(req: http.IncomingMessage, res: http.ServerResponse, kind: 'tables' | 'people' | 'fn' | 'live' | 'room' | 'none') {
     const who = P.fromRequest(req, persona);
     P.meet(who);
     if (kind === 'people') {
@@ -224,7 +232,7 @@ async function startDevHost({
       return send(res, status, JSON.stringify(body));
     }
     if (kind === 'none') return sendError(res, 404, 'not_found', 'no such path');
-    if (kind === 'live' && req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
+    if ((kind === 'live' || kind === 'room') && req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', 'this path does not take that method');
     const limit = routes.BODY_LIMITS[kind] ?? 0;
     const body = await readBody(req, limit);
     if (body === null) {
@@ -236,10 +244,10 @@ async function startDevHost({
     const declHash = state.project?.declHash ?? null;
     let origin = runtime.tablesUrl;
     let pass: string;
-    if (kind === 'fn') {
-      if (!state.functions) return sendError(res, 404, 'not_found', 'This app has no functions.');
+    if (kind === 'fn' || kind === 'room') {
+      if (!state.functions) return sendError(res, 404, 'not_found', `This app has no ${kind === 'fn' ? 'functions' : 'rooms'}.`);
       origin = state.functions.url;
-      pass = runtime.sign('fn', who, { declHash, moduleHash: state.functions.hash });
+      pass = signRunner(kind, who, state.functions);
     } else pass = kind === 'live' ? runtime.sign('watch', who) : runtime.sign('tables', who, { declHash });
     // Only forward the identity and operation issued here. Pipe the Rust
     // response verbatim, including SSE, and cancel it when the browser goes.
@@ -252,10 +260,53 @@ async function startDevHost({
     });
     res.once('close', () => upstream.destroy());
     upstream.once('error', () => {
-      if (!res.headersSent && !res.destroyed) sendError(res, 503, 'unavailable', `The ${kind === 'fn' ? 'functions runner' : 'table service'} is unavailable`);
+      if (!res.headersSent && !res.destroyed) sendError(res, 503, 'unavailable', `The ${kind === 'fn' || kind === 'room' ? 'functions runner' : 'table service'} is unavailable`);
     });
     upstream.end(body);
   }
+
+  function signRunner(kind: 'fn' | 'room', who: P.Caller, functions: FunctionsModule) {
+    return runtime.sign(kind, who, { declHash: state.project?.declHash ?? null, moduleHash: functions.hash, release: kind === 'room' ? state.release : null });
+  }
+
+  // Somebody's socket to a room, its pass renewed for as long as it is open
+  // as the platform's gate does it (scripts/app-gate.js). Vite's own sockets
+  // are Vite's.
+  function socket(req: http.IncomingMessage, client: import('node:net').Socket, head: Buffer) {
+    if (routes.kindOf(req.url) !== 'room') { if (!state.vite) client.destroy(); return; }
+    const functions = state.functions;
+    client.on('error', () => client.destroy());
+    if (!functions || state.problems.length) { client.end('HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-length: 0\r\n\r\n'); return; }
+    const who = P.fromRequest(req, persona);
+    P.meet(who);
+    const conn = crypto.randomUUID();
+    const ours = () => ({ 'x-usernode-pass': signRunner('room', who, state.functions ?? functions), 'x-usernode-conn': conn });
+    const { connection, upgrade } = req.headers;
+    const upstream = http.request(functions.url, { path: req.url, headers: { connection, upgrade,
+      'sec-websocket-key': req.headers['sec-websocket-key'], 'sec-websocket-version': req.headers['sec-websocket-version'], ...ours() } });
+    const renew = setInterval(() => {
+      const ask = http.request(functions.url, { path: req.url, method: 'POST', headers: ours() }, (reply) => { reply.resume(); if (reply.statusCode === 404) client.destroy(); });
+      ask.on('error', () => {});
+      ask.end();
+    }, 1000);
+    client.once('close', () => { clearInterval(renew); upstream.destroy(); });
+    upstream.once('error', () => client.destroy());
+    upstream.once('response', (reply) => client.end(`HTTP/1.1 ${reply.statusCode} ${reply.statusMessage}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`));
+    upstream.once('upgrade', (reply, up, first) => {
+      client.write('HTTP/1.1 101 Switching Protocols\r\n' + Object.entries(reply.headers).map(([k, v]) => `${k}: ${v}\r\n`).join('') + '\r\n');
+      if (first.length) client.write(first);
+      if (head.length) up.write(head);
+      up.on('error', () => client.destroy());
+      up.once('close', () => client.destroy());
+      client.once('close', () => up.destroy());
+      up.pipe(client);
+      client.pipe(up);
+    });
+    upstream.end();
+    sockets.add(client);
+    client.once('close', () => sockets.delete(client));
+  }
+  const sockets = new Set<import('node:net').Socket>();
 
   function platformAsset(res: http.ServerResponse, pathname: string) {
     // Where the platform is, as the platform answers it on an app's host
@@ -347,6 +398,7 @@ async function startDevHost({
       if (!res.headersSent) send(res, 500, JSON.stringify({ error: { code: 'internal', message: 'the request failed' } }));
     });
   });
+  server.on('upgrade', socket);
   try {
     await load();
     await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
@@ -394,6 +446,7 @@ async function startDevHost({
       await reloading;
       state.checker?.kill();
       await state.vite?.close();
+      for (const s of sockets) s.destroy();
       await new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections?.(); });
       await runtime.close();
       if (drop) await dropDatabase({ serverUrl: pg.url, db: dbName });

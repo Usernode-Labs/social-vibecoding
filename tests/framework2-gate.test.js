@@ -61,14 +61,14 @@ const APP_ID = 21;
 // What the platform says, and what each service saw.
 const state = {
   live: 'a', oldest: 2, cacheApp: false,
-  asks: [], listFetches: [], files: [], tables: [], runner: [], app: [], liveClosed: 0, flaky: new Map(),
+  asks: [], listFetches: [], files: [], tables: [], runner: [], rooms: [], app: [], liveClosed: 0, roomsClosed: 0, shut: 0, flaky: new Map(),
 };
 
 // A table or function pass, as the platform signs one; the gate reads only
 // its app (for the operation ID), so its signature here is a stand-in.
 const apiPass = (scope, role) => `${Buffer.from(JSON.stringify({ v: 1, app: APP_ID, scope, role })).toString('base64url')}.sig`;
 
-let platform; let frontend; let tables; let runner; let oldApp;
+let platform; let frontend; let tables; let runner; let rooms; let oldApp;
 let gate; let gatePort;
 const ports = new Map();
 
@@ -104,6 +104,10 @@ test.before(async () => {
       headers['x-usernode-upstream'] = 'usernode-frontend';
       headers['x-usernode-pass'] = frontendPass.signPass({ appId: APP_ID, release: release.hash });
       if (state.cacheApp) headers[offlineCache.DECISION_HEADER] = offlineCache.DECISION_APP;
+    } else if (kind === 'room') {
+      if (state.shut) { res.writeHead(state.shut, { 'content-type': 'application/json' }); return res.end('{"error":{"code":"forbidden"}}'); }
+      headers['x-usernode-upstream'] = 'usernode-wasm-prod-rooms';
+      headers['x-usernode-pass'] = apiPass('room', 'member');
     } else {
       headers['x-usernode-upstream'] = kind === 'fn' ? 'usernode-wasm-prod-runner' : 'usernode-wasm-prod-tables';
       headers['x-usernode-pass'] = apiPass(kind === 'live' ? 'watch' : kind, 'guest');
@@ -158,6 +162,15 @@ test.before(async () => {
   };
   tables = http.createServer(service(state.tables));
   runner = http.createServer(service(state.runner));
+  rooms = http.createServer(service(state.rooms));
+  rooms.on('upgrade', (req, socket, head) => {
+    state.rooms.push({ method: req.method, url: req.url, headers: req.headers, head: String(head) });
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\nhello ');
+    socket.on('data', (d) => socket.write(String(d).toUpperCase()));
+    socket.on('error', () => {});
+    socket.on('end', () => socket.end());
+    socket.on('close', () => { state.roomsClosed++; });
+  });
   oldApp = http.createServer((req, res) => {
     state.app.push({ method: req.method, url: req.url, headers: req.headers });
     res.writeHead(200, { 'content-type': 'text/plain' });
@@ -167,6 +180,7 @@ test.before(async () => {
   ports.set('frontend', await listen(frontend));
   ports.set('usernode-wasm-prod-tables', await listen(tables));
   ports.set('usernode-wasm-prod-runner', await listen(runner));
+  ports.set('usernode-wasm-prod-rooms', await listen(rooms));
   ports.set('app-old', await listen(oldApp));
 
   gate = createGate({
@@ -181,15 +195,15 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  for (const s of [gate, platform, frontend, tables, runner, oldApp]) await close(s);
+  for (const s of [gate, platform, frontend, tables, runner, rooms, oldApp]) await close(s);
 });
 
 // A test that counts the platform's answers uses a gate of its own
 // (ownGate), so no decision another test left is kept.
 test.beforeEach(() => {
   // The arrays the services push into are the state's own: keep them.
-  for (const k of ['asks', 'listFetches', 'files', 'tables', 'runner', 'app']) state[k].length = 0;
-  Object.assign(state, { live: 'a', oldest: 2, cacheApp: false, liveClosed: 0 });
+  for (const k of ['asks', 'listFetches', 'files', 'tables', 'runner', 'rooms', 'app']) state[k].length = 0;
+  Object.assign(state, { live: 'a', oldest: 2, cacheApp: false, liveClosed: 0, roomsClosed: 0, shut: 0 });
   state.flaky.clear();
 });
 
@@ -505,6 +519,77 @@ test('a decision that names another kind of path is not used, and a new app has 
     req.end();
   });
   assert.equal(upgraded, 404);
+});
+
+const ROOM = '/_homeroom/v1/r/match/7';
+/** A room's socket through a gate of its own: `{ status }` when refused, else what it got, `say` and when it closed. */
+async function openRoom(t, { path = `${ROOM}?v=2`, headers = {}, host = NEW, gateOptions = {} } = {}) {
+  const own = createGate({
+    platformUrl: `http://127.0.0.1:${ports.get('platform')}`, frontendUrl: `http://127.0.0.1:${ports.get('frontend')}`,
+    resolveUpstream: (name) => ({ host: '127.0.0.1', port: ports.get(name) }), resolveRunners: async () => ['127.0.0.1'], roomRenewMs: 40, log: silent, ...gateOptions,
+  });
+  const port = await listen(own);
+  let open = null;
+  t.after(() => { open?.destroy(); return close(own); });
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path, agent: false,
+      headers: { host, connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version': '13', ...headers } });
+    req.on('response', (res) => { res.resume(); resolve({ status: res.statusCode, headers: res.headers }); });
+    req.on('upgrade', (_res, socket, first) => {
+      const got = { status: 101, text: String(first), say: (v) => socket.write(v), end: () => socket.destroy() };
+      got.closed = new Promise((done) => socket.once('close', done));
+      socket.on('error', () => {});
+      socket.on('data', (d) => { got.text += d; });
+      open = socket;
+      resolve(got);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+const soon = async (what, ok) => { for (let i = 0; i < 200; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 10)); } assert.fail(what); };
+
+test('a room is one socket to its runner, with the pass and none of what the page says of itself', async (t) => {
+  const ws = await openRoom(t, { headers: { 'x-usernode-conn': 'mine', 'x-usernode-pass': 'forged', cookie: 'a=1' } });
+  assert.equal(ws.status, 101);
+  ws.say('abc');
+  await soon('both ways', () => ws.text === 'hello ABC');
+  const [seen] = state.rooms;
+  assert.equal(seen.headers['x-usernode-pass'], apiPass('room', 'member'));
+  assert.match(seen.headers['x-usernode-conn'], /^[0-9a-f-]{36}$/);
+  assert.equal(seen.headers.cookie, undefined);
+  assert.doesNotMatch(seen.url, /\?/, "the address's token stays at the gate");
+  ws.end();
+  await soon('the runner hears it left', () => state.roomsClosed === 1);
+});
+
+test('the platform is asked again while a room is open: the pass is renewed, and no is the end of it', async (t) => {
+  const ws = await openRoom(t);
+  await soon('renewed', () => state.rooms.filter((r) => r.method === 'POST').length >= 2);
+  const [opened, renewed] = state.rooms;
+  assert.equal(renewed.headers['x-usernode-conn'], opened.headers['x-usernode-conn'], 'for that one connection');
+  assert.equal(renewed.headers['x-usernode-pass'], apiPass('room', 'member'));
+  // The platform's own trouble is not the person's.
+  state.shut = 503;
+  const asked = state.asks.length;
+  await soon('asked in vain', () => state.asks.length > asked + 2);
+  assert.equal(state.roomsClosed, 0);
+  state.shut = 403;
+  await ws.closed;
+  await soon('the runner hears it', () => state.roomsClosed === 1);
+});
+
+test('a room is refused with its reason, on a plain GET too, and never by another method', async (t) => {
+  assert.equal((await openRoom(t, { path: `${ROOM}?v=1` })).status, 426, 'a page older than the app allows');
+  assert.equal((await openRoom(t, { host: DENY })).status, 403);
+  const away = await openRoom(t, { gateOptions: { resolveUpstream: (name) => ({ host: '127.0.0.1', port: name === 'usernode-wasm-prod-rooms' ? 1 : ports.get(name) }) } });
+  assert.equal(away.status, 503);
+  assert.equal(away.headers['retry-after'], '1');
+  assert.equal(state.rooms.length, 0);
+  assert.equal((await send({ path: `${ROOM}?v=2` })).status, 200);
+  assert.equal(state.rooms.at(-1).method, 'GET');
+  assert.equal((await send({ path: `${ROOM}?v=2`, method: 'POST', body: '{}' })).status, 405);
+  assert.equal(state.rooms.length, 1);
 });
 
 test('an old app is proxied as before: its identity as its token, no pass, no operation ID, no file list', async (t) => {

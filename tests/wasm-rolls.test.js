@@ -479,6 +479,11 @@ test("production's runners are written with the image marked ready, never the bu
   cluster = fakeCluster({ deployments: new Map([[production.RUNNER_NAME, runnerDeployment(`r@sha256:${'7'.repeat(64)}`)]]) });
   await ensure(db, cluster);
   assert.equal(imageOf(cluster.kinds.Deployment.get(production.RUNNER_NAME)), IMG_OLD);
+  assert.equal(cluster.kinds.Deployment.has(production.ROOMS_NAME), false, 'no rooms where no new-framework app is served');
+  // Its rooms runners are on the same image, never the build's.
+  const TABLES_ON = { ...ON, kubernetes: { ...ON.kubernetes, wasmTablesImage: `t@sha256:${'5'.repeat(64)}` } };
+  await kubernetes.applyWasmProductionRunner(TABLES_ON, IMG_OLD);
+  assert.equal(imageOf(cluster.kinds.Deployment.get(production.ROOMS_NAME)), IMG_OLD);
   // The ready image cannot be read: production's runners are left alone, and the previews' still go on.
   db = rollDb();
   db.pool.query = async () => { throw new Error('database down'); };

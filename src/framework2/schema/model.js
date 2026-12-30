@@ -41,6 +41,7 @@ const ON_DELETE = Object.freeze({ cascade: 'CASCADE', restrict: 'RESTRICT', setN
 // above (runtime/wasm/dsvc fw.rs); empty for a table request.
 const FN = "pg_catalog.current_setting('homeroom.fn', true)";
 const FUNCTION_NAME_RE = /^[a-z][A-Za-z0-9]{0,63}$/;
+const ROOM_NAME_RE = /^[a-z][A-Za-z0-9]{0,30}$/;
 
 class SchemaError extends Error {
   constructor(code, message, detail = {}) {
@@ -233,17 +234,22 @@ function fixedColumns(t) {
 // lends one function more: a policy for `<db>_call` alone that holds while
 // `homeroom.fn` names it, which only the data service sets. `viaFunctions`
 // takes the caller's own right away: its policy is not written, for either
-// role, and the function that has it in `allow` still does.
+// role, and the function that has it in `allow` still does. A room's action is a
+// call too, named `match.finish`: no function's name has a dot.
 
 const COMMANDS = Object.freeze({ read: 'SELECT', add: 'INSERT', edit: 'UPDATE', remove: 'DELETE' });
 
 /** Who is lent what: Map of table → Map of right → the SQL condition of the calls that have it. */
 function lentRights(decl) {
   const callers = new Map();
-  for (const f of Object.keys(decl.functions || {}).sort()) {
-    const { allow = {}, call } = decl.functions[f];
+  const calls = [
+    ...Object.keys(decl.functions || {}).sort().map((f) => ({ f, ok: FUNCTION_NAME_RE.test(f), ...decl.functions[f] })),
+    ...Object.keys(decl.rooms || {}).sort().flatMap((room) => Object.keys(decl.rooms[room].actions).sort()
+      .map((action) => ({ f: `${room}.${action}`, ok: ROOM_NAME_RE.test(room) && ROOM_NAME_RE.test(action), call: 'members', allow: decl.rooms[room].actions[action].allow }))),
+  ];
+  for (const { f, ok, allow = {}, call } of calls) {
     for (const t of Object.keys(allow)) {
-      if (!FUNCTION_NAME_RE.test(f)) throw new SchemaError('bad_declarations', `Unusable function name ${JSON.stringify(f)}`);
+      if (!ok) throw new SchemaError('bad_declarations', `Unusable function name ${JSON.stringify(f)}`);
       if (!Object.prototype.hasOwnProperty.call(decl.tables, t)) throw new SchemaError('bad_declarations', `The function ${f} is allowed ${JSON.stringify(t)}, which is not declared`);
       for (const right of allow[t]) {
         if (!Object.prototype.hasOwnProperty.call(COMMANDS, right)) throw new SchemaError('bad_declarations', `The function ${f} is allowed ${JSON.stringify(right)} on ${t}, which is not a right`);
@@ -482,6 +488,8 @@ function build(decl) {
       fks,
       indexes: uniqIndexes,
       zoneColumns: columns.filter((c) => c.type === 'zone').map((c) => c.name),
+      // The rooms its rows have: what they saved goes with the row.
+      rooms: Object.keys(decl.rooms || {}).filter((room) => decl.rooms[room].on === name).sort(),
       userColumns: columns.filter((c) => c.type === 'user').map((c) => c.name),
     });
   }

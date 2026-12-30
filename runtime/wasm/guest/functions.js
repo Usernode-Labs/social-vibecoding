@@ -80,9 +80,10 @@ function threw(name, error) {
 const loaded = new Map(); // name -> { run } or { error }
 
 async function dispatch(req, body) {
+  if (req.room) return roomStep(req, body);
   const call = req.fn || {};
   const entry = loaded.get(call.name) || { error: new Error('This module has no such function.') };
-  if (entry.error) return threw(call.name, entry.error);
+  if (entry.error || !entry.run) return threw(call.name, entry.error || new Error('This module has no such function.'));
   const { context, end } = makeContext(call);
   let value;
   let error;
@@ -115,8 +116,8 @@ function serve(table) {
   for (const name of Object.keys(table)) {
     try {
       const made = table[name]();
-      if (!made || typeof made.run !== 'function') throw new TypeError(`${name} is not a serverFunction`);
-      loaded.set(name, { run: made.run });
+      if (!made || (typeof made.run !== 'function' && !made.room)) throw new TypeError(`${name} is not a serverFunction or a room`);
+      loaded.set(name, { run: made.run, room: made.room });
     } catch (error) {
       if (rt.state.request && rt.state.request.check) throw error;
       loaded.set(name, { error });
@@ -125,4 +126,129 @@ function serve(table) {
   rt.serveWith({ __dispatch: dispatch });
 }
 
-module.exports = { serverFunction, serve };
+// ---------------------------------------------------------------- Rooms
+//
+// A `.room.ts` file exports `room({…})`. The runner (runner/src/rooms.rs)
+// keeps one instance for each open room and runs its code one step at a
+// time, each a request with `req.room`:
+//
+//   open  { version }                 body { saved, version, row }: the state it starts from
+//   tick  { seconds, want }           body { in, out, live }
+//   view  { want }                    body { in, out, live }
+//   act   { action, me, user, want }  body { in, out, live, input, row }; its db is the action's transaction
+//   undo  {}                          the state as it was before the last action
+//
+// `in` and `out` are who came and went, `live` the values that changed, `want`
+// the people a view is made for (their key; null for whoever only watches).
+// An answer is in parts, whose lengths `x-parts` lists: `ok`, the state and
+// then each view; `returned`, the action's value first; `failed` and
+// `threw` as a function's, and then the state is as it was.
+
+/** The state as it is saved, and what one person may be sent, at most, in bytes. */
+const MOST_STATE = 64 * 1024;
+const MOST_SENT = 16 * 1024;
+
+function room(definition) {
+  if (!definition || typeof definition.on !== 'string') throw new TypeError('room({ on }): on is missing');
+  const joined = () => { throw new TypeError('A room is joined from the screen, with useRoom.'); };
+  joined.room = definition;
+  return joined;
+}
+
+const held = { room: null, state: null, before: 'null', players: new Map() };
+
+function answerParts(kind, texts) {
+  const bytes = texts.map((text) => rt.encoder.encode(text));
+  const all = new Uint8Array(bytes.reduce((n, b) => n + b.length, 0));
+  let at = 0;
+  for (const b of bytes) { all.set(b, at); at += b.length; }
+  rt.respond(200, [['x-homeroom-answer', kind], ['x-parts', bytes.map((b) => b.length).join(',')]], all);
+}
+
+function sized(text, most, why) {
+  // A character is 1 to 4 bytes: most states need no counting.
+  if (text.length > most || (text.length * 4 > most && rt.encoder.encode(text).length > most)) throw new RangeError(why);
+  return text;
+}
+const asJson = (value) => JSON.stringify(value === undefined ? null : value) || 'null';
+const stateText = () => sized(asJson(held.state), MOST_STATE, 'The room\'s state is over 64 KB. Keep what should last in a table.');
+
+/** The state, then a view for each of `want`. */
+function pictures(want) {
+  const text = stateText();
+  if (!held.room.view) {
+    sized(text, MOST_SENT, 'The room\'s state is over 16 KB, the most one person is sent. Give the room a view that sends each person what their screen shows.');
+    return [text];
+  }
+  return [text, ...want.map((me) => sized(asJson(held.room.view(held.state, { me })), MOST_SENT, 'A view is over 16 KB, the most one person is sent.'))];
+}
+
+function hear(news) {
+  for (const key of news.out) held.players.delete(key);
+  for (const { key, username } of news.in) held.players.set(key, { key, username, live: {} });
+  for (const key of Object.keys(news.live)) {
+    const player = held.players.get(key);
+    if (player) player.live = news.live[key];
+  }
+}
+
+async function roomAction(req, body) {
+  const { action, user, want } = req.room;
+  const { context, end } = makeContext({ user, now: req.fn.now });
+  held.before = JSON.stringify(held.state);
+  const undone = (kind, code, message) => {
+    held.state = JSON.parse(held.before);
+    answerParts(kind, [JSON.stringify({ code, message })]);
+  };
+  let value;
+  let error;
+  let pics;
+  let ok = false;
+  try {
+    const { key, username } = held.players.get(req.room.me) || { key: req.room.me, username: user.username };
+    value = await held.room.actions[action].run(held.state, { ...context, input: body.input, row: body.row, player: { key, username } });
+    value = asJson(value);
+    pics = pictures(want);
+    ok = true;
+  } catch (e) {
+    error = e;
+  }
+  const failure = end();
+  if (failure) return undone('failed', failure.code, failure.message);
+  if (ok) return answerParts('returned', [value, ...pics]);
+  const code = error && typeof error.code === 'string' ? error.code : '';
+  if (code !== '23505') console.error(`Room action ${req.fn.name}.${action} failed: ${rt.inspect(error)}`);
+  return undone('threw', code, String((error && error.message) || error));
+}
+
+async function roomStep(req, bytes) {
+  const step = req.room;
+  try {
+    if (step.op === 'undo') {
+      held.state = JSON.parse(held.before);
+      return answerParts('ok', [held.before]);
+    }
+    const body = JSON.parse(rt.decoder.decode(bytes));
+    if (step.op === 'open') {
+      const entry = loaded.get(req.fn.name) || { error: new Error('This module has no such room.') };
+      if (entry.error || !entry.room) throw entry.error || new Error('This module has no such room.');
+      held.room = entry.room;
+      const { start, upgrade } = held.room;
+      let state = body.saved;
+      if (state === null) state = start ? start({ row: body.row }) : {};
+      else if (body.version !== step.version && upgrade) state = upgrade(state);
+      // What JSON drops would not survive a save: it is gone from the start.
+      held.state = JSON.parse(asJson(state));
+      return answerParts('ok', [stateText()]);
+    }
+    hear(body);
+    if (step.op === 'act') return await roomAction(req, body);
+    if (step.op === 'tick') held.room.tick(held.state, { players: [...held.players.values()], seconds: step.seconds, now: new Date(req.fn.now) });
+    return answerParts('ok', pictures(step.want));
+  } catch (error) {
+    console.error(`Room ${req.fn.name} failed: ${rt.inspect(error)}`);
+    return answerParts('threw', [JSON.stringify({ code: '', message: String((error && error.message) || error) })]);
+  }
+}
+
+module.exports = { serverFunction, room, serve };

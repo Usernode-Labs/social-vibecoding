@@ -27,7 +27,7 @@ function sdkSource() {
 
 // Live streams of every SDK made here, so a test run can end them all
 // (closeLive): an open stream would keep the test's process alive.
-const streams = new Set<AbortController>();
+const streams = new Set<AbortController | WebSocket>();
 let closed = false;
 
 /**
@@ -36,7 +36,7 @@ let closed = false;
  */
 function closeLive() {
   closed = true;
-  for (const c of streams) c.abort();
+  for (const c of streams) if (c instanceof WebSocket) c.close(); else c.abort();
   streams.clear();
 }
 
@@ -45,9 +45,26 @@ function closeLive() {
  * carries besides the SDK's own; `apiVersion`: the page's stamped version.
  */
 type Row = Record<string, unknown>;
+export interface RoomSeen {
+  state: any;
+  players: { key: string; username: string; live: Row }[];
+  me: string | null;
+  connected: boolean;
+  error: (Error & { status: number; code: string }) | null;
+}
+interface RoomLink {
+  subscribe(fn: () => void): () => void;
+  get(): RoomSeen;
+  live(values: Row): void;
+  act(action: string, input?: unknown): Promise<any>;
+  ask(frame: Row): Promise<any>;
+  send(frame: Row): void;
+  cut(): void;
+}
 interface TestSdk {
   apiVersion: number;
   call(name: string, input?: unknown): Promise<any>;
+  room(name: string, id: number): RoomLink;
   me(): Promise<{ id: number; username: string; role: string } | null>;
   people(query?: { ids?: number[]; search?: string; limit?: number }): Promise<{ people: { id: number; username: string }[]; more: boolean }>;
   HomeroomError: new (message: string, status: number, code: string, field?: string, columns?: string[]) =>
@@ -86,6 +103,16 @@ function homeroomFor(baseUrl: string, { headers = {}, apiVersion = 1 }: {
         streams.delete(ctrl);
         throw err;
       });
+    },
+    // A socket sends no headers of its own: who is asking rides in its address.
+    WebSocket: function (url: string) {
+      if (closed) throw new Error('These tests are over');
+      const target = new URL(url);
+      for (const [k, v] of Object.entries(headers)) target.searchParams.set(k, v);
+      const socket = new WebSocket(target);
+      streams.add(socket);
+      socket.addEventListener('close', () => streams.delete(socket));
+      return socket;
     },
     crypto: globalThis.crypto,
     sessionStorage: null,

@@ -5,7 +5,7 @@
 //! Version 1 has two kinds of holder. An old app's Wasm twin (or a switched
 //! app's production) gets `req` and `setup` passes, as before. A
 //! new-framework app (`apps.framework = 2`) gets `tables`, `fn`, `watch`,
-//! `erase` and `migrate` passes, which also say who is asking (`role`,
+//! `erase`, `room` and `migrate` passes, which also say who is asking (`role`,
 //! `username`) and which declarations the release holds (`decl`). The new
 //! fields are optional, so a pass the platform signed before them still
 //! reads; which of them a scope needs is checked here (`verify`), so every
@@ -39,17 +39,20 @@ pub struct Pass {
     /// The person's username; absent for a guest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
-    /// Who the person is to the app (B3); required for `tables`, `fn` and `watch`.
+    /// Who the person is to the app (B3); required for `tables`, `fn`, `watch` and `room`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<Role>,
-    /// `tables`, for somebody outside the project: the app is shared with
+    /// `tables` and `room`, for somebody outside the project: the app is shared with
     /// them, so they may read what every member reads.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub visitor: bool,
     /// SHA-256 (lowercase hex) of the release's normalized declarations;
-    /// required for `tables`, `fn` and `migrate`.
+    /// required for `tables`, `fn`, `room` and `migrate`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decl: Option<String>,
+    /// The release's number, for `room`: of two passes, the newer release's is higher.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rel: Option<u64>,
     pub scope: Scope,
     pub exp: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -80,6 +83,9 @@ pub enum Scope {
     Fn,
     /// A live-update stream (1,800 s): the database's change signals only.
     Watch,
+    /// One person's connection to a room of a new-framework app (120 s, and
+    /// renewed while it is open): the runner's.
+    Room,
     /// A person's data exported or erased by the platform (300 s), as `<db>_fn`.
     Erase,
     /// A release's data migrations (600 s), as `<db>_fn`, each statement
@@ -95,6 +101,7 @@ impl Scope {
             Scope::Tables => "tables",
             Scope::Fn => "fn",
             Scope::Watch => "watch",
+            Scope::Room => "room",
             Scope::Erase => "erase",
             Scope::Migrate => "migrate",
         }
@@ -105,6 +112,7 @@ impl Scope {
         match self {
             Scope::Req | Scope::Setup | Scope::Fn | Scope::Erase => 300,
             Scope::Tables => 60,
+            Scope::Room => 120,
             Scope::Watch => 1_800,
             Scope::Migrate => 600,
         }
@@ -117,17 +125,17 @@ impl Scope {
 
     /// Whether its pass names the module (`mod`): required then, absent otherwise.
     pub fn has_module(self) -> bool {
-        matches!(self, Scope::Req | Scope::Setup | Scope::Fn)
+        matches!(self, Scope::Req | Scope::Setup | Scope::Fn | Scope::Room)
     }
 
     /// Whether its pass must carry the declarations' hash (`decl`).
     pub fn needs_decl(self) -> bool {
-        matches!(self, Scope::Tables | Scope::Fn | Scope::Migrate)
+        matches!(self, Scope::Tables | Scope::Fn | Scope::Room | Scope::Migrate)
     }
 
     /// Whether its pass must say who is asking (`role`).
     pub fn needs_role(self) -> bool {
-        matches!(self, Scope::Tables | Scope::Fn | Scope::Watch)
+        matches!(self, Scope::Tables | Scope::Fn | Scope::Watch | Scope::Room)
     }
 }
 
@@ -242,6 +250,7 @@ impl PassKey {
             role: w.role,
             visitor: w.visitor,
             decl: w.decl,
+            rel: w.rel,
             scope: w.scope,
             exp: w.exp,
             env: w.env,
@@ -269,6 +278,8 @@ struct Wire {
     visitor: bool,
     #[serde(default)]
     decl: Option<String>,
+    #[serde(default)]
+    rel: Option<u64>,
     scope: Scope,
     exp: u64,
     #[serde(default)]
@@ -303,8 +314,11 @@ fn shape(w: &Wire) -> Result<(), PassError> {
             return refuse("user is null exactly when role is guest".into());
         }
     }
-    if w.visitor && !(w.scope == Scope::Tables && matches!(w.role, Some(Role::Guest | Role::SignedIn))) {
-        return refuse("only a table pass of somebody outside the project is a visitor's".into());
+    if (w.scope == Scope::Room) != w.rel.is_some() {
+        return refuse("a room pass, and no other, says its release".into());
+    }
+    if w.visitor && !(matches!(w.scope, Scope::Tables | Scope::Room) && matches!(w.role, Some(Role::Guest | Role::SignedIn))) {
+        return refuse("only a table or room pass of somebody outside the project is a visitor's".into());
     }
     if let Some(name) = &w.username {
         if w.user.is_none() {
@@ -482,6 +496,12 @@ mod tests {
         assert!(refused(r#""scope":"watch","user":null"#).contains("who is asking"));
         assert!(refused(&format!(r#""scope":"watch","role":"member","user":2,"mod":"{m}""#)).contains("names no module"));
 
+        // room: as fn, with the release, and for a visitor too.
+        let r = ok(&format!(r#""scope":"room","mod":"{m}","decl":"{d}","role":"signed_in","user":5,"visitor":true,"rel":3"#));
+        assert_eq!((r.scope, r.module(), r.rel, r.visitor), (Scope::Room, Some(m.as_str()), Some(3), true));
+        assert!(refused(&format!(r#""scope":"room","mod":"{m}","decl":"{d}","role":"member","user":5"#)).contains("release"));
+        assert!(refused(&format!(r#""scope":"fn","mod":"{m}","decl":"{d}","role":"member","user":5,"rel":3"#)).contains("release"));
+
         // erase: neither module nor declarations nor role.
         let e = ok(r#""scope":"erase","user":42"#);
         assert_eq!((e.scope, e.user), (Scope::Erase, Some(42)));
@@ -506,16 +526,16 @@ mod tests {
 
     #[test]
     fn scope_rules() {
-        let all = [Scope::Req, Scope::Setup, Scope::Tables, Scope::Fn, Scope::Watch, Scope::Erase, Scope::Migrate];
+        let all = [Scope::Req, Scope::Setup, Scope::Tables, Scope::Fn, Scope::Watch, Scope::Room, Scope::Erase, Scope::Migrate];
         let names: Vec<_> = all.iter().map(|s| s.name()).collect();
-        assert_eq!(names, ["req", "setup", "tables", "fn", "watch", "erase", "migrate"]);
+        assert_eq!(names, ["req", "setup", "tables", "fn", "watch", "room", "erase", "migrate"]);
         for s in all {
             assert_eq!(serde_json::to_string(&s).unwrap(), format!("\"{}\"", s.name()));
         }
         let life: Vec<_> = all.iter().map(|s| s.lifetime_s()).collect();
-        assert_eq!(life, [300, 300, 60, 300, 1_800, 300, 600]);
+        assert_eq!(life, [300, 300, 60, 300, 1_800, 120, 300, 600]);
         let new: Vec<_> = all.iter().filter(|s| s.is_new_framework()).map(|s| s.name()).collect();
-        assert_eq!(new, ["tables", "fn", "watch", "erase", "migrate"]);
+        assert_eq!(new, ["tables", "fn", "watch", "room", "erase", "migrate"]);
         for r in [Role::Guest, Role::SignedIn, Role::Member, Role::Admin] {
             assert_eq!(serde_json::to_string(&r).unwrap(), format!("\"{}\"", r.name()));
         }

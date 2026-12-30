@@ -52,9 +52,10 @@ function sign(p) {
 /** A pass as the platform signs one (build contract, section 2). */
 function pass(db, scope, who = {}) {
   const p = { v: 1, app: 9, ses: 0, db, scope, exp: nowS() + (who.ttl ?? 300) };
-  if (['req', 'setup', 'fn'].includes(scope)) p.mod = MOD;
-  if (['tables', 'fn'].includes(scope)) p.decl = who.decl || DECL;
-  if (['tables', 'fn', 'watch'].includes(scope)) p.role = who.role || 'guest';
+  if (['req', 'setup', 'fn', 'room'].includes(scope)) p.mod = MOD;
+  if (['tables', 'fn', 'room'].includes(scope)) p.decl = who.decl || DECL;
+  if (['tables', 'fn', 'watch', 'room'].includes(scope)) p.role = who.role || 'guest';
+  if (scope === 'room') p.rel = 1;
   p.user = who.user ?? null;
   if (who.username) p.username = who.username;
   return sign(p);
@@ -508,6 +509,63 @@ async function main() {
     // Nor another person's.
     assert.match((await c.ask({ pass: pass(NEW, 'fn', member(43)), r: 1, c: clients, s: 'SELECT 1' })).e || '', /belongs to something else/);
     assert.deepEqual(await f.commit(), OK);
+  });
+
+  await check('room: one owner saves, an action keeps its rows, the state and its answer together, and an app\'s code reaches none of it', async () => {
+    const platform = require('../../../../src/framework2/schema/platform');
+    const mine = (list) => list.filter((s) => /_homeroom_room/.test(s));
+    psql(NEW, `SET ROLE "${NEW}_owner";\n${mine(platform.bootstrapStatements(NEW)).join(';\n')};\n${mine(platform.grantStatements(NEW, { rooms: true })).join(';\n')};`);
+    const room = (what, more = {}, who = member(42), scope = 'room') => c.ask({ pass: pass(NEW, scope, who), r: 1, room: { do: what, name: 'game', row: 7, ...more } });
+    const first = await room('take');
+    assert.equal(Number(first.gen), 1, JSON.stringify(first));
+    assert.equal((await room('save', { gen: 1, version: 1, state: '{"n":1}' })).e, undefined);
+    const second = await room('take', {}, member(43));
+    assert.deepEqual([Number(second.gen), JSON.parse(second.state)], [2, { n: 1 }], 'the next owner starts from what was saved');
+    assert.equal((await room('save', { gen: 1, version: 1, state: '{"n":9}' })).code, 'moved', 'the one before keeps nothing');
+    assert.equal((await room('check', { gen: 1 })).code, 'moved');
+    assert.equal((await room('check', { gen: 2 })).e, undefined);
+    assert.equal((await room('save', { gen: 2, version: 1, state: JSON.stringify('x'.repeat(65 << 10)) })).code, 'too_large');
+    // A person's key is theirs, the same each time, and another's is another.
+    const key = (await room('key')).key;
+    assert.match(key, /^p[0-9a-f]{12}$/);
+    assert.equal((await room('key')).key, key);
+    assert.notEqual((await room('key', {}, member(43))).key, key);
+    await signals();
+
+    const act = (gen, op, n, state) => {
+      const id = { pass: pass(NEW, 'room', member(42)), r: 1, c: (clients += 1) };
+      return (async () => {
+        const b = await c.ask({ ...id, tx: 'begin', fn: 'game.add', op });
+        if (b.a) return { again: JSON.parse(b.a) };
+        if (b.e) return b;
+        if (n) { const r = await c.ask({ ...id, s: 'INSERT INTO items (title) VALUES ($1)', p: [`room ${n}`] }); if (r.e) return r; }
+        return c.ask({ ...id, tx: 'commit', a: '"kept"', room: { do: 'save', name: 'game', row: 7, gen, version: 1, state } });
+      })();
+    };
+    assert.deepEqual(await act(2, 'r1', 1, '{"n":2}'), OK);
+    assert.equal(await signals(), 1, 'its rows wake the lists');
+    assert.deepEqual(await act(2, 'r1', 1, '{"n":3}'), { again: 'kept' });
+    assert.deepEqual(await act(2, 'r2', 0, '{"n":4}'), OK);
+    assert.equal(await signals(), 0, 'a state alone does not');
+    assert.deepEqual(await act(2, 'r2', 0, '{"n":5}'), { again: 'kept' }, 'kept though no row changed');
+    assert.equal((await act(1, 'r3', 3, '{"n":6}')).code, 'moved', 'an owner no more: neither its state nor its row');
+    assert.equal(psql(NEW, "SELECT count(*) FROM items WHERE title LIKE 'room %'"), '1');
+    assert.equal(psql(NEW, "SELECT state FROM _homeroom_rooms WHERE room = 'game' AND \"row\" = 7"), '{"n":4}');
+
+    // The app's own code, a function or a table call, reaches neither table, and another pass no room.
+    for (const s of ['SELECT * FROM _homeroom_rooms', 'SELECT * FROM _homeroom_room_people', "UPDATE _homeroom_rooms SET state = '{}'"]) {
+      const f = call(member(42), 'claimPlace');
+      await f.begin();
+      assert.equal((await f.run(s)).code, '42501', s);
+      await f.rollback();
+      const id = { pass: pass(NEW, 'room', member(42)), r: 1, c: (clients += 1) };
+      await c.ask({ ...id, tx: 'begin', fn: 'game.add', op: `peek ${s}` });
+      assert.equal((await c.ask({ ...id, s, p: [] })).code, '42501', `an action: ${s}`);
+      await c.ask({ ...id, tx: 'rollback' });
+    }
+    assert.equal((await tables(member(42), 'SELECT * FROM _homeroom_rooms')).code, '42501');
+    for (const scope of ['fn', 'tables', 'watch']) assert.ok((await room('take', {}, member(42), scope)).e, scope);
+    psql(NEW, "DELETE FROM items WHERE title LIKE 'room %'");
   });
 
   await check('fn: a repeat gets the first answer, one person\'s and one function\'s', async () => {

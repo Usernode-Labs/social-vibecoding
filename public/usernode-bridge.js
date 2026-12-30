@@ -7868,7 +7868,10 @@
   //      frame's token rides on every call, the live stream's too. One live
   //      stream per page: each kept list is read again after a change (at
   //      most once per change, a few changes making one read) and every time
-  //      the stream opens, after a random wait of up to 3 s.
+  //      the stream opens, after a random wait of up to 3 s. `room` is one
+  //      row's live room, on a socket of its own: it connects again by
+  //      itself, says its live values again and sends an unanswered action
+  //      again under its name.
   //
   // account_required is the guests' sheet's, as for any request the page
   // makes; join_required is thrown, and announced on the window as
@@ -8302,6 +8305,231 @@
       return t;
     }
 
+    // ── Rooms: one socket for each room on the page ──
+    // `room(name, id)` is one shared entry however many parts of the page use
+    // it. Its socket opens with the first of them, or with an action, and
+    // closes soon after the last. `get()` is the same object until something
+    // changes: { state, players, me, connected, error }.
+    var LIVE_GAP_MS = 50;
+    var ROOM_LINGER_MS = 300;
+    var ROOM_QUIET_MS = 35000;
+    var ROOM_STEADY_MS = 5000;
+    var ROOM_BACKOFF_MAX_MS = 10000;
+    var ROOM_MOVING_MAX_MS = 1500;
+    var ACT_LIMIT_MS = 45000;
+    var EMPTY_ROOM = { state: null, players: [], me: null, connected: false, error: null };
+    var rooms = new Map();
+
+    function roomLink(name, id) {
+      var path = "/r/" + encodeURIComponent(name) + "/" + encodeURIComponent(id);
+      var seen = EMPTY_ROOM;
+      var subs = new Set();
+      var pending = new Map(); // an action's id -> { frame, resolve, reject, timer }
+      var mine = {};
+      var unsent = false;
+      var socket = null;
+      var timers = { retry: null, live: null, linger: null, quiet: null, steady: null };
+      var tries = 0;
+      var over = false; // refused for good, until somebody asks for the room again
+
+      function later(which, ms, fn) {
+        clearTimeout(timers[which]);
+        timers[which] = setTimeout(function () { timers[which] = null; fn(); }, ms);
+      }
+      function stop(which) { clearTimeout(timers[which]); timers[which] = null; }
+      function show(change) {
+        seen = Object.assign({}, seen, change);
+        subs.forEach(function (fn) { try { fn(); } catch (e) { setTimeout(function () { throw e; }); } });
+      }
+      function wanted() { return subs.size > 0 || pending.size > 0; }
+      function send(frame) { if (socket) socket.ws.send(JSON.stringify(frame)); }
+
+      function sendLive() {
+        if (!unsent || timers.live || !seen.connected) return;
+        unsent = false;
+        send({ t: "live", v: mine });
+        // What was cleared has been said; the rest is said again on a new connection.
+        Object.keys(mine).forEach(function (k) { if (mine[k] === null) delete mine[k]; });
+        later("live", LIVE_GAP_MS, sendLive);
+      }
+      function settle(id, ok, value) {
+        var p = pending.get(id);
+        if (!p) return;
+        pending.delete(id);
+        clearTimeout(p.timer);
+        if (ok) p.resolve(value); else p.reject(value);
+        if (!wanted()) leaveSoon();
+      }
+      // An action, sent now or once connected, and again under its name on a
+      // new connection: the room answers a repeat with what the first one did.
+      function ask(frame) {
+        return new Promise(function (resolve, reject) {
+          if (over && seen.error) return reject(seen.error);
+          frame.id = newOp();
+          pending.set(frame.id, { frame: frame, resolve: resolve, reject: reject, timer: setTimeout(function () {
+            settle(frame.id, false, new HomeroomError("The room did not answer. Try again.", 0, "network", null));
+          }, ACT_LIMIT_MS) });
+          stop("linger");
+          if (seen.connected) send(frame);
+          else if (!timers.retry) open();
+        });
+      }
+      function refuse(err) {
+        over = true;
+        if (err.code === "join_required") announceJoin(err);
+        show({ connected: false, error: err });
+        Array.from(pending.keys()).forEach(function (id) { settle(id, false, err); });
+      }
+      function drop() {
+        if (!socket) return;
+        var s = socket;
+        socket = null;
+        stop("quiet");
+        stop("steady");
+        s.ws.onopen = s.ws.onmessage = s.ws.onclose = s.ws.onerror = null;
+        try { s.ws.close(); } catch (_) { /* already closed */ }
+      }
+      function again(fast) {
+        drop();
+        if (seen.connected) show({ connected: false });
+        if (over || !wanted() || timers.retry) return;
+        // `fast`: the room is only moving, and its people should hardly notice.
+        var most = Math.min(250 * Math.pow(2, tries), fast ? ROOM_MOVING_MAX_MS : ROOM_BACKOFF_MAX_MS);
+        tries++;
+        // Everybody in a room loses it together: they come back spread out.
+        later("retry", most / 2 + Math.random() * most, open);
+      }
+      function leaveSoon() {
+        later("linger", ROOM_LINGER_MS, function () {
+          if (wanted()) return;
+          stop("retry");
+          stop("live");
+          drop();
+          tries = 0;
+          over = false;
+          mine = {};
+          unsent = false;
+          seen = EMPTY_ROOM;
+        });
+      }
+
+      // A page is not told why its socket did not open: the same path, asked plainly, says.
+      function askWhy() {
+        var headers = { accept: "application/json" };
+        if (token) headers["x-usernode-token"] = token;
+        window.fetch(V1 + path, { method: "GET", headers: headers, credentials: "same-origin", cache: "no-store" }).then(function (res) {
+          if (res.ok || res.status >= 500 || res.status === 426 || res.status === 429) return again(false);
+          return res.json().catch(function () { return null; }).then(function (body) { refuse(errorOf(res.status, body)); });
+        }, function () { again(false); });
+      }
+
+      function hear(m) {
+        if (m.t === "hello") {
+          show({ me: m.me });
+        } else if (m.t === "players") {
+          var live = new Map(seen.players.map(function (p) { return [p.key, p.live]; }));
+          show({ players: m.v.map(function (p) { return { key: p.key, username: p.username, live: live.get(p.key) || {} }; }) });
+        } else if (m.t === "live") {
+          show({ players: seen.players.map(function (p) {
+            return Object.prototype.hasOwnProperty.call(m.v, p.key) ? { key: p.key, username: p.username, live: m.v[p.key] } : p;
+          }) });
+        } else if (m.t === "state") {
+          show({ state: m.s, connected: true, error: null });
+          if (!socket.ready) {
+            socket.ready = true;
+            later("steady", ROOM_STEADY_MS, function () { tries = 0; });
+            pending.forEach(function (p) { send(p.frame); });
+            unsent = Object.keys(mine).length > 0;
+            sendLive();
+          }
+        } else if (m.t === "ack") {
+          if (m.ok) return settle(m.id, true, m.v);
+          var err = new HomeroomError(m.v && m.v.message, 409, m.v && m.v.code, m.v && m.v.field);
+          if (err.code === "join_required") announceJoin(err);
+          settle(m.id, false, err);
+        } else if (m.t === "ping") {
+          send({ t: "pong" });
+        } else if (m.t === "dropped") {
+          console.warn("Room " + name + ": live values were not sent. " + m.message);
+        } else if (m.t === "closed") {
+          var why = new HomeroomError(m.message, 409, m.code, null);
+          if (!m.again) { drop(); return refuse(why); }
+          if (m.code === "failed") show({ error: why });
+          again(m.code !== "failed");
+        }
+      }
+
+      function open() {
+        if (socket || over || !wanted()) return;
+        stop("retry");
+        var q = new URLSearchParams({ v: apiVersion });
+        if (token) q.set("token", token);
+        var s = { ws: null, ready: false };
+        var opened = false;
+        try { s.ws = new window.WebSocket(origin.replace(/^http/, "ws") + V1 + path + "?" + q); } catch (_) { return again(false); }
+        socket = s;
+        var quiet = function () { later("quiet", ROOM_QUIET_MS, function () { again(true); }); };
+        quiet();
+        s.ws.onopen = function () { opened = true; };
+        s.ws.onmessage = function (e) {
+          if (socket !== s) return;
+          quiet();
+          var m = null;
+          try { m = JSON.parse(e.data); } catch (_) { return; }
+          hear(m);
+        };
+        // One that did not open may say only the one or the other (Node's does).
+        s.ws.onclose = s.ws.onerror = function () {
+          if (socket !== s) return;
+          if (opened) return again(s.ready);
+          drop();
+          askWhy();
+        };
+      }
+
+      return {
+        subscribe: function (fn) {
+          subs.add(fn);
+          stop("linger");
+          if (subs.size === 1 && over) { over = false; tries = 0; }
+          if (!timers.retry) open();
+          return function () {
+            subs.delete(fn);
+            if (!wanted()) leaveSoon();
+          };
+        },
+        get: function () { return seen; },
+        // Merged with what was sent before; null clears a value. Never saved.
+        live: function (values) {
+          Object.keys(values || {}).forEach(function (k) {
+            if (values[k] === undefined || mine[k] === values[k]) return;
+            mine[k] = values[k];
+            unsent = true;
+          });
+          sendLive();
+        },
+        act: function (action, input) { return ask({ t: "act", name: action, v: input === undefined ? {} : input }); },
+        // An app's own tests (homeroom/test) use these.
+        ask: ask,
+        send: send,
+        cut: function () { again(true); },
+      };
+    }
+
+    // Nobody's room: a screen that has no row yet.
+    var NO_ROOM = {
+      subscribe: function () { return function () {}; },
+      get: function () { return EMPTY_ROOM; },
+      live: function () {},
+      act: function () { return Promise.reject(new HomeroomError("There is no room here yet.", 404, "not_found", null)); },
+    };
+    function room(name, id) {
+      if (id == null) return NO_ROOM;
+      var key = name + "/" + id;
+      if (!rooms.has(key)) rooms.set(key, roomLink(name, id));
+      return rooms.get(key);
+    }
+
     var mePromise = null;
     window.homeroom = {
       apiVersion: Number(apiVersion),
@@ -8313,6 +8541,8 @@
       call: function (name, input) {
         return request("POST", "/f/" + encodeURIComponent(name), input === undefined ? {} : input);
       },
+      // One row's live room, which `useRoom` (homeroom/client) draws from.
+      room: room,
       // Who is asking, read once a page: { id, username, role } or null.
       me: function () {
         if (!mePromise) {

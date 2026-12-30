@@ -17,6 +17,9 @@
 // checks, needs no other source. Whoever reads a project's declarations
 // reads them with `readDeclarations`.
 //
+// A room is written the same way in a `src/**/*.room.ts` file, with `room`
+// from the same module, and becomes one of the declarations' `rooms`.
+//
 // `run` runs only in the function's module, on a Wasm runner
 // (runtime/wasm/runner/src/bundle.rs, "Functions"). The frontend gets
 // `stub`: a call by the same name, and never the code.
@@ -27,12 +30,22 @@ const { stripTypeScriptTypes } = require('node:module');
 const acorn = require('acorn');
 const D = require('./declarations');
 
-const FILE_RE = /^src\/.+\.server\.ts$/;
+const FILE_RE = /^src\/.+\.(?:server|room)\.ts$/;
+const ROOM_FILE_RE = /^src\/.+\.room\.ts$/;
 const MODULE = 'homeroom/server';
 const DECLARED = Object.freeze(['input', 'allow', 'call']);
-const EXAMPLE = "export const borrow = serverFunction({ … })";
+// What each kind of file exports, and what is said of one that does not.
+const KINDS = Object.freeze({
+  functions: { maker: 'serverFunction', file: '.server.ts', one: 'server function', many: 'server functions', example: 'export const borrow = serverFunction({ … })' },
+  rooms: { maker: 'room', file: '.room.ts', one: 'room', many: 'rooms', example: "export const match = room({ on: 'matches', … })" },
+});
+const kindOf = (file) => (ROOM_FILE_RE.test(file) ? 'rooms' : 'functions');
+// A room's plain values, and its code, of which only whether it is there is read.
+const ROOM_VALUES = Object.freeze(['on', 'ticksPerSecond', 'live', 'act', 'version']);
+const ROOM_CODE = Object.freeze(['start', 'tick', 'view', 'upgrade']);
+const ROOM_FLAGS = Object.freeze(['tick', 'view', 'upgrade']);
 
-/** The project's paths that hold server functions, sorted. */
+/** The project's paths that hold server functions and rooms, sorted. */
 function filesOf(paths) {
   return paths.filter((p) => FILE_RE.test(p)).sort();
 }
@@ -89,93 +102,134 @@ function definition(node, name) {
   return out;
 }
 
+function objectOf(node, what) {
+  if (node.type !== 'ObjectExpression') throw new Refused(node, `${what} is written out key by key`);
+  return node.properties;
+}
+
+/** One room's definition: its plain values, and which of its code it has. */
+function roomDefinition(node, name) {
+  if (node.arguments.length !== 1 || node.arguments[0].type !== 'ObjectExpression') {
+    throw new Refused(node, `${name} is written as room({ on, … })`);
+  }
+  const out = {};
+  for (const p of node.arguments[0].properties) {
+    const key = keyOf(p, `${name}'s definition`);
+    if (ROOM_VALUES.includes(key)) out[key] = literal(p.value, `${name}'s ${key}`);
+    else if (key === 'actions') {
+      out.actions = {};
+      for (const a of objectOf(p.value, `${name}'s actions`)) {
+        const action = keyOf(a, `${name}'s actions`);
+        const said = {};
+        let run = false;
+        for (const q of objectOf(a.value, `${name}'s action ${action}`)) {
+          const k = keyOf(q, `${name}'s action ${action}`);
+          if (k === 'run') run = true;
+          else if (k !== 'input' && k !== 'allow') throw new Refused(q, `${k} is not a key of an action (input, allow, run)`);
+          else said[k] = literal(q.value, `${action}'s ${k}`);
+        }
+        if (!run) throw new Refused(a, `${name}'s action ${action} has no run`);
+        out.actions[action] = said;
+      }
+    } else if (!ROOM_CODE.includes(key)) throw new Refused(p, `${key} is not a key of a room (${[...ROOM_VALUES, ...ROOM_CODE, 'actions'].join(', ')})`);
+    else if (ROOM_FLAGS.includes(key)) out[key] = true;
+  }
+  return out;
+}
+
 const parse = (source) => acorn.parse(stripTypeScriptTypes(source), { ecmaVersion: 'latest', sourceType: 'module', locations: true });
 
-/** One file's functions: { functions: [{ name, definition }], problems }. */
+/** One file's functions or rooms: { made: [{ name, definition }], problems }. */
 function readFile(path, source) {
   const problems = [];
-  const functions = [];
+  const made = [];
+  const kind = KINDS[kindOf(path)];
+  const read = kind === KINDS.rooms ? roomDefinition : definition;
   const refuse = (node, message) => problems.push(`${path}:${node.loc.start.line}: ${message}.`);
   let tree;
   try {
     tree = parse(source);
   } catch (err) {
     // Node says a type syntax it cannot strip (an enum) and acorn a syntax error.
-    return { functions, problems: [`${path}: cannot be read (${String(err.message).split('\n')[0]}).`] };
+    return { made, problems: [`${path}: cannot be read (${String(err.message).split('\n')[0]}).`] };
   }
   const makers = new Set();
   for (const node of tree.body) {
     if (node.type !== 'ImportDeclaration' || node.source.value !== MODULE) continue;
     for (const s of node.specifiers) {
-      if (s.type === 'ImportSpecifier' && s.imported.name === 'serverFunction') makers.add(s.local.name);
-      else refuse(s, `import { serverFunction } from '${MODULE}' is all there is to import from it, besides types`);
+      if (s.type === 'ImportSpecifier' && s.imported.name === kind.maker) makers.add(s.local.name);
+      else refuse(s, `import { ${kind.maker} } from '${MODULE}' is all there is to import from it in a ${kind.file} file, besides types. A server function goes in a .server.ts file, and a room in a .room.ts file`);
     }
   }
   for (const node of tree.body) {
     if (!node.type.startsWith('Export')) continue;
-    const made = node.type === 'ExportNamedDeclaration' && node.declaration?.type === 'VariableDeclaration' && node.declaration.kind === 'const'
+    const exported = node.type === 'ExportNamedDeclaration' && node.declaration?.type === 'VariableDeclaration' && node.declaration.kind === 'const'
       ? node.declaration.declarations : null;
     if (node.type === 'ExportNamedDeclaration' && !node.declaration && !node.specifiers.length) continue; // Only types.
-    if (!made?.every((d) => d.id.type === 'Identifier' && d.init?.type === 'CallExpression' && makers.has(d.init.callee.name))) {
-      refuse(node, `a .server.ts file exports only server functions, each as ${EXAMPLE}. Keep other code unexported, or in a plain .ts file that this one imports`);
+    if (!exported?.every((d) => d.id.type === 'Identifier' && d.init?.type === 'CallExpression' && makers.has(d.init.callee.name))) {
+      refuse(node, `a ${kind.file} file exports only ${kind.many}, each as ${kind.example}. Keep other code unexported, or in a plain .ts file that this one imports`);
       continue;
     }
-    for (const d of made) {
+    for (const d of exported) {
       try {
-        functions.push({ name: d.id.name, definition: definition(d.init, d.id.name) });
+        made.push({ name: d.id.name, definition: read(d.init, d.id.name) });
       } catch (err) {
         if (!(err instanceof Refused)) throw err;
         refuse(err.node, err.message);
       }
     }
   }
-  if (!functions.length && !problems.length) problems.push(`${path}: exports no server function (${EXAMPLE}).`);
-  return { functions, problems };
+  if (!made.length && !problems.length) problems.push(`${path}: exports no ${kind.one} (${kind.example}).`);
+  return { made, problems };
 }
 
 /**
- * Every server function of a project. `paths` are its files and
+ * Every server function and room of a project. `paths` are its files and
  * `read(path)` answers one's text. Answers { functions: { name:
- * definition }, files: { name: path }, problems: [sentence] }.
+ * definition }, rooms: the same, files: { name: path }, problems: [sentence] }.
  */
 function readFunctions(paths, read) {
-  const functions = {};
+  const found = { functions: {}, rooms: {} };
   const files = {};
   const problems = [];
   for (const path of filesOf(paths)) {
     const got = readFile(path, read(path));
     problems.push(...got.problems);
-    for (const { name, definition: d } of got.functions) {
-      if (Object.hasOwn(files, name)) problems.push(`${path}: ${files[name]} has a server function named ${name} too. Give each its own name.`);
+    for (const { name, definition: d } of got.made) {
+      if (Object.hasOwn(files, name)) problems.push(`${path}: ${files[name]} has a ${KINDS[kindOf(files[name])].one} named ${name} too. Give each its own name.`);
       else {
         files[name] = path;
-        functions[name] = d;
+        found[kindOf(path)][name] = d;
       }
     }
   }
-  return { functions, files, problems };
+  return { ...found, files, problems };
 }
 
 /**
- * A project's declarations: dapp.json's and its server functions', checked
- * together. Answers { ok: true, declarations, files } (`files`: function
- * name to its path) or { ok: false, problems: [sentence] }.
+ * A project's declarations: dapp.json's and its server functions' and rooms',
+ * checked together. Answers { ok: true, declarations, files } (`files`: the
+ * name of each to its path) or { ok: false, problems: [sentence] }.
  */
 function readDeclarations(manifest, paths, read) {
-  const { functions, files, problems } = readFunctions(paths, read);
+  const { functions, rooms, files, problems } = readFunctions(paths, read);
   if (manifest && typeof manifest === 'object' && Object.hasOwn(manifest, 'functions')) {
     problems.push('dapp.json functions: leave this out. A server function is declared where it is written, in a .server.ts file.');
   }
+  if (manifest && typeof manifest === 'object' && Object.hasOwn(manifest, 'rooms')) {
+    problems.push('dapp.json rooms: leave this out. A room is declared where it is written, in a .room.ts file.');
+  }
   // Nothing else is checked against functions that could not all be read.
   if (problems.length) return { ok: false, problems };
-  const got = D.checkDeclarations(Object.keys(functions).length ? { ...manifest, functions } : manifest);
+  const some = (what, named) => (Object.keys(named).length ? { [what]: named } : {});
+  const got = D.checkDeclarations({ ...manifest, ...some('functions', functions), ...some('rooms', rooms) });
   if (got.ok) return { ok: true, declarations: got.declarations, files };
   return {
     ok: false,
     problems: got.errors.map(({ path, message }) => {
       // Each message names its place, as dapp.json would have it.
-      const name = /^functions\.([^.]+)/.exec(path)?.[1];
-      return name && files[name] ? `${files[name]} ${message.replace(/^functions\./, '')}` : `dapp.json ${message}`;
+      const name = /^(?:functions|rooms)\.([^.:]+)/.exec(path)?.[1];
+      return name && files[name] ? `${files[name]} ${message.replace(/^(?:functions|rooms)\./, '')}` : `dapp.json ${message}`;
     }),
   };
 }
@@ -194,7 +248,7 @@ function wordsOf(source, skip = []) {
 }
 
 /**
- * Each server function's code as a short hash, by name, so two versions of a
+ * Each server function's and room's code as a short hash, by name, so two versions of a
  * project can be told apart by what a function does. It covers the function,
  * the rest of its file but the other functions there, and every project file
  * those import. Who may call it and what it may do (`call`, `allow`) are left
@@ -229,11 +283,15 @@ function codeHashes(files, read) {
   }));
 }
 
-/** What the frontend gets in place of a .server.ts file. */
+/** What the frontend gets in place of a .server.ts or .room.ts file. */
 function stub(path, source) {
-  const { functions, problems } = readFile(path, source);
+  const { made, problems } = readFile(path, source);
   if (problems.length) throw new Error(problems.join('\n'));
-  return functions.map(({ name }) => `export const ${name} = (input) => window.homeroom.call(${JSON.stringify(name)}, input);\n`).join('');
+  if (ROOM_FILE_RE.test(path)) {
+    // useRoom's (react-toolchain.js, `homeroom/client`).
+    return made.map(({ name, definition: d }) => `export const ${name} = ${JSON.stringify({ room: name, actions: Object.keys(d.actions || {}) })};\n`).join('');
+  }
+  return made.map(({ name }) => `export const ${name} = (input) => window.homeroom.call(${JSON.stringify(name)}, input);\n`).join('');
 }
 
 module.exports = { MODULE, FILE_RE, filesOf, readFunctions, readDeclarations, codeHashes, stub };

@@ -20,11 +20,23 @@
 //                     trigger lets carry nothing else; the roles that serve
 //                     requests have no grant on it.
 //   _homeroom_zones   the zone names a `zone` column accepts (zones.js).
+//   _homeroom_rooms   a room's saved state, by the room's name and its row
+//                     (runtime/wasm/dsvc room.rs). `gen` goes up each time a
+//                     runner takes the room over, and a save names the one it
+//                     took, so a runner that lost the room cannot write it.
+//   _homeroom_room_people  each person's key in a room: a random name for
+//                     them, so a state never holds who they are, and an
+//                     erasure (B10) that deletes the row leaves a key that
+//                     belongs to nobody. Both are the data service's alone
+//                     and marked staging:private: a preview's rooms start empty.
 //
 // Two trigger functions, run as the role writing (so each of them reads
 // _homeroom_zones): `_homeroom_touch` keeps updated_at, and
 // `_homeroom_zone` stores a zone column's canonical name, leaving an
 // unknown name as sent so its foreign key refuses it (B8).
+//
+// `_homeroom_row_gone` runs as the owner too: a deleted row takes with it the
+// state and keys of its rooms, named by the trigger's arguments.
 //
 // A third, `_homeroom_owner_entry`, runs as the owner: when a shared row is
 // added, its owner goes on the row's people (`<table>_people`, named by the
@@ -37,6 +49,8 @@ function bootstrapStatements() {
   const ops = N.table(N.OPS);
   const schema = N.table(N.SCHEMA);
   const zones = N.table(N.ZONES);
+  const rooms = N.table(N.ROOMS);
+  const roomPeople = N.table(N.ROOM_PEOPLE);
   return [
     `CREATE COLLATION IF NOT EXISTS public.${N.ident(N.NATURAL)} (provider = icu, locale = 'und-u-kn')`,
     `CREATE TABLE IF NOT EXISTS ${schema} (
@@ -68,6 +82,26 @@ function bootstrapStatements() {
     `CREATE INDEX IF NOT EXISTS "_ops_at" ON ${ops} ("at")`,
     `COMMENT ON TABLE ${ops} IS 'staging:private'`,
     `CREATE TABLE IF NOT EXISTS ${zones} ("name" text PRIMARY KEY, "canonical" text NOT NULL)`,
+    // Room to spare on each page: a save rewrites its row in place, once a second.
+    `CREATE TABLE IF NOT EXISTS ${rooms} (
+  "room" text NOT NULL,
+  "row" bigint NOT NULL,
+  "gen" bigint NOT NULL,
+  "version" integer,
+  "state" text,
+  "at" timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  PRIMARY KEY ("room", "row")
+) WITH (fillfactor = 50)`,
+    `COMMENT ON TABLE ${rooms} IS 'staging:private'`,
+    `CREATE TABLE IF NOT EXISTS ${roomPeople} (
+  "room" text NOT NULL,
+  "row" bigint NOT NULL,
+  "user_id" bigint NOT NULL,
+  "key" text NOT NULL,
+  PRIMARY KEY ("room", "row", "user_id")
+)`,
+    `CREATE INDEX IF NOT EXISTS "_homeroom_room_people_user_id" ON ${roomPeople} ("user_id")`,
+    `COMMENT ON TABLE ${roomPeople} IS 'staging:private'`,
     `CREATE OR REPLACE FUNCTION public."_homeroom_touch"() RETURNS trigger LANGUAGE plpgsql AS $touch$
 BEGIN
   NEW."updated_at" := pg_catalog.now();
@@ -102,6 +136,12 @@ BEGIN
   END IF;
   RETURN NULL;
 END $owner$`,
+    `CREATE OR REPLACE FUNCTION public."_homeroom_row_gone"() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $gone$
+BEGIN
+  DELETE FROM ${rooms} r WHERE r."room" = ANY (TG_ARGV) AND r."row" = OLD."id";
+  DELETE FROM ${roomPeople} p WHERE p."room" = ANY (TG_ARGV) AND p."row" = OLD."id";
+  RETURN NULL;
+END $gone$`,
     // <db>_mig may add a statement's record and nothing else: every other
     // kind (a switch with its declarations, a kept table, a finished file)
     // is the schema step's, written as the owner, so a data migration
@@ -120,11 +160,15 @@ END $guard$`,
     `REVOKE ALL ON FUNCTION public."_homeroom_zone"() FROM PUBLIC`,
     `REVOKE ALL ON FUNCTION public."_homeroom_schema_guard"() FROM PUBLIC`,
     `REVOKE ALL ON FUNCTION public."_homeroom_owner_entry"() FROM PUBLIC`,
+    `REVOKE ALL ON FUNCTION public."_homeroom_row_gone"() FROM PUBLIC`,
   ];
 }
 
-/** The platform tables' grants (B3, B11), written again at every switch. */
-function grantStatements(db) {
+/**
+ * The platform tables' grants (B3, B11), written again at every switch.
+ * `rooms`: false for a copy of a database made before it had rooms' tables.
+ */
+function grantStatements(db, { rooms = true } = {}) {
   const r = N.roles(db);
   const fn = N.ident(r.fn);
   const tbl = N.ident(r.tbl);
@@ -139,6 +183,10 @@ function grantStatements(db) {
     `GRANT SELECT, INSERT, UPDATE, DELETE ON ${N.table(N.OPS)} TO ${fn}, ${mig}`,
     `GRANT SELECT ON ${N.table(N.ZONES)} TO ${fn}, ${tbl}, ${call}, ${mig}`,
     `GRANT SELECT, INSERT ON ${N.table(N.SCHEMA)} TO ${mig}`,
+    ...(rooms ? [
+      `REVOKE ALL ON ${N.table(N.ROOMS)}, ${N.table(N.ROOM_PEOPLE)} FROM PUBLIC, ${N.servingRoles(db)}`,
+      `GRANT SELECT, INSERT, UPDATE, DELETE ON ${N.table(N.ROOMS)}, ${N.table(N.ROOM_PEOPLE)} TO ${fn}`,
+    ] : []),
   ];
 }
 

@@ -8,7 +8,8 @@
 //!
 //! - `{pass, sub: "<db>"}`: subscribes this connection to `<db>`'s signals,
 //!   with a pass of scope `watch` (the table service's, 30 minutes) or `fn`
-//!   (the runner's, while it serves the app's calls), naming that database.
+//!   or `room` (the runner's, while it serves the app's calls or holds one of
+//!   its rooms), naming that database.
 //!   Answered `{sub, exp}`; sent again with a newer pass, it lasts to that
 //!   pass's expiry. A refusal is `{sub, e, code: "pass"}`.
 //! - `{unsub: "<db>"}`: ends it; answered `{unsub}`.
@@ -128,7 +129,7 @@ struct WatchFrame {
 /// What a subscribe frame is answered: the pass's expiry, or why not.
 pub fn admit(key: &PassKey, mode: Mode, pass: &str, db: &str, now: u64) -> Result<u64, String> {
     let p = check_pass(key, mode, pass, now)?;
-    if !matches!(p.scope, Scope::Watch | Scope::Fn) {
+    if !matches!(p.scope, Scope::Watch | Scope::Fn | Scope::Room) {
         return Err(format!("pass refused: a {} pass does not subscribe", p.scope.name()));
     }
     if p.db != db {

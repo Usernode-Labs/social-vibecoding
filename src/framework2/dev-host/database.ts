@@ -91,12 +91,13 @@ async function applyProject({ serverUrl, db, project, password }: Database & { p
   }
 }
 
-/** Empties every app table and `_ops` (the tests' `reset()`). */
+/** Empties every app table, `_ops` and what rooms saved (the tests' `reset()`). */
 async function emptyTables({ serverUrl, db }: Database) {
   const c = await open(at(serverUrl, db));
   try {
     const cur = await S.catalog.read(c);
-    const names = [...cur.tables.keys(), S.names.OPS].filter((n) => n === S.names.OPS || cur.tables.has(n));
+    const own: string[] = [S.names.OPS, S.names.ROOMS, S.names.ROOM_PEOPLE].filter((n) => n === S.names.OPS || cur.platform.has(n));
+    const names = [...cur.tables.keys(), ...own];
     if (names.length) await c.query(`TRUNCATE ${names.map((n) => S.names.table(n)).join(', ')} RESTART IDENTITY CASCADE`);
   } finally {
     await c.end().catch(() => {});

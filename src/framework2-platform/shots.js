@@ -256,7 +256,7 @@ async function answer(pool, req, res, { slug, label, uri, ws }) {
   const deny = () => res.status(404).send('Not found');
   const named = readLabel(label);
   const kind = require('../framework2/routes').kindOf(uri);
-  if (!named || ws || kind === 'none' || named.sessionId > 2147483647) return deny();
+  if (!named || (ws && kind !== 'room') || kind === 'none' || named.sessionId > 2147483647) return deny();
   const { rows: [r] } = await pool.query(
     `SELECT a.id AS app_id, a.view_visibility, r.id AS run, l.seq, l.frontend_hash, l.declarations_hash,
             l.oldest_api_version, l.spa, l.module

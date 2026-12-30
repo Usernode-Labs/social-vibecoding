@@ -85,6 +85,10 @@ const previews = require('./wasm-previews');
 // Production's runners and data service, beside the previews' ones (kubernetes.js).
 const RUNNER_NAME = 'usernode-wasm-prod-runner';
 const DATA_NAME = 'usernode-wasm-prod-data';
+// The runners that hold live rooms, and nothing else: a game's steps never
+// wait behind, or hold up, a page's function calls (kubernetes.js,
+// wasmRoomsManifest). A preview's rooms open on the previews' own runners.
+const ROOMS_NAME = 'usernode-wasm-prod-rooms';
 const MAX_APPS = 20;
 // How long the gate's answer for a production address may be kept.
 const CACHE_TTL_MS = 5 * 1000;
@@ -102,7 +106,7 @@ const PASS_VERSION = 1;
 // (wasm-previews.js, app-reviews/STEP2-BUILD-CONTRACT.md section 2).
 const PASS_TTL_S = new Map([
   ['req', 300], ['setup', 300],
-  ['tables', 60], ['fn', 300], ['watch', 1800], ['erase', 300], ['migrate', 600],
+  ['tables', 60], ['fn', 300], ['watch', 1800], ['erase', 300], ['migrate', 600], ['room', 120],
 ]);
 // An app's production database (db-manager.appDbName), short enough for its
 // `<db>_wasm` login and `<db>_owner` role: never a name the preview side
@@ -283,15 +287,15 @@ function runnerToken() {
  */
 function signPass({
   appId, moduleHash = null, db, userId = null, scope = 'req', env = null,
-  username = null, role = null, declHash = null, visitor = false,
+  username = null, role = null, declHash = null, visitor = false, release = null,
 }, { now = Date.now() } = {}) {
   if (!PASS_TTL_S.has(scope)) throw new Error(`Unknown pass scope ${scope}`);
-  if ((scope === 'req' || scope === 'setup' || scope === 'fn') && !MODULE_RE.test(String(moduleHash || ''))) {
+  if ((scope === 'req' || scope === 'setup' || scope === 'fn' || scope === 'room') && !MODULE_RE.test(String(moduleHash || ''))) {
     throw new Error('A pass names its module by its SHA-256');
   }
   if (!isProductionDb(db)) throw new Error("A production pass names an app's production database");
   const claims = previews.passClaims({
-    appId, ses: 0, moduleHash, db, userId, scope, env, username, role, declHash, visitor,
+    appId, ses: 0, moduleHash, db, userId, scope, env, username, role, declHash, visitor, release,
   }, { now, ttl: PASS_TTL_S });
   const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
   const sig = crypto.sign(null, Buffer.from(body), passKey()).toString('base64url');
@@ -860,7 +864,7 @@ function _resetForTest() {
 }
 
 module.exports = {
-  RUNNER_NAME, DATA_NAME, MAX_APPS, CACHE_TTL_MS, SETTLE_MS, INCIDENT_KIND,
+  RUNNER_NAME, ROOMS_NAME, DATA_NAME, MAX_APPS, CACHE_TTL_MS, SETTLE_MS, INCIDENT_KIND,
   servingState, deployState, configured, isProductionDb, productionDb, appEnv, platformEnv,
   signPass, passPublicKey, runnerToken, dbSecret, dbPassword, makeLogin,
   servingFor, runnerAddresses, heldIds,

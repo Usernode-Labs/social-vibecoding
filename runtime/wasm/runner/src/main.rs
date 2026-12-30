@@ -32,6 +32,7 @@ mod lane;
 mod lockdown;
 mod modules;
 mod requests;
+mod rooms;
 mod state;
 mod streams;
 mod stylesheet;
@@ -86,6 +87,8 @@ struct State {
     store: Arc<state::Store>,
     /// New-framework apps' declarations, by hash (functions.rs).
     decls: Option<wasm_tables::fetch::DeclStore>,
+    /// New-framework apps' open rooms (rooms.rs).
+    rooms: rooms::Rooms,
 }
 
 /// A warm instance: the app's process that holds it, and its number there.
@@ -313,7 +316,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     }));
     let decls = cfg.declarations_url.as_deref().map(|u| wasm_tables::fetch::DeclStore::new(u, Some(cfg.runner_token.clone())));
     let state = Arc::new(State {
-        cfg, passes, engine_id, runtime, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams, store, decls,
+        cfg, passes, engine_id, runtime, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams, store, decls, rooms: rooms::Rooms::new(),
     });
     {
         let st = state.clone();
@@ -345,6 +348,20 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         });
     }
 
+    {
+        // Asked to go: rooms are saved and their screens sent on, and what is running ends first.
+        let st = state.clone();
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+        tokio::spawn(async move {
+            term.recv().await;
+            let t0 = Instant::now();
+            let _ = tokio::time::timeout(Duration::from_secs(10), st.rooms.stop()).await;
+            while st.workers.counts().2 > 0 && t0.elapsed() < Duration::from_secs(15) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            std::process::exit(0);
+        });
+    }
     log::info("runner listening", started);
     loop {
         let (sock, peer) = match listener.accept().await {
@@ -362,7 +379,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
                 let state = state.clone();
                 async move { Ok::<_, std::convert::Infallible>(route(state, req, peer).await) }
             });
-            let _ = hyper::server::conn::http1::Builder::new().serve_connection(hyper_util::rt::TokioIo::new(sock), svc).await;
+            let _ = hyper::server::conn::http1::Builder::new().serve_connection(hyper_util::rt::TokioIo::new(sock), svc).with_upgrades().await;
         });
     }
 }
@@ -380,7 +397,7 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
                 if ok { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE },
                 json!({
                     "ok": ok, "engine": state.engine_id, "runtime": state.runtime, "modules": n, "failures": state.modules.failures(), "module_bytes": bytes, "warm": warm, "warm_busy": busy, "warm_mb": warm_bytes >> 20, "streams": state.streams.count(),
-                    "apps": apps, "spares": spares, "requests": requests, "locked_down": lockdown::ENFORCED, "production": state.cfg.side == Side::Production,
+                    "apps": apps, "spares": spares, "requests": requests, "rooms": state.rooms.count(), "locked_down": lockdown::ENFORCED, "production": state.cfg.side == Side::Production,
                 }),
             )
         }
@@ -389,6 +406,7 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
         (&Method::POST, "/_wasm/check") => check(state, req).await,
         (_, p) if p.starts_with("/_wasm/") => refuse(StatusCode::NOT_FOUND, "no such runner endpoint"),
         (_, p) if p.starts_with("/_homeroom/v1/f/") => functions::answer(state, req).await,
+        (_, p) if p.starts_with("/_homeroom/v1/r/") => rooms::answer(state, req).await,
         _ => app_request(state, req, peer).await,
     }
 }
@@ -1177,7 +1195,7 @@ mod tests {
         let previews = PassKey::from_base64(&STANDARD.encode(&preview_pub)).unwrap();
         let prod = PassKey::from_base64(&STANDARD.encode(&prod_pub)).unwrap();
         let now = 1_800_000_000;
-        let pass = |db: &str| Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, username: None, role: None, decl: None, scope: Scope::Req, exp: now + 60, env: None };
+        let pass = |db: &str| Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, username: None, role: None, decl: None, scope: Scope::Req, exp: now + 60, env: None, ..Default::default() };
         let twin = "app_grocery_staging_s1_abcdef_w";
 
         let p = check_pass(&previews, Side::Preview, &sign(&preview_pk8, &pass(twin)).unwrap(), now).unwrap();
