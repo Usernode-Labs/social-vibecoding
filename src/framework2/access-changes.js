@@ -8,7 +8,7 @@
 // It answers codes, never sentences: the client says them in the reader's
 // language (frontend/src/features/dev-board/card/access-changes.tsx).
 //
-//   [{ kind: 'list' | 'function', name, title, effect, rows, … }]
+//   [{ kind: 'list' | 'function' | 'room', name, title, effect, rows, … }]
 //
 // `effect`, in the order people read them, what touches data that was there
 // before what is added:
@@ -33,7 +33,8 @@
 //   nobody
 // A function's row is { use: true, before, after } (who may call it), or
 // { table, before, after }: the rights it has over every row of that list,
-// whoever calls it.
+// whoever calls it. A room's are the same: `use` is taking part in it, and
+// the rights are its actions' together. `on` is the list whose rows have it.
 
 const { isDeepStrictEqual } = require('node:util');
 const { RIGHTS, isShared, isPeople, openToVisitors } = require('./sharing');
@@ -214,10 +215,49 @@ function functionChange(name, base, next, oldName, code) {
   return { ...item, effect, rows, ...(before && code ? { code } : {}) };
 }
 
+/** Who takes part in a room, as the client says them. */
+function takesPart(room, tables) {
+  const table = tables[room.on];
+  const roles = isShared(table) ? tables[table.shared.table].shared.roles : [];
+  if (roles.length && ['owner', ...roles].every((w) => room.act.includes(w))) return { to: ['people'], via: [] };
+  return { to: room.act.map((w) => (w === 'owner' && !table.shared?.through ? 'author' : roles.includes(w) ? `role:${titleOf(w)}` : w)), via: [] };
+}
+
+/** What a room's actions may do beyond who calls them, together: { table: rights }. */
+function lentBy(room) {
+  const out = {};
+  for (const { allow } of Object.values(room?.actions || {})) {
+    for (const [table, rights] of Object.entries(allow || {})) out[table] = RIGHTS.filter((r) => rights.includes(r) || out[table]?.includes(r));
+  }
+  return out;
+}
+
+function roomChange(name, base, next, oldName, code) {
+  const before = base.rooms?.[name];
+  const after = next.rooms[name];
+  const item = { kind: 'room', name, title: titleOf(name), on: titleOf(after.on) };
+  const rows = [];
+  const was = before && takesPart(before, base.tables);
+  const now = takesPart(after, next.tables);
+  if (!before || !isDeepStrictEqual(was, now)) rows.push({ use: true, before: was || null, after: now });
+  const had = lentBy(before);
+  const lent = lentBy(after);
+  for (const table of new Set([...Object.keys(lent), ...Object.keys(had).map((t) => [...oldName].find(([, old]) => old === t)?.[0] ?? t)])) {
+    const [then, today] = [had[oldName.get(table) ?? table] || [], lent[table] || []];
+    if (!isDeepStrictEqual(then, today)) rows.push({ table: titleOf(table), before: before ? then : null, after: today });
+  }
+  const lends = Object.keys(lent).length > 0;
+  if (!rows.length && !(code && lends)) return null;
+  const more = before && after.act.some((w) => !before.act.includes(w) && !before.act.includes('members'));
+  const opened = opens(before && { call: 'members', allow: had }, { call: 'members', allow: lent }, base, next, oldName);
+  const effect = more || opened ? 'wider' : !before ? 'new' : rows.length ? 'narrower' : 'code';
+  return { ...item, effect, rows, ...(before && code && lends ? { code } : {}) };
+}
+
 /**
  * What changes from `base` to `next`, two versions' normalized declarations;
  * `base` is null for an app's first version. `codeOf(name)` says whether a
- * function both have has other code: 'changed', 'maybe' or null.
+ * function or room both have has other code: 'changed', 'maybe' or null.
  */
 function accessChanges(base, next, { codeOf = () => null } = {}) {
   const from = base || { tables: {}, functions: {} };
@@ -237,6 +277,8 @@ function accessChanges(base, next, { codeOf = () => null } = {}) {
     ...lists(from.tables).filter((name) => !kept.has(name)).map((name) => gone('list', name)),
     ...Object.keys(next.functions).map((name) => functionChange(name, from, next, oldName, from.functions[name] ? codeOf(name) : null)),
     ...Object.keys(from.functions).filter((name) => !next.functions[name] && from.functions[name].allow).map((name) => gone('function', name)),
+    ...Object.keys(next.rooms || {}).map((name) => roomChange(name, from, next, oldName, from.rooms?.[name] ? codeOf(name) : null)),
+    ...Object.keys(from.rooms || {}).filter((name) => !next.rooms?.[name]).map((name) => gone('room', name)),
   ].filter(Boolean);
   return items.sort((a, b) => EFFECTS.indexOf(a.effect) - EFFECTS.indexOf(b.effect));
 }

@@ -107,23 +107,38 @@ function describeFunction(name, declarations) {
     ? `Beyond what they may do themselves, it can ${listed(lent)}.` : 'It can do only what they may do themselves.'}`;
 }
 
+/** A room's rules in plain words: who watches, who takes part, what its actions may do that they may not, and what everybody there gets. */
+function describeRoom(name, declarations) {
+  const { on, act, actions, view } = declarations.rooms[name];
+  const table = declarations.tables[on];
+  const roles = isShared(table) ? declarations.tables[table.shared.table].shared.roles : [];
+  const part = who(act, roles);
+  const lent = Object.entries(actions).flatMap(([action, { allow = {} }]) => Object.entries(allow)
+    .map(([t, rights]) => `its action \`${action}\` can ${listed(rights.map((right) => LENT[right](`\`${t}\``)))}`));
+  return `One for each row of \`${on}\`, live. Watch: whoever sees the row. Take part: ${act.length === 1 && part === 'owner' && !isShared(table) ? AUTHOR : part}.`
+    + (lent.length ? ` Beyond what they may do themselves, ${listed(lent)}.` : '')
+    + (view ? '' : ' Everybody who watches gets its whole state.');
+}
+
 /**
  * What a plan wrote down: every fenced block that is JSON, later blocks over
  * earlier ones. `tables` holds the plan's own object for each table given a
- * preset, `viaFunctions` or `private`, `functions` the one for each server function.
- * Two Maps by name, empty when the plan has none.
+ * preset, `viaFunctions` or `private`, `functions` the one for each server function,
+ * `rooms` the one for each room. Maps by name, empty when the plan has none.
  */
 function fromPlan(markdown) {
   const tables = new Map();
   const functions = new Map();
+  const rooms = new Map();
   for (const [, , body] of String(markdown || '').matchAll(FENCE_RE)) {
     let block;
     try { block = JSON.parse(body); } catch { continue; }
     const entries = (key) => (isObject(block) && isObject(block[key]) ? Object.entries(block[key]).filter(([, v]) => isObject(v)) : []);
     for (const [name, table] of entries('tables')) if (table.preset || table.viaFunctions || typeof table.private === 'boolean') tables.set(name, table);
     for (const [name, fn] of entries('functions')) functions.set(name, fn);
+    for (const [name, room] of entries('rooms')) rooms.set(name, room);
   }
-  return { tables, functions };
+  return { tables, functions, rooms };
 }
 
 const rulesOf = (table) => ({
@@ -131,6 +146,8 @@ const rulesOf = (table) => ({
   anonymous: !!table.anonymous, private: !!table.private,
 });
 const rightsOf = (fn) => ({ call: fn.call, allow: fn.allow ?? null });
+const lentOf = (room) => pick(Object.fromEntries(Object.entries(room.actions).map(([action, { allow }]) => [action, allow])), (action) => room.actions[action].allow);
+const roomRulesOf = (room) => ({ on: room.on, act: room.act, lent: lentOf(room), view: room.view });
 const pick = (obj, test) => Object.fromEntries(Object.entries(obj).filter(([key]) => test(key)));
 
 /**
@@ -143,7 +160,7 @@ const pick = (obj, test) => Object.fromEntries(Object.entries(obj).filter(([key]
  */
 function differences(plan, manifest, agreed = null) {
   const built = D.checkDeclarations(manifest);
-  if (!(plan.tables.size || plan.functions.size) || !built.ok) return [];
+  if (!(plan.tables.size || plan.functions.size || plan.rooms.size) || !built.ok) return [];
   const out = [];
   const tables = { ...manifest.tables };
   for (const [name, rules] of plan.tables) {
@@ -158,7 +175,16 @@ function differences(plan, manifest, agreed = null) {
     const planned = (key) => key === 'call' || key === 'allow';
     functions[name] = { ...pick(functions[name], (key) => !planned(key)), ...pick(fn, planned) };
   }
-  const planned = D.checkDeclarations({ ...manifest, tables, functions });
+  const rooms = { ...manifest.rooms };
+  for (const [name, room] of plan.rooms) {
+    const now = manifest.rooms?.[name];
+    if (!now) { out.push(`The plan has a room ${name}, and the change does not add it.`); continue; }
+    // Its rules as planned, on the actions and code that were built.
+    const allowed = isObject(room.actions) ? room.actions : {};
+    rooms[name] = { ...pick(now, (key) => key !== 'act'), ...pick(room, (key) => key === 'on' || key === 'act'), ...(typeof room.view === 'boolean' ? { view: room.view } : {}),
+      ...(now.actions ? { actions: Object.fromEntries(Object.entries(now.actions).map(([action, a]) => [action, { ...pick(a, (key) => key !== 'allow'), ...pick(allowed[action] || {}, (key) => key === 'allow') }])) } : {}) };
+  }
+  const planned = D.checkDeclarations({ ...manifest, tables, functions, ...(manifest.rooms ? { rooms } : {}) });
   if (!planned.ok) {
     return [...out, `The plan's rules cannot be used as written: ${planned.errors.slice(0, 3).map((e) => `${e.path} ${e.message}`).join('; ')}.`];
   }
@@ -177,14 +203,19 @@ function differences(plan, manifest, agreed = null) {
     if (!now || isDeepStrictEqual(rightsOf(now), rightsOf(planned.declarations.functions[name]))) continue;
     out.push(`The server function ${name} was built with other rights than the plan. The plan says: ${describeFunction(name, planned.declarations)}`);
   }
+  for (const name of plan.rooms.keys()) {
+    const now = built.declarations.rooms?.[name];
+    if (!now || isDeepStrictEqual(roomRulesOf(now), roomRulesOf(planned.declarations.rooms[name]))) continue;
+    out.push(`The room ${name} was built with other rules than the plan. The plan says: ${describeRoom(name, planned.declarations)}`);
+  }
   return out;
 }
 
-/** dapp.json with the project's server functions read into it, checked. Null when either is refused. */
+/** dapp.json with the project's server functions and rooms read into it, checked. Null when either is refused. */
 function whole(manifest, sources) {
-  const { functions, files, problems } = readFunctions([...sources.keys()], (path) => sources.get(path));
-  if (problems.length || !isObject(manifest) || Object.hasOwn(manifest, 'functions')) return null;
-  const full = { ...manifest, functions };
+  const { functions, rooms, files, problems } = readFunctions([...sources.keys()], (path) => sources.get(path));
+  if (problems.length || !isObject(manifest) || Object.hasOwn(manifest, 'functions') || Object.hasOwn(manifest, 'rooms')) return null;
+  const full = { ...manifest, functions, ...(Object.keys(rooms).length ? { rooms } : {}) };
   const got = D.checkDeclarations(full);
   return got.ok ? { manifest: full, declarations: got.declarations, sourceOf: (name) => sources.get(files[name]), files } : null;
 }
@@ -194,13 +225,15 @@ function whole(manifest, sources) {
  *   tables       [{ name, text }]: the tables it adds, and those whose rules it changes
  *   functions    [{ name, text, path, source }]: the server functions it adds or gives other
  *                rights, and those with rights of their own whose file it changes
+ *   rooms        the same for its rooms
  *   differences  [sentence]: where they left the plan
  *   shares       a table's rows are shared one by one
  *   visitors     [name]: which of `tables` people outside the project see once the app is shared with them
- *   lends        a function may do more than its caller, or people may do something only through one
+ *   lends        a function may do more than its caller, people may do something only through one, or it has a room,
+ *                whose code decides what each person may do and see there
  *   held         [sentence]: which rows of its tables are not deleted while other rows point at them
  * `manifest` and `base` are dapp.json at the change and at main (null when
- * there is none), `sources` and `baseSources` their .server.ts files, a Map
+ * there is none), `sources` and `baseSources` their .server.ts and .room.ts files, a Map
  * of path to text. Null when the change does none of this, or its rules are
  * refused (its preview says why).
  */
@@ -221,23 +254,32 @@ function report({ manifest, base = null, plan = null, agreed = null, sources = n
     return !fn || !isDeepStrictEqual(rightsOf(fn), rightsOf(functions[name]))
       || (!!functions[name].allow && before.sourceOf(name) !== next.sourceOf(name));
   });
-  if (!newTables.length && !newFunctions.length) return null;
+  const rooms = next.declarations.rooms || {};
+  const newRooms = Object.keys(rooms).filter((name) => {
+    const room = had.rooms?.[name];
+    return !room || !isDeepStrictEqual(roomRulesOf(room), roomRulesOf(rooms[name]))
+      || (Object.keys(lentOf(rooms[name])).length > 0 && before.sourceOf(name) !== next.sourceOf(name));
+  });
+  if (!newTables.length && !newFunctions.length && !newRooms.length) return null;
   const planned = fromPlan(plan);
   // Rows people wrote under other rules: a change nobody planned is not one they agreed to.
   const unplannedRules = plan == null ? [] : newTables.filter((name) => altered(name) && !onlyCloses(name) && !planned.tables.has(name));
   const unplanned = plan == null ? [] : newFunctions.filter((name) => functions[name].allow && !planned.functions.has(name)
     && !isDeepStrictEqual(had.functions[name]?.allow, functions[name].allow));
+  const unplannedRooms = plan == null ? [] : newRooms.filter((name) => !planned.rooms.has(name) && !(had.rooms?.[name] && isDeepStrictEqual(roomRulesOf(had.rooms[name]), roomRulesOf(rooms[name]))));
   return {
     shares: newTables.some((name) => isShared(tables[name])),
     visitors: newTables.filter((name) => openToVisitors(tables[name])),
-    lends: newFunctions.some((name) => functions[name].allow) || newTables.some((name) => tables[name].viaFunctions || tables[name].read === 'none'),
+    lends: newFunctions.some((name) => functions[name].allow) || newRooms.length > 0 || newTables.some((name) => tables[name].viaFunctions || tables[name].read === 'none'),
     tables: newTables.map((name) => ({ name, text: describe(name, next.declarations)
       + (altered(name) ? ` This is a change, also for the rows already there. Until now: ${describe(name, had)}` : '') })),
     functions: newFunctions.map((name) => ({ name, text: describeFunction(name, next.declarations), path: next.files[name], source: next.sourceOf(name) })),
+    rooms: newRooms.map((name) => ({ name, text: describeRoom(name, next.declarations), path: next.files[name], source: next.sourceOf(name) })),
     held: newTables.flatMap((name) => heldBy(name, tables)),
     differences: [...differences(planned, next.manifest, agreed),
       ...unplannedRules.map((name) => `The plan says nothing of other rules for the existing table ${name}.`),
-      ...unplanned.map((name) => `The plan says nothing of the server function ${name} and its rights.`)],
+      ...unplanned.map((name) => `The plan says nothing of the server function ${name} and its rights.`),
+      ...unplannedRooms.map((name) => `The plan says nothing of the room ${name} and its rules.`)],
   };
 }
 
@@ -256,6 +298,7 @@ function lines(found) {
   return [HEADING, '', ...found.tables.map(({ name, text }) => `- \`${name}\`: ${text}`),
     ...(found.visitors.length ? [`- Visitors: if the app is shared outside the project, they see ${listed(found.visitors.map((name) => `\`${name}\``))}, but not who added the rows.`] : []),
     ...found.functions.map(({ name, text }) => `- Server function \`${name}\`: ${text}`),
+    ...found.rooms.map(({ name, text }) => `- Room \`${name}\`: ${text}`),
     ...found.differences.map((text) => `- Not as planned: ${text}`)].join('\n');
 }
 
@@ -263,15 +306,15 @@ const MAX_CODE_CHARS = 40000;
 
 /**
  * The same for the reviewer, with which rows cannot be deleted and the functions'
- * code: a right they are lent covers every row of a table, so what one person
+ * and rooms' code: a right they are lent covers every row of a table, so what one person
  * may do is in their checks.
  */
 function linesWithCode(found) {
-  const files = new Map((found?.functions || []).map(({ path, source }) => [path, source]));
+  const files = new Map([...(found?.functions || []), ...(found?.rooms || [])].map(({ path, source }) => [path, source]));
   const code = [...files].map(([path, source]) => `==== ${path} ====\n${source}`).join('\n\n');
   const rules = [lines(found), ...(found?.held || []).map((text) => `- ${text}`)].join('\n');
   if (!code) return rules;
   return `${rules}\n\n${code.length > MAX_CODE_CHARS ? `${code.slice(0, MAX_CODE_CHARS)}\n(cut here: the rest was not shown to you)` : code}`;
 }
 
-module.exports = { HEADING, describe, describeFunction, fromPlan, differences, report, lines, linesWithCode };
+module.exports = { HEADING, describe, describeFunction, describeRoom, fromPlan, differences, report, lines, linesWithCode };

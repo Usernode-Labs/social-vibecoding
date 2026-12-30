@@ -29,7 +29,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tar = "0.4"
 tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "io-util", "sync", "time", "process", "fs"] }
+# A room's frames on a socket hyper upgraded.
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "io-util", "sync", "time", "process", "fs", "signal"] }
 url = "2"
 wasm-common = { path = "../common" }
 # A function's declarations and input follow the table service's rules.

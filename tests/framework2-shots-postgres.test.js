@@ -256,6 +256,20 @@ test('before and after copies of a new-framework app', { timeout: 120000 }, asyn
     assert.deepEqual(builds, [{ production: false, headers: { 'x-wasm-framework': '2' } }]);
   });
 
+  await t.test('a room is the one socket a copy has, for its own module and release', async () => {
+    const room = '/_homeroom/v1/r/match/7?v=1';
+    const ws = { upgrade: 'websocket', connection: 'upgrade' };
+    const answer = await ask(hosts.head, room, { token: tokens.member, headers: ws });
+    assert.equal(answer.status, 200);
+    assert.deepEqual([answer.headers.get('x-usernode-kind'), answer.headers.get('x-usernode-upstream')], ['room', 'usernode-wasm-runner']);
+    const { scope, mod, db, decl, role, rel, visitor } = pass(answer);
+    assert.deepEqual({ scope, mod, db, decl, role, rel, visitor }, { scope: 'room', mod: MODULE, db: pair.sides.head.dbName, decl: pair.sides.head.release.declHash,
+      role: 'member', rel: pair.sides.head.release.seq, visitor: undefined });
+    assert.equal((await ask(hosts.head, room, { headers: ws })).status, 403, 'nobody else');
+    assert.equal((await ask(hosts.base, room, { token: tokens.member, headers: ws })).status, 404, 'no module, no room');
+    assert.equal((await ask(hosts.head, read, { token: tokens.member, headers: ws })).status, 404, 'a table has no socket');
+  });
+
   await t.test('a commit whose module was swept gets a release with a new one', async () => {
     await pool.query('DELETE FROM wasm_modules');
     const again = await shots.releaseOfCommit(config, pool, app.id, HEAD);

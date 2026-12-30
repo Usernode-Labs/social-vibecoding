@@ -498,6 +498,37 @@ dns.lookup = (host, options, callback) => {
   assert.deepEqual([seen.at(-1).host, seen.at(-1).path, seen.pop().token], [`notes--s7--b0123abcd.${real}`, '/?x=1', 'own.fixture.jwt']);
   assert.equal(await tunnelled(proxy.ports.full_admin, {}), 200);
   assert.equal(seen.pop().token, TOKENS.full_admin);
+
+  // A room's WebSocket, which a browser opens in such a tunnel, is the persona's too, and both ends are carried.
+  server.on('upgrade', (req, socket) => {
+    seen.push({ host: req.headers.host, path: req.url, token: req.headers['x-usernode-token'] || null, origin: req.headers.origin });
+    if (req.url.startsWith('/no')) { socket.end('HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n'); return; }
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nconnection: Upgrade\r\nupgrade: websocket\r\n\r\nhello ');
+    socket.on('data', (d) => socket.end(String(d).toUpperCase()));
+  });
+  const live = (port, target) => new Promise((resolve, reject) => {
+    const connect = http.request({ hostname: '127.0.0.1', port, method: 'CONNECT', path: `${new URL(head).host}:80` });
+    connect.on('error', reject);
+    connect.on('connect', (_response, socket) => {
+      const ask = http.request({ createConnection: () => socket, host: new URL(head).host, path: target,
+        headers: { connection: 'Upgrade', upgrade: 'websocket', origin: head } });
+      ask.on('error', reject);
+      ask.on('response', (response) => { response.resume(); resolve(response.statusCode); });
+      ask.on('upgrade', (_res, ws, first) => {
+        let text = String(first);
+        ws.on('data', (d) => { text += d; });
+        ws.on('close', () => resolve(text));
+        ws.write('room');
+      });
+      ask.end();
+    });
+    connect.end();
+  });
+  assert.equal(await live(proxy.ports.member, `/r/match/1?token=${DISPLAY.member}`), 'hello ROOM');
+  assert.deepEqual(seen.pop(), { host: `notes--s7--h0123abcd.${real}`, path: `/r/match/1?token=${TOKENS.member}`, token: TOKENS.member,
+    origin: `https://notes--s7--h0123abcd.${real}` });
+  assert.equal(await live(proxy.ports.member, '/no'), 403);
+  assert.equal(seen.pop().token, TOKENS.member);
   assert.doesNotMatch(proxy.output(), /fixture\.jwt/);
   assert.equal(seen.length, 0);
 });

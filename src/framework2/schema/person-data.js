@@ -6,7 +6,8 @@
 //
 //   export  every row whose owner_id is the person, and every row with a
 //           `user` column naming them, from each table and kept table.
-//   erase   their stored answers in `_ops` (by user_id), then, child tables
+//   erase   their stored answers in `_ops` (by user_id) and their keys in the
+//           app's rooms, then, child tables
 //           before the tables they refer to: a `user` column naming them set
 //           to null (the row deleted when the column is required, since it
 //           cannot be null); their own rows deleted, or kept with no owner
@@ -85,6 +86,7 @@ function eraseStatements(declarations, kept = []) {
     }
   }
   const live = [{ table: N.OPS, sql: `DELETE FROM ${N.table(N.OPS)} WHERE "user_id" = $1` }];
+  if (declarations.rooms) live.push({ table: N.ROOM_PEOPLE, sql: `DELETE FROM ${N.table(N.ROOM_PEOPLE)} WHERE "user_id" = $1` });
   for (const name of childrenFirst(model)) {
     const t = model.tables.get(name);
     const q = N.table(name);

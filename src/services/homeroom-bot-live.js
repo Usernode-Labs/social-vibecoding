@@ -3624,6 +3624,7 @@ const FIRST_VERSION_FUNCTION_LINES = Object.freeze([
   '- Without a server function unless the request needs one. Most first versions need none: then write no `functions`',
   '  and leave `viaFunctions` out. "Technical implementation" gives each table a function closes, with its `preset` and',
   '  its `viaFunctions`, and each function, in one JSON code block: `{ "tables": { ... }, "functions": { ... } }`.',
+  '- Without a room ("Rooms" in the platform conventions): a first version has none, and a later change can add one.',
   ...PLAN_FUNCTION_LINES,
 ]);
 
@@ -3639,6 +3640,13 @@ const PLAN_TABLE_RULES_LINES = Object.freeze([
   '  change and delete, and who lets others in. Use the simplest preset that does it. "User-facing changes" says the',
   '  same in plain words, and every rule the request left open goes under Assumptions.',
   ...PLAN_FUNCTION_LINES,
+  // Tried on eight requests with and without a room (30 Dec 2026). A first version has none yet.
+  '- Clear about whether it needs a room, the live memory "Rooms" in the platform conventions describes: only for what is',
+  '  not worth keeping (cursors, who is here), many changes a second, or a clock that runs while people watch. Then read',
+  '  "Rooms" first, and add it to the same JSON block: `"rooms": { "<name>": { "on": "<table>", "why": ..., "act": who may',
+  '  take part, if not the usual people, "live": its live values, "hidden": what of its state somebody may not see, and who,',
+  '  "actions": { "<name>": { "allow": ..., "does": what it checks and does, in order } }, "kept": what ends up in a table,',
+  '  and when } }`.',
 ]);
 
 /** What a build is told of the rules its spec wrote down. Pure. */
@@ -3652,10 +3660,15 @@ function specTableRulesLines(spec) {
       'platform conventions first. Give it exactly the `allow` and `call` the block does, make every check its "does" names, and test each refusal. Homeroom',
       'compares the rights.',
     ] : []),
+    ...(plan.rooms.size ? [
+      'Write each of the block\'s `rooms` as a room in a `.room.ts` file, never in dapp.json: read "Rooms" in the platform conventions first.',
+      'Give it exactly the `on`, `act` and each action\'s `allow` the block does, keep what its "hidden" names from those people with `view`, make every',
+      'check a "does" names, and test each refusal. Homeroom compares the rules.',
+    ] : []),
   ];
 }
 
-/** What a branch declares: { manifest, sources }, its dapp.json (null without one) and the text of its .server.ts files by path. */
+/** What a branch declares: { manifest, sources }, its dapp.json (null without one) and the text of its .server.ts and .room.ts files by path. */
 async function branchDeclares({ github, repo, ref }) {
   const gh = github || require('./github');
   const text = (file) => gh.getFileContent(repo.owner, repo.repo, file, ref);
@@ -6205,13 +6218,13 @@ async function buildAndPropose({
   // rights of its own, is reviewed whatever its size: a wrong rule shows
   // somebody's data, and no screenshot of one person's screen shows it.
   // A first version's tables are the creator's own agreement, compared below,
-  // so its rules are given only when it has server functions: what one person
+  // so its rules are given only when it has server functions or rooms: what one person
   // may do is then in their code. Not being able to read them throws, since a
   // first version goes live without a vote (reviewLanded).
   const readTableRules = isReactTables(app.framework, app.tables_starter)
     ? async () => {
       const found = await branchTableRules({ github: deps.github, repo, branchName: session.branch_name || branchName, plan: spec.ok ? spec.specMd : null, agreed, strict: firstVersion });
-      return firstVersion && !found?.functions.length ? null : found;
+      return firstVersion && !found?.functions.length && !found?.rooms.length ? null : found;
     }
     : null;
   if (readTableRules && firstVersion) {

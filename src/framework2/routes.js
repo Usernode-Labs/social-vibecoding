@@ -14,6 +14,8 @@
 //                                    gate (who the project's members are)
 //   /_homeroom/v1/live     'live'    the table service, as one long stream
 //   /_homeroom/v1/f/<name> 'fn'      a Wasm runner (a named function)
+//   /_homeroom/v1/r/<room>/<row>  'room'  a Wasm runner of the rooms' group, as
+//                                    a WebSocket (a live room of one row)
 //   anything else under /_homeroom/, raw or percent-encoded,
 //                          'none'    404: the frontend build refuses files
 //                                    there, so nothing is served from it
@@ -33,14 +35,18 @@ const ME_PATH = '/_homeroom/v1/me';
 const PEOPLE_PATH = '/_homeroom/v1/people';
 const TABLES_PREFIX = '/_homeroom/v1/t/';
 const FUNCTIONS_PREFIX = '/_homeroom/v1/f/';
-const KINDS = Object.freeze(['file', 'tables', 'people', 'live', 'fn', 'none']);
+const ROOMS_PREFIX = '/_homeroom/v1/r/';
+const KINDS = Object.freeze(['file', 'tables', 'people', 'live', 'fn', 'room', 'none']);
 // B2's limits on what a write may carry: the gate holds it whole to hash it
 // and to send it once more (B5).
-const BODY_LIMITS = Object.freeze({ tables: 256 * 1024, fn: 1024 * 1024, live: 0 });
+const BODY_LIMITS = Object.freeze({ tables: 256 * 1024, fn: 1024 * 1024, live: 0, room: 0 });
 // What the SDK names each write with (a UUID). Anything else is not a name:
 // the gate makes one, as it does for a write that carries none.
 const CLIENT_OP_RE = /^[A-Za-z0-9-]{8,64}$/;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// A room is one declared name and one row's id.
+const ROOM_RE = /^\/_homeroom\/v1\/r\/[a-z][a-zA-Z0-9]{0,39}\/[1-9][0-9]{0,15}$/;
 
 /** The path of a request target, without its query. */
 function pathOf(url) {
@@ -72,6 +78,7 @@ function kindOf(url) {
     if (path === PEOPLE_PATH) return 'people';
     if (path.startsWith(TABLES_PREFIX) && path.length > TABLES_PREFIX.length) return 'tables';
     if (path.startsWith(FUNCTIONS_PREFIX) && path.length > FUNCTIONS_PREFIX.length) return 'fn';
+    if (ROOM_RE.test(path)) return 'room';
     return 'none';
   }
   // The same prefix percent-encoded is not a file either.
@@ -96,6 +103,21 @@ function tooOld(header, oldest) {
   if (!/^\d{1,10}$/.test(String(value).trim()) || Number(value) > 2147483647) return false;
   const min = Number(oldest);
   return Number.isSafeInteger(min) && min > 0 && Number(String(value).trim()) < min;
+}
+
+/**
+ * What a room is routed by, so everybody in one meets on one runner while an
+ * app's rooms spread over all of them: the app database and the room.
+ */
+function roomKey(databaseKey, url) {
+  return `${databaseKey}\n${pathOf(url)}`;
+}
+
+/** The API version a request names: the bridge's header, or a socket's query (`v`), which can send no header. */
+function versionOf(req) {
+  const header = req.headers['x-usernode-api-version'];
+  if (header != null || kindOf(req.url) !== 'room') return header;
+  return new URLSearchParams(String(req.url).split('?')[1] || '').get('v');
 }
 
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -129,6 +151,6 @@ function passClaims(pass) {
 }
 
 module.exports = {
-  PREFIX, LIVE_PATH, ME_PATH, PEOPLE_PATH, TABLES_PREFIX, FUNCTIONS_PREFIX, KINDS, BODY_LIMITS,
-  pathOf, kindOf, isWrite, tooOld, operationId, passClaims,
+  PREFIX, LIVE_PATH, ME_PATH, PEOPLE_PATH, TABLES_PREFIX, FUNCTIONS_PREFIX, ROOMS_PREFIX, KINDS, BODY_LIMITS,
+  pathOf, kindOf, roomKey, versionOf, isWrite, tooOld, operationId, passClaims,
 };

@@ -1,5 +1,5 @@
 //! The new framework's scopes (`apps.framework = 2`): `tables`, `fn` and
-//! `erase` on the main port (the watch port is `watch.rs`).
+//! `erase` on the main port (rooms are `room.rs`, the watch port `watch.rs`).
 //! Old apps' `req` and `setup` never come here (service.rs).
 //!
 //! Every connection here is `<db>_wasm` acting as `<db>_fn` (pool.rs), every
@@ -70,6 +70,7 @@
 
 use crate::check::{Allow, Checked, Kind};
 use crate::pool::{Held, Target};
+use crate::room;
 use crate::service::{Req, Service};
 use crate::sql::{self, Text};
 use serde_json::json;
@@ -109,6 +110,8 @@ pub struct Call {
     key: Option<String>,
     /// The first error a statement ended with: the transaction is over.
     failed: Option<String>,
+    /// The room whose action it is (room.rs): its commit saves that room.
+    room: Option<String>,
 }
 
 /// An answer the service refuses on purpose, before Postgres.
@@ -220,6 +223,7 @@ impl Service {
         match pass.scope {
             Scope::Tables => self.tables(&pass, q).await,
             Scope::Fn => self.call(&pass, q, held).await,
+            Scope::Room => self.room(&pass, q, held).await,
             Scope::Erase => self.erase(&pass, q, held).await,
             other => json!({ "e": format!("pass refused: a {} pass is not for this port", other.name()), "code": "pass" }).to_string(),
         }
@@ -262,7 +266,7 @@ impl Service {
 
     // ------------------------------------------------------------- tables
 
-    async fn tables(&self, pass: &Pass, q: Req) -> String {
+    pub(crate) async fn tables(&self, pass: &Pass, q: Req) -> String {
         if q.b.is_some() || q.c != 0 || q.rel || q.tx.is_some() {
             return refused("a tables pass sends one statement, with no batch, client or transaction");
         }
@@ -413,7 +417,7 @@ impl Service {
 
     /// One frame of a function call (see FN above). A call holds its client
     /// from its `begin` to its end.
-    async fn call(&self, pass: &Pass, q: Req, held: &mut HashMap<(u64, u32), Held>) -> String {
+    pub(crate) async fn call(&self, pass: &Pass, q: Req, held: &mut HashMap<(u64, u32), Held>) -> String {
         if q.b.is_some() || q.c == 0 {
             return refused("a function call is one client's frames, with no batch");
         }
@@ -437,7 +441,7 @@ impl Service {
             }
             (Some("commit"), None) => {
                 let h = held.remove(&key).unwrap();
-                return self.call_commit(pass, h, q.a).await;
+                return self.call_commit(pass, h, q.a, q.room).await;
             }
             (None, Some(s)) => self.call_statement(h, &s, &q.p).await,
             _ => return refused("a call's frame is one statement, or its commit or rollback"),
@@ -457,7 +461,8 @@ impl Service {
     }
 
     async fn call_begin(&self, pass: &Pass, q: Req, held: &mut HashMap<(u64, u32), Held>) -> String {
-        let Some(name) = q.name.filter(|n| is_function_name(n)) else { return refused("a call names its function") };
+        let named = if pass.scope == Scope::Room { room::is_action_name } else { is_function_name };
+        let Some(name) = q.name.filter(|n| named(n)) else { return refused("a call names its function") };
         if !matches!(pass.role, Some(Role::Member | Role::Admin)) {
             return refused("only the project's members call a function");
         }
@@ -499,7 +504,8 @@ impl Service {
             },
             client.batch_execute(&begin)
         );
-        conn.call = Some(Call { who: (pass.user, pass.role), key: lookup.map(|(key, _)| key), failed: None });
+        let room = name.split_once('.').map(|(room, _)| room.to_string());
+        conn.call = Some(Call { who: (pass.user, pass.role), key: lookup.map(|(key, _)| key), failed: None, room });
         match (first, began) {
             (Ok(None), Ok(())) => {
                 held.insert((q.r, q.c), h);
@@ -543,7 +549,7 @@ impl Service {
 
     /// The call's end when its function returned: its answer kept with what
     /// it changed, then `COMMIT`.
-    async fn call_commit(&self, pass: &Pass, mut h: Held, a: Option<String>) -> String {
+    async fn call_commit(&self, pass: &Pass, mut h: Held, a: Option<String>, saves: Option<room::RoomFrame>) -> String {
         let conn = h.conn();
         let failed = conn.call.as_ref().and_then(|c| c.failed.clone());
         if failed.is_some() {
@@ -553,9 +559,16 @@ impl Service {
         if a.len() > ANSWER_MAX {
             return self.call_undone(h, Some(refused(format!("a function answers with at most {} KiB", ANSWER_MAX >> 10)))).await;
         }
+        if conn.call.as_ref().and_then(|c| c.room.as_deref()) != saves.as_ref().map(|r| r.name.as_str()) {
+            return self.call_undone(h, Some(refused("an action's commit saves its own room, and a function's none"))).await;
+        }
+        if let Some(e) = saves.as_ref().and_then(room::RoomFrame::wrong) {
+            return self.call_undone(h, Some(e)).await;
+        }
         let key = conn.call.as_ref().and_then(|c| c.key.clone());
         let changed = conn.dirty;
-        if let (Some(key), true) = (key, changed) {
+        // An action always leaves something behind: the room's state.
+        if let (Some(key), true) = (key, changed || saves.is_some()) {
             let put = match conn.prepare(OPS_PUT).await {
                 Ok(s) => s,
                 Err(e) => return self.call_undone(h, Some(call_error(&e))).await,
@@ -571,6 +584,18 @@ impl Service {
                 Err(e) => return self.call_undone(h, Some(call_error(&e))).await,
             }
         }
+        let mut done = "{\"ok\":true}";
+        if let Some(saves) = &saves {
+            if let Err(e) = conn.client.batch_execute(&back_to_fn(&pass.db)).await {
+                return self.call_undone(h, Some(call_error(&e))).await;
+            }
+            match room::keep(conn, saves).await {
+                Ok(room::Kept::Yes) => {}
+                Ok(room::Kept::Gone) => done = "{\"ok\":true,\"gone\":true}",
+                Ok(room::Kept::Moved) => return self.call_undone(h, Some(room::moved())).await,
+                Err(e) => return self.call_undone(h, Some(call_error(&e))).await,
+            }
+        }
         match conn.client.batch_execute("COMMIT").await {
             Ok(()) => {
                 conn.stop_clock();
@@ -580,7 +605,7 @@ impl Service {
                 if changed {
                     self.signal(&pass.db);
                 }
-                "{\"ok\":true}".into()
+                done.into()
             }
             Err(e) => self.call_undone(h, Some(call_error(&e))).await,
         }

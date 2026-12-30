@@ -1941,9 +1941,9 @@ const WASM_PROD_KEYS_SECRET = 'usernode-wasm-prod-keys';
 // send a twin's requests to a runner by its own address, from a list they
 // read at most every 5 s (WASM_PODS_TTL_MS in scripts/app-gate.js), so a
 // replaced runner is still sent requests for that long, and its replacement
-// is not in the list yet. It has no SIGTERM handler, and Kata's agent turns
-// SIGTERM into SIGKILL for such a process: without the wait it is gone the
-// instant it is replaced (9 errors in 12,000 when the runners were rolled at
+// is not in the list yet. On SIGTERM it saves its open rooms and stops
+// (runtime/wasm/runner/src/rooms.rs): without the wait it is gone about as
+// soon as it is replaced (9 errors in 12,000 when the runners were rolled at
 // 50 requests a second, 2 Dec 2026). CoreDNS does not cache cluster.local,
 // so 10 s covers the gates' 5 s and the Endpoints' own delay with room.
 const WASM_RUNNER_DRAIN_SECONDS = 10;
@@ -2045,6 +2045,23 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl, production = fa
       },
     },
   };
+}
+
+// Production's rooms runners (services/wasm-production.js ROOMS_NAME):
+// production's runner exactly, its image, keys and size, holding only live
+// rooms. Its name label is production's runners', so every policy that admits
+// them admits it, and its runtime name is its own, so its Services and its
+// one-per-node rule are apart from theirs. An open room counts as one request
+// of its app for as long as it is open.
+const WASM_ROOMS_PER_APP = 200;
+function wasmRoomsManifest({ namespace, cfg, image, platformUrl }) {
+  const { RUNNER_NAME, ROOMS_NAME } = require('./wasm-production');
+  const runner = wasmRunnerManifest({ namespace, cfg: { ...cfg, wasmRunnerImage: image, wasmProdRunnerReplicas: 2 }, name: ROOMS_NAME, platformUrl, production: true });
+  const named = { 'app.kubernetes.io/name': RUNNER_NAME };
+  Object.assign(runner.metadata.labels, named);
+  Object.assign(runner.spec.template.metadata.labels, named);
+  runner.spec.template.spec.containers[0].env.push({ name: 'WASM_APP_MAX_REQUESTS', value: String(WASM_ROOMS_PER_APP) });
+  return runner;
 }
 
 function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort, production = false }) {
@@ -2168,7 +2185,7 @@ function wasmServiceManifests(namespace, { production = false, tables = false } 
     apiVersion: 'v1', kind: 'Service', metadata: { name, namespace, labels: wasmLabels(name) },
     spec: { selector: { 'social.usernode.io/runtime-name': selected }, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], ...spec },
   });
-  const { RUNNER_NAME: prodRunner, DATA_NAME: prodData } = require('./wasm-production');
+  const { RUNNER_NAME: prodRunner, ROOMS_NAME: prodRooms, DATA_NAME: prodData } = require('./wasm-production');
   const TABLES = require('../framework2-platform/decision').TABLES_UPSTREAM;
   return [
     service(previews.RUNNER_NAME, previews.RUNNER_NAME, { type: 'ClusterIP' }),
@@ -2183,9 +2200,14 @@ function wasmServiceManifests(namespace, { production = false, tables = false } 
     ] : []),
     // The table services, where their image is set: the gate sends a table
     // call to the Service's address (framework2-platform/decision.js TABLES_UPSTREAM).
+    // Production's rooms runners beside them: only a new-framework app has a room.
     ...(tables ? [
       service(TABLES.preview, TABLES.preview, { type: 'ClusterIP' }),
-      ...(production ? [service(TABLES.production, TABLES.production, { type: 'ClusterIP' })] : []),
+      ...(production ? [
+        service(TABLES.production, TABLES.production, { type: 'ClusterIP' }),
+        service(prodRooms, prodRooms, { type: 'ClusterIP' }),
+        service(`${prodRooms}-pods`, prodRooms, { clusterIP: 'None' }),
+      ] : []),
     ] : []),
   ];
 }
@@ -2440,6 +2462,7 @@ async function writeProductionRunner(config, { apps, namespace, platformUrl, poo
       } else {
         await apps.createNamespacedDeployment({ namespace, body });
       }
+      await writeRoomsRunner(config, { apps, namespace, platformUrl, image });
       return image;
     } catch (err) {
       if (!isConflict(err)) throw err;
@@ -2449,6 +2472,21 @@ async function writeProductionRunner(config, { apps, namespace, platformUrl, poo
       }
       log.info('kubernetes', "Production's Wasm runners written meanwhile; their image is decided again", { attempt });
     }
+  }
+}
+
+// Production's rooms runners, always on the image its runners were just
+// written with, so a roll's check covers both. Only where new-framework apps
+// are served; a failure is logged and made good by the next write, and never
+// holds up the runners every Wasm app uses.
+async function writeRoomsRunner(config, { apps, namespace, platformUrl, image }) {
+  const cfg = config.kubernetes;
+  if (!cfg.wasmTablesImage?.includes('@sha256:')) return;
+  try {
+    await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
+      wasmRoomsManifest({ namespace, cfg, image, platformUrl }));
+  } catch (err) {
+    log.warn('kubernetes', "Production's rooms runners were not written; live rooms stay as they are", { err: err.message });
   }
 }
 
@@ -2470,6 +2508,7 @@ async function applyWasmProductionRunner(config, image) {
   const { apps } = getClients();
   await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', cfg.appNamespace,
     wasmRunnerManifest({ namespace: cfg.appNamespace, cfg: { ...cfg, wasmRunnerImage: image }, name: require('./wasm-production').RUNNER_NAME, platformUrl, production: true }));
+  await writeRoomsRunner(config, { apps, namespace: cfg.appNamespace, platformUrl, image });
 }
 
 /**
@@ -5504,7 +5543,7 @@ module.exports = {
   ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyFramework2ProductionIngress, applyTwinIngress, deleteTwinIngress,
   ensureDraftIngress, sweepDraftIngresses, applyShotsIngress,
   wasmProductionRunnerImage, applyWasmProductionRunner, startWasmCheckRunner, deleteWasmCheckRunners, WASM_CHECK_NAME,
-  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmTablesManifest, wasmServiceManifests, wasmIdentityKeys, wasmCheckRunnerManifest },
+  _wasmManifestsForTest: { wasmRunnerManifest, wasmRoomsManifest, wasmDataManifest, wasmTablesManifest, wasmServiceManifests, wasmIdentityKeys, wasmCheckRunnerManifest },
   _resetWasmBackendsForTest: () => { wasmBackends = null; wasmBackendsRetryAfter = 0; wasmProductionPool = null; wasmProductionRetryAfter = 0; },
   batchWorkPlacement, waitForBatchPool,
   reconcileAppResourceProfiles,

@@ -28,6 +28,7 @@ pub mod http;
 pub mod live;
 pub mod query;
 pub mod reply;
+pub mod room;
 pub mod sql;
 pub mod values;
 pub mod visitors;

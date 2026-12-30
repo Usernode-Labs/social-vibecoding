@@ -70,6 +70,11 @@ function fromRequest(req: IncomingMessage, fallback: Identity = DEFAULT) {
   if (h['x-homeroom-dev-as'] != null || h['x-homeroom-dev-role'] != null) {
     return persona(h['x-homeroom-dev-as'] || fallback.name, h['x-homeroom-dev-role'] || 'member');
   }
+  // A room's socket from a test, which can send no header (node-sdk.ts).
+  if (h.upgrade) {
+    const q = new URL(req.url ?? '/', 'http://dev.localhost').searchParams;
+    if (q.has('x-homeroom-dev-role')) return persona(q.get('x-homeroom-dev-as'), q.get('x-homeroom-dev-role'));
+  }
   const c = cookieValue(h.cookie);
   if (c) {
     const [name, role] = c.split(':');

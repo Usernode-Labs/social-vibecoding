@@ -27,11 +27,16 @@ pub struct Config {
     /// Where modules are fetched by hash (`GET {url}/<sha256>`); None: only modules built here.
     pub module_url: Option<String>,
     pub data_addr: String,
+    /// The data service's watch port (dsvc/src/watch.rs), which rooms listen to.
+    pub data_watch_port: u16,
     pub jwt_public_key: Option<String>,
     pub guest_jwt_public_key: Option<String>,
     pub workers: usize,
     pub epoch: Duration,
     pub test_hooks: bool,
+    /// An app's own tests (src/framework2/dev-host): rooms tick when a test moves
+    /// the clock and stop dead when it says so. Set by nothing else.
+    pub rooms_by_hand: bool,
     /// Running time a request may use (Wasm executing, not waiting on I/O).
     pub cpu_limit: Duration,
     pub setup_cpu_limit: Duration,
@@ -189,11 +194,13 @@ impl Config {
             runner_token: var("WASM_RUNNER_TOKEN").context("WASM_RUNNER_TOKEN is not set")?,
             module_url: var("WASM_MODULE_URL").map(|u| u.trim_end_matches('/').to_string()),
             data_addr,
+            data_watch_port: num("WASM_DATA_WATCH_PORT", 3001)?,
             jwt_public_key: pem("USERNODE_JWT_PUBLIC_KEY"),
             guest_jwt_public_key: pem("USERNODE_GUEST_JWT_PUBLIC_KEY"),
             workers: num("WORKERS", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2))?.max(1),
             epoch: Duration::from_millis(epoch_ms),
             test_hooks: var("WASM_TEST_HOOKS").as_deref() == Some("1"),
+            rooms_by_hand: var("WASM_ROOMS_BY_HAND").as_deref() == Some("1"),
             cpu_limit: Duration::from_millis(num("WASM_CPU_MS", 2_000)?),
             setup_cpu_limit: Duration::from_millis(num("WASM_SETUP_CPU_MS", 60_000)?),
             // Wall clock, which only waiting uses (CPU has its own limit above): as

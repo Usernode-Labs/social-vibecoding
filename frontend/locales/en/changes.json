@@ -9575,6 +9575,10 @@
     "text": "Use it",
     "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. About an action of the app, such as \"Sign up\"."
   },
+  "access.can.takePart": {
+    "text": "Take part",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. A label ahead of who may do it. About something live that people do together in the app, such as a match or a shared board."
+  },
   "access.can.inList": {
     "text": "In {{list}}",
     "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Label ahead of what an action of the app may do in one list, such as \"In Seats: Add and change\". {{list}} is the list's name."
@@ -9634,6 +9638,10 @@
   "access.note.of": {
     "text": "Goes with each entry of {{list}}.",
     "description": "Small line under a name in the access block of a change's voting card and page. Entries of this list belong to an entry of another list, and are shared with the same people. {{list}} is that other list's name."
+  },
+  "access.note.room": {
+    "text": "Live for each entry in {{list}}. Whoever can see the entry can watch.",
+    "description": "On a change's voting card and page, in the block that says who can see and change the app's data before and after the change. Under the name of something live that people do together, such as \"Match\". {{list}} is the name of the list it belongs to, such as \"Matches\"."
   },
   "access.note.code": {
     "text": "Its code changed, so what it checks before it acts may be different.",

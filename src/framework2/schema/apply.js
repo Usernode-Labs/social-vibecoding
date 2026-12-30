@@ -601,6 +601,9 @@ function switchStatements(db, model, plan, cur) {
     } else {
       out.push(`DROP TRIGGER IF EXISTS ${N.ident(OWNER_TRIGGER)} ON ${q}`);
     }
+    out.push(t.rooms.length
+      ? `CREATE OR REPLACE TRIGGER "hr_rooms" AFTER DELETE ON ${q} FOR EACH ROW EXECUTE FUNCTION public."_homeroom_row_gone"(${t.rooms.map(N.text).join(', ')})`
+      : `DROP TRIGGER IF EXISTS "hr_rooms" ON ${q}`);
     out.push(`COMMENT ON TABLE ${q} IS ${t.private ? "'staging:private'" : 'NULL'}`);
   }
   out.push(...P.grantStatements(db));
@@ -939,6 +942,15 @@ async function contract(client, handle, { now = new Date() } = {}) {
       const sql = `DROP FUNCTION IF EXISTS public.${N.ident(name)}()`;
       await withLockRetry(() => run(client, sql));
       done.push(sql);
+    }
+    // A room this release no longer has: what it saved, and who its players were.
+    const goneRooms = Object.keys(previous?.rooms || {}).filter((name) => !handle.declarations.rooms?.[name]);
+    if (goneRooms.length) {
+      for (const table of [N.ROOMS, N.ROOM_PEOPLE]) {
+        const sql = `DELETE FROM ${N.table(table)} WHERE "room" IN (${goneRooms.map(N.text).join(', ')})`;
+        await run(client, sql);
+        done.push(sql);
+      }
     }
     if (done.length) await record(client, { kind: 'contract', release, declHash, sql: done.join(';\n') });
     return done;

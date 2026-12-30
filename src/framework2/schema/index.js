@@ -122,7 +122,7 @@ async function prepareCopy({ admin, connect, db, password, prewalled = false }) 
           }
         }
         if (cur.platform.has(N.OPS) && cur.platform.has(N.ZONES) && cur.platform.has(N.SCHEMA)) {
-          for (const sql of platform.grantStatements(db)) await run(client, sql);
+          for (const sql of platform.grantStatements(db, { rooms: cur.platform.has(N.ROOMS) })) await run(client, sql);
         }
         await run(client, 'COMMIT');
       } catch (err) {

@@ -50,7 +50,7 @@ async function runProjectTests({
   let host;
   try {
     host = await startDevHost({
-      dir: root, databaseUrl, postgresVersion, db, strict: true, allowReset: true,
+      dir: root, databaseUrl, postgresVersion, db, strict: true, allowReset: true, roomsByHand: true,
       log: (level, text) => (level === 'info' ? out : err)(`${text}\n`),
     });
   } catch (e) {

@@ -117,6 +117,10 @@ pub struct Req {
     /// `fn`: the call's answer, on its `commit`, as JSON text.
     #[serde(default)]
     pub a: Option<String>,
+    /// `room`: what is asked of a room (room.rs), and the room an action's
+    /// `commit` saves.
+    #[serde(default)]
+    pub room: Option<crate::room::RoomFrame>,
 }
 
 #[derive(Deserialize)]

@@ -28,13 +28,15 @@ type AccessRow =
   | { table: string; before: Right[] | null; after: Right[] };
 export type AccessEffect = 'wider' | 'changed' | 'gone' | 'code' | 'narrower' | 'new';
 export interface AccessItem {
-  kind: 'list' | 'function';
+  kind: 'list' | 'function' | 'room';
   name: string;
   title: string;
   effect: AccessEffect;
   rows: AccessRow[];
   /** The list whose rows this one's go with. */
   of?: string;
+  /** The list whose rows have this room. */
+  on?: string;
   code?: 'changed' | 'maybe' | null;
 }
 export interface ChangeAccess {
@@ -156,13 +158,13 @@ function Fact({ what, before, after }: { what: string; before: string | null; af
   );
 }
 
-function rowFacts(row: AccessRow, t: Say): { what: string; before: string | null; after: string }[] {
+function rowFacts(row: AccessRow, kind: AccessItem['kind'], t: Say): { what: string; before: string | null; after: string }[] {
   if ('table' in row) {
     return [{ what: t('changes:access.can.inList', { list: row.table }), before: row.before ? canText(row.before, t) : null, after: canText(row.after, t) }];
   }
   const before = row.before ? holdersText(row.before, t) : null;
   const after = holdersText(row.after, t);
-  return ('use' in row ? [t('changes:access.can.use')] : rightLines(row.rights, t)).map((what) => ({ what, before, after }));
+  return ('use' in row ? [t(kind === 'room' ? 'changes:access.can.takePart' : 'changes:access.can.use')] : rightLines(row.rights, t)).map((what) => ({ what, before, after }));
 }
 
 /** Whether somebody can now see, change or delete what was in a list before the change. Pure. */
@@ -175,6 +177,7 @@ export function opensEarlier(item: AccessItem): boolean {
 function note(item: AccessItem, t: Say): string | null {
   if (item.effect === 'gone') return item.kind === 'list' ? t('changes:access.note.listGone') : null;
   if (item.kind === 'function' && item.effect !== 'code') return t('changes:access.note.action');
+  if (item.kind === 'room' && item.on) return t('changes:access.note.room', { list: item.on });
   if (item.of) return t('changes:access.note.of', { list: item.of });
   return null;
 }
@@ -182,7 +185,7 @@ function note(item: AccessItem, t: Say): string | null {
 function Item({ item, first }: { item: AccessItem; first: boolean }): ReactNode {
   const t = useMessages('changes');
   const said = note(item, t);
-  const facts = item.rows.flatMap((row) => rowFacts(row, t));
+  const facts = item.rows.flatMap((row) => rowFacts(row, item.kind, t));
   const tag = TAG.get(item.effect);
   return (
     <li className="access-item" data-access-item={item.name} data-access-effect={item.effect}>

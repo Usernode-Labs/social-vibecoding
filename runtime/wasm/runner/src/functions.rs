@@ -149,7 +149,7 @@ impl Call<'_> {
         worker.ensure(&self.module);
 
         let rid = state.rid.fetch_add(1, Relaxed);
-        let mut tx = Tx { data: &state.data, db: &self.pass.db, pass: self.raw, rid, stream: None };
+        let mut tx = Tx::new(&state.data, &self.pass.db, self.raw, rid);
         if let Some(kept) = tx.send(json!({ "tx": "begin", "fn": self.name, "op": self.op })).await.map_err(|e| self.stop(e))? {
             return Ok(kept);
         }
@@ -164,7 +164,7 @@ impl Call<'_> {
         let deadline = Instant::now() + LIMIT;
         let files = self.module.files.clone();
         let mut calls = Box::new(Calls::new(self.raw.to_string(), self.pass.db.clone(), rid, None, state.data.clone(), state.fetcher.clone(), state.identity.clone(), files.clone(), deadline));
-        calls.function = Some(FnCalls { stream: tx.stream.take(), again: None });
+        calls.function = Some(tx.lend());
         let id = state.runs.fetch_add(1, Relaxed) + 1;
         let run = json!({ "mod": self.module.sha, "cpu_ms": state.cfg.cpu_limit.as_millis() as u64, "memory": state.cfg.memory_bytes, "warm": warm_id, "test": null });
         let (reply, done) = worker.start(id, &run, &request_frame(&head, &self.input), Some(calls), files);
@@ -247,19 +247,24 @@ impl Call<'_> {
 
     /// What went wrong in the function, by a statement's error code.
     fn failure(&self, code: &str, why: &str) -> ApiError {
-        let mut e = failed_with(code);
-        if self.state.cfg.error_details && !why.is_empty() {
-            e.message = format!("{}: {}", e.message, why.chars().take(DETAIL_MAX).collect::<String>());
-        }
-        e
+        failure(self.state, code, why)
     }
+}
+
+/// What went wrong in the app's code, and why where that may be told.
+pub fn failure(state: &State, code: &str, why: &str) -> ApiError {
+    let mut e = failed_with(code);
+    if state.cfg.error_details && !why.is_empty() {
+        e.message = format!("{}: {}", e.message, why.chars().take(DETAIL_MAX).collect::<String>());
+    }
+    e
 }
 
 fn took_too_long() -> ApiError {
     ApiError::new(504, "timeout", format!("the function took longer than {} seconds", LIMIT.as_secs()))
 }
 
-fn failed_with(code: &str) -> ApiError {
+pub fn failed_with(code: &str) -> ApiError {
     match code {
         "42501" => ApiError::forbidden("you may not do this"),
         "23505" => ApiError::new(409, "conflict", "another row already has these values"),
@@ -269,7 +274,7 @@ fn failed_with(code: &str) -> ApiError {
 }
 
 /// `fail(code, message)`: the function's own refusal, in the shape of every other.
-fn refused(code: &str, message: String) -> ApiError {
+pub fn refused(code: &str, message: String) -> ApiError {
     ApiError { extra: Some(("code", json!(code))), ..ApiError::new(409, "refused", message) }
 }
 
@@ -304,32 +309,53 @@ impl Said {
     }
 }
 
-enum DataError {
+pub enum DataError {
     Again(String),
     Refused { code: String, why: String },
 }
 
 /// An error the data service answered a call's frame with. One with no code
 /// is the service's own (no room, a lost connection), as is no answer at all.
-fn data_error(v: &Value) -> Option<DataError> {
+pub fn data_error(v: &Value) -> Option<DataError> {
     let why = v.get("e")?.as_str().unwrap_or("").to_string();
     let code = v.get("code").and_then(Value::as_str).unwrap_or("").to_string();
     Some(if code.is_empty() || v.get("again") == Some(&Value::Bool(true)) { DataError::Again(why) } else { DataError::Refused { code, why } })
 }
 
 /// The call's transaction, on a connection of its own.
-struct Tx<'a> {
+pub struct Tx<'a> {
     data: &'a DataClient,
     db: &'a str,
     pass: &'a str,
     rid: u64,
     stream: Option<TcpStream>,
+    /// A room's action deleted the room's row (rooms.rs).
+    pub gone: bool,
 }
 
-impl Tx<'_> {
+impl<'a> Tx<'a> {
+    pub fn new(data: &'a DataClient, db: &'a str, pass: &'a str, rid: u64) -> Tx<'a> {
+        Tx { data, db, pass, rid, stream: None, gone: false }
+    }
+
+    /// Its connection, for the statements of the app's code, and back.
+    pub fn lend(&mut self) -> FnCalls {
+        FnCalls { stream: self.stream.take(), again: None }
+    }
+    pub fn back(&mut self, calls: FnCalls) {
+        self.stream = calls.stream;
+    }
+
+    /// Undone; with its connection gone, the data service has done it.
+    pub async fn undo(&mut self) {
+        if self.stream.is_some() && self.send(json!({ "tx": "rollback" })).await.is_ok() {
+            self.release();
+        }
+    }
+
     /// `begin`, `commit` or `rollback`. The answer another copy of the call
     /// kept, when it says there is one.
-    async fn send(&mut self, mut frame: Value) -> Result<Option<String>, DataError> {
+    pub async fn send(&mut self, mut frame: Value) -> Result<Option<String>, DataError> {
         if self.stream.is_none() && frame["tx"] != "begin" {
             return Err(DataError::Again("the call's connection was lost".into()));
         }
@@ -341,12 +367,15 @@ impl Tx<'_> {
         let v: Value = r.and_then(|r| Ok(serde_json::from_str(&r)?)).map_err(|e| DataError::Again(e.to_string()))?;
         match data_error(&v) {
             Some(e) => Err(e),
-            None => Ok(v.get("a").and_then(Value::as_str).map(str::to_string)),
+            None => {
+                self.gone = v.get("gone") == Some(&Value::Bool(true));
+                Ok(v.get("a").and_then(Value::as_str).map(str::to_string))
+            }
         }
     }
 
     /// Its transaction is over: the connection is free for any other frame.
-    fn release(&mut self) {
+    pub fn release(&mut self) {
         if let Some(s) = self.stream.take() {
             self.data.put_back(s);
         }
@@ -361,6 +390,11 @@ pub struct FnCalls {
 }
 
 impl FnCalls {
+    /// Why the call has to run again, if it has to.
+    pub fn again(&self) -> Option<&str> {
+        self.again.as_deref()
+    }
+
     pub async fn query(&mut self, data: &DataClient, db: &str, pass: &str, rid: u64, sql: &str, params: Vec<Option<String>>) -> String {
         let lost = |why: String| json!({ "e": why }).to_string();
         let Some(stream) = self.stream.take() else {

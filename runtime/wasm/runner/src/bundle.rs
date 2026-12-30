@@ -733,7 +733,7 @@ fn prepare_functions(root: &Path, runtime_js: &Path, functions_js: &Path) -> Res
     let map = std::fs::read(root.join(FUNCTIONS_MAP)).map_err(|_| refused("it is missing".into()))?;
     let map: BTreeMap<String, String> = serde_json::from_slice(&map).map_err(|e| refused(e.to_string()))?;
     if map.is_empty() {
-        return Err(refused("it names no function".into()));
+        return Err(refused("it names no function or room".into()));
     }
     let quote = |s: &str| serde_json::to_string(s).unwrap();
     let mut table = String::new();

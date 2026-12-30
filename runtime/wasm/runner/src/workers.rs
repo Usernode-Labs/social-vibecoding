@@ -103,6 +103,8 @@ pub struct Worker {
     loaded: Mutex<VecDeque<String>>,
     modules_each: usize,
     inflight: AtomicUsize,
+    /// Rooms open in it (rooms.rs): it stays while there are any.
+    held: AtomicUsize,
     last: Mutex<Instant>,
     status: watch::Receiver<Status>,
     tenant: Mutex<Option<Tenant>>,
@@ -142,6 +144,9 @@ impl Worker {
     }
     pub fn inflight(&self) -> usize {
         self.inflight.load(Relaxed)
+    }
+    fn unused(&self) -> bool {
+        self.inflight() == 0 && self.held.load(Relaxed) == 0
     }
     fn idle_since(&self) -> Instant {
         *self.last.lock().unwrap()
@@ -307,6 +312,17 @@ impl Worker {
     }
 }
 
+/// A process kept for as long as this is (a room's).
+pub struct Hold {
+    pub worker: Arc<Worker>,
+}
+impl Drop for Hold {
+    fn drop(&mut self) {
+        self.worker.touch();
+        self.worker.held.fetch_sub(1, Relaxed);
+    }
+}
+
 struct Inner {
     tenants: HashMap<Tenant, Arc<Worker>>,
     spares: VecDeque<Arc<Worker>>,
@@ -348,6 +364,28 @@ impl Pool {
     /// The process of `t`'s app database, ready: its own, a spare made its,
     /// or a new one.
     pub async fn for_tenant(self: &Arc<Self>, t: &Tenant) -> Result<Arc<Worker>, Refused> {
+        let w = self.of(t)?;
+        if w.inflight() >= self.cfg.max_requests {
+            return Err(Refused::Busy);
+        }
+        w.ready(self.cfg.start_timeout).await.map_err(Refused::Failed)?;
+        Ok(w)
+    }
+
+    /// The same, kept until the `Hold` is dropped: at most as many at once
+    /// as the app may have requests, since each keeps an instance.
+    pub async fn hold(self: &Arc<Self>, t: &Tenant) -> Result<Hold, Refused> {
+        let worker = self.of(t)?;
+        let before = worker.held.fetch_add(1, Relaxed);
+        let hold = Hold { worker };
+        if before >= self.cfg.max_requests {
+            return Err(Refused::Busy);
+        }
+        hold.worker.ready(self.cfg.start_timeout).await.map_err(Refused::Failed)?;
+        Ok(hold)
+    }
+
+    fn of(self: &Arc<Self>, t: &Tenant) -> Result<Arc<Worker>, Refused> {
         let w = {
             let mut g = self.inner.lock().unwrap();
             match g.tenants.get(t) {
@@ -355,7 +393,7 @@ impl Pool {
                 _ => {
                     g.tenants.remove(t);
                     if g.tenants.len() >= self.cfg.max {
-                        let idlest = g.tenants.iter().filter(|(_, w)| w.inflight() == 0).min_by_key(|(_, w)| w.idle_since()).map(|(k, _)| k.clone());
+                        let idlest = g.tenants.iter().filter(|(_, w)| w.unused()).min_by_key(|(_, w)| w.idle_since()).map(|(k, _)| k.clone());
                         match idlest {
                             Some(k) => {
                                 if let Some(v) = g.tenants.remove(&k) {
@@ -379,10 +417,6 @@ impl Pool {
             }
         };
         self.top_up();
-        if w.inflight() >= self.cfg.max_requests {
-            return Err(Refused::Busy);
-        }
-        w.ready(self.cfg.start_timeout).await.map_err(Refused::Failed)?;
         Ok(w)
     }
 
@@ -440,7 +474,7 @@ impl Pool {
     fn reap(&self) {
         let now = Instant::now();
         let mut g = self.inner.lock().unwrap();
-        let idle: Vec<Tenant> = g.tenants.iter().filter(|(_, w)| w.inflight() == 0 && now.duration_since(w.idle_since()) > self.cfg.idle).map(|(k, _)| k.clone()).collect();
+        let idle: Vec<Tenant> = g.tenants.iter().filter(|(_, w)| w.unused() && now.duration_since(w.idle_since()) > self.cfg.idle).map(|(k, _)| k.clone()).collect();
         for k in idle {
             if let Some(w) = g.tenants.remove(&k) {
                 w.shutdown();
@@ -489,7 +523,7 @@ impl Pool {
             pending: Mutex::new(HashMap::new()),
             loaded: Mutex::new(VecDeque::new()),
             modules_each: self.cfg.modules_each.max(1),
-            inflight: AtomicUsize::new(0),
+            inflight: AtomicUsize::new(0), held: AtomicUsize::new(0),
             last: Mutex::new(Instant::now()),
             status,
             tenant: Mutex::new(None),
