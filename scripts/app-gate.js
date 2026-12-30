@@ -254,6 +254,12 @@ function forwardedFor(req) {
 // apps send nothing to unpack); one larger than PAGE_REWRITE_MAX_BYTES, in
 // an encoding this cannot unpack, or that cannot be unpacked, goes out as
 // the app sent it.
+//
+// A page of the new framework (`stored`, from serveFile) takes its version
+// from its own content instead: it names its files by their hashes, so it
+// changes with every build of the frontend. Only the platform's shared files
+// get it, and the page keeps its validators: they still name one page, which
+// always goes out with the same addresses.
 const PAGE_REWRITE_MAX_BYTES = 2 * 1024 * 1024;
 
 function unpack(body, encoding) {
@@ -267,8 +273,10 @@ function unpack(body, encoding) {
   return null;
 }
 
+const isHtml = (headers) => /^\s*text\/html\b/i.test(String(headers['content-type'] || ''));
+
 // Rewrites a page from `upRes` into `res`, or passes it through as it came.
-function sendVersionedPage(upRes, res, status, headers, version) {
+function sendVersionedPage(upRes, res, status, headers, version, { stored = false } = {}) {
   const chunks = [];
   let size = 0;
   const passThrough = () => {
@@ -295,12 +303,14 @@ function sendVersionedPage(upRes, res, status, headers, version) {
     }
     // Read and written byte for byte: only the ASCII of an address changes,
     // whatever the page's charset.
-    const out = Buffer.from(offlineCache.versionAssetUrls(page.toString('latin1'), version), 'latin1');
+    const out = Buffer.from(offlineCache.versionAssetUrls(page.toString('latin1'), version, { sharedOnly: stored }), 'latin1');
     const next = { ...headers, 'content-length': String(out.length) };
     delete next['content-encoding'];
     // The validators named the app's own bytes, not these.
-    delete next.etag;
-    delete next['last-modified'];
+    if (!stored) {
+      delete next.etag;
+      delete next['last-modified'];
+    }
     res.writeHead(status, next);
     return res.end(out);
   };
@@ -800,7 +810,7 @@ function createGate({
         if (robots) headers['x-robots-tag'] = searchRobots.withRobots(headers['x-robots-tag'], robots);
         const version = assetVersionOf(decision);
         if (version && req.method === 'GET' && upRes.statusCode === 200
-          && /^\s*text\/html\b/i.test(String(headers['content-type'] || ''))) {
+          && isHtml(headers)) {
           return sendVersionedPage(upRes, res, 200, headers, version);
         }
         res.writeHead(upRes.statusCode || 502, headers);
@@ -890,6 +900,10 @@ function createGate({
           const out = cleanHeaders(upRes.headers);
           const robots = searchRobots.appHostRobots({ host: req.headers.host, url: req.url });
           if (robots) out['x-robots-tag'] = searchRobots.withRobots(out['x-robots-tag'], robots);
+          const version = assetVersionOf(decision);
+          if (version && req.method === 'GET' && upRes.statusCode === 200 && isHtml(out)) {
+            return sendVersionedPage(upRes, res, 200, out, version);
+          }
           res.writeHead(upRes.statusCode || 502, out);
           if (addr && req.method === 'GET' && upRes.statusCode === 200 && /^\s*text\/event-stream/i.test(String(upRes.headers['content-type'] || ''))) {
             holdStream(key, addr, () => { upRes.unpipe(res); res.end(); proxied.destroy(); }, res);
@@ -1030,9 +1044,11 @@ function createGate({
   }
 
   // One file of the release, from the frontend server. Its caching and
-  // robots headers are an app host's (offline-cache.js, search-robots.js),
-  // and the page goes out as stored: its files' names are content-hashed
-  // already, so it is not rewritten (sendVersionedPage).
+  // robots headers are an app host's (offline-cache.js, search-robots.js).
+  // Its files' names are content-hashed already, so the page goes out as
+  // stored but for the platform's shared files, which carry the page's own
+  // version: without it, a browser that had the app open before ran its kept
+  // older bridge once under a build that needed a newer one (30 Dec 2026).
   async function serveFile(req, res, decision, cached) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return sendText(res, 405, 'Method Not Allowed', { allow: 'GET, HEAD' });
     if (!frontend) {
@@ -1091,7 +1107,14 @@ function createGate({
       if (upRes.statusCode === 200 && entry.path === 'index.html' && /[?&]un-observe=1(?:&|$)/.test(req.url)) {
         out['server-timing'] = 'hr-release;desc="' + decision.headers['x-usernode-release'] + '"';
       }
-      res.writeHead(upRes.statusCode || 502, withRobots(req, out, false));
+      withRobots(req, out, false);
+      const version = isHtml(out) ? offlineCache.assetVersion(String(entry.sha256 || '').slice(0, 12)) : '';
+      if (version && upRes.statusCode === 200) {
+        if (req.method === 'GET') return sendVersionedPage(upRes, res, 200, out, version, { stored: true });
+        // The stored page's length, not the sent one's.
+        delete out['content-length'];
+      }
+      res.writeHead(upRes.statusCode || 502, out);
       upRes.pipe(res);
     });
     sent.on('timeout', () => sent.destroy(new Error('the frontend server did not answer in time')));

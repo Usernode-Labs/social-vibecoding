@@ -913,6 +913,9 @@ test("a production app switched to Wasm goes to production's own runners with a 
     if (saved === undefined) delete process.env.WASM_PROD_PASS_KEY; else process.env.WASM_PROD_PASS_KEY = saved;
     wasmProduction._resetForTest();
   });
+  const offline = process.env.APP_OFFLINE_CACHE;
+  process.env.APP_OFFLINE_CACHE = 'on';
+  t.after(() => { if (offline === undefined) delete process.env.APP_OFFLINE_CACHE; else process.env.APP_OFFLINE_CACHE = offline; });
   const mod = 'c'.repeat(64);
   // What the list says now: the public app on Wasm, the private one on Node until switched below.
   const switched = new Map([[PUB_APP_ID, { mod, db: 'app_pubapp', env: { USERNODE_APP_SLUG: 'pubapp' } }]]);
@@ -939,6 +942,8 @@ test("a production app switched to Wasm goes to production's own runners with a 
     app: PUB_APP_ID, ses: 0, mod, db: 'app_pubapp', user: null, scope: 'req', env: { USERNODE_APP_SLUG: 'pubapp' },
   });
   assert.deepEqual(woken, [], 'its sleeping container is not a use, and is not woken');
+  // Its page's file addresses carry the module being served, in the form the gate writes.
+  assert.equal(guest.headers['x-usernode-asset-version'], mod.slice(0, 12));
 
   // Not switched: its container, as before, and the sleep check runs.
   const member = await gate({ host: PRIV_HOST, uri: `/?token=${iframeToken(MEMBER_ID)}&__ua=1`, extra: k });

@@ -513,6 +513,9 @@ departures from the plan above, each for a reason found while building:
   once more before the new one is used, and an app's new build can be the
   first to need a function that copy lacks: the first open after an app's
   first room went live failed with "window.homeroom.room is not a function".
+  On a page of the new framework only these shared files carry a version,
+  taken from the page's own content; its other files have hashed names.
+  An app served from Wasm carries its module's hash.
 - **No deploy-time check for which apps' pages load without a token.** The
   shell learns it on each device instead: a frame at the new address whose
   bridge never says it opened (a page that answered 401, or an app with no

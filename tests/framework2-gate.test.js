@@ -61,7 +61,7 @@ const APP_ID = 21;
 // What the platform says, and what each service saw.
 const state = {
   live: 'a', oldest: 2, cacheApp: false,
-  asks: [], listFetches: [], files: [], tables: [], runner: [], rooms: [], app: [], liveClosed: 0, roomsClosed: 0, shut: 0, flaky: new Map(),
+  html: null, asks: [], listFetches: [], files: [], tables: [], runner: [], rooms: [], app: [], liveClosed: 0, roomsClosed: 0, shut: 0, flaky: new Map(),
 };
 
 // A table or function pass, as the platform signs one; the gate reads only
@@ -123,11 +123,18 @@ test.before(async () => {
     if (req.url === '/v1/list') {
       state.listFetches.push(checked.rel);
       res.writeHead(200, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({ v: 1, files: release.files.map((path) => ({ path, sha256: sha256(path), size: 1, type: 'text/plain' })) }));
+      return res.end(JSON.stringify({ v: 1, files: release.files.map((path) => ({ path, sha256: sha256(state.html && path === 'index.html' ? state.html : path), size: 1, type: 'text/plain' })) }));
     }
     const path = decodeURIComponent(req.url.slice('/v1/files/'.length));
     state.files.push({ path, rel: checked.rel, headers: req.headers });
     if (!release.files.includes(path)) { res.writeHead(404); return res.end(); }
+    // A real page (state.html), as serve-frontend sends one.
+    if (state.html && path === 'index.html') {
+      const etag = `"${sha256(state.html)}"`;
+      if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag }); return res.end(); }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', etag, 'content-length': String(Buffer.byteLength(state.html)) });
+      return res.end(req.method === 'HEAD' ? null : state.html);
+    }
     res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-cache', etag: `"${sha256(path)}"` });
     return res.end(`${checked.rel.slice(0, 1)}:${path}`);
   });
@@ -203,7 +210,7 @@ test.after(async () => {
 test.beforeEach(() => {
   // The arrays the services push into are the state's own: keep them.
   for (const k of ['asks', 'listFetches', 'files', 'tables', 'runner', 'rooms', 'app']) state[k].length = 0;
-  Object.assign(state, { live: 'a', oldest: 2, cacheApp: false, liveClosed: 0, roomsClosed: 0, shut: 0 });
+  Object.assign(state, { html: null, live: 'a', oldest: 2, cacheApp: false, liveClosed: 0, roomsClosed: 0, shut: 0 });
   state.flaky.clear();
 });
 
@@ -289,6 +296,30 @@ test('the file list: fetched with the pass once per release, only once allowed; 
   assert.equal((await go({ path: '/_homeroom/v1/nope' })).status, 404);
   // Only GET and HEAD for a file.
   assert.equal((await go({ path: '/app.js', method: 'POST', body: 'x' })).status, 405);
+});
+
+test('the page\'s shared platform files carry a version that changes with the page; its own files do not', async (t) => {
+  const page = (js) => `<!doctype html><title>Café</title><link rel="stylesheet" href="/usernode-native/v1/native.css"><script src="/usernode-bridge/v1/bridge.js"></script><script type="module" src="/assets/${js}.js"></script>`;
+  const want = (html) => html.replace(/(native\.css|bridge\.js)/g, `$1?un-v=${sha256(html).slice(0, 12)}`);
+  const first = page('index-A1');
+  state.html = first;
+  const one = await ownGate(t);
+  const a = await one({ path: '/' });
+  assert.equal(a.body, want(first));
+  assert.equal(a.headers['content-length'], String(Buffer.byteLength(want(first))));
+  assert.equal(a.headers.etag, `"${sha256(first)}"`, 'the page still answers for itself');
+  assert.equal((await one({ path: '/', headers: { 'if-none-match': a.headers.etag } })).status, 304);
+  const head = await one({ path: '/', method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers['content-length'], undefined, 'never the stored page\'s length');
+  // A page for any path of a single-page app is the same page.
+  const deep = await one({ host: SPA, path: '/lists/42', headers: { accept: 'text/html', 'sec-fetch-dest': 'document' } });
+  assert.equal(deep.body, want(first));
+  // The next build's page asks for its own copy.
+  state.html = page('index-B2');
+  const b = await (await ownGate(t))({ path: '/' });
+  assert.equal(b.body, want(page('index-B2')));
+  assert.notEqual(sha256(first).slice(0, 12), sha256(state.html).slice(0, 12));
 });
 
 test('a single-page app: a page request for any path is its index page; anything else is still 404', async (t) => {
