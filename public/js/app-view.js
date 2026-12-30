@@ -885,6 +885,8 @@ const AppView = {
   async open(slug, { needsToken = true } = {}) {
     const openId = ++AppView._openId;
     const isCurrentOpen = () => openId === AppView._openId;
+    const copyFrame = AppView._hubFrame;
+    AppView._hubFrame = null;
     window.UITelemetry?.screen?.('app_detail', { appSlug: slug });
     const telemetryAttempt = window.UITelemetry?.attempt?.('app_detail_load', {
       screen: 'app_detail', appSlug: slug, timeoutMs: 12_000, abandonOnHide: true,
@@ -912,6 +914,8 @@ const AppView = {
       window.UITelemetry?.outcome?.(telemetryAttempt, 'failure', { errorCode: 'network' });
       throw err;
     }
+    // A refusal is never kept waiting: it takes that copy down.
+    if (res.ok && copyFrame) await copyFrame;
     // A newer app open (or close) owns every app-scoped field now. The
     // router also guards its own tail, but AppView.open writes shared state
     // before that tail resumes, so the ownership check belongs here too.
@@ -924,6 +928,8 @@ const AppView = {
       window.UITelemetry?.outcome?.(telemetryAttempt, 'failure', {
         errorCode: window.UITelemetry?.errorCodeFor?.(res.status, failure.code),
       });
+      // It may not be seen, or is not there: nor is what this device kept of its Hub.
+      if ([401, 403, 404, 410].includes(res.status)) window.UsernodeReact?.devBoard?.forgetHub?.(slug);
       if (failure.code === 'app_blocked') {
         void window.PlatformUI?.confirm({ title: PlatformI18n.t('changes:appBlocked.title'), message: PlatformI18n.t('changes:appBlocked.message'), confirmLabel: PlatformI18n.t('changes:appBlocked.openSettings'), cancelLabel: PlatformI18n.t('core:common.close') }).then(open => {
           if (open) location.hash = '#settings/blocked-apps';
@@ -5288,6 +5294,49 @@ const AppView = {
   // running app or the chat archive, is taken down for it, and the App tab and
   // the archive draw their own.
   //
+  // A HUB, FROM ANY SCREEN, IS MOUNTED THE SAME WAY AS IT IS ASKED FOR
+  // (29 Dec 2026, `opensOnHub`): one opened before is drawn from what this
+  // device kept of it (frontend/src/features/dev-board/workshop/hub-copy.ts),
+  // which a page mounted once the record is in could not do.
+  opensOnHub(slug) {
+    return !AppView._resumedPanel && AppView._workshopTab(slug) === 'status';
+  },
+
+  // A copy is on screen before its answers are drawn over it. On a slow device
+  // they are in by when its page is built and its view shown, and both were
+  // drawn before either was seen. Held from the press (App.navigateToApp)
+  // until the first frame with the view up (`hubShown`), with a timer under it
+  // for a page that shows none.
+  _hubFrame: null,
+  _hubFrameOut: null,
+  holdForHubFrame(drawn) {
+    AppView._hubFrame = !drawn ? null : new Promise((resolve) => {
+      AppView._hubFrameOut = resolve;
+      setTimeout(resolve, 1000);
+    });
+  },
+  hubShown() {
+    const out = AppView._hubFrameOut;
+    AppView._hubFrameOut = null;
+    if (out) requestAnimationFrame(() => setTimeout(out, 0));
+    AppView.placeEarlyHub();
+  },
+
+  // Where such a Hub was left goes back as it is drawn, not once its lists
+  // are in, and then it is the reader's: renderDevView puts it back then only
+  // where it still stands as this left it. Asked for as the Hub is drawn and
+  // as its view is shown, whichever is later.
+  _earlyFeedTop: 0,
+  placeEarlyHub() {
+    const saved = AppView._getFeedScroll(App.currentApp, 'status');
+    if (!saved) return;
+    const feed = document.getElementById('dev-forum-scroll');
+    const container = window.PlatformUI?.scrollElement?.(feed) || feed;
+    if (!container || container.scrollTop !== AppView._earlyFeedTop) return;
+    container.scrollTo({ top: AppView._clampScrollTop(saved, container.scrollHeight, container.clientHeight), behavior: 'instant' });
+    AppView._earlyFeedTop = container.scrollTop;
+  },
+
   // Called once the address is the new project's: a panel or a chat open over
   // the list holds a Back step (lib/back-stack.ts), which is only spent while
   // the address it was opened at still stands.
@@ -5323,6 +5372,7 @@ const AppView = {
     const feed = document.getElementById('dev-forum-scroll');
     const scroll = window.PlatformUI?.scrollElement?.(feed) || feed;
     if (scroll) scroll.scrollTop = 0;
+    AppView._earlyFeedTop = 0;
   },
 
   // ── Dev mode (#194, forum revision): one page ──────────────────────
@@ -5697,6 +5747,10 @@ const AppView = {
         const feed = document.getElementById('dev-forum-scroll');
         const container = window.PlatformUI?.scrollElement?.(feed) || feed;
         if (!container) return;
+        // Scrolled since, over a Hub drawn early (placeEarlyHub): it stays.
+        const drawnAt = AppView._earlyFeedTop;
+        AppView._earlyFeedTop = 0;
+        if (drawnAt && container.scrollTop !== drawnAt) return;
         const top = AppView._clampScrollTop(savedScroll, container.scrollHeight, container.clientHeight);
         container.scrollTo({ top, behavior: 'instant' });
       });

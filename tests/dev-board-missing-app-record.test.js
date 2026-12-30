@@ -216,6 +216,34 @@ test('a record for ANOTHER app counts as missing, and its cards are never loaded
   assert.deepEqual(h.feedLoads, ['board-app'], 'and the feed loads for the open app only');
 });
 
+// 29 Dec 2026: a Hub drawn from this device's copy is on screen for a frame
+// before its answers are drawn over it (frontend/src/features/dev-board/
+// workshop/hub-copy.ts). A slow device had them by when the page was built.
+test('a Hub drawn from its copy is seen before the record is drawn; a refusal does not wait', async () => {
+  const opened = async (answer) => {
+    const h = makeHarness([answer]);
+    const frames = [];
+    h.sandbox.requestAnimationFrame = (fn) => { frames.push(fn); };
+    h.AppView._noteAppRecordRead = () => {};
+    let landed = false;
+    h.AppView.holdForHubFrame(true);
+    const going = h.AppView.open('board-app', { needsToken: false }).catch(() => false).then(() => { landed = true; });
+    h.AppView.hubShown();
+    await settle(() => landed);
+    const early = landed;
+    frames.splice(0).forEach((fn) => fn());
+    await settle(() => landed);
+    await going;
+    return { early, landed };
+  };
+  assert.deepEqual(await opened(true), { early: false, landed: true }, 'once the frame is out');
+  assert.deepEqual(await opened(false), { early: true, landed: true }, 'the copy comes down as the server says no');
+
+  const h = makeHarness([true]);
+  h.AppView.holdForHubFrame(false);
+  assert.equal(h.AppView._hubFrame, null, 'nothing is waited for with no copy');
+});
+
 test('leaving for another app while the retry is in flight paints nothing', async () => {
   const h = makeHarness([false]);
   const realFetch = h.sandbox.fetch;

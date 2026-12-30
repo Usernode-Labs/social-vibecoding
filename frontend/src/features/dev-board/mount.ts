@@ -64,6 +64,7 @@ import { openPrivateRequest } from './workshop/private-request-door';
 import { TopicHead } from './topic/topic-head';
 import { joinChangePage, peekChangeHome, peekChangePage, peekChangeProposal, prefetchChangePage, prefetchThread, warmProjectIcon } from './topic/thread-items';
 import { prefetchCommunity } from './workshop/community-card';
+import { forgetHub, hasHubCopy } from './workshop/hub-copy';
 import { topicHeadStore, type TopicHeadState } from './topic/topic-store';
 import { publishRequestThread } from './topic/request-model';
 import { askVotesInView } from './topic/votes-in-view';
@@ -117,6 +118,9 @@ export interface DevBoardBridge {
   prefetchChangePage(slug: string | null, number: number | null): Promise<unknown> | null;
   /** Ask for a project's community record as its page is opened, not once the page has mounted. */
   prefetchCommunity(slug: string | null): void;
+  /** Whether a project's Hub can be drawn from this device's copy now, and that it no longer may (./workshop/hub-copy.ts). */
+  hasHubCopy(slug: string): boolean;
+  forgetHub(slug: string): void;
   /** #6827: that read's answer, once it settled within its 10 s. */
   peekChangePage(slug: string | null, number: number | null): { sessionId: number; request: number | null; proposal: any; context: any } | null;
   /** #6827: the proposal row that answer carried, by the change's id. */
@@ -214,10 +218,19 @@ threadReadStore.setFlush(flushSync);
 llmConsentModalStore.setFlush(flushSync);
 permissionConsentModalStore.setFlush(flushSync);
 
+/**
+ * The one Workshop page, as one element: mounting it again where it already
+ * is draws nothing. AppView does so on every repaint, ahead of the publish
+ * that brings what is new, and the whole page was drawn twice each time.
+ */
+const WORKSHOP = createElement(DevWorkshop);
+
 export const devBoardBridge: DevBoardBridge = {
   prefetchThread,
   prefetchChangePage,
   prefetchCommunity,
+  hasHubCopy,
+  forgetHub,
   peekChangePage,
   peekChangeProposal,
   peekChangeHome,
@@ -334,7 +347,7 @@ export const devBoardBridge: DevBoardBridge = {
   // repaint paths read the fresh DOM on their next lines — `Kudos.attach`,
   // `_initKanbanDrag`, `_reanchorCardMenu`.
   mountWorkshop(host) {
-    mountLegacyPortal(host, createElement(DevWorkshop));
+    mountLegacyPortal(host, WORKSHOP);
   },
 
   readLists() {

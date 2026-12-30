@@ -316,10 +316,11 @@ test('a tab press into an app\'s Workshop reveals it when its record lands, not 
   // The press reads the flag before the first await, where the transition used to start.
   assert.ok(nav.indexOf('const viaTab = App._tabPress === true;') < nav.indexOf('await'),
     'read synchronously, inside resumeWorkshopView\'s window');
-  assert.match(nav, /if \(!viaTab\) reveal\(\);/, 'every other entry reveals at once, as before');
+  // 29 Dec 2026: a Hub this device has a copy of is painted at the press.
+  assert.match(nav, /const atOnce = !viaTab \|\| hubDrawn;\s*AppView\.holdForHubFrame\?\.\(hubDrawn\);\s*if \(atOnce\) reveal\(\);/, 'every other entry reveals at once, as before');
   // The press holds the outgoing screen for the record, bounded, then reveals
   // in the same task switchTab mounts the Dev frame in.
-  assert.match(nav, /if \(viaTab\) \{\s*await Promise\.race\(\[\s*load\.promise,\s*new Promise\(\(resolve\) => setTimeout\(resolve, App\._TAB_REVEAL_WAIT_MS\)\),\s*\]\);/);
+  assert.match(nav, /if \(!atOnce\) \{\s*await Promise\.race\(\[\s*load\.promise,\s*new Promise\(\(resolve\) => setTimeout\(resolve, App\._TAB_REVEAL_WAIT_MS\)\),\s*\]\);/);
   assert.match(nav, /if \(App\.currentApp !== slug \|\| generation !== App\._appNavigationGeneration\) return false;\s*reveal\(\);/,
     'a press overtaken by another navigation never shows');
   const { App } = harness();

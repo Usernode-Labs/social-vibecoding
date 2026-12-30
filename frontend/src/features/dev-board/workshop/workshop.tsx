@@ -82,13 +82,15 @@ import { useWorkshopGroup } from './group-mode-store';
 import { communityScopeStore, describe as describeCommunity, describeApps, loadCommunities, openSwitcher } from '../../workshop/community-scope';
 import { registerLevel } from '../../workshop/tab-ladder';
 import {
-  CommunityCard, HubCardClose, canLeave, communityPending, leaveCommunity, useCommunity,
+  CommunityCard, HubCardClose, canLeave, communityFailed, communityPending, leaveCommunity, useCommunity,
 } from './community-card';
 import { HubHomeChip } from './hub-home-chip';
 import {
   FirstVersionCard, ForYouCard, FromVersionsCard, HubSkeleton, PopularityCard, RecentlyLive, TopicsCard, UpdateCard, CharterCard, hubAlone, owesVote,
 } from './hub-cards';
-import { ContributorsCard } from './hub-cards';
+import { ContributorsCard, HELD_WAIT_MS, HeldAsk, HeldCard } from './hub-cards';
+import { HUB_KEEP_MS, HubHeldContext, holdBetween, keepHub, noticesHeight, useHubCopy, watchHub, watchNotices } from './hub-copy';
+import { planAskNow } from '../../notify-ask/ask-state';
 import { CommunityAsk } from '../../notify-ask/community-ask';
 import { GoesWellCard } from '../../shelf/hub-shelf';
 import { GoesWellPick } from '../../shelf/goes-well';
@@ -2315,10 +2317,20 @@ export function DevWorkshop(): ReactNode {
     : null;
   const unreadElsewhere = Math.max(0, unreadTotal(community?.places)
     - (here && here.state === 'live' ? Math.max(0, Number(here.unread) || 0) : 0));
+  // A HUB OPENED BEFORE IS DRAWN AT ONCE (29 Dec 2026), from what this device
+  // kept of it (./hub-copy.ts), while the server is asked for all of it: its
+  // banner and the doors whose words hold, with the rest held at its size.
+  // `copy` until the last answer is in; each part takes its own as it comes.
+  const asking = v.loading || communityPending(v.slug || '');
+  // One whose community's record did not come keeps the copy's words, and no
+  // room for what is not on its way.
+  const unanswered = communityFailed(v.slug || '');
+  const kept = useHubCopy(tab === 'status' ? v.slug || '' : '', asking || unanswered);
+  const copy = useMemo(() => (kept && unanswered ? { ...kept, held: {} } : kept), [kept, unanswered]);
   // A channel is drawn while the project still loads, and the header names it
   // from that frame on: from 768px the place bar is there only while the
   // header does not (app.css), and as it went the channel moved up by 56px.
-  const drawnHere = !v.loading || isChannelPlace(tab);
+  const drawnHere = !v.loading || isChannelPlace(tab) || !!copy;
   useLayoutEffect(() => {
     if (v.slug && drawnHere) publishPlace(v.slug, tab, owed, unreadElsewhere, trayOpen);
   }, [v.slug, drawnHere, tab, owed, unreadElsewhere, trayOpen]);
@@ -2367,7 +2379,65 @@ export function DevWorkshop(): ReactNode {
   // bar and the room's own "Loading messages…" from the first frame
   // (./project-discussion.tsx), and keeps that one state until its messages
   // are in. The other places keep the card list, which is their shape.
-  const pending = v.loading || communityPending(v.slug || '');
+  const pending = asking && !copy;
+  // What of a Hub drawn from its copy is still the copy's, for its parts.
+  const recordOut = !own || app.pending;
+  const communityOut = !community;
+  const held = useMemo(() => (copy ? { copy, record: recordOut, community: communityOut, lists: !!v.loading } : null),
+    [copy, recordOut, communityOut, v.loading]);
+  // What stands between its banner and its doors has the room it had there,
+  // in a Hub drawn from its copy, until that Hub is left: the cards, and the
+  // question about notifications, which is in a Hub's first frame or not in
+  // it at all (../../notify-ask/community-ask.tsx).
+  const heldRooms = useRef<{ slug: string; ask: number; between: number } | null>(null);
+  if (copy) heldRooms.current = { slug: v.slug || '', ask: copy.held.ask || 0, between: copy.held.between || 0 };
+  else if (pending || heldRooms.current?.slug !== v.slug) heldRooms.current = null;
+  // A room nothing has come for a while after the answers are in goes.
+  const heldBetween = heldRooms.current?.between || 0;
+  const [roomOver, setRoomOver] = useState(false);
+  useEffect(() => {
+    if (asking || !heldBetween) { setRoomOver(false); return undefined; }
+    const timer = window.setTimeout(() => setRoomOver(true), HELD_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [asking, heldBetween]);
+  useLayoutEffect(() => (hostRef.current && heldBetween ? holdBetween(hostRef.current, heldBetween, roomOver) : undefined), [heldBetween, roomOver]);
+  // The notices over the page come with the project's record and its lists:
+  // their room is held too, less what of them is there (before it is painted).
+  const heldNotice = copy?.held.notice || 0;
+  useLayoutEffect(() => {
+    const page = hostRef.current;
+    if (!page || !heldNotice) return undefined;
+    const hold = () => { page.style.marginTop = `${Math.max(0, heldNotice - noticesHeight())}px`; };
+    hold();
+    const undo = watchNotices(hold);
+    return () => { undo(); page.style.marginTop = ''; };
+  }, [heldNotice]);
+  // The header names the project as the banner does, from the same frame
+  // (../../improve/improve-status.js setPendingHub), until its record is in;
+  // and where the Hub was left goes back then, not once its lists are in.
+  const unnamed = !!copy && app.slug !== v.slug;
+  useLayoutEffect(() => {
+    if (unnamed && copy) (window as any).ImproveStatus?.setPendingHub?.(v.slug, copy.face);
+  }, [unnamed, copy, v.slug]);
+  useLayoutEffect(() => { if (copy) callAppView('placeEarlyHub'); }, [!copy]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Kept for the next time as it stands, a moment after all of it is in, and
+  // again when a part of it comes, goes or changes size.
+  useEffect(() => {
+    const at = v.slug;
+    const page = hostRef.current;
+    if (tab !== 'status' || asking || recordOut || !community || !at || !page) return undefined;
+    const keep = () => {
+      const asks = heldRooms.current?.slug === at && community.is_member && !community.is_creator && !!planAskNow('community')?.plan.show;
+      keepHub(at, page, {
+        name: app.name || null, communityName: app.communityName || null,
+        iconUrl: app.iconUrl || null, iconEmoji: app.iconEmoji || null, platform: !!actions.selfHosted,
+      }, community, asks);
+    };
+    let timer = window.setTimeout(keep, HUB_KEEP_MS);
+    const again = () => { window.clearTimeout(timer); timer = window.setTimeout(keep, HUB_KEEP_MS); };
+    const undo = watchHub(page, again);
+    return () => { window.clearTimeout(timer); undo(); };
+  }, [tab, asking, recordOut, community, v.slug, app.name, app.communityName, app.iconUrl, app.iconEmoji, actions.selfHosted]);
   // The placeholder the page was opened on (window.PagePlaceholder,
   // ../../../head.html) goes in the frame the page is drawn. A thread's stays
   // until its own page is (../../thread-host/thread-host.tsx).
@@ -2428,7 +2498,8 @@ export function DevWorkshop(): ReactNode {
   // day (15 Oct 2026): the first week's own layout is gone.
   const alone = hubAlone(community);
   // The hub draws #general as its Discussion card where this viewer may talk in it (./hub-discussion.tsx).
-  const talkHere = !!community?.channel;
+  const heldTalk = !!held?.community && !!held.copy.held.discussion;
+  const talkHere = !!community?.channel || heldTalk;
   // RECENTLY LIVE IS NEVER EMPTY: before any change has gone live it is the
   // app itself (./hub-cards.tsx RecentlyLive `own`), once the app is up and
   // not while Homeroom bot still builds its first version. Not on
@@ -2616,7 +2687,7 @@ export function DevWorkshop(): ReactNode {
       <div className="dev-ws-tabbody">
       {hubUp && pending ? <HubSkeleton others={hubSkeletonOthers(slug)} /> : null}
       {hubUp ? (pending ? null : (
-      <>
+      <HubHeldContext.Provider value={held}>
       {/* ── The banner: what it is, who it is for, who is around ──
           FIRST ON THE PAGE, under the band: the project's picture on the
           brand's sky, the tile and the name over "Public community · 266
@@ -2775,7 +2846,8 @@ export function DevWorkshop(): ReactNode {
           ./hub-cards.tsx. */}
       {/* Somebody in this community who did not make it: hear from it?
           (the notification ask, ../../notify-ask/community-ask.tsx). */}
-      {slug ? <CommunityAsk data={community} name={app.name || slug} /> : null}
+      {slug && !heldRooms.current ? <CommunityAsk data={community} name={app.name || slug} /> : null}
+      {heldRooms.current?.ask ? <HeldAsk height={heldRooms.current.ask} data={community} name={app.name || slug} /> : null}
       {/* ── THE HUB IN TWO COLUMNS (owner, 26 Nov 2026) ──
           Under the hero, from 1024px: a thin column of the parts, one under
           another (For you, Recently live as a list, Top contributors), and
@@ -2794,7 +2866,7 @@ export function DevWorkshop(): ReactNode {
                 accounts gave it a heart, with the heart to give one. On a
                 narrow window too, where the column's parts are placed by
                 `order` (app.css). See ./hub-cards.tsx PopularityCard. */}
-            <PopularityCard slug={slug} name={community?.name || app.name || slug} data={community} />
+            <PopularityCard slug={slug} key={community ? 'in' : 'held'} name={community?.name || app.name || slug} data={community} />
             <ForYouCard
               queue={v.queue}
               waiting={waiting}
@@ -2839,13 +2911,14 @@ export function DevWorkshop(): ReactNode {
             <ContributorsCard data={community} />
           </div>
           {talkHere ? <DiscussionCard slug={slug} name={projectName} data={community} mode="full" /> : null}
+          {heldTalk ? <HeldCard part="discussion" height={held.copy.held.discussion} /> : null}
         </div>
       ) : null}
       {/* Start a new change was the hub's last line; it is New chat's, in
           the Workshop, as well as the Homeroom menu's. */}
       </>
       )}
-      </>
+      </HubHeldContext.Provider>
       )) : null}
 
       {/* ── THE PLAN, read only, for the people who joined (#4074) ──

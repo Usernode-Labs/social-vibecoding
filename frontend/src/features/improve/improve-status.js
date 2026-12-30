@@ -52,6 +52,25 @@ const ImproveStatus = {
     });
   },
 
+  // THE SAME FOR A PROJECT'S HUB drawn from this device's copy (29 Dec 2026,
+  // features/dev-board/workshop/hub-copy.ts): the header names the project as
+  // the banner under it does, until the project's own record is in.
+  setPendingHub(slug, face) {
+    if (!slug || !face || slug !== window.App?.currentApp) return;
+    window.Improve?.setTarget({
+      kind: face.platform ? 'platform' : 'app',
+      slug,
+      name: face.name || slug,
+      communityName: face.communityName,
+      selfHosted: !!face.platform,
+      iconUrl: face.iconUrl,
+      iconEmoji: face.iconEmoji,
+      iconColor: null,
+      pending: true,
+    });
+    window.Improve?.setTab?.('dev', 'forum');
+  },
+
   // The header's App/Dev switch rides the SAME lifecycle, which is why
   // it's owned here rather than in a seventh place: this one call
   // already covers openApp, navigateHome, AppView.close() and all six

@@ -95,6 +95,7 @@ import { primeAsks } from '../../notify-ask/ask-state';
 import { askToVerifyForPublic, identityNeededHere } from '../../auth/verify-identity';
 import { invitedByLine, joinByInvite, useInviteOffer, type InviteJoin, type InviteOffer } from './invite-offer';
 import { hubShot, hubShotPayload } from './hub-shot';
+import { forgetHub, useHubHeld, useHubWords } from './hub-copy';
 import { changeHref } from '../../../lib/change-href';
 import { HubShelf, PartOf } from '../../shelf/hub-shelf';
 import { hasShelf, homeOfAdded } from '../../shelf/model';
@@ -469,6 +470,7 @@ async function readCommunity(slug: string, inspect: boolean): Promise<CommunityP
   try {
     const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/community`, inspect
       ? { headers: { 'X-Hub-Preview': '1' }, cache: 'no-store' } : undefined);
+    if ([401, 403, 404, 410].includes(res.status)) forgetHub(slug);
     if (!res.ok) return null;
     return (await res.json()) as CommunityPayload;
   } catch {
@@ -796,6 +798,8 @@ function HeroIdentity({ slug, name, iconUrl, iconEmoji, data, member }: {
   const solo = data.audience === 'solo';
   const count = Number(data.member_count) || 0;
   const t = useMessages('project');
+  // From this device's copy, the roster opens once the server has answered.
+  const waiting = !!useHubHeld()?.record;
   // Who it is for and who is in it are two things on the line, each with
   // its own mark, in place of one run of words.
   return (
@@ -825,6 +829,7 @@ function HeroIdentity({ slug, name, iconUrl, iconEmoji, data, member }: {
                 type="button"
                 className="wip-hub-meta-people"
                 data-ws-members-open=""
+                disabled={waiting}
                 title={t('project:communityCard.people.open')}
                 onClick={() => { (window as any).AppView?.openMembersModal?.(); }}
               >
@@ -1126,7 +1131,16 @@ export interface HubMenuActs {
 }
 const NO_ACTS: HubMenuActs = { invite: null, share: null, join: null, addApp: null };
 
-export function CommunityCard({ slug, name, communityName = null, iconUrl = null, iconEmoji = null, menu, canOpenApp = false, onJoinedByInvite, platform = false }: {
+export function CommunityCard(props: CommunityCardProps): ReactNode {
+  // Under this device's copy (./hub-copy.ts) the project is as the banner
+  // drew it last, until the page's own record of it is in.
+  const held = useHubHeld();
+  if (!held?.record) return <CommunityBanner {...props} />;
+  const { platform, ...face } = held.copy.face;
+  return <CommunityBanner {...props} {...face} name={face.name || undefined} platform={platform} canOpenApp={!platform} />;
+}
+
+interface CommunityCardProps {
   slug: string;
   /** Homeroom's own community: it has no app, so its banner has no picture and Invite is its main button. */
   platform?: boolean;
@@ -1148,9 +1162,17 @@ export function CommunityCard({ slug, name, communityName = null, iconUrl = null
   /** Where Join through the invite link this page was opened from lands
       (./invite-offer.ts): the page's own choice, Needs you or the hub. */
   onJoinedByInvite?: () => void;
-}) {
+}
+
+function CommunityBanner({ slug, name, communityName = null, iconUrl = null, iconEmoji = null, menu, canOpenApp = false, onJoinedByInvite, platform = false }: CommunityCardProps) {
   const t = useMessages('project');
-  const data = useCommunity(slug);
+  const answered = useCommunity(slug);
+  const data = useHubWords(answered);
+  // The copy's words, and no button: they wait, their room kept, until the
+  // server has said what this viewer may do here (this record, and the
+  // project's own, which the ⋯ goes by).
+  const held = useHubHeld();
+  const waiting = !!held && (held.community || held.record);
   // The invite link this page was opened from, if it was (#3700).
   const offer = useInviteOffer(slug);
   const [busy, setBusy] = useState(false);
@@ -1169,7 +1191,7 @@ export function CommunityCard({ slug, name, communityName = null, iconUrl = null
   // app is asked here. `visible` is what stops a card on a screen that is
   // mounted but hidden from swallowing a question asked in Messages. On the
   // way out, a question still open is answered No, so nothing waits forever.
-  const canJoin = !!data && !data.is_member;
+  const canJoin = !!answered && !answered.is_member;
   useEffect(() => {
     if (!canJoin) return undefined;
     let open: ((ok: boolean | 'joined') => void) | null = null;
@@ -1523,6 +1545,11 @@ export function CommunityCard({ slug, name, communityName = null, iconUrl = null
           it public" on a project that is just yours, WipHeroPublic), and the
           ⋯ LAST. Leave, and making it private, are rows of the ⋯ (#4045). */}
       <div className="dev-ws-hero-row">
+        {waiting ? (held?.copy.held.actions ? (
+          <div className="dev-ws-hero-actions" data-ws-hub-held="actions" aria-hidden="true">
+            <span className="dev-ws-hub-held-action" style={{ height: held.copy.held.actions }} />
+          </div>
+        ) : null) : (
         <div className="dev-ws-hero-actions">
           {joinButton}
           {appButton}
@@ -1530,7 +1557,11 @@ export function CommunityCard({ slug, name, communityName = null, iconUrl = null
           <WipHeroPublic slug={slug} name={displayName} data={data} />
           {menuFor(acts)}
         </div>
+        )}
       </div>
+      {held?.community && held.copy.held.audience ? (
+        <span className="dev-ws-hero-line" data-ws-hub-held="audience" aria-hidden="true" style={{ height: held.copy.held.audience }} />
+      ) : null}
       {data.audience_change ? (
         <a
           className="dev-ws-hero-line dev-ws-hero-pending"
