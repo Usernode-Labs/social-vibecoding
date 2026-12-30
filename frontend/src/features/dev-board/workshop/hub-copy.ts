@@ -15,19 +15,22 @@
  *
  * WHOSE A COPY IS, how old one may be and when it goes are lib/kept-copies.ts
  * ("Drawn first"). Besides:
- *   - it is kept from what the page drew, once everything on it was in, and
- *     only when nothing that comes and goes stood between the banner and the
- *     doors (a first version being built, an update, a suggestion): it would
- *     push the doors down after they are drawn. The question about
- *     notifications, which stands there until it is answered, and the
- *     project's notices over the banner have their room held instead;
+ *   - it is kept from what the page drew, once everything on it was in.
+ *     What came and went there has its room held, not its words: the notices
+ *     over the banner, a change of who the project is for up for a vote, the
+ *     cards between the banner and the doors (a first version being built, an
+ *     update, a suggestion, an empty board's note) and the question about
+ *     notifications. One that is gone gives its room back; a new one pushes
+ *     the doors down as it comes;
  *   - none is kept of a page opened from an invite link, or drawn for
  *     somebody it is not (`?shot=`, a made-up community);
- *   - the project, or its community's record, being refused deletes it.
+ *   - a community's record that does not come (15 s, lib/read-timeout.ts)
+ *     leaves the copy's words and takes the held rooms away; the project, or
+ *     that record, being refused deletes the copy.
  */
 import { createContext, useContext, useEffect, useState } from 'react';
 
-import { freshnessStore, noteFresh } from '../../../lib/freshness';
+import { noteFresh, savedOn } from '../../../lib/freshness';
 import { forgetKept, hasKept, keepCopy, keepRecent, recentCopy, recentReady } from '../../../lib/kept-copies';
 import type { CommunityPayload, PlaceChannel } from './community-card';
 import { hubShot } from './hub-shot';
@@ -53,7 +56,7 @@ export interface HubCopy {
   /** What stood under the banner, and is held as an outline: [part, height in px]. */
   held: Partial<Record<HubHeldPart, number>>;
 }
-export type HubHeldPart = 'notice' | 'actions' | 'ask' | 'needs' | 'hearts' | 'discussion';
+export type HubHeldPart = 'notice' | 'actions' | 'audience' | 'between' | 'ask' | 'needs' | 'hearts' | 'discussion';
 
 /**
  * A Hub on screen that this device's copy still stands in for: what of it the
@@ -106,6 +109,9 @@ export function hubCopyOf(data: CommunityPayload): CommunityPayload {
     versions: data.versions ?? null,
     places: topics.length ? { owed: null, channels: topics } : null,
     channel: null,
+    // Only that there is no app to show yet, which the banner's picture goes by.
+    first_version: data.first_version && data.first_version.line !== 'live'
+      ? { line: data.first_version.line } as CommunityPayload['first_version'] : null,
     approval: null as unknown as CommunityPayload['approval'],
   };
 }
@@ -136,6 +142,62 @@ export function watchNotices(changed: () => void): () => void {
 }
 
 /**
+ * Tell `changed` when a part of the Hub in `page` comes, goes or changes
+ * size: the banner, its buttons, each card under it, what waits on the viewer.
+ */
+export function watchHub(page: HTMLElement, changed: () => void): () => void {
+  if (typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return () => {};
+  const sizes = new ResizeObserver(changed);
+  const parts = () => page.querySelectorAll('.dev-ws-tabbody > :not(.dev-ws-hub-cols), [data-ws-hub-ask] > *, .dev-ws-hero-actions, [data-ws-hub-needs], [data-ws-hub-popularity]').forEach((el) => sizes.observe(el));
+  const lists = new MutationObserver(() => { parts(); changed(); });
+  page.querySelectorAll('.dev-ws-tabbody, [data-ws-hub-ask]').forEach((el) => lists.observe(el, { childList: true }));
+  parts();
+  return () => { sizes.disconnect(); lists.disconnect(); };
+}
+
+const HERO = '.dev-ws-hero-summary';
+const REST = '.dev-ws-hub-cols';
+const ASK = '.dev-ws-tabbody > :is([data-notify-ask], [data-ws-hub-ask])';
+/**
+ * The cards up between the banner and the doors, the question about
+ * notifications apart: the part that follows them, and how much further down
+ * it stands for them. A room held for them (`holdBetween`) is not counted.
+ */
+function cardsBetween(page: HTMLElement): { next: HTMLElement | null; tall: number } {
+  const hero = page.querySelector<HTMLElement>(HERO);
+  const ask = page.querySelector<HTMLElement>(ASK);
+  const next = ask?.getClientRects().length ? ask : page.querySelector<HTMLElement>(REST);
+  if (!hero || !next?.parentElement) return { next: null, tall: 0 };
+  const gap = parseFloat(getComputedStyle(next.parentElement).rowGap) || 0;
+  const held = parseFloat(next.style.marginTop) || 0;
+  return { next, tall: Math.max(0, Math.round(next.getBoundingClientRect().top - held - hero.getBoundingClientRect().bottom - gap)) };
+}
+
+/**
+ * Hold `room` px for the cards between the banner and the doors: what they
+ * do not take of it is space over the part that follows them, set before it
+ * is painted as they come. `over`: with none there, there is none to wait for.
+ */
+export function holdBetween(page: HTMLElement, room: number, over: boolean): () => void {
+  const body = page.querySelector<HTMLElement>('.dev-ws-tabbody');
+  if (!body || typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return () => {};
+  let after: HTMLElement | null = null;
+  const hold = () => {
+    const { next, tall } = cardsBetween(page);
+    if (after && after !== next) after.style.marginTop = '';
+    after = next;
+    if (next) next.style.marginTop = tall < room && (tall || !over) ? `${room - tall}px` : '';
+  };
+  const sizes = new ResizeObserver(hold);
+  const parts = () => { for (const el of body.children) if (!el.matches(REST)) sizes.observe(el); };
+  const lists = new MutationObserver(() => { parts(); hold(); });
+  lists.observe(body, { childList: true });
+  parts();
+  hold();
+  return () => { sizes.disconnect(); lists.disconnect(); if (after) after.style.marginTop = ''; };
+}
+
+/**
  * Keep the Hub as it stands on screen in `page` (the Workshop's root), once
  * all of it is in. One that a copy should not be drawn for (see the header)
  * leaves none behind, the last one included. `asks`: the question about
@@ -147,24 +209,17 @@ export function keepHub(slug: string, page: HTMLElement | null, face: HubFace, d
   // what the service worker had saved, on a connection that does not answer,
   // which makes the copy no newer than it is.
   noteFresh(`kept:${nameOf(slug)}`);
-  if (freshnessStore.get().savedAt !== null) return;
-  const hero = page.querySelector<HTMLElement>('.dev-ws-hero-summary');
-  const rest = page.querySelector<HTMLElement>('.dev-ws-hub-cols');
+  if (savedOn(`/api/apps/${slug}`)) return;
+  const hero = page.querySelector<HTMLElement>(HERO);
+  const rest = page.querySelector<HTMLElement>(REST);
   if (!hero || !rest) return;
-  let ask = 0;
-  let other = false;
-  for (let el = hero.nextElementSibling; el && el !== rest; el = el.nextElementSibling) {
-    // The question's own height, not that of the room it was given (./hub-cards.tsx HeldAsk).
-    const box = (el.matches('[data-ws-hub-ask]') && el.firstElementChild) || el;
-    const height = (box as HTMLElement).offsetHeight;
-    if (el.matches('[data-notify-ask], [data-ws-hub-ask]')) ask += height;
-    else if (height) other = true;
-  }
-  if (other || hubShot() || data.first_version || data.creator_draft || data.audience_change
-    || hero.querySelector('[data-ws-invite]')) {
+  if (hubShot() || hero.querySelector('[data-ws-invite]')) {
     forgetHub(slug);
     return;
   }
+  // The question's own height, not that of the room it was given (./hub-cards.tsx HeldAsk).
+  const asked = page.querySelector<HTMLElement>(ASK);
+  const ask = (asked?.matches('[data-ws-hub-ask]') ? asked.firstElementChild as HTMLElement | null : asked)?.offsetHeight || 0;
   const tall = (selector: string) => {
     const el = page.querySelector<HTMLElement>(selector);
     return el ? Math.min(HELD_MAX, el.offsetHeight) : 0;
@@ -176,12 +231,16 @@ export function keepHub(slug: string, page: HTMLElement | null, face: HubFace, d
       notice: noticesHeight(),
       ask: ask || (asks ? askRoom() : 0),
       actions: tall('.dev-ws-hero-actions'),
+      audience: tall('.dev-ws-hero-summary .dev-ws-hero-pending'),
+      between: Math.min(HELD_MAX, cardsBetween(page).tall),
       needs: tall('[data-ws-hub-for-you] > .dev-ws-foryou > :is([data-ws-hub-needs], .dev-ws-week-note)'),
       hearts: tall('[data-ws-hub-popularity]'),
       discussion: tall('.dev-ws-hub-cols > [data-ws-hub-discussion]'),
     },
   } satisfies HubCopy);
   keepRecent('hub', slug, KEPT_HUBS);
+  // For a test, or the before and after shots: from here a reload draws it.
+  page.dataset.wsHubKept = slug;
 }
 
 const forgotten = new Set<() => void>();

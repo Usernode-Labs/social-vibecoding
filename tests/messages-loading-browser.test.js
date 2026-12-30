@@ -684,15 +684,15 @@ const community = (is = {}) => ({
   popularity: { plays: 41, hearts: 9, hearted: false, played: false }, first_version: null, shelf: null, cover: null,
   places: { owed: 3, channels: [{ ...TOPIC, unread: 6 }] }, ...is,
 });
-/** A project's own reads, answered from `it`: { app, community, status }. */
+/** A project's own reads, answered from `it`: { app, community, status, empty }. */
 const saysHub = (it) => (request) => {
   const { pathname } = new URL(request.url());
   if (request.method() !== 'GET') return null;
   if (it.status && /^\/api\/apps\/alpha(\/community)?$/.test(pathname)) return json({ error: 'App not found' }, it.status);
   if (pathname === '/api/apps/alpha') return json({ app: it.app || alpha });
   if (pathname === '/api/apps/alpha/community') return json(it.community);
-  // Something on its board: an empty one says so between the banner and the doors.
-  if (pathname === '/api/apps/alpha/github-issues') return json({ ...FIXTURE['/api/apps/SLUG/github-issues'], issues: [FIXTURE['/api/apps/SLUG/github-issues/900003'].issue] });
+  // Something on its board: an empty one says so between the banner and the doors (`empty`).
+  if (!it.empty && pathname === '/api/apps/alpha/github-issues') return json({ ...FIXTURE['/api/apps/SLUG/github-issues'], issues: [FIXTURE['/api/apps/SLUG/github-issues/900003'].issue] });
   return null;
 };
 const HERO = '#dev-workshop .dev-ws-hero-summary';
@@ -785,7 +785,56 @@ test('a Hub drawn from its copy goes by the answer: what changed is put right, a
   }, { session: 'a', reads: HUB_READS });
 });
 
-test('no copy is drawn of a Hub for another session, one older than a day, or a session the server has not confirmed, and none is kept while its first version is built', { timeout: 240_000 }, async (t) => {
+test('what comes and goes under a Hub\'s banner has its room in the copy, and a record that does not come leaves the copy\'s words', { timeout: 240_000 }, async (t) => {
+  await atBothSizes(t, async ({ page, base, gate, where }) => {
+    const now = {};
+    gate.says = saysHub(now);
+    const between = () => page.evaluate((hero) => {
+      let cards = 0;
+      for (let el = document.querySelector(hero)?.nextElementSibling; el && !el.matches('.dev-ws-hub-cols'); el = el.nextElementSibling) cards += el.getClientRects().length ? 1 : 0;
+      return cards;
+    }, HERO);
+    const line = (at) => ({ step: 5, of: 7, line: at, ready: false, mine: false, creator: 'ada', waits_on: null, conversation_id: null, session_id: null, plan: null });
+    const states = {
+      'a first version being built, and a vote on who it is for': { community: community({ first_version: line('building'), audience_change: { session_id: 7, pr_number: 9, title: 'Make it private' } }), cards: true, held: ['audience'] },
+      'a first version that went live': { community: community({ first_version: line('live') }), held: [] },
+      'an empty board': { community: community(), empty: true, cards: true, held: [] },
+    };
+    for (const [state, { cards = false, held, ...is }] of Object.entries(states)) {
+      Object.assign(now, { empty: false }, is);
+      await page.goto(`${base}${HUB}`);
+      await page.waitForSelector('#dev-workshop [data-ws-hub-kept="alpha"]', { timeout: 30_000 });
+      assert.equal(await between() > 0, cards, `${where}: ${state}: a card stands there`);
+      gate.holds = /^\/api\/(apps\/alpha|me\/active-sessions|workshop\/counts)/;
+      await page.reload();
+      await page.waitForSelector(`${HERO} .dev-ws-hero-name`, { timeout: 30_000 });
+      await settled(page);
+      assert.equal(await between(), 0, `${where}: ${state}: nothing of it is drawn from the copy`);
+      assert.deepEqual(await page.locator(HELD).evaluateAll((els) => els.map((el) => el.dataset.wsHubHeld).filter((part) => part === 'audience')), held, `${where}: ${state}: but its place is held`);
+      const before = await stands(page);
+      assert.ok(before.every(Boolean), `${where}: ${state}: under the banner and over the doors`);
+      gate.holds = null;
+      await page.waitForFunction((s) => ![...document.querySelectorAll(s)].some((el) => el.getClientRects().length), '#dev-workshop [data-ws-hub-held]', { timeout: 30_000 });
+      await settled(page);
+      assert.equal(await between() > 0, cards, `${where}: ${state}: it comes with the answers`);
+      assert.deepEqual(await stands(page), before.map(([sel, top]) => [sel, top, 'the same']), `${where}: ${state}: and moves nothing`);
+    }
+
+    // No answer about the community, and none that refuses it: the copy's words stay, with nothing held that is not on its way.
+    now.community = community();
+    now.empty = false;
+    await hubOnce(page, base);
+    gate.fails = /^\/api\/apps\/alpha\/community$/;
+    await page.reload();
+    await page.waitForFunction((s) => document.querySelector(s) && !document.querySelector('#dev-workshop [data-ws-hub-held]'), HERO, { timeout: 30_000 });
+    await settled(page);
+    assert.match(await page.locator(HERO).innerText(), /Cards for a table of four\./, `${where}: the banner stays`);
+    assert.equal(await page.locator(`${HERO} [data-ws-community-open-app], ${HERO} [data-ws-community-join]`).count(), 0, `${where}: with no button that goes by an answer`);
+    gate.fails = null;
+  }, { session: 'a', reads: HUB_READS });
+});
+
+test('no copy is drawn of a Hub for another session, one older than a day, or a session the server has not confirmed', { timeout: 240_000 }, async (t) => {
   await atBothSizes(t, async ({ page, base, gate, signIn, where }) => {
     const now = { community: community() };
     gate.says = saysHub(now);
@@ -805,11 +854,5 @@ test('no copy is drawn of a Hub for another session, one older than a day, or a 
     await signIn('b');
     await page.reload();
     await waits('another session');
-    gate.holds = null;
-    now.community = community({ first_version: { step: 1, of: 3, line: 'building', ready: false, mine: false, creator: 'ada', waits_on: null, conversation_id: null, session_id: null } });
-    await page.reload();
-    await page.waitForSelector(`${HERO} .dev-ws-hero-name`, { timeout: 30_000 });
-    await page.waitForTimeout(1500);
-    assert.equal(await page.evaluate(() => window.UsernodeReact.keptCopies.read('hub:alpha:page')), null, `${where}: a first version on its way leaves no copy`);
   }, { session: 'a', reads: HUB_READS });
 });

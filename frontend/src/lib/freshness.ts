@@ -52,6 +52,12 @@ export function noteFresh(key: string): void {
   publish();
 }
 
+/** Whether an address that starts with `path` was last answered from a saved copy on this screen. */
+export function savedOn(path: string): boolean {
+  for (const key of noted.keys()) if (key.startsWith(path) && !/[^/?]/.test(key.charAt(path.length))) return true;
+  return false;
+}
+
 /** A new screen, or everything read again: nothing saved is on show. */
 export function resetFreshness(): void {
   if (!noted.size) return;

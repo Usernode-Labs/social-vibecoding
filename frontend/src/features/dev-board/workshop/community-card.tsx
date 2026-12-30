@@ -1545,11 +1545,11 @@ function CommunityBanner({ slug, name, communityName = null, iconUrl = null, ico
           it public" on a project that is just yours, WipHeroPublic), and the
           ⋯ LAST. Leave, and making it private, are rows of the ⋯ (#4045). */}
       <div className="dev-ws-hero-row">
-        {waiting ? (
+        {waiting ? (held?.copy.held.actions ? (
           <div className="dev-ws-hero-actions" data-ws-hub-held="actions" aria-hidden="true">
-            <span className="dev-ws-hub-held-action" style={{ height: held?.copy.held.actions || undefined }} />
+            <span className="dev-ws-hub-held-action" style={{ height: held.copy.held.actions }} />
           </div>
-        ) : (
+        ) : null) : (
         <div className="dev-ws-hero-actions">
           {joinButton}
           {appButton}
@@ -1559,6 +1559,9 @@ function CommunityBanner({ slug, name, communityName = null, iconUrl = null, ico
         </div>
         )}
       </div>
+      {held?.community && held.copy.held.audience ? (
+        <span className="dev-ws-hero-line" data-ws-hub-held="audience" aria-hidden="true" style={{ height: held.copy.held.audience }} />
+      ) : null}
       {data.audience_change ? (
         <a
           className="dev-ws-hero-line dev-ws-hero-pending"

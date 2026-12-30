@@ -88,8 +88,8 @@ import { HubHomeChip } from './hub-home-chip';
 import {
   FirstVersionCard, ForYouCard, FromVersionsCard, HubSkeleton, PopularityCard, RecentlyLive, TopicsCard, UpdateCard, CharterCard, hubAlone, owesVote,
 } from './hub-cards';
-import { ContributorsCard, HeldAsk, HeldCard } from './hub-cards';
-import { HUB_KEEP_MS, HubHeldContext, keepHub, noticesHeight, useHubCopy, watchNotices } from './hub-copy';
+import { ContributorsCard, HELD_WAIT_MS, HeldAsk, HeldCard } from './hub-cards';
+import { HUB_KEEP_MS, HubHeldContext, holdBetween, keepHub, noticesHeight, useHubCopy, watchHub, watchNotices } from './hub-copy';
 import { planAskNow } from '../../notify-ask/ask-state';
 import { CommunityAsk } from '../../notify-ask/community-ask';
 import { GoesWellCard } from '../../shelf/hub-shelf';
@@ -2322,7 +2322,11 @@ export function DevWorkshop(): ReactNode {
   // banner and the doors whose words hold, with the rest held at its size.
   // `copy` until the last answer is in; each part takes its own as it comes.
   const asking = v.loading || communityPending(v.slug || '');
-  const copy = useHubCopy(tab === 'status' ? v.slug || '' : '', asking && !communityFailed(v.slug || ''));
+  // One whose community's record did not come keeps the copy's words, and no
+  // room for what is not on its way.
+  const unanswered = communityFailed(v.slug || '');
+  const kept = useHubCopy(tab === 'status' ? v.slug || '' : '', asking || unanswered);
+  const copy = useMemo(() => (kept && unanswered ? { ...kept, held: {} } : kept), [kept, unanswered]);
   // A channel is drawn while the project still loads, and the header names it
   // from that frame on: from 768px the place bar is there only while the
   // header does not (app.css), and as it went the channel moved up by 56px.
@@ -2381,12 +2385,22 @@ export function DevWorkshop(): ReactNode {
   const communityOut = !community;
   const held = useMemo(() => (copy ? { copy, record: recordOut, community: communityOut, lists: !!v.loading } : null),
     [copy, recordOut, communityOut, v.loading]);
-  // The question between its banner and its doors is in a Hub's first frame
-  // or not in it at all (../../notify-ask/community-ask.tsx). In one drawn
-  // from its copy it has the room it had there, until that Hub is left.
-  const heldAsk = useRef<{ slug: string; height: number } | null>(null);
-  if (copy) heldAsk.current = { slug: v.slug || '', height: copy.held.ask || 0 };
-  else if (pending || heldAsk.current?.slug !== v.slug) heldAsk.current = null;
+  // What stands between its banner and its doors has the room it had there,
+  // in a Hub drawn from its copy, until that Hub is left: the cards, and the
+  // question about notifications, which is in a Hub's first frame or not in
+  // it at all (../../notify-ask/community-ask.tsx).
+  const heldRooms = useRef<{ slug: string; ask: number; between: number } | null>(null);
+  if (copy) heldRooms.current = { slug: v.slug || '', ask: copy.held.ask || 0, between: copy.held.between || 0 };
+  else if (pending || heldRooms.current?.slug !== v.slug) heldRooms.current = null;
+  // A room nothing has come for a while after the answers are in goes.
+  const heldBetween = heldRooms.current?.between || 0;
+  const [roomOver, setRoomOver] = useState(false);
+  useEffect(() => {
+    if (asking || !heldBetween) { setRoomOver(false); return undefined; }
+    const timer = window.setTimeout(() => setRoomOver(true), HELD_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [asking, heldBetween]);
+  useLayoutEffect(() => (hostRef.current && heldBetween ? holdBetween(hostRef.current, heldBetween, roomOver) : undefined), [heldBetween, roomOver]);
   // The notices over the page come with the project's record and its lists:
   // their room is held too, less what of them is there (before it is painted).
   const heldNotice = copy?.held.notice || 0;
@@ -2407,25 +2421,22 @@ export function DevWorkshop(): ReactNode {
   }, [unnamed, copy, v.slug]);
   useLayoutEffect(() => { if (copy) callAppView('placeEarlyHub'); }, [!copy]); // eslint-disable-line react-hooks/exhaustive-deps
   // Kept for the next time as it stands, a moment after all of it is in, and
-  // again when something between the banner and the doors has gone.
+  // again when a part of it comes, goes or changes size.
   useEffect(() => {
     const at = v.slug;
     const page = hostRef.current;
     if (tab !== 'status' || asking || recordOut || !community || !at || !page) return undefined;
     const keep = () => {
-      const asks = heldAsk.current?.slug === at && community.is_member && !community.is_creator && !!planAskNow('community')?.plan.show;
+      const asks = heldRooms.current?.slug === at && community.is_member && !community.is_creator && !!planAskNow('community')?.plan.show;
       keepHub(at, page, {
         name: app.name || null, communityName: app.communityName || null,
         iconUrl: app.iconUrl || null, iconEmoji: app.iconEmoji || null, platform: !!actions.selfHosted,
       }, community, asks);
     };
     let timer = window.setTimeout(keep, HUB_KEEP_MS);
-    const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(keep, HUB_KEEP_MS);
-    }) : null;
-    page.querySelectorAll('.dev-ws-tabbody, [data-ws-hub-ask]').forEach((el) => watch?.observe(el, { childList: true }));
-    return () => { window.clearTimeout(timer); watch?.disconnect(); };
+    const again = () => { window.clearTimeout(timer); timer = window.setTimeout(keep, HUB_KEEP_MS); };
+    const undo = watchHub(page, again);
+    return () => { window.clearTimeout(timer); undo(); };
   }, [tab, asking, recordOut, community, v.slug, app.name, app.communityName, app.iconUrl, app.iconEmoji, actions.selfHosted]);
   // The placeholder the page was opened on (window.PagePlaceholder,
   // ../../../head.html) goes in the frame the page is drawn. A thread's stays
@@ -2835,8 +2846,8 @@ export function DevWorkshop(): ReactNode {
           ./hub-cards.tsx. */}
       {/* Somebody in this community who did not make it: hear from it?
           (the notification ask, ../../notify-ask/community-ask.tsx). */}
-      {slug && !heldAsk.current ? <CommunityAsk data={community} name={app.name || slug} /> : null}
-      {heldAsk.current?.height ? <HeldAsk height={heldAsk.current.height} data={community} name={app.name || slug} /> : null}
+      {slug && !heldRooms.current ? <CommunityAsk data={community} name={app.name || slug} /> : null}
+      {heldRooms.current?.ask ? <HeldAsk height={heldRooms.current.ask} data={community} name={app.name || slug} /> : null}
       {/* ── THE HUB IN TWO COLUMNS (owner, 26 Nov 2026) ──
           Under the hero, from 1024px: a thin column of the parts, one under
           another (For you, Recently live as a list, Top contributors), and

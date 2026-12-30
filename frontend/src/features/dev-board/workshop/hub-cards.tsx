@@ -1197,8 +1197,8 @@ function HeldNeeds({ height }: { height: number | undefined }): ReactNode {
   );
 }
 
-/** How long the question's room is held for an answer that does not come. */
-const ASK_WAIT_MS = 2000;
+/** How long a room is held for what is asked about it once the page's own answers are in. */
+export const HELD_WAIT_MS = 2000;
 
 /**
  * The question about notifications (../../notify-ask/community-ask.tsx): its
@@ -1212,7 +1212,7 @@ export function HeldAsk({ height, data, name }: { height: number; data: Communit
     let live = true;
     const go = () => { if (live) setRead(true); };
     void primeAsks().then(go);
-    const timer = window.setTimeout(go, ASK_WAIT_MS);
+    const timer = window.setTimeout(go, HELD_WAIT_MS);
     return () => { live = false; window.clearTimeout(timer); };
   }, [!data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || !read) return <div data-ws-hub-ask="" data-ws-hub-held="ask" aria-hidden="true" style={{ height }} />;
