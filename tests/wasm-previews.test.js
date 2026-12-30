@@ -596,6 +596,44 @@ test('a request is routed by the app database its pass names, not by the host it
   assert.equal(routeKey(pass({ v: 1, app: 7, db: 42 }), 'h'), 'h', 'a database that is not a name');
 });
 
+test('a page from a runner carries the version the platform names, and no other answer is touched', async () => {
+  const version = 'c'.repeat(12);
+  const page = '<script src="/usernode-bridge/v1/bridge.js"></script><script src="/app.js"></script>';
+  const platform = http.createServer((req, res) => {
+    res.writeHead(200, { 'x-usernode-upstream': 'usernode-wasm-prod-runner', 'x-usernode-runtime': 'wasm', 'x-usernode-pass': 'P.S',
+      ...(req.headers['x-forwarded-host'] === 'plain.example' ? {} : { 'x-usernode-asset-version': version }) });
+    res.end('ok');
+  });
+  const seen = [];
+  const runner = http.createServer((req, res) => {
+    seen.push(req.headers);
+    res.writeHead(200, { 'content-type': req.url === '/' ? 'text/html; charset=UTF-8' : 'application/json', etag: '"p"' });
+    res.end(req.url === '/' ? page : JSON.stringify({ page }));
+  });
+  const listen = (srv) => new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
+  const [platformPort, runnerPort] = [await listen(platform), await listen(runner)];
+  const gate = createGate({
+    platformUrl: `http://127.0.0.1:${platformPort}`, resolveUpstream: () => ({ host: '127.0.0.1', port: runnerPort }),
+    resolveRunners: async () => ['127.0.0.1'], log: { error() {}, warn() {} },
+  });
+  const gatePort = await listen(gate);
+  const get = (host, path) => new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port: gatePort, path, agent: false, headers: { host, accept: 'text/html', 'if-none-match': '"p"' } }, (res) => {
+      let body = ''; res.on('data', (c) => { body += c; }); res.on('end', () => resolve({ body, headers: res.headers }));
+    }).on('error', reject);
+  });
+  try {
+    const versioned = await get('app.example', '/');
+    assert.equal(versioned.body, page.replace('bridge.js', `bridge.js?un-v=${version}`).replace('app.js', `app.js?un-v=${version}`));
+    assert.equal(versioned.headers.etag, undefined, 'the runner\'s validator named other bytes');
+    assert.equal(seen.at(-1)['if-none-match'], undefined, 'asked for whole');
+    assert.deepEqual(JSON.parse((await get('app.example', '/api/x')).body), { page }, 'data is never rewritten');
+    assert.equal((await get('plain.example', '/')).body, page, 'no version named, no change');
+  } finally {
+    for (const srv of [gate, runner, platform]) { srv.closeAllConnections(); await new Promise((r) => srv.close(() => r())); }
+  }
+});
+
 test('the gate sends one app database to one runner under any of its hosts', async () => {
   const db = 'app_grocery';
   const pass = `${Buffer.from(JSON.stringify({ v: 1, app: 7, db })).toString('base64url')}.c2ln`;

@@ -109,7 +109,8 @@ const LINK_RELS = new Set(['stylesheet', 'preload', 'modulepreload']);
 // One address, versioned: its query keeps everything it had but an older
 // VERSION_PARAM, and its #fragment stays last. Null for an address that is
 // not one of the app's own files.
-function versionedAddress(raw, version) {
+// `sharedOnly`: the platform's shared files alone.
+function versionedAddress(raw, version, sharedOnly) {
   const value = String(raw);
   const lead = value.match(/^\s*/)[0];
   const trail = value.match(/\s*$/)[0];
@@ -121,6 +122,7 @@ function versionedAddress(raw, version) {
   const queryAt = beforeHash.indexOf('?');
   const path = queryAt === -1 ? beforeHash : beforeHash.slice(0, queryAt);
   if (!path || UNVERSIONED_PATH_RE.test(path)) return null;
+  if (sharedOnly && !SHARED_PREFIX_RE.test(path)) return null;
   const query = queryAt === -1 ? '' : beforeHash.slice(queryAt + 1);
   const kept = query.split('&').filter((part) => part
     && !new RegExp(`^(?:amp;)?${VERSION_PARAM}(?:=|$)`).test(part));
@@ -141,10 +143,10 @@ function attributeIn(tag, name) {
   return { index: m.index, length: m[0].length, prefix: m[1], quote, value };
 }
 
-function versionAttribute(tag, name, version) {
+function versionAttribute(tag, name, version, sharedOnly) {
   const attr = attributeIn(tag, name);
   if (!attr) return tag;
-  const next = versionedAddress(attr.value, version);
+  const next = versionedAddress(attr.value, version, sharedOnly);
   if (next == null) return tag;
   const quote = attr.quote || (/[\s"'=<>`]/.test(next) ? '"' : '');
   return tag.slice(0, attr.index) + attr.prefix + quote + next + quote + tag.slice(attr.index + attr.length);
@@ -156,7 +158,11 @@ function versionAttribute(tag, name, version) {
 // inside <script> and <style> elements, are skipped whole. Run again with
 // another version, it replaces the version it wrote. A version assetVersion
 // refuses leaves the page as it is.
-function versionAssetUrls(html, version) {
+//
+// `sharedOnly` is for a page of the new framework: its own files have
+// content-hashed names, and they import each other by those names, so a
+// version on the page's address for one would load that module twice.
+function versionAssetUrls(html, version, { sharedOnly = false } = {}) {
   const v = assetVersion(version);
   const text = String(html);
   if (!v) return text;
@@ -172,9 +178,9 @@ function versionAssetUrls(html, version) {
     if (kind === 'link') {
       const rel = attributeIn(tag, 'rel');
       const rels = rel ? rel.value.toLowerCase().split(/\s+/) : [];
-      if (rels.some((r) => LINK_RELS.has(r))) next = versionAttribute(tag, 'href', v);
+      if (rels.some((r) => LINK_RELS.has(r))) next = versionAttribute(tag, 'href', v, sharedOnly);
     } else if (kind === 'script') {
-      next = versionAttribute(tag, 'src', v);
+      next = versionAttribute(tag, 'src', v, sharedOnly);
     }
     if (next !== tag) {
       out += text.slice(last, m.index) + next;

@@ -977,6 +977,10 @@ async function handleAccess(pool, req, res, { visitKey = null } = {}) {
           appId: vis.appId, moduleHash: served.mod, db: served.db, userId: identityFor, env: served.env,
         }));
         res.set('X-Usernode-Applink', chromelessUrl(slug));
+        // Its files' addresses carry a version too, as a container app's do
+        // below: the module being served, which is its build exactly (main's
+        // commit moves before the module does).
+        if (offlineCache.enabled()) res.set(offlineCache.VERSION_HEADER, offlineCache.assetVersion(String(served.mod).slice(0, 12)));
         return res.status(200).send('ok');
       }
       if (isProduction) {

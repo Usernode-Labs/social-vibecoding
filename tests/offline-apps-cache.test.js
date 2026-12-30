@@ -238,6 +238,15 @@ test('the page rewrite: each same-site file the page loads gets the build, and n
   assert.equal(offlineCache.assetVersion('x y'), '');
 });
 
+test('a new-framework page: only the platform\'s shared files get the version', () => {
+  // Its own files import each other by their hashed names: one with a version
+  // on the page and none in an import would run twice.
+  const page = '<link rel="stylesheet" href="/usernode-native/v1/native.css"><script src="/usernode-bridge/v1/bridge.js"></script><script src="/usernode-tailwind/v1/tailwind.js"></script>'
+    + '<link rel="modulepreload" href="/assets/vendor-B2.js"><script type="module" crossorigin src="/assets/index-A1.js"></script>';
+  assert.equal(offlineCache.versionAssetUrls(page, V, { sharedOnly: true }),
+    page.replace('native.css', `native.css?un-v=${V}`).replace('bridge.js', `bridge.js?un-v=${V}`));
+});
+
 test('a page request is a document or a frame, or a GET that asks for HTML', () => {
   const is = (method, headers) => offlineCache.isPageRequest({ method, headers });
   assert.equal(is('GET', { 'sec-fetch-dest': 'document' }), true);
