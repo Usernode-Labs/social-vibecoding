@@ -268,7 +268,6 @@ ${Object.entries(TYPES).map(([name, type]) => `    ${name}: ${type};`).join('\n'
 }
 declare module 'homeroom/client' {
   import type { Room, Player, Value, ActionSent, Json } from 'homeroom/server';
-  import type { HomeroomError } from '../src/tables.gen';
   /** One row's room, joined while this component is on the screen. A null id joins none. */
   export function useRoom<S, L, A>(room: Room<S, L, A>, id: number | null | undefined): {
     /** null until it has come. */
@@ -283,7 +282,7 @@ declare module 'homeroom/client' {
     act: { readonly [K in keyof A]: (...input: {} extends ActionSent<A[K]> ? [ActionSent<A[K]>?] : [ActionSent<A[K]>]) => Promise<any> };
     connected: boolean;
     /** Why the room cannot be joined, such as code not_found. */
-    error: HomeroomError | null;
+    error: import('../src/tables.gen').HomeroomError | null;
   };
 }
 `;
