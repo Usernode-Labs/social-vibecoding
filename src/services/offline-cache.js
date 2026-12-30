@@ -18,7 +18,10 @@
 //   * The shared /usernode-* files may be served stale while they refresh
 //     behind (stale-while-revalidate): they change with every platform
 //     build, and an app outside the shell (a direct visit) must still pick
-//     up a platform fix on its next loads.
+//     up a platform fix on its next loads. A kept copy may run once more
+//     before that, so it may never be older than the app needs: the bridge
+//     and the native kit carry the app's build in their address like the
+//     app's own files (versionAssetUrls below).
 //   * The shell (public/js/app-view.js) frames such an app at ONE address
 //     per build whatever the token (`?un-build=<sha>`, the token after `#`),
 //     so a merged change is a page no browser has kept yet, and asks the
@@ -86,9 +89,18 @@ function assetVersion(value) {
 }
 
 // The paths a page's file address is never versioned on: data reads, the
-// gate's and platform's own paths, and the platform's shared files (kept
-// stale-while-revalidate, and versioned by the platform's own releases).
-const UNVERSIONED_PATH_RE = /^\/?(?:\.\/)*(?:api(?:\/|$)|__|usernode-(?:bridge|native|tailwind)\/)/i;
+// gate's and platform's own paths, and the shared Tailwind file (one pinned
+// version, so a kept copy lacks nothing).
+//
+// The bridge and the native kit ARE versioned. They gain functions and
+// styles, an app's new build may be the first to use one, and a browser that
+// had the app open before ran its kept copy once more: "window.homeroom.room
+// is not a function" on the first open after the app's first room went live
+// (30 Dec 2026). At the build's own address the first copy asked for is one
+// the platform served after that build was made. Between builds the address
+// stays, so an open with no connection, and one that does not wait for the
+// network, work as before.
+const UNVERSIONED_PATH_RE = /^\/?(?:\.\/)*(?:api(?:\/|$)|__|usernode-tailwind\/)/i;
 // Any scheme (http:, https:, data:, blob:, javascript:) or a protocol-
 // relative address: another site's file, or none at all.
 const OTHER_ORIGIN_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|\\\\)/i;

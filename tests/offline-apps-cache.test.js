@@ -207,8 +207,11 @@ const REWRITE_TABLE = [
     '<script src="https://cdn.example/x.js"></script><link rel="stylesheet" href="//cdn.example/a.css">'],
   ['data: and blob:', '<script src="data:text/javascript,1"></script><link rel="stylesheet" href="blob:x">',
     '<script src="data:text/javascript,1"></script><link rel="stylesheet" href="blob:x">'],
-  ['the platform\'s shared files', '<script src="/usernode-bridge/v1/bridge.js"></script><link rel="stylesheet" href="/usernode-native/v1/native.css">',
-    '<script src="/usernode-bridge/v1/bridge.js"></script><link rel="stylesheet" href="/usernode-native/v1/native.css">'],
+  // A new build may be the first to use a function of the bridge, and a kept
+  // older bridge runs once more (30 Dec 2026).
+  ['the platform\'s bridge and native kit', '<script src="/usernode-bridge/v1/bridge.js"></script><link rel="stylesheet" href="/usernode-native/v1/native.css"><script src="/usernode-native/v1/native.js"></script>',
+    `<script src="/usernode-bridge/v1/bridge.js?un-v=${V}"></script><link rel="stylesheet" href="/usernode-native/v1/native.css?un-v=${V}"><script src="/usernode-native/v1/native.js?un-v=${V}"></script>`],
+  ['the shared Tailwind file is one pinned version', '<script src="/usernode-tailwind/v1/tailwind.js"></script>', '<script src="/usernode-tailwind/v1/tailwind.js"></script>'],
   ['data and the gate\'s paths', '<script src="/api/config.js"></script><script src="/__usernode_x.js"></script>',
     '<script src="/api/config.js"></script><script src="/__usernode_x.js"></script>'],
   ['a data-src is not a src', '<script data-src="/x.js"></script>', '<script data-src="/x.js"></script>'],
@@ -227,7 +230,7 @@ test('the page rewrite: each same-site file the page loads gets the build, and n
 <body><div id="t" class="toggle">Table</div><script src="/app.js"></script></body></html>`;
   const once = offlineCache.versionAssetUrls(page, V);
   assert.equal(once.replace(new RegExp(`\\?un-v=${V}`, 'g'), ''), page, 'only the addresses change');
-  assert.equal((once.match(/un-v=/g) || []).length, 3);
+  assert.equal((once.match(/un-v=/g) || []).length, 4);
   assert.equal(offlineCache.versionAssetUrls(offlineCache.versionAssetUrls(page, '000000000000'), V), once, 'run again, it replaces its own');
   assert.equal(offlineCache.versionAssetUrls(page, ''), page, 'no version, no change');
   assert.equal(offlineCache.versionAssetUrls(page, '"><script>'), page, 'nothing but a short build is ever written');
@@ -250,7 +253,7 @@ test('the gate versions an app page\'s file addresses by the build the platform 
   const zlib = require('node:zlib');
   const { createGate } = require('../scripts/app-gate');
   const PAGE = '<!doctype html><html><head><link rel="stylesheet" href="/screens.css"><script src="/usernode-bridge/v1/bridge.js"></script></head><body><script src="/app.js"></script></body></html>';
-  const WANT = PAGE.replace('/screens.css', `/screens.css?un-v=${V}`).replace('/app.js', `/app.js?un-v=${V}`);
+  const WANT = PAGE.replace('/screens.css', `/screens.css?un-v=${V}`).replace('/bridge.js', `/bridge.js?un-v=${V}`).replace('/app.js', `/app.js?un-v=${V}`);
   const platform = http.createServer((req, res) => {
     const uri = req.headers['x-forwarded-uri'] || '/';
     const headers = { 'x-usernode-upstream': 'app-a', 'x-usernode-cache': 'app' };
@@ -643,6 +646,24 @@ test('it moves the token and theme into the query, remembers files, and says it 
   await flush();
   assert.equal(b.fetched.length, 0);
   assert.equal(b.replaced.length, 0);
+});
+
+test('it remembers one address per file: an older build\'s is dropped, so a refresh never fetches it', () => {
+  const at = (path, v) => `${SITE}${path}un-v=${v}`;
+  const old = [at('/usernode-bridge/v1/bridge.js?', 'aaaa1111'), at('/usernode-bridge/v1/bridge.js?', 'bbbb2222'), at('/app.js?q=2&', 'aaaa1111'), `${SITE}/photo.png`, `${SITE}/app.js?q=3`];
+  const now = [at('/usernode-bridge/v1/bridge.js?', 'cccc3333'), at('/app.js?q=2&', 'cccc3333')];
+  const b = runBridge({ href: `${SITE}/?un-build=cccc3333#un-token=t`, files: old, entries: now });
+  assert.deepEqual(JSON.parse(b.storage.getItem('usernode:offline-files')), [...now, `${SITE}/photo.png`, `${SITE}/app.js?q=3`]);
+});
+
+test('the bridge knows itself at a build\'s address, and is still never checked against the app', async () => {
+  const self = `${SITE}/usernode-bridge/v1/bridge.js?un-v=cccc3333`;
+  const b = runBridge({ href: `${SITE}/`, standalone: true, script: self, resources: [{ name: self, initiatorType: 'script' }, { name: `${SITE}/app.js`, initiatorType: 'script' }],
+    served: { [self]: { kept: '1', now: '2' }, [`${SITE}/app.js`]: { kept: '1', now: '1' } } });
+  await b.fireLoad();
+  assert.ok(b.fetched.some((f) => f.u === `${SITE}/app.js`), 'the app\'s own file is checked');
+  assert.ok(!b.fetched.some((f) => f.u === self), 'the shared one is not');
+  assert.equal(b.reloads.length, 0);
 });
 
 test('un-refresh fetches the page and the remembered files past the cache, then reloads without it', async () => {
