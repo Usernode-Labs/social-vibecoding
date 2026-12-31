@@ -133,8 +133,8 @@ RUN npm install --global npm@11.21.1 undici@6.29.1 \
 # 2026), and a cached layer would otherwise keep the old package.
 # Bumping BASE_PACKAGES_REFRESHED below re-runs this cached layer so it takes
 # Debian's current linux-libc-dev, and the version check fails the build
-# loudly if the mirror would still ship anything older than 6.12.122-1
-# (audit of 17 Dec 2026), so a stale cached layer cannot quietly keep the
+# loudly if the mirror would still ship anything older than 6.12.123-1
+# (audit of 31 Dec 2026), so a stale cached layer cannot quietly keep the
 # old package.
 # The four krb5 libraries are named for the same reason (audit of 23 Nov 2026:
 # 1.21.3-5+deb13u2 or later). The check below fails the build if the mirror
@@ -144,7 +144,7 @@ RUN npm install --global npm@11.21.1 undici@6.29.1 \
 # takes Debian's current OpenSSL instead of a cached one (audit of 5 Dec 2026:
 # 3.5.10-1~deb13u1 or later). login.defs and passwd are named and checked the
 # same way (audit of 17 Dec 2026: 1:4.17.5-0+deb13u1 or later).
-ARG BASE_PACKAGES_REFRESHED=2026-12-17
+ARG BASE_PACKAGES_REFRESHED=2026-12-31
 RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
   && apt-get update && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends \
@@ -154,8 +154,8 @@ RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
     libexpat1 openssl libssl3t64 openssl-provider-legacy \
     login.defs passwd \
   && v="$(dpkg-query -W -f='${Version}' linux-libc-dev)" \
-  && { dpkg --compare-versions "$v" ge 6.12.122-1 \
-       || { echo "linux-libc-dev $v is older than 6.12.122-1" >&2; exit 1; }; } \
+  && { dpkg --compare-versions "$v" ge 6.12.123-1 \
+       || { echo "linux-libc-dev $v is older than 6.12.123-1" >&2; exit 1; }; } \
   && v="$(dpkg-query -W -f='${Version}' libexpat1)" \
   && { dpkg --compare-versions "$v" ge 2.7.1-2 \
        || { echo "libexpat1 $v is older than 2.7.1-2" >&2; exit 1; }; } \
